@@ -17,6 +17,7 @@ import { driveOn } from "./client";
 import { isGoUp } from "./keys";
 import styles from "./LinkFolder.module.css";
 import { baseOf, joinPath, OWN_PLACE, parentOf } from "./lib/contract";
+import { t } from "./lang";
 import { placeIcon, placeKey, type PlacedPlace, type Places } from "./places";
 
 export interface AddFilesProps {
@@ -36,10 +37,11 @@ const spotId = (spot: Spot) => (spot ? `${spot.key}\n${spot.folder}` : "");
 export function whatIsAdded(files: PaperFileViewFiles): string {
     const top = files.files.filter(({ path }) => !path.includes("/")).length;
     const folders = files.folders.filter((path) => !path.includes("/")).length;
-    if (folders === 0 && top === 1) return `“${files.files.find(({ path }) => !path.includes("/"))!.file.name}”`;
-    if (folders === 1 && top === 0) return `“${files.folders.find((path) => !path.includes("/"))}”`;
-    const parts = [folders === 1 ? "a folder" : folders > 1 ? `${folders} folders` : "", top === 1 ? "a file" : top > 1 ? `${top} files` : ""].filter(Boolean);
-    return parts.join(" and ");
+    if (folders === 0 && top === 1) return t("files.named", { name: files.files.find(({ path }) => !path.includes("/"))!.file.name });
+    if (folders === 1 && top === 0) return t("files.named", { name: files.folders.find((path) => !path.includes("/"))! });
+    if (top === 0) return t("addFiles.folders", { count: folders });
+    if (folders === 0) return t("addFiles.files", { count: top });
+    return t("addFiles.foldersAndFiles", { folders: t("addFiles.folders", { count: folders }), files: t("addFiles.files", { count: top }) });
 }
 
 export default function AddFiles(props: AddFilesProps) {
@@ -139,22 +141,22 @@ export default function AddFiles(props: AddFilesProps) {
         <PaperModal
             open={open()}
             onClose={props.onClose}
-            title={`Add ${label()} to Drive`}
+            title={t("addFiles.title", { what: label() })}
             size="large"
             noPadding
             footer={
                 <>
                     <PaperButton variant="text" onClick={props.onClose}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant="primary" disabled={intoName() === null} onClick={add}>
-                        {intoName() === null ? "Add" : `Add to “${intoName()}”`}
+                        {intoName() === null ? t("addFiles.add") : t("addFiles.addTo", { name: intoName()! })}
                     </PaperButton>
                 </>
             }
         >
             <PaperFlex direction="column" fullWidth class={styles.picker}>
-                <PaperPageBar dense title="Places" crumbs={crumbs()} onSelectCrumb={selectCrumb} />
+                <PaperPageBar dense title={t("sidebar.label")} crumbs={crumbs()} onSelectCrumb={selectCrumb} />
                 <PaperFlex
                     direction="column"
                     flex
@@ -168,7 +170,7 @@ export default function AddFiles(props: AddFilesProps) {
                 >
                     <Show when={open()}>
                         <PaperFileView
-                            aria-label={crumbs().length > 0 ? `Folders in ${crumbs().at(-1)}` : "Places"}
+                            aria-label={crumbs().length > 0 ? t("picker.foldersIn", { name: crumbs().at(-1)! }) : t("sidebar.label")}
                             folder={spotId(spot())}
                             list={list}
                             flat
@@ -180,9 +182,9 @@ export default function AddFiles(props: AddFilesProps) {
                             }}
                             empty={
                                 spot() === null ? (
-                                    <PaperEmptyState icon="cloud_off" title="No place can take files now" description="The computers with Drive aren't connected." />
+                                    <PaperEmptyState icon="cloud_off" title={t("addFiles.noPlaces")} description={t("picker.notConnected")} />
                                 ) : (
-                                    <PaperEmptyState icon="folder_open" title="No folders in here" description="They can still go here." />
+                                    <PaperEmptyState icon="folder_open" title={t("picker.noFolders")} description={t("addFiles.noFoldersNote")} />
                                 )
                             }
                             ref={(v) => {

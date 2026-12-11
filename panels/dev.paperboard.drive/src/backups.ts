@@ -4,6 +4,7 @@ import { createEffect, createMemo, on, onCleanup } from "solid-js";
 import { onComputer, panelAssetUrl, panelsApi, type BackupLocation, type PanelItem } from "@mileniumhq/paperapi";
 import { createRead } from "@mileniumhq/paperui";
 import { backupsAt, panelBackups, type PanelBackups } from "./lib/backupFiles";
+import { t } from "./lang";
 import type { Places } from "./places";
 
 /** what a drag from a panel's backups says it comes from, and what the sidebar calls their view */
@@ -22,8 +23,8 @@ export interface BackedUpPanel extends PanelBackups {
 
 /** Why a location couldn't be read, for people. */
 function whyUnread(location: BackupLocation, error: string, on: readonly string[]): string {
-    if (location.kind !== "computer") return `${location.label}: ${error}`;
-    return on.includes(location.id) ? error : `${location.label} isn't connected.`;
+    if (location.kind !== "computer") return t("backups.locationFailed", { location: location.label, error });
+    return on.includes(location.id) ? error : t("backups.locationOff", { location: location.label });
 }
 
 /** What panels are called: as this computer has them, or the first other that does. */

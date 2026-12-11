@@ -3,6 +3,7 @@ import { createMemo, Show } from "solid-js";
 import { PaperEmptyState } from "@mileniumhq/paperui";
 import type { Found } from "./FoundView";
 import FoundPage, { type FoundPageProps } from "./FoundPage";
+import { t } from "./lang";
 import type { Places } from "./places";
 
 export default function StarredView(props: Pick<FoundPageProps, "downloads" | "clipboard" | "undo" | "stars" | "onShow" | "mode" | "onMode"> & { places: Places }) {
@@ -15,12 +16,12 @@ export default function StarredView(props: Pick<FoundPageProps, "downloads" | "c
     return (
         <FoundPage
             {...props}
-            label="Starred"
+            label={t("sidebar.starred")}
             found={found()}
             sort={{ key: "name", dir: 1 }}
             failed={props.stars.failed()}
-            failedTitle="Some starred files can't be shown"
-            empty={<Show when={!props.stars.loading()}><PaperEmptyState icon="star" title="Nothing starred" description="Star files and folders to find them here." /></Show>}
+            failedTitle={t("starred.failed")}
+            empty={<Show when={!props.stars.loading()}><PaperEmptyState icon="star" title={t("starred.empty")} description={t("starred.emptyNote")} /></Show>}
         />
     );
 }

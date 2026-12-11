@@ -28,6 +28,7 @@ import {
 } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
 import type { Drops } from "./drops";
+import { t } from "./lang";
 import { baseOf, joinPath, outermost, PANEL_ID, parentOf, type DriveEntry, type Version } from "./lib/contract";
 import type { PlacedPlace, PlacedProtected, Places } from "./places";
 import { createPreview, type Reads } from "./preview";
@@ -67,12 +68,12 @@ export default function VersionsWindow(props: VersionsWindowProps) {
     const protecting = () => (of() ? props.places.protecting(of()!.place.key, of()!.folder) : undefined);
     const title = () => {
         const one = of();
-        return one ? `Earlier versions of “${one.folder === "" ? one.place.title : baseOf(one.folder)}”` : "";
+        return one ? t("versions.title", { name: one.folder === "" ? one.place.title : baseOf(one.folder) }) : "";
     };
     return (
         <PaperModal open={props.of !== null} onClose={props.onClose} title={title()} size="full" noPadding>
             <PaperFlex direction="column" fullWidth class={styles.window}>
-                <Show when={props.of && protecting()?.id} fallback={<Show when={props.of}><PaperEmptyState icon="history" title="There are no earlier versions" description="This folder isn't backed up anymore." /></Show>} keyed>
+                <Show when={props.of && protecting()?.id} fallback={<Show when={props.of}><PaperEmptyState icon="history" title={t("versions.none")} description={t("versions.noneNote")} /></Show>} keyed>
                     {(_id) => <Versions {...props} of={of()!} folder={protecting()!} />}
                 </Show>
             </PaperFlex>
@@ -148,9 +149,9 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
             const badge: PaperFileViewEntry["badge"] = !there
                 ? undefined
                 : same === undefined || same.kind !== entry.kind
-                  ? { icon: "delete", label: "Deleted since", tone: "danger" }
+                  ? { icon: "delete", label: t("versions.deletedSince"), tone: "danger" }
                   : entry.kind === "file" && (same.size !== entry.size || Math.abs(same.modified - (entry.modified ?? 0)) > SAME_MS)
-                    ? { icon: "edit", label: "Changed since", tone: "warning" }
+                    ? { icon: "edit", label: t("versions.changedSince"), tone: "warning" }
                     : undefined;
             return { name: entry.name, path: joinPath(at, entry.name), kind: entry.kind, size: entry.size ?? 0, modified: entry.modified ?? undefined, badge };
         });
@@ -189,7 +190,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
     const restore = (exists: "both" | "replace") => {
         const one = chosen();
         const paths = restoring();
-        if (!one || paths.length === 0) return void showToast({ title: "There's nothing to restore here" });
+        if (!one || paths.length === 0) return void showToast({ title: t("versions.nothingToRestore") });
         // folders open in place, so what is chosen can be in several
         for (const at of new Set(paths.map(parentOf))) void props.drops.restore(props.of.place, inPlace(at), one.version, paths.filter((path) => parentOf(path) === at), exists);
         props.onClose();
@@ -197,12 +198,12 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
     const time = (record: BackupRecord) => {
         const at = Date.parse(record.createdAt);
         const said = paperFileViewDate(at);
-        return said.includes(" at ") ? said : `${said} at ${new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+        return said.includes(" at ") ? said : t("versions.dateAt", { date: said, time: new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) });
     };
     // where each is says something once there's more than one place
     const manyPlaces = createMemo(() => new Set(kept().map(({ where }) => where)).size > 1);
     const note = (one: Kept) =>
-        [one.record.label === null ? "Made by hand" : undefined, manyPlaces() ? one.where : undefined, one.record.added === 0 ? "Nothing new" : `${formatBytes(one.record.added)} new`].filter(Boolean).join(" · ");
+        [one.record.label === null ? t("versions.byHand") : undefined, manyPlaces() ? one.where : undefined, one.record.added === 0 ? t("versions.nothingNew") : t("versions.added", { size: formatBytes(one.record.added) })].filter(Boolean).join(" · ");
     const crumbs = () => ["", ...ancestorPaths(folder())].map((path) => ({ path, label: path === "" ? (props.folder.path === "" ? props.of.place.title : baseOf(props.folder.path)) : baseOf(path) }));
 
     return (
@@ -210,10 +211,10 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
             when={kept().length > 0}
             fallback={
                 <PaperFlex fullWidth fullHeight align="center" justify="center" padding="double">
-                    <Show when={!read.error()} fallback={<PaperError fill title="Couldn't read the backups" error={read.error()!} action={{ label: "Try again", onClick: () => void read.reload() }} />}>
-                        <Show when={!read.loading()} fallback={<PaperLoader loaderStatus="indeterminate" label="Reading the backups" />}>
-                            <Show when={unread()} fallback={<PaperEmptyState icon="history" title="No backups yet" description="The first one is made in a moment." />}>
-                                {(where) => <PaperEmptyState icon="cloud_off" title="The backups can't be shown" description={`${where()} can't be read right now.`} />}
+                    <Show when={!read.error()} fallback={<PaperError fill title={t("versions.readFailed")} error={read.error()!} action={{ label: t("common.tryAgain"), onClick: () => void read.reload() }} />}>
+                        <Show when={!read.loading()} fallback={<PaperLoader loaderStatus="indeterminate" label={t("versions.reading")} />}>
+                            <Show when={unread()} fallback={<PaperEmptyState icon="history" title={t("versions.noBackups")} description={t("versions.noBackupsNote")} />}>
+                                {(where) => <PaperEmptyState icon="cloud_off" title={t("versions.unreadable")} description={t("versions.unreadableWhere", { where: where() })} />}
                             </Show>
                         </Show>
                     </Show>
@@ -224,16 +225,16 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                 <PaperFlex direction="column" flex minHeight={0} minWidth={0} class={styles.app}>
                     <ViewBar crumbs={crumbs()} inWindow onGo={(to) => (setFolder(to), setSelection([]))} mode={props.mode} onMode={props.onMode} sort={sort()} onSort={setSort}>
                         <PaperButton size="small" variant="text" onClick={() => restore("both")}>
-                            Restore a Copy
+                            {t("versions.restoreCopy")}
                         </PaperButton>
                         <PaperButton size="small" variant="primary" onClick={() => restore("replace")}>
-                            {selection().length === 0 ? "Restore All" : "Restore"}
+                            {selection().length === 0 ? t("versions.restoreAll") : t("backups.restore")}
                         </PaperButton>
                     </ViewBar>
                     <Show when={uncompared()}>
                         {(why) => (
                             <PaperFlex padding="half" fullWidth>
-                                <PaperError title="What changed since can't be shown" error={why()} />
+                                <PaperError title={t("versions.uncompared")} error={why()} />
                             </PaperFlex>
                         )}
                     </Show>
@@ -242,7 +243,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                         <Show when={chosen()?.key} keyed>
                             {(_key) => (
                                 <PaperFileView
-                                    aria-label={chosen() ? `As of ${time(chosen()!.record)}` : "Earlier versions"}
+                                    aria-label={chosen() ? t("versions.asOf", { time: time(chosen()!.record) }) : t("versions.label")}
                                     folder={folder()}
                                     list={list}
                                     mode={props.mode}
@@ -252,7 +253,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                                     onQuickLook={(entry) => (look.entry() ? look.close() : entry.kind === "file" && preview(entry))}
                                     sort={sort()}
                                     onSortChange={setSort}
-                                    empty={<PaperEmptyState icon="history" title="Nothing was here then" />}
+                                    empty={<PaperEmptyState icon="history" title={t("versions.nothingThen")} />}
                                     ref={(v) => (view = v)}
                                 />
                             )}
@@ -263,12 +264,13 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
                 <PaperFlex direction="column" minHeight={0} class={styles.timeline} classList={{ [styles.over]: compact() }}>
                     <Show when={unread()}>
                         <PaperFlex padding="half">
-                            <PaperQuote variant="warning" icon="cloud_off" title="Some backups can't be shown">
-                                <PaperText preset="body">{`${unread()} can't be read right now.`}</PaperText>
+                            <PaperQuote variant="warning" icon="cloud_off" title={t("backups.failed")}>
+                                <PaperText preset="body">{t("versions.unreadableWhere", { where: unread()! })}</PaperText>
                             </PaperQuote>
                         </PaperFlex>
                     </Show>
-                    <PaperList name="versions" fullWidth borderless scrollable="y" aria-label="Backups" value={chosen()?.key} onValueChange={(key) => setChosenKey(String(key))}>
+                    <PaperList name="versions" fullWidth borderless scrollable="y" aria-label={t("sidebar.backups")} value={chosen()?.key}
+ onValueChange={(key) => setChosenKey(String(key))}>
                         <For each={kept()}>
                             {(one) => (
                                 <PaperListItem value={one.key} icon="history" description={note(one)}>

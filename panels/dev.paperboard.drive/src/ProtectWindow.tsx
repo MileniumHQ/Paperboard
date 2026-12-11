@@ -19,12 +19,13 @@ import {
 } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
 import { baseOf, BACKUP_HOURS, PANEL_ID, type Protected } from "./lib/contract";
+import { t } from "./lang";
 import type { PlacedPlace, PlacedProtected, Places } from "./places";
 
 const KEEPS = [3, 7, 14, 30, 60, 100];
 const DEFAULTS = { everyHours: 24, keep: 14 };
 
-const everyText = (hours: number) => (hours === 1 ? "Every hour" : hours === 24 ? "Every day" : hours === 168 ? "Every week" : `Every ${hours} hours`);
+const everyText = (hours: number) => (hours === 1 ? t("protect.everyHour") : hours === 24 ? t("protect.everyDay") : hours === 168 ? t("protect.everyWeek") : t("protect.everyHours", { count: hours }));
 
 /** A folder to back up, or one that is: its place may be gone. */
 export interface ToProtect {
@@ -38,13 +39,13 @@ export interface ToProtect {
 export const toProtect = (place: PlacedPlace, path: string): ToProtect => ({ computer: place.computer, place: place.id, placeKey: place.key, path, name: path === "" ? place.title : baseOf(path) });
 
 /** What a folder that's backed up is called: an unplugged disk has no place to ask. */
-export const protectedName = (places: Places, one: PlacedProtected) => (one.path !== "" ? baseOf(one.path) : (places.find(one.placeKey)?.title ?? one.disk?.name ?? "A folder"));
+export const protectedName = (places: Places, one: PlacedProtected) => (one.path !== "" ? baseOf(one.path) : (places.find(one.placeKey)?.title ?? one.disk?.name ?? t("protect.aFolder")));
 
 /** How it is going, in one line. */
 export function protectedNote(one: Protected): string {
-    if (one.last?.error) return `The last backup failed: ${one.last.error}`;
-    const last = one.last ? `Last backed up ${when(one.last.at)}. ` : "";
-    return `${last}${one.next <= Date.now() ? "The next one is about to start." : `Next ${when(one.next)}.`}`;
+    if (one.last?.error) return t("protect.lastFailedWhy", { error: one.last.error });
+    const last = one.last ? t("protect.lastBackedUp", { when: when(one.last.at) }) : "";
+    return [last, one.next <= Date.now() ? t("protect.nextSoon") : t("protect.next", { when: when(one.next) })].filter(Boolean).join(" ");
 }
 
 export default function ProtectWindow(props: { of: ToProtect | null; places: Places; onClose: () => void; /** null while its place can't be looked into */ onVersions: ((of: ToProtect) => void) | null }) {
@@ -109,28 +110,28 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
         await status.reload();
         return result.status === "chosen";
     };
-    const changeLocation = () => act("location", "Couldn't change where backups go", async (opened) => void (await choose(opened)));
+    const changeLocation = () => act("location", t("protect.locationFailed"), async (opened) => void (await choose(opened)));
     const protect = () =>
-        act("protect", `Couldn't back up “${name()}”`, async (opened) => {
+        act("protect", t("protect.failed", { name: name() }), async (opened) => {
             // a first backup needs somewhere to go: closing that window calls it off
             if (!location() && !(await choose(opened))) return;
             await driveOn(opened.computer).calls.protect({ place: opened.place, path: opened.path, ...choice() });
-            showToast({ title: `“${name()}” is being backed up`, icon: "shield", variant: "success" });
+            showToast({ title: t("protect.started", { name: name() }), icon: "shield", variant: "success" });
         });
     const backUpNow = () =>
-        act("now", `Couldn't back up “${name()}”`, async (opened) => {
+        act("now", t("protect.failed", { name: name() }), async (opened) => {
             const one = folder();
             if (one) await driveOn(opened.computer).calls.backUp({ id: one.id });
         });
     const [stopping, setStopping] = createSignal(false);
     const stop = () =>
-        act("stop", `Couldn't stop backing up “${name()}”`, async (opened) => {
+        act("stop", t("protect.stopFailed", { name: name() }), async (opened) => {
             const one = folder();
             setStopping(false);
             if (!one) return;
             await driveOn(opened.computer).calls.unprotect({ id: one.id });
             props.onClose();
-            showToast({ title: `“${name()}” isn't backed up anymore`, message: "The backups it has are still under Backups.", icon: "remove_moderator" });
+            showToast({ title: t("protect.stopped", { name: name() }), message: t("protect.stoppedNote"), icon: "remove_moderator" });
         });
 
     // the menus flip at once, and say what is so if it couldn't be saved
@@ -144,7 +145,7 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
             try {
                 await driveOn(one.computer).calls.protectChange({ id: one.id, ...next });
             } catch (err) {
-                showError("Couldn't save how it's backed up", err);
+                showError(t("protect.changeFailed"), err);
                 setAsked({});
             }
         });
@@ -166,59 +167,59 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
             <PaperModal
                 open={props.of !== null}
                 onClose={props.onClose}
-                title={folder() ? `Backups of “${name()}”` : `Back up “${name()}”`}
+                title={folder() ? t("protect.titleBackedUp", { name: name() }) : t("protect.title", { name: name() })}
                 footer={
                     <Show
                         when={folder()}
                         fallback={
                             <>
                                 <PaperButton variant="text" onClick={props.onClose}>
-                                    Cancel
+                                    {t("common.cancel")}
                                 </PaperButton>
                                 <PaperButton variant="primary" disabled={busy() !== null || status.loading()} onClick={() => void protect()}>
-                                    Back Up
+                                    {t("protect.backUp")}
                                 </PaperButton>
                             </>
                         }
                     >
                         <PaperButton variant="text" disabled={busy() !== null} onClick={() => setStopping(true)}>
-                            Stop
+                            {t("protect.stop")}
                         </PaperButton>
                         <PaperFlex flex />
                         <Show when={props.onVersions}>
                             {(onVersions) => (
                                 <PaperButton variant="text" onClick={() => of() && onVersions()(of()!)}>
-                                    Earlier Versions
+                                    {t("protect.earlierVersions")}
                                 </PaperButton>
                             )}
                         </Show>
                         <PaperButton variant="primary" disabled={busy() !== null || !!status.value()?.progress} onClick={() => void backUpNow()}>
-                            {busy() === "now" ? "Backing Up…" : "Back Up Now"}
+                            {busy() === "now" ? t("protect.backingUp") : t("protect.backUpNow")}
                         </PaperButton>
                     </Show>
                 }
             >
                 <PaperFlex direction="column" gap="full">
                     <PaperText preset="body" color="text-muted">
-                        {`Everything in “${name()}” is copied on a schedule, and only what changed is copied again. You can look through earlier versions and bring back what you need.`}
+                        {t("protect.intro", { name: name() })}
                     </PaperText>
                     <Show when={folder()?.last?.error}>
-                        {(why) => <PaperError title="The last backup failed" error={why()} />}
+                        {(why) => <PaperError title={t("browser.lastBackupFailed")} error={why()} />}
                     </Show>
                     <PaperSettingList autoHeight>
-                        <PaperSettingItem title="Kept in" description={location() ? `${location()!.label}: ${location()!.detail}` : (status.error() ?? "Choose where its backups go.")}>
+                        <PaperSettingItem title={t("protect.keptIn")} description={location() ? t("protect.location", { name: location()!.label, detail: location()!.detail }) : (status.error() ?? t("protect.chooseLocation"))}>
                             <PaperButton variant="text" size="small" disabled={busy() !== null || status.loading()} onClick={() => void changeLocation()}>
-                                {location() ? "Change" : "Choose"}
+                                {location() ? t("protect.change") : t("protect.choose")}
                             </PaperButton>
                         </PaperSettingItem>
-                        <PaperSettingItem title="How Often">
+                        <PaperSettingItem title={t("protect.howOften")}>
                             <PaperSelectMenu name="driveBackupEvery" value={String(value().everyHours)} onValueChange={(to) => change({ everyHours: Number(to) })}>
                                 <For each={[...BACKUP_HOURS]}>{(hours) => <PaperSelectMenuItem value={String(hours)}>{everyText(hours)}</PaperSelectMenuItem>}</For>
                             </PaperSelectMenu>
                         </PaperSettingItem>
-                        <PaperSettingItem title="Keep" description="Older scheduled backups are removed. Ones made with Back Up Now stay.">
+                        <PaperSettingItem title={t("protect.keep")} description={t("protect.keepNote")}>
                             <PaperSelectMenu name="driveBackupKeep" value={String(value().keep)} onValueChange={(to) => change({ keep: Number(to) })}>
-                                <For each={keeps()}>{(keep) => <PaperSelectMenuItem value={String(keep)}>{`The newest ${keep}`}</PaperSelectMenuItem>}</For>
+                                <For each={keeps()}>{(keep) => <PaperSelectMenuItem value={String(keep)}>{t("protect.newest", { count: keep })}</PaperSelectMenuItem>}</For>
                             </PaperSelectMenu>
                         </PaperSettingItem>
                     </PaperSettingList>
@@ -234,20 +235,20 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
             <PaperModal
                 open={stopping()}
                 onClose={() => setStopping(false)}
-                title={`Stop backing up “${name()}”?`}
+                title={t("protect.stopTitle", { name: name() })}
                 size="small"
                 footer={
                     <>
                         <PaperButton variant="text" onClick={() => setStopping(false)}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton variant="danger" autofocus onClick={() => void stop()}>
-                            Stop
+                            {t("protect.stop")}
                         </PaperButton>
                     </>
                 }
             >
-                <PaperText preset="body">No new backups are made. The ones it has are kept, under Backups in the sidebar.</PaperText>
+                <PaperText preset="body">{t("protect.stopBody")}</PaperText>
             </PaperModal>
         </>
     );
@@ -258,5 +259,6 @@ function when(ms: number): string {
     const said = paperFileViewDate(ms);
     const tomorrow = new Date(Date.now() + 86_400_000).toDateString() === new Date(ms).toDateString();
     const time = new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-    return tomorrow ? `tomorrow at ${time}` : said.replace(/^(Today|Yesterday)/, (word) => word.toLowerCase());
+    return tomorrow ? t("protect.tomorrowAt", { time }) : said.replace
+(/^(Today|Yesterday)/, (word) => word.toLowerCase());
 }

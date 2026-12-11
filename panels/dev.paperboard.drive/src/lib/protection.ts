@@ -11,6 +11,7 @@ import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { baseOf, BACKUP_HOURS, type Protected } from "./contract";
 import { TRASH_NAME } from "./trash";
+import { t } from "../lang";
 
 /** what tells a scheduled backup from one someone made: those are never removed for being old */
 export const ROUTINE_LABEL = "Scheduled";
@@ -68,7 +69,7 @@ export class Protection {
         }
         if (text !== null) {
             const saved = JSON.parse(text) as unknown;
-            if (!Array.isArray(saved) || !saved.every(isProtected)) throw new Error(`The protected folders in ${this.options.saved} can't be read.`);
+            if (!Array.isArray(saved) || !saved.every(isProtected)) throw new Error(t("errors.protectedUnreadable", { file: this.options.saved }));
             this.list = saved;
         }
         this.options.onChange(this.all());
@@ -86,7 +87,7 @@ export class Protection {
 
     find(id: string): Protected {
         const one = this.list.find((other) => other.id === id);
-        if (!one) throw new Error("That folder isn't backed up anymore.");
+        if (!one) throw new Error(t("errors.notProtected"));
         return one;
     }
 
@@ -94,12 +95,12 @@ export class Protection {
     contents(id: string): BackupContents {
         const one = this.find(id);
         const root = this.rootOf(one);
-        const where = `“${this.nameOf(one)}”`;
-        if (root === null) throw new Error(`${where} isn't here right now.`);
+        const name = this.nameOf(one);
+        if (root === null) throw new Error(t("errors.notHereNow", { name }));
         const folder = path.join(root, ...one.path.split("/").filter(Boolean));
-        if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${where} isn't there anymore.`);
+        if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(t("errors.goneNow", { name }));
         // a disk that isn't mounted can leave an empty folder: a backup of that would push the good ones out
-        if (fs.readdirSync(folder).every((name) => name === TRASH_NAME)) throw new Error(`${where} is empty, so it wasn't backed up.`);
+        if (fs.readdirSync(folder).every((name) => name === TRASH_NAME)) throw new Error(t("errors.emptyNotBackedUp", { name }));
         return { paths: [""], root: folder, skip: [TRASH_NAME], name: this.nameOf(one) };
     }
 
@@ -109,7 +110,7 @@ export class Protection {
 
     /** Backs a folder up from now on; the first one is made at once. */
     async protect(place: string, rel: string, everyHours: number, keep: number): Promise<Protected> {
-        if (this.list.some((one) => one.place === place && one.path === rel)) throw new Error("That folder is backed up already.");
+        if (this.list.some((one) => one.place === place && one.path === rel)) throw new Error(t("errors.protectedAlready"));
         check(everyHours, keep);
         const one: Protected = { id: randomBytes(8).toString("hex"), place, path: rel, disk: this.options.where(place)?.disk ?? null, everyHours, keep, next: this.now(), last: null };
         await this.save([...this.list, one]);
@@ -182,7 +183,7 @@ export class Protection {
                 soon = true;
             }
             if (!this.list.some((other) => other.id === id)) continue;
-            this.options.onProblem(id, `“${name}” couldn't be backed up`, error === null ? null : new Error(error));
+            this.options.onProblem(id, t("problems.backup", { name }), error === null ? null : new Error(error));
             await this.set(id, (now) => ({ ...now, last: { at: this.now(), error }, next: this.now() + (soon ? Math.min(RETRY_MS, now.everyHours * HOUR) : now.everyHours * HOUR) }));
         }
     }
@@ -199,7 +200,7 @@ export class Protection {
             for (const record of old) await this.options.backups.delete(id, record.id);
             return null;
         } catch (err) {
-            return `It was backed up, but older backups weren't removed: ${errorMessage(err)}`;
+            return t("errors.notPruned", { error: errorMessage(err) });
         }
     }
 
@@ -245,6 +246,6 @@ export class Protection {
 }
 
 function check(everyHours: number, keep: number): void {
-    if (!(BACKUP_HOURS as readonly number[]).includes(everyHours)) throw new Error(`Backups run every ${BACKUP_HOURS.join(", ")} hours.`);
-    if (!Number.isInteger(keep) || keep < 1 || keep > KEPT_MAX) throw new Error(`Keep from 1 to ${KEPT_MAX} backups.`);
+    if (!(BACKUP_HOURS as readonly number[]).includes(everyHours)) throw new Error(t("errors.backupHours", { hours: BACKUP_HOURS.join(", ") }));
+    if (!Number.isInteger(keep) || keep < 1 || keep > KEPT_MAX) throw new Error(t("errors.keepRange", { max: KEPT_MAX }));
 }

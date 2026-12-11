@@ -3,7 +3,9 @@
 import { createMemo } from "solid-js";
 import { PaperContextMenuItem, showError } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
-import { baseOf, shortName, type Starred } from "./lib/contract";
+import { what } from "./drops";
+import { t } from "./lang";
+import { baseOf, type Starred } from "./lib/contract";
 import { placeKey, type PlacedPlace, type Places } from "./places";
 import { createReadEverywhere } from "./trash";
 
@@ -49,8 +51,8 @@ export function createStars(places: Places) {
                 try {
                     await driveOn(place.computer).calls.star({ place: place.id, paths, starred });
                 } catch (err) {
-                    const what = paths.length === 1 ? `“${shortName(baseOf(paths[0]!))}”` : `${paths.length} items`;
-                    showError(starred ? `Couldn't star ${what}` : `Couldn't remove the star from ${what}`, err);
+                    const items = what(paths.map(baseOf));
+                    showError(starred ? t("starred.starFailed", { what: items }) : t("starred.unstarFailed", { what: items }), err);
                 }
             }
         },
@@ -62,7 +64,7 @@ export function StarItem(props: { stars: Stars; items: readonly Starring[] }) {
     const starred = () => props.stars.all(props.items);
     return (
         <PaperContextMenuItem icon="star" onClick={() => void props.stars.set(props.items, !starred())}>
-            {starred() ? "Remove from Starred" : "Add to Starred"}
+            {starred() ? t("starred.remove") : t("starred.add")}
         </PaperContextMenuItem>
     );
 }

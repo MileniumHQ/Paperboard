@@ -11,6 +11,7 @@ import { createBegun } from "./begun";
 import { driveOn } from "./client";
 import { backupRef } from "./lib/backupFiles";
 import type { Clipboard } from "./clipboard";
+import { t } from "./lang";
 import { baseOf, outermost, parentOf, shortName, type Version } from "./lib/contract";
 import type { PlaceView } from "./placeView";
 import { type PlacedPlace, type Places } from "./places";
@@ -28,17 +29,20 @@ export interface TakenQuestion {
 
 export type Drops = ReturnType<typeof createDrops>;
 
+/** Some files, as a sentence about them names them: one by its name, more by how many. */
+export const what = (names: readonly string[]) => (names.length === 1 ? t("files.named", { name: shortName(names[0]!) }) : t("files.items", { count: names.length }));
+
 /** Puts files of a place in its trash; says why not when the place can't keep them. */
 export async function trash(place: PlacedPlace, paths: readonly string[], undo: Undo): Promise<{ cannot: string | null }> {
     const gone = outermost(paths);
-    const what = gone.length === 1 ? `“${shortName(baseOf(gone[0]!))}”` : `${gone.length} items`;
+    const items = what(gone.map(baseOf));
     const { calls } = driveOn(place.computer);
     const { ids, cannot } = await calls.trash({ place: place.id, paths: [...gone] });
     if (cannot !== null) return { cannot };
-    const back = undo.add(`moving ${what} to the trash`, async () => {
+    const back = undo.add(t("undo.trash", { what: items }), async () => {
         await calls.putBack({ place: place.id, ids });
     });
-    showToast({ title: `Moved ${what} to the trash`, icon: "delete", action: { label: "Undo", onClick: back } });
+    showToast({ title: t("files.trashed", { what: items }), icon: "delete", action: { label: t("common.undo"), onClick: back } });
     return { cannot: null };
 }
 
@@ -51,8 +55,8 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
             over(paths);
             if (linksLeft === 0) return;
             showToast({
-                title: linksLeft === 1 ? "A link wasn't copied" : `${linksLeft} links weren't copied`,
-                message: "A link is only copied with what it leads to, and to a disk that can hold one.",
+                title: t("files.linksLeft", { count: linksLeft }),
+                message: t("files.linksLeftNote"),
                 icon: "link_off",
                 variant: "warning",
             });
@@ -72,9 +76,9 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
     async function bring(to: PlacedPlace, drop: Entries, exists?: "both" | "replace") {
         const from = places.find(drop.from);
         const paths = outermost(drop.paths);
-        const what = paths.length === 1 ? `“${shortName(baseOf(paths[0]))}”` : `${paths.length} items`;
+        const items = what(paths.map(baseOf));
         try {
-            if (!from) throw new Error("Where it was dragged from isn't in Drive anymore.");
+            if (!from) throw new Error(t("files.fromGone"));
             const { taken, id } = await driveOn(to.computer).calls.bring({
                 place: to.id,
                 folder: drop.folder,
@@ -85,16 +89,16 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
             if (id === null) setQuestion({ names: taken, effect: drop.effect, to, drop });
             else begin(id, (landed) => {
                 void viewOf(to.key).landed(landed);
-                undo.add(drop.effect === "move" ? `moving ${what}` : `copying ${what}`, () => (drop.effect === "move" ? moveBack(from, to, paths, landed) : unmake(to, landed)));
+                undo.add(drop.effect === "move" ? t("undo.move", { what: items }) : t("undo.copy", { what: items }), () => (drop.effect === "move" ? moveBack(from, to, paths, landed) : unmake(to, landed)));
             });
         } catch (err) {
-            showError(`Couldn't ${drop.effect} ${what}`, err);
+            showError(drop.effect === "move" ? t("files.moveFailed", { what: items }) : t("files.copyFailed", { what: items }), err);
         }
     }
 
     async function unmake(place: PlacedPlace, paths: readonly string[]) {
         const { cannot } = await driveOn(place.computer).calls.trash({ place: place.id, paths: [...paths] });
-        if (cannot !== null) throw new Error(`${cannot} Delete it yourself if you don't want it.`);
+        if (cannot !== null) throw new Error(t("undo.cannotTrash", { why: cannot }));
     }
 
     /** Moves what landed back to the folders it was in. */
@@ -113,7 +117,7 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
             const { id } = await driveOn(to.computer).calls.bringBackups({ place: to.id, folder: drop.folder, backups: chosen.map((backup) => backupRef(backup, asked, to.computer)) });
             begin(id, (landed) => void viewOf(to.key).landed(landed));
         } catch (err) {
-            showError(chosen.length === 1 ? `Couldn't copy “${shortName(chosen[0].name)}”` : `Couldn't copy ${chosen.length} backups`, err);
+            showError(chosen.length === 1 ? t("files.copyFailed", { what: t("files.named", { name: shortName(chosen[0].name) }) }) : t("backups.copyFailed", { count: chosen.length }), err);
         }
     }
 
@@ -139,15 +143,15 @@ export function createDrops(places: Places, backups: Backups, viewOf: (key: stri
         arrived: ({ id, paths, linksLeft }: { id: string; paths: string[]; linksLeft: number }) => begun.over(id, { paths, linksLeft }),
         /** Puts files of an earlier version in a folder: in place of what's there, or beside it. */
         async restore(to: PlacedPlace, folder: string, version: Version, paths: readonly string[], exists: "both" | "replace") {
-            const what = paths.length === 1 ? `“${shortName(baseOf(paths[0]))}”` : `${paths.length} items`;
+            const items = what(paths.map(baseOf));
             try {
                 const { id } = await driveOn(to.computer).calls.bringVersion({ place: to.id, folder, version, paths: [...paths], exists });
                 begin(id, (landed) => {
                     void viewOf(to.key).landed(landed);
-                    showToast({ title: `Restored ${what}`, message: exists === "replace" ? "What was there before was kept." : undefined, icon: "history", variant: "success" });
+                    showToast({ title: t("files.restored", { what: items }), message: exists === "replace" ? t("files.restoredKept") : undefined, icon: "history", variant: "success" });
                 });
             } catch (err) {
-                showError(`Couldn't restore ${what}`, err);
+                showError(t("files.restoreFailed", { what: items }), err);
             }
         },
         /** Pastes what was copied or cut into a folder. */

@@ -12,6 +12,7 @@ import type { Protection } from "./lib/protection";
 import type { Bring, Transfers } from "./lib/transfers";
 import { FOUND_MAX, search } from "./lib/search";
 import type { FileChange, FileChangeKind } from "./lib/watch";
+import { t } from "./lang";
 
 const CATEGORY = "Drive";
 
@@ -26,15 +27,28 @@ export function fileEvent(place: Place, { kind, path: rel }: FileChange): { even
     return { event: FILE_EVENTS[kind], payload };
 }
 
-const FILE_LABEL: Record<FileChangeKind, string> = { added: "Added", changed: "Changed", removed: "Removed" };
+/** What each value of a file event is called. */
+function fileNames(kind: FileChangeKind): { path: string; name: string; place: string; item: string } {
+    switch (kind) {
+        case "added":
+            return { path: t("blocks.fileAdded.path"), name: t("blocks.fileAdded.fileName"), place: t("blocks.fileAdded.place"), item: t("blocks.fileAdded.item") };
+        case "changed":
+            return { path: t("blocks.fileChanged.path"), name: t("blocks.fileChanged.fileName"), place: t("blocks.fileChanged.place"), item: t("blocks.fileChanged.item") };
+        case "removed":
+            return { path: t("blocks.fileRemoved.path"), name: t("blocks.fileRemoved.fileName"), place: t("blocks.fileRemoved.place"), item: t("blocks.fileRemoved.item") };
+    }
+}
 
 /** What a file event fires with; a removed file is no longer a Drive Item. */
-const fileValues = (kind: FileChangeKind) => ({
-    file: { type: "text", name: `${FILE_LABEL[kind]} File's Path`, description: kind === "removed" ? "Where it was on this computer" : "Where it is on this computer" },
-    name: { type: "text", name: `${FILE_LABEL[kind]} File's Name` },
-    place: { type: "place", name: `${FILE_LABEL[kind]} File's Place` },
-    ...(kind === "removed" ? {} : { item: { type: "item", name: `${FILE_LABEL[kind]} Drive Item`, optional: true, description: "The file, when it's in Drive's own files" } }),
-});
+const fileValues = (kind: FileChangeKind) => {
+    const names = fileNames(kind);
+    return {
+        file: { type: "text", name: names.path, description: kind === "removed" ? t("blocks.fileEvent.wasAt") : t("blocks.fileEvent.isAt") },
+        name: { type: "text", name: names.name },
+        place: { type: "place", name: names.place },
+        ...(kind === "removed" ? {} : { item: { type: "item", name: names.item, optional: true, description: t("blocks.fileEvent.itemDescription") } }),
+    };
+};
 
 /** What the service does for the blocks beyond the drive itself. */
 export interface DriveBlockHooks {
@@ -79,14 +93,14 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
     const versionsOf = async (target: string) => {
         const everywhere = await hooks.everywhere();
         const unread = everywhere.filter(({ error }) => error !== null);
-        if (unread.length > 0) throw new Error(unread.map(({ location, error }) => `${location.label} can't be read right now: ${error}`).join(" "));
+        if (unread.length > 0) throw new Error(unread.map(({ location, error }) => t("errors.locationUnreadable", { location: location.label, error: String(error) })).join(" "));
         return everywhere.flatMap(({ location, backups }) =>
             backups.filter((record) => record.target === target).map((record) => ({ version: { target, backupId: record.id, locationId: location.id }, at: Date.parse(record.createdAt) })),
         );
     };
     const protectedAt = (folder: string) => {
         const one = protection.all().find(({ place, path }) => place === OWN_PLACE && path === folder);
-        if (!one) throw new Error(`“${folder === "" ? "Drive" : folder}” isn't backed up.`);
+        if (!one) throw new Error(t("errors.notBackedUp", { name: folder === "" ? "Drive" : folder }));
         return one;
     };
     // a written file, and any folder the write made, shows in the folder above it
@@ -108,41 +122,41 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
         types: [
             {
                 id: "item",
-                name: "Drive Item",
+                name: t("blocks.item.name"),
                 icon: "draft",
-                description: "A file or folder in the drive, by its path from the drive's top, such as Photos/beach.jpg",
+                description: t("blocks.item.description"),
                 base: "text",
                 fields: {
-                    name: { type: "text", name: "Name", resolve: async (path: string) => (await drive.stat(path)).name },
+                    name: { type: "text", name: t("blocks.inputs.name"), resolve: async (path: string) => (await drive.stat(path)).name },
                     folder: {
                         type: "boolean",
-                        name: "Is Folder",
+                        name: t("blocks.item.isFolder"),
                         resolve: async (path: string) => (await drive.stat(path)).kind === "folder",
                     },
                     size: {
                         type: "number",
-                        name: "Size (bytes)",
-                        description: "A file's size in bytes; 0 for a folder",
+                        name: t("blocks.item.size"),
+                        description: t("blocks.item.sizeDescription"),
                         resolve: async (path: string) => (await drive.stat(path)).size,
                     },
-                    modified: { type: "timestamp", name: "Last Modified", resolve: async (path: string) => (await drive.stat(path)).modified },
-                    parent: { type: "text", name: "Parent Folder", description: "The folder it's in; empty at the drive's top", resolve: (path: string) => parentOf(path) },
+                    modified: { type: "timestamp", name: t("blocks.item.modified"), resolve: async (path: string) => (await drive.stat(path)).modified },
+                    parent: { type: "text", name: t("blocks.item.parent"), description: t("blocks.item.parentDescription"), resolve: (path: string) => parentOf(path) },
                 },
             },
             {
                 id: "place",
-                name: "Place",
+                name: t("blocks.place.name"),
                 icon: "folder_special",
-                description: "A place Drive shows, by its folder on this computer: Drive's own files, a disk plugged in, or a linked folder",
+                description: t("blocks.place.description"),
                 base: "text",
                 choices: () => hooks.places().map(({ name, location }) => ({ label: name, value: location })),
                 fields: {
                     name: {
                         type: "text",
-                        name: "Name",
+                        name: t("blocks.inputs.name"),
                         resolve: (folder: string) => {
                             const one = hooks.places().find(({ location }) => location === folder);
-                            if (!one) throw new Error(`“${folder}” isn't a place in Drive.`);
+                            if (!one) throw new Error(t("errors.notPlace", { name: folder }));
                             return one.name;
                         },
                     },
@@ -150,18 +164,18 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "computer",
-                name: "Computer",
+                name: t("blocks.computer.name"),
                 icon: "computer",
-                description: "One of the computers paired with this one, or this one",
+                description: t("blocks.computer.description"),
                 base: "text",
                 choices: async () => (await hooks.computers()).map(({ id, name }) => ({ label: name, value: id })),
                 fields: {
                     name: {
                         type: "text",
-                        name: "Name",
+                        name: t("blocks.inputs.name"),
                         resolve: async (id: string) => {
                             const one = (await hooks.computers()).find((computer) => computer.id === id);
-                            if (!one) throw new Error("That computer isn't paired with this one.");
+                            if (!one) throw new Error(t("errors.notPaired"));
                             return one.name;
                         },
                     },
@@ -171,12 +185,12 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
         values: [
             {
                 id: "files-in-folder",
-                name: "Files in Folder",
+                name: t("blocks.filesInFolder.name"),
                 category: CATEGORY,
                 icon: "folder_open",
-                description: "The files and folders in a folder of the drive, folders first; leave the folder empty for the drive's top",
-                text: "Files in folder {folder}",
-                inputs: { folder: { type: "text", name: "Folder", optional: true } },
+                description: t("blocks.filesInFolder.description"),
+                text: t("blocks.filesInFolder.text"),
+                inputs: { folder: { type: "text", name: t("blocks.inputs.folder"), optional: true } },
                 type: "list<item>",
                 read: async ({ folder }: { folder?: string }) => {
                     const entries = await drive.list(folder ?? "");
@@ -187,72 +201,72 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "find-files",
-                name: "Find Files",
+                name: t("blocks.findFiles.name"),
                 category: CATEGORY,
                 icon: "search",
-                description: "The files and folders whose names have these words, in a folder and all it holds; leave the folder empty for the whole drive",
-                text: "Files named {words} in folder {folder}",
+                description: t("blocks.findFiles.description"),
+                text: t("blocks.findFiles.text"),
                 inputs: {
-                    words: { type: "text", name: "Words" },
-                    folder: { type: "text", name: "Folder", optional: true },
+                    words: { type: "text", name: t("blocks.inputs.words") },
+                    folder: { type: "text", name: t("blocks.inputs.folder"), optional: true },
                 },
                 type: "list<item>",
                 read: async ({ words, folder }: { words: string; folder?: string }) => {
                     const found: string[] = [];
                     const more = await search(words, [{ place: OWN_PLACE, drive, folder: folder ?? "" }], (_place, entries) => found.push(...entries.map(({ path }) => path)), new AbortController().signal);
                     // part of the answer would pass for all of it
-                    if (more) throw new Error(`More than ${FOUND_MAX} files and folders have these words in their names. Search with more of them, or in one folder.`);
+                    if (more) throw new Error(t("errors.foundTooMany", { max: FOUND_MAX }));
                     return found;
                 },
             },
             {
                 id: "backed-up-folders",
-                name: "Backed-Up Folders",
+                name: t("blocks.backedUpFolders.name"),
                 category: CATEGORY,
                 icon: "shield",
-                description: "The folders of the drive that are backed up on a schedule",
-                text: "Backed-up folders",
+                description: t("blocks.backedUpFolders.description"),
+                text: t("blocks.backedUpFolders.text"),
                 type: "list<text>",
                 read: async () => protection.all().filter(({ place }) => place === OWN_PLACE).map(({ path }) => path),
             },
             {
                 id: "starred-items",
-                name: "Starred Items",
+                name: t("blocks.starredItems.name"),
                 category: CATEGORY,
                 icon: "star",
-                description: "The files and folders of the drive with a star, the last one starred first",
-                text: "Starred items",
+                description: t("blocks.starredItems.description"),
+                text: t("blocks.starredItems.text"),
                 type: "list<item>",
                 read: () => hooks.starred(),
             },
             {
                 id: "recent-files",
-                name: "Recent Files",
+                name: t("blocks.recentFiles.name"),
                 category: CATEGORY,
                 icon: "schedule",
-                description: "The files of the drive opened or brought in lately, the last first",
-                text: "Recent files",
+                description: t("blocks.recentFiles.description"),
+                text: t("blocks.recentFiles.text"),
                 type: "list<item>",
                 read: () => hooks.recents(),
             },
             {
                 id: "trash",
-                name: "Items in the Trash",
+                name: t("blocks.trash.name"),
                 category: CATEGORY,
                 icon: "delete",
-                description: "What is in the drive's trash, by where each was, the last deleted first",
-                text: "Items in the trash",
+                description: t("blocks.trash.description"),
+                text: t("blocks.trash.text"),
                 type: "list<text>",
                 read: async () => (await drive.trash.list()).map(({ path }) => path),
             },
             {
                 id: "zip",
-                name: "Zip of Item",
+                name: t("blocks.zip.name"),
                 category: CATEGORY,
                 icon: "folder_zip",
-                description: "A file or folder of the drive packed into one zip, to hand to another block or save",
-                text: "Zip of {item}",
-                inputs: { item: { type: "item", name: "Item" } },
+                description: t("blocks.zip.description"),
+                text: t("blocks.zip.text"),
+                inputs: { item: { type: "item", name: t("blocks.inputs.item") } },
                 type: "file",
                 read: async ({ item }: { item: string }) => {
                     const [file] = await (await hooks.transfers.zip(OWN_PLACE, [item], true)).landed;
@@ -265,23 +279,23 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "file",
-                name: "File",
+                name: t("blocks.file.name"),
                 category: CATEGORY,
                 icon: "draft",
-                description: "A file in the drive, to hand to another block: a picture for a server's icon, or a world to import",
-                text: "File {file}",
-                inputs: { file: { type: "item", name: "File" } },
+                description: t("blocks.file.description"),
+                text: t("blocks.file.text"),
+                inputs: { file: { type: "item", name: t("blocks.inputs.file") } },
                 type: "file",
                 read: async ({ file }: { file: string }) => blockFile(baseOf(file), mediaTypeOf(file), { path: await drive.fileAt(file) }),
             },
             {
                 id: "text-of-file",
-                name: "Text of File",
+                name: t("blocks.textOfFile.name"),
                 category: CATEGORY,
                 icon: "article",
-                description: "What a text file in the drive says",
-                text: "Text of file {file}",
-                inputs: { file: { type: "item", name: "File" } },
+                description: t("blocks.textOfFile.description"),
+                text: t("blocks.textOfFile.text"),
+                inputs: { file: { type: "item", name: t("blocks.inputs.file") } },
                 type: "text",
                 read: ({ file }: { file: string }) => drive.readText(file),
             },
@@ -289,58 +303,58 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
         events: [
             {
                 id: "disk-plugged-in",
-                name: "When a Disk Is Plugged In",
+                name: t("blocks.diskPluggedIn.name"),
                 category: CATEGORY,
                 icon: "usb",
-                description: "Fires when a disk is plugged into this computer, such as a USB drive or an SD card",
-                text: "When a disk is plugged in",
+                description: t("blocks.diskPluggedIn.description"),
+                text: t("blocks.diskPluggedIn.text"),
                 values: {
-                    name: { type: "text", name: "Plugged-In Disk's Name" },
-                    folder: { type: "text", name: "Plugged-In Disk's Folder", description: "Where its files are on this computer" },
+                    name: { type: "text", name: t("blocks.diskPluggedIn.diskName") },
+                    folder: { type: "text", name: t("blocks.diskPluggedIn.folder"), description: t("blocks.diskPluggedIn.folderDescription") },
                 },
             },
             {
                 id: "disk-unplugged",
-                name: "When a Disk Is Unplugged",
+                name: t("blocks.diskUnplugged.name"),
                 category: CATEGORY,
                 icon: "usb_off",
-                description: "Fires when a disk leaves this computer, ejected or pulled out",
-                text: "When a disk is unplugged",
+                description: t("blocks.diskUnplugged.description"),
+                text: t("blocks.diskUnplugged.text"),
                 values: {
-                    name: { type: "text", name: "Unplugged Disk's Name" },
-                    folder: { type: "text", name: "Unplugged Disk's Folder", description: "Where its files were on this computer" },
+                    name: { type: "text", name: t("blocks.diskUnplugged.diskName") },
+                    folder: { type: "text", name: t("blocks.diskUnplugged.folder"), description: t("blocks.diskUnplugged.folderDescription") },
                 },
             },
             {
                 id: FILE_EVENTS.added,
-                name: "When a File Is Added",
+                name: t("blocks.fileAdded.name"),
                 category: CATEGORY,
                 icon: "note_add",
-                description: "Fires when a file is added to Drive's own files, a disk or a linked folder: saved, copied or moved in, once it's whole; each file of a folder moved in fires",
-                text: "When a file is added to {place}",
-                inputs: { place: { type: "place", name: "Place", optional: true } },
+                description: t("blocks.fileAdded.description"),
+                text: t("blocks.fileAdded.text"),
+                inputs: { place: { type: "place", name: t("blocks.inputs.place"), optional: true } },
                 filters: { place: "place" },
                 values: fileValues("added"),
             },
             {
                 id: FILE_EVENTS.changed,
-                name: "When a File Changes",
+                name: t("blocks.fileChanged.name"),
                 category: CATEGORY,
                 icon: "edit_document",
-                description: "Fires when a file in Drive's own files, a disk or a linked folder is saved again",
-                text: "When a file changes in {place}",
-                inputs: { place: { type: "place", name: "Place", optional: true } },
+                description: t("blocks.fileChanged.description"),
+                text: t("blocks.fileChanged.text"),
+                inputs: { place: { type: "place", name: t("blocks.inputs.place"), optional: true } },
                 filters: { place: "place" },
                 values: fileValues("changed"),
             },
             {
                 id: FILE_EVENTS.removed,
-                name: "When a File Is Removed",
+                name: t("blocks.fileRemoved.name"),
                 category: CATEGORY,
                 icon: "scan_delete",
-                description: "Fires when a file leaves Drive's own files, a disk or a linked folder: deleted, put in the trash, or moved out; each file of a folder that goes fires",
-                text: "When a file is removed from {place}",
-                inputs: { place: { type: "place", name: "Place", optional: true } },
+                description: t("blocks.fileRemoved.description"),
+                text: t("blocks.fileRemoved.text"),
+                inputs: { place: { type: "place", name: t("blocks.inputs.place"), optional: true } },
                 filters: { place: "place" },
                 values: fileValues("removed"),
             },
@@ -348,32 +362,32 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
         commands: [
             {
                 id: "create-folder",
-                name: "Create Folder",
+                name: t("blocks.createFolder.name"),
                 category: CATEGORY,
                 icon: "create_new_folder",
-                description: "Makes a folder; leave the folder it goes in empty for the drive's top",
-                text: "Create a folder named {name} in {folder}",
+                description: t("blocks.createFolder.description"),
+                text: t("blocks.createFolder.text"),
                 inputs: {
-                    name: { type: "text", name: "Name" },
-                    folder: { type: "text", name: "Folder", optional: true },
+                    name: { type: "text", name: t("blocks.inputs.name") },
+                    folder: { type: "text", name: t("blocks.inputs.folder"), optional: true },
                 },
                 output: "item",
                 run: async ({ name, folder }: { name: string; folder?: string }) => done(await drive.createFolder(folder ?? "", name)),
             },
             {
                 id: "copy",
-                name: "Copy Item",
+                name: t("blocks.copy.name"),
                 category: CATEGORY,
                 icon: "content_copy",
-                description: "Copies a file or folder into a folder, from this computer's drive or another's; one of the same name stays, and the copy is numbered",
-                text: "Copy {item} from {computer} into folder {folder}",
+                description: t("blocks.copy.description"),
+                text: t("blocks.copy.text"),
                 inputs: {
-                    item: { type: "item", name: "Item" },
-                    computer: { type: "computer", name: "Computer", optional: true, description: "Whose drive it's in; this computer's when left out" },
-                    folder: { type: "text", name: "Folder", optional: true },
+                    item: { type: "item", name: t("blocks.inputs.item") },
+                    computer: { type: "computer", name: t("blocks.inputs.computer"), optional: true, description: t("blocks.copy.computerDescription") },
+                    folder: { type: "text", name: t("blocks.inputs.folder"), optional: true },
                 },
                 output: "item",
-                outputName: "Copied Item",
+                outputName: t("blocks.copy.outputName"),
                 run: async ({ item, computer, folder }: { item: string; computer?: string; folder?: string }) => {
                     const from = await hooks.source(computer ?? null);
                     const started = await hooks.transfers.bring({ place: OWN_PLACE, folder: folder ?? "", effect: "copy", exists: "both", paths: [item], from }, true);
@@ -382,14 +396,14 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "restore",
-                name: "Restore from Backup",
+                name: t("blocks.restore.name"),
                 category: CATEGORY,
                 icon: "history",
-                description: "Puts a file or folder of a backed-up folder back as its newest backup by that time held it, and moves what is there now to the trash; the newest backup when the time is 0 or left out",
-                text: "Restore {item} as it was at {time}",
+                description: t("blocks.restore.description"),
+                text: t("blocks.restore.text"),
                 inputs: {
-                    item: { type: "item", name: "Item" },
-                    time: { type: "timestamp", name: "Time", optional: true },
+                    item: { type: "item", name: t("blocks.inputs.item") },
+                    time: { type: "timestamp", name: t("blocks.inputs.time"), optional: true },
                 },
                 output: "item",
                 run: async ({ item, time: asked }: { item: string; time?: number }) => {
@@ -399,10 +413,10 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
                         .all()
                         .filter(({ place, path }) => place === OWN_PLACE && (path === "" || item === path || item.startsWith(`${path}/`)))
                         .sort((a, b) => b.path.length - a.path.length)[0];
-                    if (!folder) throw new Error(`“${item}” isn't in a backed-up folder.`);
+                    if (!folder) throw new Error(t("errors.notInBackedUp", { name: item }));
                     const named = folder.path === "" ? "Drive" : baseOf(folder.path);
                     const newest = (await versionsOf(folder.id)).filter(({ at }) => time === undefined || at <= time).sort((a, b) => b.at - a.at)[0];
-                    if (!newest) throw new Error(time === undefined ? `“${named}” has no backups yet.` : `“${named}” has no backup from then.`);
+                    if (!newest) throw new Error(time === undefined ? t("errors.noBackupsYet", { name: named }) : t("errors.noBackupThen", { name: named }));
                     const inBackup = folder.path === "" ? item : item.slice(folder.path.length + 1);
                     const restore = async (into: string, paths: string[]) => (await hooks.transfers.bringVersion(OWN_PLACE, into, newest.version, paths, "replace", true)).landed;
                     if (inBackup !== "") return (await restore(parentOf(item), [inBackup]))[0]!;
@@ -413,14 +427,14 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "rename",
-                name: "Rename Item",
+                name: t("blocks.rename.name"),
                 category: CATEGORY,
                 icon: "edit",
-                description: "Gives a file or folder a new name, in the folder it's in",
-                text: "Rename {item} to {name}",
+                description: t("blocks.rename.description"),
+                text: t("blocks.rename.text"),
                 inputs: {
-                    item: { type: "item", name: "Item" },
-                    name: { type: "text", name: "New Name" },
+                    item: { type: "item", name: t("blocks.inputs.item") },
+                    name: { type: "text", name: t("blocks.inputs.newName") },
                 },
                 output: "item",
                 run: async ({ item, name }: { item: string; name: string }) => {
@@ -431,14 +445,14 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "move",
-                name: "Move Item",
+                name: t("blocks.move.name"),
                 category: CATEGORY,
                 icon: "drive_file_move",
-                description: "Moves a file or folder into another folder; leave the folder empty for the drive's top",
-                text: "Move {item} into folder {folder}",
+                description: t("blocks.move.description"),
+                text: t("blocks.move.text"),
                 inputs: {
-                    item: { type: "item", name: "Item" },
-                    folder: { type: "text", name: "Folder", optional: true },
+                    item: { type: "item", name: t("blocks.inputs.item") },
+                    folder: { type: "text", name: t("blocks.inputs.folder"), optional: true },
                 },
                 output: "item",
                 run: async ({ item, folder }: { item: string; folder?: string }) => {
@@ -449,12 +463,12 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "delete",
-                name: "Move to Trash",
+                name: t("blocks.delete.name"),
                 category: CATEGORY,
                 icon: "delete",
-                description: "Moves a file or a folder to the trash, where it stays for 30 days",
-                text: "Move {item} to the trash",
-                inputs: { item: { type: "item", name: "Item" } },
+                description: t("blocks.delete.description"),
+                text: t("blocks.delete.text"),
+                inputs: { item: { type: "item", name: t("blocks.inputs.item") } },
                 run: async ({ item }: { item: string }) => {
                     await hooks.toTrash([item]);
                     changed([parentOf(item)]);
@@ -462,12 +476,12 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "star",
-                name: "Star Item",
+                name: t("blocks.star.name"),
                 category: CATEGORY,
                 icon: "star",
-                description: "Gives a file or folder a star, so it shows in Starred",
-                text: "Star {item}",
-                inputs: { item: { type: "item", name: "Item" } },
+                description: t("blocks.star.description"),
+                text: t("blocks.star.text"),
+                inputs: { item: { type: "item", name: t("blocks.inputs.item") } },
                 run: async ({ item }: { item: string }) => {
                     await drive.stat(item);
                     await hooks.star([item], true);
@@ -475,26 +489,26 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "unstar",
-                name: "Remove Star",
+                name: t("blocks.unstar.name"),
                 category: CATEGORY,
                 icon: "star",
-                description: "Takes the star away from a file or folder",
-                text: "Remove the star from {item}",
-                inputs: { item: { type: "item", name: "Item" } },
+                description: t("blocks.unstar.description"),
+                text: t("blocks.unstar.text"),
+                inputs: { item: { type: "item", name: t("blocks.inputs.item") } },
                 run: ({ item }: { item: string }) => hooks.star([item], false),
             },
             {
                 id: "put-back",
-                name: "Put Back from Trash",
+                name: t("blocks.putBack.name"),
                 category: CATEGORY,
                 icon: "restore_from_trash",
-                description: "Puts a deleted file or folder back where it was; the newest, when the trash has several from there",
-                text: "Put {item} back from the trash",
-                inputs: { item: { type: "text", name: "Item" } },
+                description: t("blocks.putBack.description"),
+                text: t("blocks.putBack.text"),
+                inputs: { item: { type: "text", name: t("blocks.inputs.item") } },
                 output: "item",
                 run: async ({ item }: { item: string }) => {
                     const trashed = (await drive.trash.list()).find(({ path }) => path === item);
-                    if (!trashed) throw new Error(`“${item}” isn't in the trash.`);
+                    if (!trashed) throw new Error(t("errors.itemNotInTrash", { name: item }));
                     const [back] = await hooks.putBack([trashed.id]);
                     changed(ancestorsOf(back).map(parentOf));
                     return back;
@@ -502,27 +516,27 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "delete-immediately",
-                name: "Delete Immediately",
+                name: t("blocks.deleteImmediately.name"),
                 category: CATEGORY,
                 icon: "delete_forever",
-                description: "Deletes something in the trash for good; the newest, when the trash has several from there",
-                text: "Delete {item} immediately",
+                description: t("blocks.deleteImmediately.description"),
+                text: t("blocks.deleteImmediately.text"),
                 dangerous: true,
-                inputs: { item: { type: "text", name: "Item" } },
+                inputs: { item: { type: "text", name: t("blocks.inputs.item") } },
                 run: async ({ item }: { item: string }) => {
                     const trashed = (await drive.trash.list()).find(({ path }) => path === item);
-                    if (!trashed) throw new Error(`“${item}” isn't in the trash.`);
+                    if (!trashed) throw new Error(t("errors.itemNotInTrash", { name: item }));
                     await hooks.removeFromTrash([trashed.id]);
                     changed([]);
                 },
             },
             {
                 id: "empty-trash",
-                name: "Empty Trash",
+                name: t("blocks.emptyTrash.name"),
                 category: CATEGORY,
                 icon: "delete_forever",
-                description: "Deletes everything in the drive's trash for good",
-                text: "Empty the trash",
+                description: t("blocks.emptyTrash.description"),
+                text: t("blocks.emptyTrash.text"),
                 dangerous: true,
                 run: async () => {
                     await hooks.removeFromTrash((await drive.trash.list()).map(({ id }) => id));
@@ -531,15 +545,15 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "protect-folder",
-                name: "Back Up a Folder",
+                name: t("blocks.protectFolder.name"),
                 category: CATEGORY,
                 icon: "shield",
-                description: "Backs a folder up every so many hours (1, 3, 6, 12, 24 or 168) and keeps the newest backups; leave the folder empty for the whole drive",
-                text: "Back up folder {folder} every {hours} hours, keeping {keep} backups",
+                description: t("blocks.protectFolder.description"),
+                text: t("blocks.protectFolder.text"),
                 inputs: {
-                    folder: { type: "text", name: "Folder", optional: true },
-                    hours: { type: "number", name: "Hours", default: 24 },
-                    keep: { type: "number", name: "Keep", default: 14 },
+                    folder: { type: "text", name: t("blocks.inputs.folder"), optional: true },
+                    hours: { type: "number", name: t("blocks.inputs.hours"), default: 24 },
+                    keep: { type: "number", name: t("blocks.inputs.keep"), default: 14 },
                 },
                 run: async ({ folder, hours, keep }: { folder?: string; hours: number; keep: number }) => {
                     await hooks.protect(OWN_PLACE, folder ?? "", hours, keep);
@@ -547,102 +561,102 @@ export function driveBlocks(drive: Drive, protection: Protection, hooks: DriveBl
             },
             {
                 id: "unprotect-folder",
-                name: "Stop Backing Up a Folder",
+                name: t("blocks.unprotectFolder.name"),
                 category: CATEGORY,
                 icon: "remove_moderator",
-                description: "Makes no more backups of a folder; the ones it has stay",
-                text: "Stop backing up folder {folder}",
-                inputs: { folder: { type: "text", name: "Folder", optional: true } },
+                description: t("blocks.unprotectFolder.description"),
+                text: t("blocks.unprotectFolder.text"),
+                inputs: { folder: { type: "text", name: t("blocks.inputs.folder"), optional: true } },
                 run: async ({ folder }: { folder?: string }) => protection.unprotect(protectedAt(folder ?? "").id),
             },
             {
                 id: "change-backup-schedule",
-                name: "Change Backup Schedule",
+                name: t("blocks.changeBackupSchedule.name"),
                 category: CATEGORY,
                 icon: "schedule",
-                description: "Backs a folder that is backed up on a schedule up every so many hours (1, 3, 6, 12, 24 or 168) and keeps that many of the newest",
-                text: "Back up folder {folder} every {hours} hours instead, keeping {keep} backups",
+                description: t("blocks.changeBackupSchedule.description"),
+                text: t("blocks.changeBackupSchedule.text"),
                 inputs: {
-                    folder: { type: "text", name: "Folder", optional: true },
-                    hours: { type: "number", name: "Hours", default: 24 },
-                    keep: { type: "number", name: "Keep", default: 14 },
+                    folder: { type: "text", name: t("blocks.inputs.folder"), optional: true },
+                    hours: { type: "number", name: t("blocks.inputs.hours"), default: 24 },
+                    keep: { type: "number", name: t("blocks.inputs.keep"), default: 14 },
                 },
                 run: ({ folder, hours, keep }: { folder?: string; hours: number; keep: number }) => protection.change(protectedAt(folder ?? "").id, { everyHours: hours, keep }),
             },
             {
                 id: "back-up-now",
-                name: "Back Up a Folder Now",
+                name: t("blocks.backUpNow.name"),
                 category: CATEGORY,
                 icon: "backup",
-                description: "Makes a backup now of a folder that is backed up on a schedule",
-                text: "Back up folder {folder} now",
-                inputs: { folder: { type: "text", name: "Folder", optional: true } },
+                description: t("blocks.backUpNow.description"),
+                text: t("blocks.backUpNow.text"),
+                inputs: { folder: { type: "text", name: t("blocks.inputs.folder"), optional: true } },
                 run: async ({ folder }: { folder?: string }, run) => protection.backUp(protectedAt(folder ?? "").id, run.signal),
             },
             {
                 id: "link-folder",
-                name: "Link Folder",
+                name: t("blocks.linkFolder.name"),
                 category: CATEGORY,
                 icon: "add_link",
-                description: "Shows a folder of this computer in Drive's sidebar, by its full path; its files stay where they are",
-                text: "Link folder {folder} to Drive",
-                inputs: { folder: { type: "text", name: "Folder" } },
+                description: t("blocks.linkFolder.description"),
+                text: t("blocks.linkFolder.text"),
+                inputs: { folder: { type: "text", name: t("blocks.inputs.folder") } },
                 run: async ({ folder }: { folder: string }) => void (await hooks.link(folder)),
             },
             {
                 id: "unlink-folder",
-                name: "Unlink Folder",
+                name: t("blocks.unlinkFolder.name"),
                 category: CATEGORY,
                 icon: "link_off",
-                description: "Stops showing a linked folder in Drive, by its full path; its files stay where they are",
-                text: "Unlink folder {folder} from Drive",
-                inputs: { folder: { type: "text", name: "Folder" } },
+                description: t("blocks.unlinkFolder.description"),
+                text: t("blocks.unlinkFolder.text"),
+                inputs: { folder: { type: "text", name: t("blocks.inputs.folder") } },
                 run: async ({ folder }: { folder: string }) => {
                     // quiet: a linked folder that isn't there now is known by its path alone
                     const real = await fs.promises.realpath(folder).catch(() => folder);
                     const linked = hooks.places().find((place) => place.kind === "folder" && (place.location === folder || place.location === real));
-                    if (!linked) throw new Error(`“${folder}” isn't linked.`);
+                    if (!linked) throw new Error(t("errors.folderNotLinked", { name: folder }));
                     await hooks.unlink(linked.id);
                 },
             },
             {
                 id: "eject-disk",
-                name: "Eject Disk",
+                name: t("blocks.ejectDisk.name"),
                 category: CATEGORY,
                 icon: "eject",
-                description: "Lets a disk go so it can be pulled out, by the folder its files are in, as When a Disk Is Plugged In gives it",
-                text: "Eject the disk at {folder}",
-                inputs: { folder: { type: "text", name: "Folder" } },
+                description: t("blocks.ejectDisk.description"),
+                text: t("blocks.ejectDisk.text"),
+                inputs: { folder: { type: "text", name: t("blocks.inputs.folder") } },
                 run: async ({ folder }: { folder: string }) => {
                     const disk = hooks.places().find((place) => place.kind === "disk" && place.location === folder);
-                    if (!disk) throw new Error(`No disk is plugged in at “${folder}”.`);
+                    if (!disk) throw new Error(t("errors.noDiskAt", { folder }));
                     await hooks.eject(disk.id);
                 },
             },
             {
                 id: "write-text-file",
-                name: "Write Text File",
+                name: t("blocks.writeTextFile.name"),
                 category: CATEGORY,
                 icon: "edit_document",
-                description: "Writes text to a file, replacing what it held, and makes the folders on its path",
-                text: "Write {text} to file {file}",
+                description: t("blocks.writeTextFile.description"),
+                text: t("blocks.writeTextFile.text"),
                 inputs: {
-                    text: { type: "text", name: "Text" },
-                    file: { type: "text", name: "File" },
+                    text: { type: "text", name: t("blocks.inputs.text") },
+                    file: { type: "text", name: t("blocks.inputs.file") },
                 },
                 output: "item",
                 run: async ({ text, file }: { text: string; file: string }) => written(await drive.writeFile(file, text)),
             },
             {
                 id: "save-file",
-                name: "Save File",
+                name: t("blocks.saveFile.name"),
                 category: CATEGORY,
                 icon: "save",
-                description: "Saves a file another block gave, such as a world's export, replacing what was there, and makes the folders on its path",
-                text: "Save {file} as {path}",
+                description: t("blocks.saveFile.description"),
+                text: t("blocks.saveFile.text"),
                 inputs: {
-                    file: { type: "file", name: "File" },
-                    path: { type: "text", name: "Path", optional: true, description: "Where it goes, with its name; the drive's top, under the file's own name, when left out" },
+                    file: { type: "file", name: t("blocks.inputs.file") },
+                    path: { type: "text", name: t("blocks.inputs.path"), optional: true, description: t("blocks.saveFile.pathDescription") },
                 },
                 output: "item",
                 run: async ({ file, path }: { file: BlockFile; path?: string }) => written(await drive.writeStream(path ?? file.name, () => blockFileStream(file), file.size)),

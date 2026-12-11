@@ -7,6 +7,7 @@ import fs from "node:fs";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import type { DriveEntry } from "./contract";
 import type { Drive } from "./drive";
+import { t } from "../lang";
 
 export interface Kept {
     place: string;
@@ -22,8 +23,11 @@ export class KeptList<T extends Kept> {
     constructor(
         private readonly options: {
             file: string;
-            /** what it keeps, for people: "recent files" */
-            what: string;
+            /** what people read when it still can't be read: its file, and why */
+            cannotRead: (file: string, error: string) => string;
+            /** what people read when reading it just failed: its file, and why */
+            unreadIn: (file: string, error: string) => string;
+
             isKept: (one: unknown) => one is T;
             /** two that are the same thing: the later one goes */
             same: (a: T, b: T) => boolean;
@@ -47,7 +51,7 @@ export class KeptList<T extends Kept> {
         } catch (err) {
             return this.failed(err);
         }
-        if (!Array.isArray(saved) || !saved.every(this.options.isKept)) return this.failed(new Error("It isn't a list Drive made."));
+        if (!Array.isArray(saved) || !saved.every(this.options.isKept)) return this.failed(new Error(t("errors.notAList")));
         this.kept = saved;
         if (this.unread) {
             this.unread = null;
@@ -91,13 +95,13 @@ export class KeptList<T extends Kept> {
     /** It's read again first, in case it was mended. */
     private async readable(): Promise<void> {
         if (this.unread) await this.open().catch(() => {}); // quiet: the error is the one below
-        if (this.unread) throw new Error(`Drive can't read its ${this.options.what} (${this.options.file}): ${this.unread.message}`);
+        if (this.unread) throw new Error(this.options.cannotRead(this.options.file, this.unread.message));
     }
 
     private failed(err: unknown): never {
         this.unread = err instanceof Error ? err : new Error(String(err));
         this.options.onUnread?.(this.unread);
-        throw new Error(`The ${this.options.what} in ${this.options.file} can't be read: ${this.unread.message}`, { cause: err });
+        throw new Error(this.options.unreadIn(this.options.file, this.unread.message), { cause: err });
     }
 }
 

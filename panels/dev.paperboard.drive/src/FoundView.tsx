@@ -17,9 +17,10 @@ import {
 import { driveOn } from "./client";
 import type { Clipboard } from "./clipboard";
 import type { Downloads } from "./downloads";
-import { trash } from "./drops";
+import { trash, what } from "./drops";
 import { elsewhere, isMac, keyName } from "./keys";
-import { parentOf, shortName, type DriveEntry } from "./lib/contract";
+import { t } from "./lang";
+import { parentOf, type DriveEntry } from "./lib/contract";
 import { createFiles } from "./lib/files";
 import { whereOf, type PlacedPlace } from "./places";
 import { createPreview } from "./preview";
@@ -107,10 +108,10 @@ export default function FoundView(props: FoundViewProps) {
         for (const some of byPlace(chosen)) {
             try {
                 const { cannot } = await trash(some[0].place, some.map(({ entry }) => entry.path), props.undo);
-                if (cannot !== null) throw new Error(`${cannot} Delete it in its folder instead.`);
+                if (cannot !== null) throw new Error(t("found.cannotTrash", { why: cannot }));
                 props.onGone?.(some);
             } catch (err) {
-                showError(some.length === 1 ? `Couldn't delete “${shortName(some[0].entry.name)}”` : `Couldn't delete ${some.length} items`, err);
+                showError(t("files.deleteFailed", { what: what(some.map(({ entry }) => entry.name)) }), err);
             }
         }
     }
@@ -166,31 +167,31 @@ export default function FoundView(props: FoundViewProps) {
                 ref={(v) => (view = v)}
             />
             <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
-                <PaperContextMenuHeader>{one()?.entry.name ?? `${menuOn().length} items`}</PaperContextMenuHeader>
+                <PaperContextMenuHeader>{one()?.entry.name ?? t("files.items", { count: menuOn().length })}</PaperContextMenuHeader>
                 <Show when={one()}>
                     {(at) => (
                         <>
-                            <PaperContextMenuItem icon={at().entry.kind === "folder" ? "folder_open" : "visibility"} keybind="Enter" onClick={() => open(at())}>
-                                Open
+                            <PaperContextMenuItem icon={at().entry.kind === "folder" ? "folder_open" : "visibility"} keybind="Enter" /* strings: key name */ onClick={() => open(at())}>
+                                {t("common.open")}
                             </PaperContextMenuItem>
                             <PaperContextMenuItem icon="folder" onClick={() => props.onShow(at().place, parentOf(at().entry.path), at().entry.path)}>
-                                Show in Folder
+                                {t("found.showInFolder")}
                             </PaperContextMenuItem>
                         </>
                     )}
                 </Show>
                 <PaperContextMenuItem icon="download" onClick={() => download(menuOn())}>
-                    {one()?.entry.kind === "file" ? "Download" : "Download as Zip"}
+                    {one()?.entry.kind === "file" ? t("common.download") : t("common.downloadZip")}
                 </PaperContextMenuItem>
                 <Show when={byPlace(menuOn()).length === 1}>
                     <PaperContextMenuItem icon="content_copy" keybind={keyName("C")} onClick={() => copy(menuOn())}>
-                        Copy
+                        {t("common.copy")}
                     </PaperContextMenuItem>
                 </Show>
                 <StarItem stars={props.stars} items={menuOn().map(({ place, entry }) => ({ place, path: entry.path }))} />
                 <PaperSeparator />
-                <PaperContextMenuItem icon="delete" danger keybind={isMac() ? "⌘⌫" : "Delete"} onClick={() => void toTrash(menuOn())}>
-                    Move to Trash
+                <PaperContextMenuItem icon="delete" danger keybind={isMac() ? "⌘⌫" : "Delete"} /* strings: key name */ onClick={() => void toTrash(menuOn())}>
+                    {t("common.moveToTrash")}
                 </PaperContextMenuItem>
             </PaperContextMenu>
             <look.Modal />

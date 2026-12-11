@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import { PaperButton, PaperEmptyState, PaperFlex, PaperIcon, PaperProvider } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
 import App from "./App";
+import { t } from "./lang";
 
 const root = document.getElementById("app");
 // a page with nothing to render into is broken: say so instead of a blank panel
@@ -20,9 +21,9 @@ render(
                     console.error("[drive] could not start:", err);
                     return (
                         <PaperFlex fullWidth fullHeight align="center" justify="center" padding="double">
-                            <PaperEmptyState icon="error" title="Drive could not start" description={errorMessage(err)} role="alert">
+                            <PaperEmptyState icon="error" title={t("start.failed")} description={errorMessage(err)} role="alert">
                                 <PaperButton variant="primary" onClick={() => location.reload()}>
-                                    <PaperIcon>refresh</PaperIcon> Reload
+                                    <PaperIcon>refresh</PaperIcon> {t("start.reload")}
                                 </PaperButton>
                             </PaperEmptyState>
                         </PaperFlex>

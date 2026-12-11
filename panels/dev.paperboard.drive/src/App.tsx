@@ -53,7 +53,8 @@ import RecentsView from "./RecentsView";
 import { createStars } from "./stars";
 import StarredView from "./StarredView";
 import { createTrash } from "./trash";
-import { VERBS } from "./Transfers";
+import { what } from "./drops";
+import { t } from "./lang";
 import TrashView from "./TrashView";
 import { createUndo } from "./undo";
 import { createFoundViewMode, createViewMode } from "./ViewBar";
@@ -79,12 +80,21 @@ function savedPlace(): string | null {
 
 /** What is happening in a place, when something is. */
 function busyNote(uploading: number, transfers: readonly PlacedTransfer[]): string | undefined {
-    if (transfers.some(({ error }) => error !== undefined)) return "Something didn't finish";
-    if (uploading > 0) return uploading === 1 ? "Uploading 1 file" : `Uploading ${uploading} files`;
+    if (transfers.some(({ error }) => error !== undefined)) return t("sidebar.busy.failed");
+    if (uploading > 0) return t("sidebar.busy.uploading", { count: uploading });
     const count = transfers.reduce((n, transfer) => n + transfer.count, 0);
     if (count === 0) return undefined;
-    const verb = transfers.every(({ effect }) => effect === transfers[0]!.effect) ? VERBS[transfers[0]!.effect] : "Copying";
-    return count === 1 ? `${verb} 1 item` : `${verb} ${count} items`;
+    const effect = transfers.every(({ effect }) => effect === transfers[0]!.effect) ? transfers[0]!.effect : "copy";
+    switch (effect) {
+        case "copy":
+            return t("sidebar.busy.copying", { count });
+        case "move":
+            return t("sidebar.busy.moving", { count });
+        case "zip":
+            return t("sidebar.busy.packing", { count });
+        case "restore":
+            return t("sidebar.busy.restoring", { count });
+    }
 }
 
 export default function App() {
@@ -109,7 +119,8 @@ export default function App() {
                     onCleanup(
                         driveOn(id).events.unplugged((disk) => {
                             const computer = places.several() ? places.computers().find((c) => c.id === id)?.name : undefined;
-                            showToast({ title: `“${shortName(disk.name)}” was unplugged${computer ? ` from ${computer}` : ""}`, message: "Eject a disk before you pull it out, so nothing is lost.", icon: "usb_off", variant: "warning" });
+                            const name = shortName(disk.name);
+                            showToast({ title: computer ? t("places.unpluggedFrom", { name, computer }) : t("places.unplugged", { name }), message: t("places.unpluggedNote"), icon: "usb_off", variant: "warning" });
                         }),
                     );
                     onCleanup(driveOn(id).events.arrived((arrival) => drops.arrived(arrival)));
@@ -228,16 +239,16 @@ export default function App() {
     };
     const failingNote = () => {
         const failing = places.protections().filter((one) => one.last?.error).length;
-        return failing === 0 ? undefined : failing === 1 ? "1 couldn't be backed up" : `${failing} couldn't be backed up`;
+        return failing === 0 ? undefined : t("sidebar.failing", { count: failing });
     };
     const [linking, setLinking] = createSignal(false);
 
     async function eject(place: PlacedPlace) {
         try {
             await driveOn(place.computer).calls.eject({ id: place.id });
-            showToast({ title: `“${shortName(place.name)}” can be unplugged`, icon: "eject", variant: "success" });
+            showToast({ title: t("places.ejected", { name: shortName(place.name) }), icon: "eject", variant: "success" });
         } catch (err) {
-            showError(`Couldn't eject “${shortName(place.name)}”`, err);
+            showError(t("places.ejectFailed", { name: shortName(place.name) }), err);
         }
     }
 
@@ -246,7 +257,7 @@ export default function App() {
     const unlinkingShown = createMemo<PlacedPlace | null>((last) => unlinking() ?? last, null);
     const protectedIn = (place: PlacedPlace) => places.protections().filter((one) => one.placeKey === place.key);
     const trashedIn = (place: PlacedPlace) => trashState.items().filter((item) => item.computer === place.computer && item.place === place.id);
-    const stillOn = (place: PlacedPlace) => (places.several() ? `Its files are still on ${place.computerName}.` : "Its files are still on this computer.");
+    const stillOn = (place: PlacedPlace) => (places.several() ? t("unlink.stillOn", { computer: place.computerName }) : t("unlink.stillHere"));
     const askUnlink = (place: PlacedPlace) => {
         if (protectedIn(place).length === 0 && trashedIn(place).length === 0) return void unlink(place);
         setUnlinking(place);
@@ -255,9 +266,9 @@ export default function App() {
         setUnlinking(null);
         try {
             await driveOn(place.computer).calls.unlink({ id: place.id });
-            showToast({ title: `Unlinked “${shortName(place.name)}”`, message: stillOn(place), icon: "link_off" });
+            showToast({ title: t("unlink.done", { name: shortName(place.name) }), message: stillOn(place), icon: "link_off" });
         } catch (err) {
-            showError(`Couldn't unlink “${shortName(place.name)}”`, err);
+            showError(t("unlink.failed", { name: shortName(place.name) }), err);
         }
     }
 
@@ -267,9 +278,9 @@ export default function App() {
         if (!place) return last;
         const backedUp = protectedIn(place).length;
         return [
-            places.several() ? `Its files stay on ${place.computerName}.` : "Its files stay on this computer.",
-            backedUp === 0 ? "" : `${backedUp === 1 ? "1 folder in it stops" : `${backedUp} folders in it stop`} being backed up. The backups made so far are kept.`,
-            trashedIn(place).length === 0 ? "" : "What is in its trash stays in a hidden folder there, and shows when you link it again.",
+            places.several() ? t("unlink.stayOn", { computer: place.computerName }) : t("unlink.stayHere"),
+            backedUp === 0 ? "" : t("unlink.stopsBackups", { count: backedUp }),
+            trashedIn(place).length === 0 ? "" : t("unlink.trashStays"),
         ]
             .filter(Boolean)
             .join(" ");
@@ -320,7 +331,7 @@ export default function App() {
                 const { cannot } = await trash(from, d.paths, undo);
                 if (cannot !== null) throw new Error(cannot);
             } catch (err) {
-                showError(d.paths.length === 1 ? `Couldn't delete “${shortName(baseOf(d.paths[0]))}”` : `Couldn't delete ${d.paths.length} items`, err);
+                showError(t("files.deleteFailed", { what: what(d.paths.map(baseOf)) }), err);
             }
         },
     });
@@ -337,7 +348,7 @@ export default function App() {
     /** What the sidebar says under a place's name. */
     const note = (place: PlacedPlace): string | undefined => {
         const on = places.several() && place.kind !== "own" ? place.computerName : undefined;
-        const how = place.away ? "Not connected" : !place.available ? "Not here right now" : (busyNote(viewOf(place.key).uploads.jobs().length, transfersTo(place.key)) ?? (place.free === undefined ? undefined : `${formatBytes(place.free)} free`));
+        const how = place.away ? t("sidebar.notConnected") : !place.available ? t("sidebar.notHere") : (busyNote(viewOf(place.key).uploads.jobs().length, transfersTo(place.key)) ?? (place.free === undefined ? undefined : t("sidebar.free", { size: formatBytes(place.free) })));
         return [on, how].filter(Boolean).join(" · ") || undefined;
     };
     const entry = (place: PlacedPlace) => (
@@ -355,39 +366,39 @@ export default function App() {
 
     return (
         <PaperPanel>
-            <PaperList variant="menu" name="places" aria-label="Places" value={open()} onValueChange={(value) => choose(String(value))}>
+            <PaperList variant="menu" name="places" aria-label={t("sidebar.label")} value={open()} onValueChange={(value) => choose(String(value))}>
                 <For each={owns()}>{entry}</For>
                 <PaperListItem value={RECENTS} icon="schedule">
-                    Recents
+                    {t("sidebar.recents")}
                 </PaperListItem>
                 <PaperListItem value={STARRED} icon="star">
-                    Starred
+                    {t("sidebar.starred")}
                 </PaperListItem>
                 <PaperListItem value={TRASH} icon="delete" class={trashDrop.isOver("", TRASH) ? styles.dropHere : undefined} {...trashDrop.handlers("", TRASH)}>
-                    Trash
+                    {t("sidebar.trash")}
                 </PaperListItem>
                 <Show when={disks().length > 0}>
-                    <PaperListLabel>Drives</PaperListLabel>
+                    <PaperListLabel>{t("sidebar.drives")}</PaperListLabel>
                     <For each={disks()}>{entry}</For>
                 </Show>
-                <PaperListLabel>Folders</PaperListLabel>
+                <PaperListLabel>{t("sidebar.folders")}</PaperListLabel>
                 <For each={folders()}>{entry}</For>
                 <PaperListAction icon="add" onClick={() => setLinking(true)}>
-                    Link a folder
+                    {t("sidebar.linkFolder")}
                 </PaperListAction>
                 <Show when={places.protections().length > 0 || backups.panels().length > 0 || backups.failure() !== null}>
-                    <PaperListLabel>Backups</PaperListLabel>
+                    <PaperListLabel>{t("sidebar.backups")}</PaperListLabel>
                     <Show when={places.protections().length > 0}>
                         <PaperListItem value={PROTECTED} icon="shield" description={failingNote()}>
-                            Backed Up Folders
+                            {t("sidebar.backedUpFolders")}
                         </PaperListItem>
                     </Show>
                     <For
                         each={backups.panels()}
                         fallback={
                             <Show when={backups.failure() !== null}>
-                                <PaperListItem value={UNREAD_BACKUPS} icon="cloud_off" description="Open to see why">
-                                    Can't be read
+                                <PaperListItem value={UNREAD_BACKUPS} icon="cloud_off" description={t("sidebar.unreadableNote")}>
+                                    {t("sidebar.unreadable")}
                                 </PaperListItem>
                             </Show>
                         }
@@ -453,7 +464,7 @@ export default function App() {
                 </For>
                 <PaperInterfaceItem value={UNREAD_BACKUPS} variant="full">
                     <PaperFlex fullWidth fullHeight align="center" justify="center">
-                        <PaperError fill title="Backups can't be read" error={backups.failure() ?? ""} action={{ label: "Try again", onClick: () => void backups.reload() }} />
+                        <PaperError fill title={t("backups.unreadable")} error={backups.failure() ?? ""} action={{ label: t("common.tryAgain"), onClick: () => void backups.reload() }} />
                     </PaperFlex>
                 </PaperInterfaceItem>
             </PaperInterfaceGroup>
@@ -465,17 +476,17 @@ export default function App() {
                             <PaperContextMenuHeader>{place().title}</PaperContextMenuHeader>
                             <Show when={place().available}>
                                 <PaperContextMenuItem icon="shield" onClick={() => setProtecting(toProtect(place(), ""))}>
-                                    {places.protectedAt(place().key, "") ? "Backups…" : "Back Up…"}
+                                    {places.protectedAt(place().key, "") ? t("common.backups") : t("common.backUp")}
                                 </PaperContextMenuItem>
                             </Show>
                             <Show when={place().kind === "disk"}>
                                 <PaperContextMenuItem icon="eject" onClick={() => void eject(place())}>
-                                    Eject
+                                    {t("common.eject")}
                                 </PaperContextMenuItem>
                             </Show>
                             <Show when={place().kind === "folder"}>
                                 <PaperContextMenuItem icon="link_off" onClick={() => askUnlink(place())}>
-                                    Unlink
+                                    {t("common.unlink")}
                                 </PaperContextMenuItem>
                             </Show>
                         </>
@@ -492,15 +503,15 @@ export default function App() {
             <PaperModal
                 open={unlinking() !== null}
                 onClose={() => setUnlinking(null)}
-                title={`Unlink “${shortName(unlinkingShown()?.name ?? "")}”?`}
+                title={t("unlink.title", { name: shortName(unlinkingShown()?.name ?? "") })}
                 size="small"
                 footer={
                     <>
                         <PaperButton variant="text" onClick={() => setUnlinking(null)}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton variant="danger" autofocus onClick={() => unlinking() && void unlink(unlinking()!)}>
-                            Unlink
+                            {t("common.unlink")}
                         </PaperButton>
                     </>
                 }
@@ -524,26 +535,24 @@ function Taken(props: { drops: ReturnType<typeof createDrops> }) {
         <PaperModal
             open={props.drops.question() !== null}
             onClose={() => props.drops.answer(null)}
-            title={names().length === 1 ? `“${shortName(names()[0])}” is already there` : `${names().length} items are already there`}
+            title={names().length === 1 ? t("taken.titleNamed", { name: shortName(names()[0]) }) : t("taken.title", { count: names().length })}
             size="small"
             footer={
                 <>
                     <PaperButton variant="text" onClick={() => props.drops.answer(null)}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant="danger" onClick={() => props.drops.answer("replace")}>
-                        Replace
+                        {t("taken.replace")}
                     </PaperButton>
                     <PaperButton variant="primary" autofocus onClick={() => props.drops.answer("both")}>
-                        Keep Both
+                        {t("taken.keepBoth")}
                     </PaperButton>
                 </>
             }
         >
             <PaperText preset="body">
-                {names().length === 1
-                    ? "Keep both, and the one you're adding gets a number after its name, or replace the one that's there."
-                    : "Keep both, and the ones you're adding get a number after their names, or replace the ones that are there."}
+                {t("taken.body", { count: names().length })}
             </PaperText>
         </PaperModal>
     );

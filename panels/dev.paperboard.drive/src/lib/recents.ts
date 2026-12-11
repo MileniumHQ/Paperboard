@@ -4,6 +4,7 @@
 import type { Recent } from "./contract";
 import type { Drive } from "./drive";
 import { KeptList, present, type Kept } from "./kept";
+import { t } from "../lang";
 
 const KEPT = 100;
 
@@ -21,7 +22,8 @@ export class Recents {
     private readonly kept: KeptList<Opened>;
 
     constructor(file: string) {
-        this.kept = new KeptList({ file, what: "recent files", isKept: isOpened, same: (a, b) => a.place === b.place && a.path === b.path });
+        this.kept = new KeptList({ file, cannotRead: (file, error) => t("errors.recentsCannotRead", { file, error }), unreadIn: (file, error) => t("errors.recentsUnreadIn", { file, error }),
+ isKept: isOpened, same: (a, b) => a.place === b.place && a.path === b.path });
     }
 
     /** Reads what was kept; one that can't be read is started over, as it's only a convenience. */

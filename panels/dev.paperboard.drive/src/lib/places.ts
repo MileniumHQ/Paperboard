@@ -20,6 +20,7 @@ import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { COMPUTER, OWN_PLACE, type HostFolder, type Place } from "./contract";
 import { Drive, within, type Space } from "./drive";
 import { FolderWatch, type FileChange, type WatchTiming } from "./watch";
+import { t } from "../lang";
 
 /** How often the linked folders are looked at again. */
 export const POLL_MS = 2_000;
@@ -41,12 +42,11 @@ const isMissing = (err: unknown) => codeOf(err) === "ENOENT";
 const isUnreachable = (err: unknown) => ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"].includes(codeOf(err));
 /** What to say of a folder that can't be opened. */
 const cannotOpen = (err: unknown, at: string): Error => {
-    if (isMissing(err)) return new Error(`“${at}” isn't there.`);
-    if (codeOf(err) === "ENOTDIR") return new Error(`“${at}” isn't a folder.`);
-    if (codeOf(err) === "EACCES" || codeOf(err) === "EPERM") return new Error(`Paperboard isn't allowed to open “${at}”.`);
-    return new Error(`“${at}” can't be opened: ${errorMessage(err)}`);
+    if (isMissing(err)) return new Error(t("errors.notThere", { name: at }));
+    if (codeOf(err) === "ENOTDIR") return new Error(t("errors.notFolder", { name: at }));
+    if (codeOf(err) === "EACCES" || codeOf(err) === "EPERM") return new Error(t("errors.notAllowedOpen", { name: at }));
+    return new Error(t("errors.cannotOpen", { name: at, error: errorMessage(err) }));
 };
-const COMPUTER_NAME = "This computer";
 /** A disk, as Drive keeps it: the devices API's storage device. */
 type Disk = Pick<Device, "id" | "name" | "mount">;
 /** A disk that came or went: its place id, its name, and where its files are (were). */
@@ -117,13 +117,20 @@ export interface PlacesOptions {
     watchTiming?: Partial<WatchTiming>;
 }
 
-/** The problems the background work reports, by key, with what each says. */
-export const PROBLEMS = {
-    look: "Drive can't see which disks are plugged in",
-    space: "Drive can't read how much space is left",
-    sweep: "Drive can't clear what an interrupted upload left",
-} as const;
-type Problem = keyof typeof PROBLEMS;
+/** The problems the background work reports, by key. */
+type Problem = "look" | "space" | "sweep";
+
+/** What a problem of the background work says. */
+function problemTitle(key: Problem): string {
+    switch (key) {
+        case "look":
+            return t("problems.look");
+        case "space":
+            return t("problems.space");
+        case "sweep":
+            return t("problems.sweep");
+    }
+}
 
 export class Places {
     readonly own: Drive;
@@ -186,7 +193,7 @@ export class Places {
             if (!this.looking && !this.queued) void this.background("look", this.startLook(this.failing.has("look")));
         }, POLL_MS);
         const space = setInterval(() => this.refreshSpace(), SPACE_POLL_MS);
-        for (const t of [look, space]) t.unref?.();
+        for (const timer of [look, space]) timer.unref?.();
         this.timers = [look, space];
     }
 
@@ -203,7 +210,7 @@ export class Places {
         this.closed = true;
         this.offDisks?.();
         this.offDisks = null;
-        for (const t of this.timers) clearInterval(t);
+        for (const timer of this.timers) clearInterval(timer);
         this.timers = [];
         await this.sweeping;
         await Promise.all([this.own.close(), ...[...this.opened.keys()].map((id) => this.forget(id)), ...[...this.watches.keys()].map((id) => this.unwatch(id))]);
@@ -246,7 +253,7 @@ export class Places {
             this.present.delete(id);
             await this.forget(id);
             this.publish();
-            throw new Error(`“${this.nameOf(id)}” isn't there right now.`);
+            throw new Error(t("errors.notThereNow", { name: this.nameOf(id) }));
         }
         let opening = this.opened.get(id);
         if (!opening) {
@@ -282,12 +289,12 @@ export class Places {
     }
 
     private async linkNow(folder: string): Promise<Place> {
-        if (!path.isAbsolute(folder)) throw new Error("Pick a folder to link.");
+        if (!path.isAbsolute(folder)) throw new Error(t("errors.pickFolder"));
         const st = await fs.promises.stat(folder).catch((err: unknown) => {
-            if (isMissing(err)) throw new Error(`“${folder}” isn't there.`);
+            if (isMissing(err)) throw new Error(t("errors.notThere", { name: folder }));
             throw err;
         });
-        if (!st.isDirectory()) throw new Error(`“${folder}” isn't a folder.`);
+        if (!st.isDirectory()) throw new Error(t("errors.notFolder", { name: folder }));
         const real = await fs.promises.realpath(folder);
         const problem = this.cannotLink(real, folder, await this.ownRoot());
         if (problem) throw new Error(problem);
@@ -301,7 +308,7 @@ export class Places {
     }
 
     private async unlinkNow(id: string): Promise<void> {
-        if (!this.linked.some((f) => f.id === id)) throw new Error("That folder isn't linked.");
+        if (!this.linked.some((f) => f.id === id)) throw new Error(t("errors.notLinked"));
         const rest = this.linked.filter((f) => f.id !== id);
         await this.save(rest);
         this.linked = rest;
@@ -313,7 +320,7 @@ export class Places {
     /** Lets a disk go so it can be pulled out. */
     async eject(id: string): Promise<void> {
         const disk = this.disks.find((d) => diskId(d) === id);
-        if (!disk) throw new Error("That disk isn't plugged in.");
+        if (!disk) throw new Error(t("errors.notPlugged"));
         // its leaving was asked for, so the next look that finds it gone says it was ejected, and nothing watches it meanwhile
         this.ejecting.add(id);
         // uploads to it and watches of it stop first: the disk can't go while they hold it
@@ -373,7 +380,7 @@ export class Places {
     async browse(folder: string): Promise<HostFolder> {
         if (folder === COMPUTER) return this.computer();
         const at = folder === "" ? os.homedir() : folder;
-        if (!path.isAbsolute(at)) throw new Error("That's not a folder on this computer.");
+        if (!path.isAbsolute(at)) throw new Error(t("errors.notOnComputer"));
         const names = await fs.promises.readdir(at, { withFileTypes: true }).catch((err: unknown) => {
             throw cannotOpen(err, at);
         });
@@ -394,7 +401,7 @@ export class Places {
             parents.unshift({ name: folderName(up), path: up });
         }
         // a Windows drive letter's top sits under the computer, beside the other letters
-        if (process.platform === "win32") parents.unshift({ name: COMPUTER_NAME, path: COMPUTER });
+        if (process.platform === "win32") parents.unshift({ name: t("picker.thisComputer"), path: COMPUTER });
         const own = await this.ownRoot();
         return {
             ...(await this.pickable(at, own)),
@@ -410,7 +417,7 @@ export class Places {
         if (linked) return linked.path;
         const disk = this.disks.find((d) => diskId(d) === id);
         if (disk) return disk.mount;
-        throw new Error("That place isn't in Drive anymore.");
+        throw new Error(t("errors.placeGone"));
     }
 
     private nameOf(id: string): string {
@@ -421,7 +428,7 @@ export class Places {
     private async computer(): Promise<HostFolder> {
         const tops = process.platform === "win32" ? (await windowsLetters()).map((letter) => `${letter}:\\`) : ["/"];
         const own = await this.ownRoot();
-        return { path: COMPUTER, name: COMPUTER_NAME, parents: [], folders: await Promise.all(tops.map((top) => this.pickable(top, own))), cannotLink: "Pick a folder on one of its disks." };
+        return { path: COMPUTER, name: t("picker.thisComputer"), parents: [], folders: await Promise.all(tops.map((top) => this.pickable(top, own))), cannotLink: t("picker.pickOnDisk") };
     }
 
     /** A folder to pick, and why it can't be linked when it can't. */
@@ -446,12 +453,12 @@ export class Places {
 
     /** Why a folder can't be linked (by its real path, and as it was named; own is Drive's own files), or null when it can. */
     private cannotLink(real: string, named: string, own: string): string | null {
-        const name = `“${folderName(named)}”`;
-        if (within(real, own)) return `${name} is in Drive's own files: they're under Drive already.`;
-        if (within(real, this.realData)) return `${name} is in Paperboard's data folder.`;
+        const name = folderName(named);
+        if (within(real, own)) return t("picker.inDrive", { name });
+        if (within(real, this.realData)) return t("picker.inData", { name });
         const disk = this.disks.find((d) => d.mount === real || d.mount === named);
-        if (disk) return `“${disk.name}” is a disk: it's already under Drives.`;
-        if (this.linked.some((f) => f.path === real)) return `“${folderName(real)}” is already linked.`;
+        if (disk) return t("picker.isDisk", { name: disk.name });
+        if (this.linked.some((f) => f.path === real)) return t("picker.linked", { name: folderName(real) });
         return null;
     }
 
@@ -477,7 +484,7 @@ export class Places {
     private watch(place: Place): void {
         const { id } = place;
         const key = `watch:${id}`;
-        const title = `Drive can't watch “${place.name}” for changes`;
+        const title = t("problems.watch", { name: place.name });
         const watch = new FolderWatch({
             root: place.location,
             skip: this.realData,
@@ -575,11 +582,11 @@ export class Places {
     private background(key: Problem, work: Promise<void>): Promise<void> {
         return work.then(
             () => {
-                if (this.failing.delete(key)) this.options.onProblem(key, PROBLEMS[key], null);
+                if (this.failing.delete(key)) this.options.onProblem(key, problemTitle(key), null);
             },
             (err: unknown) => {
                 this.failing.add(key);
-                this.options.onProblem(key, PROBLEMS[key], err);
+                this.options.onProblem(key, problemTitle(key), err);
             },
         );
     }
@@ -637,7 +644,7 @@ export class Places {
         }
         const saved = JSON.parse(text) as Saved;
         if (!Array.isArray(saved?.folders) || !saved.folders.every((f) => typeof f?.id === "string" && typeof f?.path === "string")) {
-            throw new Error(`The linked folders in ${this.options.saved} can't be read.`);
+            throw new Error(t("errors.linkedUnreadable", { file: this.options.saved }));
         }
         return saved.folders;
     }

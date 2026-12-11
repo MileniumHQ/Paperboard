@@ -31,7 +31,8 @@ import {
 import { driveOn } from "./client";
 import type { Clipboard } from "./clipboard";
 import type { Downloads } from "./downloads";
-import { trash, type Drops } from "./drops";
+import { trash, what, type Drops } from "./drops";
+import { t } from "./lang";
 import { elsewhere, isGoUp, isMac, keyName, mod } from "./keys";
 import { baseOf, parentOf, shortName, type DriveEntry } from "./lib/contract";
 import type { PlaceView } from "./placeView";
@@ -123,9 +124,9 @@ export default function Browser(props: BrowserProps) {
     };
     const searchNote = () => {
         const count = search.found().length;
-        if (search.searching()) return count === 0 ? "Searching" : `${count} found so far`;
+        if (search.searching()) return count === 0 ? t("search.searching") : t("search.foundSoFar", { count });
         const off = search.everywhere() ? props.places.off() : [];
-        return [search.more() ? `The first ${count} found` : `${count} found`, off.length > 0 ? `${off.join(", ")} not connected` : ""].filter(Boolean).join(" · ");
+        return [search.more() ? t("search.foundFirst", { count }) : t("search.found", { count }), off.length > 0 ? t("search.off", { computers: off.join(", ") }) : ""].filter(Boolean).join(" · ");
     };
 
     // each folder on the way to this one is a place, left for the folder it is in
@@ -179,31 +180,31 @@ export default function Browser(props: BrowserProps) {
             await view?.reload(parentOf(entry.path));
             setSelection([renamed.path]);
             const on = place();
-            props.undo.add(`renaming “${shortName(entry.name)}”`, async () => {
+            props.undo.add(t("undo.rename", { name: shortName(entry.name) }), async () => {
                 await drive.calls.rename({ place: on, path: renamed.path, name: entry.name });
             });
         } catch (err) {
-            showError(`Couldn't rename “${shortName(entry.name)}”`, err);
+            showError(t("files.renameFailed", { name: shortName(entry.name) }), err);
         }
     }
 
     async function newFolder() {
         const taken = new Set((view?.entries() ?? []).filter((e) => parentOf(e.path) === folder()).map((e) => e.name));
-        let name = "New folder";
-        for (let n = 2; taken.has(name); n++) name = `New folder ${n}`;
+        let name = t("files.newFolderName");
+        for (let n = 2; taken.has(name); n++) name = t("files.newFolderNumbered", { number: String(n) });
         try {
             const made = await drive.calls.createFolder({ place: place(), folder: folder(), name });
             await view?.reload(folder());
             setSelection([made.path]);
             view?.rename(made.path);
             const on = place();
-            props.undo.add(`making “${name}”`, async () => {
+            props.undo.add(t("undo.make", { name }), async () => {
                 // it's named right after it's made: the rename is undone first
                 const { cannot } = await drive.calls.trash({ place: on, paths: [made.path] });
                 if (cannot !== null) throw new Error(cannot);
             });
         } catch (err) {
-            showError("Couldn't make a folder", err);
+            showError(t("files.newFolderFailed"), err);
         }
     }
 
@@ -216,7 +217,7 @@ export default function Browser(props: BrowserProps) {
             setSelection([]);
             await reloadAround(entries);
         } catch (err) {
-            showError(entries.length === 1 ? `Couldn't delete “${shortName(entries[0].name)}”` : `Couldn't delete ${entries.length} items`, err);
+            showError(t("files.deleteFailed", { what: what(entries.map((e) => e.name)) }), err);
             await view?.reload();
         }
     }
@@ -233,14 +234,14 @@ export default function Browser(props: BrowserProps) {
             setSelection([]);
             await reloadAround(entries);
         } catch (err) {
-            showError(entries.length === 1 ? `Couldn't delete “${shortName(entries[0].name)}”` : `Couldn't delete ${entries.length} items`, err);
+            showError(t("files.deleteFailed", { what: what(entries.map((e) => e.name)) }), err);
             await view?.reload();
         }
         view?.focus();
     }
     const deleteTitle = () => {
         const entries = deletingShown()?.entries ?? [];
-        return entries.length === 1 ? `Delete “${shortName(entries[0].name)}” for good?` : `Delete ${entries.length} items for good?`;
+        return t("files.deleteForGoodTitle", { what: what(entries.map((e) => e.name)) });
     };
 
     // ---------- dragging ----------
@@ -308,9 +309,9 @@ export default function Browser(props: BrowserProps) {
     const listed = async (f: string) => {
         const entries = await drive.calls.list({ place: place(), folder: f });
         return entries.map((entry): PaperFileViewEntry => {
-            if (entry.paperboardData) return { ...entry, name: "Paperboard Data", disabled: true, folderSymbol: PaperboardMark };
+            if (entry.paperboardData) return { ...entry, name: t("browser.paperboardData"), disabled: true, folderSymbol: PaperboardMark };
             const one = entry.kind === "folder" ? props.places.protectedAt(source(), entry.path) : undefined;
-            return one ? { ...entry, badge: one.last?.error ? { icon: "gpp_maybe", label: "The last backup failed", tone: "danger" } : { icon: "shield", label: "Backed up" } } : entry;
+            return one ? { ...entry, badge: one.last?.error ? { icon: "gpp_maybe", label: t("browser.lastBackupFailed"), tone: "danger" } : { icon: "shield", label: t("browser.backedUp") } } : entry;
         });
     };
     createEffect(
@@ -324,12 +325,12 @@ export default function Browser(props: BrowserProps) {
 
     const pasteLabel = () => {
         const paths = props.clipboard.clip()?.paths ?? [];
-        return paths.length === 1 ? `Paste “${shortName(baseOf(paths[0]), 36)}”` : `Paste ${paths.length} items`;
+        return paths.length === 1 ? t("menu.pasteNamed", { name: shortName(baseOf(paths[0]), 36) }) : t("menu.paste", { count: paths.length });
     };
 
     const crumbs = createMemo(() => ["", ...ancestorPaths(folder())]);
     const title = () => (folder() === "" ? props.place.title : baseOf(folder()));
-    const emptyTitle = () => (folder() !== "" ? "This folder is empty" : props.place.kind === "own" ? "Your drive is empty" : `“${props.place.title}” is empty`);
+    const emptyTitle = () => (folder() !== "" ? t("browser.emptyFolder") : props.place.kind === "own" ? t("browser.emptyDrive") : t("browser.emptyPlace", { name: props.place.title }));
 
     return (
         <PaperFlex direction="column" fullWidth fullHeight minHeight={0} class={styles.app} onKeyDown={onKeyDown} ref={root}>
@@ -343,14 +344,14 @@ export default function Browser(props: BrowserProps) {
                 drops={{ handlers: (to) => crumbDrop.handlers(to, source()), isOver: (to) => crumbDrop.isOver(to, source()), dragging: crumbDrop.dragging }}
             >
                 <Show when={props.place.kind === "disk"}>
-                    <PaperButton icon variant="text" size="small" aria-label={`Eject “${props.place.name}”`} title="Eject" onClick={() => props.onEject()}>
+                    <PaperButton icon variant="text" size="small" aria-label={t("browser.ejectNamed", { name: props.place.name })} title={t("common.eject")} onClick={() => props.onEject()}>
                         eject
                     </PaperButton>
                 </Show>
                 <Show
                     when={finding()}
                     fallback={
-                        <PaperButton icon variant="text" size="small" aria-label="Search" title={`Search (${keyName("F")})`} onClick={find}>
+                        <PaperButton icon variant="text" size="small" aria-label={t("search.label")} title={t("search.labelWithKey", { key: keyName("F") })} onClick={find}>
                             search
                         </PaperButton>
                     }
@@ -361,8 +362,8 @@ export default function Browser(props: BrowserProps) {
                             size="small"
                             icon="search"
                             fullWidth
-                            aria-label="Search"
-                            placeholder="Search"
+                            aria-label={t("search.label")}
+                            placeholder={t("search.label")}
                             value={search.query()}
                             onInput={(e) => search.setQuery(e.currentTarget.value)}
                             onKeyDown={(e) => {
@@ -372,33 +373,33 @@ export default function Browser(props: BrowserProps) {
                                 }
                             }}
                         />
-                        <PaperButton icon variant="text" size="small" aria-label="Close search" title="Close search (Esc)" onClick={stopFinding}>
+                        <PaperButton icon variant="text" size="small" aria-label={t("search.close")} title={t("search.closeWithKey")} onClick={stopFinding}>
                             close
                         </PaperButton>
                     </PaperFlex>
                 </Show>
-                <PaperButton icon variant="text" size="small" aria-label="New folder" title={`New folder (${keyName("Shift+N")})`} disabled={search.active()} onClick={(e) => {
+                <PaperButton icon variant="text" size="small" aria-label={t("common.newFolder")} title={t("browser.newFolderWithKey", { key: keyName("Shift+N") })} disabled={search.active()} onClick={(e) => {
                     // a double-click is one folder, as on a desktop
                     if (e.detail < 2) void newFolder();
                 }}>
                     create_new_folder
                 </PaperButton>
-                <PaperButton variant="primary" size="small" aria-label="Upload" disabled={search.active()} onClick={() => uploadInput.click()}>
+                <PaperButton variant="primary" size="small" aria-label={t("common.upload")} disabled={search.active()} onClick={() => uploadInput.click()}>
                     <PaperIcon zeroHeight>upload</PaperIcon>
-                    <span class={styles.wideOnly}>Upload</span>
+                    <span class={styles.wideOnly}>{t("common.upload")}</span>
                 </PaperButton>
             </ViewBar>
 
             <Show when={search.active()}>
                 <PaperFlex direction="row" align="center" gap="half" class={styles.scope}>
                     <PaperText preset="caption" color="text-muted">
-                        In
+                        {t("search.in")}
                     </PaperText>
                     <PaperButton size="small" variant={search.everywhere() ? undefined : "text"} aria-pressed={search.everywhere()} onClick={() => search.setEverywhere(true)}>
-                        Everywhere
+                        {t("search.everywhere")}
                     </PaperButton>
                     <PaperButton size="small" variant={search.everywhere() ? "text" : undefined} aria-pressed={!search.everywhere()} onClick={() => search.setEverywhere(false)}>
-                        {`“${shortName(title(), 32)}”`}
+                        {t("files.named", { name: shortName(title(), 32) })}
                     </PaperButton>
                     <PaperFlex flex />
                     <PaperText preset="caption" color="text-muted" role="status">
@@ -407,14 +408,14 @@ export default function Browser(props: BrowserProps) {
                 </PaperFlex>
                 <Show when={search.failed().length > 0}>
                     <PaperFlex padding="half" fullWidth>
-                        <PaperQuote variant="warning" icon="cloud_off" title="Not everything was searched">
+                        <PaperQuote variant="warning" icon="cloud_off" title={t("search.someFailed")}>
                             <For each={search.failed()}>{(why) => <PaperText preset="body">{why}</PaperText>}</For>
                         </PaperQuote>
                     </PaperFlex>
                 </Show>
                 <PaperFlex direction="column" flex minHeight={0}>
                     <FoundView
-                        label={`Found for “${search.query().trim()}”`}
+                        label={t("search.foundFor", { query: search.query().trim() })}
                         found={search.found()}
                         onGone={search.gone}
                         of={search.query().trim()}
@@ -427,8 +428,8 @@ export default function Browser(props: BrowserProps) {
                         stars={props.stars}
                         onShow={show}
                         empty={
-                            <Show when={!search.searching()} fallback={<PaperLoader loaderStatus="indeterminate" label="Searching" />}>
-                                <PaperEmptyState icon="search_off" title="Nothing found" description={`No file or folder is called “${shortName(search.query().trim())}”.`} />
+                            <Show when={!search.searching()} fallback={<PaperLoader loaderStatus="indeterminate" label={t("search.searching")} />}>
+                                <PaperEmptyState icon="search_off" title={t("search.nothingFound")} description={t("search.nothingCalled", { query: shortName(search.query().trim()) })} />
                             </Show>
                         }
                     />
@@ -462,11 +463,11 @@ export default function Browser(props: BrowserProps) {
                             <PaperEmptyState
                                 icon="cloud_upload"
                                 title={emptyTitle()}
-                                description="Drop files here, or press Upload."
+                                description={t("browser.emptyNote")}
                             >
                                 <PaperButton variant="primary" onClick={() => uploadInput.click()}>
                                     <PaperIcon zeroHeight>upload</PaperIcon>
-                                    Upload
+                                    {t("common.upload")}
                                 </PaperButton>
                             </PaperEmptyState>
                         }
@@ -510,17 +511,17 @@ export default function Browser(props: BrowserProps) {
                     fallback={
                         <>
                             <PaperContextMenuItem icon="create_new_folder" keybind={keyName("Shift+N")} onClick={() => void newFolder()}>
-                                New folder
+                                {t("common.newFolder")}
                             </PaperContextMenuItem>
                             <PaperContextMenuItem icon="upload" onClick={() => uploadInput.click()}>
-                                Upload files…
+                                {t("menu.uploadFiles")}
                             </PaperContextMenuItem>
                             <PaperContextMenuItem icon="drive_folder_upload" onClick={() => uploadFolderInput.click()}>
-                                Upload folder…
+                                {t("menu.uploadFolder")}
                             </PaperContextMenuItem>
                             <Show when={props.places.protecting(source(), folder())}>
                                 <PaperContextMenuItem icon="history" onClick={() => props.onVersions({ place: props.place, folder: folder() })}>
-                                    Earlier Versions…
+                                    {t("common.earlierVersions")}
                                 </PaperContextMenuItem>
                             </Show>
                             <Show when={props.clipboard.clip()}>
@@ -532,15 +533,16 @@ export default function Browser(props: BrowserProps) {
                         </>
                     }
                 >
-                    <PaperContextMenuHeader>{menuEntry()?.name ?? `${menuOn().length} items`}</PaperContextMenuHeader>
+                    <PaperContextMenuHeader>{menuEntry()?.name ?? t("files.items", { count: menuOn().length })}</PaperContextMenuHeader>
                     <Show when={menuEntry()}>
                         {(entry) => (
                             <>
-                                <PaperContextMenuItem icon={entry().kind === "folder" ? "folder_open" : "visibility"} keybind="Enter" onClick={() => open(entry())}>
-                                    Open
+                                <PaperContextMenuItem icon={entry().kind === "folder" ? "folder_open" : "visibility"} keybind="Enter" /* strings: key name */ onClick
+={() => open(entry())}>
+                                    {t("common.open")}
                                 </PaperContextMenuItem>
                                 <PaperContextMenuItem icon="edit" keybind="F2" onClick={() => view?.rename(entry().path)}>
-                                    Rename
+                                    {t("common.rename")}
                                 </PaperContextMenuItem>
                             </>
                         )}
@@ -550,34 +552,34 @@ export default function Browser(props: BrowserProps) {
                             <>
                                 <Show when={entry().kind === "folder"}>
                                     <PaperContextMenuItem icon="shield" onClick={() => props.onProtect(toProtect(props.place, entry().path))}>
-                                        {props.places.protectedAt(source(), entry().path) ? "Backups…" : "Back Up…"}
+                                        {props.places.protectedAt(source(), entry().path) ? t("common.backups") : t("common.backUp")}
                                     </PaperContextMenuItem>
                                 </Show>
                                 <Show when={props.places.protecting(source(), entry().kind === "folder" ? entry().path : parentOf(entry().path))}>
                                     <PaperContextMenuItem icon="history" onClick={() => props.onVersions(versionsOf(entry()))}>
-                                        Earlier Versions…
+                                        {t("common.earlierVersions")}
                                     </PaperContextMenuItem>
                                 </Show>
                             </>
                         )}
                     </Show>
                     <PaperContextMenuItem icon="download" onClick={() => download(menuOn())}>
-                        {menuOn().length === 1 && menuEntry()?.kind === "file" ? "Download" : "Download as Zip"}
+                        {menuOn().length === 1 && menuEntry()?.kind === "file" ? t("common.download") : t("common.downloadZip")}
                     </PaperContextMenuItem>
                     <StarItem stars={props.stars} items={menuOn().map((e) => ({ place: props.place, path: e.path }))} />
                     <PaperSeparator />
                     <PaperContextMenuItem icon="content_cut" keybind={keyName("X")} onClick={() => put("move")}>
-                        Cut
+                        {t("common.cut")}
                     </PaperContextMenuItem>
                     <PaperContextMenuItem icon="content_copy" keybind={keyName("C")} onClick={() => put("copy")}>
-                        Copy
+                        {t("common.copy")}
                     </PaperContextMenuItem>
                     <PaperContextMenuItem icon="file_copy" keybind={keyName("D")} onClick={() => props.drops.duplicate(source(), menuOn().map((e) => e.path))}>
-                        Duplicate
+                        {t("common.duplicate")}
                     </PaperContextMenuItem>
                     <PaperSeparator />
-                    <PaperContextMenuItem icon="delete" danger keybind={isMac() ? "⌘⌫" : "Delete"} onClick={() => void toTrash(menuOn())}>
-                        Move to Trash
+                    <PaperContextMenuItem icon="delete" danger keybind={isMac() ? "⌘⌫" : "Delete"} /* strings: key name */ onClick={() => void toTrash(menuOn())}>
+                        {t("common.moveToTrash")}
                     </PaperContextMenuItem>
                 </Show>
             </PaperContextMenu>
@@ -590,15 +592,15 @@ export default function Browser(props: BrowserProps) {
                 footer={
                     <>
                         <PaperButton variant="text" onClick={() => setDeleting(null)}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton variant="danger" autofocus onClick={() => void confirmDelete()}>
-                            Delete
+                            {t("common.delete")}
                         </PaperButton>
                     </>
                 }
             >
-                <PaperText preset="body">{`${deletingShown()?.why ?? ""} It would be deleted right away, with everything in it. This can't be undone.`}</PaperText>
+                <PaperText preset="body">{t("files.deleteForGoodBody", { why: deletingShown()?.why ?? "" })}</PaperText>
             </PaperModal>
 
             <look.Modal />
@@ -610,10 +612,10 @@ export default function Browser(props: BrowserProps) {
 export function MissingPlace(props: { place: PlacedPlace; onUnlink: () => void }) {
     return (
         <PaperFlex fullWidth fullHeight align="center" justify="center" padding="double" class={styles.app}>
-            <PaperEmptyState icon="folder_off" title={`“${props.place.name}” isn't here right now`} description={`Drive shows it again once ${props.place.location} is back.`}>
+            <PaperEmptyState icon="folder_off" title={t("browser.missingTitle", { name: props.place.name })} description={t("browser.missingNote", { location: props.place.location })}>
                 <PaperButton onClick={() => props.onUnlink()}>
                     <PaperIcon zeroHeight>link_off</PaperIcon>
-                    Unlink
+                    {t("common.unlink")}
                 </PaperButton>
             </PaperEmptyState>
         </PaperFlex>
