@@ -388,6 +388,19 @@ describe("the port registry", () => {
 		}, dir);
 	});
 
+	// TODO(remove after v0.6): a v0.5 Game Server claims, then prepares, on every start
+	test("a v0.5 panel's prepare after its claim gets the port it was just given", async () => {
+		const free = await holdPort();
+		await free.close();
+		await withDaemon(async (daemon) => {
+			const a = await daemon.panelRpc("test.porta");
+			const claimed = await a.ok("ports:claim", { panelId: "test.porta", name: "java", label: "Server java", protocol: "tcp", preferred: free.port });
+			expect(await a.ok("ports:prepare", { panelId: "test.porta", name: "java" })).toEqual(claimed);
+			expect((await a.fail("ports:prepare", { panelId: "test.porta", name: "bedrock" })).code).toBe("NOT_FOUND");
+			await a.close();
+		});
+	});
+
 	test("ports claimed in a row are checked and moved together, and never overlap another claim", async () => {
 		const dir = dataDir();
 		// a UDP port another program holds, the second of the pair asked for

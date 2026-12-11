@@ -76,16 +76,15 @@ async function* geyserSpecs(software: ServerSoftwareType, deps: LoaderDeps): Asy
     const installed = Boolean(CROSSPLAY[software]) && Boolean((await findCrossplayJars(software, deps)).geyser);
     // settled first, so NetherNet has a port of its own to claim
     if (installed) await settleBedrockTransport(software, deps);
-    const read = async () => (installed ? readBedrockTransport(software, deps) : null);
+    const transport = installed ? await readBedrockTransport(software, deps) : null;
     yield {
         name: BEDROCK_PORT_NAME, label: BEDROCK_LABEL, protocol: "tcp+udp", pinned: PINNED,
-        preferred: (await read())?.bedrockPort ?? null,
+        preferred: transport?.bedrockPort ?? null,
     };
-    const after = await read();
     yield {
         name: NETHERNET_PORT_NAME, label: NETHERNET_LABEL, protocol: "udp", pinned: PINNED,
         // none for RakNet alone, or for NetherNet someone left sharing the Bedrock port
-        preferred: after && after.transport !== "raknet" && after.nethernetPort !== 0 ? after.nethernetPort : null,
+        preferred: transport && transport.transport !== "raknet" && transport.nethernetPort !== 0 ? transport.nethernetPort : null,
     };
 }
 

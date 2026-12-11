@@ -245,6 +245,14 @@ export class PortRegistry {
         });
     }
 
+    /** TODO(remove after v0.6): a v0.5 panel claims, then asks for the claim again right before it starts */
+    prepare(panelId: string, name: unknown): PortClaim {
+        if (typeof name !== "string" || !NAME_RE.test(name)) throw invalidParams(`Invalid port name: ${JSON.stringify(name)}`);
+        const held = this.find(panelId, name);
+        if (!held) throw new RpcError(ErrorCode.NOT_FOUND, `No port named "${name}" is claimed; claim it first.`);
+        return { ...held };
+    }
+
     release(panelId: string, name: unknown): Promise<void> {
         if (typeof name !== "string" || !NAME_RE.test(name)) throw invalidParams(`Invalid port name: ${JSON.stringify(name)}`);
         return this.queue.run(async () => {
