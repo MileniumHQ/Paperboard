@@ -6,6 +6,7 @@ import { validateOptions } from "../options";
 import { fromProperty, minecraftOptions, RAM_OPTION, toProperty } from "./options";
 import { loadConfigAndProperties } from "./config";
 import { chosenJavaPort } from "./ports";
+import { t } from "../../lang";
 
 /** Every option this version has, from server.properties and the server's settings; a key not in the file reads as its default. */
 export async function readGameOptions(ctx: Server): Promise<Record<string, unknown>> {
@@ -29,7 +30,7 @@ export async function readGameOptions(ctx: Server): Promise<Record<string, unkno
  * for its next start), the rest apply when it starts.
  */
 export async function writeGameOptions(ctx: Server, patch: unknown): Promise<Record<string, unknown>> {
-    if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error("Options patch is required");
+    if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error(t("games.shared.optionsPatchRequired"));
     const fields = minecraftOptions(ctx.state.serverVersion);
     const checked = validateOptions(fields, "Minecraft", patch as Record<string, unknown>);
     const { [RAM_OPTION]: ram, ...properties } = checked;

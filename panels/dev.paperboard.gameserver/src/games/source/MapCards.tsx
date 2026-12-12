@@ -20,6 +20,7 @@ import { mapMode, type SourceGameSpec } from "./index";
 import type { MapPicturesState } from "./useMapPictures";
 import { workshopId } from "./workshop";
 import { createServedPicture } from "../../lib/pictures";
+import { t } from "../../lang";
 
 /** A map to choose, as a card. */
 export interface MapChoice {
@@ -42,11 +43,11 @@ export const mapChoices = (spec: SourceGameSpec, names: readonly string[]): MapC
 export function MapPicturesFailure(props: { pictures: MapPicturesState }) {
     return (
         <Show when={props.pictures.error()}>
-            <PaperQuote variant="warning" icon="image" title="Map pictures unavailable">
+            <PaperQuote variant="warning" icon="image" title={t("games.source.mapCards.picturesUnavailable")}>
                 <PaperFlex direction="column" gap="half" align="flex-start">
                     <span>{props.pictures.error()}</span>
-                    <span>Maps still work without them.</span>
-                    <PaperButton onClick={() => props.pictures.retry()}>Try again</PaperButton>
+                    <span>{t("games.source.mapCards.worksWithout")}</span>
+                    <PaperButton onClick={() => props.pictures.retry()}>{t("games.shared.tryAgain")}</PaperButton>
                 </PaperFlex>
             </PaperQuote>
         </Show>
@@ -59,7 +60,7 @@ export function MapPicturesCredit(props: { pictures: MapPicturesState }) {
         <Show when={props.pictures.source()}>
             {(source) => (
                 <PaperText size={1} color="text-subtle">
-                    Map pictures from <PaperLink href={source().url} target="_blank">{source().name}</PaperLink>.
+                    {t.parts("games.source.mapCards.creditsFrom", { source: <PaperLink href={source().url} target="_blank">{source().name}</PaperLink> })}
                 </PaperText>
             )}
         </Show>
@@ -70,18 +71,18 @@ export function MapPicturesCredit(props: { pictures: MapPicturesState }) {
 function PictureLoading() {
     return (
         <PaperFlex center fullWidth fullHeight>
-            <PaperLoader loaderStatus="indeterminate" delay={400} label="Loading the map's picture" />
+            <PaperLoader loaderStatus="indeterminate" delay={400} label={t("games.source.mapCards.loadingPicture")} />
         </PaperFlex>
     );
 }
 
 /** A map without a picture says so, and that its picture failed, naming why to whoever points at it; it is not given another map's. */
 function NoPicture(props: { failed?: string | null }) {
-    const why = () => (props.failed ? `The picture couldn't be loaded: ${props.failed}` : undefined);
+    const why = () => (props.failed ? t("games.source.mapCards.pictureFailed", { error: props.failed }) : undefined);
     return (
         <PaperFlex center fullWidth fullHeight direction="column" gap="onefourth" title={why()} role={why() ? "img" : undefined} aria-label={why()}>
             <PaperText size={10} color={props.failed ? "danger-ink" : "text-subtle"}><PaperIcon>{props.failed ? "broken_image" : "map"}</PaperIcon></PaperText>
-            <PaperText size={1} color="text-subtle">{props.failed ? "Picture didn't load" : "No picture"}</PaperText>
+            <PaperText size={1} color="text-subtle">{props.failed ? t("games.source.mapCards.didntLoad") : t("games.source.mapCards.noPicture")}</PaperText>
         </PaperFlex>
     );
 }
@@ -111,7 +112,7 @@ const oneLine = (name: string, size: 1 | 4) =>
         <PaperText as="div" size={1} color="text-subtle" truncate title={name}>{name}</PaperText>
     );
 
-const OTHER_MODE = "Other";
+const otherMode = () => t("games.source.mapCards.otherMode");
 const ALL_MODES = "";
 
 /**
@@ -133,7 +134,7 @@ export default function MapCards(props: {
 }) {
     const [query, setQuery] = createSignal("");
     const [mode, setMode] = createSignal<string | null>(null);
-    const modeOf = (map: MapChoice) => map.mode ?? OTHER_MODE;
+    const modeOf = (map: MapChoice) => map.mode ?? otherMode();
     // a map is the card of its name: a caller's list made again, with the
     // same maps in it, keeps every card and its picture where they are
     const maps = createMemo<readonly MapChoice[]>((prev) => {
@@ -146,7 +147,7 @@ export default function MapCards(props: {
     const modes = createMemo(() => {
         const counts = new Map<string, number>();
         for (const map of maps()) counts.set(modeOf(map), (counts.get(modeOf(map)) ?? 0) + 1);
-        return [...counts].sort(([a], [b]) => (a === OTHER_MODE ? 1 : b === OTHER_MODE ? -1 : a.localeCompare(b)));
+        return [...counts].sort(([a], [b]) => (a === otherMode() ? 1 : b === otherMode() ? -1 : a.localeCompare(b)));
     });
     // a mode picked while the menu showed counts only while it still shows
     const pickedMode = () => (modes().length > 1 ? mode() : null);
@@ -164,12 +165,12 @@ export default function MapCards(props: {
             <Show when={!props.bare}>
             <MapPicturesFailure pictures={props.pictures} />
             <PaperFlex direction="row" gap="half" align="center">
-                <PaperInput fullWidth icon="search" placeholder={props.placeholder ?? "Map"} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
+                <PaperInput fullWidth icon="search" placeholder={props.placeholder ?? t("games.source.mapCards.mapPlaceholder")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
                 <Show when={modes().length > 1}>
-                    <PaperSelectMenu name="map-mode" placeholder="All modes" value={mode() ?? ALL_MODES} onValueChange={(value) => setMode(value === ALL_MODES ? null : String(value))}>
-                        <PaperSelectMenuItem value={ALL_MODES} description={`${maps().length} maps`}>All modes</PaperSelectMenuItem>
+                    <PaperSelectMenu name="map-mode" placeholder={t("games.source.mapCards.allModes")} value={mode() ?? ALL_MODES} onValueChange={(value) => setMode(value === ALL_MODES ? null : String(value))}>
+                        <PaperSelectMenuItem value={ALL_MODES} description={t("games.source.mapCards.mapCount", { count: maps().length })}>{t("games.source.mapCards.allModes")}</PaperSelectMenuItem>
                         <For each={modes()}>
-                            {([name, count]) => <PaperSelectMenuItem value={name} description={`${count} ${count === 1 ? "map" : "maps"}`}>{name}</PaperSelectMenuItem>}
+                            {([name, count]) => <PaperSelectMenuItem value={name} description={t("games.source.mapCards.mapCount", { count })}>{name}</PaperSelectMenuItem>}
                         </For>
                     </PaperSelectMenu>
                 </Show>
@@ -177,7 +178,7 @@ export default function MapCards(props: {
             </Show>
             <Show
                 when={shown().length > 0}
-                fallback={<PaperEmptyState icon="search" title="No maps match">Try another name or mode.</PaperEmptyState>}
+                fallback={<PaperEmptyState icon="search" title={t("games.source.mapCards.noMatchTitle")}>{t("games.source.mapCards.noMatchBody")}</PaperEmptyState>}
             >
                 <PaperStagger as={PaperMediaCardGroup} minCardWidth="field" delay={80}>
                     <For each={shown()}>

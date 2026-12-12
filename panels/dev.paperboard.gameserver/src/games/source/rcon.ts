@@ -1,5 +1,6 @@
 import net from "node:net";
 import { SerialQueue } from "@mileniumhq/paperapi";
+import { t } from "../../lang";
 
 // Valve's Source RCON protocol: little-endian packets of
 // [size][id][type][body\0][\0], over TCP. A Source server's reply can span
@@ -46,7 +47,7 @@ export const passwordReadAsTls = (password: string) => beginsLikeTls(password);
 export function encodePacket(id: number, type: number, body: string): Buffer {
     const text = Buffer.from(body, "utf8");
     const size = 4 + 4 + text.length + 2;
-    if (size > MAX_PACKET) throw new Error("RCON command is too long");
+    if (size > MAX_PACKET) throw new Error(t("games.source.rcon.tooLong"));
     const packet = Buffer.alloc(4 + size);
     packet.writeInt32LE(size, 0);
     packet.writeInt32LE(id, 4);
@@ -100,17 +101,17 @@ export class SourceRcon {
     constructor(
         private readonly port: number,
         private readonly password: string,
-        private readonly label = "The server",
+        private readonly label = t("games.source.rcon.defaultLabel"),
         private readonly timeoutMs = TIMEOUT_MS,
         private readonly replies: RconReplies = "mirrored",
     ) {
         if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`RCON port is not a port: ${port}`);
-        if (!password) throw new Error("RCON needs a password");
+        if (!password) throw new Error(t("games.source.rcon.needsPassword"));
     }
 
     /** Runs a console command and resolves with its whole reply. */
     exec(command: string): Promise<string> {
-        if (/[\r\n\0]/.test(command)) throw new Error("A command must be a single line");
+        if (/[\r\n\0]/.test(command)) throw new Error(t("games.source.rcon.singleLine"));
         return this.commands.run(() => this.run(command));
     }
 
@@ -159,9 +160,9 @@ export class SourceRcon {
             const socket = net.connect({ host: "127.0.0.1", port: this.port });
             const fail = (err: Error) => { socket.destroy(); reject(err); };
             socket.setTimeout(this.timeoutMs);
-            socket.once("timeout", () => fail(new RconNoAnswer(`${this.label} did not answer on RCON port ${this.port}`)));
+            socket.once("timeout", () => fail(new RconNoAnswer(t("games.source.rcon.noAnswer", { label: this.label, port: String(this.port) }))));
             socket.once("error", (err: NodeJS.ErrnoException) =>
-                fail(err.code === "ECONNREFUSED" ? new RconNoAnswer(`${this.label} did not answer on RCON port ${this.port}`) : err));
+                fail(err.code === "ECONNREFUSED" ? new RconNoAnswer(t("games.source.rcon.noAnswer", { label: this.label, port: String(this.port) })) : err));
             socket.once("connect", () => {
                 socket.removeAllListeners("error");
                 socket.removeAllListeners("timeout");
@@ -187,8 +188,8 @@ export class SourceRcon {
             this.deliver();
         });
         // a server that quits or restarts may reset the connection rather than close it
-        socket.on("error", (err: NodeJS.ErrnoException) => this.fail(err.code === "ECONNRESET" || err.code === "EPIPE" ? new RconError(`${this.label} closed the RCON connection`) : err));
-        socket.on("close", () => this.fail(new RconError(`${this.label} closed the RCON connection`)));
+        socket.on("error", (err: NodeJS.ErrnoException) => this.fail(err.code === "ECONNRESET" || err.code === "EPIPE" ? new RconError(t("games.source.rcon.closed", { label: this.label })) : err));
+        socket.on("close", () => this.fail(new RconError(t("games.source.rcon.closed", { label: this.label }))));
     }
 
     private pending: RconPacket[] = [];
@@ -217,7 +218,7 @@ export class SourceRcon {
                 this.waiting = null;
                 if (quietMs !== undefined && quietMs < this.timeoutMs) { resolve(null); return; }
                 this.close();
-                reject(new RconNoAnswer(`${this.label} did not finish answering over RCON`));
+                reject(new RconNoAnswer(t("games.source.rcon.unfinished", { label: this.label })));
             }, quietMs ?? this.timeoutMs);
             this.waiting = (packet) => {
                 clearTimeout(timer);
@@ -228,7 +229,7 @@ export class SourceRcon {
     }
 
     private write(packet: Buffer) {
-        if (!this.socket) throw new RconError(`${this.label}'s RCON connection is closed`);
+        if (!this.socket) throw new RconError(t("games.source.rcon.connectionClosed", { label: this.label }));
         this.socket.write(packet);
     }
 
@@ -238,7 +239,7 @@ export class SourceRcon {
         for (;;) {
             const packet = await this.read();
             if (packet.type !== AUTH_RESPONSE) continue;
-            if (packet.id === -1) throw new RconError(`${this.label} refused Paperboard's RCON password`);
+            if (packet.id === -1) throw new RconError(t("games.source.rcon.refusedPassword", { label: this.label }));
             if (packet.id === id) return;
         }
     }

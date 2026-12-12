@@ -3,6 +3,7 @@ import { appSize, installApp, installedBuild, latestBuild } from "./steamcmd";
 import { assertHost, exclusive, hostSupportHere, joinable, type BusyFlag } from "../serviceKit";
 import type { ServerCalls } from "../../service/calls";
 import type { GameDefinition } from "../types";
+import { t } from "../../lang";
 
 export interface SteamInstallSpec {
     game: GameDefinition;
@@ -43,7 +44,7 @@ export async function installWithProgress(ctx: Server, appId: number, dir: strin
                 ctx.setState({ installProgress: next });
             },
         });
-        if (signal?.aborted) ctx.console.say("info", "[Paperboard] The download finished after it was stopped: Steam was already putting it in place.");
+        if (signal?.aborted) ctx.console.say("info", t("games.steam.install.finishedAfterStop"));
         ctx.setState({ installProgress: { stage: "installing", percent: 100 } });
         await after();
         ctx.setState({ installProgress: { stage: "completed", percent: 100 } });

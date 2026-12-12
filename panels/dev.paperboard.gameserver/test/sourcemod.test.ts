@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { BUNDLED_PLUGINS, pluginFile, SourceMod, SOURCEMOD_MISSING } from "../src/games/source/sourcemod";
+import { BUNDLED_PLUGINS, pluginFile, SourceMod, sourcemodMissing } from "../src/games/source/sourcemod";
 import { SourceGame } from "../src/games/source/instance";
 import { placeMods } from "../src/games/source/modLinks";
 import { SOURCE_CALLS as ids } from "../src/games/source";
@@ -281,8 +281,8 @@ describe("SourceMod's calls on a TF2 server", () => {
         expect(await placeMods(game)).toBe(true);
         fs.rmSync(path.join(server.dir, "addons"), { recursive: true });
         expect(await call(ids.sourcemod)).toMatchObject({ on: true, missing: true, plugins: [] });
-        await expect(placeMods(game)).rejects.toThrow(SOURCEMOD_MISSING);
-        expect(SOURCEMOD_MISSING).toContain("Turn it off and on again in Mods");
+        await expect(placeMods(game)).rejects.toThrow(sourcemodMissing());
+        expect(sourcemodMissing()).toContain("Turn it off and on again in Mods");
         // and the same server with SourceMod off starts: no links, and nothing refused
         await call(ids.sourcemodSet, { on: false });
         expect(await placeMods(game)).toBe(false);

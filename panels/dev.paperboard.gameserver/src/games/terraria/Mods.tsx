@@ -8,6 +8,7 @@ import type { InstallExtrasProps } from "../../components/addons/AddonModals";
 import { createAddonBrowser } from "../../components/addons/state";
 import { useServer } from "../../lib/server";
 import type { WorkshopItem } from "../steam/modscan";
+import { t } from "../../lang";
 
 // What installing a mod also installs: the Workshop items it requires, and
 // what those require. The service skips the ones already installed, and
@@ -42,19 +43,19 @@ function RequiredMods(props: InstallExtrasProps & { requiredChain(ids: string[])
         <>
             <Show when={required().length > 0 && !titles() && !error()}>
                 <PaperText size={2} color="text-subtle">
-                    Resolving dependencies...
+                    {t("games.terraria.mods.resolving")}
                 </PaperText>
             </Show>
             <Show when={error()}>
-                {(err) => <PaperError title="Couldn't resolve its dependencies" error={err()} action={{ label: "Try again", onClick: resolve }} />}
+                {(err) => <PaperError title={t("games.terraria.mods.resolveFailed")} error={err()} action={{ label: t("games.shared.tryAgain"), onClick: resolve }} />}
             </Show>
             <Show when={titles()?.length}>
                 <PaperText size={3} weight={700}>
-                    Also installs (required)
+                    {t("games.terraria.mods.alsoInstalls")}
                 </PaperText>
                 <For each={titles()!}>{(title) => <PaperText size={3}>{title}</PaperText>}</For>
                 <PaperText size={2} color="text-subtle">
-                    Mods already on the server are kept as they are.
+                    {t("games.terraria.mods.keptAsTheyAre")}
                 </PaperText>
             </Show>
         </>
@@ -72,7 +73,7 @@ export default function TerrariaMods(props: { active: boolean }) {
         active: () => props.active,
         installed: (outcome) => {
             const { result, restart } = outcome as ModChange<string[]>;
-            setNotice({ title: "Installed", message: changeMessage(`${listAdded(result)} ${result.length === 1 ? "is" : "are"} on.`, restart) });
+            setNotice({ title: t("games.terraria.mods.installedTitle"), message: changeMessage(t("games.terraria.mods.installedBody", { count: result.length, mods: listAdded(result) }), restart) });
         },
         removed: () => setNotice(null),
     });
@@ -85,12 +86,12 @@ export default function TerrariaMods(props: { active: boolean }) {
             const { result, restart } = await server.calls.terrariaModUpdates();
             setNotice(
                 result.updated.length > 0
-                    ? { title: "Updated", message: changeMessage(`${listAdded(result.updated)} updated.`, restart) }
-                    : { title: "Up to date", message: result.current > 0 ? "Every Workshop mod is on its latest upload." : "No mods from the Workshop are installed." },
+                    ? { title: t("games.terraria.mods.updatedTitle"), message: changeMessage(t("games.terraria.mods.updatedBody", { mods: listAdded(result.updated) }), restart) }
+                    : { title: t("games.terraria.mods.upToDateTitle"), message: result.current > 0 ? t("games.terraria.mods.latestUpload") : t("games.terraria.mods.noneInstalled") },
             );
             await browser.reload();
         } catch (err) {
-            showError("Couldn't update the mods", errorMessage(err));
+            showError(t("games.terraria.mods.updateFailed"), errorMessage(err));
             // the mods updated before the failure show as they now are
             await browser.reload();
         } finally {
@@ -106,7 +107,7 @@ export default function TerrariaMods(props: { active: boolean }) {
                 <PaperEffect variant="primary">
                     <PaperButton busy={updating()} disabled={browser.busy()} onClick={() => void update()}>
                         <PaperIcon>sync</PaperIcon>
-                        Update mods
+                        {t("games.terraria.mods.update")}
                     </PaperButton>
                 </PaperEffect>
             }

@@ -14,6 +14,7 @@ import { appendCapped, PANEL_ID, type ChatMessage } from "../service/types";
 import { chatId } from "../lib/logs";
 import type { GameDefinition, GameOptions } from "./types";
 import type { GameService, PortSpec } from "./serviceTypes";
+import { t } from "../lang";
 export { exists, unlessMissing };
 
 /** A secret one server keeps in the vault, such as a join password. */
@@ -63,8 +64,8 @@ export const hostSupportHere = (game: GameDefinition, options: GameOptions = { s
  */
 export function report(ctx: Server, what: string, err: unknown) {
     const message = errorMessage(err);
-    ctx.console.say("error", `[Paperboard] ${what}: ${message}`);
-    problemsApi.report(PANEL_ID, { key: `${ctx.id}:${what}`, title: `${ctx.name}: ${what}`, message });
+    ctx.console.say("error", t("games.shared.report.consoleLine", { what, message }));
+    problemsApi.report(PANEL_ID, { key: `${ctx.id}:${what}`, title: t("games.shared.report.title", { server: ctx.name, what }), message });
 }
 /** The work `report` said failed (the same `what`) has worked since: its problem goes. */
 export function settle(ctx: Server, what: string) {
@@ -110,13 +111,13 @@ export function playerPoller<P extends { name: string }>(ctx: Server, spec: {
             state.asking = false;
             const message = errorMessage(err);
             // one notice in the console per failure, not one every few seconds
-            if (message !== state.error && ctx.state.serverStatus === "online") report(ctx, `Could not list ${spec.game}'s players`, err);
+            if (message !== state.error && ctx.state.serverStatus === "online") report(ctx, t("games.shared.players.listFailed", { game: spec.game }), err);
             state.error = message;
             return;
         }
         if (asked !== state.latest) return;
         state.asking = false;
-        if (state.error) settle(ctx, `Could not list ${spec.game}'s players`);
+        if (state.error) settle(ctx, t("games.shared.players.listFailed", { game: spec.game }));
         state.error = "";
         const before = new Map(state.online.map((p) => [spec.id(p), p]));
         const now = new Map(players.map((p) => [spec.id(p), p]));
@@ -128,15 +129,15 @@ export function playerPoller<P extends { name: string }>(ctx: Server, spec: {
         if (state.baseline) state.baseline = false;
         else {
             for (const [id, p] of now) if (!before.has(id)) {
-                pushChat(ctx, { event: "join", sender: p.name, text: `${p.name} joined the game` });
+                pushChat(ctx, { event: "join", sender: p.name, text: t("games.shared.players.joined", { player: p.name }) });
                 ctx.trigger(TRIGGER_IDS.playerJoined, p.name);
             }
             for (const [id, p] of before) if (!now.has(id)) {
-                pushChat(ctx, { event: "leave", sender: p.name, text: `${p.name} left the game` });
+                pushChat(ctx, { event: "leave", sender: p.name, text: t("games.shared.players.left", { player: p.name }) });
                 ctx.trigger(TRIGGER_IDS.playerLeft, p.name);
             }
         }
-        spec.remember(players).catch((err) => report(ctx, `Could not record ${spec.game}'s players`, err));
+        spec.remember(players).catch((err) => report(ctx, t("games.shared.players.recordFailed", { game: spec.game }), err));
     }
     function stop() {
         if (state.timer) clearInterval(state.timer);
@@ -165,14 +166,14 @@ export function playerPoller<P extends { name: string }>(ctx: Server, spec: {
 export async function waitUntil(check: () => boolean | Promise<boolean>, ms: number, label: string, pollMs = 100) {
     const deadline = Date.now() + ms;
     while (!(await check())) {
-        if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${label}`);
+        if (Date.now() >= deadline) throw new Error(t("games.shared.timedOutWaiting", { label }));
         await new Promise((r) => setTimeout(r, pollMs));
     }
 }
 /** Changes whenever a file is rewritten, even within the same second; an empty file is refused. */
 export async function fileStamp(file: string, label: string): Promise<string> {
     const stat = await fs.stat(file, { bigint: true });
-    if (stat.size <= 0n) throw new Error(`${label} is empty`);
+    if (stat.size <= 0n) throw new Error(t("games.shared.fileEmpty", { label }));
     return `${stat.ino}:${stat.mtimeNs}:${stat.size}`;
 }
 /** Writes a file only this user can read; Windows has no mode bits, so there it is an ordinary file in the server folder. */
@@ -226,14 +227,14 @@ function waitFor<T>(done: Promise<T>, signal: AbortSignal | undefined, left: () 
 export interface BusyFlag { busy: boolean }
 /** Runs work while the server is stopped and nothing else of the game's is running. */
 export async function exclusive<T>(ctx: Server, flag: BusyFlag, game: string, work: () => Promise<T>): Promise<T> {
-    if (flag.busy || ctx.state.serverStatus !== "offline") throw new Error(`Stop ${game} and wait for the current operation to finish`);
+    if (flag.busy || ctx.state.serverStatus !== "offline") throw new Error(t("games.shared.stopFirst", { game }));
     flag.busy = true;
     try { return await work(); } finally { flag.busy = false; }
 }
 /** True when online, false when offline; starting or stopping refuses. */
 export function settled(ctx: Server, game: string): boolean {
     const status = ctx.state.serverStatus;
-    if (status !== "online" && status !== "offline") throw new Error(`Wait for ${game} to finish starting or stopping`);
+    if (status !== "online" && status !== "offline") throw new Error(t("games.shared.waitForStartStop", { game }));
     return status === "online";
 }
 
@@ -280,7 +281,7 @@ export async function resumeIfMarked(ctx: Server, after: string): Promise<void> 
     if (!(await takeResume(ctx)) || (await ctx.process.exists(ctx.game.primaryProcessId))) return;
     // lifecycle reaches every game's service, which import this module
     const { startServerInstance } = await import("../service/lifecycle");
-    await startServerInstance(ctx).catch((err) => report(ctx, `The server could not start again after ${after}`, err));
+    await startServerInstance(ctx).catch((err) => report(ctx, t("games.shared.startAgainFailed", { after }), err));
 }
 
 /**
@@ -316,9 +317,9 @@ export interface OfflineBackupSpec {
 export function offlineBackup(ctx: Server, spec: OfflineBackupSpec): GameService["backup"] {
     async function before() {
         const flag = spec.flag();
-        if (flag.busy) throw new Error(`Wait for the ${spec.name} operation to finish`);
+        if (flag.busy) throw new Error(t("games.shared.offlineBackup.operationRunning", { game: spec.name }));
         if (ctx.state.serverStatus === "offline") { await spec.clean(); return; }
-        if (ctx.state.serverStatus !== "online") throw new Error(`${spec.name} is starting or stopping; wait before backup or restore`);
+        if (ctx.state.serverStatus !== "online") throw new Error(t("games.shared.offlineBackup.startingOrStopping", { game: spec.name }));
         flag.busy = true;
         try {
             await spec.announce();
@@ -326,12 +327,12 @@ export function offlineBackup(ctx: Server, spec: OfflineBackupSpec): GameService
             await markResume(ctx);
             const saved = await spec.exitStamp?.();
             await (await import("../service/lifecycle")).stopServerInstance(ctx);
-            await stoppedAndReleased(ctx, 125_000, `${spec.name} to exit`);
+            await stoppedAndReleased(ctx, 125_000, t("games.shared.offlineBackup.waitToExit", { game: spec.name }));
             await spec.clean();
-            if (saved !== undefined && (await spec.exitStamp!()) === saved) throw new Error(`${spec.name} exited without confirming its shutdown save; no backup was copied`);
+            if (saved !== undefined && (await spec.exitStamp!()) === saved) throw new Error(t("games.shared.offlineBackup.noShutdownSave", { game: spec.name }));
         } finally { flag.busy = false; }
     }
-    return { mode: "offline", before, after: () => resumeIfMarked(ctx, "its backup") };
+    return { mode: "offline", before, after: () => resumeIfMarked(ctx, t("games.shared.offlineBackup.afterBackup")) };
 }
 
 /**
@@ -347,11 +348,11 @@ export async function linkFolder(link: string, target: string): Promise<void> {
         await fs.unlink(link);
     } else if (stat?.isDirectory()) {
         for (const entry of await fs.readdir(link)) {
-            if (await exists(path.join(target, entry))) throw new Error(`${entry} is in both ${path.basename(link)} in the game's folder and ${path.basename(target)}; move one aside in Files`);
+            if (await exists(path.join(target, entry))) throw new Error(t("games.shared.links.inBoth", { entry, link: path.basename(link), target: path.basename(target) }));
             await fs.rename(path.join(link, entry), path.join(target, entry));
         }
         await fs.rmdir(link);
-    } else if (stat) throw new Error(`${path.basename(link)} in the game's folder is a file; remove it in Files`);
+    } else if (stat) throw new Error(t("games.shared.links.isFile", { link: path.basename(link) }));
     await fs.mkdir(path.dirname(link), { recursive: true });
     if (process.platform === "win32") await fs.symlink(path.resolve(target), link, "junction");
     else await fs.symlink(path.relative(path.dirname(link), target), link, "dir");
@@ -367,7 +368,7 @@ export async function linkFolder(link: string, target: string): Promise<void> {
  * refused, never guessed between.
  */
 export function keptFile(link: string, target: string, platform = process.platform) {
-    const both = () => new Error(`${path.basename(link)} is in both the game's folder and the server folder; move one aside in Files`);
+    const both = () => new Error(t("games.shared.links.inBothFolders", { link: path.basename(link) }));
     const stat = (file: string) => unlessMissing(fs.lstat(file), null);
     const move = async (from: string, to: string) => {
         if (await exists(to)) throw both();
@@ -378,7 +379,7 @@ export function keptFile(link: string, target: string, platform = process.platfo
         /** Before a start: the game finds the server folder's file at `link`. */
         async place(): Promise<void> {
             const there = await stat(link);
-            if (there?.isDirectory()) throw new Error(`${path.basename(link)} in the game's folder is a folder; remove it in Files`);
+            if (there?.isDirectory()) throw new Error(t("games.shared.links.isFolder", { link: path.basename(link) }));
             if (platform === "win32") {
                 if (await exists(target)) await move(target, link);
                 return;

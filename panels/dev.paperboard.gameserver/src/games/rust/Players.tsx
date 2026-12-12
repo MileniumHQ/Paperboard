@@ -8,6 +8,7 @@ import { durationLabel } from "../../core/format";
 import type { RustBan, RustSeen } from "./roster";
 import type { RustPlayer } from "./webrcon";
 import { useServer } from "../../lib/server";
+import { t } from "../../lang";
 
 interface Player extends RosterPlayer {
     steamId: string;
@@ -44,24 +45,24 @@ export default function RustPlayers() {
             searchTerms={(player) => [player.steamId]}
             avatar={(player, size) => <PlayerAvatar name={player.name} size={size} picture={pictures.of(player.steamId, size)} />}
             notice={<PlayerPicturesFailure pictures={pictures} />}
-            playing={(player) => (player.connected !== undefined ? `Playing · on for ${durationLabel(player.connected)}` : "Playing")}
-            pickHint="Players appear here once they join. Pick one to see their Steam id and to kick or ban them."
+            playing={(player) => (player.connected !== undefined ? t("games.rust.players.playingFor", { duration: durationLabel(player.connected) }) : t("games.rust.players.playing"))}
+            pickHint={t("games.rust.players.pickHint")}
             moderation={{
                 kick: (player) => calls.rustKick({ steamId: player.steamId }),
                 ban: (player) => calls.rustBan({ steamId: player.steamId }),
                 unban: (player) => calls.rustUnban({ steamId: player.steamId }),
-                banNote: "Rust bans the player's Steam account, wherever they join from.",
-                needsServer: "Start the server to ban or unban. Rust keeps its own ban list.",
+                banNote: t("games.rust.players.banNote"),
+                needsServer: t("games.rust.players.needsServer"),
             }}
             details={(player) => (
                 <>
                     <Show when={player().online && player().ping !== undefined}>
-                        <tr><th>Ping</th><td>{Math.round(player().ping!)} ms</td></tr>
+                        <tr><th>{t("games.rust.players.ping")}</th><td>{Math.round(player().ping!)} ms</td></tr>
                     </Show>
                     <Show when={player().banned && player().reason}>
-                        <tr><th>Ban reason</th><td>{player().reason}</td></tr>
+                        <tr><th>{t("games.rust.players.banReason")}</th><td>{player().reason}</td></tr>
                     </Show>
-                    <CopyRow label="Steam id" value={player().steamId} />
+                    <CopyRow label={t("games.rust.players.steamId")} value={player().steamId} />
                 </>
             )}
         />

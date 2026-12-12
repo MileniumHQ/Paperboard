@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { readVpkDirectory, readVpkFile } from "./vpk";
 import type { SourceInstallPictures } from "./index";
+import { t } from "../../lang";
 
 // A map's picture from the game's own install, read on the computer that
 // runs the server: nothing is fetched. Garry's Mod keeps a PNG of each map
@@ -22,18 +23,18 @@ const MAX_BYTES = 4 * 1024 * 1024;
  * Throws for a texture stored any other way.
  */
 export function pngInTexture(texture: Buffer, name: string): Buffer {
-    if (texture.length < 8 || texture.readUInt16LE(4) !== RESOURCE_HEADER_VERSION) throw new Error(`${name} is not a Source 2 texture`);
+    if (texture.length < 8 || texture.readUInt16LE(4) !== RESOURCE_HEADER_VERSION) throw new Error(t("games.source.pictures.notTexture", { name }));
     const start = texture.readUInt32LE(0);
     const png = texture.subarray(start);
-    if (!png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) throw new Error(`${name} doesn't hold a PNG picture`);
+    if (!png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) throw new Error(t("games.source.pictures.noPng", { name }));
     return png;
 }
 
 /** A file's picture as PNG bytes: the file itself, or the PNG a texture holds. */
 function asPng(bytes: Buffer, name: string): Buffer {
     const png = name.endsWith(".vtex_c") ? pngInTexture(bytes, name) : bytes;
-    if (!png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) throw new Error(`${name} is not a PNG picture`);
-    if (png.length > MAX_BYTES) throw new Error(`${name} is larger than a map picture should be`);
+    if (!png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) throw new Error(t("games.source.pictures.notPng", { name }));
+    if (png.length > MAX_BYTES) throw new Error(t("games.source.pictures.tooLarge", { name }));
     return png;
 }
 
@@ -46,20 +47,20 @@ const forMap = (template: string, map: string) => template.replaceAll("{map}", m
  */
 export async function installMapPicture(gameDir: string, pictures: SourceInstallPictures, map: string): Promise<string | null> {
     if (map.startsWith("workshop/")) return null;
-    if (!MAP_NAME.test(map)) throw new Error(`"${map}" is not a map name`);
+    if (!MAP_NAME.test(map)) throw new Error(t("games.source.pictures.notMapName", { map }));
     let png: Buffer | null = null;
     if (pictures.loose) {
         const file = path.join(gameDir, forMap(pictures.loose, map));
         const bytes = await fs.readFile(file).catch((err: NodeJS.ErrnoException) => {
             if (err.code === "ENOENT") return null;
-            throw new Error(`Couldn't read ${forMap(pictures.loose!, map)}: ${err.message}`);
+            throw new Error(t("games.source.pictures.readFailed", { file: forMap(pictures.loose!, map), error: err.message }));
         });
         if (bytes) png = asPng(bytes, path.basename(file));
     }
     if (!png) {
         const archive = path.join(gameDir, pictures.archive);
         const directory = await readVpkDirectory(archive).catch((err: NodeJS.ErrnoException) => {
-            if (err.code === "ENOENT") throw new Error(`${pictures.archive} is missing from the server's files; update the server to repair it`);
+            if (err.code === "ENOENT") throw new Error(t("games.source.pictures.archiveMissing", { archive: pictures.archive }));
             throw err;
         });
         const inside = forMap(pictures.path, map);

@@ -4,6 +4,7 @@ import { useServer } from "../../lib/server";
 import { errorMessage } from "../../lib/failure";
 import type { RustMapView } from "./index";
 import styles from "./Map.module.css";
+import { t } from "../../lang";
 
 /**
  * The map a Rust server plays, and its wipe: a fresh map with everything on
@@ -51,7 +52,7 @@ export default function RustMap(props: { active: boolean }) {
 
     const ask = () => { setBlueprints(false); setOpen(true); };
     // a failure is a toast over the dialog, which stays open
-    const wipe = () => wiping.run("Couldn't wipe the server", async () => {
+    const wipe = () => wiping.run(t("games.rust.map.wipeFailed"), async () => {
         const { trashed, ...next } = await calls.rustWipe({ blueprints: blueprints() });
         map.set({ view: next, picture: null });
         setWiped({ trashed });
@@ -60,14 +61,14 @@ export default function RustMap(props: { active: boolean }) {
 
     return (
         <>
-            <PaperPageHeader icon="map" title="Map" />
+            <PaperPageHeader icon="map" title={t("games.shared.tabs.map")} />
 
             <Show when={serverStatus() !== "offline"}>
-                <PaperQuote variant="warning" icon="warning" title="Server running">Stop the server to wipe it.</PaperQuote>
+                <PaperQuote variant="warning" icon="warning" title={t("games.rust.map.runningTitle")}>{t("games.rust.map.stopToWipe")}</PaperQuote>
             </Show>
             <Show when={wiped()}>
-                <PaperQuote variant="success" icon="check_circle" title="Wiped" onDismiss={() => setWiped(undefined)}>
-                    The server makes its new map when it next starts.{wiped()!.trashed ? " The old one is in a .trash folder in Files." : ""}
+                <PaperQuote variant="success" icon="check_circle" title={t("games.rust.map.wipedTitle")} onDismiss={() => setWiped(undefined)}>
+                    {wiped()!.trashed ? t("games.rust.map.wipedBodyTrashed") : t("games.rust.map.wipedBody")}
                 </PaperQuote>
             </Show>
 
@@ -76,9 +77,9 @@ export default function RustMap(props: { active: boolean }) {
                 {(err) => (
                     <PaperError
                         fill={!view()}
-                        title="Couldn't load the map"
+                        title={t("games.rust.map.loadFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: map.loading(), onClick: () => void map.reload() }}
+                        action={{ label: t("games.shared.tryAgain"), disabled: map.loading(), onClick: () => void map.reload() }}
                     />
                 )}
             </Show>
@@ -95,43 +96,43 @@ export default function RustMap(props: { active: boolean }) {
                                     fallback={
                                         <PaperError
                                             fill
-                                            title="Couldn't draw the map"
+                                            title={t("games.rust.map.drawFailed")}
                                             error={pictureError()}
-                                            action={{ label: "Try again", disabled: serverStatus() !== "online" || drawing(), onClick: () => void draw() }}
+                                            action={{ label: t("games.shared.tryAgain"), disabled: serverStatus() !== "online" || drawing(), onClick: () => void draw() }}
                                         />
                                     }
                                 >
                                     <Show
                                         when={drawing()}
-                                        fallback={<PaperText preset="body" color="text-subtle">{picture() === null ? "Rust draws the map when the server runs." : ""}</PaperText>}
+                                        fallback={<PaperText preset="body" color="text-subtle">{picture() === null ? t("games.rust.map.drawsWhenRunning") : ""}</PaperText>}
                                     >
-                                        <PaperLoader loaderStatus="indeterminate" label="Drawing the map..." />
+                                        <PaperLoader loaderStatus="indeterminate" label={t("games.rust.map.drawing")} />
                                     </Show>
                                 </Show>
                             </PaperFlex>
                         }
                     >
-                        {(src) => <img class={styles.picture} src={src()} alt={`The map from above, ${view()?.size ?? ""} m, seed ${view()?.seed ?? ""}`} />}
+                        {(src) => <img class={styles.picture} src={src()} alt={t("games.rust.map.pictureAlt", { size: String(view()?.size ?? ""), seed: String(view()?.seed ?? "") })} />}
                     </Show>
                 </PaperFlex>
                 <PaperFlex direction="column" gap="half" flex="1 1 0" minWidth="field-wide">
-                    <PaperText size={3} weight={700}>Procedural map</PaperText>
+                    <PaperText size={3} weight={700}>{t("games.rust.map.procedural")}</PaperText>
                     <PaperText preset="body" color="text-subtle">
-                        Rust makes the map from its size and seed. Change them in Options, or wipe for a new seed.
+                        {t("games.rust.map.proceduralBody")}
                     </PaperText>
                     <PaperTable>
                         <tbody>
                             <tr>
-                                <th>Size</th>
-                                <td>{view() ? `${view()!.size} m` : "Not read"}</td>
+                                <th>{t("games.rust.map.size")}</th>
+                                <td>{view() ? t("games.rust.map.sizeMetres", { size: String(view()!.size) }) : t("games.rust.map.notRead")}</td>
                             </tr>
                             <tr>
-                                <th>Seed</th>
-                                <td>{view()?.seed ?? "Not read"}</td>
+                                <th>{t("games.rust.map.seed")}</th>
+                                <td>{view()?.seed ?? t("games.rust.map.notRead")}</td>
                             </tr>
                             <tr>
-                                <th>Status</th>
-                                <td>{view() ? (view()!.made ? "Made" : "Made when the server next starts") : "Not read"}</td>
+                                <th>{t("games.rust.map.status")}</th>
+                                <td>{view() ? (view()!.made ? t("games.rust.map.made") : t("games.rust.map.madeNextStart")) : t("games.rust.map.notRead")}</td>
                             </tr>
                         </tbody>
                     </PaperTable>
@@ -143,30 +144,30 @@ export default function RustMap(props: { active: boolean }) {
             <PaperFlex direction="row" justify="flex-end" gap="full" fullWidth>
                 <PaperButton variant="danger" disabled={serverStatus() !== "offline" || !view()} onClick={ask}>
                     <PaperIcon>restart_alt</PaperIcon>
-                    Wipe
+                    {t("games.rust.map.wipe")}
                 </PaperButton>
             </PaperFlex>
 
             <PaperModal
                 open={open()}
                 onClose={() => setOpen(false)}
-                title="Wipe the server"
+                title={t("games.rust.map.wipeTitle")}
                 size="small"
                 footer={
                     <>
-                        <PaperButton variant="text" onClick={() => setOpen(false)}>Cancel</PaperButton>
+                        <PaperButton variant="text" onClick={() => setOpen(false)}>{t("common.cancel")}</PaperButton>
                         <PaperButton variant="danger" disabled={wiping.busy()} onClick={() => void wipe()}>
-                            {wiping.busy() ? "Wiping..." : "Wipe"}
+                            {wiping.busy() ? t("games.rust.map.wiping") : t("games.rust.map.wipe")}
                         </PaperButton>
                     </>
                 }
             >
                 <PaperText preset="body">
-                    The server starts over on a new map: everything players built, carried and stored is gone. The old map moves to a .trash folder in the server folder.
+                    {t("games.rust.map.wipeBody")}
                 </PaperText>
                 <PaperSettingList autoHeight>
-                    <PaperSettingItem title="Wipe blueprints too" description="Players also lose what they have learned to craft.">
-                        <PaperToggle checked={blueprints()} disabled={wiping.busy()} aria-label="Wipe blueprints too" onChange={setBlueprints} />
+                    <PaperSettingItem title={t("games.rust.map.blueprintsTitle")} description={t("games.rust.map.blueprintsDescription")}>
+                        <PaperToggle checked={blueprints()} disabled={wiping.busy()} aria-label={t("games.rust.map.blueprintsTitle")} onChange={setBlueprints} />
                     </PaperSettingItem>
                 </PaperSettingList>
             </PaperModal>

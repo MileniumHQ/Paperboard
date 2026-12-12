@@ -4,6 +4,7 @@ import { SerialQueue } from "@mileniumhq/paperapi";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "../../service/failures";
 import { SeenPlayers } from "../../service/seenPlayers";
+import { t } from "../../lang";
 
 /** What a player has done on the server, read from its game log. */
 export interface SourceStats {
@@ -63,7 +64,7 @@ export class SourceRoster {
         const text = await unlessMissing(fs.readFile(file, "utf8"), null);
         if (text === null) return [];
         const parsed = JSON.parse(text) as unknown;
-        if (!Array.isArray(parsed)) throw new Error(`${path.basename(file)} is not a list`);
+        if (!Array.isArray(parsed)) throw new Error(t("games.source.roster.notAList", { file: path.basename(file) }));
         return parsed as T[];
     }
 
@@ -106,7 +107,7 @@ export class SourceRoster {
     unban(steamId: string): Promise<void> {
         return this.serial(async () => {
             const bans = await this.bans();
-            if (!bans.some((b) => b.steamId === steamId)) throw new Error(`${steamId} is not banned`);
+            if (!bans.some((b) => b.steamId === steamId)) throw new Error(t("games.source.roster.notBanned", { id: steamId }));
             await writeFileAtomic(this.banFile, JSON.stringify(bans.filter((b) => b.steamId !== steamId), null, 2));
         });
     }

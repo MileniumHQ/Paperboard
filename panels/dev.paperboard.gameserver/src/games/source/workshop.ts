@@ -1,5 +1,6 @@
 import { searchWorkshop, workshopItems, type ModscanGame, type WorkshopItem, type WorkshopMeta } from "../steam/modscan";
 import type { SourceGameSpec } from "./index";
+import { t } from "../../lang";
 
 // Steam Workshop maps for a Source game that loads them itself. Measured on the
 // Team Fortress 2 dedicated server (build 11191711), logged in anonymously, no
@@ -56,7 +57,7 @@ export interface SourceWorkshopResults {
 }
 
 function game(spec: SourceGameSpec): ModscanGame {
-    if (!spec.workshop) throw new Error(`${spec.name} has no Steam Workshop maps`);
+    if (!spec.workshop) throw new Error(t("games.source.workshop.noMaps", { game: spec.name }));
     return spec.workshop.game;
 }
 
@@ -93,18 +94,18 @@ export async function findWorkshopMaps(spec: SourceGameSpec, query: string, have
 export async function workshopMapToAdd(spec: SourceGameSpec, id: string): Promise<SourceWorkshopMap> {
     const page = await workshopItems(game(spec), [id]);
     const item = page.items.find((i) => i.id === id);
-    if (!item) throw new Error(`Steam Workshop has no public item ${id}`);
-    if (!isMapItem(spec, item)) throw new Error(`${item.title} is not a map: Steam Workshop lists no game mode for it${item.tags.length ? ` (its tags are ${item.tags.join(", ")})` : ""}, and ${spec.name} can only play maps`);
+    if (!item) throw new Error(t("games.source.workshop.noItem", { id }));
+    if (!isMapItem(spec, item)) throw new Error(item.tags.length ? t("games.source.workshop.notAMapTagged", { title: item.title, tags: item.tags.join(", "), game: spec.name }) : t("games.source.workshop.notAMap", { title: item.title, game: spec.name }));
     return workshopMap(item);
 }
 
 /** The saved list, checked: a damaged setting is a failure, never an empty list. */
 export function readWorkshopMaps(saved: unknown): SourceWorkshopMap[] {
     if (saved === undefined) return [];
-    if (!Array.isArray(saved)) throw new Error("The saved Steam Workshop maps are damaged");
+    if (!Array.isArray(saved)) throw new Error(t("games.source.workshop.damaged"));
     return saved.map((entry) => {
         const e = entry as Partial<SourceWorkshopMap> | null;
-        if (!e || typeof e.id !== "string" || !/^[1-9]\d{0,19}$/.test(e.id) || typeof e.title !== "string" || !Array.isArray(e.tags)) throw new Error("The saved Steam Workshop maps are damaged");
+        if (!e || typeof e.id !== "string" || !/^[1-9]\d{0,19}$/.test(e.id) || typeof e.title !== "string" || !Array.isArray(e.tags)) throw new Error(t("games.source.workshop.damaged"));
         return { id: e.id, title: e.title, previewImageUrl: typeof e.previewImageUrl === "string" ? e.previewImageUrl : null, tags: e.tags.map(String), subscribers: typeof e.subscribers === "number" ? e.subscribers : null, updated: typeof e.updated === "number" ? e.updated : 0 };
     });
 }

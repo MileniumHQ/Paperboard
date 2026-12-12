@@ -5,6 +5,7 @@ import type { DownloadedBytes } from "../../lib/ensureJava";
 import { useServer } from "../../lib/server";
 import { createInstallFlow } from "../installFlow";
 import { softwareOf, type DownloadGame } from "./types";
+import { t } from "../../lang";
 
 /**
  * An own-download game's install as setup and Versions show it: what the
@@ -60,13 +61,13 @@ export function createDownloadInstall<S extends string>(game: DownloadGame<S>) {
                 ? [{ label: needs.label, done: needs.done, percent: () => (needsReady() ? 100 : needsPercent()), bytes: () => (needsStatus() === "loading" ? needsBytes() : undefined), status: needsStatus }]
                 : []),
             {
-                label: `Downloading ${name} ${version}`,
-                done: `Downloaded ${name} ${version}`,
+                label: t("games.download.install.downloading", { name, version }),
+                done: t("games.download.install.downloaded", { name, version }),
                 percent: () => (downloaded() ? 100 : installProgress()?.percent ?? 0),
                 bytes: () => (download() === "loading" && stage() === "downloading" ? installProgress()?.bytes : undefined),
                 status: download,
             },
-            { label: "Setting up the server", done: "Set up the server", percent: () => (installed() ? 100 : 0), status: setupStatus },
+            { label: t("games.download.install.settingUp"), done: t("games.download.install.setUp"), percent: () => (installed() ? 100 : 0), status: setupStatus },
         ];
     };
 

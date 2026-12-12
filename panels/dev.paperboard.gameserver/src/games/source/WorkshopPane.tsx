@@ -10,6 +10,7 @@ import type { MapPicturesState } from "./useMapPictures";
 import type { SourceWorkshopHit, SourceWorkshopResults } from "./workshop";
 import { workshopName } from "./workshop";
 import { useServer } from "../../lib/server";
+import { t } from "../../lang";
 
 /**
  * The Steam Workshop's maps for a game, searched by name or found by a pasted
@@ -37,7 +38,7 @@ export default function WorkshopPane(props: {
     const searching = found.loading;
     const search = () => found.reload();
 
-    const choices = createMemo(() => (results()?.items ?? []).map((hit) => workshopChoice(hit, props.inRotation.includes(workshopName(hit.id)) ? "In the rotation" : hit.subscribers === null ? undefined : `${formatCount(hit.subscribers)} subscribers`)));
+    const choices = createMemo(() => (results()?.items ?? []).map((hit) => workshopChoice(hit, props.inRotation.includes(workshopName(hit.id)) ? t("games.source.workshop.inRotation") : hit.subscribers === null ? undefined : t("games.source.workshop.subscribers", { count: formatCount(hit.subscribers) }))));
     const pick = (name: string) => {
         const hit = results()?.items.find((h) => workshopName(h.id) === name);
         if (hit) props.onPick(hit);
@@ -49,38 +50,38 @@ export default function WorkshopPane(props: {
                 <PaperInput
                     fullWidth
                     icon="search"
-                    placeholder="Map or Workshop link"
+                    placeholder={t("games.source.workshop.searchPlaceholder")}
                     value={query()}
                     onInput={(e) => setQuery(e.currentTarget.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void search(); } }}
                 />
-                <PaperButton variant="primary" disabled={searching()} onClick={() => void search()}>{searching() ? "Searching..." : "Search"}</PaperButton>
+                <PaperButton variant="primary" disabled={searching()} onClick={() => void search()}>{searching() ? t("games.source.workshop.searching") : t("games.source.workshop.search")}</PaperButton>
             </PaperFlex>
             {/* above what was found before, which stays */}
             <Show when={found.error()}>
                 {(err) => (
                     <>
-                        <PaperError title="Couldn't search the Steam Workshop" error={err()} action={{ label: "Try again", disabled: searching(), onClick: () => void search() }} />
+                        <PaperError title={t("games.source.workshop.searchFailed")} error={err()} action={{ label: t("games.shared.tryAgain"), disabled: searching(), onClick: () => void search() }} />
                         <Show when={!results()}>
-                            <PaperText size={2} color="text-subtle">A Workshop link or item id pasted above is looked up on its own, and may still work.</PaperText>
+                            <PaperText size={2} color="text-subtle">{t("games.source.workshop.pastedLookup")}</PaperText>
                         </Show>
                     </>
                 )}
             </Show>
             <Show when={searching()}>
-                <LoadingBar label="Searching the Steam Workshop" />
+                <LoadingBar label={t("games.source.workshop.searchingLabel")} />
             </Show>
             <Show when={!searching() && results()}>
                 {(found) => (
                     <>
                         <Show
                             when={found().items.length > 0}
-                            fallback={<PaperText size={2} color="text-subtle">{found().hidden > 0 ? "The Workshop has nothing but items that are not maps for that." : "No Workshop maps matched."}</PaperText>}
+                            fallback={<PaperText size={2} color="text-subtle">{found().hidden > 0 ? t("games.source.workshop.nothingButNonMaps") : t("games.source.workshop.noMatch")}</PaperText>}
                         >
                             <MapCards bare hideMode maps={choices()} pictures={NO_PICTURES} disabled={props.disabled} onPick={pick} />
                         </Show>
                         <Show when={found().hidden > 0 && found().items.length > 0}>
-                            <PaperText size={1} color="text-subtle">{found().hidden} {found().hidden === 1 ? "result is" : "results are"} not {found().hidden === 1 ? "a map" : "maps"} and left out.</PaperText>
+                            <PaperText size={1} color="text-subtle">{t("games.source.workshop.leftOut", { count: found().hidden })}</PaperText>
                         </Show>
                         <Attribution meta={found().meta} />
                     </>

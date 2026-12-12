@@ -3,6 +3,7 @@ import path from "node:path";
 import { unlessMissing } from "../../service/failures";
 import { SeenPlayers } from "../../service/seenPlayers";
 import type { PalworldPlayer } from "./rest";
+import { t } from "../../lang";
 
 /** A player Paperboard has seen on the server, keyed by Palworld's user id. */
 export interface PalworldSeen {
@@ -15,7 +16,7 @@ export interface PalworldSeen {
 
 /** Palworld user ids, as the REST API lists them: "steam_<digits>" and the like. */
 export function userId(value: unknown): string {
-    if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) throw new Error("Choose a player by their Palworld user id");
+    if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) throw new Error(t("games.palworld.roster.chooseUserId"));
     return value;
 }
 

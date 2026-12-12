@@ -7,6 +7,7 @@ import MapCards, { MapPicturesCredit, MapPicturesFailure, mapChoices } from "./M
 import { playModes } from "./modes";
 import { createMapPictures } from "./useMapPictures";
 import { useServer } from "../../lib/server";
+import { t } from "../../lang";
 
 /** A banner of one big symbol, for a card whose pictures are not there. */
 const iconBanner = (icon: string) => (
@@ -66,7 +67,7 @@ export default function SourceSetup(props: { spec: SourceGameSpec; onComplete():
     };
 
     // a failure stays on this step, to press Finish Setup again
-    const save = () => saving.run("Couldn't finish setup", () => {
+    const save = () => saving.run(t("games.source.setup.finishFailed"), () => {
         const choice: Choice = { mode: mode() as string | null, map: map() };
         return calls.sourcePlay(choice);
     });
@@ -78,21 +79,21 @@ export default function SourceSetup(props: { spec: SourceGameSpec; onComplete():
             onComplete={props.onComplete}
             steps={
                 <>
-                    <PaperWizardStep name="Game Mode" index={1} hideBack canProceed={mode() !== ""} onStepActive={() => setDownloaded(true)}>
+                    <PaperWizardStep name={t("games.source.setup.gameModeStep")} index={1} hideBack canProceed={mode() !== ""} onStepActive={() => setDownloaded(true)}>
                         <PaperCenteredInterface size="large" height="100%">
                             <PaperFlex direction="column" gap="half" fullWidth fullHeight>
-                                <PaperText preset="title">Game Mode</PaperText>
+                                <PaperText preset="title">{t("games.source.setup.gameModeTitle")}</PaperText>
                                 <PaperText preset="body">
-                                    Pick a game mode and the server plays its maps in turn, or leave it mixed. You can change this any time on the Maps tab.
+                                    {t("games.source.setup.gameModeBody")}
                                 </PaperText>
                                 <PaperFlex direction="column" gap="half" fullWidth flex minHeight={0} scrollable="y">
                                 <Show when={listed.error()}>
                                     {(err) => (
                                         <PaperError
                                             fill={!installed()}
-                                            title={`Couldn't load ${props.spec.name}'s maps`}
+                                            title={t("games.source.setup.mapsFailed", { game: props.spec.name })}
                                             error={err()}
-                                            action={{ label: "Try again", disabled: listed.loading(), onClick: () => void listed.reload() }}
+                                            action={{ label: t("games.shared.tryAgain"), disabled: listed.loading(), onClick: () => void listed.reload() }}
                                         />
                                     )}
                                 </Show>
@@ -103,9 +104,9 @@ export default function SourceSetup(props: { spec: SourceGameSpec; onComplete():
                                             {(m) => (
                                                 <PaperMediaCard
                                                     banner={pictures.of(showcase(m.maps)!) ?? iconBanner("map")}
-                                                    bannerAlt={`${m.name}, shown by ${pictures.titleOf(showcase(m.maps)!) ?? showcase(m.maps)}`}
+                                                    bannerAlt={t("games.source.setup.modeShownBy", { mode: m.name, map: pictures.titleOf(showcase(m.maps)!) ?? showcase(m.maps)! })}
                                                     title={m.name}
-                                                    description={`${m.maps.length} ${m.maps.length === 1 ? "map" : "maps"}`}
+                                                    description={t("games.source.setup.mapCount", { count: m.maps.length })}
                                                     selected={mode() === m.prefix}
                                                     onClick={() => pick(m.prefix)}
                                                 />
@@ -113,9 +114,9 @@ export default function SourceSetup(props: { spec: SourceGameSpec; onComplete():
                                         </For>
                                         <PaperMediaCard
                                             banner={mixedMaps().length > 0 ? mixedMaps().map((name) => pictures.of(name)!) : iconBanner("shuffle")}
-                                            bannerAlt={`Mixed, shown by ${mixedMaps().map((name) => pictures.titleOf(name) ?? name).join(", ")}`}
-                                            title="Mixed"
-                                            description="The game's own map cycle"
+                                            bannerAlt={t("games.source.setup.mixedShownBy", { maps: mixedMaps().map((name) => pictures.titleOf(name) ?? name).join(", ") })}
+                                            title={t("games.source.setup.mixed")}
+                                            description={t("games.source.setup.mixedDescription")}
                                             selected={mode() === null}
                                             onClick={() => pick(null)}
                                         />
@@ -127,14 +128,14 @@ export default function SourceSetup(props: { spec: SourceGameSpec; onComplete():
                         </PaperCenteredInterface>
                     </PaperWizardStep>
 
-                    <PaperWizardStep name="Starting Map" index={2} canProceed={map() !== "" && !saving.busy()}>
+                    <PaperWizardStep name={t("games.source.setup.startingMapStep")} index={2} canProceed={map() !== "" && !saving.busy()}>
                         <PaperCenteredInterface size="large" height="100%">
                             <PaperFlex direction="column" gap="half" fullWidth fullHeight>
-                                <PaperText preset="title">Starting Map</PaperText>
+                                <PaperText preset="title">{t("games.source.setup.startingMapTitle")}</PaperText>
                                 <PaperText preset="body">
                                     {mode() === null
-                                        ? "The server starts on this map, then follows the game's own map cycle."
-                                        : `The server starts on this map, then plays the other ${chosenMode()?.name ?? ""} maps in turn. Change the rotation any time on the Maps tab.`}
+                                        ? t("games.source.setup.startingMapBodyMixed")
+                                        : t("games.source.setup.startingMapBodyMode", { mode: chosenMode()?.name ?? "" })}
                                 </PaperText>
                                 <PaperFlex direction="column" fullWidth flex minHeight={0} scrollable="y">
                                     <MapCards maps={startableChoices()} value={map()} pictures={pictures} hideMode={mode() !== null} disabled={saving.busy()} onPick={setMap} />

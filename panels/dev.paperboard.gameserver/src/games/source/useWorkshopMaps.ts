@@ -4,9 +4,10 @@ import { type SourceGameSpec } from "./index";
 import type { MapChoice } from "./MapCards";
 import { canonicalMap, workshopName, type SourceWorkshopMap } from "./workshop";
 import { useServer } from "../../lib/server";
+import { t } from "../../lang";
 
 /** What a screen shows of a Steam Workshop map: Valve's name for the mode it is listed under. */
-export const WORKSHOP_GROUP = "Steam Workshop";
+export const WORKSHOP_GROUP = t("games.source.workshop.group");
 
 /** A Workshop map as a card. */
 export const workshopChoice = (map: SourceWorkshopMap, note?: string): MapChoice => ({ name: workshopName(map.id), title: map.title, preview: map.previewImageUrl ?? undefined, mode: WORKSHOP_GROUP, note });

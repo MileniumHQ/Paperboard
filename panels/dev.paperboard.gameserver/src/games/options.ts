@@ -1,4 +1,5 @@
 import type { GameOption } from "./types";
+import { t } from "../lang";
 
 type NumberOption = Extract<GameOption, { kind: "number" | "slider" }>;
 const stepOf = (field: NumberOption) => field.step ?? 1;
@@ -12,7 +13,7 @@ export function fitsNumber(field: NumberOption, value: unknown): boolean {
 
 /** Refuses text that a console or config line can't hold. */
 export function singleLine(value: unknown, label: string): string {
-    if (typeof value !== "string" || /[\r\n\0]/.test(value)) throw new Error(`${label} must be a single line`);
+    if (typeof value !== "string" || /[\r\n\0]/.test(value)) throw new Error(t("games.shared.options.singleLine", { label }));
     return value;
 }
 
@@ -20,8 +21,8 @@ export function singleLine(value: unknown, label: string): string {
 export function numberRule(field: NumberOption): string {
     const step = stepOf(field);
     return step === 1
-        ? `${field.label} must be a whole number from ${field.min} to ${field.max}`
-        : `${field.label} must be a number from ${field.min} to ${field.max} in steps of ${step}`;
+        ? t("games.shared.options.wholeNumber", { label: field.label, min: String(field.min), max: String(field.max) })
+        : t("games.shared.options.stepNumber", { label: field.label, min: String(field.min), max: String(field.max), step: String(step) });
 }
 
 /** An option's value is rejected unless it fits the option; every game's service checks edits through here. */
@@ -32,15 +33,15 @@ export function validateOptionValue(field: GameOption, value: unknown): void {
             if (!fitsNumber(field, value)) throw new Error(numberRule(field));
             return;
         case "boolean":
-            if (typeof value !== "boolean") throw new Error(`${field.label} must be on or off`);
+            if (typeof value !== "boolean") throw new Error(t("games.shared.options.onOrOff", { label: field.label }));
             return;
         case "select":
-            if (typeof value !== "string" || !field.choices.some((c) => c.value === value)) throw new Error(`${field.label} must be one of ${field.choices.map((c) => c.label).join(", ")}`);
+            if (typeof value !== "string" || !field.choices.some((c) => c.value === value)) throw new Error(t("games.shared.options.oneOf", { label: field.label, choices: field.choices.map((c) => c.label).join(", ") }));
             return;
         case "text":
         case "secret":
             const text = singleLine(value, field.label);
-            if (field.kind === "text" && field.maxLength !== undefined && text.length > field.maxLength) throw new Error(`${field.label} is at most ${field.maxLength} characters`);
+            if (field.kind === "text" && field.maxLength !== undefined && text.length > field.maxLength) throw new Error(t("games.shared.options.tooLong", { label: field.label, max: String(field.maxLength) }));
             return;
     }
 }
@@ -50,7 +51,7 @@ export function validateOptions(fields: readonly GameOption[], game: string, inp
     const next = { ...previous };
     for (const [id, value] of Object.entries(input)) {
         const field = fields.find((f) => f.id === id);
-        if (!field) throw new Error(`Unknown ${game} option: ${id}`);
+        if (!field) throw new Error(t("games.shared.options.unknown", { game, id }));
         validateOptionValue(field, value);
         if (field.kind !== "secret") next[id] = value;
     }

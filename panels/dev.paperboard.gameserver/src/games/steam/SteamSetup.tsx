@@ -6,6 +6,7 @@ import { useServer } from "../../lib/server";
 import { errorMessage } from "../../lib/failure";
 import { createSteamInstall, type SteamInstallInfo } from "./installRows";
 import InstallLoaders from "../../components/InstallLoaders";
+import { t } from "../../lang";
 
 function InstallStep(props: { name: string }) {
     const { calls, installProgress } = useServer();
@@ -36,7 +37,7 @@ function InstallStep(props: { name: string }) {
         try {
             info = await calls.steamInfo();
         } catch (err) {
-            failed(`Couldn't check ${props.name}`, err);
+            failed(t("games.steam.setup.checkFailed", { name: props.name }), err);
             return;
         }
         if (disposed()) return;
@@ -55,7 +56,7 @@ function InstallStep(props: { name: string }) {
             try {
                 bytes = await calls.steamSize();
             } catch (err) {
-                failed(`Couldn't read ${props.name}'s download size`, err);
+                failed(t("games.steam.setup.sizeFailed", { name: props.name }), err);
                 return;
             }
             if (disposed()) return;
@@ -75,7 +76,7 @@ function InstallStep(props: { name: string }) {
                 <PaperCenteredInterface height="auto">
                     <UnsupportedHost game={props.name} host={blocked()!.host ?? null} />
                     <Show when={blocked()?.failure}>
-                        {(failure) => <PaperError fill title={failure().title} error={failure().message} action={{ label: "Try again", onClick: () => void check() }} />}
+                        {(failure) => <PaperError fill title={failure().title} error={failure().message} action={{ label: t("games.shared.tryAgain"), onClick: () => void check() }} />}
                     </Show>
                 </PaperCenteredInterface>
             }
@@ -86,11 +87,11 @@ function InstallStep(props: { name: string }) {
                     <PaperCenteredInterface height="auto">
                         <Show
                             when={size()}
-                            fallback={<InstallLoaders items={[{ label: `Checking ${props.name}'s download size`, done: "", percent: () => 0, status: () => "indeterminate" }]} />}
+                            fallback={<InstallLoaders items={[{ label: t("games.steam.setup.checkingSize", { name: props.name }), done: "", percent: () => 0, status: () => "indeterminate" }]} />}
                         >
                             {(bytes) => (
-                                <PaperEmptyState icon="download" title={`${props.name} isn't downloaded yet`} description={`Its server is ${formatBytes(bytes())} from Steam.`}>
-                                    <PaperButton onClick={() => setAsking(true)}>Download</PaperButton>
+                                <PaperEmptyState icon="download" title={t("games.steam.setup.notDownloaded", { name: props.name })} description={t("games.steam.setup.serverSize", { size: formatBytes(bytes()) })}>
+                                    <PaperButton onClick={() => setAsking(true)}>{t("common.download")}</PaperButton>
                                 </PaperEmptyState>
                             )}
                         </Show>
@@ -102,17 +103,17 @@ function InstallStep(props: { name: string }) {
             <PaperModal
                 open={asking()}
                 onClose={() => setAsking(false)}
-                title={`Download ${props.name}?`}
+                title={t("games.steam.setup.downloadTitle", { name: props.name })}
                 size="small"
                 footer={
                     <>
-                        <PaperButton variant="text" onClick={() => setAsking(false)}>Cancel</PaperButton>
-                        <PaperButton onClick={download}>Download {formatBytes(size() ?? 0)}</PaperButton>
+                        <PaperButton variant="text" onClick={() => setAsking(false)}>{t("common.cancel")}</PaperButton>
+                        <PaperButton onClick={download}>{t("games.steam.setup.downloadSize", { size: formatBytes(size() ?? 0) })}</PaperButton>
                     </>
                 }
             >
                 <PaperText preset="body">
-                    {props.name}'s server is a {formatBytes(size() ?? 0)} download from Steam. Setup goes on once it's here.
+                    {t("games.steam.setup.downloadBody", { name: props.name, size: formatBytes(size() ?? 0) })}
                 </PaperText>
             </PaperModal>
         </Show>
@@ -137,8 +138,8 @@ export default function SteamSetup(props: {
         if (!props.save || (await props.save())) props.onComplete();
     };
     return (
-        <PaperWizard showProgress={false} finishLabel="Finish Setup" finishVariant="success" onComplete={() => void finish()}>
-            <PaperWizardStep name="Install" index={0}>
+        <PaperWizard showProgress={false} finishLabel={t("games.shared.finishSetup")} finishVariant="success" onComplete={() => void finish()}>
+            <PaperWizardStep name={t("common.install")} index={0}>
                 <InstallStep name={props.name} />
             </PaperWizardStep>
             {props.steps}

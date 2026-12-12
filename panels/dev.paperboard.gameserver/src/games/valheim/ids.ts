@@ -1,3 +1,4 @@
+import { t } from "../../lang";
 // How Valheim names a player on its lists, shared by the service and the
 // Players tab: a platform id, an underscore between the platform and the
 // account ("Steam_76561198000000001"), or for a Steam account the bare number.
@@ -9,7 +10,7 @@ export const isPlatformId = (value: string): boolean => PLATFORM_ID.test(value);
 
 /** A platform id, or the reason it isn't one. */
 export function platformId(value: unknown): string {
-    if (typeof value !== "string" || !isPlatformId(value)) throw new Error("Choose a player by their Valheim platform id, as Steam_76561198000000001");
+    if (typeof value !== "string" || !isPlatformId(value)) throw new Error(t("games.valheim.ids.choosePlatformId"));
     return value;
 }
 

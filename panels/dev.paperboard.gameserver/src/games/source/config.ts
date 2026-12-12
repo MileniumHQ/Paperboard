@@ -1,6 +1,7 @@
 import type { SourceOption } from "./index";
 import { PAPERBOARD_MAPCYCLE } from "./mapcycle";
 import { singleLine } from "../options";
+import { t } from "../../lang";
 
 // Source config files and RCON commands are console lines: a quote ends a
 // value and a semicolon or newline starts another command, and neither can be
@@ -10,14 +11,14 @@ import { singleLine } from "../options";
 export function cvarValue(value: unknown, label: string): string {
     if (typeof value === "boolean") return value ? "1" : "0";
     if (typeof value === "number" && Number.isFinite(value)) return String(value);
-    if (typeof value !== "string") throw new Error(`${label} has no console value`);
-    if (/["\r\n;\0]/.test(value)) throw new Error(`${label} can't hold quotes or semicolons`);
+    if (typeof value !== "string") throw new Error(t("games.source.config.noConsoleValue", { label }));
+    if (/["\r\n;\0]/.test(value)) throw new Error(t("games.source.config.noQuotes", { label }));
     return `"${value}"`;
 }
 
 /** A chat line for `say`: one line with no quotes or semicolons, so it can't carry a second command. */
 export function chatText(value: unknown): string {
-    if (typeof value !== "string" || /["\r\n;\0]/.test(value)) throw new Error("A chat message can't hold quotes, semicolons or line breaks");
+    if (typeof value !== "string" || /["\r\n;\0]/.test(value)) throw new Error(t("games.source.config.chatNoQuotes"));
     return value;
 }
 
@@ -91,8 +92,8 @@ function runsReserved(line: string, depth: number): boolean {
  * each is read the way the engine reads it, not just the first word.
  */
 export function consoleCommand(value: unknown): string {
-    const line = singleLine(value, "Command").trim();
-    if (runsReserved(line, 0)) throw new Error("Paperboard keeps the server's passwords and stops it; use Options and Stop");
+    const line = singleLine(value, t("games.shared.commandLabel")).trim();
+    if (runsReserved(line, 0)) throw new Error(t("games.source.config.reservedCommand"));
     return line;
 }
 
@@ -126,8 +127,8 @@ export function serverCfg(options: readonly SourceOption[], saved: Record<string
  * loads and deleted once the server is up; the server keeps them in memory.
  */
 export function secretsCfg(secrets: { rcon: string; join: string; token: string }): string {
-    const lines = [`rcon_password ${cvarValue(secrets.rcon, "RCON password")}`, `sv_password ${cvarValue(secrets.join, "Join password")}`];
-    if (secrets.token) lines.push(`sv_setsteamaccount ${cvarValue(secrets.token, "Game server login token")}`);
+    const lines = [`rcon_password ${cvarValue(secrets.rcon, t("games.source.options.rconPassword"))}`, `sv_password ${cvarValue(secrets.join, t("games.source.options.joinPassword"))}`];
+    if (secrets.token) lines.push(`sv_setsteamaccount ${cvarValue(secrets.token, t("games.source.options.token"))}`);
     return `${lines.join("\n")}\n`;
 }
 
@@ -135,6 +136,6 @@ export function secretsCfg(secrets: { rcon: string; join: string; token: string 
 export function mapName(value: unknown): string {
     // a Steam Workshop map is named by its item id; nothing else may carry a slash
     if (typeof value === "string" && /^workshop\/[1-9]\d{0,19}$/.test(value)) return value;
-    if (typeof value !== "string" || !/^[A-Za-z0-9_\-]{1,64}$/.test(value)) throw new Error("Choose a map by its name, such as ctf_2fort");
+    if (typeof value !== "string" || !/^[A-Za-z0-9_\-]{1,64}$/.test(value)) throw new Error(t("games.source.config.mapName"));
     return value;
 }

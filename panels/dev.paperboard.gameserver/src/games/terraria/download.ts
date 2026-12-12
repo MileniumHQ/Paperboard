@@ -1,32 +1,35 @@
 import { ensureJavaRuntime } from "../../lib/ensureJava";
+import { t } from "../../lang";
 import type { DownloadGame } from "../download/types";
 import { releases, SOFTWARE_ICON, terrariaSoftware, tmodloaderReleaseFor, tmodloaderReleases, type TerrariaSoftware } from "./catalog";
 
 /** Terraria as setup and Versions offer it: the vanilla dedicated server, or tModLoader to play with mods. */
 export const terrariaDownload: DownloadGame<TerrariaSoftware> = {
     name: "Terraria",
-    software: [
-        {
-            id: "vanilla",
-            name: "Terraria",
-            label: "Vanilla",
-            description: "The official dedicated server from terraria.org.",
-            icon: SOFTWARE_ICON.vanilla,
-            releases: releases.map((r) => ({ version: r.version, description: "Vanilla dedicated server from terraria.org." })),
-        },
-        {
-            id: "tmodloader",
-            name: "tModLoader",
-            label: "tModLoader",
-            description: "Mods from the Steam Workshop. Everyone who joins plays with tModLoader too.",
-            icon: SOFTWARE_ICON.tmodloader,
-            releases: tmodloaderReleases.map((r) => ({ version: r.version, description: `tModLoader from GitHub, made from Terraria ${r.terraria}.` })),
-        },
-    ],
-    pickSoftware: "Pick vanilla Terraria, or tModLoader to play with mods. A server keeps the software it is made with.",
-    versionNote: "A world is created on the first start; to choose its size, difficulty and seed, make one in Worlds first.",
-    keeps: "Worlds and options",
-    backUp: "A newer Terraria can upgrade a world so older releases can't open it. Back up your worlds first.",
+    get software() {
+        return [
+            {
+                id: "vanilla" as const,
+                name: "Terraria",
+                label: t("games.terraria.download.vanillaLabel"),
+                description: t("games.terraria.download.vanillaDescription"),
+                icon: SOFTWARE_ICON.vanilla,
+                releases: releases.map((r) => ({ version: r.version, description: t("games.terraria.download.vanillaRelease") })),
+            },
+            {
+                id: "tmodloader" as const,
+                name: "tModLoader",
+                label: "tModLoader",
+                description: t("games.terraria.download.tmodloaderDescription"),
+                icon: SOFTWARE_ICON.tmodloader,
+                releases: tmodloaderReleases.map((r) => ({ version: r.version, description: t("games.terraria.download.tmodloaderRelease", { terraria: r.terraria }) })),
+            },
+        ];
+    },
+    get pickSoftware() { return t("games.terraria.download.pickSoftware"); },
+    get versionNote() { return t("games.terraria.download.versionNote"); },
+    get keeps() { return t("games.terraria.download.keeps"); },
+    get backUp() { return t("games.terraria.download.backUp"); },
     status: async ({ calls, serverSoftware, serverVersion }) => ({
         software: terrariaSoftware(serverSoftware()),
         installed: serverVersion() || null,
@@ -38,8 +41,8 @@ export const terrariaDownload: DownloadGame<TerrariaSoftware> = {
         const runtime = tmodloaderReleaseFor(version).runtime;
         const name = `.NET ${runtime.replace(/^dotnet-/, "")} runtime`;
         return {
-            label: `Installing the ${name}`,
-            done: `Installed the ${name}`,
+            label: t("games.terraria.download.installingRuntime", { runtime: name }),
+            done: t("games.terraria.download.installedRuntime", { runtime: name }),
             run: async (progress) => {
                 await ensureJavaRuntime(computer.packages, runtime, {
                     onDownload: (percent, bytes) => progress(percent * 0.9, bytes),

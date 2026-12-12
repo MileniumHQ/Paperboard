@@ -1,3 +1,4 @@
+import { t } from "../../lang";
 /**
  * A release a game downloads from its publisher rather than through Steam,
  * pinned in the game's catalog: where it is on the game's endpoint, and the
@@ -15,6 +16,6 @@ export interface PinnedRelease {
 /** The pinned release of this version, or why there is none. */
 export function pinnedRelease<R extends PinnedRelease>(releases: readonly R[], version: string, name: string): R {
     const release = releases.find((r) => r.version === version);
-    if (!release) throw new Error(`${name} ${version} is not in the verified release catalog`);
+    if (!release) throw new Error(t("games.download.release.notVerified", { name, version }));
     return release;
 }

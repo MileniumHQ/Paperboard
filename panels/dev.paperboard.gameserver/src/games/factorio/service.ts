@@ -18,6 +18,7 @@ import { dataIn, executableIn, installedRelease, installRelease, toolProcessId, 
 import { FactorioLists, LIST_FILES, parseOnline, playerName, type FactorioList } from "./lists";
 import { modListFor, optionValue, playerDataWithoutSecrets, publicProblem, saveName, seedValue, serverSettings, setting, spaceAgeOn } from "./settings";
 import { importUpload, inspectUpload, listWorlds, saveFile, savesDir, trashWorld, uploads } from "./saves";
+import { t } from "../../lang";
 
 const GAME = "factorio";
 const PROC = "factorio-server";
@@ -65,12 +66,12 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
     const token = serverSecret(ctx, GAME, "factorio-token");
     const rconPassword = serverSecret(ctx, GAME, "rcon-password");
     const saved = () => ctx.settings;
-    const lists = () => { const l = local.lists; if (!l) throw new Error("Factorio's lists are not ready"); return l; };
+    const lists = () => { const l = local.lists; if (!l) throw new Error(t("games.factorio.service.listsNotReady")); return l; };
     const activeName = () => (typeof saved().save === "string" && saved().save ? String(saved().save) : null);
 
     async function loadOptions() {
         const values: Record<string, unknown> = {};
-        for (const option of options) if (option.kind !== "secret") values[option.id] = optionValue(option, saved());
+        for (const option of options()) if (option.kind !== "secret") values[option.id] = optionValue(option, saved());
         values.password = await joinPassword.found();
         values.token = await token.found();
         const max = Number(setting("maxPlayers", saved()));
@@ -79,7 +80,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
 
     function rcon(): SourceRcon {
         const client = local.rcon;
-        if (!client) throw new Error("Factorio is not running");
+        if (!client) throw new Error(t("games.factorio.service.notRunning"));
         return client;
     }
     function connect(port: number, password: string) {
@@ -104,7 +105,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
         const said = result.tail.filter((line) => !/Loading mod|Checksum/.test(line));
         if (result.exitCode !== 0 || (done && !result.tail.some((line) => done.test(line)))) {
             const why = said.filter((line) => isError(line)).map((line) => line.replace(/^\s*[\d.]+ Error [^:]+:\d+: /, "")).join(" ") || said.slice(-3).join(" ");
-            throw new Error(`Factorio couldn't ${what}: ${why || `it exited with ${result.exitCode}`}`);
+            throw new Error(t("games.factorio.service.toolFailed", { what, why: why || t("games.factorio.service.exitedWith", { code: String(result.exitCode) }) }));
         }
     }
 
@@ -130,7 +131,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
 
     async function requireInstalled() {
         const release = await installedRelease(await installDir());
-        if (!release) throw new Error("Install Factorio in Versions first");
+        if (!release) throw new Error(t("games.factorio.service.installFirst"));
         return release;
     }
 
@@ -138,15 +139,15 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
     async function createWorld(name: string, generation: Record<string, unknown>) {
         await requireInstalled();
         const file = saveFile(await dataDir(), saveName(name));
-        if (await exists(file)) throw new Error(`A world named "${name}" already exists`);
+        if (await exists(file)) throw new Error(t("games.factorio.service.worldExists", { name }));
         const preset = String(generation.preset ?? "default");
         const seed = seedValue(generation.seed);
         const listFile = await modList();
         await fs.mkdir(path.dirname(listFile), { recursive: true });
         // the map keeps the mods it is made with: the expansion on or off
         await fs.writeFile(listFile, modListFor(await unlessMissing(fs.readFile(listFile, "utf8"), null), generation.spaceAge !== false));
-        await tool(["--create", file, "--preset", preset, ...(seed === null ? [] : ["--map-gen-seed", String(seed)])], `make the world ${name}`);
-        if (!(await exists(file))) throw new Error(`Factorio finished, but made no world named ${name}`);
+        await tool(["--create", file, "--preset", preset, ...(seed === null ? [] : ["--map-gen-seed", String(seed)])], t("games.factorio.service.makeWorld", { name }));
+        if (!(await exists(file))) throw new Error(t("games.factorio.service.noWorldMade", { name }));
     }
 
     /** The generation options a first map is made with: the ones saved, as New World last left them. */
@@ -154,11 +155,11 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
 
     /** Saves over RCON and waits for the server to say the save is written. */
     async function save() {
-        if (ctx.state.serverStatus !== "online") throw new Error("Start Factorio before saving");
+        if (ctx.state.serverStatus !== "online") throw new Error(t("games.factorio.service.startBeforeSaving"));
         const before = local.saves;
         const reply = await rcon().exec("/server-save");
-        if (!/Saving the map/.test(reply)) throw new Error(`Factorio didn't save: ${reply.trim() || "it gave no reason"}`);
-        await waitUntil(() => local.saves > before, 120_000, "Factorio to finish saving");
+        if (!/Saving the map/.test(reply)) throw new Error(t("games.factorio.service.saveFailed", { reason: reply.trim() || t("games.factorio.service.noReason") }));
+        await waitUntil(() => local.saves > before, 120_000, t("games.factorio.service.saveWait"));
     }
 
     /** Puts a player on a list or takes them off: over RCON while the server keeps the list, in its file otherwise. */
@@ -174,7 +175,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
         }[list];
         const reply = (await rcon().exec(command)).trim();
         // /promote and /demote answer nothing; the others say what they did, or why not
-        if (/doesn't exist|is not|isn't|not found|cannot|can't/i.test(reply)) throw new Error(`Factorio refused: ${reply}`);
+        if (/doesn't exist|is not|isn't|not found|cannot|can't/i.test(reply)) throw new Error(t("games.factorio.service.refused", { reply }));
         if (players.online().length > 0) await players.poll();
     }
 
@@ -204,15 +205,15 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
         // the map a start plays: the one chosen, or a first one, made now
         let world = activeName();
         if (world === null) {
-            if ((await listWorlds(data, null)).length > 0) throw new Error("Choose the world to play in Worlds");
+            if ((await listWorlds(data, null)).length > 0) throw new Error(t("games.factorio.service.chooseWorld"));
             await createWorld(FIRST_WORLD, savedGeneration());
             await ctx.updateSettings({ save: FIRST_WORLD });
             world = FIRST_WORLD;
         }
         const file = saveFile(data, world);
-        if (!(await exists(file))) throw new Error(`The world ${world} is gone from the saves folder; choose another in Worlds`);
+        if (!(await exists(file))) throw new Error(t("games.factorio.service.worldGone", { world }));
         // the mods are matched to the map: loading a map without its mods would strip them from it as it saves
-        await tool(["--sync-mods", file], `match its mods to ${world}`, /^Mods synced$/);
+        await tool(["--sync-mods", file], t("games.factorio.service.matchMods", { world }), /^Mods synced$/);
 
         const rconSecret = await rconPassword.ensure();
         const rconPort = ctx.runPort("factorio-rcon", Number(saved().rconPort ?? DEFAULT_RCON_PORT));
@@ -235,7 +236,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
             ...(setting("whitelist", saved()) === true ? ["--use-server-whitelist", "--server-whitelist", list("whitelist")] : []),
         ];
         return {
-            message: `Starting Factorio ${release.version} with ${world}…`,
+            message: t("games.factorio.service.starting", { version: release.version, world }),
             command: { executable: executableIn(await installDir()), args, cwd: data, env: {} },
         };
     }
@@ -251,7 +252,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
         initialState: () => ({ ...initialServerState(), serverSoftware: GAME, serverPort: String(FACTORIO_DEFAULT_PORT), serverMotd: "" }),
         blocks: async () => {
             const { mergeBlocks, playerEvents, rosterBlocks, runGameCall, worldBlocks } = await import("../../service/blocks");
-            const player = { type: "player", name: "Player" } as const;
+            const player = { type: "player", name: t("games.factorio.blocks.playerInput") } as const;
             const listCommand = (id: string, name: string, icon: string, description: string, text: string, list: "admins" | "whitelist", on: boolean) => ({
                 id, name, category: "Players", icon, description, text, inputs: { player },
                 run: ({ player: named }: { player: string }) => runGameCall(ctx, "factorioList", { list, name: named, on }),
@@ -266,20 +267,20 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 banned: async () => (await lists().bans()).map((ban) => ban.name),
             }), {
                 commands: [
-                    listCommand("make-admin", "Make Admin", "shield_person", "Makes a player an admin: they can kick, ban and run the server's commands", "Make {player} an admin", "admins", true),
-                    listCommand("remove-admin", "Remove Admin", "remove_moderator", "Takes a player's admin rights away", "Remove {player} as an admin", "admins", false),
-                    listCommand("whitelist-player", "Add to Whitelist", "how_to_reg", "Adds a player to the whitelist, which decides who joins while Whitelist is on in Options", "Add {player} to the whitelist", "whitelist", true),
-                    listCommand("unwhitelist-player", "Remove from Whitelist", "person_off", "Takes a player off the whitelist", "Remove {player} from the whitelist", "whitelist", false),
+                    listCommand("make-admin", t("games.factorio.blocks.makeAdmin.name"), "shield_person", t("games.factorio.blocks.makeAdmin.description"), t("games.factorio.blocks.makeAdmin.text"), "admins", true),
+                    listCommand("remove-admin", t("games.factorio.blocks.removeAdmin.name"), "remove_moderator", t("games.factorio.blocks.removeAdmin.description"), t("games.factorio.blocks.removeAdmin.text"), "admins", false),
+                    listCommand("whitelist-player", t("games.factorio.blocks.whitelistPlayer.name"), "how_to_reg", t("games.factorio.blocks.whitelistPlayer.description"), t("games.factorio.blocks.whitelistPlayer.text"), "whitelist", true),
+                    listCommand("unwhitelist-player", t("games.factorio.blocks.unwhitelistPlayer.name"), "person_off", t("games.factorio.blocks.unwhitelistPlayer.description"), t("games.factorio.blocks.unwhitelistPlayer.text"), "whitelist", false),
                 ],
                 values: [
-                    listValue("admins", "Admins", "shield_person", "The players on Factorio's admin list", "admins"),
-                    listValue("whitelisted-players", "Whitelisted Players", "how_to_reg", "The players on Factorio's whitelist", "whitelist"),
+                    listValue("admins", t("games.factorio.blocks.admins.name"), "shield_person", t("games.factorio.blocks.admins.description"), "admins"),
+                    listValue("whitelisted-players", t("games.factorio.blocks.whitelistedPlayers.name"), "how_to_reg", t("games.factorio.blocks.whitelistedPlayers.description"), "whitelist"),
                 ],
             }, worldBlocks(ctx, {
                 list: () => runGameCall(ctx, "factorioWorlds", undefined),
                 play: (name) => runGameCall(ctx, "factorioWorld", { name, create: false }),
-                generation: options.filter((o) => o.scope === "world"),
-                createText: "Create world {world} from preset {preset}, seed {seed}, Space Age {space-age}",
+                generation: options().filter((o) => o.scope === "world"),
+                createText: t("games.factorio.service.createText"),
                 create: (name, generation) => runGameCall(ctx, "factorioWorld", { name, create: true, generation }),
                 remove: (name) => runGameCall(ctx, "factorioWorldDelete", { name }),
                 file: async (name) => saveFile(await dataDir(), name),
@@ -289,24 +290,24 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                     inspect: (file) => runGameCall(ctx, "factorioWorldInspect", { file }),
                     add: (file, name) => runGameCall(ctx, "factorioWorldImport", { file, name }),
                 },
-            }, "it's generated now, which takes a while"));
+            }, t("games.factorio.service.generatedNow")));
         },
         calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,
             readGameOptions: async (ctx) => { await loadOptions(); return ctx.state.gameSettings; },
             // locked while it runs: the server reads them only at its start, and setList goes by the saved whitelist
             writeGameOptions: (ctx, { patch }) => exclusive(ctx, local, "Factorio", async () => {
-                if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error("Options patch is required");
+                if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error(t("games.shared.optionsPatchRequired"));
                 const current: Record<string, unknown> = {};
-                for (const option of options) if (option.kind !== "secret") current[option.id] = optionValue(option, saved());
-                const next = validateOptions(options, "Factorio", patch, current);
+                for (const option of options()) if (option.kind !== "secret") current[option.id] = optionValue(option, saved());
+                const next = validateOptions(options(), "Factorio", patch, current);
                 seedValue(next.seed);
                 const nextToken = Object.hasOwn(patch, "token") ? String(patch.token) : await token.value();
                 const problem = publicProblem(next, nextToken);
                 if (problem) throw new Error(problem);
-                if (Object.hasOwn(patch, "password")) await joinPassword.set(singleLine(String(patch.password), "Join password"));
-                if (Object.hasOwn(patch, "token")) await token.set(singleLine(String(patch.token), "Token"));
+                if (Object.hasOwn(patch, "password")) await joinPassword.set(singleLine(String(patch.password), t("games.shared.options.joinPassword")));
+                if (Object.hasOwn(patch, "token")) await token.set(singleLine(String(patch.token), t("games.factorio.service.tokenLabel")));
                 const panel: Record<string, unknown> = {};
-                for (const option of options) if (option.kind !== "secret" && Object.hasOwn(patch, option.id)) panel[option.id] = next[option.id];
+                for (const option of options()) if (option.kind !== "secret" && Object.hasOwn(patch, option.id)) panel[option.id] = next[option.id];
                 if (Object.keys(panel).length > 0) await ctx.updateSettings(panel);
                 await loadOptions();
                 return ctx.state.gameSettings;
@@ -327,12 +328,12 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 if (create) {
                     const chosen = { ...savedGeneration(), ...(generation ?? {}) };
                     // what New World was last set to is what it opens on next time
-                    const kept = validateOptions(options.filter((o) => MAP_GENERATION.includes(o.id)), "Factorio", chosen, savedGeneration());
+                    const kept = validateOptions(options().filter((o) => MAP_GENERATION.includes(o.id)), "Factorio", chosen, savedGeneration());
                     seedValue(kept.seed);
                     await createWorld(checked, kept);
                     await ctx.updateSettings({ ...kept, save: checked });
                 } else {
-                    if (!(await exists(saveFile(await dataDir(), checked)))) throw new Error(`There is no world named "${checked}"`);
+                    if (!(await exists(saveFile(await dataDir(), checked)))) throw new Error(t("games.factorio.saves.noWorld", { name: checked }));
                     await ctx.updateSettings({ save: checked });
                 }
                 return true;
@@ -360,17 +361,17 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
             }),
             factorioKick: async (ctx, { name }) => {
                 const who = playerName(name);
-                if (!settled(ctx, "Factorio") || !players.online().some((p) => p.name.toLowerCase() === who.toLowerCase())) throw new Error("That player is not online");
+                if (!settled(ctx, "Factorio") || !players.online().some((p) => p.name.toLowerCase() === who.toLowerCase())) throw new Error(t("games.shared.playerNotOnline"));
                 const reply = (await rcon().exec(`/kick ${who} Kicked by the server admin`)).trim();
-                if (/doesn't exist|isn't|is not/i.test(reply)) throw new Error(`Factorio refused: ${reply}`);
+                if (/doesn't exist|isn't|is not/i.test(reply)) throw new Error(t("games.factorio.service.refused", { reply }));
                 await players.poll();
                 return true;
             },
             factorioBan: async (ctx, { name }) => { await setList("bans", playerName(name), true); return true; },
             factorioUnban: async (ctx, { name }) => { await setList("bans", playerName(name), false); return true; },
             factorioList: async (ctx, { list, name, on }) => {
-                if (list !== "admins" && list !== "whitelist") throw new Error("Choose the admin list or the whitelist");
-                if (typeof on !== "boolean") throw new Error("Say whether the player goes on the list or off it");
+                if (list !== "admins" && list !== "whitelist") throw new Error(t("games.factorio.service.chooseList"));
+                if (typeof on !== "boolean") throw new Error(t("games.factorio.service.onOrOffList"));
                 await setList(list, playerName(name), on);
                 return true;
             },
@@ -385,7 +386,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
             if (running) {
                 // reattaching to a running server: talk to it with the password it started with
                 const password = await rconPassword.value();
-                if (!password) throw new Error("Factorio is running without the RCON password Paperboard set; stop it from the computer and start it again here");
+                if (!password) throw new Error(t("games.factorio.service.noRconPassword"));
                 connect(ctx.runPort("factorio-rcon", Number(saved().rconPort ?? DEFAULT_RCON_PORT)), password);
                 local.secrets = [password, await joinPassword.value(), await token.value()].filter(Boolean);
                 local.inGame = true;
@@ -395,7 +396,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
                 await removeRunSecrets();
             }
         },
-        async beforeRemove() { if (local.busy) throw new Error("Wait for Factorio's current operation"); },
+        async beforeRemove() { if (local.busy) throw new Error(t("games.factorio.service.waitForCurrent")); },
         async dispose() {
             players.stop();
             local.rcon?.close();
@@ -403,7 +404,7 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
         },
         async prepareLaunch() {
             // its tools run from install/ on the world: Worlds, uploads, installs and Files wait for them
-            if (local.busy) throw new Error("Wait for the Factorio operation to finish");
+            if (local.busy) throw new Error(t("games.factorio.service.waitForOperation"));
             local.busy = true;
             try { return await launch(); } finally { local.busy = false; }
         },
@@ -428,12 +429,12 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
             return true;
         } },
         saveWorld: save,
-        stopTimeoutMs: 120_000, stopEntry: "Stopping: Factorio saves the map as it quits",
+        stopTimeoutMs: 120_000, stopEntry: t("games.factorio.service.stopEntry"),
         // Ctrl+C: the server saves its map, then quits
         stop: () => ctx.process.kill(PROC, "SIGINT"),
         commandLine(command) {
-            if (/[\r\n\0]/.test(command)) throw new Error("A command must be a single line");
-            if (/^\s*\/(?:quit|config\s+set\s+password)\b/i.test(command)) throw new Error("Paperboard stops the server and keeps its join password; use Stop and Options");
+            if (/[\r\n\0]/.test(command)) throw new Error(t("games.factorio.service.singleLine"));
+            if (/^\s*\/(?:quit|config\s+set\s+password)\b/i.test(command)) throw new Error(t("games.factorio.service.reservedCommand"));
             return command.trim();
         },
         async sendCommand(command) {
@@ -442,9 +443,9 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
             for (const line of reply.split(/\r?\n/)) if (line.trim()) ctx.console.push(redact(line, local.secrets), isError(line));
         },
         async sendChat(message) {
-            const text = singleLine(message, "Message");
+            const text = singleLine(message, t("games.shared.messageLabel"));
             // a line that starts with / is a command to the server, not chat
-            if (text.trimStart().startsWith("/")) throw new Error("A chat message can't start with /");
+            if (text.trimStart().startsWith("/")) throw new Error(t("games.factorio.service.noSlash"));
             // the server prints it back as chat from <server>, which is what the chat shows
             await rcon().exec(text);
         },
@@ -458,22 +459,22 @@ export function factorioService(ctx: Server, run: ToolRunner = toolRunner(ctx)):
             const chat = CHAT.exec(line);
             if (chat) {
                 const [, sender, content] = chat as unknown as [string, string, string];
-                if (sender === "<server>") pushChat(ctx, { event: "server", content, text: `<Server> ${content}` });
+                if (sender === "<server>") pushChat(ctx, { event: "server", content, text: t("games.shared.chat.serverSays", { text: content }) });
                 else ctx.trigger(TRIGGER_IDS.chatMessage, pushChat(ctx, { sender, content, text: `<${sender}> ${content}` }));
             }
             ctx.console.push(line, isError(line));
         },
         async assertFileAccess(file, write) {
-            if (typeof file !== "string") throw new Error("Choose a file");
-            if (file === `${DATA}/${RUN_SETTINGS}`) throw new Error("This file holds the join password while the server runs; change it in Options");
-            if (file === `${DATA}/${PLAYER_DATA}` && ctx.state.serverStatus !== "offline") throw new Error("Factorio keeps the join password and token in this file while it runs; open it once the server is stopped");
-            if (write && (file === "install" || file.startsWith("install/"))) throw new Error("Installed Factorio files are managed by Versions");
-            if (write && (local.busy || ctx.state.serverStatus !== "offline")) throw new Error("Stop Factorio before editing its files");
+            if (typeof file !== "string") throw new Error(t("games.shared.chooseFile"));
+            if (file === `${DATA}/${RUN_SETTINGS}`) throw new Error(t("games.factorio.service.runPasswordFile"));
+            if (file === `${DATA}/${PLAYER_DATA}` && ctx.state.serverStatus !== "offline") throw new Error(t("games.factorio.service.passwordFileWhileRunning"));
+            if (write && (file === "install" || file.startsWith("install/"))) throw new Error(t("games.factorio.service.installManaged"));
+            if (write && (local.busy || ctx.state.serverStatus !== "offline")) throw new Error(t("games.factorio.service.stopBeforeEditing"));
         },
         portNames: [GAME, "factorio-rcon"],
         async *ports() {
             yield { name: GAME, label: "Factorio", protocol: "udp", preferred: Number(setting("port", saved())) };
-            yield settingPort({ name: "factorio-rcon", label: "Factorio remote console", protocol: "tcp", key: "rconPort", fallback: DEFAULT_RCON_PORT }, saved());
+            yield settingPort({ name: "factorio-rcon", label: t("games.factorio.ports.rcon"), protocol: "tcp", key: "rconPort", fallback: DEFAULT_RCON_PORT }, saved());
         },
         backup: offlineBackup(ctx, {
             name: "Factorio", processId: PROC, flag: () => local,

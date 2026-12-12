@@ -1,3 +1,4 @@
+import { t } from "../../lang";
 // Reads the header of a Terraria .wld file: enough to describe a world in
 // the Worlds tab and to tell a world from any other upload. The layout is
 // Terraria's WorldFile.SaveWorld_Version2: file metadata, the section
@@ -23,7 +24,7 @@ class Reader {
     offset = 0;
     constructor(private readonly view: DataView, private readonly bytes: Uint8Array) {}
     private need(n: number) {
-        if (this.offset + n > this.view.byteLength) throw new Error("This is not a Terraria world: the file ends early");
+        if (this.offset + n > this.view.byteLength) throw new Error(t("games.terraria.worldFile.endsEarly"));
     }
     int16() { this.need(2); const v = this.view.getInt16(this.offset, true); this.offset += 2; return v; }
     int32() { this.need(4); const v = this.view.getInt32(this.offset, true); this.offset += 4; return v; }
@@ -33,7 +34,7 @@ class Reader {
     string() {
         let length = 0;
         for (let shift = 0; ; shift += 7) {
-            if (shift > 28) throw new Error("This is not a Terraria world: a text field is malformed");
+            if (shift > 28) throw new Error(t("games.terraria.worldFile.malformedText"));
             this.need(1);
             const byte = this.bytes[this.offset++];
             length |= (byte & 0x7f) << shift;
@@ -50,11 +51,11 @@ export function readWorldHeader(bytes: Uint8Array): TerrariaWorldHeader {
     const read = new Reader(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), bytes);
     const version = read.int32();
     const signature = read.uint64();
-    if ((signature & 0xffffffffffffffn) !== MAGIC || signature >> 56n !== WORLD_FILE_TYPE) throw new Error("This is not a Terraria world file");
-    if (version < OLDEST_VERSION) throw new Error(`This world is from an old Terraria release (file version ${version}); open it in Terraria 1.4 or later first`);
+    if ((signature & 0xffffffffffffffn) !== MAGIC || signature >> 56n !== WORLD_FILE_TYPE) throw new Error(t("games.terraria.worldFile.notWorld"));
+    if (version < OLDEST_VERSION) throw new Error(t("games.terraria.worldFile.oldRelease", { version: String(version) }));
     read.skip(4 + 8); // revision, favorite flags
     const sections = read.int16();
-    if (sections < 1) throw new Error("This is not a Terraria world: it has no sections");
+    if (sections < 1) throw new Error(t("games.terraria.worldFile.noSections"));
     const headerAt = read.int32(); // the header is the first section
     read.offset = headerAt;
     const name = read.string();
@@ -63,20 +64,26 @@ export function readWorldHeader(bytes: Uint8Array): TerrariaWorldHeader {
     const height = read.int32();
     const width = read.int32();
     const gameMode = read.int32();
-    if (width <= 0 || height <= 0 || gameMode < 0 || gameMode > 3) throw new Error("This is not a Terraria world: its header is damaged");
+    if (width <= 0 || height <= 0 || gameMode < 0 || gameMode > 3) throw new Error(t("games.terraria.worldFile.damagedHeader"));
     return { name, seed, width, height, gameMode };
 }
 
 /** Terraria's three preset sizes by width; anything else is a custom size */
 export function worldSizeLabel(width: number): string {
     switch (width) {
-        case 4200: return "Small";
-        case 6400: return "Medium";
-        case 8400: return "Large";
-        default: return `${width} wide`;
+        case 4200: return t("games.terraria.worldFile.small");
+        case 6400: return t("games.terraria.worldFile.medium");
+        case 8400: return t("games.terraria.worldFile.large");
+        default: return t("games.terraria.worldFile.custom", { width: String(width) });
     }
 }
 
 export function gameModeLabel(mode: number): string {
-    return ["Classic", "Expert", "Master", "Journey"][mode] ?? `Mode ${mode}`;
+    switch (mode) {
+        case 0: return t("games.terraria.worldFile.modeClassic");
+        case 1: return t("games.terraria.worldFile.modeExpert");
+        case 2: return t("games.terraria.worldFile.modeMaster");
+        case 3: return t("games.terraria.worldFile.modeJourney");
+        default: return t("games.terraria.worldFile.modeNumber", { mode: String(mode) });
+    }
 }

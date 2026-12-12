@@ -17,6 +17,7 @@ import { unlessMissing } from "../../service/failures";
 import { livePortDeps } from "../../service/portDeps";
 import { JAVA_PORT_NAME } from "../../core/portNames";
 import { readJavaPort } from "./ports";
+import { t } from "../../lang";
 
 export async function prepareLaunch(ctx: Server): Promise<PreparedLaunch> {
     const saved = ctx.settings;
@@ -28,19 +29,19 @@ export async function prepareLaunch(ctx: Server): Promise<PreparedLaunch> {
 
     if (version && !isSupportedMcVersion(version)) {
         throw new Error(
-            `Minecraft ${version} is below Paperboard's minimum supported version (${MIN_SUPPORTED_MC_VERSION}).`,
+            t("games.minecraft.launch.belowMinimum", { version, minimum: MIN_SUPPORTED_MC_VERSION }),
         );
     }
 
     const javaPkg = minecraft.describe({ software: minecraftSoftware(ctx.state.serverSoftware), version }).packages[0]?.id;
     if (!javaPkg) {
         throw new Error(
-            `Could not determine the Minecraft version (got ${JSON.stringify(version)}) — complete Setup before starting the server.`,
+            t("games.minecraft.launch.noVersion", { version: JSON.stringify(version) }),
         );
     }
     if (!(await packageApi.isInstalled(javaPkg))) {
         // restored from another computer's backup, or its Java was removed
-        ctx.console.say("info", `[Server] Installing Java for Minecraft ${version}...`);
+        ctx.console.say("info", t("games.minecraft.launch.installingJava", { version }));
         await packageApi.download(javaPkg);
     }
 
@@ -56,7 +57,7 @@ export async function prepareLaunch(ctx: Server): Promise<PreparedLaunch> {
     // fail here instead of a confusing "unable to access jarfile" exit
     if (!(await ctx.files.exists(entry, PANEL_ID))) {
         throw new Error(
-            `${entry} is missing in the server folder — reinstall ${softwareName} ${version || ""} from Versions (or run Setup) before starting.`,
+            t("games.minecraft.launch.entryMissing", { entry, software: softwareName, version: version || "" }),
         );
     }
     console.log(
@@ -78,7 +79,7 @@ export async function prepareLaunch(ctx: Server): Promise<PreparedLaunch> {
             cwd: serverDir,
             env: { JAVA_HOME: javaPath },
         },
-        message: `[Server] Starting ${softwareName} ${version || "server"} using ${javaPkg}...`,
+        message: version ? t("games.minecraft.launch.startingVersion", { software: softwareName, version, java: javaPkg }) : t("games.minecraft.launch.startingNoVersion", { software: softwareName, java: javaPkg }),
     };
 }
 

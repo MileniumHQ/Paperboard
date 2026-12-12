@@ -6,6 +6,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { unlessMissing } from "../../service/failures";
+import { t } from "../../lang";
 
 const PT_INTERP = 3;
 
@@ -50,14 +51,14 @@ export function glibc32Package(osRelease: string): string | null {
 export async function assertSteamcmdRuns(bin: string, root = "/"): Promise<void> {
     const program = path.join(bin, "linux32", "steamcmd");
     const bytes = await unlessMissing(fs.readFile(program), null);
-    if (bytes === null) throw new Error("SteamCMD's download has no linux32/steamcmd to run");
+    if (bytes === null) throw new Error(t("games.steam.runnable.noBinary"));
     const loader = elfInterpreter(bytes);
     if (loader === null || (await unlessMissing(fs.stat(path.join(root, loader)), null)) !== null) return;
     const release = await unlessMissing(fs.readFile(path.join(root, "etc", "os-release"), "utf8"), "");
     const name = glibc32Package(release);
     throw new Error(
         name
-            ? `SteamCMD needs 32-bit system libraries that the server's computer doesn't have. Install ${name} with your system's package manager, then try again.`
-            : "SteamCMD needs 32-bit system libraries that the server's computer doesn't have. Install the 32-bit glibc package with your system's package manager, then try again.",
+            ? t("games.steam.runnable.needsLibsNamed", { package: name })
+            : t("games.steam.runnable.needsLibs"),
     );
 }

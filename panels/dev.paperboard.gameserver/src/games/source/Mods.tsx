@@ -21,6 +21,7 @@ import { createSaves } from "../../lib/saves";
 import { discardUpload, listAdded, newStage, pickFiles, stageFolder } from "../../lib/addons/upload";
 import { type SourceGameSpec, type SourceModView } from "./index";
 import type { SourcePlugin } from "./sourcemod";
+import { t } from "../../lang";
 
 const SOURCEMOD = "sourcemod";
 
@@ -29,7 +30,7 @@ const SOURCEMOD = "sourcemod";
 // checks what it lists, so plugins come as .smx files the user uploads.
 export default function SourceMods(props: { spec: SourceGameSpec; active: boolean }) {
     const { calls, files, serverStatus, onChanged } = useServer();
-    const upload = pickFiles(files, "Upload plugins", ["smx"]);
+    const upload = pickFiles(files, t("games.source.mods.uploadPlugins"), ["smx"]);
     const discard = discardUpload(calls);
     // read while the tab is open, and again as the server starts or stops; a save's answer wins over a read sent before it
     const mods = createRead((): Promise<SourceModView> => calls.sourceSourcemod(), {
@@ -49,7 +50,7 @@ export default function SourceMods(props: { spec: SourceGameSpec; active: boolea
     const saves = createSaves({
         failed: (err, key, on) => {
             const what = key === SOURCEMOD ? "SourceMod" : (view()?.plugins.find((plugin) => plugin.file === key)?.title ?? key);
-            showError(`Couldn't turn ${what} ${on ? "on" : "off"}`, errorMessage(err));
+            showError(on ? t("games.source.mods.turnOnFailed", { what }) : t("games.source.mods.turnOffFailed", { what }), errorMessage(err));
         },
         changed: () => setNotice(""),
     });
@@ -77,7 +78,7 @@ export default function SourceMods(props: { spec: SourceGameSpec; active: boolea
             setRemoving(null);
         } catch (err) {
             // the dialog stays open
-            showError(`Couldn't remove ${plugin.title}`, errorMessage(err));
+            showError(t("games.source.mods.removeFailed", { plugin: plugin.title }), errorMessage(err));
         } finally {
             setWorking(null);
         }
@@ -96,9 +97,9 @@ export default function SourceMods(props: { spec: SourceGameSpec; active: boolea
                 calls.sourcePluginUpload({ stage }),
             );
             mods.set(next);
-            setNotice(`${listAdded(added)} ${added.length === 1 ? "is" : "are"} on.`);
+            setNotice(t("games.source.mods.addedOn", { count: added.length, plugins: listAdded(added) }));
         } catch (err) {
-            showError("Couldn't add the plugins", errorMessage(err));
+            showError(t("games.source.mods.addFailed"), errorMessage(err));
             // quiet: the upload's own failure is on screen; a stage left behind holds no user data
             await discard(stage).catch((cleanup) => console.error(`[Mods] Failed to discard upload ${stage}:`, cleanup));
             await mods.reload();
@@ -116,13 +117,13 @@ export default function SourceMods(props: { spec: SourceGameSpec; active: boolea
     };
     const live = () => !!view()?.active;
     const status = () => {
-        if (sourcemod.saving()) return sourcemod.value() ? "Downloading and turning on…" : "Turning off…";
-        return view()?.on ? "Metamod:Source and SourceMod load with the server." : "Admin commands, map votes and plugins, by AlliedModders.";
+        if (sourcemod.saving()) return sourcemod.value() ? t("games.source.mods.downloading") : t("games.source.mods.turningOff");
+        return view()?.on ? t("games.source.mods.loadWithServer") : t("games.source.mods.adminCommands");
     };
 
     return (
         <>
-            <PaperPageHeader icon="extension" title="Mods">
+            <PaperPageHeader icon="extension" title={t("games.shared.tabs.mods")}>
                 <Show when={view()?.on && !view()?.missing}>
                     <PaperButton disabled={working() !== null || sourcemod.saving()} onClick={() => void uploadPlugins()}>
                         <PaperIcon aria-hidden="true">{working() === "upload" ? "hourglass_top" : upload.icon}</PaperIcon>
@@ -136,9 +137,9 @@ export default function SourceMods(props: { spec: SourceGameSpec; active: boolea
                 {(err) => (
                     <PaperError
                         fill={!view()}
-                        title="Couldn't load SourceMod"
+                        title={t("games.source.mods.pageLoadFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: mods.loading(), onClick: () => void mods.reload() }}
+                        action={{ label: t("games.shared.tryAgain"), disabled: mods.loading(), onClick: () => void mods.reload() }}
                     />
                 )}
             </Show>
@@ -146,31 +147,31 @@ export default function SourceMods(props: { spec: SourceGameSpec; active: boolea
                 {(current) => (
                     <PaperFlex direction="column" gap="full">
                         <PaperSettingList autoHeight>
-                            <PaperSettingItem title="SourceMod" description={status()}>
+                            <PaperSettingItem title="SourceMod" /* strings: brand name */ description={status()}>
                                 <PaperToggle checked={sourcemod.value()} onChange={sourcemod.set} />
                             </PaperSettingItem>
                         </PaperSettingList>
 
                         <Show when={notice()}>
-                            <PaperQuote variant="success" icon="check_circle" title="Plugins added" onDismiss={() => setNotice("")}>
+                            <PaperQuote variant="success" icon="check_circle" title={t("games.source.mods.addedTitle")} onDismiss={() => setNotice("")}>
                                 {notice()}
-                                {live() ? " They are running now." : ""}
+                                {live() ? ` ${t("games.source.mods.runningNow")}` : ""}
                             </PaperQuote>
                         </Show>
                         <Show when={restart()}>
-                            <PaperQuote variant="warning" icon="info" title="Applies after a restart">
-                                {current().on ? "Restart the server to load SourceMod and its plugins." : "SourceMod runs until the server restarts."}
+                            <PaperQuote variant="warning" icon="info" title={t("games.source.mods.restartTitle")}>
+                                {current().on ? t("games.source.mods.restartLoad") : t("games.source.mods.restartRuns")}
                             </PaperQuote>
                         </Show>
 
                         <Show when={current().on && current().missing}>
-                            <PaperQuote variant="warning" icon="warning" title="SourceMod's files are missing">
-                                The server won't start with SourceMod on. Turn it off and on again to reinstall it.
+                            <PaperQuote variant="warning" icon="warning" title={t("games.source.mods.missingTitle")}>
+                                {t("games.source.mods.missingBody")}
                             </PaperQuote>
                         </Show>
                         {/* the plugins go with SourceMod the moment its switch turns off */}
                         <Show when={current().on && sourcemod.value() && !current().missing}>
-                            <PaperText size={2} weight={700} color="text-subtle">Plugins</PaperText>
+                            <PaperText size={2} weight={700} color="text-subtle">{t("games.source.mods.plugins")}</PaperText>
                             <PaperSettingList autoHeight>
                                 <For each={pluginFiles()}>
                                     {(file) => {
@@ -181,10 +182,10 @@ export default function SourceMods(props: { spec: SourceGameSpec; active: boolea
                                                 <PaperFlex direction="row" gap="half" align="center">
                                                     <Show when={!plugin().bundled}>
                                                         <PaperButton variant="text" disabled={working() !== null} onClick={() => setRemoving(plugin())}>
-                                                            Remove
+                                                            {t("common.remove")}
                                                         </PaperButton>
                                                     </Show>
-                                                    <PaperToggle checked={enabled.value()} aria-label={`${plugin().title} on`} onChange={enabled.set} />
+                                                    <PaperToggle checked={enabled.value()} aria-label={t("games.source.mods.pluginOn", { plugin: plugin().title })} onChange={enabled.set} />
                                                 </PaperFlex>
                                             </PaperSettingItem>
                                         );
@@ -192,7 +193,7 @@ export default function SourceMods(props: { spec: SourceGameSpec; active: boolea
                                 </For>
                             </PaperSettingList>
                             <PaperText size={2} color="text-subtle">
-                                {live() ? "Changes apply on the running server at once." : "Changes apply when the server starts."} Find more plugins on the AlliedModders forums and upload their compiled .smx files.
+                                {live() ? t("games.source.mods.changesLive") : t("games.source.mods.changesNextStart")}
                             </PaperText>
                         </Show>
                     </PaperFlex>
@@ -202,19 +203,19 @@ export default function SourceMods(props: { spec: SourceGameSpec; active: boolea
             <PaperModal
                 open={removing() !== null}
                 onClose={() => setRemoving(null)}
-                title={`Remove ${shownRemoving()?.title}`}
+                title={t("games.source.mods.removeTitle", { plugin: shownRemoving()?.title ?? "" })}
                 size="small"
                 footer={
                     <>
-                        <PaperButton variant="text" onClick={() => setRemoving(null)}>Cancel</PaperButton>
+                        <PaperButton variant="text" onClick={() => setRemoving(null)}>{t("common.cancel")}</PaperButton>
                         <PaperButton variant="danger" disabled={working() !== null} onClick={() => { const plugin = removing(); if (plugin) void remove(plugin); }}>
-                            Remove
+                            {t("common.remove")}
                         </PaperButton>
                     </>
                 }
             >
                 <PaperText preset="body">
-                    {shownRemoving()?.file} is deleted from the server. Its settings in cfg/sourcemod stay.
+                    {t("games.source.mods.removeBody", { file: shownRemoving()?.file ?? "" })}
                 </PaperText>
             </PaperModal>
         </>

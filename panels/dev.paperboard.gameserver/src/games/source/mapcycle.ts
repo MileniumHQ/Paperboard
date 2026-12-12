@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { exists, unlessMissing } from "../serviceKit";
 import { mapName } from "./config";
+import { t } from "../../lang";
 
 // How srcds picks the maps it cycles through, as the Team Fortress 2 server
 // (build 11191711) does it: the `mapcyclefile` console variable names a text
@@ -41,13 +42,13 @@ export function mapCycleFile(maps: readonly string[]): string {
 
 /** The maps a request names, in order: each a valid name, installed, and listed once. */
 export function checkRotation(value: unknown, installed: readonly string[]): string[] {
-    if (!Array.isArray(value) || value.length === 0) throw new Error("Choose at least one map for the rotation");
+    if (!Array.isArray(value) || value.length === 0) throw new Error(t("games.source.mapCycle.chooseOne"));
     const available = new Set(installed);
     const seen = new Set<string>();
     return value.map((entry) => {
         const map = mapName(entry);
-        if (!available.has(map)) throw new Error(`${map} is not installed`);
-        if (seen.has(map)) throw new Error(`${map} is in the rotation twice`);
+        if (!available.has(map)) throw new Error(t("games.source.mapCycle.notInstalled", { map }));
+        if (seen.has(map)) throw new Error(t("games.source.mapCycle.twice", { map }));
         seen.add(map);
         return map;
     });
@@ -86,7 +87,7 @@ export async function installedMaps(gameDir: string): Promise<string[]> {
             if (!HIDDEN_MAPS.has(name)) names.add(name);
         }
     }
-    if (!found) throw new Error("No maps folder; install the game in Updates first");
+    if (!found) throw new Error(t("games.source.mapCycle.noMapsFolder"));
     return [...names].sort();
 }
 

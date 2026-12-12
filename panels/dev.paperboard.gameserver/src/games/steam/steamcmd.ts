@@ -6,6 +6,7 @@ import { PANEL_ID } from "../../service/types";
 import { InstallerStillRunningError, runInstallerProcess, stopLeftoverInstaller, type InstallerRun } from "../../service/installerProcess";
 import { unlessMissing } from "../../service/failures";
 import { assertSteamcmdRuns } from "./runnable";
+import { t } from "../../lang";
 
 // SteamCMD, shared by every server of the panel: Workshop items and whole
 // dedicated servers (`installApp`). Origami's `steamcmd` package
@@ -26,7 +27,7 @@ const PUBLIC_BRANCH = "public";
 /** A branch as SteamCMD's `-beta` takes it; unset is the public one. */
 function branchName(branch: string | undefined): string {
     if (branch === undefined) return PUBLIC_BRANCH;
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(branch)) throw new Error(`Not a Steam branch name: ${branch}`);
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(branch)) throw new Error(t("games.steam.steamcmd.notBranch", { branch }));
     return branch;
 }
 
@@ -40,7 +41,7 @@ const workspace = (own?: string) => (own ? Promise.resolve(own) : rawFiles.getPa
 function bootstrapName(platform = process.platform): string {
     if (platform === "win32") return "steamcmd.exe";
     if (platform === "linux" || platform === "darwin") return "steamcmd.sh";
-    throw new Error(`SteamCMD does not run on ${platform}`);
+    throw new Error(t("games.steam.steamcmd.noPlatform", { platform }));
 }
 
 /** the 32-bit program steamcmd.sh starts on Linux */
@@ -86,10 +87,10 @@ export async function takeSelfUpdate(run: Runner, command: string, home: string,
         if (result.exitCode === 0) return;
         if (result.exitCode !== SELF_UPDATED) {
             const tail = result.tail.map(l => l.replace(ANSI, "")).slice(-8).join("\n");
-            throw new Error(`SteamCMD could not start (exited with ${result.exitCode})${tail ? `\n${tail}` : ""}`);
+            throw new Error(t("games.steam.steamcmd.couldNotStart", { code: String(result.exitCode) }) + (tail ? `\n${tail}` : ""));
         }
     }
-    throw new Error("SteamCMD updated itself three times in a row without settling; try again");
+    throw new Error(t("games.steam.steamcmd.selfUpdateLoop"));
 }
 
 /** What SteamCMD said about each item; null when it said nothing about one. */
@@ -113,8 +114,8 @@ export type Runner = (run: InstallerRun) => Promise<{ exitCode: number; tail: st
  * anything else fails the whole download, naming the item.
  */
 export function downloadWorkshopItems(appId: number, ids: readonly string[], options: { onLine?: (line: string) => void; runner?: Runner; workspace?: string } = {}): Promise<Map<string, string>> {
-    if (ids.length === 0) throw new Error("Choose a Workshop item to download");
-    for (const id of ids) if (!ID.test(id)) throw new Error(`Not a Workshop item id: ${id}`);
+    if (ids.length === 0) throw new Error(t("games.steam.steamcmd.chooseWorkshopItem"));
+    for (const id of ids) if (!ID.test(id)) throw new Error(t("games.steam.workshop.notItemId", { id }));
     return serialized(async () => {
         const { command, root, home } = await prepare(options.workspace);
         const target = path.join(root, "workshop");
@@ -141,14 +142,14 @@ export function downloadWorkshopItems(appId: number, ids: readonly string[], opt
         for (const id of ids) {
             const item = outcome.get(id);
             const folder = path.join(target, "steamapps", "workshop", "content", String(appId), id);
-            if (!item) problems.push(`${id}: SteamCMD did not report the download`);
-            else if (!item.ok) problems.push(`${id}: ${item.reason || "download failed"}`);
-            else if (!(await unlessMissing(fs.stat(folder), null))?.isDirectory()) problems.push(`${id}: SteamCMD reported success but left no files`);
+            if (!item) problems.push(t("games.steam.steamcmd.noReport", { id }));
+            else if (!item.ok) problems.push(t("games.steam.steamcmd.itemFailed", { id, reason: item.reason || t("games.steam.steamcmd.downloadFailedReason") }));
+            else if (!(await unlessMissing(fs.stat(folder), null))?.isDirectory()) problems.push(t("games.steam.steamcmd.noFiles", { id }));
             else folders.set(id, folder);
         }
         if (problems.length > 0 || result.exitCode !== 0) {
             const tail = result.tail.map(l => l.replace(ANSI, "")).slice(-8).join("\n");
-            throw new Error(`Steam Workshop download failed${result.exitCode !== 0 ? ` (SteamCMD exited with ${result.exitCode})` : ""}. ${problems.join("; ")}${tail ? `\n${tail}` : ""}`);
+            throw new Error((result.exitCode !== 0 ? t("games.steam.steamcmd.workshopFailedExit", { code: String(result.exitCode), problems: problems.join("; ") }) : t("games.steam.steamcmd.workshopFailed", { problems: problems.join("; ") })) + (tail ? `\n${tail}` : ""));
         }
         return folders;
     });
@@ -179,7 +180,7 @@ export function parseAppResult(lines: readonly string[], appId: number): { ok: t
         const line = raw.replace(ANSI, "");
         if (new RegExp(`Success! App '${appId}' (fully installed|already up to date)`).test(line)) return { ok: true };
         const error = new RegExp(`ERROR! Failed to install app '${appId}' \\(([^)]*)\\)|Error! App '${appId}' state is (0x[0-9a-f]+)[^\\n]*`, "i").exec(line);
-        if (error) return { ok: false, reason: error[1] ?? `state ${error[2]}` };
+        if (error) return { ok: false, reason: error[1] ?? t("games.steam.steamcmd.state", { state: String(error[2]) }) };
     }
     return null;
 }
@@ -189,11 +190,11 @@ export function parseAppResult(lines: readonly string[], appId: number): { ok: t
  * Steam load it from ~/.steam/sdk64; they do not ship it themselves.
  */
 export async function steamClientLibrary(own?: string): Promise<string> {
-    if (process.platform !== "linux") throw new Error(`Steam's client library is copied for Linux servers, not ${process.platform}`);
+    if (process.platform !== "linux") throw new Error(t("games.steam.steamcmd.notLinux", { platform: process.platform }));
     const { command } = await prepare(own);
     const library = path.join(path.dirname(command), "linux64", "steamclient.so");
     await fs.access(library).catch((err: NodeJS.ErrnoException) => {
-        if (err.code === "ENOENT") throw new Error("SteamCMD has not unpacked its Steam client library yet; install the server again in Updates");
+        if (err.code === "ENOENT") throw new Error(t("games.steam.steamcmd.noClientLibrary"));
         throw err;
     });
     return library;
@@ -204,7 +205,7 @@ export async function installedBuild(appId: number, dir: string): Promise<string
     const text = await unlessMissing(fs.readFile(path.join(dir, "steamapps", `appmanifest_${appId}.acf`), "utf8"), null);
     if (text === null) return null;
     const build = /"buildid"\s+"(\d+)"/.exec(text)?.[1];
-    if (!build) throw new Error(`Steam's app manifest for ${appId} names no build`);
+    if (!build) throw new Error(t("games.steam.steamcmd.noBuild", { appId: String(appId) }));
     return build;
 }
 
@@ -216,7 +217,7 @@ function parseVdfBlock(text: string): Map<string, VdfNode> {
     const pattern = /\s*(?:"((?:[^"\\]|\\.)*)"|([{}]))/y;
     const next = (): VdfToken => {
         const match = pattern.exec(text);
-        if (!match) throw new Error("Steam's app information is cut short");
+        if (!match) throw new Error(t("games.steam.steamcmd.infoCutShort"));
         return match[2] ? { brace: match[2] as "{" | "}" } : { text: match[1]!.replace(/\\(.)/g, "$1") };
     };
     const block = (): Map<string, VdfNode> => {
@@ -225,16 +226,16 @@ function parseVdfBlock(text: string): Map<string, VdfNode> {
             const key = next();
             if ("brace" in key) {
                 if (key.brace === "}") return entries;
-                throw new Error("Steam's app information has a stray brace");
+                throw new Error(t("games.steam.steamcmd.infoStrayBrace"));
             }
             const value = next();
             if ("text" in value) entries.set(key.text, value.text);
             else if (value.brace === "{") entries.set(key.text, block());
-            else throw new Error(`Steam's app information has no value for "${key.text}"`);
+            else throw new Error(t("games.steam.steamcmd.infoNoValue", { key: key.text }));
         }
     };
     const open = next();
-    if (!("brace" in open) || open.brace !== "{") throw new Error("Steam's app information does not open a block");
+    if (!("brace" in open) || open.brace !== "{") throw new Error(t("games.steam.steamcmd.infoNoBlock"));
     return block();
 }
 
@@ -242,7 +243,7 @@ function parseVdfBlock(text: string): Map<string, VdfNode> {
 function appInfo(lines: readonly string[], appId: number): Map<string, VdfNode> {
     const clean = lines.map(l => l.replace(ANSI, ""));
     const start = clean.findIndex((l, i) => l.trim() === `"${appId}"` && clean[i + 1]?.trim() === "{");
-    if (start < 0) throw new Error(`SteamCMD printed no information for app ${appId}`);
+    if (start < 0) throw new Error(t("games.steam.steamcmd.noInfo", { appId: String(appId) }));
     return parseVdfBlock(clean.slice(start + 1).join("\n"));
 }
 const child = (node: VdfNode | undefined, key: string) => (node instanceof Map ? node.get(key) : undefined);
@@ -254,7 +255,7 @@ const child = (node: VdfNode | undefined, key: string) => (node instanceof Map ?
  */
 export function parseLatestBuild(lines: readonly string[], appId: number, branch = PUBLIC_BRANCH): string {
     const id = child(child(child(appInfo(lines, appId).get("depots"), "branches"), branch), "buildid");
-    if (typeof id !== "string" || !/^\d+$/.test(id)) throw new Error(`Steam lists no ${branch} build for app ${appId}`);
+    if (typeof id !== "string" || !/^\d+$/.test(id)) throw new Error(t("games.steam.steamcmd.noBranchBuild", { branch, appId: String(appId) }));
     return id;
 }
 
@@ -270,7 +271,7 @@ const STEAM_OS: Partial<Record<NodeJS.Platform, string>> = { linux: "linux", win
  */
 export function parseAppSize(lines: readonly string[], appId: number, branch = PUBLIC_BRANCH, platform: NodeJS.Platform = process.platform): number {
     const os = STEAM_OS[platform];
-    if (!os) throw new Error(`Steam has no dedicated servers for ${platform}`);
+    if (!os) throw new Error(t("games.steam.steamcmd.noServersFor", { platform }));
     const depots = appInfo(lines, appId).get("depots");
     let total = 0;
     let found = false;
@@ -287,7 +288,7 @@ export function parseAppSize(lines: readonly string[], appId: number, branch = P
             found = true;
         }
     }
-    if (!found) throw new Error(`Steam lists no ${branch} files of app ${appId} for ${os}`);
+    if (!found) throw new Error(t("games.steam.steamcmd.noBranchFiles", { branch, appId: String(appId), os }));
     return total;
 }
 
@@ -309,7 +310,7 @@ function readAppInfo<T>(appId: number, options: { runner?: Runner; workspace?: s
             onLine: line => { lines.push(line); },
         });
         try {
-            if (result.exitCode !== 0) throw new Error(`SteamCMD exited with ${result.exitCode}`);
+            if (result.exitCode !== 0) throw new Error(t("games.steam.steamcmd.exited", { code: String(result.exitCode) }));
             return read(lines);
         } catch (err) {
             const tail = result.tail.map(l => l.replace(ANSI, "")).slice(-8).join("\n");
@@ -326,14 +327,14 @@ function readAppInfo<T>(appId: number, options: { runner?: Runner; workspace?: s
 export function latestBuild(appId: number, options: { runner?: Runner; workspace?: string; branch?: string } = {}): Promise<string> {
     if (!Number.isInteger(appId) || appId <= 0) throw new Error(`Not a Steam app id: ${appId}`);
     const branch = branchName(options.branch);
-    return readAppInfo(appId, options, `Could not read the newest build of app ${appId}`, (lines) => parseLatestBuild(lines, appId, branch));
+    return readAppInfo(appId, options, t("games.steam.steamcmd.readNewestFailed", { appId: String(appId) }), (lines) => parseLatestBuild(lines, appId, branch));
 }
 
 /** How many bytes an install of a Steam app on a branch takes on this computer, asked of Steam as latestBuild is. */
 export function appSize(appId: number, options: { runner?: Runner; workspace?: string; branch?: string } = {}): Promise<number> {
     if (!Number.isInteger(appId) || appId <= 0) throw new Error(`Not a Steam app id: ${appId}`);
     const branch = branchName(options.branch);
-    return readAppInfo(appId, options, `Could not read the download size of app ${appId}`, (lines) => parseAppSize(lines, appId, branch));
+    return readAppInfo(appId, options, t("games.steam.steamcmd.readSizeFailed", { appId: String(appId) }), (lines) => parseAppSize(lines, appId, branch));
 }
 
 /** SteamCMD putting a downloaded update in place: from here the install is being changed. */
@@ -403,12 +404,12 @@ export function installApp(appId: number, dir: string, options: { onProgress?: (
         // its first app_update with "Missing configuration"; the second run has it
         if (outcome && !outcome.ok && outcome.reason === "Missing configuration") ({ result, outcome } = await attempt());
         if (!outcome?.ok || result.exitCode !== 0) {
-            const reason = outcome && !outcome.ok ? outcome.reason : "SteamCMD did not confirm the install";
+            const reason = outcome && !outcome.ok ? outcome.reason : t("games.steam.steamcmd.notConfirmed");
             const tail = result.tail.map(l => l.replace(ANSI, "")).slice(-8).join("\n");
-            throw new Error(`Steam download of app ${appId} failed: ${reason}${result.exitCode !== 0 ? ` (SteamCMD exited with ${result.exitCode})` : ""}${tail ? `\n${tail}` : ""}`);
+            throw new Error((result.exitCode !== 0 ? t("games.steam.steamcmd.downloadFailedExit", { appId: String(appId), reason, code: String(result.exitCode) }) : t("games.steam.steamcmd.downloadFailed", { appId: String(appId), reason })) + (tail ? `\n${tail}` : ""));
         }
         const build = await installedBuild(appId, dir);
-        if (!build) throw new Error(`SteamCMD reported app ${appId} installed but left no app manifest`);
+        if (!build) throw new Error(t("games.steam.steamcmd.noManifest", { appId: String(appId) }));
         return build;
     }
 }
@@ -417,7 +418,7 @@ export function installApp(appId: number, dir: string, options: { onProgress?: (
 export async function discardWorkshopItems(appId: number, ids: readonly string[], own?: string): Promise<void> {
     const root = await workspace(own);
     for (const id of ids) {
-        if (!ID.test(id)) throw new Error(`Not a Workshop item id: ${id}`);
+        if (!ID.test(id)) throw new Error(t("games.steam.workshop.notItemId", { id }));
         await fs.rm(path.join(root, "workshop", "steamapps", "workshop", "content", String(appId), id), { recursive: true, force: true });
     }
 }

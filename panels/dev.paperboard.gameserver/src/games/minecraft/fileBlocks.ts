@@ -11,6 +11,7 @@ import { iconFromPng } from "../../service/serverIcon";
 import { listWorlds } from "../../service/worlds";
 import { DIMENSION_LABELS, MAP_DIMENSIONS, REGION_BLOCKS, type MapDimension } from "../../core/map";
 import { WORLD_TRANSFER_DIR } from "../../core/worldArchive";
+import { t } from "../../lang";
 
 // the most of a PNG a server icon is made from: past the picture iconFromPng takes, held in memory to decode
 const MAX_ICON_BYTES = 16 * 1024 * 1024;
@@ -18,23 +19,23 @@ const MAX_ICON_BYTES = 16 * 1024 * 1024;
 /** A world of the server, picked from the ones it has. */
 const worldInput = (ctx: Server) => ({
     type: "text",
-    name: "World",
+    name: t("games.minecraft.fileBlocks.worldInput"),
     choices: async () => (await listWorlds(ctx)).map((w) => ({ label: w.name, value: w.name })),
 }) as const;
 
 /** An add-on file uploaded as the tab's Upload does, through its staging folder; `as` is the one name a call that takes one file reads. */
-function uploadBlock(ctx: Server, id: string, name: string, category: string, call: "uploadPlugins" | "uploadDatapacks" | "uploadModpack", fileType: string, description: string, as?: string) {
+function uploadBlock(ctx: Server, id: string, name: string, category: string, call: "uploadPlugins" | "uploadDatapacks" | "uploadModpack", fileType: string, description: string, text: string, as?: string) {
     return needsCall(ctx, call, {
         id,
         name,
         category,
         icon: "upload_file",
         description,
-        text: `${name[0]}${name.slice(1).toLowerCase()} {file}`,
+        text,
         inputs: { file: { type: "file", name: fileType } },
         run: async ({ file }: { file: BlockFile }) => {
             const extension = as ? nodePath.extname(as) : "";
-            if (extension && nodePath.extname(file.name).toLowerCase() !== extension) throw new Error(`${name} takes a ${extension} file, and ${file.name} isn't one`);
+            if (extension && nodePath.extname(file.name).toLowerCase() !== extension) throw new Error(t("games.minecraft.fileBlocks.wrongExtension", { name, extension, file: file.name }));
             await withStagedFile(ctx, file, (stage) => runGameCall(ctx, call, { stage }), as);
         },
     });
@@ -45,10 +46,10 @@ export function fileBlocks(ctx: Server): BlockSet {
         values: [
             needsCall(ctx, "readServerIcon", {
                 id: "server-icon",
-                name: "Server Icon",
-                category: "Server",
+                name: t("games.minecraft.fileBlocks.serverIcon.name"),
+                category: t("blocks.categories.server"),
                 icon: "image",
-                description: "The picture players see beside the server in their server list; none when it has none",
+                description: t("games.minecraft.fileBlocks.serverIcon.description"),
                 type: "image",
                 optional: true,
                 read: async () => {
@@ -58,12 +59,12 @@ export function fileBlocks(ctx: Server): BlockSet {
             }),
             needsCall(ctx, "getPlayerSkin", {
                 id: "player-head",
-                name: "Player Head",
-                category: "Players",
+                name: t("games.minecraft.fileBlocks.playerHead.name"),
+                category: t("blocks.categories.players"),
                 icon: "face",
-                description: "A picture of a player's head, from their skin; none when their skin can't be found",
-                text: "Head of player {player}",
-                inputs: { player: { type: "player", name: "Player" } },
+                description: t("games.minecraft.fileBlocks.playerHead.description"),
+                text: t("games.minecraft.fileBlocks.playerHead.text"),
+                inputs: { player: { type: "player", name: t("games.minecraft.fileBlocks.playerHead.inputs.player.name") } },
                 type: "image",
                 optional: true,
                 read: async ({ player }: { player: string }) => {
@@ -73,15 +74,15 @@ export function fileBlocks(ctx: Server): BlockSet {
             }),
             needsCall(ctx, "renderMapTile", {
                 id: "map-picture",
-                name: "Map Picture",
-                category: "Maps",
+                name: t("games.minecraft.fileBlocks.mapPicture.name"),
+                category: t("serviceMain.categories.maps"),
                 icon: "map",
-                description: `A picture of the active world from above, the ${REGION_BLOCKS} by ${REGION_BLOCKS} blocks around a spot, as the Map tab draws it; none where nobody has been`,
-                text: "Map picture around x {x} z {z} in {dimension}",
+                description: t("games.minecraft.fileBlocks.mapPicture.description", { size: REGION_BLOCKS }),
+                text: t("games.minecraft.fileBlocks.mapPicture.text"),
                 inputs: {
                     x: { type: "number", name: "X", integer: true },
                     z: { type: "number", name: "Z", integer: true },
-                    dimension: { type: "text", name: "Dimension", default: "overworld", choices: MAP_DIMENSIONS.map((d) => ({ label: DIMENSION_LABELS[d], value: d })) },
+                    dimension: { type: "text", name: t("games.minecraft.fileBlocks.mapPicture.inputs.dimension.name"), default: "overworld", choices: MAP_DIMENSIONS.map((d) => ({ label: DIMENSION_LABELS[d], value: d })) },
                 },
                 type: "image",
                 optional: true,
@@ -96,38 +97,38 @@ export function fileBlocks(ctx: Server): BlockSet {
         commands: [
             needsCall(ctx, "setServerIcon", {
                 id: "set-server-icon",
-                name: "Set Server Icon",
-                category: "Server",
+                name: t("games.minecraft.fileBlocks.setServerIcon.name"),
+                category: t("blocks.categories.server"),
                 icon: "image",
-                description: "Sets the picture players see beside the server in their server list from a PNG, made 64 by 64 as the game shows it",
-                text: "Set the server icon to {icon}",
-                inputs: { icon: { type: "image", name: "Icon" } },
+                description: t("games.minecraft.fileBlocks.setServerIcon.description"),
+                text: t("games.minecraft.fileBlocks.setServerIcon.text"),
+                inputs: { icon: { type: "image", name: t("games.minecraft.fileBlocks.setServerIcon.inputs.icon.name") } },
                 run: async ({ icon }: { icon: BlockFile }) => {
-                    if (icon.type !== "image/png") throw new Error(`A server icon is made from a PNG, and ${icon.name} is ${icon.type}`);
+                    if (icon.type !== "image/png") throw new Error(t("games.minecraft.fileBlocks.setServerIcon.notPng", { name: icon.name, type: icon.type }));
                     const png = await iconFromPng(await blockFileBytes(icon, MAX_ICON_BYTES));
                     await runGameCall(ctx, "setServerIcon", { png: png.toString("base64") });
                 },
             }),
             needsCall(ctx, "removeServerIcon", {
                 id: "remove-server-icon",
-                name: "Remove Server Icon",
-                category: "Server",
+                name: t("games.minecraft.fileBlocks.removeServerIcon.name"),
+                category: t("blocks.categories.server"),
                 icon: "hide_image",
-                description: "Takes the server's icon away, so players see the game's own",
+                description: t("games.minecraft.fileBlocks.removeServerIcon.description"),
                 run: async () => {
                     await runGameCall(ctx, "removeServerIcon", undefined);
                 },
             }),
             needsCall(ctx, "exportWorld", {
                 id: "export-world",
-                name: "Export World",
-                category: "Worlds",
+                name: t("games.minecraft.fileBlocks.exportWorld.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "download",
-                description: "Zips a world with its Nether and End, as Worlds' Download does, to hand to another block",
-                text: "Export world {world}",
+                description: t("games.minecraft.fileBlocks.exportWorld.description"),
+                text: t("games.minecraft.fileBlocks.exportWorld.text"),
                 inputs: { world: worldInput(ctx) },
                 output: "file",
-                outputName: "World Zip",
+                outputName: t("games.minecraft.fileBlocks.exportWorld.outputName"),
                 run: async ({ world }: { world: string }) => {
                     const { file } = await runGameCall(ctx, "exportWorld", { levelName: world });
                     try {
@@ -139,12 +140,12 @@ export function fileBlocks(ctx: Server): BlockSet {
             }),
             needsCall(ctx, "importWorld", {
                 id: "import-world",
-                name: "Import World",
-                category: "Worlds",
+                name: t("games.minecraft.fileBlocks.importWorld.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "upload",
-                description: "Adds a world from a zip, as Worlds' Upload does; it's played once Switch World picks it",
-                text: "Import world {file} as {world}",
-                inputs: { file: { type: "file", name: "World Zip" }, world: { type: "text", name: "World", maxLength: 64 } },
+                description: t("games.minecraft.fileBlocks.importWorld.description"),
+                text: t("games.minecraft.fileBlocks.importWorld.text"),
+                inputs: { file: { type: "file", name: t("games.minecraft.fileBlocks.importWorld.inputs.file.name") }, world: { type: "text", name: t("games.minecraft.fileBlocks.importWorld.inputs.world.name"), maxLength: 64 } },
                 run: async ({ file, world }: { file: BlockFile; world: string }) => {
                     const name = `blocks-${randomUUID()}.zip`;
                     const dir = nodePath.join(await ctx.root(), WORLD_TRANSFER_DIR);
@@ -160,9 +161,9 @@ export function fileBlocks(ctx: Server): BlockSet {
                     }
                 },
             }),
-            uploadBlock(ctx, "upload-plugin", "Upload Plugin", "Plugins", "uploadPlugins", "Jar File", "Adds a plugin or mod from its jar file, as the Plugins tab's Upload does; it loads when the server next starts"),
-            uploadBlock(ctx, "upload-datapack", "Upload Datapack", "Datapacks", "uploadDatapacks", "Zip File", "Adds a datapack from its zip file to the active world, as the Datapacks tab's Upload does"),
-            uploadBlock(ctx, "upload-modpack", "Upload Modpack", "Modpack", "uploadModpack", ".mrpack File", "Installs a modpack from its .mrpack file in place of the server's mods, as the Modpack tab's Upload does, while the server is stopped", "pack.mrpack"),
+            uploadBlock(ctx, "upload-plugin", t("games.minecraft.fileBlocks.uploadPlugin.name"), t("serviceMain.categories.plugins"), "uploadPlugins", t("games.minecraft.fileBlocks.uploadPlugin.fileInput"), t("games.minecraft.fileBlocks.uploadPlugin.description"), t("games.minecraft.fileBlocks.uploadPlugin.text")),
+            uploadBlock(ctx, "upload-datapack", t("games.minecraft.fileBlocks.uploadDatapack.name"), t("serviceMain.categories.datapacks"), "uploadDatapacks", t("games.minecraft.fileBlocks.uploadDatapack.fileInput"), t("games.minecraft.fileBlocks.uploadDatapack.description"), t("games.minecraft.fileBlocks.uploadDatapack.text")),
+            uploadBlock(ctx, "upload-modpack", t("games.minecraft.fileBlocks.uploadModpack.name"), t("serviceMain.categories.modpack"), "uploadModpack", t("games.minecraft.fileBlocks.uploadModpack.fileInput"), t("games.minecraft.fileBlocks.uploadModpack.description"), t("games.minecraft.fileBlocks.uploadModpack.text"), "pack.mrpack"),
         ],
     };
 }

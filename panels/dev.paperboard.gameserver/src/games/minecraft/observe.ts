@@ -16,6 +16,7 @@ import { observeSavingLine } from "./saving";
 import { SERVER_PROC_ID, appendCapped } from "../../service/types";
 import { TRIGGER_IDS } from "../../service/contract";
 import { noteCrashReport } from "../../service/automation";
+import { t } from "../../lang";
 /** What Minecraft prints when it crashes: its crash report, and its watchdog giving up on a frozen server. */
 const CRASH_LINES = ["This crash report has been saved to", "Considering it crashed, server will forcibly shutdown"];
 
@@ -54,11 +55,11 @@ export async function sendChatMessage(
         ctx.setState({
             chatMessages: appendCapped(ctx.state.chatMessages, {
                 id: chatId(),
-                text: "Cannot send message: server is offline.",
+                text: t("games.minecraft.observe.offline"),
                 timestamp: timeStr,
             }),
         });
-        throw new Error("Cannot send message: server is offline.");
+        throw new Error(t("games.minecraft.observe.offline"));
     }
 }
 
@@ -88,8 +89,8 @@ export function onReady(ctx: Server): void {
     // after the other: each clears its pending edits by rewriting the whole
     // panel config, so running both at once puts back the other's edits.
     void (async () => {
-        await applyPendingGamerules(ctx).catch((err) => report(ctx, "Gamerule edits made while the server was offline were not applied", err));
-        await applyPendingRuntimeProperties(ctx).catch((err) => report(ctx, "Difficulty and game mode edits made while the server was offline were not applied", err));
+        await applyPendingGamerules(ctx).catch((err) => report(ctx, t("games.minecraft.observe.gameruleEditsFailed"), err));
+        await applyPendingRuntimeProperties(ctx).catch((err) => report(ctx, t("games.minecraft.observe.runtimeEditsFailed"), err));
     })();
 }
 

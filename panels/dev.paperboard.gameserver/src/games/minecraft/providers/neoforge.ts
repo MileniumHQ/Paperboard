@@ -3,6 +3,7 @@ import { endpoint } from "../../../lib/endpoints";
 import { fetchJson, fetchSha256Sidecar } from "../../../software/http";
 import type { SoftwareProvider, VersionItem } from "../../../software/types";
 import { compareNumeric, forgeInstallerArgs } from "./forgeFamily";
+import { t } from "../../../lang";
 
 export interface NeoForgeBuild {
     build: string;
@@ -78,7 +79,7 @@ export function pickNeoForgeBuild(builds: readonly NeoForgeBuild[], pinned?: str
 
 async function fetchGroups(): Promise<Map<string, NeoForgeBuild[]>> {
     const data = await fetchJson<{ versions?: unknown }>(`${await endpoint("neoforge")}/api/maven/versions/releases/net/neoforged/neoforge`);
-    if (!Array.isArray(data.versions)) throw new Error("NeoForge returned no version list");
+    if (!Array.isArray(data.versions)) throw new Error(t("games.minecraft.providers.neoforgeNoList"));
     return groupNeoForgeBuilds(data.versions.filter((v): v is string => typeof v === "string"));
 }
 
@@ -107,8 +108,8 @@ export const neoforgeProvider: SoftwareProvider = {
         if (!build) {
             throw new Error(
                 pinned !== undefined
-                    ? `NeoForge ${pinned} is not a build for Minecraft ${mcVersion}`
-                    : `NeoForge has no build for Minecraft ${mcVersion}`,
+                    ? t("games.minecraft.providers.neoforgeNotBuild", { pinned, version: mcVersion })
+                    : t("games.minecraft.providers.neoforgeNoBuild", { version: mcVersion }),
             );
         }
         const url = neoForgeInstallerUrl(await endpoint("neoforge"), build.build);

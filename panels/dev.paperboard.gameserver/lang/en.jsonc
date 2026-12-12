@@ -2561,5 +2561,2425 @@
             "crossplay": "Crossplay"
         },
         "removedServerLabel": "the server (its files and entry were kept)"
+    },
+    "games": {
+        "shared": {
+            "listAnd": "{rest} and {last}",
+            "hostArchOnly": "The {server} only runs on {architectures} computers.",
+            "hostSystemNot": "The {server} runs on {systems}, not {system}.",
+            "callUnsupported": "{game} does not support \"{call}\" with this server's software and version",
+            "serverSubtitle": "{game} · {software}",
+            "options": {
+                "singleLine": "{label} must be a single line",
+                "wholeNumber": "{label} must be a whole number from {min} to {max}",
+                "stepNumber": "{label} must be a number from {min} to {max} in steps of {step}",
+                "onOrOff": "{label} must be on or off",
+                "oneOf": "{label} must be one of {choices}",
+                "tooLong": "{label} is at most {max} characters",
+                "unknown": "Unknown {game} option: {id}",
+                "port": "Port",
+                "maximumPlayers": "Maximum players",
+                "joinPassword": "Join password",
+                "serverName": "Server name"
+            },
+            "releaseSwapNeedsRecovery": "A {game} release swap needs recovery; restart the panel service before installing",
+            "windowsRuntime": {
+                "cannotCheck": "Could not check for {runtime}: Windows did not say where it is installed (SystemRoot is not set)",
+                "emptyPackage": "The {package} package holds no files, so its install is broken",
+                "vcPurpose": "Visual C++ runtime for the server on Windows computers without it",
+                "xnaPurpose": "XNA Framework for the server on Windows computers without it"
+            },
+            "report": {
+                "consoleLine": "[Paperboard] {what}: {message}",
+                "title": "{server}: {what}"
+            },
+            "players": {
+                "listFailed": "Could not list {game}'s players",
+                "joined": "{player} joined the game",
+                "left": "{player} left the game",
+                "recordFailed": "Could not record {game}'s players",
+                "saveStatsFailed": "Could not save players' stats"
+            },
+            "timedOutWaiting": "Timed out waiting for {label}",
+            "fileEmpty": "{label} is empty",
+            "stopFirst": "Stop {game} and wait for the current operation to finish",
+            "waitForStartStop": "Wait for {game} to finish starting or stopping",
+            "startAgainFailed": "The server could not start again after {after}",
+            "offlineBackup": {
+                "operationRunning": "Wait for the {game} operation to finish",
+                "startingOrStopping": "{game} is starting or stopping; wait before backup or restore",
+                "waitToExit": "{game} to exit",
+                "noShutdownSave": "{game} exited without confirming its shutdown save; no backup was copied",
+                "afterBackup": "its backup"
+            },
+            "links": {
+                "inBoth": "{entry} is in both {link} in the game's folder and {target}; move one aside in Files",
+                "isFile": "{link} in the game's folder is a file; remove it in Files",
+                "inBothFolders": "{link} is in both the game's folder and the server folder; move one aside in Files",
+                "isFolder": "{link} in the game's folder is a folder; remove it in Files"
+            },
+            "taglines": {
+                "minecraft": "Create! Explore! Survive!",
+                "terraria": "Dig, fight, explore, build!",
+                "counterStrike2": "An elite competitive experience.",
+                "teamFortress2": "The most fun you can have online.",
+                "garrysMod": "We give you the tools and leave you to play.",
+                "palworld": "Don't worry; there are no labor laws for Pals.",
+                "rust": "Do whatever it takes to last another night.",
+                "valheim": "Battle, build, and conquer your way to a saga worthy of Odin's patronage!",
+                "factorio": "Use your imagination to design your factory."
+            },
+            "tabs": {
+                "overview": "Overview",
+                "chat": "Chat",
+                "players": "Players",
+                "maps": "Maps",
+                "updates": "Updates",
+                "mods": "Mods",
+                "options": "Options",
+                "files": "Files",
+                "logs": "Logs",
+                "backups": "Backups",
+                "advanced": "Advanced",
+                "automation": "Automation",
+                "map": "Map",
+                "versions": "Versions",
+                "worlds": "Worlds"
+            },
+            "tabGroups": {
+                "play": "Play",
+                "software": "Software",
+                "server": "Server",
+                "world": "World"
+            },
+            "dedicatedServer": "{game} dedicated server",
+            "tryAgain": "Try again",
+            "done": "Done",
+            "playerNotOnline": "That player is not online",
+            "chooseFile": "Choose a file",
+            "optionsPatchRequired": "Options patch is required",
+            "where": {
+                "online": "online",
+                "onThisServer": "on this server",
+                "banned": "banned"
+            },
+            "commandLabel": "Command",
+            "duration": {
+                "minutes": "{minutes} min",
+                "hoursMinutes": "{hours} h {minutes} min"
+            },
+            "chat": {
+                "serverSays": "<Server> {text}"
+            },
+            "messageLabel": "Message",
+            "finishSetup": "Finish Setup"
+        },
+        "minecraft": {
+            "tabs": {
+                "crossplay": "Crossplay",
+                "worlds": "Worlds",
+                "gameRules": "Game Rules",
+                "datapacks": "Datapacks",
+                "resourcePack": "Resource Pack",
+                "loader": "Loader",
+                "plugins": "Plugins",
+                "modpacks": "Modpacks"
+            },
+            "javaPurpose": "Minecraft Java runtime",
+            "options": {
+                "difficulty": "Difficulty",
+                "gameMode": "Game Mode",
+                "maxPlayers": "Max Players",
+                "allowNether": "Allow Nether",
+                "pvp": "PvP",
+                "forceGameMode": "Force Game Mode",
+                "forceGameModeDescription": "Players take the server's game mode each time they join.",
+                "whitelist": "Whitelist",
+                "whitelistDescription": "Only players on the whitelist and operators can join.",
+                "memory": "Memory Allocation",
+                "memoryDescription": "Memory the server keeps for itself while it runs, from {min} GB to {max} GB in steps of {step} GB.",
+                "renderDistance": "Render Distance",
+                "renderDistanceDescription": "Chunks sent to each player around them. Lower is lighter on the server.",
+                "chunks": "chunks",
+                "simulationDistance": "Simulation Distance",
+                "simulationDistanceDescription": "Chunks around each player where mobs, crops and redstone keep running.",
+                "onlineMode": "Online Mode",
+                "onlineModeDescription": "Verify players against Mojang accounts. Disabling allows cracked clients.",
+                "commandBlocks": "Command Blocks",
+                "functionPermission": "Function Permission Level",
+                "functionPermissionDescription": "Permission level functions and command blocks run at.",
+                "secureProfile": "Enforce Secure Profile",
+                "secureProfileDescription": "Require players to have signed chat profiles.",
+                "allowFlight": "Allow Flight",
+                "allowFlightDescription": "Survival players may fly. Disabling only kicks flying players.",
+                "opPermission": "OP Permission Level",
+                "opPermissionDescription": "Permission level granted to operators (4 = full control).",
+                "syncChunkWrites": "Sync Chunk Writes",
+                "syncChunkWritesDescription": "Write chunk data to disk immediately. Disable for better performance at some data-loss risk.",
+                "entityBroadcast": "Entity Broadcast Range",
+                "entityBroadcastDescription": "Percentage of view distance used for entity tracking. Lower saves bandwidth.",
+                "compression": "Network Compression Threshold",
+                "compressionDescription": "Compress packets larger than this many bytes. -1 disables compression.",
+                "rateLimit": "Rate Limit",
+                "rateLimitDescription": "Packets a player may send per second before being kicked. 0 disables.",
+                "serverListPing": "Server List Ping",
+                "serverListPingDescription": "Respond to queries from the multiplayer server list.",
+                "hideOnline": "Hide Online Players",
+                "hideOnlineDescription": "Don't report the player count in the server list.",
+                "acceptTransfers": "Accept Transfers",
+                "acceptTransfersDescription": "Allow the server to transfer players to other servers.",
+                "logIps": "Log Player IPs",
+                "logIpsDescription": "Include player IP addresses in the server log.",
+                "notBoolean": "server.properties has {key}={value}, not true or false",
+                "notWholeNumber": "server.properties has {key}={value}, not a whole number",
+                "difficultyPeaceful": "Peaceful",
+                "difficultyEasy": "Easy",
+                "difficultyNormal": "Normal",
+                "difficultyHard": "Hard",
+                "modeSurvival": "Survival",
+                "modeCreative": "Creative",
+                "modeAdventure": "Adventure",
+                "modeSpectator": "Spectator"
+            },
+            "config": {
+                "unknownSoftware": "This server's settings name the server software {software}, which Paperboard doesn't run"
+            },
+            "java": {
+                "noRuntime": "Could not determine the Java runtime for {version}"
+            },
+            "launch": {
+                "belowMinimum": "Minecraft {version} is below Paperboard's minimum supported version ({minimum}).",
+                "noVersion": "Could not determine the Minecraft version (got {version}) — complete Setup before starting the server.",
+                "installingJava": "[Server] Installing Java for Minecraft {version}...",
+                "entryMissing": "{entry} is missing in the server folder — reinstall {software} {version} from Versions (or run Setup) before starting.",
+                "startingVersion": "[Server] Starting {software} {version} using {java}...",
+                "startingNoVersion": "[Server] Starting {software} server using {java}..."
+            },
+            "saving": {
+                "resumeFailedCopy": "Saving could not be turned back on: {reason} (the copy also failed: {error})",
+                "noConfirm": "The server did not confirm {what} within {seconds} seconds",
+                "waitFinishStarting": "Wait until the server has finished starting or stopping",
+                "alreadyPaused": "Saving is already paused for another copy",
+                "resumeFailed": "Saving could not be turned back on: {reason}",
+                "startFirst": "Start the server before saving",
+                "worldSaved": "that the world is saved",
+                "savingPaused": "that saving is paused",
+                "backupWhenSettled": "The server is starting or stopping; back it up when it has finished",
+                "backupWhenCopied": "A world download is copying the world; back up when it has finished",
+                "backupResumeFailed": "{error} (saving could not be turned back on: {reason})",
+                "savingBack": "that saving is back on"
+            },
+            "observe": {
+                "offline": "Cannot send message: server is offline.",
+                "gameruleEditsFailed": "Gamerule edits made while the server was offline were not applied",
+                "runtimeEditsFailed": "Difficulty and game mode edits made while the server was offline were not applied"
+            },
+            "ports": {
+                "pinned": "Choose another port in Crossplay, or close the program using it."
+            },
+            "state": {
+                "notMinecraft": "{server} is not a Minecraft server"
+            },
+            "calls": {
+                "banOf": "the ban of {name}",
+                "pardonOf": "the pardon of {name}",
+                "kickOf": "the kick of {name}",
+                "killOf": "the kill of {name}",
+                "worldNameRequired": "World name is required",
+                "filenameRequired": "Filename is required",
+                "crossplayOnOrOff": "Say whether crossplay is on or off",
+                "crossplayInstallRunningOn": "A server install is running; turn crossplay on once it finishes.",
+                "crossplayNeeds": "Crossplay needs Paper, Fabric or NeoForge, not {software}.",
+                "unknownSoftware": "Unknown server software: {software}",
+                "stopBeforeSwitching": "Stop the server before switching versions",
+                "uuidRequired": "UUID is required",
+                "noUsername": "No username on file for UUID {uuid}",
+                "gameruleRequired": "Game rule name and value are required",
+                "installRunningRetry": "An install is running; retry when it finishes.",
+                "cleanupFailed": "The interrupted work could not be cleaned up.",
+                "setByInstall": "\"{key}\" is set by installing a server version, not by a config patch",
+                "installRunningLoader": "A server install is running; change loader settings once it finishes.",
+                "installRunningCrossplay": "A server install is running; change crossplay settings once it finishes.",
+                "datapacksNeed": "Datapacks need Minecraft 1.13 or newer.",
+                "packOrUrl": "Choose a Modrinth pack or a URL, not both",
+                "stopBeforeInstallingPack": "Stop the server before installing a modpack",
+                "stopBeforeRemovingPack": "Stop the server before removing the modpack",
+                "crossplayInstallRunningOff": "A server install is running; turn crossplay off once it finishes."
+            },
+            "install": {
+                "installerFailedDetail": "The {name} installer failed (exit code {code}):\n{detail}",
+                "installing": "installing",
+                "alreadyRunning": "A server install is already running",
+                "noBuild": "{name} resolved no build for Minecraft {version}",
+                "installerFailed": "The {name} installer failed (exit code {code})",
+                "noLaunch": "The {name} installer reported success but left no server to launch for {name} {build}",
+                "recordFailed": "Could not record the new install, so the previous server was restored: {error}",
+                "cleanupWarning": "{name} {version} is installed, but removing the previous server files failed ({error}). Paperboard retries when the panel service restarts."
+            },
+            "providers": {
+                "forgeNotBuild": "Forge {pinned} is not a build for Minecraft {version}",
+                "forgeNoBuild": "Forge has no build for Minecraft {version}",
+                "neoforgeNoList": "NeoForge returned no version list",
+                "neoforgeNotBuild": "NeoForge {pinned} is not a build for Minecraft {version}",
+                "neoforgeNoBuild": "NeoForge has no build for Minecraft {version}",
+                "fabricNotPublished": "Fabric Loader {pinned} is not published for Minecraft {version}",
+                "fabricNoLoader": "No loader found for Fabric on Minecraft {version}",
+                "paperNoPin": "Paper installs take no pinned build",
+                "paperNoBuilds": "No builds found for Paper version {version}",
+                "paperNoDownload": "No server download for Paper {version} build {build}",
+                "paperNoHash": "Paper published no sha256 for {version} build {build}; refusing to download unverified",
+                "vanillaNoPin": "Vanilla has no builds to pin",
+                "vanillaNotFound": "Version {version} not found",
+                "vanillaNoJar": "No server jar for {version}",
+                "vanillaNoHash": "Mojang published no sha1 for {version}; refusing to download unverified"
+            },
+            "blocks": {
+                "plugin": {
+                    "name": "Plugin",
+                    "fields": {
+                        "file": {
+                            "name": "File Name"
+                        },
+                        "name": {
+                            "name": "Name"
+                        },
+                        "version": {
+                            "name": "Version",
+                            "description": "Empty for a plugin Paperboard did not install"
+                        }
+                    }
+                },
+                "datapack": {
+                    "name": "Datapack",
+                    "fields": {
+                        "name": {
+                            "name": "File Name",
+                            "description": "Its file or folder in the world's datapacks folder"
+                        },
+                        "title": {
+                            "name": "Title",
+                            "description": "Empty for a datapack Paperboard did not install"
+                        },
+                        "version": {
+                            "name": "Version",
+                            "description": "Empty for a datapack Paperboard did not install"
+                        }
+                    }
+                },
+                "modpack": {
+                    "name": "Modpack",
+                    "fields": {
+                        "title": {
+                            "name": "Title"
+                        },
+                        "version": {
+                            "name": "Version"
+                        },
+                        "minecraft": {
+                            "name": "Minecraft Version"
+                        }
+                    },
+                    "description": "The modpack the server runs; none when it runs none"
+                },
+                "playerStatistics": {
+                    "name": "Player Statistics",
+                    "fields": {
+                        "player": {
+                            "name": "Player"
+                        },
+                        "playTime": {
+                            "name": "Play Time"
+                        },
+                        "deaths": {
+                            "name": "Deaths"
+                        },
+                        "mobKills": {
+                            "name": "Mob Kills"
+                        },
+                        "playerKills": {
+                            "name": "Player Kills"
+                        },
+                        "jumps": {
+                            "name": "Jumps"
+                        },
+                        "blocksMined": {
+                            "name": "Blocks Mined"
+                        },
+                        "distance": {
+                            "name": "Distance (blocks)"
+                        }
+                    }
+                },
+                "setGameRule": {
+                    "name": "Set Game Rule",
+                    "description": "Sets a game rule now, or for the next start when the server is offline",
+                    "text": "Set game rule {rule} to {value}",
+                    "inputs": {
+                        "value": {
+                            "name": "Value"
+                        }
+                    }
+                },
+                "gameRule": {
+                    "name": "Game Rule",
+                    "description": "A game rule's value, as the running server last reported it",
+                    "text": "Game rule {rule}",
+                    "notReported": "The server has not reported {rule} yet; start it first"
+                },
+                "switchWorld": {
+                    "name": "Switch World",
+                    "description": "Makes a world on this server the one it starts with; the server must be stopped",
+                    "text": "Switch to world {world}",
+                    "noWorld": "This server has no world named \"{world}\"; Create World makes one"
+                },
+                "createWorld": {
+                    "name": "Create World",
+                    "description": "Makes a new world the one the server starts with; it generates on the next start",
+                    "text": "Create world {world} from seed {seed}",
+                    "inputs": {
+                        "seed": {
+                            "name": "Seed"
+                        }
+                    }
+                },
+                "deleteWorld": {
+                    "name": "Delete World",
+                    "description": "Moves a world, with its Nether and End, to the trash; the server must be stopped",
+                    "text": "Delete world {world}"
+                },
+                "resetWorld": {
+                    "name": "Reset the World",
+                    "description": "Moves the active world to the trash, so the next start generates it fresh"
+                },
+                "installSoftware": {
+                    "name": "Install Server Software",
+                    "description": "Installs a server software for a Minecraft version over this one; the server must be stopped",
+                    "text": "Install {software} {version}",
+                    "inputs": {
+                        "software": {
+                            "name": "Software"
+                        },
+                        "version": {
+                            "name": "Version"
+                        }
+                    }
+                },
+                "installPlugin": {
+                    "name": "Install Plugin",
+                    "description": "Installs a build of a Modrinth plugin or mod for this server's software and Minecraft version, the newest unless one is picked; it loads when the server next starts",
+                    "text": "Install plugin {plugin} version {version}",
+                    "inputs": {
+                        "plugin": {
+                            "name": "Modrinth Project",
+                            "description": "Its id or the name in its Modrinth address, such as essentialsx"
+                        }
+                    }
+                },
+                "deletePlugin": {
+                    "name": "Delete Plugin",
+                    "description": "Moves a plugin's file to the trash",
+                    "text": "Delete plugin {file}",
+                    "inputs": {
+                        "file": {
+                            "name": "File Name"
+                        }
+                    }
+                },
+                "uninstallPlugins": {
+                    "name": "Uninstall Every Plugin",
+                    "description": "Moves every plugin and mod to the trash, and gives how many went",
+                    "outputName": "Plugins Removed"
+                },
+                "installDatapack": {
+                    "name": "Install Datapack",
+                    "description": "Installs a build of a Modrinth datapack for this server's Minecraft version into the active world, the newest unless one is picked",
+                    "text": "Install datapack {datapack} version {version}",
+                    "inputs": {
+                        "datapack": {
+                            "name": "Modrinth Project",
+                            "description": "Its id or the name in its Modrinth address, such as terralith"
+                        }
+                    },
+                    "notListed": "{name} was installed, but the active world doesn't list it"
+                },
+                "removeDatapack": {
+                    "name": "Remove Datapack",
+                    "description": "Moves a datapack out of the active world into the trash",
+                    "text": "Remove datapack {datapack}",
+                    "inputs": {
+                        "datapack": {
+                            "name": "Datapack",
+                            "description": "Its name, as Datapacks lists it"
+                        }
+                    },
+                    "noDatapack": "The active world has no datapack named {datapack}"
+                },
+                "installModpack": {
+                    "name": "Install Modpack",
+                    "description": "Installs a Modrinth modpack in place of the server's mods, while the server is stopped; with no version, its newest",
+                    "text": "Install modpack {modpack} version {version}",
+                    "inputs": {
+                        "modpack": {
+                            "name": "Modrinth Project",
+                            "description": "Its id or the name in its Modrinth address"
+                        }
+                    }
+                },
+                "removeModpack": {
+                    "name": "Remove Modpack",
+                    "description": "Moves the modpack's files to the trash, keeping the server software, while the server is stopped"
+                },
+                "setResourcePack": {
+                    "name": "Set Resource Pack",
+                    "description": "Offers players a build of a Modrinth resource pack for this server's Minecraft version when they join, the newest unless one is picked, in place of the one it offered",
+                    "text": "Set the resource pack to {pack} version {version}",
+                    "inputs": {
+                        "pack": {
+                            "name": "Modrinth Project",
+                            "description": "Its id or the name in its Modrinth address"
+                        }
+                    }
+                },
+                "setResourcePackAddress": {
+                    "name": "Set Resource Pack Address",
+                    "description": "Offers players the resource pack at an address when they join, in place of the one it offered",
+                    "text": "Set the resource pack to the one at {address}",
+                    "inputs": {
+                        "address": {
+                            "name": "Address"
+                        }
+                    }
+                },
+                "removeResourcePack": {
+                    "name": "Remove Resource Pack",
+                    "description": "Stops offering players a resource pack when they join"
+                },
+                "datapacks": {
+                    "name": "Datapacks",
+                    "description": "The datapacks in the active world"
+                },
+                "resourcePack": {
+                    "name": "Resource Pack Address",
+                    "description": "The address of the resource pack players are offered when they join; none when it offers none"
+                },
+                "playerByUuid": {
+                    "name": "Player by UUID",
+                    "description": "The player a UUID belongs to, from the server's player files",
+                    "text": "Player with UUID {uuid}",
+                    "inputs": {
+                        "uuid": {
+                            "name": "UUID"
+                        }
+                    }
+                },
+                "allPlayersStatistics": {
+                    "name": "All Players' Statistics",
+                    "description": "Every player's statistics in the active world, as of its last save"
+                },
+                "statisticsOf": {
+                    "name": "Statistics of Player",
+                    "description": "A player's statistics in the active world, as of its last save",
+                    "text": "Statistics of {player}",
+                    "noStats": "The active world has no statistics for {player}"
+                },
+                "worlds": {
+                    "name": "Worlds"
+                },
+                "activeWorld": {
+                    "name": "Active World",
+                    "description": "The name of the world the server starts with"
+                },
+                "plugins": {
+                    "name": "Plugins"
+                },
+                "versionInput": {
+                    "name": "Version",
+                    "description": "A version Modrinth lists for it on this server; the newest when left out"
+                },
+                "noVersion": "{what} has no version for this server",
+                "noVersionNumbered": "{what} has no version {number} for this server",
+                "kickPlayer": {
+                    "text": "Kick player {player} because {reason}",
+                    "name": "Kick Player",
+                    "description": "Disconnects a player from the server, with a reason they see"
+                },
+                "reasonInput": "Reason",
+                "banPlayer": {
+                    "name": "Ban Player",
+                    "description": "Bans a player from the server, with a reason they see",
+                    "text": "Ban player {player} because {reason}"
+                },
+                "pardonPlayer": {
+                    "name": "Pardon Player",
+                    "text": "Pardon player {player}"
+                },
+                "killPlayer": {
+                    "name": "Kill Player",
+                    "text": "Kill player {player}"
+                },
+                "opPlayer": {
+                    "name": "Make Operator",
+                    "text": "Make {player} an operator"
+                },
+                "deopPlayer": {
+                    "name": "Remove Operator",
+                    "text": "Remove {player} as an operator"
+                },
+                "whitelistPlayer": {
+                    "name": "Add to Whitelist",
+                    "text": "Add {player} to the whitelist"
+                },
+                "unwhitelistPlayer": {
+                    "name": "Remove from Whitelist",
+                    "text": "Remove {player} from the whitelist"
+                },
+                "deletePlayerData": {
+                    "name": "Delete Player Data",
+                    "text": "Delete the player data of {player}",
+                    "description": "Moves a player's inventory, position, advancements and statistics to the trash; they start over on their next join"
+                },
+                "gameRuleInput": "Game Rule",
+                "worldInput": "World",
+                "whitelistedPlayers": {
+                    "name": "Whitelisted Players"
+                },
+                "operators": {
+                    "name": "Operators"
+                },
+                "bannedPlayers": {
+                    "name": "Banned Players"
+                },
+                "playerInput": "Player"
+            },
+            "fileBlocks": {
+                "serverIcon": {
+                    "name": "Server Icon",
+                    "description": "The picture players see beside the server in their server list; none when it has none"
+                },
+                "playerHead": {
+                    "name": "Player Head",
+                    "description": "A picture of a player's head, from their skin; none when their skin can't be found",
+                    "text": "Head of player {player}",
+                    "inputs": {
+                        "player": {
+                            "name": "Player"
+                        }
+                    }
+                },
+                "mapPicture": {
+                    "name": "Map Picture",
+                    "text": "Map picture around x {x} z {z} in {dimension}",
+                    "inputs": {
+                        "dimension": {
+                            "name": "Dimension"
+                        }
+                    },
+                    "description": "A picture of the active world from above, the {size} by {size} blocks around a spot, as the Map tab draws it; none where nobody has been"
+                },
+                "setServerIcon": {
+                    "name": "Set Server Icon",
+                    "description": "Sets the picture players see beside the server in their server list from a PNG, made 64 by 64 as the game shows it",
+                    "text": "Set the server icon to {icon}",
+                    "inputs": {
+                        "icon": {
+                            "name": "Icon"
+                        }
+                    },
+                    "notPng": "A server icon is made from a PNG, and {name} is {type}"
+                },
+                "removeServerIcon": {
+                    "name": "Remove Server Icon",
+                    "description": "Takes the server's icon away, so players see the game's own"
+                },
+                "exportWorld": {
+                    "name": "Export World",
+                    "description": "Zips a world with its Nether and End, as Worlds' Download does, to hand to another block",
+                    "text": "Export world {world}",
+                    "outputName": "World Zip"
+                },
+                "importWorld": {
+                    "name": "Import World",
+                    "description": "Adds a world from a zip, as Worlds' Upload does; it's played once Switch World picks it",
+                    "text": "Import world {file} as {world}",
+                    "inputs": {
+                        "file": {
+                            "name": "World Zip"
+                        },
+                        "world": {
+                            "name": "World"
+                        }
+                    }
+                },
+                "worldInput": "World",
+                "wrongExtension": "{name} takes a {extension} file, and {file} isn't one",
+                "uploadPlugin": {
+                    "name": "Upload Plugin",
+                    "fileInput": "Jar File",
+                    "description": "Adds a plugin or mod from its jar file, as the Plugins tab's Upload does; it loads when the server next starts",
+                    "text": "Upload plugin {file}"
+                },
+                "uploadDatapack": {
+                    "name": "Upload Datapack",
+                    "fileInput": "Zip File",
+                    "description": "Adds a datapack from its zip file to the active world, as the Datapacks tab's Upload does",
+                    "text": "Upload datapack {file}"
+                },
+                "uploadModpack": {
+                    "name": "Upload Modpack",
+                    "fileInput": ".mrpack File",
+                    "description": "Installs a modpack from its .mrpack file in place of the server's mods, as the Modpack tab's Upload does, while the server is stopped",
+                    "text": "Upload modpack {file}"
+                }
+            },
+            "loaderBlocks": {
+                "crossplay": {
+                    "name": "Crossplay Is On",
+                    "description": "Whether Bedrock players can join, as the Crossplay tab's switch shows it"
+                },
+                "setCrossplay": {
+                    "name": "Turn Crossplay On or Off",
+                    "description": "Turns crossplay on, installing Geyser and Floodgate, or off, moving them to the trash, as the Crossplay tab does; it applies when the server next starts",
+                    "text": "Turn crossplay {on}",
+                    "inputs": {
+                        "on": {
+                            "name": "On"
+                        }
+                    }
+                },
+                "groupError": "{group}: {error}",
+                "settingInput": "Setting",
+                "valueInput": "Value",
+                "valueOn": "on",
+                "valueOff": "off",
+                "loaderSetting": {
+                    "missing": "This server has no loader setting \"{id}\" now",
+                    "valueDescription": "What one of the server's loader settings is, as the Loader tab shows it",
+                    "valueText": "Loader setting {setting}",
+                    "setName": "Set Loader Setting",
+                    "setDescription": "Changes one of the server's loader settings, as the Loader tab does; it applies when the server next starts",
+                    "setText": "Set loader setting {setting} to {value}",
+                    "name": "Loader Setting"
+                },
+                "crossplaySetting": {
+                    "missing": "This server has no crossplay setting \"{id}\" now",
+                    "valueDescription": "What one of the server's crossplay settings is, as the Crossplay tab shows it",
+                    "valueText": "Crossplay setting {setting}",
+                    "setName": "Set Crossplay Setting",
+                    "setDescription": "Changes one of the server's crossplay settings, as the Crossplay tab does; it applies when the server next starts",
+                    "setText": "Set crossplay setting {setting} to {value}",
+                    "name": "Crossplay Setting"
+                }
+            }
+        },
+        "terraria": {
+            "blocks": {
+                "mods": {
+                    "name": "Mods",
+                    "description": "The files of the mods the server has, as Mods lists them"
+                },
+                "installSoftware": {
+                    "name": "Install Server Software",
+                    "description": "Installs vanilla Terraria or tModLoader at a release, as Setup and Versions do, with the .NET runtime tModLoader runs on; the server must be stopped, and keeps the software it was first set up with",
+                    "text": "Install {software} {version}",
+                    "inputs": {
+                        "software": {
+                            "name": "Software"
+                        },
+                        "version": {
+                            "name": "Version"
+                        }
+                    }
+                },
+                "installMod": {
+                    "name": "Install Mod",
+                    "text": "Install mod {mod}",
+                    "inputs": {
+                        "mod": {
+                            "name": "Workshop Item",
+                            "description": "Its Steam Workshop id"
+                        }
+                    },
+                    "description": "Installs a Steam Workshop mod and the mods it needs, as Mods does; {applies}"
+                },
+                "updateMods": {
+                    "name": "Update Mods",
+                    "outputName": "Updated Mods",
+                    "description": "Downloads the newest upload of every Steam Workshop mod, as Mods does; {applies}"
+                },
+                "removeMod": {
+                    "name": "Remove Mod",
+                    "text": "Remove mod {mod}",
+                    "description": "Uninstalls a mod, unless another mod needs it; {applies}"
+                },
+                "addModFile": {
+                    "name": "Add Mod File",
+                    "text": "Add mod file {file}",
+                    "inputs": {
+                        "file": {
+                            "name": "Mod File"
+                        }
+                    },
+                    "outputName": "Added Mods",
+                    "description": "Adds a .tmod file, as uploading one in Mods does; {applies}"
+                },
+                "applies": "a running server takes it at its next start",
+                "modInput": {
+                    "name": "Mod",
+                    "description": "Its file in Mods"
+                }
+            },
+            "options": {
+                "portDescription": "The TCP port players join on.",
+                "worldSize": "World size",
+                "sizeSmall": "Small",
+                "sizeMedium": "Medium",
+                "sizeLarge": "Large",
+                "difficulty": "Difficulty",
+                "difficultyClassic": "Classic",
+                "difficultyExpert": "Expert",
+                "difficultyMaster": "Master",
+                "difficultyJourney": "Journey",
+                "seed": "Seed",
+                "seedDescription": "Leave empty for a random world.",
+                "motd": "Message of the day",
+                "cheatProtection": "Additional cheat protection",
+                "journey": {
+                    "title": "Journey powers",
+                    "description": "Who may use each power in a Journey world. The host is a player joining from the computer the server runs on.",
+                    "freezeTime": "Freeze time",
+                    "timeToDawn": "Set time to dawn",
+                    "timeToNoon": "Set time to noon",
+                    "timeToDusk": "Set time to dusk",
+                    "timeToMidnight": "Set time to midnight",
+                    "timeSpeed": "Time speed",
+                    "godmode": "Godmode",
+                    "placementRange": "Placement range",
+                    "difficulty": "Difficulty",
+                    "enemySpawnRate": "Enemy spawn rate",
+                    "freezeBiomeSpread": "Freeze biome spread",
+                    "rainStrength": "Rain strength",
+                    "freezeRain": "Freeze rain",
+                    "windStrength": "Wind strength",
+                    "freezeWind": "Freeze wind",
+                    "everyone": "Everyone",
+                    "hostOnly": "Host only",
+                    "noOne": "No one"
+                }
+            },
+            "dotnetPurpose": ".NET runtime for tModLoader",
+            "service": {
+                "worldFile": "Terraria's world file",
+                "startBeforeSaving": "Start Terraria before saving",
+                "saveWait": "Terraria to save (console prompt and changed world file)",
+                "rosterNotReady": "Terraria's player roster is not ready",
+                "listPlayersFailed": "Could not list Terraria's players",
+                "joined": "{player} has joined.",
+                "leaveRecordFailed": "Could not record {player} leaving",
+                "left": "{player} has left.",
+                "recordPlayersFailed": "Could not record Terraria's players",
+                "installingRuntime": "[Server] Installing the {runtime} runtime tModLoader needs...",
+                "startingModLoader": "Starting tModLoader {version}…",
+                "needsModLoader": "Mods need a tModLoader server",
+                "modChangeRunning": "Wait for the current mod change to finish",
+                "createText": "Create world {world}, size {autocreate}, {difficulty}, seed {seed}",
+                "generatesNextStart": "it generates on the next start",
+                "motd": {
+                    "name": "Set Message of the Day",
+                    "description": "The message players see when they join, as the Overview sets it: a running server takes it at once, except an empty one, which waits for the next start",
+                    "text": "Set the message of the day to {message}",
+                    "messageInput": "Message"
+                },
+                "runsOther": "This server runs {current}. Create a new server for {wanted}.",
+                "worldExists": "This world already exists; select it instead",
+                "worldMissing": "The selected .wld world does not exist",
+                "worldSettings": "New world settings are {settings}",
+                "searchRequired": "Search text is required",
+                "sortOneOf": "Sort is one of {sorts}",
+                "idsRequired": "Workshop ids are required",
+                "idRequired": "A Workshop id is required",
+                "dependenciesAreIds": "Dependencies are Workshop ids",
+                "notOnline": "{name} is not online",
+                "waitForOperation": "Wait for the Terraria operation to finish",
+                "waitForStartStop": "Wait for Terraria to finish starting or stopping",
+                "waitForCurrent": "Wait for Terraria's current operation",
+                "manifestMismatch": "{software} install manifest does not match this release and host; reinstall",
+                "starting": "Starting Terraria {version}…",
+                "probeFailed": "Terraria listener probe failed: {error}",
+                "probeTimedOut": "Terraria listener probe timed out",
+                "passwordRemoveFailed": "Could not take the join password out of serverconfig.txt",
+                "reservedCommand": "Use Options for the password and Stop for a saved shutdown",
+                "playerLimitFailed": "Could not read Terraria's player limit",
+                "modChangeBeforeEdit": "Wait for the mod change to finish",
+                "useOptionsForConfig": "Use Options for generated serverconfig.txt (contains vault credentials while running)",
+                "installManaged": "Installed Terraria files are managed by Versions",
+                "stopBeforeEditing": "Stop Terraria before editing its files"
+            },
+            "roster": {
+                "choosePlayer": "Choose a player",
+                "nameLength": "Terraria player names are one line of up to 20 characters",
+                "neverJoined": "{name} has never joined this server",
+                "noAddress": "Paperboard has no address for {name} yet; ban them while they are online",
+                "alreadyBanned": "{name}'s address is already banned",
+                "notBanned": "{name} is not banned"
+            },
+            "worldFile": {
+                "endsEarly": "This is not a Terraria world: the file ends early",
+                "malformedText": "This is not a Terraria world: a text field is malformed",
+                "notWorld": "This is not a Terraria world file",
+                "oldRelease": "This world is from an old Terraria release (file version {version}); open it in Terraria 1.4 or later first",
+                "noSections": "This is not a Terraria world: it has no sections",
+                "damagedHeader": "This is not a Terraria world: its header is damaged",
+                "small": "Small",
+                "medium": "Medium",
+                "large": "Large",
+                "custom": "{width} wide",
+                "modeNumber": "Mode {mode}",
+                "modeClassic": "Classic",
+                "modeExpert": "Expert",
+                "modeMaster": "Master",
+                "modeJourney": "Journey"
+            },
+            "worldStore": {
+                "what": "a world",
+                "noWorld": "There is no world named \"{name}\""
+            },
+            "overview": {
+                "editMotd": "Edit message of the day",
+                "noMotd": "No message of the day",
+                "activeWorld": "Active world",
+                "joinPassword": "Join password",
+                "passwordOn": "On",
+                "passwordOff": "Off",
+                "motdCleared": "Message cleared",
+                "motdClearedBody": "Players keep seeing the old message until the server restarts.",
+                "motdTitle": "Message of the day",
+                "motdSource": "the server's options"
+            },
+            "players": {
+                "playing": "Playing",
+                "pickHint": "Players appear here once they join. Pick one to see when they played and to kick or ban them.",
+                "banNote": "Terraria bans the address a player joins from, so anyone else joining from it is turned away too.",
+                "address": "Address",
+                "notSeen": "Not seen yet"
+            },
+            "worlds": {
+                "filterName": "Terraria worlds",
+                "notGenerated": "Not generated yet",
+                "cantBeRead": "Can't be read",
+                "generatedNextStart": "The world is generated the next time the server starts.",
+                "cantBeReadTitle": "This world can't be read",
+                "size": "Size",
+                "difficulty": "Difficulty",
+                "seed": "Seed",
+                "specialSeeds": "Special seeds",
+                "world": "World",
+                "generatedNextStartCell": "Generated the next time the server starts",
+                "file": "File",
+                "lastSaved": "Last saved",
+                "deleteNote": "This moves \"{world}\" and its backup to the server folder's trash, with everything built in it.",
+                "nameHint": "Letters, numbers, spaces, _ and - only.",
+                "uploadNote": "{name}: {summary}.",
+                "fileName": "File name",
+                "deleteNoteActive": "This moves \"{world}\" and its backup to the server folder's trash, with everything built in it. This is the active world. The server will generate a fresh one on the next start.",
+                "sizeTiles": "{size} ({width} × {height} tiles)",
+                "fileAndSize": "{file} · {size}"
+            },
+            "mods": {
+                "resolving": "Resolving dependencies...",
+                "resolveFailed": "Couldn't resolve its dependencies",
+                "alsoInstalls": "Also installs (required)",
+                "keptAsTheyAre": "Mods already on the server are kept as they are.",
+                "installedTitle": "Installed",
+                "installedBody": { "one": "{mods} is on.", "other": "{mods} are on." },
+                "updatedTitle": "Updated",
+                "updatedBody": "{mods} updated.",
+                "upToDateTitle": "Up to date",
+                "latestUpload": "Every Workshop mod is on its latest upload.",
+                "noneInstalled": "No mods from the Workshop are installed.",
+                "updateFailed": "Couldn't update the mods",
+                "update": "Update mods"
+            },
+            "download": {
+                "vanillaLabel": "Vanilla",
+                "vanillaDescription": "The official dedicated server from terraria.org.",
+                "vanillaRelease": "Vanilla dedicated server from terraria.org.",
+                "tmodloaderDescription": "Mods from the Steam Workshop. Everyone who joins plays with tModLoader too.",
+                "tmodloaderRelease": "tModLoader from GitHub, made from Terraria {terraria}.",
+                "pickSoftware": "Pick vanilla Terraria, or tModLoader to play with mods. A server keeps the software it is made with.",
+                "versionNote": "A world is created on the first start; to choose its size, difficulty and seed, make one in Worlds first.",
+                "keeps": "Worlds and options",
+                "backUp": "A newer Terraria can upgrade a world so older releases can't open it. Back up your worlds first.",
+                "installingRuntime": "Installing the {runtime}",
+                "installedRuntime": "Installed the {runtime}"
+            },
+            "config": {
+                "worldName": "World name must be 1–80 letters, numbers, spaces, underscores or hyphens"
+            },
+            "install": {
+                "mismatch": "Terraria archive size/SHA-256 mismatch; nothing was installed",
+                "unsafeEntry": "Unsafe archive entry: {name}",
+                "noExecutable": "Terraria archive has no server executable",
+                "modLoaderMismatch": "tModLoader archive size/SHA-256 mismatch; nothing was installed",
+                "unreadableEntry": "tModLoader archive entry could not be read: {name}",
+                "noDll": "tModLoader archive has no tModLoader.dll"
+            },
+            "modStore": {
+                "endsEarly": "{what} ends early",
+                "malformedString": "{what} has a malformed string",
+                "modInfo": "The mod's Info",
+                "fileEndsEarly": "The mod file ends early",
+                "notAMod": "Not a tModLoader mod: {reason}",
+                "modFile": "The mod file",
+                "noTmod": "Not a tModLoader mod: the file does not start with TMOD",
+                "unknownFormat": "Not a tModLoader mod: unknown format {format}",
+                "sizeMismatch": "Not a tModLoader mod: its size does not match its header",
+                "invalidName": "Not a tModLoader mod: invalid internal name {name}",
+                "invalidTable": "Not a tModLoader mod: invalid file table",
+                "notFilled": "Not a tModLoader mod: its files do not fill it",
+                "noInfo": "{name} has no Info, so its requirements can't be read",
+                "moreThanOne": "The Workshop item has more than one mod file in {folder}",
+                "noBuild": "The Workshop item has no build for tModLoader {version}",
+                "notJson": "{file} is not valid JSON; fix or remove it in Files",
+                "enabledNotList": "enabled.json is not a list of mod names; fix or remove it in Files",
+                "modsNotRecord": "paperboard-mods.json is not a record of mods; remove it in Files",
+                "tooNew": "{title} was built for tModLoader {built}, newer than this server's {server}",
+                "needs": { "one": "{mod} needs {missing}, which isn't installed. Install it first.", "other": "{mod} needs {missing}, which aren't installed. Install them first." },
+                "tooDeep": "This mod's requirements go deeper than Paperboard follows; install them one by one",
+                "noPublicItem": "Steam Workshop has no public item {items}",
+                "noLongerListed": { "one": "Steam Workshop no longer lists {mods}; uninstall it or upload a file by hand", "other": "Steam Workshop no longer lists {mods}; uninstall them or upload a file by hand" },
+                "chooseTmod": "Choose a .tmod file in Mods",
+                "notInMods": "{file} is not in Mods",
+                "neededBy": { "one": "{needers} needs {target}. Uninstall it first.", "other": "{needers} need {target}. Uninstall them first." },
+                "nothingUploaded": "Nothing was uploaded. Choose the files again.",
+                "notTmod": "is not a .tmod file",
+                "nothingAdded": "Nothing was added. {problems}"
+            }
+        },
+        "palworld": {
+            "options": {
+                "description": "Description",
+                "portDescription": "The UDP port players join on.",
+                "communityServer": "Community server",
+                "communityServerDescription": "Lists the server in Palworld's community server browser. Players on the server's own network may not reach it from the list.",
+                "deathPenalty": "Death penalty",
+                "deathPenaltyDescription": "What a player drops when they die.",
+                "nothing": "Nothing",
+                "itemsNotEquipment": "Items, not equipment",
+                "itemsAndEquipment": "Items and equipment",
+                "itemsEquipmentAndPals": "Items, equipment and Pals",
+                "pvp": "PvP",
+                "pvpDescription": "Players can fight each other.",
+                "playerDamage": "Player damage",
+                "playerDamageDescription": "Players hurt each other.",
+                "friendlyFire": "Friendly fire",
+                "friendlyFireDescription": "Guild members hurt each other.",
+                "hardcore": "Hardcore",
+                "hardcoreDescription": "Players can't respawn after dying.",
+                "losePalsOnDeath": "Lose Pals on death",
+                "losePalsOnDeathDescription": "Pals are lost for good when they die.",
+                "raids": "Raids",
+                "raidsDescription": "Enemies attack bases.",
+                "fastTravel": "Fast travel",
+                "chooseStartLocation": "Choose start location",
+                "chooseStartLocationDescription": "New players pick where they start on the map.",
+                "playerList": "Player list",
+                "playerListDescription": "Players see who is online in the menu.",
+                "joinAndLeaveMessages": "Join and leave messages",
+                "joinAndLeaveMessagesDescription": "Players see a message when someone joins or leaves.",
+                "voiceChat": "Voice chat",
+                "experience": "Experience",
+                "captureRate": "Capture rate",
+                "palSpawns": "Pal spawns",
+                "daySpeed": "Day speed",
+                "nightSpeed": "Night speed",
+                "damageByPals": "Damage by Pals",
+                "damageToPals": "Damage to Pals",
+                "damageByPlayers": "Damage by players",
+                "damageToPlayers": "Damage to players",
+                "playerHunger": "Player hunger",
+                "playerStaminaUse": "Player stamina use",
+                "palHunger": "Pal hunger",
+                "palStaminaUse": "Pal stamina use",
+                "workSpeed": "Work speed",
+                "gatheredItems": "Gathered items",
+                "enemyDrops": "Enemy drops",
+                "eggHatchingHours": "Egg hatching hours",
+                "adminPassword": "Admin password",
+                "adminPasswordDescription": "Typing /AdminPassword with it in the game's chat gives a player admin commands. Paperboard manages the server through it, so it makes a random one when none is set.",
+                "basesPerGuild": "Bases per guild",
+                "palsPerBase": "Pals per base",
+                "palsPerBaseDescription": "More working Pals load the server more.",
+                "playersPerGuild": "Players per guild",
+                "autosaveSeconds": "Autosave seconds",
+                "autosaveSecondsDescription": "How often the world saves itself.",
+                "worldBackups": "World backups",
+                "worldBackupsDescription": "Palworld keeps its own copies of the world as it saves. Turning this off saves disk space.",
+                "droppedItems": "Dropped items",
+                "droppedItemsDescription": "Items on the ground at once across the world.",
+                "buildingsPerPlayer": "Buildings per player",
+                "buildingsPerPlayerDescription": "0 places no limit.",
+                "chatMessagesPerMinute": "Chat messages per minute",
+                "supplyDropMinutes": "Supply drop minutes",
+                "supplyDropMinutesDescription": "How often meteorites and supply drops land.",
+                "moddedPlayers": "Modded players",
+                "moddedPlayersDescription": "Players with mods installed may join.",
+                "verifyPlayers": "Verify players",
+                "verifyPlayersDescription": "Checks each player with Palworld's account service.",
+                "balance": {
+                    "title": "Game balance",
+                    "description": "Multipliers on Palworld's normal rates. 1 is the game's default."
+                },
+                "serverNameDefault": "Default Palworld Server"
+            },
+            "service": {
+                "bansOnline": "Start the server to ban or unban players; Palworld keeps its own ban list",
+                "noSystem": "The Palworld dedicated server does not run on {os}",
+                "installFirst": "Install Palworld in Updates first",
+                "notRunning": "Palworld is not running",
+                "playerListNotReady": "Palworld's player list is not ready",
+                "noWorld": "Palworld's GameUserSettings.ini names no world",
+                "levelSav": "Palworld's Level.sav",
+                "startBeforeSaving": "Start Palworld before saving",
+                "saveWait": "Palworld to write Level.sav",
+                "notOnline": "Palworld is not online, so it has no figures to read",
+                "waitForOperation": "Wait for the Palworld operation to finish",
+                "noAdminPassword": "Palworld is running without the admin password Paperboard set; stop it from the computer and start it again here",
+                "playerLimitFailed": "Could not read Palworld's player limit",
+                "waitForCurrent": "Wait for Palworld's current operation",
+                "startingVersion": "Starting Palworld {version}…",
+                "noConsole": "Palworld has no console; use Players, Save and Stop",
+                "announcement": "[Announcement] {text}",
+                "versionRecordFailed": "Could not record Palworld's version",
+                "chatReadFailed": "Could not read a chat message",
+                "installManaged": "Installed Palworld files are managed by Updates",
+                "stopForSettings": "Stop Palworld to open PalWorldSettings.ini; while it runs the file holds the admin password",
+                "stopBeforeEditing": "Stop Palworld before editing its files",
+                "starting": "Starting Palworld…"
+            },
+            "blocks": {
+                "serverFps": {
+                    "name": "Server FPS",
+                    "description": "The frames a second the running server simulates, on average, as the Overview shows them"
+                },
+                "inGameDays": {
+                    "name": "In-Game Days",
+                    "description": "How many days have passed in the running server's world"
+                }
+            },
+            "rest": {
+                "answeredWith": "Palworld answered {status} to {endpoint}: {text}",
+                "needsPassword": "Palworld's REST API needs the admin password",
+                "noAnswer": "Palworld's REST API did not answer {endpoint}: {error}",
+                "refusedPassword": "Palworld refused Paperboard's admin password. Restart the server so it reads the current one.",
+                "answered": "Palworld answered {status} to {endpoint}",
+                "notJson": "Palworld's {endpoint} answer is not JSON",
+                "noMetric": "Palworld's metrics answer has no {key}",
+                "noPlayers": "Palworld's player list has no players array",
+                "badPlayer": "Palworld listed a player without a name or user id"
+            },
+            "ini": {
+                "unclosed": "PalWorldSettings.ini has an unclosed quote or parenthesis in OptionSettings",
+                "noOptionSettings": "PalWorldSettings.ini has no OptionSettings line",
+                "notWrapped": "PalWorldSettings.ini's OptionSettings is not wrapped in parentheses",
+                "noValue": "PalWorldSettings.ini has an OptionSettings entry without a value: {entry}",
+                "notQuoted": "PalWorldSettings.ini: {key} is not a quoted string",
+                "notBoolean": "PalWorldSettings.ini: {key} is not True or False",
+                "notNumber": "PalWorldSettings.ini: {key} is not a number",
+                "notSettingName": "PalWorldSettings.ini: {key} is not a setting name",
+                "noQuotes": "{key} can't hold quotes, backslashes or line breaks",
+                "onOrOff": "{key} must be on or off",
+                "mustBeNumber": "{key} must be a number",
+                "mustBeWhole": "{key} must be a whole number",
+                "mustBeSettingName": "{key} must be a setting name"
+            },
+            "roster": {
+                "chooseUserId": "Choose a player by their Palworld user id"
+            },
+            "overview": {
+                "saveFailed": "Couldn't save the description",
+                "editDescription": "Edit description",
+                "noDescription": "No description",
+                "serverFps": "Server FPS",
+                "inGameDays": "In-game days",
+                "healthFailed": "Couldn't read the server's health",
+                "savedTitle": "Description saved",
+                "savedBody": "The server list shows it after the server restarts.",
+                "dialogTitle": "Description",
+                "saving": "Saving...",
+                "dialogBody": "Shown under the server's name in Palworld's server list.",
+                "field": "Description"
+            },
+            "players": {
+                "playing": "Playing · level {level}",
+                "pickHint": "Players appear here once they join. Pick one to see their level and to kick or ban them.",
+                "banNote": "Palworld bans the player's account, wherever they join from.",
+                "needsServer": "Start the server to ban or unban. Palworld keeps its own ban list.",
+                "level": "Level",
+                "ping": "Ping",
+                "userId": "User id"
+            },
+            "ports": {
+                "rest": "Palworld REST API"
+            }
+        },
+        "source": {
+            "options": {
+                "gameplay": "Gameplay",
+                "serverName": "Server name",
+                "joinPassword": "Join password",
+                "maximumPlayers": "Maximum players",
+                "port": "Port",
+                "portDescription": "The UDP port players join on.",
+                "internetServer": "Internet server",
+                "internetDescription": "Off keeps the server to players on its own network.",
+                "map": "Map",
+                "gameMode": "Game mode",
+                "bots": "Bots",
+                "teamBalance": "Team balance",
+                "teamBalanceDescription": "Moves players to keep the teams even.",
+                "token": "Game server login token",
+                "portDescriptionRcon": "The UDP port players join on. RCON listens on the same TCP port.",
+                "rconPassword": "RCON password",
+                "rconPasswordDescription": "Lets RCON tools manage the server. Paperboard manages it through RCON too, so it makes a random one when none is set."
+            },
+            "packages": {
+                "metamod": "Metamod:Source, which loads SourceMod into the server",
+                "sourcemod": "SourceMod, the server's plugin platform"
+            },
+            "steamcmdPurpose": "Downloads and updates the {game} dedicated server from Steam",
+            "config": {
+                "noConsoleValue": "{label} has no console value",
+                "noQuotes": "{label} can't hold quotes or semicolons",
+                "chatNoQuotes": "A chat message can't hold quotes, semicolons or line breaks",
+                "reservedCommand": "Paperboard keeps the server's passwords and stops it; use Options and Stop",
+                "mapName": "Choose a map by its name, such as ctf_2fort"
+            },
+            "pictures": {
+                "notTexture": "{name} is not a Source 2 texture",
+                "noPng": "{name} doesn't hold a PNG picture",
+                "notPng": "{name} is not a PNG picture",
+                "tooLarge": "{name} is larger than a map picture should be",
+                "notMapName": "\"{map}\" is not a map name",
+                "readFailed": "Couldn't read {file}: {error}",
+                "archiveMissing": "{archive} is missing from the server's files; update the server to repair it"
+            },
+            "instance": {
+                "notRunning": "{game} is not running",
+                "playersNotReady": "{game}'s player list is not ready",
+                "build": "Build {build}"
+            },
+            "launch": {
+                "installFirst": "Install {game} in Updates first",
+                "mapNotInstalled": "The starting map {map} is not installed; choose another on the Overview",
+                "needsStdbuf": "{game}'s console needs stdbuf, which the server's computer doesn't have. Install coreutils there, then start again.",
+                "startingBuild": "Starting {game} build {build}…",
+                "starting": "Starting {game}…"
+            },
+            "libraries": {
+                "noLinuxServer": "{game} has no Linux server",
+                "lddFailed": "Could not check {game}'s libraries: ldd exited with {code}",
+                "missing": { "one": "{game}'s server needs {libraries}, which the server's computer doesn't have. Install it with your system's package manager, then start again.", "other": "{game}'s server needs {libraries}, which the server's computer doesn't have. Install them with your system's package manager, then start again." }
+            },
+            "log": {
+                "statusFormat": "The server's status reply is not in the expected format",
+                "choosePlayer": "Choose a player by their Steam id"
+            },
+            "blocks": {
+                "noMaps": "{game} has no maps",
+                "mapInput": "Map",
+                "maps": {
+                    "name": "Maps",
+                    "description": "The maps the server can play: the ones installed, and the Steam Workshop maps added to it"
+                },
+                "currentMap": {
+                    "name": "Current Map",
+                    "description": "The map the running server plays now",
+                    "notOnline": "The server is not online, so it plays no map",
+                    "notSaid": "The server has not said which map it plays yet"
+                },
+                "mapPicture": {
+                    "name": "Map Picture",
+                    "description": "A map's picture, as the Overview shows it; none for a map the game has no picture of",
+                    "text": "Picture of map {map}"
+                },
+                "mapRotation": {
+                    "name": "Map Rotation",
+                    "description": "The maps the server plays through in order, then starts over, as the Maps tab lists them"
+                },
+                "workshopMaps": {
+                    "name": "Workshop Maps",
+                    "description": "The Steam Workshop maps added to the server, by the names the server plays them by"
+                },
+                "changeMap": {
+                    "name": "Change Map",
+                    "description": "Changes the map the server plays, at once on a running server, and makes it the one it starts on",
+                    "text": "Change the map to {map}"
+                },
+                "setMapRotation": {
+                    "name": "Set Map Rotation",
+                    "description": "Makes these maps the ones the server plays through, in order, as the Maps tab does; a running server takes them at its next map",
+                    "text": "Set the map rotation to {maps}",
+                    "mapsInput": "Maps"
+                },
+                "resetMapRotation": {
+                    "name": "Reset Map Rotation",
+                    "description": "Hands the rotation back to the game's own map cycle, as the Maps tab's reset does"
+                },
+                "addWorkshopMap": {
+                    "name": "Add Workshop Map",
+                    "description": "Adds a Steam Workshop map, as the Maps tab does, so the server can change to it and cycle through it; gives the map's name",
+                    "text": "Add Workshop map {item}",
+                    "itemInput": "Workshop Item",
+                    "itemInputDescription": "Its Steam Workshop id or link",
+                    "output": "Added Map",
+                    "notAnItem": "\"{item}\" is no Steam Workshop id or link"
+                },
+                "removeWorkshopMap": {
+                    "name": "Remove Workshop Map",
+                    "description": "Takes a Steam Workshop map off the server, as the Maps tab does; refused while the server starts on it, cycles through it or plays it",
+                    "text": "Remove Workshop map {map}",
+                    "notAMap": "{map} is no Steam Workshop map"
+                },
+                "pluginInput": "Plugin",
+                "live": "a running server with SourceMod loaded takes it at once",
+                "sourcemodIsOn": {
+                    "name": "SourceMod Is On",
+                    "description": "Whether SourceMod loads when the server next starts"
+                },
+                "plugins": {
+                    "name": "Plugins",
+                    "description": "The files of SourceMod's plugins, on or off, as Mods lists them; none while SourceMod's files are missing"
+                },
+                "turnSourcemod": {
+                    "name": "Turn SourceMod On or Off",
+                    "description": "Turns SourceMod on, downloading it the first time, or off, as Mods does; a running server takes it at its next start",
+                    "text": "Turn SourceMod {on}"
+                },
+                "onInput": "On",
+                "choiceOn": "on",
+                "choiceOff": "off",
+                "turnPlugin": {
+                    "name": "Turn Plugin On or Off",
+                    "description": "Turns a SourceMod plugin on or off, as Mods does; {live}",
+                    "text": "Turn plugin {plugin} {on}"
+                },
+                "removePlugin": {
+                    "name": "Remove Plugin",
+                    "description": "Deletes a plugin that was added to SourceMod; one SourceMod comes with can only be turned off. {live}",
+                    "text": "Remove plugin {plugin}"
+                },
+                "addPluginFile": {
+                    "name": "Add Plugin File",
+                    "description": "Adds a compiled SourceMod plugin (.smx), as uploading one in Mods does; SourceMod must be on. {live}",
+                    "text": "Add plugin file {file}",
+                    "fileInput": "Plugin File",
+                    "output": "Added Plugins"
+                },
+                "playerInput": "Player",
+                "botCount": {
+                    "name": "Bot Count",
+                    "description": "How many bots are on the running server, as the Overview counts them; the Bots option sets how many it fills up to"
+                },
+                "admins": {
+                    "name": "Admins",
+                    "description": "SourceMod's admins, by name where the server has seen them and by Steam id otherwise"
+                },
+                "makeAdmin": {
+                    "name": "Make Admin",
+                    "description": "Makes a player a SourceMod admin with every right, as the Players tab does",
+                    "text": "Make {player} an admin"
+                },
+                "removeAdmin": {
+                    "name": "Remove Admin",
+                    "description": "Takes a player's SourceMod admin rights away",
+                    "text": "Remove {player} as an admin"
+                }
+            },
+            "mapCycle": {
+                "chooseOne": "Choose at least one map for the rotation",
+                "notInstalled": "{map} is not installed",
+                "twice": "{map} is in the rotation twice",
+                "noMapsFolder": "No maps folder; install the game in Updates first"
+            },
+            "mapPictures": {
+                "foreignPicture": "{page} shows the picture of {code} from {origin}, which is not its own site",
+                "noPictures": "{page} lists no map pictures; its layout may have changed",
+                "unreachable": "Couldn't reach {source} for map pictures: {error}",
+                "httpStatus": "{source} answered HTTP {status} for its map list",
+                "listTooLarge": "{source}'s map list is larger than expected",
+                "readFailed": "Couldn't read map pictures from {source}: {error}"
+            },
+            "mods": {
+                "notRunning": "SourceMod does not run on {game}",
+                "changeInProgress": "Wait for the current SourceMod change to finish",
+                "loadFailed": "SourceMod did not load {file}: {reply}",
+                "chooseOnOrOff": "Choose on or off",
+                "turnOnBeforeAdding": "Turn SourceMod on before adding plugins",
+                "chooseAdminOrNot": "Choose admin or not",
+                "turnOnFirst": "Turn SourceMod on in Mods first",
+                "uploadPlugins": "Upload plugins",
+                "turnOnFailed": "Couldn't turn {what} on",
+                "removeFailed": "Couldn't remove {plugin}",
+                "addedOn": { "one": "{plugins} is on.", "other": "{plugins} are on." },
+                "addFailed": "Couldn't add the plugins",
+                "downloading": "Downloading and turning on…",
+                "turningOff": "Turning off…",
+                "loadWithServer": "Metamod:Source and SourceMod load with the server.",
+                "adminCommands": "Admin commands, map votes and plugins, by AlliedModders.",
+                "pageLoadFailed": "Couldn't load SourceMod",
+                "addedTitle": "Plugins added",
+                "runningNow": "They are running now.",
+                "restartTitle": "Applies after a restart",
+                "restartLoad": "Restart the server to load SourceMod and its plugins.",
+                "restartRuns": "SourceMod runs until the server restarts.",
+                "missingTitle": "SourceMod's files are missing",
+                "missingBody": "The server won't start with SourceMod on. Turn it off and on again to reinstall it.",
+                "plugins": "Plugins",
+                "pluginOn": "{plugin} on",
+                "removeTitle": "Remove {plugin}",
+                "turnOffFailed": "Couldn't turn {what} off",
+                "changesLive": "Changes apply on the running server at once. Find more plugins on the AlliedModders forums and upload their compiled .smx files.",
+                "changesNextStart": "Changes apply when the server starts. Find more plugins on the AlliedModders forums and upload their compiled .smx files.",
+                "removeBody": "{file} is deleted from the server. Its settings in cfg/sourcemod stay."
+            },
+            "sourcemod": {
+                "plugins": {
+                    "adminFlatfile": "Reads admins from configs/admins_simple.ini and admins.cfg. Admins made on Players are kept there.",
+                    "adminhelp": "Lists the admin commands a player may use, with sm_help.",
+                    "adminmenu": "The in-game admin menu, opened with sm_admin.",
+                    "antiflood": "Stops players from spamming chat.",
+                    "basebans": "sm_ban, sm_unban and sm_addban for admins.",
+                    "basechat": "Admin chat and server-wide messages: sm_say, sm_csay, sm_psay.",
+                    "basecomm": "Mutes and gags players: sm_mute, sm_gag, sm_silence.",
+                    "basecommands": "sm_kick, sm_map, sm_rcon, sm_cvar and other core admin commands.",
+                    "basetriggers": "Answers chat words like timeleft, nextmap and ff.",
+                    "basevotes": "Admin votes on maps, kicks and bans.",
+                    "clientprefs": "Lets plugins remember each player's settings.",
+                    "funcommands": "Admin commands such as sm_slap, sm_burn and sm_beacon.",
+                    "funvotes": "Admin votes for gravity, burning and other fun.",
+                    "nextmap": "Shows and sets the next map: sm_nextmap.",
+                    "playercommands": "sm_slay and sm_rename for admins.",
+                    "reservedslots": "Keeps slots free for admins on a full server.",
+                    "sounds": "sm_play for admins.",
+                    "mapchooser": "Holds a vote for the next map near the end of the current one.",
+                    "nominations": "Lets players nominate maps for the map vote. Needs Map Chooser.",
+                    "randomcycle": "Picks the next map at random from the map cycle.",
+                    "rockthevote": "Players type rtv to start a vote to change the map. Needs Map Chooser.",
+                    "adminSqlPrefetch": "Reads admins from a database when the map starts.",
+                    "adminSqlThreaded": "Reads admins from a database as they join.",
+                    "sqlAdminManager": "Admin commands for a database of admins."
+                },
+                "missing": "SourceMod is on, but its files are missing from the server folder. Turn it off and on again in Mods to reinstall it.",
+                "choosePlugin": "Choose a plugin by its .smx file name",
+                "noFolder": "The package has no {folder} folder",
+                "incomplete": "SourceMod did not install completely; install it again",
+                "uploadedByYou": "Uploaded by you",
+                "notInstalled": "{file} is not installed",
+                "comesWith": "{file} comes with SourceMod; turn it off instead",
+                "nothingUploaded": "Nothing was uploaded. Choose the files again.",
+                "notPlugin": "{name} is not a SourceMod plugin. Upload the compiled .smx, not the .sp source.",
+                "bundledName": "{name} has the name of a plugin SourceMod comes with; rename it",
+                "notCompiled": "{name} is not a compiled SourceMod plugin"
+            },
+            "people": {
+                "recordFailed": "Could not record {player}",
+                "joinCheckFailed": "Could not check {player} as they joined",
+                "leaveRecordFailed": "Could not record {player} leaving",
+                "statsFailed": "Could not save {player}'s stats",
+                "serverSays": "<Server> {text}",
+                "teamSays": "(Team) {text}",
+                "playerNotFound": "{game} did not find that player: {reply}"
+            },
+            "rcon": {
+                "tooLong": "RCON command is too long",
+                "defaultLabel": "The server",
+                "needsPassword": "RCON needs a password",
+                "singleLine": "A command must be a single line",
+                "noAnswer": "{label} did not answer on RCON port {port}",
+                "closed": "{label} closed the RCON connection",
+                "unfinished": "{label} did not finish answering over RCON",
+                "connectionClosed": "{label}'s RCON connection is closed",
+                "refusedPassword": "{label} refused Paperboard's RCON password"
+            },
+            "roster": {
+                "notAList": "{file} is not a list",
+                "notBanned": "{id} is not banned"
+            },
+            "rotation": {
+                "heldStart": "The server starts on it. Choose another map on the Overview first.",
+                "heldRotation": "It is in the map rotation. Remove it there first.",
+                "heldPlaying": "The server is playing it now. Change the map first.",
+                "overridden": "server.cfg in the server folder sets mapcyclefile to {file}, which the server follows over this page. Remove that line to set the rotation here.",
+                "changedElsewhere": "The rotation was changed in another window. Look it over and try again.",
+                "noPictureSource": "{game} has no source of map pictures",
+                "typeSearch": "Type what to search the Steam Workshop for",
+                "chooseItem": "Choose a Steam Workshop item by its id",
+                "noWorkshopMap": "{game} has no Steam Workshop map {id} added",
+                "notRemoved": "{title} was not removed. {reason}",
+                "noModeMaps": "{game} has no installed maps for that mode",
+                "notModeMap": "{map} is not a {mode} map"
+            },
+            "service": {
+                "rconLength": "{game}'s server takes an RCON password of exactly {length} characters for a web request and drops it. Make it longer or shorter.",
+                "noRconPassword": "{game} is running without the RCON password Paperboard set; stop it from the computer and start it again here",
+                "readStatusFailed": "Could not read who is on {game}",
+                "releaseFailed": "Could not put {game}'s files back after its last run",
+                "waitForOperation": "Wait for {game}'s current operation",
+                "noWorld": "{game} keeps no world to save",
+                "passwordsFile": "That file holds {game}'s passwords while it starts",
+                "installManaged": "Installed {game} files are managed by Updates. Put your own settings in server.cfg in the server folder.",
+                "clientPort": "{game} client"
+            },
+            "workshop": {
+                "group": "Steam Workshop",
+                "noMaps": "{game} has no Steam Workshop maps",
+                "noItem": "Steam Workshop has no public item {id}",
+                "notAMap": "{title} is not a map: Steam Workshop lists no game mode for it, and {game} can only play maps",
+                "damaged": "The saved Steam Workshop maps are damaged",
+                "notAMapTagged": "{title} is not a map: Steam Workshop lists no game mode for it (its tags are {tags}), and {game} can only play maps",
+                "inRotation": "In the rotation",
+                "subscribers": "{count} subscribers",
+                "searchPlaceholder": "Map or Workshop link",
+                "searching": "Searching...",
+                "search": "Search",
+                "searchFailed": "Couldn't search the Steam Workshop",
+                "pastedLookup": "A Workshop link or item id pasted above is looked up on its own, and may still work.",
+                "searchingLabel": "Searching the Steam Workshop",
+                "nothingButNonMaps": "The Workshop has nothing but items that are not maps for that.",
+                "noMatch": "No Workshop maps matched.",
+                "leftOut": { "one": "{count} result is not a map and left out.", "other": "{count} results are not maps and left out." }
+            },
+            "vpk": {
+                "notArchive": "{file} is not a VPK archive",
+                "version": "{file} is VPK version {version}, which Paperboard can't read",
+                "cutShort": "{file} is cut short",
+                "brokenListing": "{file} has a broken listing",
+                "endsEarly": "{archive} ends before {file}"
+            },
+            "overview": {
+                "custom": "Custom",
+                "changeFailed": "Couldn't change the map",
+                "changeMap": "Change map",
+                "bots": "Bots",
+                "gameMode": "Game mode",
+                "figuresFailed": "Couldn't read the server's figures",
+                "changing": "Changing...",
+                "changeNowOnline": "Everyone moves to the new map now, and the server starts on it next time.",
+                "changeNextStart": "The server starts on this map.",
+                "workshopFailed": "Couldn't load the Workshop maps",
+                "loadingMaps": "Loading maps",
+                "mapsFailed": "Couldn't load the maps"
+            },
+            "setup": {
+                "finishFailed": "Couldn't finish setup",
+                "gameModeStep": "Game Mode",
+                "gameModeTitle": "Game Mode",
+                "gameModeBody": "Pick a game mode and the server plays its maps in turn, or leave it mixed. You can change this any time on the Maps tab.",
+                "mapsFailed": "Couldn't load {game}'s maps",
+                "modeShownBy": "{mode}, shown by {map}",
+                "mapCount": { "one": "{count} map", "other": "{count} maps" },
+                "mixedShownBy": "Mixed, shown by {maps}",
+                "mixed": "Mixed",
+                "mixedDescription": "The game's own map cycle",
+                "startingMapStep": "Starting Map",
+                "startingMapTitle": "Starting Map",
+                "startingMapBodyMixed": "The server starts on this map, then follows the game's own map cycle.",
+                "startingMapBodyMode": "The server starts on this map, then plays the other {mode} maps in turn. Change the rotation any time on the Maps tab."
+            },
+            "maps": {
+                "addFailed": "Couldn't add {map}",
+                "removeFailed": "Couldn't remove {map}",
+                "lastMap": "A rotation needs at least one map. Use the game's map cycle instead to stop choosing.",
+                "inRotationAlready": "It is in the rotation already.",
+                "addToRotationFailed": "Couldn't add {map} to the rotation",
+                "joined": "{map} joined the end of the rotation.",
+                "moveFailed": "Couldn't move {map}",
+                "leftOutMissing": { "one": "{maps} isn't installed, so it was left out.", "other": "{maps} aren't installed, so they were left out." },
+                "leftOutRepeated": { "one": "A map was listed more than once and play once.", "other": "{count} maps were listed more than once and play once." },
+                "changeFailed": "Couldn't change the rotation",
+                "resetFailed": "Couldn't reset the rotation",
+                "useGameCycle": "Use the game's map cycle",
+                "addMaps": "Add maps",
+                "editRotation": "Edit rotation",
+                "loadFailed": "Couldn't load the map rotation",
+                "overriddenTitle": "server.cfg picks the map cycle",
+                "fromFileTitle": "Rotation made from the file",
+                "emptyTitle": "No maps in the rotation",
+                "listsNoMaps": "{file} lists no maps.",
+                "editAfterInstall": "Edit the rotation after the game is installed.",
+                "reorderFailed": "Couldn't reorder the rotation",
+                "notInstalled": "Not installed",
+                "playingNow": "Playing now",
+                "moveUp": "Move {map} up",
+                "moveDown": "Move {map} down",
+                "removeMap": "Remove {map}",
+                "workshopMaps": "Steam Workshop maps",
+                "onThisServer": "On this server",
+                "addHint": "Each map you choose joins the end of the rotation.",
+                "allInRotation": "Every map the server has is in the rotation.",
+                "resetTitle": "Go back to the game's map cycle",
+                "resetBody": "This deletes the rotation made here. The server goes back to reading its own map cycle file.",
+                "overriddenBody": "The server.cfg in the server folder sets mapcyclefile to {file}, which the server follows over this page. Remove that line to set the rotation here.",
+                "removeWorkshopBody": "{map} is taken off this server, and you can add it again from the Steam Workshop any time."
+            },
+            "mapCards": {
+                "picturesUnavailable": "Map pictures unavailable",
+                "worksWithout": "Maps still work without them.",
+                "loadingPicture": "Loading the map's picture",
+                "pictureFailed": "The picture couldn't be loaded: {error}",
+                "didntLoad": "Picture didn't load",
+                "noPicture": "No picture",
+                "mapPlaceholder": "Map",
+                "allModes": "All modes",
+                "mapCount": { "one": "{count} map", "other": "{count} maps" },
+                "noMatchTitle": "No maps match",
+                "noMatchBody": "Try another name or mode.",
+                "creditsFrom": "Map pictures from {source}.",
+                "otherMode": "Other"
+            },
+            "players": {
+                "adminNotRemoved": "{player} was not removed as an admin",
+                "bot": "Bot",
+                "playingFor": "Playing for {duration}",
+                "pickHint": "Players appear here once they join. Pick one to see their stats, or to kick or ban them.",
+                "admin": "Admin",
+                "banNote": "The ban is on their Steam account, wherever they join from.",
+                "sinceJoining": "Since joining",
+                "stats": "Stats",
+                "kills": "Kills",
+                "deaths": "Deaths",
+                "assists": "Assists",
+                "dominations": "Dominations",
+                "totalPlaytime": "Total playtime",
+                "adminNotMade": "{player} was not made an admin",
+                "permissions": "Permissions",
+                "adminTitle": "SourceMod admin",
+                "adminDescription": "Every SourceMod admin command, in chat or the console, and immunity from other admins.",
+                "steamId": "Steam id"
+            }
+        },
+        "tf2": {
+            "options": {
+                "serverNameDefault": "Team Fortress 2 Server",
+                "timeLimit": "Time limit",
+                "timeLimitDescription": "Minutes on a map before the next one. 0 plays until the win limit.",
+                "winLimit": "Win limit",
+                "winLimitDescription": "Rounds a team wins before the map changes. 0 places no limit.",
+                "botsDescription": "Bots fill the server up to this many players, leaving as people join. They wait for the first person.",
+                "randomCrits": "Random crits",
+                "friendlyFire": "Friendly fire",
+                "friendlyFireDescription": "Teammates hurt each other.",
+                "allTalk": "All talk",
+                "allTalkDescription": "Both teams hear each other's voice chat.",
+                "tokenDescription": "Runs the server under a persistent Steam account, made for app 440 at steamcommunity.com/dev/managegameservers. Without one, Steam gives it a new anonymous account each start."
+            },
+            "curlPurpose": "The curl library Team Fortress 2's Linux server links, on computers without it",
+            "roleHeavy": "Heavy",
+            "mapModes": {
+                "arena": "Arena",
+                "controlPoint": "Control Point",
+                "controlPointPayload": "Control Point and Payload",
+                "captureTheFlag": "Capture the Flag",
+                "kingOfTheHill": "King of the Hill",
+                "mannVsMachine": "Mann vs. Machine",
+                "passTime": "PASS Time",
+                "playerDestruction": "Player Destruction",
+                "payload": "Payload",
+                "payloadRace": "Payload Race",
+                "robotDestruction": "Robot Destruction",
+                "specialDelivery": "Special Delivery",
+                "territorialControl": "Territorial Control",
+                "tugOfWar": "Tug of War",
+                "training": "Training",
+                "versusSaxtonHale": "Versus Saxton Hale",
+                "zombieInfection": "Zombie Infection"
+            },
+            "mapPicturesName": "Official Team Fortress Wiki"
+        },
+        "cs2": {
+            "modes": {
+                "competitive": "Competitive",
+                "casual": "Casual",
+                "wingman": "Wingman",
+                "deathmatch": "Deathmatch",
+                "armsRace": "Arms Race"
+            },
+            "options": {
+                "serverNameDefault": "Counter-Strike 2 Server",
+                "botsDescription": "Bots fill the teams up to this many players.",
+                "botDifficulty": "Bot difficulty",
+                "botDifficultyChoices": {
+                    "easy": "Easy",
+                    "normal": "Normal",
+                    "hard": "Hard",
+                    "expert": "Expert"
+                },
+                "tokenDescription": "Runs the server under a persistent Steam account, made for app 730 at steamcommunity.com/dev/managegameservers. Counter-Strike 2 lists a server in its browser only with one."
+            },
+            "mapModes": {
+                "bombDefusal": "Bomb Defusal",
+                "hostageRescue": "Hostage Rescue",
+                "armsRace": "Arms Race"
+            },
+            "service": {
+                "noGameMode": "Counter-Strike 2 has no game mode \"{mode}\"",
+                "playerListNotReady": "Counter-Strike 2's player list is not ready",
+                "bannedOnJoin": "[Paperboard] {player} is banned and was put out as they joined.",
+                "waitForOperation": "Wait for the Counter-Strike 2 operation to finish",
+                "notRunning": "Counter-Strike 2 is not running",
+                "askWhoFailed": "Could not ask Counter-Strike 2 who is on",
+                "removePasswordsFailed": "Could not remove Counter-Strike 2's start passwords",
+                "waitForCurrent": "Wait for Counter-Strike 2's current operation",
+                "installFirst": "Install Counter-Strike 2 in Updates first",
+                "needsStdbuf": "Counter-Strike 2's console needs stdbuf, which the server's computer doesn't have. Install coreutils there, then start again.",
+                "startingBuild": "Starting Counter-Strike 2 build {build}…",
+                "noWorld": "Counter-Strike 2 keeps no world to save",
+                "readWhoFailed": "Could not read who is on Counter-Strike 2",
+                "passwordsFile": "That file holds Counter-Strike 2's passwords while it starts",
+                "installManaged": "Installed Counter-Strike 2 files are managed by Updates. Put your own settings in server.cfg in the server folder.",
+                "starting": "Starting Counter-Strike 2…"
+            }
+        },
+        "gmod": {
+            "sandbox": {
+                "title": "Sandbox",
+                "description": "Rules of the Sandbox game mode. Other game modes ignore them."
+            },
+            "options": {
+                "serverNameDefault": "Garry's Mod Server",
+                "gameModeDescription": "The folder name of a game mode, such as sandbox or terrortown. One from the Workshop collection works once the server has downloaded it.",
+                "workshopCollection": "Workshop collection",
+                "workshopCollectionDescription": "A Steam Workshop collection's link or id. The server downloads its add-ons each time it starts. Empty for none.",
+                "noclip": "Noclip",
+                "noclipDescription": "Players can fly through walls.",
+                "godMode": "God mode",
+                "godModeDescription": "Nothing hurts players.",
+                "playerDamage": "Player damage",
+                "playerDamageDescription": "Players hurt each other.",
+                "startingWeapons": "Starting weapons",
+                "startingWeaponsDescription": "Players spawn with the Half-Life 2 weapons.",
+                "propsPerPlayer": "Props per player",
+                "tokenDescription": "Runs the server under a persistent Steam account, made for app 4000 at steamcommunity.com/dev/managegameservers. Without one, Steam gives it a new anonymous account each start and ranks it lower in the server browser."
+            },
+            "service": {
+                "collectionInvalid": "Workshop collection must be a Steam Workshop link or the number in it",
+                "gameModeInvalid": "Game mode must be a game mode's folder name, such as sandbox or terrortown",
+                "noGameMode": "Garry's Mod has no game mode \"{mode}\". Choose one in Options, or put its add-on in the addons folder."
+            }
+        },
+        "rust": {
+            "options": {
+                "description": "Description",
+                "descriptionDescription": "Shown on the server's page in Rust's server browser.",
+                "portDescription": "The UDP port players join on.",
+                "gameMode": "Game mode",
+                "vanilla": "Vanilla",
+                "softcore": "Softcore",
+                "hardcore": "Hardcore",
+                "pve": "PvE",
+                "pveDescription": "Players can't hurt each other.",
+                "mapSize": "Map size",
+                "mapSizeDescription": "Bigger maps take more memory and longer to make on the first start.",
+                "mapSeed": "Map seed",
+                "mapSeedDescription": "The number the map is made from. The same size and seed make the same map.",
+                "autosaveSeconds": "Autosave seconds",
+                "autosaveSecondsDescription": "How often the world saves itself.",
+                "rconPasswordDescription": "Lets RCON tools manage the server: 8 to 64 letters, digits, - and _. Paperboard manages it through RCON too, so it makes a random one when none is set.",
+                "map": {
+                    "title": "Map",
+                    "description": "A new size or seed makes a new, empty map. The old map and what players built on it stay in the server folder."
+                },
+                "serverNameDefault": "Rust Server"
+            },
+            "service": {
+                "bansNeedServer": "Start the server to ban or unban players; Rust keeps its own ban list",
+                "noQuotes": "{label} can't hold quotes",
+                "noSign": "{label} can't begin with + or -",
+                "rconPasswordRule": "RCON password must be 8 to 64 letters, digits, - and _. Rust turns its remote console off for a shorter one.",
+                "notRunning": "Rust is not running",
+                "playerListNotReady": "Rust's player list is not ready",
+                "remoteConsole": "Rust's remote console",
+                "save": "Rust's save",
+                "startBeforeSaving": "Start Rust before saving",
+                "saveWait": "Rust to write its save",
+                "startToDrawMap": "Start Rust to draw its map",
+                "drawFailed": "Rust couldn't draw its map: {reply}",
+                "drawElsewhere": "Rust saved its map somewhere unexpected: {path}",
+                "notOnline": "Rust is not online, so it has no figures to read",
+                "waitForOperation": "Wait for the Rust operation to finish",
+                "chooseBlueprints": "Choose whether blueprints are wiped too",
+                "playerNotFound": "Rust did not find that player: {reply}",
+                "banFailed": "Rust did not ban that player: {reason}",
+                "unbanFailed": "Rust did not unban that player: {reason}",
+                "noRconPassword": "Rust is running without the RCON password Paperboard set; stop it from the computer and start it again here",
+                "playerLimitFailed": "Could not read Rust's player limit",
+                "waitForCurrent": "Wait for Rust's current operation",
+                "installFirst": "Install Rust in Updates first",
+                "startingVersion": "Starting Rust {version}…",
+                "singleLine": "A command must be a single line",
+                "reservedCommand": "Paperboard manages the RCON password and stops the server; use Options, Stop and Restart",
+                "unknownCommand": "{error}. Rust answers nothing to a command it doesn't know.",
+                "installManaged": "Installed Rust files are managed by Updates",
+                "stopBeforeEditing": "Stop Rust before editing its files",
+                "noReason": "it gave no reason",
+                "starting": "Starting Rust…"
+            },
+            "blocks": {
+                "serverFps": {
+                    "name": "Server FPS",
+                    "description": "The frames a second the running server simulates, as the Overview shows them"
+                },
+                "entityCount": {
+                    "name": "Entity Count",
+                    "description": "How many entities the running server's world holds, as the Overview counts them"
+                },
+                "mapSize": {
+                    "name": "Map Size (metres)",
+                    "description": "The size of the map the server plays, in metres; the Map size option sets it"
+                },
+                "mapSeed": {
+                    "name": "Map Seed",
+                    "description": "The number the server makes its map from; the Map seed option sets it"
+                },
+                "mapPicture": {
+                    "name": "Map Picture",
+                    "description": "The map from above, as the Map tab shows it; none until the server has drawn it"
+                },
+                "drawMap": {
+                    "name": "Draw the Map",
+                    "description": "Has the running server draw its map from above, as the Map tab does, and gives the picture"
+                },
+                "wipeMap": {
+                    "name": "Wipe the Map",
+                    "description": "Moves the map, and the blueprints if chosen, to the trash and picks a new seed, as Wipe does, so the next start makes a fresh map; the server must be stopped",
+                    "text": "Wipe the map and {blueprints}",
+                    "blueprintsInput": "Blueprints",
+                    "blueprintsWipe": "the blueprints",
+                    "blueprintsKeep": "keep the blueprints"
+                }
+            },
+            "webrcon": {
+                "closed": "Rust closed its remote console",
+                "needsPassword": "Rust's remote console needs a password",
+                "unreachable": "Rust's remote console on port {port} took no connection: it is not listening yet, or it refused Paperboard's RCON password",
+                "singleLine": "A command must be a single line",
+                "silent": "Rust gave no answer to \"{command}\"",
+                "infoNotJson": "Rust's serverinfo answer is not JSON",
+                "infoNotObject": "Rust's serverinfo answer is not an object",
+                "infoMissing": "Rust's serverinfo answer has no {key}",
+                "playersNotJson": "Rust's player list is not JSON",
+                "playersNotList": "Rust's player list is not a list",
+                "badPlayer": "Rust listed a player without a Steam id or a name"
+            },
+            "mapPicture": {
+                "notPng": "Rust's map render isn't a readable PNG: {error}",
+                "badSize": "Rust's map render is {width}×{height}, not a map inside its ocean border"
+            },
+            "roster": {
+                "chooseSteamId": "Choose a player by their Steam id"
+            },
+            "map": {
+                "wipeFailed": "Couldn't wipe the server",
+                "runningTitle": "Server running",
+                "stopToWipe": "Stop the server to wipe it.",
+                "wipedTitle": "Wiped",
+                "wipedBody": "The server makes its new map when it next starts.",
+                "loadFailed": "Couldn't load the map",
+                "drawFailed": "Couldn't draw the map",
+                "drawsWhenRunning": "Rust draws the map when the server runs.",
+                "drawing": "Drawing the map...",
+                "pictureAlt": "The map from above, {size} m, seed {seed}",
+                "procedural": "Procedural map",
+                "proceduralBody": "Rust makes the map from its size and seed. Change them in Options, or wipe for a new seed.",
+                "size": "Size",
+                "sizeMetres": "{size} m",
+                "notRead": "Not read",
+                "seed": "Seed",
+                "status": "Status",
+                "made": "Made",
+                "madeNextStart": "Made when the server next starts",
+                "wipe": "Wipe",
+                "wipeTitle": "Wipe the server",
+                "wiping": "Wiping...",
+                "wipeBody": "The server starts over on a new map: everything players built, carried and stored is gone. The old map moves to a .trash folder in the server folder.",
+                "blueprintsTitle": "Wipe blueprints too",
+                "blueprintsDescription": "Players also lose what they have learned to craft.",
+                "wipedBodyTrashed": "The server makes its new map when it next starts. The old one is in a .trash folder in Files."
+            },
+            "overview": {
+                "noDescription": "No description",
+                "serverFps": "Server FPS",
+                "entities": "Entities",
+                "healthFailed": "Couldn't read the server's health"
+            },
+            "players": {
+                "playingFor": "Playing · on for {duration}",
+                "playing": "Playing",
+                "pickHint": "Players appear here once they join. Pick one to see their Steam id and to kick or ban them.",
+                "banNote": "Rust bans the player's Steam account, wherever they join from.",
+                "needsServer": "Start the server to ban or unban. Rust keeps its own ban list.",
+                "ping": "Ping",
+                "banReason": "Ban reason",
+                "steamId": "Steam id"
+            },
+            "ports": {
+                "query": "Rust server browser",
+                "rcon": "Rust remote console",
+                "app": "Rust+ app"
+            }
+        },
+        "valheim": {
+            "options": {
+                "serverName": "Server name",
+                "serverNameDescription": "Shown in Valheim's server list.",
+                "world": "World",
+                "worldDescription": "The world the server runs. A name the server has no world of makes a new one at the next start; the others stay in the server folder.",
+                "joinPasswordDescription": "At least 5 characters, and not part of the world's name. A public server needs one.",
+                "portDescription": "The UDP port players join on. The server uses the next port too, so both are kept free.",
+                "public": "Public",
+                "publicDescription": "Lists the server in Valheim's server list. A public server needs a join password.",
+                "crossplay": "Crossplay",
+                "crossplayDescription": "Players on Xbox, PC Game Pass and Steam join together through Valheim's relay, with the join code the Overview shows or the server's public address. It can't be joined at a local address.",
+                "autosaveMinutes": "Autosave minutes",
+                "autosaveMinutesDescription": "How often the world saves itself while players are on. It also saves as the server stops.",
+                "worldBackups": "World backups",
+                "worldBackupsDescription": "How many of its own copies of the world Valheim keeps beside it.",
+                "firstBackupMinutes": "First backup minutes",
+                "firstBackupMinutesDescription": "How old Valheim's first copy of the world is.",
+                "laterBackupMinutes": "Later backup minutes",
+                "laterBackupMinutesDescription": "How far apart Valheim's other copies are.",
+                "preset": {
+                    "label": "Preset",
+                    "description": "Valheim's difficulty presets, from its world menu.",
+                    "normal": "Normal",
+                    "casual": "Casual",
+                    "easy": "Easy",
+                    "hard": "Hard",
+                    "hardcore": "Hardcore",
+                    "immersive": "Immersive",
+                    "hammer": "Hammer"
+                },
+                "modifiers": {
+                    "combat": {
+                        "label": "Combat",
+                        "description": "How much damage players give and take, and how dangerous enemies are.",
+                        "veryeasy": "Very easy",
+                        "easy": "Easy",
+                        "hard": "Hard",
+                        "veryhard": "Very hard"
+                    },
+                    "deathpenalty": {
+                        "label": "Death penalty",
+                        "description": "What a player loses when they die.",
+                        "casual": "Casual",
+                        "veryeasy": "Very easy",
+                        "easy": "Easy",
+                        "hard": "Hard",
+                        "hardcore": "Hardcore"
+                    },
+                    "resources": {
+                        "label": "Resource rate",
+                        "description": "What players gain from the world and from enemies.",
+                        "muchless": "Much less",
+                        "less": "Less",
+                        "more": "More",
+                        "muchmore": "Much more",
+                        "most": "Most"
+                    },
+                    "raids": {
+                        "label": "Raid rate",
+                        "description": "How often enemies raid bases.",
+                        "none": "None",
+                        "muchless": "Much less",
+                        "less": "Less",
+                        "more": "More",
+                        "muchmore": "Much more"
+                    },
+                    "portals": {
+                        "label": "Portals",
+                        "description": "How portals work.",
+                        "casual": "Portal items",
+                        "hard": "No boss portals",
+                        "veryhard": "No portals"
+                    },
+                    "nobuildcost": {
+                        "label": "No build cost",
+                        "description": "Building takes no materials."
+                    },
+                    "playerevents": {
+                        "label": "Player based raids",
+                        "description": "Raids follow each player's own progress, not the bosses killed on the server."
+                    },
+                    "passivemobs": {
+                        "label": "Passive enemies",
+                        "description": "Enemies won't attack until provoked."
+                    },
+                    "nomap": {
+                        "label": "No map",
+                        "description": "Players have no map or minimap."
+                    },
+                    "title": "World modifiers",
+                    "description": "Set at every start, as the game's own world menu sets them. The preset comes first; a modifier set here changes it."
+                },
+                "normal": "Normal",
+                "serverNameDefault": "Valheim",
+                "worldDefault": "Dedicated"
+            },
+            "windowsRefusal": "Paperboard can't stop the Windows Valheim server so that it saves its world yet. Run it on a Linux computer.",
+            "service": {
+                "worldRule": "World must be 1 to 40 letters, digits, spaces, - and _, starting with a letter or digit",
+                "nameRule": "Server name must be one line with no quotes",
+                "publicNeedsPassword": "A public Valheim server needs a join password; set one in Options or turn Public off",
+                "passwordMin": "The join password must be at least {min} characters",
+                "passwordInWorld": "The join password can't be part of the world's name",
+                "listsNotReady": "Valheim's lists are not ready",
+                "noRunFile": "Valheim is running without {file}, which Paperboard writes as it starts it; stop it from the computer and start it again here",
+                "badRunFile": "{file} is not a record of how Valheim was started",
+                "recordPlayersFailed": "Could not record Valheim's players",
+                "versionRecordFailed": "Could not record Valheim's version",
+                "nameShared": "{count} players are named {name}; use the Players tab to pick one",
+                "waitForOperation": "Wait for the Valheim operation to finish",
+                "noBinary": "SteamCMD finished, but the install has no valheim_server.x86_64",
+                "chooseList": "Choose the admin, banned or permitted list",
+                "onOrOffList": "Say whether the player goes on the list or off it",
+                "choosePlayer": "Choose a player",
+                "waitForCurrent": "Wait for Valheim's current operation",
+                "installFirst": "Install Valheim in Updates first",
+                "startingVersionWorld": "Starting Valheim {version} with {world}…",
+                "refusedPassword": "Valheim refused its join password: {reason}",
+                "noSave": "Valheim saves its world on its own, every few minutes and as it stops; it can't be asked to save while it runs",
+                "stopEntry": "Stopping: Valheim saves its world as it quits",
+                "noConsole": "Valheim's server reads no console commands; manage admins and bans in Players",
+                "logLineFailed": "Could not read a Valheim log line",
+                "installManaged": "Installed Valheim files are managed by Updates",
+                "stopBeforeEditing": "Stop Valheim before editing its files",
+                "startingWorld": "Starting Valheim with {world}…"
+            },
+            "blocks": {
+                "playerInput": "Player",
+                "makeAdmin": {
+                    "name": "Make Admin",
+                    "description": "Lets a player use Valheim's admin console: kick, ban and the rest",
+                    "text": "Make {player} an admin"
+                },
+                "removeAdmin": {
+                    "name": "Remove Admin",
+                    "description": "Takes a player's admin console away",
+                    "text": "Remove {player} as an admin"
+                },
+                "permitPlayer": {
+                    "name": "Permit Player",
+                    "description": "Adds a player to the permitted list. Once the list has anyone on it, only they can join",
+                    "text": "Permit player {player}"
+                },
+                "unpermitPlayer": {
+                    "name": "Stop Permitting Player",
+                    "description": "Takes a player off the permitted list; with nobody left on it, anyone can join",
+                    "text": "Stop permitting player {player}"
+                },
+                "joinCode": {
+                    "name": "Join Code",
+                    "description": "The code players join the running server with, while crossplay is on; none while it's offline, before Valheim gives it one, or with crossplay off"
+                },
+                "admins": {
+                    "name": "Admins",
+                    "description": "The players on Valheim's admin list"
+                },
+                "permittedPlayers": {
+                    "name": "Permitted Players",
+                    "description": "The players on Valheim's permitted list; when it has anyone, only they can join"
+                }
+            },
+            "lists": {
+                "entryRule": "A list entry is one player's id or name",
+                "noPlatformId": "Valheim lists admins and permitted players by their platform id, which this player's connection never named"
+            },
+            "overview": {
+                "copyJoinCode": "Copy join code",
+                "world": "World",
+                "serverList": "Server list",
+                "listed": "Listed",
+                "notListed": "Not listed",
+                "sessionFailed": "Couldn't read the running server's session",
+                "crossplayTitle": "Crossplay joins through Valheim's relay",
+                "registering": "The server is registering with the relay; its join code shows above once it has one.",
+                "joinCode": "· Join code {code}",
+                "crossplayBody": "Players join with the join code above. A crossplay server can't be joined at a local address.",
+                "crossplayBodyAddress": "Players join with the join code above, or at {address}. A crossplay server can't be joined at a local address."
+            },
+            "players": {
+                "playing": "Playing",
+                "pickHint": "Players appear here once they join, with everyone on the server's admin, banned and permitted lists. Pick one to ban them or make them an admin.",
+                "admin": "Admin",
+                "banNote": "Valheim bans the player's account, wherever they join from.",
+                "removal": "An online player is removed within about 15 seconds.",
+                "permissions": "Permissions",
+                "noPlatformId": "Valheim lists admins and permitted players by their platform id, which this ban holds only the name of.",
+                "adminTitle": "Admin",
+                "adminDescription": "Valheim's admin console in the game: kick, ban, and the rest of its commands.",
+                "permittedTitle": "Permitted",
+                "permittedDescription": "Once anyone is permitted, only permitted players can join.",
+                "platformId": "Platform id",
+                "adminNotMade": "{player} was not made an admin",
+                "adminNotRemoved": "{player} was not removed as an admin",
+                "notPermitted": "{player} was not permitted",
+                "notUnpermitted": "{player} was not taken off the permitted list"
+            },
+            "ids": {
+                "choosePlatformId": "Choose a player by their Valheim platform id, as Steam_76561198000000001"
+            }
+        },
+        "factorio": {
+            "options": {
+                "serverNameDescription": "Shown in the game's server list.",
+                "descriptionLabel": "Description",
+                "descriptionNote": "Shown with the name in the server list.",
+                "portDescription": "The UDP port players join on.",
+                "maximumPlayersDescription": "0 for no limit. Admins can join a full server.",
+                "verifyPlayers": "Verify players",
+                "verifyPlayersDescription": "Only players signed in to a factorio.com account can join, as the game sets it.",
+                "whitelist": "Whitelist",
+                "whitelistDescription": "Only players on the whitelist can join. Add them in Players.",
+                "showOnTheLocalNetwork": "Show on the local network",
+                "listPublicly": "List publicly",
+                "listPubliclyDescription": "Lists the server in the game's public server list. That takes a factorio.com account's username and token.",
+                "factorioComUsername": "factorio.com username",
+                "factorioComToken": "factorio.com token",
+                "factorioComTokenDescription": "From your profile on factorio.com. It is kept in Paperboard's vault.",
+                "luaCommands": "Lua commands",
+                "luaCommandsDescription": "Who can run Lua in the game's console. Running it turns achievements off for the map.",
+                "admins": "Admins",
+                "everyone": "Everyone",
+                "noOne": "No one",
+                "pauseWhenEmpty": "Pause when empty",
+                "pauseWhenEmptyDescription": "The map stops while no one is on.",
+                "pauseWhileSomeoneJoins": "Pause while someone joins",
+                "onlyAdminsCanPause": "Only admins can pause",
+                "kickIdlePlayers": "Kick idle players",
+                "kickIdlePlayersDescription": "Minutes a player can do nothing before they are kicked; 0 never kicks.",
+                "autosaveMinutes": "Autosave minutes",
+                "autosaveMinutesDescription": "How often the map saves itself; 0 turns autosaves off. It also saves as the server stops.",
+                "autosavesKept": "Autosaves kept",
+                "autosavesKeptDescription": "Autosaves take turns in this many files beside the maps.",
+                "returningPlayersJoinAFullServer": "Returning players join a full server",
+                "uploadSlots": "Upload slots",
+                "uploadSlotsDescription": "How many players can download the map at once; 0 for no limit.",
+                "uploadSpeedLimit": "Upload speed limit",
+                "uploadSpeedLimitDescription": "Kilobytes a second for map downloads; 0 for no limit.",
+                "mapPreset": "Map preset",
+                "mapPresetDescription": "The game's own presets, as its new game menu offers them.",
+                "seed": "Seed",
+                "seedDescription": "Leave empty for a random map.",
+                "spaceAge": "Space Age",
+                "spaceAgeDescription": "Makes the map with the Space Age expansion, which every player then needs to join. The map keeps it.",
+                "listing": {
+                    "title": "Server list",
+                    "description": "Where players find the server in the game's multiplayer menu. A direct connection to its address always works."
+                },
+                "serverNameDefault": "Factorio"
+            },
+            "presets": {
+                "default": "Default",
+                "richResources": "Rich resources",
+                "marathon": "Marathon",
+                "deathWorld": "Death world",
+                "deathWorldMarathon": "Death world marathon",
+                "railWorld": "Rail world",
+                "ribbonWorld": "Ribbon world",
+                "lakes": "Lakes",
+                "island": "Island"
+            },
+            "armRefusal": "Paperboard hasn't been tested with Factorio's server for ARM computers yet. Run it on an x64 Linux computer.",
+            "headlessServer": "Factorio headless server",
+            "consolePlaceholder": "/command, or a message to everyone",
+            "download": {
+                "description": "The headless server from factorio.com.",
+                "releaseDescription": "Headless server from factorio.com.",
+                "keeps": "Worlds, mods and options",
+                "backUp": "A world saved by a newer Factorio can't be opened by an older one. Back up your worlds first."
+            },
+            "install": {
+                "recordDamaged": "{record} in Factorio's install is damaged; install Factorio again in Versions",
+                "notFile": "Factorio's archive holds something that is not a file: {name}",
+                "checksum": "Factorio's download doesn't match the size and SHA-256 its publisher lists; nothing was installed",
+                "needsTar": "Unpacking Factorio needs tar, which the server's computer doesn't have. Install it there, then try again.",
+                "needsXz": "Unpacking Factorio needs xz, which the server's computer doesn't have. Install it there (the xz-utils package on Debian and Ubuntu), then try again.",
+                "unpackFailed": "Factorio couldn't be unpacked (tar exited with {code}): {said}",
+                "saidNothing": "it said nothing",
+                "unexpectedRoot": "Factorio's archive should unpack to one {root} folder, not {found}",
+                "noServer": "Factorio's archive has no server in it",
+                "nothing": "nothing"
+            },
+            "lists": {
+                "chooseUsername": "Choose a player by their Factorio username: letters, digits, _, . and -",
+                "notAPlayer": "{file} holds an entry that is not a player",
+                "notAList": "{file} is not a list",
+                "unexpectedAnswer": "Factorio answered /players online with something else: {reply}"
+            },
+            "saves": {
+                "theSave": "The save",
+                "notASave": "This zip isn't a Factorio save: a save holds one folder with its map",
+                "noMap": "This zip isn't a Factorio save: it has no map in it",
+                "what": "a save",
+                "noWorld": "There is no world named \"{name}\""
+            },
+            "settings": {
+                "publicNeedsAccount": "Listing the server publicly needs a factorio.com username and token. Add them in Options, or turn List publicly off",
+                "seedRule": "Seed must be a whole number from 0 to 4294967295, or empty for a random map",
+                "worldNameRule": "A world's name is 1 to 60 letters, digits, spaces, _, . and -, starting with a letter or digit",
+                "modListDamaged": "mod-list.json in the mods folder is damaged"
+            },
+            "service": {
+                "listsNotReady": "Factorio's lists are not ready",
+                "notRunning": "Factorio is not running",
+                "toolFailed": "Factorio couldn't {what}: {why}",
+                "installFirst": "Install Factorio in Versions first",
+                "worldExists": "A world named \"{name}\" already exists",
+                "makeWorld": "make the world {name}",
+                "noWorldMade": "Factorio finished, but made no world named {name}",
+                "startBeforeSaving": "Start Factorio before saving",
+                "saveFailed": "Factorio didn't save: {reason}",
+                "saveWait": "Factorio to finish saving",
+                "refused": "Factorio refused: {reply}",
+                "chooseWorld": "Choose the world to play in Worlds",
+                "worldGone": "The world {world} is gone from the saves folder; choose another in Worlds",
+                "matchMods": "match its mods to {world}",
+                "starting": "Starting Factorio {version} with {world}…",
+                "createText": "Create world {world} from preset {preset}, seed {seed}, Space Age {space-age}",
+                "generatedNow": "it's generated now, which takes a while",
+                "tokenLabel": "Token",
+                "chooseList": "Choose the admin list or the whitelist",
+                "onOrOffList": "Say whether the player goes on the list or off it",
+                "noRconPassword": "Factorio is running without the RCON password Paperboard set; stop it from the computer and start it again here",
+                "waitForCurrent": "Wait for Factorio's current operation",
+                "waitForOperation": "Wait for the Factorio operation to finish",
+                "stopEntry": "Stopping: Factorio saves the map as it quits",
+                "singleLine": "A command must be a single line",
+                "reservedCommand": "Paperboard stops the server and keeps its join password; use Stop and Options",
+                "noSlash": "A chat message can't start with /",
+                "runPasswordFile": "This file holds the join password while the server runs; change it in Options",
+                "passwordFileWhileRunning": "Factorio keeps the join password and token in this file while it runs; open it once the server is stopped",
+                "installManaged": "Installed Factorio files are managed by Versions",
+                "stopBeforeEditing": "Stop Factorio before editing its files",
+                "exitedWith": "it exited with {code}",
+                "noReason": "it gave no reason"
+            },
+            "blocks": {
+                "playerInput": "Player",
+                "makeAdmin": {
+                    "name": "Make Admin",
+                    "description": "Makes a player an admin: they can kick, ban and run the server's commands",
+                    "text": "Make {player} an admin"
+                },
+                "removeAdmin": {
+                    "name": "Remove Admin",
+                    "description": "Takes a player's admin rights away",
+                    "text": "Remove {player} as an admin"
+                },
+                "whitelistPlayer": {
+                    "name": "Add to Whitelist",
+                    "description": "Adds a player to the whitelist, which decides who joins while Whitelist is on in Options",
+                    "text": "Add {player} to the whitelist"
+                },
+                "unwhitelistPlayer": {
+                    "name": "Remove from Whitelist",
+                    "description": "Takes a player off the whitelist",
+                    "text": "Remove {player} from the whitelist"
+                },
+                "admins": {
+                    "name": "Admins",
+                    "description": "The players on Factorio's admin list"
+                },
+                "whitelistedPlayers": {
+                    "name": "Whitelisted Players",
+                    "description": "The players on Factorio's whitelist"
+                }
+            },
+            "overview": {
+                "spaceAge": "Space Age",
+                "baseGame": "Base game",
+                "world": "World",
+                "joinPassword": "Join password",
+                "passwordOn": "On",
+                "passwordOff": "Off",
+                "statusFailed": "Couldn't read the server's status"
+            },
+            "players": {
+                "playing": "Playing",
+                "pickHint": "Players appear here once they join, with everyone on the server's admin list, ban list and whitelist. Pick one to kick or ban them, or make them an admin.",
+                "admin": "Admin",
+                "banNote": "Factorio bans the player's username, wherever they join from.",
+                "permissions": "Permissions",
+                "adminTitle": "Admin",
+                "adminDescription": "Kicks, bans, pauses and runs the server's commands in the game.",
+                "whitelistedTitle": "Whitelisted",
+                "whitelistOn": "Only whitelisted players can join.",
+                "whitelistOff": "Whitelist is off in Options, so anyone can join.",
+                "banReason": "Ban reason",
+                "adminNotMade": "{player} was not made an admin",
+                "adminNotRemoved": "{player} was not removed as an admin",
+                "notWhitelisted": "{player} was not whitelisted",
+                "notUnwhitelisted": "{player} was not taken off the whitelist"
+            },
+            "worlds": {
+                "deleteNoteActive": "This moves \"{world}\" to the server folder's trash, with everything built in it. The server's autosaves stay in the saves folder. This is the active world, so choose another before the next start; with no worlds left, the next start makes a new one.",
+                "fileAndSize": "{file} · {size}",
+                "filterName": "Factorio saves",
+                "generatedNow": "Factorio makes the world now, and the server plays it from its next start.",
+                "summary": "{size} · Saved {date}",
+                "file": "File",
+                "lastSaved": "Last saved",
+                "deleteNote": "This moves \"{world}\" to the server folder's trash, with everything built in it. The server's autosaves stay in the saves folder.",
+                "nameHint": "Letters, numbers, spaces, _, . and - only, starting with a letter or number.",
+                "uploadNote": "Each start turns on the mods the save uses; put any it needs besides Space Age in the mods folder in Files first.",
+                "worldName": "World name"
+            },
+            "ports": {
+                "rcon": "Factorio remote console"
+            }
+        },
+        "download": {
+            "install": {
+                "downloading": "Downloading {name} {version}",
+                "downloaded": "Downloaded {name} {version}",
+                "settingUp": "Setting up the server",
+                "setUp": "Set up the server"
+            },
+            "release": {
+                "notVerified": "{name} {version} is not in the verified release catalog",
+                "latest": "Latest."
+            },
+            "setup": {
+                "checking": "Checking {game}",
+                "changeVersion": "Change version",
+                "softwareStep": "Server Software",
+                "softwareTitle": "Server Software",
+                "versionStep": "Choose Version",
+                "versionTitle": "Choose Version",
+                "selectRelease": "Select a release for your {name} dedicated server."
+            },
+            "checkFailed": "Couldn't check {game}",
+            "versions": {
+                "install": {
+                    "button": "Install {name} {version}",
+                    "title": "Install {name} {version}?",
+                    "confirm": "Install",
+                    "failed": "Install failed"
+                },
+                "reinstall": {
+                    "button": "Reinstall {name} {version}",
+                    "title": "Reinstall {name} {version}?",
+                    "confirm": "Reinstall",
+                    "failed": "Reinstall failed"
+                },
+                "update": {
+                    "button": "Update to {name} {version}",
+                    "title": "Update to {name} {version}?",
+                    "confirm": "Update",
+                    "failed": "Update failed"
+                },
+                "switch": {
+                    "button": "Switch to {name} {version}",
+                    "title": "Switch to {name} {version}?",
+                    "confirm": "Switch anyway",
+                    "failed": "Switch failed"
+                },
+                "reinstallBody": "This downloads {name} {version} again and replaces the server's program files. {keeps} are kept.",
+                "changeBody": "This replaces the server's program files with {name} {version}. {keeps} are kept, and if the install fails the server stays as it was.",
+                "stopFor": "reinstall or change its version",
+                "installed": "Installed: {release}",
+                "installedNone": "Installed: none",
+                "version": "{name} version",
+                "backUpFirst": "Back up first"
+            }
+        },
+        "steam": {
+            "install": {
+                "finishedAfterStop": "[Paperboard] The download finished after it was stopped: Steam was already putting it in place.",
+                "downloading": "Downloading {name}",
+                "downloaded": "Downloaded {name}",
+                "checking": "Checking the downloaded files",
+                "checked": "Checked the downloaded files"
+            },
+            "workshop": {
+                "unreadable": "Steam Workshop answered with data Paperboard can't read: {detail}",
+                "unreachable": "Couldn't reach Steam Workshop search: {error}",
+                "noJson": "Steam Workshop search answered HTTP {status} without JSON",
+                "httpStatus": "HTTP {status}",
+                "searchFailed": "Steam Workshop search failed: {reason}",
+                "notItemId": "Not a Workshop item id: {id}",
+                "chooseItems": "Choose Workshop items to look up"
+            },
+            "runnable": {
+                "noBinary": "SteamCMD's download has no linux32/steamcmd to run",
+                "needsLibsNamed": "SteamCMD needs 32-bit system libraries that the server's computer doesn't have. Install {package} with your system's package manager, then try again.",
+                "needsLibs": "SteamCMD needs 32-bit system libraries that the server's computer doesn't have. Install the 32-bit glibc package with your system's package manager, then try again."
+            },
+            "steamcmd": {
+                "notBranch": "Not a Steam branch name: {branch}",
+                "noPlatform": "SteamCMD does not run on {platform}",
+                "couldNotStart": "SteamCMD could not start (exited with {code})",
+                "selfUpdateLoop": "SteamCMD updated itself three times in a row without settling; try again",
+                "chooseWorkshopItem": "Choose a Workshop item to download",
+                "noReport": "{id}: SteamCMD did not report the download",
+                "itemFailed": "{id}: {reason}",
+                "noFiles": "{id}: SteamCMD reported success but left no files",
+                "workshopFailed": "Steam Workshop download failed. {problems}",
+                "state": "state {state}",
+                "notLinux": "Steam's client library is copied for Linux servers, not {platform}",
+                "noClientLibrary": "SteamCMD has not unpacked its Steam client library yet; install the server again in Updates",
+                "noBuild": "Steam's app manifest for {appId} names no build",
+                "infoCutShort": "Steam's app information is cut short",
+                "infoStrayBrace": "Steam's app information has a stray brace",
+                "infoNoValue": "Steam's app information has no value for \"{key}\"",
+                "infoNoBlock": "Steam's app information does not open a block",
+                "noInfo": "SteamCMD printed no information for app {appId}",
+                "noBranchBuild": "Steam lists no {branch} build for app {appId}",
+                "noServersFor": "Steam has no dedicated servers for {platform}",
+                "noBranchFiles": "Steam lists no {branch} files of app {appId} for {os}",
+                "exited": "SteamCMD exited with {code}",
+                "readNewestFailed": "Could not read the newest build of app {appId}",
+                "readSizeFailed": "Could not read the download size of app {appId}",
+                "notConfirmed": "SteamCMD did not confirm the install",
+                "downloadFailed": "Steam download of app {appId} failed: {reason}",
+                "noManifest": "SteamCMD reported app {appId} installed but left no app manifest",
+                "downloadFailedReason": "download failed",
+                "workshopFailedExit": "Steam Workshop download failed (SteamCMD exited with {code}). {problems}",
+                "downloadFailedExit": "Steam download of app {appId} failed: {reason} (SteamCMD exited with {code})"
+            },
+            "setup": {
+                "checkFailed": "Couldn't check {name}",
+                "sizeFailed": "Couldn't read {name}'s download size",
+                "checkingSize": "Checking {name}'s download size",
+                "notDownloaded": "{name} isn't downloaded yet",
+                "serverSize": "Its server is {size} from Steam.",
+                "downloadTitle": "Download {name}?",
+                "downloadSize": "Download {size}",
+                "downloadBody": "{name}'s server is a {size} download from Steam. Setup goes on once it's here."
+            },
+            "versions": {
+                "notRead": "Not read",
+                "reading": "Reading the install",
+                "stopFor": "update it",
+                "readFailed": "Couldn't read the {name} install",
+                "checkFailed": "Couldn't check {name} for updates",
+                "about": "Steam serves the newest release. Updating downloads only what changed and keeps your options and saved data.",
+                "version": "Version",
+                "shownAfterStart": "Shown after the first start",
+                "steamBuild": "Steam build",
+                "notInstalled": "Not installed",
+                "latestBuild": "Latest build",
+                "checkingSteam": "Checking Steam",
+                "notChecked": "Not checked",
+                "status": "Status",
+                "upToDate": "Up to date",
+                "updateAvailable": "Update available",
+                "checking": "Checking…",
+                "checkForUpdates": "Check for updates",
+                "updateFailed": "Couldn't update {name}",
+                "serverTitle": "{name} dedicated server",
+                "update": "Update {name}"
+            }
+        }
     }
 }

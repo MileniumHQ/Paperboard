@@ -1,4 +1,5 @@
 import { errorMessage } from "@mileniumhq/paperapi";
+import { t } from "../../lang";
 // Palworld's REST API: the dedicated server reads no console input, so every
 // command goes here. It listens on RESTAPIPort under /v1/api with HTTP Basic
 // auth, user "admin" and the server's AdminPassword. Paperboard only ever
@@ -41,7 +42,7 @@ const TIMEOUT_MS = 15_000;
 export class PalworldRest {
     constructor(private readonly port: number, private readonly password: string) {
         if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`Palworld's REST port is not a port: ${port}`);
-        if (!password) throw new Error("Palworld's REST API needs the admin password");
+        if (!password) throw new Error(t("games.palworld.rest.needsPassword"));
     }
 
     private async request<T>(method: "GET" | "POST", endpoint: string, body?: Record<string, unknown>): Promise<T> {
@@ -58,16 +59,16 @@ export class PalworldRest {
                 signal: AbortSignal.timeout(TIMEOUT_MS),
             });
         } catch (err) {
-            throw new Error(`Palworld's REST API did not answer ${endpoint}: ${errorMessage(err)}`);
+            throw new Error(t("games.palworld.rest.noAnswer", { endpoint, error: errorMessage(err) }));
         }
         const text = await response.text();
-        if (response.status === 401) throw new Error("Palworld refused Paperboard's admin password. Restart the server so it reads the current one.");
-        if (!response.ok) throw new Error(`Palworld answered ${response.status} to ${endpoint}${text.trim() ? `: ${text.trim()}` : ""}`);
+        if (response.status === 401) throw new Error(t("games.palworld.rest.refusedPassword"));
+        if (!response.ok) throw new Error(text.trim() ? t("games.palworld.rest.answeredWith", { status: String(response.status), endpoint, text: text.trim() }) : t("games.palworld.rest.answered", { status: String(response.status), endpoint }));
         if (method === "POST") return undefined as T;
         try {
             return JSON.parse(text) as T;
         } catch {
-            throw new Error(`Palworld's ${endpoint} answer is not JSON`);
+            throw new Error(t("games.palworld.rest.notJson", { endpoint }));
         }
     }
 
@@ -75,16 +76,16 @@ export class PalworldRest {
     async metrics(): Promise<PalworldMetrics> {
         const answer = await this.request<Record<string, unknown>>("GET", "metrics");
         for (const key of ["currentplayernum", "maxplayernum", "serverfps", "serverfpsaverage", "serverframetime", "uptime", "days", "basecampnum"]) {
-            if (typeof answer[key] !== "number") throw new Error(`Palworld's metrics answer has no ${key}`);
+            if (typeof answer[key] !== "number") throw new Error(t("games.palworld.rest.noMetric", { key }));
         }
         return answer as unknown as PalworldMetrics;
     }
     async players(): Promise<PalworldPlayer[]> {
         const answer = await this.request<{ players?: unknown }>("GET", "players");
-        if (!Array.isArray(answer.players)) throw new Error("Palworld's player list has no players array");
+        if (!Array.isArray(answer.players)) throw new Error(t("games.palworld.rest.noPlayers"));
         return answer.players.map((raw) => {
             const p = raw as Record<string, unknown>;
-            if (typeof p.name !== "string" || typeof p.userId !== "string") throw new Error("Palworld listed a player without a name or user id");
+            if (typeof p.name !== "string" || typeof p.userId !== "string") throw new Error(t("games.palworld.rest.badPlayer"));
             return {
                 name: p.name,
                 accountName: String(p.accountName ?? ""),

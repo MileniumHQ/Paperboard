@@ -4,6 +4,7 @@ import { DEFAULT_MOTD } from "../../core/motd";
 import type { GameServerState } from "../../service/types";
 import { isServerSoftware } from "../../software/catalog";
 import { PANEL_ID } from "../../service/types";
+import { t } from "../../lang";
 
 export { parseProperties };
 
@@ -14,7 +15,7 @@ export async function loadConfigAndProperties(
     const patch: Partial<GameServerState> = {};
     // a software Paperboard doesn't run is a damaged setting, never shown as the default one
     if (isServerSoftware(saved?.software)) patch.serverSoftware = saved.software;
-    else if (saved?.software !== undefined) throw new Error(`This server's settings name the server software ${JSON.stringify(saved.software)}, which Paperboard doesn't run`);
+    else if (saved?.software !== undefined) throw new Error(t("games.minecraft.config.unknownSoftware", { software: JSON.stringify(saved.software) }));
     if (saved?.version) patch.serverVersion = saved.version;
     if (typeof saved?.ramGB === "number") patch.ramAllocation = saved.ramGB;
 

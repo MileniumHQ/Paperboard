@@ -4,13 +4,14 @@ import { exists } from "../serviceKit";
 import { sourceService } from "../source/service";
 import { pastedWorkshopIds } from "../source/workshop";
 import { gmod, GMOD } from "./index";
+import { t } from "../../lang";
 
 /** The Workshop collection an option value names: its id, or null for none. A value that names none is refused. */
 export function workshopCollection(value: unknown): string | null {
     const text = String(value ?? "").trim();
     if (!text) return null;
     const [id] = pastedWorkshopIds(text);
-    if (!id) throw new Error("Workshop collection must be a Steam Workshop link or the number in it");
+    if (!id) throw new Error(t("games.gmod.service.collectionInvalid"));
     return id;
 }
 
@@ -26,10 +27,10 @@ async function hasGameMode(gameDir: string, mode: string): Promise<boolean> {
 /** `+gamemode` and `+host_workshop_collection`, as the Garry's Mod server takes them. */
 export async function launchArgs(saved: Record<string, unknown>, gameDir: string): Promise<string[]> {
     const mode = String(saved.gamemode ?? "sandbox");
-    if (!/^[a-z0-9_-]{1,64}$/.test(mode)) throw new Error("Game mode must be a game mode's folder name, such as sandbox or terrortown");
+    if (!/^[a-z0-9_-]{1,64}$/.test(mode)) throw new Error(t("games.gmod.service.gameModeInvalid"));
     const collection = workshopCollection(saved.workshopCollection);
     // a mode that comes with the collection is only there once the server has downloaded it
-    if (!collection && !(await hasGameMode(gameDir, mode))) throw new Error(`Garry's Mod has no game mode "${mode}". Choose one in Options, or put its add-on in the addons folder.`);
+    if (!collection && !(await hasGameMode(gameDir, mode))) throw new Error(t("games.gmod.service.noGameMode", { mode }));
     return ["+gamemode", mode, ...(collection ? ["+host_workshop_collection", collection] : [])];
 }
 

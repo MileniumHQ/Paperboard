@@ -7,6 +7,7 @@ import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { downloadWorkshopItems, discardWorkshopItems, type Runner } from "../steam/steamcmd";
 import { workshopItems, type WorkshopItem } from "../steam/modscan";
 import { unlessMissing } from "../../service/failures";
+import { t } from "../../lang";
 
 // A tModLoader server's mods: .tmod files in tModLoader/Mods, the names
 // enabled.json turns on, and what Paperboard knows about where each came
@@ -53,7 +54,7 @@ export interface InstalledMod {
 class Reader {
     offset = 0;
     constructor(readonly bytes: Uint8Array, readonly what: string) {}
-    need(n: number) { if (this.offset + n > this.bytes.length) throw new RangeError(`${this.what} ends early`); }
+    need(n: number) { if (this.offset + n > this.bytes.length) throw new RangeError(t("games.terraria.modStore.endsEarly", { what: this.what })); }
     byte() { this.need(1); return this.bytes[this.offset++]!; }
     int32() { this.need(4); const v = new DataView(this.bytes.buffer, this.bytes.byteOffset + this.offset, 4).getInt32(0, true); this.offset += 4; return v; }
     skip(n: number) { this.need(n); this.offset += n; }
@@ -61,7 +62,7 @@ class Reader {
     string() {
         let length = 0;
         for (let shift = 0; ; shift += 7) {
-            if (shift > 28) throw new Error(`${this.what} has a malformed string`);
+            if (shift > 28) throw new Error(t("games.terraria.modStore.malformedString", { what: this.what }));
             const b = this.byte();
             length |= (b & 0x7f) << shift;
             if (b < 0x80) break;
@@ -83,7 +84,7 @@ const FLAG_TAGS = new Set(["noCompile", "!playableOnPreview", "!hideCode", "!hid
  * does not know ends the read without losing the references.
  */
 export function readBuildProperties(bytes: Uint8Array): { references: string[]; displayName?: string } {
-    const r = new Reader(bytes, "The mod's Info");
+    const r = new Reader(bytes, t("games.terraria.modStore.modInfo"));
     const out: { references: string[]; displayName?: string } = { references: [] };
     for (let tag = r.string(); tag.length > 0; tag = r.offset < bytes.length ? r.string() : "") {
         if (LIST_TAGS.has(tag)) {
@@ -116,12 +117,12 @@ export async function readTmod(file: string): Promise<TmodInfo> {
                 return await parse(head, size, async (offset, length) => {
                     const out = new Uint8Array(length);
                     const { bytesRead } = await handle.read(out, 0, length, offset);
-                    if (bytesRead !== length) throw new Error("The mod file ends early");
+                    if (bytesRead !== length) throw new Error(t("games.terraria.modStore.fileEndsEarly"));
                     return out;
                 });
             } catch (err) {
                 if (err instanceof RangeError && length < size) continue;
-                throw err instanceof RangeError ? new Error(`Not a tModLoader mod: ${err.message}`) : err;
+                throw err instanceof RangeError ? new Error(t("games.terraria.modStore.notAMod", { reason: err.message })) : err;
             }
         }
     } finally {
@@ -130,26 +131,26 @@ export async function readTmod(file: string): Promise<TmodInfo> {
 }
 
 async function parse(head: Uint8Array, size: number, read: (offset: number, length: number) => Promise<Uint8Array>): Promise<TmodInfo> {
-    const r = new Reader(head, "The mod file");
+    const r = new Reader(head, t("games.terraria.modStore.modFile"));
     r.need(4);
-    if (new TextDecoder().decode(head.subarray(0, 4)) !== "TMOD") throw new Error("Not a tModLoader mod: the file does not start with TMOD");
+    if (new TextDecoder().decode(head.subarray(0, 4)) !== "TMOD") throw new Error(t("games.terraria.modStore.noTmod"));
     r.skip(4);
     const builtFor = r.string();
-    if (!/^\d+(\.\d+){1,3}$/.test(builtFor)) throw new Error(`Not a tModLoader mod: unknown format ${builtFor}`);
+    if (!/^\d+(\.\d+){1,3}$/.test(builtFor)) throw new Error(t("games.terraria.modStore.unknownFormat", { format: builtFor }));
     r.skip(20 + 256); // hash, signature
     const dataLength = r.int32();
-    if (dataLength !== size - r.offset) throw new Error("Not a tModLoader mod: its size does not match its header");
+    if (dataLength !== size - r.offset) throw new Error(t("games.terraria.modStore.sizeMismatch"));
     const name = r.string();
     const version = r.string();
-    if (!NAME.test(name)) throw new Error(`Not a tModLoader mod: invalid internal name ${JSON.stringify(name)}`);
+    if (!NAME.test(name)) throw new Error(t("games.terraria.modStore.invalidName", { name: JSON.stringify(name) }));
     const count = r.int32();
-    if (count < 0 || count > 1_000_000) throw new Error("Not a tModLoader mod: invalid file table");
+    if (count < 0 || count > 1_000_000) throw new Error(t("games.terraria.modStore.invalidTable"));
     let info: { length: number; compressed: number; at: number } | null = null;
     let at = 0;
     const entries: { name: string; length: number; compressed: number }[] = [];
     for (let i = 0; i < count; i++) {
         const entry = { name: r.string(), length: r.int32(), compressed: r.int32() };
-        if (entry.length < 0 || entry.compressed < 0) throw new Error("Not a tModLoader mod: invalid file table");
+        if (entry.length < 0 || entry.compressed < 0) throw new Error(t("games.terraria.modStore.invalidTable"));
         entries.push(entry);
     }
     const dataStart = r.offset;
@@ -157,8 +158,8 @@ async function parse(head: Uint8Array, size: number, read: (offset: number, leng
         if (entry.name === "Info") info = { length: entry.length, compressed: entry.compressed, at: dataStart + at };
         at += entry.compressed;
     }
-    if (dataStart + at !== size) throw new Error("Not a tModLoader mod: its files do not fill it");
-    if (!info) throw new Error(`${name} has no Info, so its requirements can't be read`);
+    if (dataStart + at !== size) throw new Error(t("games.terraria.modStore.notFilled"));
+    if (!info) throw new Error(t("games.terraria.modStore.noInfo", { name }));
     const stored = await read(info.at, info.compressed);
     const raw = info.length === info.compressed ? stored : inflateRawSync(stored);
     const props = readBuildProperties(raw);
@@ -189,15 +190,15 @@ export async function pickBuild(folder: string, tmodloaderVersion: string): Prom
     for (const dir of candidates) {
         const tmods = (await fs.readdir(dir)).filter(f => f.endsWith(".tmod"));
         if (tmods.length === 1) return path.join(dir, tmods[0]!);
-        if (tmods.length > 1) throw new Error(`The Workshop item has more than one mod file in ${path.basename(dir)}`);
+        if (tmods.length > 1) throw new Error(t("games.terraria.modStore.moreThanOne", { folder: path.basename(dir) }));
     }
-    throw new Error(`The Workshop item has no build for tModLoader ${tmodloaderVersion}`);
+    throw new Error(t("games.terraria.modStore.noBuild", { version: tmodloaderVersion }));
 }
 
 async function readJson<T>(file: string, fallback: T): Promise<T> {
     const text = await unlessMissing(fs.readFile(file, "utf8"), null);
     if (text === null) return fallback;
-    try { return JSON.parse(text) as T; } catch { throw new Error(`${path.basename(file)} is not valid JSON; fix or remove it in Files`); }
+    try { return JSON.parse(text) as T; } catch { throw new Error(t("games.terraria.modStore.notJson", { file: path.basename(file) })); }
 }
 async function writeJson(file: string, value: unknown) {
     await fs.mkdir(path.dirname(file), { recursive: true });
@@ -218,13 +219,13 @@ export class ModStore {
     private get dir() { return path.join(this.deps.root, MODS_DIR); }
     private async enabled(): Promise<string[]> {
         const list = await readJson<unknown>(path.join(this.dir, "enabled.json"), []);
-        if (!Array.isArray(list) || list.some(n => typeof n !== "string")) throw new Error("enabled.json is not a list of mod names; fix or remove it in Files");
+        if (!Array.isArray(list) || list.some(n => typeof n !== "string")) throw new Error(t("games.terraria.modStore.enabledNotList"));
         return list as string[];
     }
     private setEnabled(names: string[]) { return writeJson(path.join(this.dir, "enabled.json"), [...new Set(names)]); }
     private async records(): Promise<Record<string, ModRecord>> {
         const value = await readJson<unknown>(path.join(this.deps.root, RECORDS), {});
-        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("paperboard-mods.json is not a record of mods; remove it in Files");
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(t("games.terraria.modStore.modsNotRecord"));
         return value as Record<string, ModRecord>;
     }
     private setRecords(records: Record<string, ModRecord>) { return writeJson(path.join(this.deps.root, RECORDS), records); }
@@ -244,7 +245,7 @@ export class ModStore {
 
     /** checks a build loads on this tModLoader */
     private compatible(info: TmodInfo, title: string) {
-        if (compareVersions(info.builtFor, this.deps.tmodloaderVersion) > 0) throw new Error(`${title} was built for tModLoader ${info.builtFor}, newer than this server's ${this.deps.tmodloaderVersion}`);
+        if (compareVersions(info.builtFor, this.deps.tmodloaderVersion) > 0) throw new Error(t("games.terraria.modStore.tooNew", { title, built: info.builtFor, server: this.deps.tmodloaderVersion }));
     }
 
     /**
@@ -257,7 +258,7 @@ export class ModStore {
         for (const mod of incoming) after.set(mod.info.name, mod.info);
         for (const mod of incoming) {
             const missing = mod.info.references.filter(name => !after.has(name));
-            if (missing.length) throw new Error(`${mod.record.title} needs ${missing.join(", ")}, which ${missing.length === 1 ? "isn't" : "aren't"} installed. Install ${missing.length === 1 ? "it" : "them"} first.`);
+            if (missing.length) throw new Error(t("games.terraria.modStore.needs", { count: missing.length, mod: mod.record.title, missing: missing.join(", ") }));
         }
         await fs.mkdir(this.dir, { recursive: true });
         const records = await this.records();
@@ -312,11 +313,11 @@ export class ModStore {
         let next = [id, ...dependencies.filter(d => d !== id && !have.has(d))];
         // a chain deeper than this is a loop or not a dependency list
         for (let round = 0; next.length > 0; round++) {
-            if (round === 8 || byId.size + next.length > 100) throw new Error("This mod's requirements go deeper than Paperboard follows; install them one by one");
+            if (round === 8 || byId.size + next.length > 100) throw new Error(t("games.terraria.modStore.tooDeep"));
             const { items } = await workshopItems("tmodloader", next);
             for (const item of items) byId.set(item.id, item);
             const missing = next.filter(w => !byId.has(w));
-            if (missing.length) throw new Error(`Steam Workshop has no public item ${missing.join(", ")}`);
+            if (missing.length) throw new Error(t("games.terraria.modStore.noPublicItem", { items: missing.join(", ") }));
             next = [...new Set(items.flatMap(i => i.children ?? []))].filter(c => !byId.has(c) && !have.has(c));
         }
         return this.installWorkshop([...byId.values()].map(i => ({ id: i.id, title: i.title, previewImageUrl: i.previewImageUrl, timeUpdated: i.timeUpdated })));
@@ -329,7 +330,7 @@ export class ModStore {
         const { items } = await workshopItems("tmodloader", records.map(r => r.workshopId!));
         const latest = new Map(items.map(i => [i.id, i]));
         const gone = records.filter(r => !latest.has(r.workshopId!));
-        if (gone.length) throw new Error(`Steam Workshop no longer lists ${gone.map(r => r.title).join(", ")}; uninstall ${gone.length === 1 ? "it" : "them"} or upload a file by hand`);
+        if (gone.length) throw new Error(t("games.terraria.modStore.noLongerListed", { count: gone.length, mods: gone.map(r => r.title).join(", ") }));
         const stale: WorkshopItem[] = records.map(r => latest.get(r.workshopId!)!).filter((item, i) => item.timeUpdated !== records[i]!.timeUpdated);
         if (stale.length === 0) return { updated: [], current: records.length };
         const updated = await this.installWorkshop(stale.map(i => ({ id: i.id, title: i.title, previewImageUrl: i.previewImageUrl, timeUpdated: i.timeUpdated })));
@@ -338,12 +339,12 @@ export class ModStore {
 
     /** Moves a mod file to the server's trash and turns it off. Mods needing it are named and stop the removal. */
     async remove(file: string): Promise<void> {
-        if (!/^[^/\\]+\.tmod$/.test(file)) throw new Error("Choose a .tmod file in Mods");
+        if (!/^[^/\\]+\.tmod$/.test(file)) throw new Error(t("games.terraria.modStore.chooseTmod"));
         const mods = await this.list();
         const target = mods.find(m => m.file === file);
-        if (!target) throw new Error(`${file} is not in Mods`);
+        if (!target) throw new Error(t("games.terraria.modStore.notInMods", { file }));
         const dependents = target.info ? mods.filter(m => m.file !== file && m.info?.references.includes(target.info!.name)) : [];
-        if (dependents.length) throw new Error(`${dependents.map(m => m.record?.title ?? m.info!.displayName).join(", ")} ${dependents.length === 1 ? "needs" : "need"} ${target.record?.title ?? target.info!.displayName}. Uninstall ${dependents.length === 1 ? "it" : "them"} first.`);
+        if (dependents.length) throw new Error(t("games.terraria.modStore.neededBy", { count: dependents.length, needers: dependents.map(m => m.record?.title ?? m.info!.displayName).join(", "), target: target.record?.title ?? target.info!.displayName }));
         await this.trash(file);
         const records = await this.records();
         delete records[file];
@@ -357,14 +358,14 @@ export class ModStore {
             let names: string[];
             // sorted: the disk's own order differs between filesystems, and
             // the error below should read the same everywhere
-            try { names = (await fs.readdir(stageDir)).sort((a, b) => a.localeCompare(b)); } catch (err) { if (errorCode(err) === "ENOENT") throw new Error("Nothing was uploaded. Choose the files again."); throw err; }
-            if (names.length === 0) throw new Error("Nothing was uploaded. Choose the files again.");
+            try { names = (await fs.readdir(stageDir)).sort((a, b) => a.localeCompare(b)); } catch (err) { if (errorCode(err) === "ENOENT") throw new Error(t("games.terraria.modStore.nothingUploaded")); throw err; }
+            if (names.length === 0) throw new Error(t("games.terraria.modStore.nothingUploaded"));
             const incoming = [];
             const problems: string[] = [];
             for (const name of names) {
                 const source = path.join(stageDir, name);
                 try {
-                    if (!name.endsWith(".tmod")) throw new Error("is not a .tmod file");
+                    if (!name.endsWith(".tmod")) throw new Error(t("games.terraria.modStore.notTmod"));
                     const info = await readTmod(source);
                     this.compatible(info, name);
                     incoming.push({ source, info, record: { title: info.displayName, uploaded: true } });
@@ -372,7 +373,7 @@ export class ModStore {
                     problems.push(`${name}: ${errorMessage(err)}`);
                 }
             }
-            if (problems.length) throw new Error(`Nothing was added. ${problems.join(" ")}`);
+            if (problems.length) throw new Error(t("games.terraria.modStore.nothingAdded", { problems: problems.join(" ") }));
             await this.place(incoming);
             return incoming.map(m => m.info.displayName);
         } finally {

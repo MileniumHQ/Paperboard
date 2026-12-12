@@ -12,6 +12,7 @@ import MapCards, { mapChoices, mapNames } from "./MapCards";
 import { createMapPictures } from "./useMapPictures";
 import { createWorkshopMaps } from "./useWorkshopMaps";
 import { canonicalMap } from "./workshop";
+import { t } from "../../lang";
 
 export default function SourceOverview(props: { spec: SourceGameSpec; game: GameDefinition }) {
     const { calls, gameSettings, serverLevel, serverStatus, onChanged } = useServer();
@@ -31,7 +32,7 @@ export default function SourceOverview(props: { spec: SourceGameSpec; game: Game
     /** how the server plays: the game mode it was started in, or its map's; a map of no listed mode is a custom one */
     const mode = () => {
         const chosen = gameSettings().gamemode;
-        if (typeof chosen !== "string") return label(map()) ?? "Custom";
+        if (typeof chosen !== "string") return label(map()) ?? t("games.source.overview.custom");
         const option = props.spec.options.find((o) => o.id === "gamemode");
         return (option?.kind === "select" ? option.choices.find((c) => c.value === chosen)?.label : undefined) ?? humanizeIdentifier(chosen);
     };
@@ -45,7 +46,7 @@ export default function SourceOverview(props: { spec: SourceGameSpec; game: Game
     };
     const change = () =>
         // a failure is a toast over the dialog, which stays open
-        changing.run("Couldn't change the map", async () => {
+        changing.run(t("games.source.overview.changeFailed"), async () => {
             await calls.sourceChangeMap({ map: choice() });
             setOpen(false);
         });
@@ -54,32 +55,32 @@ export default function SourceOverview(props: { spec: SourceGameSpec; game: Game
     const detail = () => {
         const workshopTitle = workshop.titleOf(map());
         const names = mapNames({ name: map(), title: workshopTitle, mode: label(map()) }, pictures);
-        return [names.title, names.file, workshopTitle ? "Steam Workshop" : label(map())].filter(Boolean).join(" · ");
+        return [names.title, names.file, workshopTitle ? t("games.source.workshop.group") : label(map())].filter(Boolean).join(" · ");
     };
 
     return (
         <ServerOverview
             avatar={<PaperAvatar size="xlarge" shape="square" src={props.game.art.icon} alt={props.spec.name} fallbackIcon={props.spec.icon} />}
             detail={
-                <EditableDetail edit="Change map" onEdit={() => void edit()}>
+                <EditableDetail edit={t("games.source.overview.changeMap")} onEdit={() => void edit()}>
                     <PaperText color="text-subtle">{detail()}</PaperText>
                 </EditableDetail>
             }
-            software="Steam"
+            software="Steam" // strings: brand name
             control={features.control}
             world={features.calls.includes("saveWorld")}
             stats={metrics.value() && overviewStats(
                 uptime(),
-                { icon: "smart_toy", label: "Bots", value: String(metrics.value()!.bots) },
-                { icon: "sports_esports", label: "Game mode", value: mode() },
+                { icon: "smart_toy", label: t("games.source.overview.bots"), value: String(metrics.value()!.bots) },
+                { icon: "sports_esports", label: t("games.source.overview.gameMode"), value: mode() },
             )}
         >
             <Show when={metrics.error()}>
                 {(err) => (
                     <PaperError
-                        title="Couldn't read the server's figures"
+                        title={t("games.source.overview.figuresFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: metrics.loading(), onClick: () => void metrics.reload() }}
+                        action={{ label: t("games.shared.tryAgain"), disabled: metrics.loading(), onClick: () => void metrics.reload() }}
                     />
                 )}
             </Show>
@@ -87,35 +88,35 @@ export default function SourceOverview(props: { spec: SourceGameSpec; game: Game
             <PaperModal
                 open={open()}
                 onClose={() => setOpen(false)}
-                title="Change map"
+                title={t("games.source.overview.changeMap")}
                 size="large"
                 footer={
                     <>
-                        <PaperButton variant="text" onClick={() => setOpen(false)}>Cancel</PaperButton>
+                        <PaperButton variant="text" onClick={() => setOpen(false)}>{t("common.cancel")}</PaperButton>
                         <PaperButton variant="primary" disabled={busy() || !choice() || choice() === map()} onClick={() => void change()}>
-                            {busy() ? "Changing..." : "Change map"}
+                            {busy() ? t("games.source.overview.changing") : t("games.source.overview.changeMap")}
                         </PaperButton>
                     </>
                 }
             >
                 <PaperText preset="body">
                     {serverStatus() === "online"
-                        ? "Everyone moves to the new map now, and the server starts on it next time."
-                        : "The server starts on this map."}
+                        ? t("games.source.overview.changeNowOnline")
+                        : t("games.source.overview.changeNextStart")}
                 </PaperText>
                 <Show when={workshop.error()}>
-                    {(err) => <PaperError title="Couldn't load the Workshop maps" error={err()} action={{ label: "Try again", onClick: () => void workshop.reload() }} />}
+                    {(err) => <PaperError title={t("games.source.overview.workshopFailed")} error={err()} action={{ label: t("games.shared.tryAgain"), onClick: () => void workshop.reload() }} />}
                 </Show>
                 <Show
                     when={maps().length > 0}
                     fallback={
-                        <Show when={listed.error()} fallback={<LoadingBar label="Loading maps" />}>
+                        <Show when={listed.error()} fallback={<LoadingBar label={t("games.source.overview.loadingMaps")} />}>
                             {(err) => (
                                 <PaperError
                                     fill
-                                    title="Couldn't load the maps"
+                                    title={t("games.source.overview.mapsFailed")}
                                     error={err()}
-                                    action={{ label: "Try again", disabled: listed.loading(), onClick: () => void listed.reload() }}
+                                    action={{ label: t("games.shared.tryAgain"), disabled: listed.loading(), onClick: () => void listed.reload() }}
                                 />
                             )}
                         </Show>

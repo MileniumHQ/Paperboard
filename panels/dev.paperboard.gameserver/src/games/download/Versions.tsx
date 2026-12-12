@@ -7,15 +7,19 @@ import { useServer } from "../../lib/server";
 import { createDownloadInstall } from "./installRows";
 import ReleaseSelector from "./ReleaseSelector";
 import { softwareOf, type DownloadGame } from "./types";
+import { t } from "../../lang";
 
 /** what installing the picked release does to the server: the first install, the same release again, a newer one or an older one */
 type Change = "install" | "reinstall" | "update" | "switch";
 
-const ACTION: Record<Change, { icon: string; verb: string; failed: string }> = {
-    install: { icon: "download", verb: "Install", failed: "Install failed" },
-    reinstall: { icon: "build", verb: "Reinstall", failed: "Reinstall failed" },
-    update: { icon: "update", verb: "Update to", failed: "Update failed" },
-    switch: { icon: "swap_vert", verb: "Switch to", failed: "Switch failed" },
+/** the words of each change: its button, the question that confirms it, the confirming button and its failure */
+const action = (change: Change, name: string, version: string): { icon: string; button: string; title: string; confirm: string; failed: string } => {
+    switch (change) {
+        case "install": return { icon: "download", button: t("games.download.versions.install.button", { name, version }), title: t("games.download.versions.install.title", { name, version }), confirm: t("games.download.versions.install.confirm"), failed: t("games.download.versions.install.failed") };
+        case "reinstall": return { icon: "build", button: t("games.download.versions.reinstall.button", { name, version }), title: t("games.download.versions.reinstall.title", { name, version }), confirm: t("games.download.versions.reinstall.confirm"), failed: t("games.download.versions.reinstall.failed") };
+        case "update": return { icon: "update", button: t("games.download.versions.update.button", { name, version }), title: t("games.download.versions.update.title", { name, version }), confirm: t("games.download.versions.update.confirm"), failed: t("games.download.versions.update.failed") };
+        case "switch": return { icon: "swap_vert", button: t("games.download.versions.switch.button", { name, version }), title: t("games.download.versions.switch.title", { name, version }), confirm: t("games.download.versions.switch.confirm"), failed: t("games.download.versions.switch.failed") };
+    }
 };
 
 /**
@@ -30,7 +34,7 @@ export function downloadVersions<S extends string>(game: DownloadGame<S>) {
         const status = createRead(() => game.status(server), { source: serverStatus, changed: onChanged, message: errorMessage });
         const loadFailure = () => {
             const error = status.error();
-            return error === null ? undefined : { title: `Couldn't check ${game.name}`, error, retry: () => void status.reload(), retrying: status.loading() };
+            return error === null ? undefined : { title: t("games.download.checkFailed", { game: game.name }), error, retry: () => void status.reload(), retrying: status.loading() };
         };
         const software = () => softwareOf(game, status.value()?.software ?? game.software[0]!.id);
         const host = () => status.value()?.hosts[software().id] ?? null;
@@ -69,15 +73,15 @@ export function downloadVersions<S extends string>(game: DownloadGame<S>) {
 
         return (
             <>
-                <PaperPageHeader icon="deployed_code" title="Versions" />
+                <PaperPageHeader icon="deployed_code" title={t("games.shared.tabs.versions")} />
 
-                <InstallNotices game={name()} stopFor="reinstall or change its version" loadFailure={loadFailure()} host={host()} />
+                <InstallNotices game={name()} stopFor={t("games.download.versions.stopFor")} loadFailure={loadFailure()} host={host()} />
 
                 <PaperCard>
                     <PaperFlex direction="column" gap="half" padding="full">
                         <PaperFlex direction="row" justify="space-between" align="center" fullWidth wrap>
-                            <PaperText size={3} weight={700}>{name()} version</PaperText>
-                            <PaperText size={2} color="text-subtle">Installed: {installed() ? `${name()} ${installed()}` : "none"}</PaperText>
+                            <PaperText size={3} weight={700}>{t("games.download.versions.version", { name: name() })}</PaperText>
+                            <PaperText size={2} color="text-subtle">{installed() ? t("games.download.versions.installed", { release: `${name()} ${installed()}` }) : t("games.download.versions.installedNone")}</PaperText>
                         </PaperFlex>
                         <ReleaseSelector software={software()} value={selected()} onChange={setPicked} />
                     </PaperFlex>
@@ -85,21 +89,21 @@ export function downloadVersions<S extends string>(game: DownloadGame<S>) {
 
                 <PaperFlex direction="row" justify="flex-end" fullWidth>
                     <PaperButton variant="success" disabled={!canInstall() || !status.value()} onClick={() => setConfirmOpen(true)}>
-                        <PaperIcon>{ACTION[change()].icon}</PaperIcon>
-                        {ACTION[change()].verb} {name()} {selected()}
+                        <PaperIcon>{action(change(), name(), selected()).icon}</PaperIcon>
+                        {action(change(), name(), selected()).button}
                     </PaperButton>
                 </PaperFlex>
 
                 <PaperModal
                     open={confirmOpen()}
                     onClose={() => setConfirmOpen(false)}
-                    title={`${ACTION[change()].verb} ${name()} ${selected()}?`}
+                    title={action(change(), name(), selected()).title}
                     size="small"
                     footer={
                         <>
-                            <PaperButton variant="text" onClick={() => setConfirmOpen(false)}>Cancel</PaperButton>
+                            <PaperButton variant="text" onClick={() => setConfirmOpen(false)}>{t("common.cancel")}</PaperButton>
                             <PaperButton variant={change() === "switch" ? "danger" : "success"} onClick={() => void run()}>
-                                {change() === "switch" ? "Switch anyway" : ACTION[change()].verb.replace(/ to$/, "")}
+                                {action(change(), name(), selected()).confirm}
                             </PaperButton>
                         </>
                     }
@@ -107,11 +111,11 @@ export function downloadVersions<S extends string>(game: DownloadGame<S>) {
                     <PaperFlex direction="column" gap="half">
                         <PaperText preset="body">
                             {change() === "reinstall"
-                                ? `This downloads ${name()} ${selected()} again and replaces the server's program files. ${game.keeps} are kept.`
-                                : `This replaces the server's program files with ${name()} ${selected()}. ${game.keeps} are kept, and if the install fails the server stays as it was.`}
+                                ? t("games.download.versions.reinstallBody", { name: name(), version: selected(), keeps: game.keeps })
+                                : t("games.download.versions.changeBody", { name: name(), version: selected(), keeps: game.keeps })}
                         </PaperText>
                         <Show when={change() === "update" || change() === "switch"}>
-                            <PaperQuote variant="warning" icon="warning" title="Back up first">
+                            <PaperQuote variant="warning" icon="warning" title={t("games.download.versions.backUpFirst")}>
                                 {game.backUp}
                             </PaperQuote>
                         </Show>
@@ -121,7 +125,7 @@ export function downloadVersions<S extends string>(game: DownloadGame<S>) {
                 <InstallProgressModal
                     open={installOpen()}
                     rows={install.rows(software().id, selected())}
-                    failure={install.error() ? { title: ACTION[change()].failed, message: install.error() } : undefined}
+                    failure={install.error() ? { title: action(change(), name(), selected()).failed, message: install.error() } : undefined}
                     onDismiss={() => { setInstallOpen(false); install.reset(); }}
                 />
             </>

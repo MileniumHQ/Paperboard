@@ -8,6 +8,7 @@ import type { SteamIdForm } from "./log";
 import type { SourcePlugin } from "./sourcemod";
 import type { SourceWorkshopMap } from "./workshop";
 import type { CallName } from "../../service/contract";
+import { t } from "../../lang";
 
 /**
  * A Source engine option and how the server takes it. `cvar`: a console
@@ -228,29 +229,29 @@ export interface SourceMapCycle {
 
 /** The packages SourceMod comes from, as Origami names them. */
 export const SOURCEMOD_PACKAGES = [
-    { id: "metamod-source", purpose: "Metamod:Source, which loads SourceMod into the server" },
-    { id: "sourcemod", purpose: "SourceMod, the server's plugin platform" },
+    { id: "metamod-source", get purpose() { return t("games.source.packages.metamod"); } },
+    { id: "sourcemod", get purpose() { return t("games.source.packages.sourcemod"); } },
 ] as const;
 
 export function sourceGame(spec: SourceGameSpec): GameDefinition {
-    const tabs: GameTab[] = [
-        { id: "overview", label: "Overview", icon: "dashboard", owner: "game", variant: "fill", compactVariant: "page" },
-        { id: "chat", label: "Chat", icon: "chat", group: "Play", owner: "game", variant: "fill" },
-        { id: "players", label: "Players", icon: "group", group: "Play", owner: "game", variant: "fill", width: "full" },
-        ...(rotatesMaps(spec) ? [{ id: "maps", label: "Maps", icon: "map", group: "Play", owner: "game" } as const] : []),
-        { id: "versions", label: "Updates", icon: "update", group: "Software", owner: "game" },
-        ...(spec.sourcemod ? [{ id: "mods", label: "Mods", icon: "extension", group: "Software", owner: "game" } as const] : []),
-        { id: "options", label: "Options", icon: "tune", group: "Server", owner: "shared" },
-        { id: "files", label: "Files", icon: "folder", group: "Server", owner: "shared", variant: "fill" },
-        { id: "logs", label: "Logs", icon: "description", group: "Server", owner: "shared", variant: "fill" },
-        { id: "backups", label: "Backups", icon: "backup", group: "Server", owner: "shared" },
+    const tabs = (): GameTab[] => [
+        { id: "overview", label: t("games.shared.tabs.overview"), icon: "dashboard", owner: "game", variant: "fill", compactVariant: "page" },
+        { id: "chat", label: t("games.shared.tabs.chat"), icon: "chat", group: t("games.shared.tabGroups.play"), owner: "game", variant: "fill" },
+        { id: "players", label: t("games.shared.tabs.players"), icon: "group", group: t("games.shared.tabGroups.play"), owner: "game", variant: "fill", width: "full" },
+        ...(rotatesMaps(spec) ? [{ id: "maps", label: t("games.shared.tabs.maps"), icon: "map", group: t("games.shared.tabGroups.play"), owner: "game" } as const] : []),
+        { id: "versions", label: t("games.shared.tabs.updates"), icon: "update", group: t("games.shared.tabGroups.software"), owner: "game" },
+        ...(spec.sourcemod ? [{ id: "mods", label: t("games.shared.tabs.mods"), icon: "extension", group: t("games.shared.tabGroups.software"), owner: "game" } as const] : []),
+        { id: "options", label: t("games.shared.tabs.options"), icon: "tune", group: t("games.shared.tabGroups.server"), owner: "shared" },
+        { id: "files", label: t("games.shared.tabs.files"), icon: "folder", group: t("games.shared.tabGroups.server"), owner: "shared", variant: "fill" },
+        { id: "logs", label: t("games.shared.tabs.logs"), icon: "description", group: t("games.shared.tabGroups.server"), owner: "shared", variant: "fill" },
+        { id: "backups", label: t("games.shared.tabs.backups"), icon: "backup", group: t("games.shared.tabGroups.server"), owner: "shared" },
         AUTOMATION_TAB,
-        { id: "advanced", label: "Advanced", icon: "settings", group: "Server", owner: "shared" },
+        { id: "advanced", label: t("games.shared.tabs.advanced"), icon: "settings", group: t("games.shared.tabGroups.server"), owner: "shared" },
     ];
     return {
         id: spec.id, name: spec.name, icon: spec.icon, art: gameArt(spec.id),
         softwareLabel: ({ version }) => (version ? `${spec.name} ${version}` : spec.name),
-        hostSupport: hostRoutes(`${spec.name} dedicated server`, { os: (["linux", "win32"] as const).filter((os) => spec.binaries[os]), arch: ["x64"] }),
+        hostSupport: hostRoutes(() => t("games.shared.dedicatedServer", { game: spec.name }), { os: (["linux", "win32"] as const).filter((os) => spec.binaries[os]), arch: ["x64"] }),
         describe() {
             return {
                 options: spec.options,
@@ -259,9 +260,9 @@ export function sourceGame(spec: SourceGameSpec): GameDefinition {
                 backupWhileRunning: spec.offlineBackups ? "offline" : "quiesce",
                 control: { kind: spec.control ?? "rcon" },
                 widgets: ["status", "console"],
-                packages: [{ id: "steamcmd", purpose: `Downloads and updates the ${spec.name} dedicated server from Steam` }, ...Object.values(spec.libraryPackages ?? {}), ...(spec.sourcemod ? SOURCEMOD_PACKAGES : [])],
+                packages: [{ id: "steamcmd", purpose: t("games.source.steamcmdPurpose", { game: spec.name }) }, ...Object.values(spec.libraryPackages ?? {}), ...(spec.sourcemod ? SOURCEMOD_PACKAGES : [])],
                 calls: ["startServer", "stopServer", "restartServer", "runCommand", "loadConfig", "sayChat", "listServerFiles", "readServerFile", "writeServerFile", "listLogFiles", "readLogFile", "readGameOptions", "writeGameOptions", ...describedCalls(spec), ...(spec.sourcemod ? (["discardAddonUpload"] as const) : []), ...AUTOMATION_CALLS],
-                tabs,
+                tabs: tabs(),
             };
         },
     };

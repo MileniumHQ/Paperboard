@@ -2,6 +2,7 @@ import { minecraftOf } from "./state";
 import type { Server } from "../../service/server";
 import { errorMessage } from "../../service/api";
 import { PANEL_ID, SERVER_PROC_ID } from "../../service/types";
+import { t } from "../../lang";
 
 // Copying a running world: the server writes region files whenever it
 // autosaves, so a copy taken meanwhile can catch half a write. Saving is
@@ -41,7 +42,7 @@ export function waitForLine(ctx: Server, match: (line: string) => boolean, timeo
         waiter = { match, resolve: (line) => { clearTimeout(timer); resolve(line); } };
         timer = setTimeout(() => {
             minecraftOf(ctx).saving.waiters.delete(waiter);
-            reject(new Error(`The server did not confirm ${what} within ${Math.round(timeoutMs / 1000)} seconds`));
+            reject(new Error(t("games.minecraft.saving.noConfirm", { what, seconds: Math.round(timeoutMs / 1000) })));
         }, timeoutMs);
         minecraftOf(ctx).saving.waiters.add(waiter);
     });
@@ -74,8 +75,8 @@ export async function send(ctx: Server, command: string, confirm: (line: string)
  */
 export async function withSavingPaused<T>(ctx: Server, work: () => Promise<T>): Promise<T> {
     if (ctx.state.serverStatus === "offline") return work();
-    if (ctx.state.serverStatus !== "online") throw new Error("Wait until the server has finished starting or stopping");
-    if (minecraftOf(ctx).saving.pausing) throw new Error("Saving is already paused for another copy");
+    if (ctx.state.serverStatus !== "online") throw new Error(t("games.minecraft.saving.waitFinishStarting"));
+    if (minecraftOf(ctx).saving.pausing) throw new Error(t("games.minecraft.saving.alreadyPaused"));
     minecraftOf(ctx).saving.pausing = true;
     try {
         let result!: T;
@@ -94,8 +95,7 @@ export async function withSavingPaused<T>(ctx: Server, work: () => Promise<T>): 
             // saving is still off and the marker stays: say so, and keep
             // the failure that came first
             const reason = errorMessage(err);
-            const earlier = workFailed ? ` (the copy also failed: ${errorMessage(workError)})` : "";
-            throw new Error(`Saving could not be turned back on: ${reason}${earlier}`, { cause: err });
+            throw new Error(workFailed ? t("games.minecraft.saving.resumeFailedCopy", { reason, error: errorMessage(workError) }) : t("games.minecraft.saving.resumeFailed", { reason }), { cause: err });
         }
         if (workFailed) throw workError;
         return result;
@@ -106,15 +106,15 @@ export async function withSavingPaused<T>(ctx: Server, work: () => Promise<T>): 
 
 /** Save: everything in memory is written out, confirmed by the server's "Saved the game". */
 export async function saveWorld(ctx: Server): Promise<void> {
-    if (ctx.state.serverStatus !== "online") throw new Error("Start the server before saving");
-    await send(ctx, "save-all flush", flushed, FLUSH_TIMEOUT_MS, "that the world is saved");
+    if (ctx.state.serverStatus !== "online") throw new Error(t("games.minecraft.saving.startFirst"));
+    await send(ctx, "save-all flush", flushed, FLUSH_TIMEOUT_MS, t("games.minecraft.saving.worldSaved"));
 }
 
 /** the marker first, so a pause is never left without one */
 async function pauseSaving(ctx: Server): Promise<void> {
     await ctx.files.write(PAUSED_MARKER, new Date().toISOString(), PANEL_ID);
-    await send(ctx, "save-off", savingOff, COMMAND_TIMEOUT_MS, "that saving is paused");
-    await send(ctx, "save-all flush", flushed, FLUSH_TIMEOUT_MS, "that the world is saved");
+    await send(ctx, "save-off", savingOff, COMMAND_TIMEOUT_MS, t("games.minecraft.saving.savingPaused"));
+    await send(ctx, "save-all flush", flushed, FLUSH_TIMEOUT_MS, t("games.minecraft.saving.worldSaved"));
 }
 
 /**
@@ -126,8 +126,8 @@ async function pauseSaving(ctx: Server): Promise<void> {
  */
 export async function pauseSavingForBackup(ctx: Server): Promise<void> {
     if (ctx.state.serverStatus === "offline") return;
-    if (ctx.state.serverStatus !== "online") throw new Error("The server is starting or stopping; back it up when it has finished");
-    if (minecraftOf(ctx).saving.pausing) throw new Error("A world download is copying the world; back up when it has finished");
+    if (ctx.state.serverStatus !== "online") throw new Error(t("games.minecraft.saving.backupWhenSettled"));
+    if (minecraftOf(ctx).saving.pausing) throw new Error(t("games.minecraft.saving.backupWhenCopied"));
     minecraftOf(ctx).saving.pausing = true;
     try {
         await pauseSaving(ctx);
@@ -136,7 +136,7 @@ export async function pauseSavingForBackup(ctx: Server): Promise<void> {
             await resumeSaving(ctx);
         } catch (resumeErr) {
             const reason = errorMessage(resumeErr);
-            throw new Error(`${errorMessage(err)} (saving could not be turned back on: ${reason})`, { cause: err });
+            throw new Error(t("games.minecraft.saving.backupResumeFailed", { error: errorMessage(err), reason }), { cause: err });
         }
         throw err;
     } finally {
@@ -147,7 +147,7 @@ export async function pauseSavingForBackup(ctx: Server): Promise<void> {
 /** the marker goes only after the server confirmed save-on */
 async function resumeSaving(ctx: Server): Promise<void> {
     if (await ctx.process.exists(SERVER_PROC_ID)) {
-        await send(ctx, "save-on", savingOn, COMMAND_TIMEOUT_MS, "that saving is back on");
+        await send(ctx, "save-on", savingOn, COMMAND_TIMEOUT_MS, t("games.minecraft.saving.savingBack"));
     }
     await ctx.files.delete(PAUSED_MARKER, PANEL_ID);
 }

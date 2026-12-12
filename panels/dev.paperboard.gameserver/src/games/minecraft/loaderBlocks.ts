@@ -7,6 +7,7 @@ import type { Server } from "../../service/server";
 import type { BlockChoice, BlockCommandDefinition, BlockSet, BlockValueDefinition } from "@mileniumhq/paperapi";
 import { needsCall, runGameCall } from "../../service/blocks";
 import type { CallName } from "../../service/contract";
+import { t } from "../../lang";
 
 interface SettingGroup {
     label: string;
@@ -20,6 +21,14 @@ interface SettingsSource {
     name: string;
     category: string;
     icon: string;
+    /** the refusal for a setting this server doesn't have */
+    missing(id: string): string;
+    /** the words of the value block and of the command block of the kind's settings */
+    valueDescription: string;
+    valueText: string;
+    setName: string;
+    setDescription: string;
+    setText: string;
     /** the calls the tab reads and changes them with: a server offers the blocks where it offers these */
     readCall: CallName;
     writeCall: CallName;
@@ -27,12 +36,18 @@ interface SettingsSource {
     change(ctx: Server, id: string, value: string): Promise<unknown>;
 }
 
-const SOURCES: SettingsSource[] = [
+const sources = (): SettingsSource[] => [
     {
         id: "loader-setting",
-        name: "Loader Setting",
-        category: "Loader",
+        name: t("games.minecraft.loaderBlocks.loaderSetting.name"),
+        category: t("serviceMain.categories.loader"),
         icon: "settings_applications",
+        missing: (id) => t("games.minecraft.loaderBlocks.loaderSetting.missing", { id }),
+        valueDescription: t("games.minecraft.loaderBlocks.loaderSetting.valueDescription"),
+        valueText: t("games.minecraft.loaderBlocks.loaderSetting.valueText"),
+        setName: t("games.minecraft.loaderBlocks.loaderSetting.setName"),
+        setDescription: t("games.minecraft.loaderBlocks.loaderSetting.setDescription"),
+        setText: t("games.minecraft.loaderBlocks.loaderSetting.setText"),
         readCall: "readLoaderSettings",
         writeCall: "writeLoaderSetting",
         groups: async (ctx) => (await runGameCall(ctx, "readLoaderSettings", undefined)).groups,
@@ -40,15 +55,22 @@ const SOURCES: SettingsSource[] = [
     },
     {
         id: "crossplay-setting",
-        name: "Crossplay Setting",
-        category: "Crossplay",
+        name: t("games.minecraft.loaderBlocks.crossplaySetting.name"),
+        category: t("serviceMain.categories.crossplay"),
         icon: "devices",
+        missing: (id) => t("games.minecraft.loaderBlocks.crossplaySetting.missing", { id }),
+        valueDescription: t("games.minecraft.loaderBlocks.crossplaySetting.valueDescription"),
+        valueText: t("games.minecraft.loaderBlocks.crossplaySetting.valueText"),
+        setName: t("games.minecraft.loaderBlocks.crossplaySetting.setName"),
+        setDescription: t("games.minecraft.loaderBlocks.crossplaySetting.setDescription"),
+        setText: t("games.minecraft.loaderBlocks.crossplaySetting.setText"),
         readCall: "readCrossplay",
         writeCall: "writeCrossplaySetting",
         groups: async (ctx) => (await runGameCall(ctx, "readCrossplay", undefined)).groups,
         change: (ctx, id, value) => runGameCall(ctx, "writeCrossplaySetting", { id, value }),
     },
 ];
+
 
 /** Every setting there is now, each with the group it's in. */
 async function settingsOf(ctx: Server, source: SettingsSource) {
@@ -60,23 +82,23 @@ async function settingNamed(ctx: Server, source: SettingsSource, id: string) {
     for (const group of await source.groups(ctx)) {
         const setting = group.settings.find((s) => s.id === id);
         if (!setting) continue;
-        if (group.error) throw new Error(`${group.label}: ${group.error}`);
+        if (group.error) throw new Error(t("games.minecraft.loaderBlocks.groupError", { group: group.label, error: group.error }));
         return setting;
     }
-    throw new Error(`This server has no ${source.name.toLowerCase()} "${id}" now`);
+    throw new Error(source.missing(id));
 }
 
 /** The values a setting offers: its options, on or off, or nothing to pick from (a number or text is typed). */
 function valueChoices(setting: SettingGroup["settings"][number]): BlockChoice[] {
     if (setting.control === "select") return (setting.options ?? []).map((o) => ({ label: o.label, value: o.value }));
-    if (setting.control === "toggle") return [{ label: "on", value: "true" }, { label: "off", value: "false" }];
+    if (setting.control === "toggle") return [{ label: t("games.minecraft.loaderBlocks.valueOn"), value: "true" }, { label: t("games.minecraft.loaderBlocks.valueOff"), value: "false" }];
     return [];
 }
 
 function settingsBlocks(ctx: Server, source: SettingsSource): { value: BlockValueDefinition; command: BlockCommandDefinition } {
     const setting = {
         type: "text",
-        name: "Setting",
+        name: t("games.minecraft.loaderBlocks.settingInput"),
         choices: async () => (await settingsOf(ctx, source)).map(({ group, setting }) => ({ label: `${setting.title} (${group.label})`, value: setting.id })),
     } as const;
     return {
@@ -85,24 +107,24 @@ function settingsBlocks(ctx: Server, source: SettingsSource): { value: BlockValu
             name: source.name,
             category: source.category,
             icon: source.icon,
-            description: `What one of the server's ${source.category.toLowerCase()} settings is, as the ${source.category} tab shows it`,
-            text: `${source.category} setting {setting}`,
+            description: source.valueDescription,
+            text: source.valueText,
             inputs: { setting },
             type: "text",
             read: async ({ setting: id }: { setting: string }) => (await settingNamed(ctx, source, id)).value,
         }),
         command: needsCall(ctx, source.writeCall, {
             id: `set-${source.id}`,
-            name: `Set ${source.name}`,
+            name: source.setName,
             category: source.category,
             icon: source.icon,
-            description: `Changes one of the server's ${source.category.toLowerCase()} settings, as the ${source.category} tab does; it applies when the server next starts`,
-            text: `Set ${source.category.toLowerCase()} setting {setting} to {value}`,
+            description: source.setDescription,
+            text: source.setText,
             inputs: {
                 setting,
                 value: {
                     type: "text",
-                    name: "Value",
+                    name: t("games.minecraft.loaderBlocks.valueInput"),
                     // what the setting picked beside it offers; a number or text is typed in
                     anyValue: true,
                     choices: async (_ctx, { setting: id }) => {
@@ -126,10 +148,10 @@ function crossplayBlocks(ctx: Server): { value: BlockValueDefinition; command: B
     return {
         value: needsCall(ctx, "readCrossplay", {
             id: "crossplay",
-            name: "Crossplay Is On",
-            category: "Crossplay",
+            name: t("games.minecraft.loaderBlocks.crossplay.name"),
+            category: t("serviceMain.categories.crossplay"),
             icon: "devices",
-            description: "Whether Bedrock players can join, as the Crossplay tab's switch shows it",
+            description: t("games.minecraft.loaderBlocks.crossplay.description"),
             type: "boolean",
             read: async () => {
                 const view = await runGameCall(ctx, "readCrossplay", undefined);
@@ -138,12 +160,12 @@ function crossplayBlocks(ctx: Server): { value: BlockValueDefinition; command: B
         }),
         command: needsCall(ctx, "setCrossplay", {
             id: "set-crossplay",
-            name: "Turn Crossplay On or Off",
-            category: "Crossplay",
+            name: t("games.minecraft.loaderBlocks.setCrossplay.name"),
+            category: t("serviceMain.categories.crossplay"),
             icon: "toggle_on",
-            description: "Turns crossplay on, installing Geyser and Floodgate, or off, moving them to the trash, as the Crossplay tab does; it applies when the server next starts",
-            text: "Turn crossplay {on}",
-            inputs: { on: { type: "boolean", name: "On", choices: [{ label: "on", value: true }, { label: "off", value: false }] } },
+            description: t("games.minecraft.loaderBlocks.setCrossplay.description"),
+            text: t("games.minecraft.loaderBlocks.setCrossplay.text"),
+            inputs: { on: { type: "boolean", name: t("games.minecraft.loaderBlocks.setCrossplay.inputs.on.name"), choices: [{ label: t("games.minecraft.loaderBlocks.valueOn"), value: true }, { label: t("games.minecraft.loaderBlocks.valueOff"), value: false }] } },
             run: async ({ on }: { on: boolean }) => {
                 await runGameCall(ctx, "setCrossplay", { on });
             },
@@ -152,6 +174,6 @@ function crossplayBlocks(ctx: Server): { value: BlockValueDefinition; command: B
 }
 
 export function loaderBlocks(ctx: Server): BlockSet {
-    const made = [...SOURCES.map((source) => settingsBlocks(ctx, source)), crossplayBlocks(ctx)];
+    const made = [...sources().map((source) => settingsBlocks(ctx, source)), crossplayBlocks(ctx)];
     return { values: made.map((m) => m.value), commands: made.map((m) => m.command) };
 }

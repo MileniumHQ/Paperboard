@@ -11,6 +11,7 @@ import { serializedFileTask } from "../../service/fileWrites";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { type LoaderDeps, type LoaderFs } from "../../service/loaderSettings";
 import { unlessMissing } from "../../service/failures";
+import { t } from "../../lang";
 
 // The server's ports go through Paperboard's port registry, so no other
 // panel and no other program ends up on the same one. The config files say
@@ -69,7 +70,7 @@ export async function restoreJavaPort(moves: readonly PortMove[], deps: LoaderDe
     });
 }
 
-const PINNED = "Choose another port in Crossplay, or close the program using it.";
+const pinned = () => t("games.minecraft.ports.pinned");
 
 /** Geyser's two ports, or releases when it is not installed. */
 async function* geyserSpecs(software: ServerSoftwareType, deps: LoaderDeps): AsyncGenerator<PortSpec> {
@@ -78,11 +79,11 @@ async function* geyserSpecs(software: ServerSoftwareType, deps: LoaderDeps): Asy
     if (installed) await settleBedrockTransport(software, deps);
     const transport = installed ? await readBedrockTransport(software, deps) : null;
     yield {
-        name: BEDROCK_PORT_NAME, label: BEDROCK_LABEL, protocol: "tcp+udp", pinned: PINNED,
+        name: BEDROCK_PORT_NAME, label: BEDROCK_LABEL, protocol: "tcp+udp", pinned: pinned(),
         preferred: transport?.bedrockPort ?? null,
     };
     yield {
-        name: NETHERNET_PORT_NAME, label: NETHERNET_LABEL, protocol: "udp", pinned: PINNED,
+        name: NETHERNET_PORT_NAME, label: NETHERNET_LABEL, protocol: "udp", pinned: pinned(),
         // none for RakNet alone, or for NetherNet someone left sharing the Bedrock port
         preferred: transport && transport.transport !== "raknet" && transport.nethernetPort !== 0 ? transport.nethernetPort : null,
     };

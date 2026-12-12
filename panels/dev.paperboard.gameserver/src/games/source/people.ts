@@ -13,6 +13,7 @@ import { mergeStats, noStats, type SourceGathered, type SourceRoster, type Sourc
 import { rewriteConfigs } from "./files";
 import { mods, modsOn } from "./modLinks";
 import type { SourceGame } from "./instance";
+import { t } from "../../lang";
 
 /** A player on the running server, by the server's user id for their connection. */
 export interface SourceOnline {
@@ -104,10 +105,10 @@ export class SourcePlayers {
                 this.#counted.set(p.userId, now);
                 this.#setOnline();
                 if (game.isPlayer(p.steamId)) {
-                    pushChat(server, { event: "join", sender: p.name, text: `${p.name} joined the game` });
+                    pushChat(server, { event: "join", sender: p.name, text: t("games.shared.players.joined", { player: p.name }) });
                     server.trigger(TRIGGER_IDS.playerJoined, p.name);
-                    game.roster().remember(p.steamId, p.name).catch((err) => report(server, `Could not record ${p.name}`, err));
-                    game.joined?.(player).catch((err) => report(server, `Could not check ${p.name} as they joined`, err));
+                    game.roster().remember(p.steamId, p.name).catch((err) => report(server, t("games.source.people.recordFailed", { player: p.name }), err));
+                    game.joined?.(player).catch((err) => report(server, t("games.source.people.joinCheckFailed", { player: p.name }), err));
                 }
                 return;
             }
@@ -120,17 +121,17 @@ export class SourcePlayers {
                 this.#setOnline();
                 const name = p.name || known?.name || "";
                 if (game.isPlayer(p.steamId) && name) {
-                    pushChat(server, { event: "leave", sender: name, text: `${name} left the game` });
+                    pushChat(server, { event: "leave", sender: name, text: t("games.shared.players.left", { player: name }) });
                     server.trigger(TRIGGER_IDS.playerLeft, name);
-                    game.roster().remember(p.steamId, name).catch((err) => report(server, `Could not record ${name} leaving`, err));
-                    this.saveStats().catch((err) => report(server, `Could not save ${name}'s stats`, err));
+                    game.roster().remember(p.steamId, name).catch((err) => report(server, t("games.source.people.leaveRecordFailed", { player: name }), err));
+                    this.saveStats().catch((err) => report(server, t("games.source.people.statsFailed", { player: name }), err));
                 }
                 return;
             }
             case "renamed": {
                 const known = online.get(event.player.userId);
                 if (known) { known.name = event.name; this.#setOnline(); }
-                if (game.isPlayer(event.player.steamId)) game.roster().remember(event.player.steamId, event.name).catch((err) => report(server, `Could not record ${event.name}`, err));
+                if (game.isPlayer(event.player.steamId)) game.roster().remember(event.player.steamId, event.name).catch((err) => report(server, t("games.source.people.recordFailed", { player: event.name }), err));
                 return;
             }
             case "entered": return;
@@ -154,9 +155,9 @@ export class SourcePlayers {
             case "domination": this.#bump(event.player.userId, "dominations"); return;
             case "say": {
                 const p = event.player;
-                if (p.steamId === "Console") { pushChat(server, { event: "server", content: event.text, text: `<Server> ${event.text}` }); return; }
+                if (p.steamId === "Console") { pushChat(server, { event: "server", content: event.text, text: t("games.source.people.serverSays", { text: event.text }) }); return; }
                 if (p.steamId === "BOT") return;
-                const text = event.team ? `(Team) ${event.text}` : event.text;
+                const text = event.team ? t("games.source.people.teamSays", { text: event.text }) : event.text;
                 server.trigger(TRIGGER_IDS.chatMessage, pushChat(server, { sender: p.name, content: text, text: `<${p.name}> ${text}` }));
                 return;
             }
@@ -173,7 +174,7 @@ export class SourcePlayers {
         unsaved[key] = (unsaved[key] ?? 0) + 1;
         if (!this.#statsTimer) this.#statsTimer = setTimeout(() => {
             this.#statsTimer = null;
-            this.saveStats().catch((err) => report(this.#game.server, "Could not save players' stats", err));
+            this.saveStats().catch((err) => report(this.#game.server, t("games.shared.players.saveStatsFailed"), err));
         }, STATS_FLUSH_MS);
     }
     #unsavedOf(player: SourceOnline): SourceGathered {
@@ -257,11 +258,11 @@ export function playerCalls(game: SourceGame): ServerCalls {
             return { seen: await roster.seen(), bans: await roster.bans(), online: [...game.players.online.values()], admins: (await modsOn(game)) ? await (await mods(game)).admins() : null };
         },
         [ids.kick]: async (_ctx, { userId }) => {
-            if (!game.online()) throw new Error(`${spec.name} is not running`);
+            if (!game.online()) throw new Error(t("games.source.instance.notRunning", { game: spec.name }));
             const player = game.players.online.get(userId);
-            if (!player) throw new Error("That player is not online");
+            if (!player) throw new Error(t("games.shared.playerNotOnline"));
             const reply = await game.rcon().exec(`kickid ${player.userId} Kicked by the server admin`);
-            if (/not found/.test(reply)) throw new Error(`${spec.name} did not find that player: ${reply.trim()}`);
+            if (/not found/.test(reply)) throw new Error(t("games.source.people.playerNotFound", { game: spec.name, reply: reply.trim() }));
             return true;
         },
         [ids.ban]: async (_ctx, { steamId: raw }) => {
@@ -293,52 +294,52 @@ export async function playerBlocks(game: Pick<SourcePlayersHost, "server" | "ros
     const steamOf = (p: { steamId: string }) => p.steamId;
     const server = game.server;
     const known = async () => [...game.players.people(), ...await game.roster().seen()];
-    const player = { type: "player", name: "Player" } as const;
+    const player = { type: "player", name: t("games.source.blocks.playerInput") } as const;
     const admin = (id: string, name: string, icon: string, description: string, text: string, on: boolean) => needsCall(server, ids.admin, {
-        id, name, category: "Players", icon, description, text, inputs: { player },
+        id, name, category: t("blocks.categories.players"), icon, description, text, inputs: { player },
         run: async ({ player }: { player: string }) => {
-            await runGameCall(server, ids.admin, { steamId: onlyIdNamed(player, await known(), nameOf, steamOf, "on this server"), admin: on });
+            await runGameCall(server, ids.admin, { steamId: onlyIdNamed(player, await known(), nameOf, steamOf, t("games.shared.where.onThisServer")), admin: on });
         },
     });
     const extra: BlockSet = {
         values: [
             {
                 id: "bots",
-                name: "Bot Count",
-                category: "Players",
+                name: t("games.source.blocks.botCount.name"),
+                category: t("blocks.categories.players"),
                 icon: "smart_toy",
-                description: "How many bots are on the running server, as the Overview counts them; the Bots option sets how many it fills up to",
+                description: t("games.source.blocks.botCount.description"),
                 type: "number",
                 read: async () => (await runGameCall(server, ids.metrics, undefined)).bots,
             },
             needsCall(server, ids.admin, {
                 id: "admins",
-                name: "Admins",
-                category: "Players",
+                name: t("games.source.blocks.admins.name"),
+                category: t("blocks.categories.players"),
                 icon: "shield_person",
-                description: "SourceMod's admins, by name where the server has seen them and by Steam id otherwise",
+                description: t("games.source.blocks.admins.description"),
                 type: "list<player>",
                 read: async () => {
                     const { admins, seen, online } = await runGameCall(server, ids.players, undefined);
-                    if (admins === null) throw new Error("Turn SourceMod on in Mods first");
+                    if (admins === null) throw new Error(t("games.source.mods.turnOnFirst"));
                     const names = new Map([...seen, ...online].map((p) => [p.steamId, p.name]));
                     return admins.map((id) => names.get(id) || id);
                 },
             }),
         ],
         commands: [
-            admin("make-admin", "Make Admin", "shield_person", "Makes a player a SourceMod admin with every right, as the Players tab does", "Make {player} an admin", true),
-            admin("remove-admin", "Remove Admin", "remove_moderator", "Takes a player's SourceMod admin rights away", "Remove {player} as an admin", false),
+            admin("make-admin", t("games.source.blocks.makeAdmin.name"), "shield_person", t("games.source.blocks.makeAdmin.description"), t("games.source.blocks.makeAdmin.text"), true),
+            admin("remove-admin", t("games.source.blocks.removeAdmin.name"), "remove_moderator", t("games.source.blocks.removeAdmin.description"), t("games.source.blocks.removeAdmin.text"), false),
         ],
     };
     return mergeBlocks({ events: playerEvents() }, extra, rosterBlocks({
-        kick: (name) => runGameCall(server, ids.kick, { userId: Number(onlyIdNamed(name, [...game.players.online.values()], nameOf, (p) => String(p.userId), "online")) }),
-        ban: async (name) => runGameCall(server, ids.ban, { steamId: onlyIdNamed(name, await known(), nameOf, steamOf, "on this server") }),
+        kick: (name) => runGameCall(server, ids.kick, { userId: Number(onlyIdNamed(name, [...game.players.online.values()], nameOf, (p) => String(p.userId), t("games.shared.where.online"))) }),
+        ban: async (name) => runGameCall(server, ids.ban, { steamId: onlyIdNamed(name, await known(), nameOf, steamOf, t("games.shared.where.onThisServer")) }),
         unban: async (name) => {
             const bans = await game.roster().bans();
             // listed by their Steam id when Paperboard never saw them
             const byId = bans.find((ban) => ban.steamId === name);
-            return runGameCall(server, ids.unban, { steamId: byId ? byId.steamId : onlyIdNamed(name, bans, nameOf, steamOf, "banned") });
+            return runGameCall(server, ids.unban, { steamId: byId ? byId.steamId : onlyIdNamed(name, bans, nameOf, steamOf, t("games.shared.where.banned")) });
         },
         banned: async () => (await game.roster().bans()).map((ban) => ban.name || ban.steamId),
     }));
