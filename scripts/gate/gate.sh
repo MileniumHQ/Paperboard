@@ -22,7 +22,7 @@
 #     release        @mileniumhq/release (release key, signed messages, package
 #                    recipes, version order): typecheck, tests
 #     testkit        the shared test harness (packages/testkit): typecheck,
-#                    tests
+#                    tests; and Shotkit (packages/shotkit): typecheck
 #     npx            @mileniumhq/paperboard (npx launcher for the daemon):
 #                    build, tests
 #     daemon         server daemon (apps/daemon): typecheck, tests, lint,
@@ -243,6 +243,7 @@ gstep release "release tests" run_in "$ROOT/packages/release" bun run test
 gstep release "release code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/release/src packages/release/test
 gstep testkit "testkit typecheck" run_in "$ROOT/packages/testkit" bun run typecheck
 gstep testkit "testkit code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/testkit/src
+gstep testkit "shotkit typecheck" run_in "$ROOT/packages/shotkit" bun run typecheck
 gstep npx "npx typecheck:tests" run_in "$ROOT/packages/npx" bun run typecheck:tests
 gstep npx "npx tests" run_in "$ROOT/packages/npx" bun run test
 gstep npx "npx code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/npx/src packages/npx/test

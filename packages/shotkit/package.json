@@ -1,0 +1,22 @@
+{
+    "name": "shotkit",
+    "version": "0.5.0",
+    "private": true,
+    "type": "module",
+    "description": "Screenshots of any screen of Paperboard, in any language and theme, from one command: a throwaway Paperboard in headless Chrome, panels answered by stand-ins with made-up data, and each screen as a named scene.",
+    "exports": {
+        "./*": "./src/*.ts"
+    },
+    "scripts": {
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "testkit": "workspace:*"
+    },
+    "devDependencies": {
+        "@types/bun": "1.4.4",
+        "@types/node": "^24.19.2",
+        "typescript": "~6.0.3"
+    },
+    "license": "PolyForm-Noncommercial-1.0.0"
+}

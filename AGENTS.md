@@ -68,6 +68,7 @@ Browser mode:
 - `bun run dev:browser`
 - Use it for screenshots, testing, browser use in your agent (T3 Code), etc.
 - USE THE T3 PREVIEW IF AVAILABLE. If it's not available, use a headless browser (preferrably Helium). **How the UI looks must be held to the highest standard.**
+- **Screenshots:** `bun run shot <scene>` takes any screen in any language and theme with made-up data, no tokens or downloads (`bun run shot --list`). New screens get a scene; see `packages/shotkit/README.md`.
 
 Solid:
 
