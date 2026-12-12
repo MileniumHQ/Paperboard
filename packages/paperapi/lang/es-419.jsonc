@@ -1,0 +1,19 @@
+{
+    // Paperboard's registry, where panels and updates are listed
+    "registry": {
+        "unreachable": "No se pudo conectar con el registro de Paperboard. Revisa la conexión a internet y vuelve a intentarlo.",
+        "slow": "El registro de Paperboard no respondió a tiempo. Revisa la conexión a internet y vuelve a intentarlo.",
+        "unreadable": "El registro de Paperboard respondió con algo que no se puede leer. Puede que esta red tenga una página de inicio de sesión que hay que pasar primero."
+    },
+    "connection": {
+        "serverOff": "El Paperboard Server de esta computadora no está conectado",
+        "serverSlow": "Paperboard Server no respondió a tiempo. Lo que se pidió puede ocurrir de todos modos",
+        "otherSlow": "La otra computadora no respondió a tiempo. Lo que se pidió puede ocurrir de todos modos"
+    },
+    "picture": {
+        "unloaded": "No se pudo cargar la imagen de {from}: {error}",
+        // {kind} is a file type, such as text/html
+        "notPicture": "{from} envió {kind} donde debía haber una imagen, y no lo es",
+        "untyped": "{from} envió algo sin tipo donde debía haber una imagen, y no lo es"
+    }
+}

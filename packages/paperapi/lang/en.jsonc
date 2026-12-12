@@ -1,0 +1,19 @@
+{
+    // Paperboard's registry, where panels and updates are listed
+    "registry": {
+        "unreachable": "Couldn't reach Paperboard's registry. Check the internet connection and try again.",
+        "slow": "Paperboard's registry didn't answer in time. Check the internet connection and try again.",
+        "unreadable": "Paperboard's registry answered with something that can't be read. This network may have a sign-in page to get past first."
+    },
+    "connection": {
+        "serverOff": "This computer's Paperboard Server isn't connected",
+        "serverSlow": "Paperboard Server didn't answer in time. What was asked may still happen",
+        "otherSlow": "The other computer didn't answer in time. What was asked may still happen"
+    },
+    "picture": {
+        "unloaded": "Couldn't load the picture from {from}: {error}",
+        // {kind} is a file type, such as text/html
+        "notPicture": "{from} sent {kind} where a picture should be, and it isn't one",
+        "untyped": "{from} sent something without a type where a picture should be, and it isn't one"
+    }
+}

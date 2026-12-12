@@ -14,7 +14,7 @@
 #   section names, and the house rules that kept coming back (a catch that
 #   only logs, an effect without on(), <For> fed fresh rows, fixed sleeps in
 #   tests).
-#   The app, the daemon, PaperUI, the panels and the create-panel template
+#   The app, the daemon, PaperAPI, PaperUI, the panels and the create-panel template
 #   also run the strings check (scripts/gate/check-strings.ts): their words
 #   live in lang/en.jsonc.
 #   paperboard, library, issues, the panels and the create-panel template run
@@ -235,6 +235,7 @@ gstep paperdocs "paperdocs code check" run_in "$ROOT" bun scripts/gate/check-sol
 gstep paperapi "paperapi typecheck" run_in "$ROOT/packages/paperapi" bunx tsc --noEmit
 gstep paperapi "paperapi tests" run_in "$ROOT/packages/paperapi" bun run test
 gstep paperapi "paperapi code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/paperapi/src packages/paperapi/test
+gstep paperapi "paperapi strings" run_in "$ROOT" bun scripts/gate/check-strings.ts packages/paperapi
 gstep paperui "paperui tests" run_in "$ROOT/packages/paperui" bun run test
 gstep paperui "paperui styling invariant" bash "$ROOT/scripts/gate/check-paperui-styling.sh"
 gstep paperui "paperui code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/paperui/src

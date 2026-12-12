@@ -2,6 +2,8 @@
 // Kept transport-free so the Origami-served panel library can reuse the
 // exact same bound as the shell's registry reads.
 
+import { t } from "./lang";
+
 // the index is screen-printer-sized metadata, never more than 1MB
 export const REGISTRY_INDEX_MAX_BYTES = 1024 * 1024;
 export const REGISTRY_INDEX_TIMEOUT_MS = 10_000;
@@ -22,8 +24,7 @@ async function registryRefusal(res: Response): Promise<string> {
 // "Failed to fetch", "fetch failed" and "signal is aborted without reason"
 // name no server and no way on
 function unreachable(timedOut: boolean, cause: unknown): Error {
-    const what = timedOut ? "Paperboard's registry didn't answer in time." : "Couldn't reach Paperboard's registry.";
-    return new Error(`${what} Check the internet connection and try again.`, { cause });
+    return new Error(timedOut ? t("registry.slow") : t("registry.unreachable"), { cause });
 }
 
 export async function fetchRegistryJson(
@@ -91,7 +92,7 @@ export async function fetchRegistryJson(
             return JSON.parse(text) as Record<string, any>;
         } catch (err) {
             // a network's sign-in page answers for every address
-            throw new Error("Paperboard's registry answered with something that can't be read. This network may have a sign-in page to get past first.", { cause: err });
+            throw new Error(t("registry.unreadable"), { cause: err });
         }
     } finally {
         clearTimeout(timer);

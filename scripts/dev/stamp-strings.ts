@@ -15,7 +15,7 @@ import { STAMP_LANGUAGES, checkTranslation, fingerprint, keysOf, readLanguages, 
 const ROOT = join(import.meta.dir, "..", "..");
 
 function packages(): string[] {
-    const dirs = ["apps/daemon", "apps/paperboard", "packages/paperui", "packages/create-panel/template"];
+    const dirs = ["apps/daemon", "apps/paperboard", "packages/paperapi", "packages/paperui", "packages/create-panel/template"];
     for (const name of readdirSync(join(ROOT, "panels"))) dirs.push(`panels/${name}`);
     return dirs.filter((dir) => existsSync(join(ROOT, dir, "lang", "en.jsonc")));
 }

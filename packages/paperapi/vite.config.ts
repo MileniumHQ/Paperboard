@@ -1,9 +1,12 @@
 import { defineConfig } from "vite";
 import dts from "vite-plugin-dts";
 import path from "path";
+import { paperStrings } from "./src/vite";
 
 export default defineConfig({
   plugins: [
+    // PaperAPI's own words (src/lang.ts)
+    paperStrings(),
     dts({
       insertTypesEntry: true,
     }),
