@@ -23,6 +23,7 @@ import { parseArgs } from "util";
 import { isPanelId, requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import paperapiPackage from "@mileniumhq/paperapi/package.json";
 import paperuiPackage from "@mileniumhq/paperui/package.json";
+import { parseJsonc } from "@mileniumhq/paperapi/vite";
 
 // resolves from both src/scaffold.ts (source) and dist/cli.js (bundle)
 export const TEMPLATE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..", "template");
@@ -219,6 +220,7 @@ function writePanel(
         files.push(join(targetDir, ".gitignore"));
     }
     rmFile(gitignore, files);
+    keepTranslationsToEnglish(join(targetDir, "lang"));
 
     for (const feature of Object.keys(features) as Array<keyof PanelFeatures>) {
         if (features[feature]) continue;
@@ -255,6 +257,26 @@ function writePanel(
     }
 
     return { targetDir, files };
+}
+
+/**
+ * A deselected feature's @if block leaves lang/en.jsonc; its groups leave the
+ * translations and lang/stamps.jsonc with it, so the new panel's strings
+ * check passes from the start.
+ */
+function keepTranslationsToEnglish(langDir: string): void {
+    const groups = new Set(Object.keys(parseJsonc(readFileSync(join(langDir, "en.jsonc"), "utf8")) as object));
+    for (const name of readdirSync(langDir)) {
+        const file = join(langDir, name);
+        if (name === "en.jsonc" || !name.endsWith(".jsonc")) continue;
+        const tree = parseJsonc(readFileSync(file, "utf8")) as Record<string, unknown>;
+        // stamps are keyed by the whole path; translations nest under each group
+        const kept = Object.entries(tree).filter(([key]) => groups.has(name === "stamps.jsonc" ? key.split(".")[0]! : key));
+        if (kept.length === Object.keys(tree).length) continue;
+        const text = readFileSync(file, "utf8");
+        const header = text.slice(0, text.indexOf("{"));
+        writeFileSync(file, `${header}${JSON.stringify(Object.fromEntries(kept), null, 4)}\n`);
+    }
 }
 
 function rmFile(file: string, files: string[]): void {

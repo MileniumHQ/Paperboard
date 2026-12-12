@@ -1,0 +1,56 @@
+{
+    "counter": {
+        "title": "Contador",
+        "subtitle": "Estado que vive solo en esta ventana",
+        "decrement": "Disminuir",
+        "increment": "Aumentar",
+        "reset": "Restablecer"
+    },
+    "notes": {
+        "title": "Notas",
+        "subtitle": "Se guarda en la configuración del panel con su id",
+        "label": "Nota",
+        "placeholder": "Escribe algo que valga la pena guardar",
+        "save": "Guardar nota",
+        "saved": "Guardada.",
+        "saveFailed": "No se pudo guardar la nota",
+        "loadFailed": "No se pudo cargar la nota",
+        "reading": "Leyendo la nota"
+    },
+    "service": {
+        "title": "Servicio",
+        "subtitle": "Consulta el servicio en segundo plano del panel y refleja lo que guarda",
+        "count": "Saludos dados hasta ahora: {count}",
+        "nameLabel": "Nombre",
+        "greet": "Saludar",
+        "greetFailed": "No se pudo saludar",
+        "loadFailed": "No se pudo conectar con el servicio",
+        "connecting": "Conectando con el servicio"
+    },
+    "greet": {
+        "nameRequired": "El nombre es obligatorio",
+        "nameTooLong": "El nombre debe tener 64 caracteres o menos",
+        "greeting": "¡Hola, {name}!"
+    },
+    "blocks": {
+        "general": "General",
+        "greet": {
+            "name": "Saludar",
+            "description": "Saluda a una persona por su nombre",
+            "text": "Saludar a {name}",
+            "nameInput": "Nombre",
+            "greeting": "Saludo"
+        }
+    },
+    "widget": {
+        "title": "Saludos",
+        "pressLabel": "Abrir el panel",
+        "failed": "El servicio no responde",
+        "retry": "Reintentar",
+        "loading": "Cargando",
+        "caption": "saludos"
+    },
+    "common": {
+        "tryAgain": "Intentar de nuevo"
+    }
+}
