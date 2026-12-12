@@ -16,7 +16,6 @@
 //     "requirements": [{ "name": "RAM", "detail": "16 GB" }],
 //     "languages": {
 //       "fr-CA": {
-//         "description": "Clavarder avec des modèles sur votre ordinateur",
 //         "about": "./store/fr-CA/about.md",
 //         "screenshots": [{ "light": "./store/fr-CA/1-light.png", "dark": "./store/fr-CA/1-dark.png", "alt": "Clavardage" }],
 //         "services": [{ "name": "Ollama", "detail": "Téléchargement des modèles" }]
@@ -26,7 +25,9 @@
 //
 // A language says the listing again in its own words and pictures: each
 // table and the screenshots have as many entries as English, in the same
-// order. What a language leaves out shows in English.
+// order. What a language leaves out shows in English. The panel's name and
+// description are translated in the manifest's own languages
+// (panelLanguages.ts).
 //
 // store/ is never packed into the install archive: screenshots are
 // registry media, not something every install should carry.
@@ -40,10 +41,10 @@ const MAX_ROW_NAME = 48;
 const MAX_ROW_DETAIL = 160;
 const MAX_ALT = 120;
 const MAX_URL = 1024;
-const MAX_DESCRIPTION = 160;
 
 export const STORE_TABLES = ["services", "credits", "requirements"] as const;
 export type StoreTable = (typeof STORE_TABLES)[number];
+const TRANSLATED: string[] = ["about", "screenshots", ...STORE_TABLES];
 
 export const STORE_IMAGE_TYPES: Record<string, string> = {
     png: "image/png",
@@ -66,9 +67,8 @@ export interface StoreScreenshot {
     alt?: string;
 }
 
-/** A listing in another language: the panel's description, and what it says differently from English. */
+/** A listing in another language: what it says differently from English. */
 export interface StoreTranslation {
-    description?: string;
     about?: string;
     screenshots?: StoreScreenshot[];
     services?: StoreRow[];
@@ -175,10 +175,8 @@ function strictTranslation(raw: unknown, language: string, english: Omit<StoreMa
     const field = `languages.${language}`;
     if (!isObject(raw)) throw new Error(`store.${field} must be an object`);
     const out: StoreTranslation = {};
-    if (raw.description !== undefined) {
-        const description = text(raw.description, MAX_DESCRIPTION);
-        if (!description) throw new Error(`store.${field}.description must be 1-${MAX_DESCRIPTION} characters`);
-        out.description = description;
+    for (const key of Object.keys(raw)) {
+        if (!TRANSLATED.includes(key)) throw new Error(`store.${field}.${key}: a listing translates its about, screenshots and tables; the panel's name and description are translated in the manifest's languages`);
     }
     if (raw.about !== undefined) {
         if (!english.about) throw new Error(`store.${field}.about translates an about the listing doesn't have`);
@@ -296,8 +294,6 @@ export function parseStoreListing(
         for (const [language, translation] of Object.entries(raw.languages)) {
             if (!isStoreLanguage(language) || !isObject(translation)) continue;
             const out: StoreTranslation = {};
-            const description = text(translation.description, MAX_DESCRIPTION);
-            if (description) out.description = description;
             const translatedAbout = lenientAbout(translation.about);
             if (translatedAbout) out.about = translatedAbout;
             if (Array.isArray(translation.screenshots)) out.screenshots = lenientScreenshots(translation.screenshots, allowData);
@@ -340,13 +336,7 @@ export function storeListingIn(listing: StoreListing, language: Language): Store
     const translation = language === "en" ? undefined : listing.languages?.[language];
     const { languages: _languages, ...english } = listing;
     if (!translation) return english;
-    const { description: _description, ...words } = translation;
-    return { ...english, ...words };
-}
-
-/** A panel's description as a language shows it: its listing's translation, or the panel's own. */
-export function storeDescriptionIn(listing: StoreListing | undefined, description: string | undefined, language: Language): string | undefined {
-    return (language === "en" ? undefined : listing?.languages?.[language]?.description) ?? description;
+    return { ...english, ...translation };
 }
 
 /** Multipart field name for one screenshot file at publish: English's, or a language's. */

@@ -2,7 +2,7 @@ import { createComputed, createMemo, createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { createRead, showError } from "@mileniumhq/paperui";
 import { panelsApi, registryUrl } from "@mileniumhq/paperapi";
-import { mergeRegistryWithInstalled, storeDescriptionIn, storeListingIn, type PanelItem, type RegistryPanelRecord, type StoreListing, type StoreScreenshot } from "@mileniumhq/paperapi/internal";
+import { mergeRegistryWithInstalled, storeListingIn, type PanelItem, type RegistryPanelRecord, type StoreListing, type StoreScreenshot } from "@mileniumhq/paperapi/internal";
 import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { panelUrl } from "../../lib/shell";
 import { launcherPanels, type LauncherComputer } from "../launcher/launcherPanels";
@@ -102,7 +102,6 @@ export function createLibrary(options: LibraryOptions) {
             const own = copy && panel.icon?.includes(".") ? panelUrl(copy.computerId, panel.id, panel.icon) : undefined;
             return {
                 ...panel,
-                description: storeDescriptionIn(panel.store, panel.description, currentLanguage()),
                 // a computer's own list still holds it, and reconciling would write over it there
                 widgets: undefined,
                 store: panel.store && registryListing(panel.store, registry),

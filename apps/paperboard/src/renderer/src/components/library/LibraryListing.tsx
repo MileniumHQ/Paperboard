@@ -1,6 +1,6 @@
 import { createMemo, For, onMount, Show, type Component } from "solid-js";
 import { createRead, flyFrom, formatBytes, PaperCard, PaperError, PaperFlex, PaperKeyValue, PaperKeyValueList, PaperLayeredIcon, PaperMarkdown, PaperPage, PaperSectionHeader, PaperStagger, PaperText } from "@mileniumhq/paperui";
-import { loadInstalledPanelMedia, storeDescriptionIn, storeListingIn, type StoreRow } from "@mileniumhq/paperapi/internal";
+import { loadInstalledPanelMedia, storeListingIn, type StoreRow } from "@mileniumhq/paperapi/internal";
 import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { readPanelListingFile } from "../../lib/shell";
 import { panelGlyph, publisherLabel, type LibraryInstall, type LibraryPanel } from "./library";
@@ -51,8 +51,6 @@ const LibraryListing: Component<LibraryListingProps> = (props) => {
         return listing ? storeListingIn(listing, currentLanguage()) : undefined;
     });
     const store = () => props.panel.store ?? ownListing();
-    // a panel's own listing may say what it is in this language
-    const description = () => storeDescriptionIn(own.value() ?? undefined, props.panel.description, currentLanguage());
 
     // the facts every panel has, last on the page like any listing's details
     const information = createMemo((): StoreRow[] => {
@@ -74,7 +72,7 @@ const LibraryListing: Component<LibraryListingProps> = (props) => {
                 </div>
                 <div class={styles.heroText}>
                     <PaperText as="h2" class={styles.title} size={12} weight={800} rounded>{props.panel.name}</PaperText>
-                    <PaperText size={4} color="text-subtle">{description() || t("library.noDescription")}</PaperText>
+                    <PaperText size={4} color="text-subtle">{props.panel.description || t("library.noDescription")}</PaperText>
                 </div>
                 <LibraryAction
                     panel={props.panel}

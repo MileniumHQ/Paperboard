@@ -423,12 +423,14 @@ export class PaperCraneEngine {
         return true;
     }
 
-    /** Shows the language the app that drives this computer shows, from now on and after a restart, and tells the panels' services. */
+    /** Shows the language the app that drives this computer shows, from now on and after a restart, and tells the panels' services and the apps listing its panels. */
     public async useLanguage(language: Language): Promise<void> {
         if (language === currentLanguage()) return;
         await keepLanguage(this.localDir, language);
         setLanguage(language);
         this.services.tellLanguage(language);
+        // panels are listed in the language too
+        this.panels.changed();
     }
 
     // Secret vault delegation — daemon-owned store, see credentials.ts

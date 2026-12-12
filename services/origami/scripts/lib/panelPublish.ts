@@ -21,6 +21,8 @@
 // updates. Publishing it again lists it again.
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
+import { validatePanelLanguages } from "@mileniumhq/paperapi/panelLanguages";
+import { validateWidgetDeclarations } from "@mileniumhq/paperapi/widgetManifest";
 import {
     iconKey,
     isValidPanelVersion,
@@ -200,6 +202,12 @@ function assertInput(upload: PanelUpload): string | null {
     }
     if (upload.manifest?.unlisted !== undefined && typeof upload.manifest.unlisted !== "boolean") {
         return "manifest unlisted must be true or false";
+    }
+    // the library shows the name and description in the app's language from these
+    try {
+        validatePanelLanguages(upload.manifest?.languages, validateWidgetDeclarations(upload.manifest?.widgets));
+    } catch (err) {
+        return `manifest ${errorMessage(err)}`;
     }
     if (upload.icon && !iconExtension(upload.icon.name)) {
         return `unsupported icon extension: '${upload.icon.name}' must be .png, .svg, or .webp`;

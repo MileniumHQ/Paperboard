@@ -52,6 +52,8 @@ function indexOf(panelDirs: string[], origin: string): Record<string, unknown> {
             description: manifest.description,
             publisher: manifest.publisher,
             ...(manifest.store ? { store: published(manifest.store, dir, media) } : {}),
+            // the name and description in other languages, as Origami keeps the manifest
+            ...(manifest.languages ? { manifest: { languages: manifest.languages } } : {}),
         }];
     }));
 }

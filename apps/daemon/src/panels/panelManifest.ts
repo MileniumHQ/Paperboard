@@ -1,7 +1,9 @@
 // Panel manifest validation: only known, bounded fields leave here.
 import * as path from "path";
 import { requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
-import { validateWidgetDeclarations } from "@mileniumhq/paperapi/widgetManifest";
+import { validateWidgetDeclarations, type WidgetDeclaration } from "@mileniumhq/paperapi/widgetManifest";
+import { panelIn, validatePanelLanguages } from "@mileniumhq/paperapi/panelLanguages";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { validateEndpointDeclarations } from "@mileniumhq/paperapi/endpointManifest";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { minPaperboardProblem } from "@mileniumhq/paperapi/minPaperboard";
@@ -100,6 +102,14 @@ export function validatePanelManifest(
         throw new Error(`Invalid endpoints in manifest for ${id}: ${errorMessage(err)}`);
     }
 
+    // shown in the language this computer shows, which is the app's
+    let languages;
+    try {
+        languages = validatePanelLanguages(record.languages, (manifest.widgets as WidgetDeclaration[] | undefined) ?? []);
+    } catch (err) {
+        throw new Error(`Invalid languages in manifest for ${id}: ${errorMessage(err)}`);
+    }
+
     // unknown manifest fields are dropped
-    return manifest;
+    return panelIn(manifest, languages, currentLanguage());
 }

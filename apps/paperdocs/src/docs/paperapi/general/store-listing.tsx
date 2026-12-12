@@ -36,7 +36,6 @@ export default function StoreListingDoc() {
         "requirements": [{ "name": "Network", "detail": "Internet access" }],
         "languages": {
             "fr-CA": {
-                "description": "La météo de vos villes",
                 "about": "./store/fr-CA/about.md",
                 "screenshots": [
                     { "light": "./store/fr-CA/1-light.png", "dark": "./store/fr-CA/1-dark.png", "alt": "Les prévisions de trois villes" }
@@ -108,8 +107,6 @@ export default function StoreListingDoc() {
 
 /** every field optional; one left out shows English's */
 interface StoreTranslation {
-    /** the panel's description, 1 to 160 characters */
-    description?: string;
     about?: string;
     /** as many as English has, in the same order */
     screenshots?: StoreScreenshot[];
@@ -146,6 +143,7 @@ interface StoreRow {
                 <li>The Panel Library shows the language Paperboard is set to, and English for any field a translation leaves out.</li>
                 <li>A translation says the same things as English: as many screenshots, in the same order, and as many rows in each section. Product and project names stay as they are; words like "Storage" in Recommended system are translated.</li>
                 <li>A translated <PaperCode>about</PaperCode> needs an English one.</li>
+                <li>The panel's name and description are translated in the manifest&apos;s own <PaperCode>languages</PaperCode>, not here. See <PaperLink href="/docs/paperapi/manifest/#languages">manifest.json</PaperLink>.</li>
                 <li>Each language's screenshots are uploaded with English's when the panel is published.</li>
                 <li>First-party panels translate every field into every language, and the strings gate checks that each translation is there and up to date with the English it was made from.</li>
                 <li><PaperCode>bun run shot &lt;panel&gt; --store --locale es-419,fr-CA</PaperCode> retakes a panel's translated screenshots.</li>
@@ -168,6 +166,7 @@ interface StoreRow {
                     <tr><td><PaperCode>store.languages.&lt;language&gt;: a listing is translated into es-419 or fr-CA</PaperCode></td><td>A language Paperboard isn't written in, or <PaperCode>en</PaperCode>.</td></tr>
                     <tr><td><PaperCode>store.languages.&lt;language&gt;.screenshots has &lt;n&gt; entries; store.screenshots has &lt;m&gt;</PaperCode></td><td>A translation has more or fewer screenshots than English. Sections give the same error with rows.</td></tr>
                     <tr><td><PaperCode>store.languages.&lt;language&gt;.about translates an about the listing doesn't have</PaperCode></td><td>A translated <PaperCode>about</PaperCode> without an English one.</td></tr>
+                    <tr><td><PaperCode>store.languages.&lt;language&gt;.&lt;field&gt;: a listing translates its about, screenshots and tables ...</PaperCode></td><td>A translation has another field, such as <PaperCode>description</PaperCode>, which belongs in the manifest&apos;s <PaperCode>languages</PaperCode>.</td></tr>
                     <tr><td><PaperCode>about exceeds the 32768-byte cap</PaperCode></td><td>The about file is over 32 KB.</td></tr>
                 </tbody>
             </PaperTable>
