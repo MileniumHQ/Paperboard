@@ -12,6 +12,7 @@ import "@mileniumhq/paperui/style.css";
 import "@mileniumhq/paperui/panel.css";
 import CounterPage from "./pages/CounterPage";
 import NotesPage from "./pages/NotesPage";
+import { t } from "./lang";
 // @if service
 import ServicePage from "./pages/ServicePage";
 // @endif
@@ -28,14 +29,14 @@ export default function App() {
                 onValueChange={(val) => setActiveTab(String(val))}
             >
                 <PaperListItem value="counter" icon="add">
-                    Counter
+                    {t("counter.title")}
                 </PaperListItem>
                 <PaperListItem value="notes" icon="edit">
-                    Notes
+                    {t("notes.title")}
                 </PaperListItem>
                 {/* @if service */}
                 <PaperListItem value="service" icon="sync_alt">
-                    Service
+                    {t("service.title")}
                 </PaperListItem>
                 {/* @endif */}
             </PaperList>

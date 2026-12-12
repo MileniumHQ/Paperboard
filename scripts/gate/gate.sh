@@ -14,8 +14,9 @@
 #   section names, and the house rules that kept coming back (a catch that
 #   only logs, an effect without on(), <For> fed fresh rows, fixed sleeps in
 #   tests).
-#   The app, the daemon, PaperUI and the panels also run the strings check
-#   (scripts/gate/check-strings.ts): their words live in lang/en.jsonc.
+#   The app, the daemon, PaperUI, the panels and the create-panel template
+#   also run the strings check (scripts/gate/check-strings.ts): their words
+#   live in lang/en.jsonc.
 #   paperboard, library, issues, the panels and the create-panel template run
 #   the styling check (scripts/gate/check-app-styling.sh): literal sizes,
 #   colors, motion, z-index and the like that have a PaperUI token, and
@@ -241,6 +242,7 @@ gstep paperui "paperui strings" run_in "$ROOT" bun scripts/gate/check-strings.ts
 gstep create-panel "create-panel typecheck:tests" run_in "$ROOT/packages/create-panel" bun run typecheck:tests
 gstep create-panel "create-panel tests" run_in "$ROOT/packages/create-panel" bun run test
 gstep create-panel "create-panel code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/create-panel/src packages/create-panel/bin packages/create-panel/test packages/create-panel/template
+gstep create-panel "create-panel template strings" run_in "$ROOT" bun scripts/gate/check-strings.ts packages/create-panel/template
 gstep create-panel "create-panel template styling" bash "$ROOT/scripts/gate/check-app-styling.sh" packages/create-panel/template
 gstep release "release typecheck" run_in "$ROOT/packages/release" bunx tsc --noEmit
 gstep release "release typecheck:tests" run_in "$ROOT/packages/release" bun run typecheck:tests

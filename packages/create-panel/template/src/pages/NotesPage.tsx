@@ -16,6 +16,7 @@ import {
 } from "@mileniumhq/paperui";
 import { config } from "@mileniumhq/paperapi";
 import { PANEL_ID } from "../panel";
+import { t } from "../lang";
 
 interface PanelConfig {
     note?: string;
@@ -40,21 +41,21 @@ export default function NotesPage() {
             await config.set({ ...(read ?? {}), note: note() }, PANEL_ID);
             setSaved(true);
         } catch (err) {
-            showError("Couldn't save the note", err, { retry: () => void save() });
+            showError(t("notes.saveFailed"), err, { retry: () => void save() });
         }
     };
 
     return (
         <>
-            <PaperPageHeader icon="edit" title="Notes" subtitle="Kept in the panel's config under its id" />
+            <PaperPageHeader icon="edit" title={t("notes.title")} subtitle={t("notes.subtitle")} />
             <Switch>
                 <Match when={stored.value()}>
                     <PaperCard>
                         <PaperFlex direction="column" padding="full" gap="full">
                             <PaperInput
                                 fullWidth
-                                label="Note"
-                                placeholder="Write something worth keeping"
+                                label={t("notes.label")}
+                                placeholder={t("notes.placeholder")}
                                 value={note()}
                                 onInput={(e) => {
                                     setNote(e.currentTarget.value);
@@ -62,10 +63,10 @@ export default function NotesPage() {
                                 }}
                             />
                             <PaperFlex direction="row" gap="half" align="center">
-                                <PaperButton onClick={() => void save()}>Save note</PaperButton>
+                                <PaperButton onClick={() => void save()}>{t("notes.save")}</PaperButton>
                                 <Show when={saved()}>
                                     <PaperText size={2} color="text-subtle">
-                                        Saved.
+                                        {t("notes.saved")}
                                     </PaperText>
                                 </Show>
                             </PaperFlex>
@@ -76,14 +77,14 @@ export default function NotesPage() {
                     {(err) => (
                         <PaperError
                             fill
-                            title="Couldn't load the note"
+                            title={t("notes.loadFailed")}
                             error={err()}
-                            action={{ label: "Try again", disabled: stored.loading(), onClick: () => void stored.reload() }}
+                            action={{ label: t("common.tryAgain"), disabled: stored.loading(), onClick: () => void stored.reload() }}
                         />
                     )}
                 </Match>
                 <Match when={true}>
-                    <PaperLoader loaderStatus="indeterminate" label="Reading the note" />
+                    <PaperLoader loaderStatus="indeterminate" label={t("notes.reading")} />
                 </Match>
             </Switch>
         </>
