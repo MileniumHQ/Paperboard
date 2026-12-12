@@ -1,4 +1,5 @@
-// Node loads this file itself (a Vite config imports it), so it imports nothing.
+// Node loads this file itself (a Vite config imports it), so it imports
+// nothing; a published package gives Node its build in dist/.
 
 /**
  * Lets a Vite build import lang/*.jsonc files (comments and all) the way Bun

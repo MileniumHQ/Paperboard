@@ -10,13 +10,24 @@
 //  unused-string    a string in lang/en.jsonc no code names
 //  hard-coded-text  words written straight into JSX, as text or as an
 //                   attribute such as title="…", instead of t("…")
+//  no-language      a date or number written with no locale, undefined or
+//                   a fixed one ("en"), so it doesn't follow the language
+//                   Paperboard shows: pass currentLanguage()
+//  translation      a lang/<language>.jsonc that isn't a whole translation of
+//                   lang/en.jsonc: every language Paperboard has is there,
+//                   with the same keys, the same {gaps}, and the plural forms
+//                   its language uses
+//  stale-translation a string whose English changed, or that is new, since
+//                   lang/stamps.jsonc says it was translated: translate it,
+//                   then bun run strings:stamp
 // A deliberate exception, such as a code sample, carries `strings: <reason>`
 // in a comment on its line or the line above.
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 import type * as TS from "typescript";
-import type { StringTree } from "../../packages/paperapi/src/strings";
+import { LANGUAGES, type Language, type StringTree } from "../../packages/paperapi/src/strings";
 import { parseJsonc } from "../../packages/paperapi/src/vite";
 
 const ROOT = join(import.meta.dir, "..", "..");
@@ -47,12 +58,130 @@ function listFiles(dir: string, out: string[]): void {
 }
 
 /** Every key a call can name: each string, and each group of plural forms as one. */
-function keysOf(tree: StringTree, prefix = "", out = new Set<string>()): Set<string> {
+export function keysOf(tree: StringTree, prefix = "", out = new Set<string>()): Set<string> {
     for (const [name, value] of Object.entries(tree)) {
         const key = prefix + name;
         if (typeof value === "string") out.add(key);
         else if (typeof value.other === "string" && Object.keys(value).every((form) => PLURAL_FORMS.has(form))) out.add(key);
         else keysOf(value, `${key}.`, out);
+    }
+    return out;
+}
+
+// calls whose first argument is the locale
+const LOCALE_FIRST = new Set(["toLocaleString", "toLocaleDateString", "toLocaleTimeString"]);
+const INTL_FORMATS = new Set(["DateTimeFormat", "NumberFormat", "RelativeTimeFormat", "PluralRules", "ListFormat", "DisplayNames"]);
+
+const isPluralGroup = (value: string | StringTree): value is Record<string, string> =>
+    typeof value === "object" && typeof value.other === "string" && Object.keys(value).every((form) => PLURAL_FORMS.has(form));
+// no locale, `undefined` or `[]` (the system's), or one written in ("en")
+const noLocale = (arg: TS.Expression | undefined) =>
+    !arg || (ts.isIdentifier(arg) && arg.text === "undefined") || (ts.isArrayLiteralExpression(arg) && arg.elements.length === 0) || ts.isStringLiteral(arg);
+const gapsOf = (text: string) => new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!));
+const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
+const listed = (set: Iterable<string>) => [...set].map((x) => `{${x}}`).join(", ") || "none";
+
+/** Where a translation differs in shape from English: a key, a gap or a plural form. */
+export function checkTranslation(en: StringTree, translated: StringTree, language: Language): string[] {
+    const forms = new Set<string>(new Intl.PluralRules(language).resolvedOptions().pluralCategories);
+    const out: string[] = [];
+    const walk = (source: StringTree, target: StringTree, prefix: string) => {
+        for (const name of Object.keys(target)) {
+            if (!(name in source)) out.push(`"${prefix}${name}" isn't in lang/en.jsonc: remove it`);
+        }
+        for (const [name, value] of Object.entries(source)) {
+            const key = prefix + name;
+            const there = target[name];
+            if (there === undefined) {
+                out.push(`"${key}" isn't translated`);
+            } else if (typeof value === "string") {
+                if (typeof there !== "string") out.push(`"${key}" is a string in lang/en.jsonc, not a group`);
+                else if (!sameSet(gapsOf(value), gapsOf(there))) out.push(`"${key}" has the gaps ${listed(gapsOf(there))}, not ${listed(gapsOf(value))}`);
+            } else if (isPluralGroup(value)) {
+                if (typeof there !== "object" || !isPluralGroup(there)) {
+                    out.push(`"${key}" is a group of plural forms in lang/en.jsonc`);
+                    continue;
+                }
+                const have = new Set(Object.keys(there));
+                if (!sameSet(have, forms)) out.push(`"${key}" has the plural forms ${[...have].join(", ")}; ${language} uses ${[...forms].join(", ")}`);
+                // every form may drop {count} ("a file"), but keeps the gaps every English
+                // form has, and adds none English has nowhere
+                const all = new Set(Object.values(value).flatMap((text) => [...gapsOf(text)]));
+                const kept = [...gapsOf(value.other)].filter((gap) => gap !== "count" && Object.values(value).every((text) => gapsOf(text).has(gap)));
+                for (const [form, text] of Object.entries(there)) {
+                    const gaps = gapsOf(text);
+                    const extra = [...gaps].filter((gap) => !all.has(gap));
+                    const lost = kept.filter((gap) => !gaps.has(gap));
+                    if (extra.length || lost.length) out.push(`"${key}.${form}" has the gaps ${listed(gaps)}; lang/en.jsonc's are ${listed(all)}`);
+                }
+            } else if (typeof there !== "object") {
+                out.push(`"${key}" is a group in lang/en.jsonc, not a string`);
+            } else {
+                walk(value, there, `${key}.`);
+            }
+        }
+    };
+    walk(en, translated, "");
+    return out;
+}
+
+/** A string, or a group of plural forms, by its key. */
+export function valueAt(tree: StringTree, key: string): string | StringTree | undefined {
+    let at: string | StringTree | undefined = tree;
+    for (const name of key.split(".")) at = typeof at === "object" ? at[name] : undefined;
+    return at;
+}
+
+/** What a string was when it was translated, in eight letters. */
+export function fingerprint(value: string | StringTree | undefined): string {
+    if (value === undefined) return "-";
+    const text = typeof value === "string" ? value : JSON.stringify(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+    return createHash("sha256").update(text).digest("hex").slice(0, 8);
+}
+
+export const STAMP_LANGUAGES = Object.keys(LANGUAGES) as Language[];
+export const STAMPS_HEADER = `// Made by bun run strings:stamp; don't edit by hand.
+// What each string was when it was last translated: a fingerprint of it in
+// ${STAMP_LANGUAGES.join(", ")}, in that order. A string whose English no
+// longer matches is translated again before the gate passes.
+`;
+
+/** lang/stamps.jsonc: each key's fingerprints, in STAMP_LANGUAGES order. */
+export function readStamps(langDir: string): Map<string, string[]> {
+    const file = join(langDir, "stamps.jsonc");
+    if (!existsSync(file)) return new Map();
+    const stamps = parseJsonc(readFileSync(file, "utf8")) as Record<string, string>;
+    return new Map(Object.entries(stamps).map(([key, line]) => [key, line.split(" ")]));
+}
+
+export function writeStamps(stamps: Map<string, string[]>): string {
+    const lines = [...stamps].map(([key, prints]) => `    ${JSON.stringify(key)}: "${prints.join(" ")}"`);
+    return `${STAMPS_HEADER}{\n${lines.join(",\n")}\n}\n`;
+}
+
+/** Every language's tree in a lang folder, English first; a missing one is empty. */
+export function readLanguages(langDir: string): StringTree[] {
+    return STAMP_LANGUAGES.map((language) => {
+        const file = join(langDir, `${language}.jsonc`);
+        return existsSync(file) ? (parseJsonc(readFileSync(file, "utf8")) as StringTree) : {};
+    });
+}
+
+/** Where lang/stamps.jsonc doesn't match the strings as they are now. */
+export function checkStamps(langDir: string): string[] {
+    const trees = readLanguages(langDir);
+    const stamps = readStamps(langDir);
+    const keys = keysOf(trees[0]!);
+    const out: string[] = [];
+    for (const key of keys) {
+        const prints = stamps.get(key);
+        const now = trees.map((tree) => fingerprint(valueAt(tree, key)));
+        if (!prints) out.push(`"${key}" is new since the last translation: translate it, then bun run strings:stamp`);
+        else if (prints[0] !== now[0]) out.push(`"${key}" changed in English since it was translated: translate it again, then bun run strings:stamp`);
+        else if (prints.join(" ") !== now.join(" ")) out.push(`"${key}" was translated again since the last stamp: bun run strings:stamp`);
+    }
+    for (const key of stamps.keys()) {
+        if (!keys.has(key)) out.push(`"${key}" is stamped but no longer in lang/en.jsonc: bun run strings:stamp`);
     }
     return out;
 }
@@ -67,7 +196,26 @@ export function checkPackage(dir: string): Hit[] {
     if (!existsSync(langFile)) {
         return [{ file: relative(ROOT, dir), line: 0, rule: "missing-string", message: "no lang/en.jsonc: the package's words go there" }];
     }
-    const keys = keysOf(parseJsonc(readFileSync(langFile, "utf8")) as StringTree);
+    const en = parseJsonc(readFileSync(langFile, "utf8")) as StringTree;
+    const keys = keysOf(en);
+    const langDir = join(dir, "lang");
+    for (const name of readdirSync(langDir)) {
+        const language = name.replace(/\.jsonc$/, "");
+        if (language === "en" || language === "stamps" || language === name) continue;
+        const file = relative(ROOT, join(langDir, name));
+        if (!Object.hasOwn(LANGUAGES, language)) {
+            hits.push({ file, line: 0, rule: "translation", message: `Paperboard isn't written in "${language}" (packages/paperapi/src/strings.ts LANGUAGES)` });
+            continue;
+        }
+        const translated = parseJsonc(readFileSync(join(langDir, name), "utf8")) as StringTree;
+        for (const message of checkTranslation(en, translated, language as Language)) hits.push({ file, line: 0, rule: "translation", message });
+    }
+    for (const language of Object.keys(LANGUAGES)) {
+        if (!existsSync(join(langDir, `${language}.jsonc`))) {
+            hits.push({ file: relative(ROOT, langDir), line: 0, rule: "translation", message: `no ${language}.jsonc: every language Paperboard has is translated` });
+        }
+    }
+    for (const message of checkStamps(langDir)) hits.push({ file: relative(ROOT, join(langDir, "stamps.jsonc")), line: 0, rule: "stale-translation", message });
     const used = new Set<string>();
     const files: string[] = [];
     listFiles(dir, files);
@@ -94,6 +242,19 @@ export function checkPackage(dir: string): Hit[] {
                     } else {
                         hit(node, "built-key", "write the key out whole, so the gate can match it to lang/en.jsonc");
                     }
+                }
+            }
+            // a date, number or sort in the system's language, not Paperboard's
+            if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+                const method = node.expression.name.text;
+                const locale = LOCALE_FIRST.has(method) ? node.arguments[0] : null;
+                if (locale !== null && noLocale(locale)) {
+                    hit(node, "no-language", `${method} without the language Paperboard shows: pass currentLanguage()`);
+                }
+            }
+            if (ts.isNewExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "Intl" && INTL_FORMATS.has(node.expression.name.text)) {
+                if (noLocale(node.arguments?.[0])) {
+                    hit(node, "no-language", `Intl.${node.expression.name.text} without the language Paperboard shows: pass currentLanguage()`);
                 }
             }
             if (ts.isJsxText(node) && hasWords(node.text) && !isIconName(node.text)) {

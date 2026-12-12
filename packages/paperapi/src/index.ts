@@ -30,6 +30,7 @@ export { GO_TO_PLACE_MESSAGE, PAGE_BACK_MESSAGE, PAGE_CRUMBS_MESSAGE, pageCrumbs
 export { FRAME_LOOK_MESSAGE, MOBILE_MODE_MESSAGE, type FrameLook } from "./frameLook";
 export { LEAVE_ANSWER_MESSAGE, LEAVE_REQUEST_MESSAGE, setUnsavedChanges, UNSAVED_CHANGES_MESSAGE, type LeaveAnswerMessage, type UnsavedChangesMessage } from "./unsavedChanges";
 export { FRAME_BACKGROUND_MESSAGE, frameBackgroundMessage, isFrameBackgroundColor, type FrameBackgroundMessage } from "./frameBackground";
+export { LANGUAGES, capitalize, currentLanguage, isLanguage, languageFor, type Language } from "./strings";
 export * from "./package";
 export * from "./file";
 export * from "./process";

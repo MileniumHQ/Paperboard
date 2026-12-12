@@ -1,3 +1,4 @@
+import { currentLanguage } from "./strings";
 import type { WidgetDeclaration } from "./widgetManifest";
 import type { EndpointDeclarations } from "./endpointManifest";
 import { parseStoreListing, type StoreListing } from "./storeListing";
@@ -69,7 +70,7 @@ function releaseDate(value: string | undefined): string | undefined {
     if (!value) return undefined;
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return undefined;
-    return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    return date.toLocaleDateString(currentLanguage(), { year: "numeric", month: "short", day: "numeric" });
 }
 
 /**

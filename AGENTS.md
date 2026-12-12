@@ -26,6 +26,7 @@ Paperboard is a dashboard for self-hostable programs. Panels are like the apps. 
 - **Suicide prevention:** Never run `pkill` or `killall` (it can kill your own shell or another session). Stop only PIDs you started.
 - **Leave the real app alone:** Never kill the installed Paperboard app or its workloads (game servers, supervisors). If it crashed, check whether a session killed it first.
 - **Launching from an agent shell:** `ELECTRON_RUN_AS_NODE=1` crashes Electron—launch with `env -u ELECTRON_RUN_AS_NODE`, a throwaway `PAPERBOARD_DIR`, and `--user-data-dir`.
+- **Translations:** words people see live in each package's `lang/en.jsonc`. When you change or add English there, update `lang/es-419.jsonc` and `lang/fr-CA.jsonc` in the same commit, following [lang/GLOSSARY.md](lang/GLOSSARY.md), then run `bun run strings:stamp`. The gate fails on a missing or stale translation.
 - When making blocks, placeholders are the type (e.g. `"Text"` or `"Channel ID"`), not example values (e.g. `"Example Text"`, `"1234567890"`).
 - **Be careful with deletes:** stop a service before touching its files, and keep user data on uninstall.
 
