@@ -69,7 +69,7 @@ const isPreviewBlock = (v: unknown): v is PreviewBlock =>
 /** A miniature the page sent, or null when it isn't one. */
 export function readPreview(raw: unknown): CanvasPreview | null {
     if (raw === null || raw === undefined) return null;
-    // stacks drawn as boxes, by a Blocks from before miniatures showed their blocks: drawn again on the next edit
+    // stacks drawn as boxes, by a Blocks from before miniatures showed their blocks: drawn again when it next opens
     if (isRecord(raw) && "rects" in raw && !("blocks" in raw)) return null;
     if (!isRecord(raw) || !isRect(raw.bounds) || !Array.isArray(raw.blocks) || !raw.blocks.every(isPreviewBlock)) throw new Error(t("projects.previewBroken"));
     return { bounds: raw.bounds, blocks: raw.blocks.slice(0, MAX_PREVIEW_BLOCKS) };
@@ -95,7 +95,7 @@ export function readProjectIndex(saved: unknown): ProjectMeta[] | null {
         try {
             preview = readPreview(p.preview);
         } catch (err) {
-            // quiet: a miniature is drawn again on the next edit; the project itself is fine
+            // quiet: a miniature is drawn again when the project next opens; the project itself is fine
             console.error(`[${PANEL_ID}] project ${p.id}'s canvas preview was dropped: ${errorMessage(err)}`);
         }
         return {
@@ -262,6 +262,22 @@ export class ProjectStore {
                 await this.writeIndex();
             } catch (err) {
                 Object.assign(project, before);
+                throw err;
+            }
+            return this.summary(project);
+        });
+    }
+
+    /** A miniature drawn for a project that had none: its flows didn't change, so it isn't an edit. */
+    setPreview(id: unknown, preview: CanvasPreview | null): Promise<ProjectSummary> {
+        return this.serial(async () => {
+            const project = this.require(id);
+            const before = project.meta.preview;
+            project.meta.preview = preview;
+            try {
+                await this.writeIndex();
+            } catch (err) {
+                project.meta.preview = before;
                 throw err;
             }
             return this.summary(project);

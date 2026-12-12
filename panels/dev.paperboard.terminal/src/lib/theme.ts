@@ -1,4 +1,4 @@
-import { getVar } from "@mileniumhq/paperui";
+import { getVar, getVarHex } from "@mileniumhq/paperui";
 
 // xterm paints a canvas, so it needs the theme's resolved values; a token
 // that isn't defined is a broken stylesheet, not a reason to guess a color
@@ -17,10 +17,11 @@ export function screenColors() {
     const yellow = token("warning");
     const lightText = token("text-subtle");
     const selection = token("selection");
+    // the screen is the paper its active tab sits on
+    const background = token("surface-raised");
     return {
         theme: {
-            // the screen is the paper its active tab sits on
-            background: token("surface-raised"),
+            background,
             foreground: fg,
             cursor: blue,
             selectionBackground: selection,
@@ -37,11 +38,12 @@ export function screenColors() {
             brightBlue: blue,
             brightWhite: fg,
         },
+        // xterm takes only #rrggbb for a match's highlight
         search: {
-            matchBackground: selection,
-            matchOverviewRuler: blue,
-            activeMatchBackground: yellow,
-            activeMatchColorOverviewRuler: yellow,
+            matchBackground: getVarHex("selection", background),
+            matchOverviewRuler: getVarHex("primary", background),
+            activeMatchBackground: getVarHex("warning", background),
+            activeMatchColorOverviewRuler: getVarHex("warning", background),
         },
     };
 }

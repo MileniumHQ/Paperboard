@@ -211,7 +211,8 @@ const PanelFrame: Component<PanelFrameProps> = (props) => {
         if (free) (painted ? frame : layer)?.focus({ preventScroll: true });
     }));
     return <div ref={layer} class={styles.panelLayer} classList={{ [styles.away]: !props.current }} data-panel-layer="" role="group" aria-label={props.heading.name} tabIndex={-1}>
-        <iframe ref={frame} data-panel-key={props.panelKey} title={props.heading.name}
+        {/* data-loading: the loading screen still covers it (scripts that drive the app wait on this) */}
+        <iframe ref={frame} data-panel-key={props.panelKey} data-loading={overlay() !== null ? "" : undefined} title={props.heading.name}
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups" /* strings: iframe permissions */
             allow="clipboard-read; clipboard-write; microphone; camera; display-capture"
             onLoad={() => { frame?.contentWindow?.postMessage({ type: "paperboard:initialize", generation, ...requireFrameState(), pageBars: true }, "*"); }}

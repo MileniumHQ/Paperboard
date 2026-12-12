@@ -111,6 +111,8 @@ export const blocksContract = defineContract(PANEL_ID, {
             input: shape.object({ project: shape.text(), flows: savedFlows, preview: shape.nullable(canvasPreview), by: shape.text() }),
             output: projectSummary,
         },
+        /** a miniature for a project that has none, drawn when it opens; not an edit */
+        setPreview: { input: shape.object({ project: shape.text(), preview: canvasPreview }), output: projectSummary },
         /** starts the project's "When Run is clicked" flows; how many started */
         runFlows: { input: inProject, output: shape.number() },
         /** stops the project's runs; how many were stopped */

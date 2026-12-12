@@ -30,14 +30,14 @@ import {
 } from "@mileniumhq/paperui";
 import { builtinBlocks, builtinPlaceholder } from "./lib/blockDefs";
 import { followInputs, registerChoicesField, setChoicesProject } from "./lib/choicesField";
-import { setLibraryTop, type LibraryFlyout } from "./lib/libraryFlyout";
+import { setLibraryTop, uiGap, type LibraryFlyout } from "./lib/libraryFlyout";
 import { tokenPixels } from "./lib/tokens";
 import { loadBlockFonts } from "./lib/paperRenderer";
 import { lookOf, setComputerLooks, setPanelIcons } from "./lib/blockStyles";
 import { HEADING_KIND, type HeadingInfo } from "./lib/libraryHeading";
 import { setTextPlaceholders } from "./lib/textField";
 import type { TrashState } from "./lib/trashZone";
-import { createCanvas, type Canvas } from "./lib/canvas";
+import { createCanvas, resizeCanvas, type Canvas } from "./lib/canvas";
 import "./lib/undrawnFields";
 import { BUILTIN, parseEntry, parseRegistryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { isScheduleHat } from "./lib/schedule";
@@ -79,6 +79,7 @@ export default function Editor(props: {
     const state = () => place()?.state ?? blocksContract.state.initial;
     let host!: HTMLDivElement;
     let trashTile!: HTMLDivElement;
+    let expandButton!: HTMLDivElement;
     const [trash, setTrash] = createSignal<TrashState>({ dragging: false, over: false });
     let workspace: Blockly.WorkspaceSvg | undefined;
     // the Library is collapsed as the person chose, or else while the editor is too narrow
@@ -117,10 +118,9 @@ export default function Editor(props: {
             showErrors();
             showRunProgress();
         },
-        needsPreview: () => {
-            const project = props.project();
-            return project.preview === null && project.editedAt === project.createdAt;
-        },
+        needsPreview: () => props.project().preview === null,
+        // a gap in, and under the Library's button when it's collapsed
+        start: () => ({ left: uiGap(), top: collapsed() ? expandButton.offsetTop + expandButton.offsetHeight + uiGap() : uiGap() }),
     });
     // Try again waits on the load it started; a load that fails says why over the canvas
     const [loadingAgain, setLoadingAgain] = createSignal(false);
@@ -378,24 +378,33 @@ export default function Editor(props: {
             if (!flyout) return;
             const list = flyout.element();
             const move = ++libraryMove;
-            list.classList.remove(styles.libraryEnter!, styles.libraryExit!);
+            // the flows go along with the Library, out of its way and back
+            const moving = [list, workspace.getCanvas(), workspace.getBubbleCanvas()];
+            const still = () => {
+                for (const el of moving) el.classList.remove(styles.libraryEnter!, styles.libraryExit!);
+            };
+            still();
             const settle = () => {
                 if (move !== libraryMove || !workspace) return;
                 if (!shown) flyout.setShown(false);
-                list.classList.remove(styles.libraryEnter!, styles.libraryExit!);
-                Blockly.svgResize(workspace);
+                still();
+                resizeCanvas(workspace);
             };
             // drawn for the first time: as it is, with nothing to move from
             if (!previous?.[1]) {
                 flyout.setShown(shown);
                 return settle();
             }
-            if (shown) flyout.setShown(true);
+            // the canvas makes room at once, and the flows slide over from where they were as the Library comes in
+            if (shown) {
+                flyout.setShown(true);
+                resizeCanvas(workspace);
+            }
             // the whole Library moves its own width, the rail and the list together
             body.style.setProperty("--library-slide", `${list.getBoundingClientRect().right - body.getBoundingClientRect().left}px`);
             // read between the classes, so the way out doesn't pick up where the way in left off
             void getComputedStyle(list).animationName;
-            list.classList.add(shown ? styles.libraryEnter! : styles.libraryExit!);
+            for (const el of moving) el.classList.add(shown ? styles.libraryEnter! : styles.libraryExit!);
             // quiet: a newer move took the list over, and that one settles it
             void Promise.all(list.getAnimations().map((animation) => animation.finished)).then(settle, () => {});
         }),
@@ -404,8 +413,11 @@ export default function Editor(props: {
     /** Narrow: the editor is less wide than the room the Library and the canvas need side by side. */
     const bodyRef = (el: HTMLDivElement) => {
         body = el;
-        const observer = new ResizeObserver(() => setNarrow(el.clientWidth < tokenPixels("--paper-size-panel-wide")));
+        const measure = () => setNarrow(el.clientWidth < tokenPixels("--paper-size-panel-wide"));
+        const observer = new ResizeObserver(measure);
         observer.observe(el);
+        // measured on mount too, before the canvas is drawn: a narrow editor draws it with the Library collapsed
+        onMount(measure);
         onCleanup(() => observer.disconnect());
     };
 
@@ -679,7 +691,7 @@ export default function Editor(props: {
                         </Show>
                         <Show when={!flows.loadError()}>
                             <Show when={collapsed()}>
-                                <div class={styles.expand}>
+                                <div ref={expandButton} class={styles.expand}>
                                     <PaperButton size="tiny" onClick={() => setCollapsed(false)} title={t("editor.openLibrary")}>
                                         <PaperIcon>menu_open</PaperIcon>
                                         {t("editor.library")}

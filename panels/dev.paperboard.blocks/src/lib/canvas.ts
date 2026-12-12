@@ -28,6 +28,18 @@ focus.focusNode = (node) => {
     if (focus.isRegistered(node.getFocusableTree())) focusNode(node);
 };
 
+/**
+ * Lays the canvas out again for its size now. Its blocks keep their place from
+ * the canvas's top-left edge, so they move with the edge as the Library comes
+ * or goes: Blockly's own resize moves them by its scrollbars' share instead.
+ */
+export function resizeCanvas(workspace: Blockly.WorkspaceSvg): void {
+    const x = workspace.scrollX;
+    const y = workspace.scrollY;
+    Blockly.svgResize(workspace);
+    workspace.scroll(x, y);
+}
+
 export interface Canvas {
     workspace: Blockly.WorkspaceSvg;
     dispose(): void;
@@ -71,17 +83,11 @@ export function createCanvas(
     // The canvas is laid out again when its size changes, but not under a
     // block being dragged: Blockly would scroll to fit the block where it
     // was picked up, and it would leave the pointer. That waits for the drop.
-    // Its blocks keep their place on the screen as its left edge moves (the
-    // Library's rail coming or going), rather than jumping with the edge.
     let fitWaiting = false;
-    let left = host.getBoundingClientRect().left;
     const fit = () => {
         fitWaiting = workspace.isDragging();
         if (fitWaiting) return;
-        Blockly.svgResize(workspace);
-        const now = host.getBoundingClientRect().left;
-        if (now !== left) workspace.scroll(workspace.scrollX - (now - left), workspace.scrollY);
-        left = now;
+        resizeCanvas(workspace);
     };
     const resize = new ResizeObserver(fit);
     resize.observe(host);

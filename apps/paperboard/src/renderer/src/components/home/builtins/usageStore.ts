@@ -122,5 +122,7 @@ export function useUsage(computerId: Accessor<string>, active: Accessor<boolean>
     };
     // readings since something began watching this computer; they go with the poller
     const history = () => current()?.history() ?? [];
-    return { state, history, retry };
+    // its widget says it's busy until the first reading is in (aria-busy)
+    const busy = () => state().kind === "loading";
+    return { state, history, retry, busy };
 }

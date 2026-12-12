@@ -22,6 +22,7 @@
     },
     "devDependencies": {
         "@types/node": "^24.19.2",
+        "shotkit": "workspace:*",
         "testkit": "workspace:*",
         "typescript": "~6.0.3",
         "vite": "^8.3.8",

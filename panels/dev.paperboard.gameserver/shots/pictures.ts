@@ -1,0 +1,141 @@
+// Pictures drawn for Game Server's scenes, pixel by pixel: each player's
+// Minecraft skin, the server's icon and the add-ons' icons. None is anyone's real art.
+import { PNG } from "pngjs";
+import type { IconName, Player } from "./data";
+
+type Rgb = [number, number, number];
+const rgb = (hex: string): Rgb => [Number.parseInt(hex.slice(1, 3), 16), Number.parseInt(hex.slice(3, 5), 16), Number.parseInt(hex.slice(5, 7), 16)];
+const shade = ([r, g, b]: Rgb, by: number): Rgb => [r, g, b].map((c) => Math.max(0, Math.min(255, Math.round(c * by)))) as Rgb;
+
+function canvas(width: number, height: number) {
+    const png = new PNG({ width, height });
+    png.data.fill(0);
+    const set = (x: number, y: number, color: Rgb, alpha = 255) => {
+        const i = (y * width + x) * 4;
+        png.data[i] = color[0];
+        png.data[i + 1] = color[1];
+        png.data[i + 2] = color[2];
+        png.data[i + 3] = alpha;
+    };
+    const rect = (x: number, y: number, w: number, h: number, color: Rgb, alpha = 255) => {
+        for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) set(x + dx, y + dy, color, alpha);
+    };
+    return { png, set, rect, bytes: () => PNG.sync.write(png) };
+}
+
+/**
+ * A 64×64 skin in Minecraft's layout: the head's six faces, the body, arms
+ * and legs, and a hat layer over the face for a player who wears one.
+ */
+export function skinPng(player: Player): Buffer {
+    const { set, rect, bytes } = canvas(64, 64);
+    const hair = rgb(player.look.hair);
+    const skin = rgb(player.look.skin);
+    const shirt = rgb(player.look.shirt);
+    const legs = rgb(player.look.legs);
+    const eyes = rgb(player.look.eyes);
+    // head: top, bottom, then right, front, left, back, each 8×8
+    rect(8, 0, 8, 8, hair);
+    rect(16, 0, 8, 8, skin);
+    for (const x of [0, 8, 16, 24]) {
+        rect(x, 8, 8, 8, skin);
+        rect(x, 8, 8, x === 24 ? 6 : 2, hair);
+    }
+    // the face: a fringe, sideburns, eyes with a white, a mouth
+    set(8, 10, hair);
+    set(15, 10, hair);
+    set(8, 11, hair);
+    set(15, 11, hair);
+    set(9, 12, [245, 245, 245]);
+    set(10, 12, eyes);
+    set(13, 12, eyes);
+    set(14, 12, [245, 245, 245]);
+    rect(11, 14, 2, 1, shade(skin, 0.72));
+    rect(10, 13, 4, 1, shade(skin, 0.9));
+    // body, arms and legs
+    rect(16, 16, 24, 16, shirt);
+    rect(20, 20, 8, 12, shirt);
+    rect(40, 16, 16, 16, shirt);
+    rect(44, 26, 4, 6, skin);
+    rect(32, 48, 16, 16, shirt);
+    rect(36, 58, 4, 6, skin);
+    rect(0, 16, 16, 16, legs);
+    rect(16, 48, 16, 16, legs);
+    rect(4, 28, 4, 4, shade(legs, 0.6));
+    if (player.look.hat) {
+        // a beanie on the hat layer: the crown and a band across the forehead
+        const hat = rgb(player.look.hat);
+        rect(40, 0, 8, 8, hat);
+        for (const x of [32, 40, 48, 56]) rect(x, 8, 8, 2, hat);
+        rect(40, 9, 8, 1, shade(hat, 0.82));
+    }
+    return bytes();
+}
+
+/** the server's 64×64 icon: a hill under a sun, with a little house on it */
+export function serverIconPng(): Buffer {
+    const { set, rect, bytes } = canvas(64, 64);
+    for (let y = 0; y < 64; y++) rect(0, y, 64, 1, [Math.round(120 + y * 1.2), Math.round(180 + y * 0.8), 240]);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if ((x - 46) ** 2 + (y - 16) ** 2 < 64) set(x, y, [255, 214, 92]);
+    for (let x = 0; x < 64; x++) {
+        const top = Math.round(40 + 8 * Math.cos((x - 22) / 14));
+        for (let y = top; y < 64; y++) set(x, y, y < top + 3 ? [126, 200, 92] : y < top + 6 ? [98, 168, 70] : [134, 96, 67]);
+    }
+    rect(16, 30, 14, 12, [196, 150, 98]);
+    rect(20, 35, 5, 7, [110, 76, 46]);
+    for (let i = 0; i < 9; i++) rect(14 + i, 30 - i, 18 - i * 2, 1, [178, 64, 52]);
+    rect(26, 33, 3, 3, [255, 236, 170]);
+    return bytes();
+}
+
+// An add-on's 64×64 icon: a 16×16 drawing, each pixel four wide, on a tile of
+// its colour. "a" is the drawing's main colour, "b" its second, "c" a light.
+const ICONS: Record<IconName, { tile: string; a: string; b: string; c: string; rows: string[] }> = {
+    cube: { tile: "#2f7d4f", a: "#8fd16a", b: "#5aa647", c: "#3c7a35", rows: [
+        "................", "................", ".......aa.......", ".....aaaaaa.....", "...aaaaaaaaaa...", "..aaaaaaaaaaaa..",
+        "..baaaaaaaaaac..", "..bbbaaaaaaccc..", "..bbbbbaaccccc..", "..bbbbbbcccccc..", "..bbbbbbcccccc..", "..bbbbbbcccccc..",
+        "...bbbbbccccc...", ".....bbbccc.....", ".......bc.......", "................"] },
+    key: { tile: "#5b3fa8", a: "#f5c542", b: "#c9962a", c: "#fff1b8", rows: [
+        "................", "................", "...aaaa.........", "..aaccaa........", ".aac..caa.......", ".aa....aa.......",
+        ".aa....aaaaaaaa.", ".aac..caabbbbba.", "..aaccaa....ab..", "...aaaa.....ab..", "............aa..", "..........aab...",
+        "..........ab....", "................", "................", "................"] },
+    mic: { tile: "#1f6f8b", a: "#e9eef2", b: "#9fb3c1", c: "#ffffff", rows: [
+        "................", "......aaaa......", ".....acaaaa.....", ".....aaaaaa.....", ".....acaaab.....", ".....aaaaab.....",
+        "...b.aaaaab.b...", "...b.abbbbb.b...", "...bb......bb...", "....bbb..bbb....", "......bbbb......", ".......bb.......",
+        ".......bb.......", ".....bbbbbb.....", "................", "................"] },
+    wand: { tile: "#b5432f", a: "#6b4226", b: "#3d2414", c: "#ffe27a", rows: [
+        "................", "..........c.....", "...........c..c.", "........c..cc...", ".........cccc...", "..........ccc.c.",
+        ".........aac....", "........aab.c...", ".......aab......", "......aab.......", ".....aab........", "....aab.........",
+        "...aab..........", "..aab...........", "..bb............", "................"] },
+    pickaxe: { tile: "#33414d", a: "#6fe3d8", b: "#2fb0a6", c: "#8a5a32", rows: [
+        "................", "....aaaaaa......", "...abbbbbbaa....", "...aa....bba....", ".........cbba...", "........c..ba...",
+        ".......c...ba...", "......c.....a...", ".....c..........", "....c...........", "...c............", "..c.............",
+        ".c..............", "................", "................", "................"] },
+    shield: { tile: "#2c5aa0", a: "#dfe8f5", b: "#9db4d6", c: "#f2b84b", rows: [
+        "................", "..aaaaaaaaaaaa..", "..abbbbbbbbbba..", "..abbbbccbbbba..", "..abbbbccbbbba..", "..abbccccccbba..",
+        "..abbccccccbba..", "..abbbbccbbbba..", "..abbbbccbbbba..", "...abbbccbbba...", "...abbbbbbbba...", "....abbbbbba....",
+        ".....abbbba.....", "......abba......", ".......aa.......", "................"] },
+    arrows: { tile: "#3f3f9e", a: "#ffffff", b: "#a9b4ff", c: "#ffffff", rows: [
+        "................", "................", "..........a.....", "..........aa....", "..aaaaaaaaaaa...", "..aaaaaaaaaaaa..",
+        "..........aa....", "..........a.....", ".....b..........", "....bb..........", "...bbbbbbbbbbb..", "..bbbbbbbbbbbb..",
+        "....bb..........", ".....b..........", "................", "................"] },
+    tree: { tile: "#4a6b2c", a: "#7cc35a", b: "#4f8f3a", c: "#7a4f2a", rows: [
+        "................", "......aaaa......", "....aaaaaaaa....", "...aaaaabaaaa...", "..aaabaaaaabaa..", "..aaaaaaabaaaa..",
+        "..abaaaaaaaaba..", "...aaabbaaaaa...", "....aaaaaaaa....", "......bccb......", ".......cc.......", ".......cc.......",
+        ".......cc.......", "......cccc......", "................", "................"] },
+};
+
+export function iconPng(icon: IconName): Buffer {
+    const { set, bytes } = canvas(64, 64);
+    const { tile, a, b, c, rows } = ICONS[icon];
+    const colors: Record<string, Rgb> = { ".": rgb(tile), a: rgb(a), b: rgb(b), c: rgb(c) };
+    for (let y = 0; y < 64; y++) {
+        for (let x = 0; x < 64; x++) {
+            // the tile's corners are cut round
+            const corner = Math.min(x, 63 - x) < 8 && Math.min(y, 63 - y) < 8 && Math.hypot(Math.min(x, 63 - x) - 8, Math.min(y, 63 - y) - 8) > 8;
+            if (corner) continue;
+            set(x, y, colors[rows[y >> 2]![x >> 2]!]!);
+        }
+    }
+    return bytes();
+}

@@ -41,7 +41,7 @@ export const Disk: Component<BuiltinWidgetProps> = (props) => {
     const oneCell = () => props.size.w === 1;
     const failed = () => disk().kind === "unavailable" && (disk() as { retry: boolean }).retry;
     return (
-        <PaperWidget title={widgetTitle(t("widgets.disk.name"), props)} icon="hard_drive" {...retryTile(oneCell(), failed(), usage.retry)}>
+        <PaperWidget title={widgetTitle(t("widgets.disk.name"), props)} icon="hard_drive" aria-busy={usage.busy()} {...retryTile(oneCell(), failed(), usage.retry)}>
             <FigureView figure={disk()} retry={usage.retry} oneCell={oneCell()}>
                 {(d) => {
                     const used = () => (d().totalBytes > 0 ? 1 - d().freeBytes / d().totalBytes : 0);
@@ -70,7 +70,7 @@ export const Network: Component<BuiltinWidgetProps> = (props) => {
         usage.history().map((report) => report.network?.[pick]).filter((v): v is number => typeof v === "number");
     const peak = () => Math.max(1024, ...history("receivePerSecond"), ...history("sendPerSecond"));
     return (
-        <PaperWidget title={widgetTitle(t("widgets.network.name"), props)} icon="swap_vert">
+        <PaperWidget title={widgetTitle(t("widgets.network.name"), props)} icon="swap_vert" aria-busy={usage.busy()}>
             <FigureView figure={network()} retry={usage.retry} oneCell={false}>
                 {(n) => (
                     <>
@@ -108,7 +108,7 @@ export const Uptime: Component<BuiltinWidgetProps> = (props) => {
     const uptime = () => figureOf(usage.state(), "uptimeSeconds", props.computerName);
     const failed = () => uptime().kind === "unavailable" && (uptime() as { retry: boolean }).retry;
     return (
-        <PaperWidget title={widgetTitle(t("widgets.uptime.name"), props)} icon="schedule" {...retryTile(true, failed(), usage.retry)}>
+        <PaperWidget title={widgetTitle(t("widgets.uptime.name"), props)} icon="schedule" aria-busy={usage.busy()} {...retryTile(true, failed(), usage.retry)}>
             <FigureView figure={uptime()} retry={usage.retry} oneCell>
                 {(seconds) => (
                     <PaperWidgetStat

@@ -17,7 +17,9 @@
     "link:panels": "bun scripts/dev/dev.ts link",
     "unlink:panels": "bun scripts/dev/dev.ts unlink",
     "panels:status": "bun scripts/dev/dev.ts status",
-    "publish": "bun scripts/publish/publish.ts"
+    "publish": "bun scripts/publish/publish.ts",
+    "shot": "bun packages/shotkit/src/cli.ts shot",
+    "stage": "bun packages/shotkit/src/cli.ts stage"
   },
   "devDependencies": {
     "@clack/prompts": "^1.9.0",
