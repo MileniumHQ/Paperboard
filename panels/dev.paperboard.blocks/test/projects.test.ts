@@ -111,6 +111,21 @@ describe("changing a project", () => {
         expect(index(mem.files).projects[0]).toMatchObject({ editedAt, preview });
     });
 
+    test("a miniature drawn on opening doesn't replace one saved since", async () => {
+        const mem = memory();
+        const store = new ProjectStore(mem.storage);
+        await store.open();
+        const made = await store.create("Mine", flows(BUILTIN.onRun));
+        const block = { x: 0, y: 0, path: "M0 0H10V10H0Z", fill: "events" };
+        const saved = { bounds: { x: 0, y: 0, w: 20, h: 10 }, blocks: [block, { ...block, x: 10 }] };
+        const stale = { bounds: { x: 0, y: 0, w: 10, h: 10 }, blocks: [block] };
+        // another window edits, and saves its miniature, while this one draws the flows it opened
+        await store.save(made.id, flows(BUILTIN.onRun), saved);
+        await store.setPreview(made.id, stale);
+        expect(store.summaryOf(made.id).preview).toEqual(saved);
+        expect(index(mem.files).projects[0]).toMatchObject({ preview: saved });
+    });
+
     test("a change that fails says exactly what happened, and what wasn't done stays undone", async () => {
         const mem = memory();
         // a project file can be written, but not removed, while the list can't be written
