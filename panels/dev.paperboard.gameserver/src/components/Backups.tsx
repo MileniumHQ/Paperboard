@@ -7,6 +7,7 @@ import { PANEL_ID } from "../service/contract";
 import { errorMessage, type Outcome } from "../lib/failure";
 import { createSaves } from "../lib/saves";
 import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 // Backups of the whole server folder (worlds, settings, plugins, mods),
 // made now or routinely by the panel's service on the server's computer's
@@ -28,7 +29,7 @@ const everyText = (hours: number) =>
 const sizeText = (record: BackupRecord) =>
     record.needs.length === 0 ? formatBytes(record.size) : t("backups.sizeWithNew", { size: formatBytes(record.size), added: record.added === 0 ? t("backups.nothingNew") : formatBytes(record.added) });
 
-const dateText = (iso: string) => new Date(iso).toLocaleString();
+const dateText = (iso: string) => new Date(iso).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" });
 
 export default function Backups(props: { active: boolean; whileRunning: "quiesce" | "offline" }) {
     const server = useServer();

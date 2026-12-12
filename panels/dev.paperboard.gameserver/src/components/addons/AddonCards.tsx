@@ -17,6 +17,7 @@ import type { AddonHit, AddonKind, AddonListing, InstalledAddon } from "../../li
 import type { createAddonSearch } from "./state";
 import { LoadingBar } from "../LoadingBar";
 import PictureAvatar from "../PictureAvatar";
+import { capitalize } from "@mileniumhq/paperapi/strings";
 import { t } from "../../lang";
 
 const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).trimEnd()}…` : text);
@@ -88,7 +89,7 @@ export function AddonSearchCard<Meta>(props: { kind: AddonKind<Meta>; search: Re
                 <PaperInput
                     fullWidth
                     icon="search"
-                    placeholder={props.kind.noun[0]!.toUpperCase() + props.kind.noun.slice(1)}
+                    placeholder={capitalize(props.kind.noun)}
                     value={props.search.query()}
                     onInput={(e) => props.search.type(e.currentTarget.value)}
                     onKeyDown={(e) => {

@@ -7,6 +7,7 @@ import { options } from "./index";
 import { SAVE_NAME } from "./settings";
 import type { FactorioWorld } from "./saves";
 import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 const SAVE_FILTERS = [{ name: t("games.factorio.worlds.filterName"), extensions: ["zip"] }];
 const UPLOAD_DIR = ".factorio-upload";
@@ -22,7 +23,7 @@ export default function FactorioWorlds() {
             list={() => calls.factorioWorlds()}
             game={{
                 title: (world: FactorioWorld) => world.name,
-                summary: (world) => t("games.factorio.worlds.summary", { size: formatBytes(world.bytes), date: new Date(world.modified).toLocaleDateString() }),
+                summary: (world) => t("games.factorio.worlds.summary", { size: formatBytes(world.bytes), date: new Date(world.modified).toLocaleDateString(currentLanguage()) }),
                 details: (world) => (
                     <PaperTable>
                         <tbody>
@@ -32,7 +33,7 @@ export default function FactorioWorlds() {
                             </tr>
                             <tr>
                                 <th>{t("games.factorio.worlds.lastSaved")}</th>
-                                <td>{new Date(world().modified).toLocaleString()}</td>
+                                <td>{new Date(world().modified).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" })}</td>
                             </tr>
                         </tbody>
                     </PaperTable>

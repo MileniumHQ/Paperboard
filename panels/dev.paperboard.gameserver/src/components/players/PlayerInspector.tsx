@@ -23,6 +23,7 @@ import PlayerHead from "../PlayerHead";
 import { formatDistance, formatPlaytime, playtimeSeconds } from "./leaderboard";
 import type { PlayerFlagField, PlayerInfo } from "./state";
 import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 // how often an online player's open page asks the game for their health,
 // food and experience: each ask is four console commands
@@ -281,7 +282,7 @@ export default function PlayerInspector(props: {
                         icon="diamond"
                         label={t("players.inspector.blocksMined")}
                         value={
-                            summary() ? summary()!.blocksMined.toLocaleString() : t("players.inspector.noValue")
+                            summary() ? summary()!.blocksMined.toLocaleString(currentLanguage()) : t("players.inspector.noValue")
                         }
                     />
                     <PaperStatTile

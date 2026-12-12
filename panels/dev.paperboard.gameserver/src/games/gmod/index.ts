@@ -21,7 +21,7 @@ const options = (): readonly SourceOption[] => {
         { id: "sbox_weapons", label: t("games.gmod.options.startingWeapons"), description: t("games.gmod.options.startingWeaponsDescription"), kind: "boolean", default: true, restartRequired: false, section: sandbox, cvar: "sbox_weapons" },
         { id: "sbox_maxprops", label: t("games.gmod.options.propsPerPlayer"), kind: "number", min: 0, max: 10000, default: 200, restartRequired: false, section: sandbox, cvar: "sbox_maxprops" },
         { id: "rconPassword", label: t("games.source.options.rconPassword"), description: t("games.source.options.rconPasswordDescription"), kind: "secret", restartRequired: true, ...advanced },
-        { id: "token", label: t("games.source.options.token"), description: t("games.gmod.options.tokenDescription"), kind: "secret", noun: "token", restartRequired: true, ...advanced },
+        { id: "token", label: t("games.source.options.token"), description: t("games.gmod.options.tokenDescription"), kind: "secret", noun: t("gameOptions.tokenNoun"), restartRequired: true, ...advanced },
     ];
 };
 

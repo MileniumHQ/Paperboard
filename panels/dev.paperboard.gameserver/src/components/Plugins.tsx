@@ -182,7 +182,7 @@ export default function Plugins(props: {
     const kind = pluginsKind(server);
     const browser = createAddonBrowser({ kind });
     const unit = () => kind.noun;
-    const units = () => `${kind.noun}s`;
+    const units = () => kind.nouns;
 
     const [updating, setUpdating] = createSignal(false);
     const [failures, setFailures] = createSignal<PluginUpdateCheck[] | null>(null);

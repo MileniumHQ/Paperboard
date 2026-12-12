@@ -22,6 +22,7 @@ import { createSaves } from "../lib/saves";
 import { useServer } from "../lib/server";
 import { errorMessage } from "../lib/failure";
 import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 /** What every game's roster knows about a player. */
 export interface RosterPlayer {
@@ -109,7 +110,7 @@ export function createRosterState<R>(read: () => Promise<R>) {
 }
 export type RosterState = ReturnType<typeof createRosterState>;
 
-const lastSeenText = (at: number | undefined) => (at ? t("gameRoster.lastSeenAt", { date: new Date(at).toLocaleString() }) : t("gameRoster.notSeen"));
+const lastSeenText = (at: number | undefined) => (at ? t("gameRoster.lastSeenAt", { date: new Date(at).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" }) }) : t("gameRoster.notSeen"));
 
 /** One row of a player's Details with a value to copy, in the monospace the ids and addresses use. */
 export function CopyRow(props: { label: string; value: string }) {
@@ -292,7 +293,7 @@ export default function GameRoster<T extends RosterPlayer>(props: {
                             const player = () => open()!;
                             const lastSeen = () => {
                                 const at = player().lastSeen;
-                                return at ? new Date(at).toLocaleString() : t("gameRoster.notSeen");
+                                return at ? new Date(at).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" }) : t("gameRoster.notSeen");
                             };
                             return (
                                 <PaperFlex direction="column" gap="full" padding="full" scrollable="y" fullHeight>

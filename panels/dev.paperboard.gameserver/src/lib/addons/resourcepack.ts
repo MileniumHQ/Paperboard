@@ -45,6 +45,7 @@ export const resourcePackKind = ({ calls, files, serverVersion }: ServerPage): A
     icon: "texture",
     glyph: "texture",
     noun: t("lib.addons.resourcePack.noun"),
+    nouns: t("lib.addons.resourcePack.nouns"),
     source: modrinthSource("resourcepack", "https://modrinth.com/resourcepacks"),
     searchScope: () => t("lib.addons.resourcePack.searchScope", { version: serverVersion() }),
     emptySearch: () => t("lib.addons.resourcePack.emptySearch", { version: serverVersion() }),

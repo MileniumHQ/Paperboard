@@ -21,7 +21,7 @@ const options = (): readonly SourceOption[] => {
         { id: "mp_friendlyfire", label: t("games.tf2.options.friendlyFire"), description: t("games.tf2.options.friendlyFireDescription"), kind: "boolean", default: false, restartRequired: false, section: gameplay, cvar: "mp_friendlyfire" },
         { id: "sv_alltalk", label: t("games.tf2.options.allTalk"), description: t("games.tf2.options.allTalkDescription"), kind: "boolean", default: false, restartRequired: false, section: gameplay, cvar: "sv_alltalk" },
         { id: "rconPassword", label: t("games.source.options.rconPassword"), description: t("games.source.options.rconPasswordDescription"), kind: "secret", restartRequired: true, ...advanced },
-        { id: "token", label: t("games.source.options.token"), description: t("games.tf2.options.tokenDescription"), kind: "secret", noun: "token", restartRequired: true, ...advanced },
+        { id: "token", label: t("games.source.options.token"), description: t("games.tf2.options.tokenDescription"), kind: "secret", noun: t("gameOptions.tokenNoun"), restartRequired: true, ...advanced },
     ];
 };
 

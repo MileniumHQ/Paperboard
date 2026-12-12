@@ -19,6 +19,7 @@ import { noStats, type SourceBan, type SourceSeen, type SourceStats } from "./ro
 import type { SourceOnline } from "./people";
 import { useServer } from "../../lib/server";
 import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 interface Player extends RosterPlayer {
     /** what tells two players apart, even when they share a name */
@@ -107,10 +108,10 @@ export default function SourcePlayers(props: { spec: SourceGameSpec }) {
 
                     <PaperText size={2} weight={700} color="text-subtle">{player().bot ? t("games.source.players.sinceJoining") : t("games.source.players.stats")}</PaperText>
                     <PaperGrid min="field">
-                        <PaperStatTile icon="swords" label={t("games.source.players.kills")} value={player().stats.kills.toLocaleString()} tone="success" />
-                        <PaperStatTile icon="skull" label={t("games.source.players.deaths")} value={player().stats.deaths.toLocaleString()} tone="danger" />
-                        <PaperStatTile icon="handshake" label={t("games.source.players.assists")} value={player().stats.assists.toLocaleString()} />
-                        <PaperStatTile icon="military_tech" label={t("games.source.players.dominations")} value={player().stats.dominations.toLocaleString()} tone="warning" />
+                        <PaperStatTile icon="swords" label={t("games.source.players.kills")} value={player().stats.kills.toLocaleString(currentLanguage())} tone="success" />
+                        <PaperStatTile icon="skull" label={t("games.source.players.deaths")} value={player().stats.deaths.toLocaleString(currentLanguage())} tone="danger" />
+                        <PaperStatTile icon="handshake" label={t("games.source.players.assists")} value={player().stats.assists.toLocaleString(currentLanguage())} />
+                        <PaperStatTile icon="military_tech" label={t("games.source.players.dominations")} value={player().stats.dominations.toLocaleString(currentLanguage())} tone="warning" />
                         <Show when={!player().bot}>
                             <PaperStatTile icon="schedule" label={t("games.source.players.totalPlaytime")} value={playtime(player().stats.playtime)} />
                         </Show>

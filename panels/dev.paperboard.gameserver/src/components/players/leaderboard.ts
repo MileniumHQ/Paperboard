@@ -2,6 +2,7 @@
 // player's numbers read. Offline stats come from the world's
 // stats/<uuid>.json; a missing file is "no data", never a zero.
 import type { PlayerStatSummaryData } from "../../core/playerStats";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { t } from "../../lang";
 
 export type SortKey = "name" | "playtime" | "deaths" | "mobKills" | "playerKills" | "blocksMined" | "distance";
@@ -50,7 +51,7 @@ export function formatPlaytime(seconds: number | undefined): string {
 
 export function formatDistance(cm: number): string {
     const meters = cm / 100;
-    if (meters >= 1000) return t("players.leaderboard.kilometers", { km: (meters / 1000).toFixed(1) });
+    if (meters >= 1000) return t("players.leaderboard.kilometers", { km: new Intl.NumberFormat(currentLanguage(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(meters / 1000) });
     return t("players.leaderboard.meters", { m: String(Math.round(meters)) });
 }
 

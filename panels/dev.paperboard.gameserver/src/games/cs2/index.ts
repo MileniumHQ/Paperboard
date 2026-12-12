@@ -38,7 +38,7 @@ const options = (): readonly SourceOption[] => {
             choices: [{ value: "0", label: t("games.cs2.options.botDifficultyChoices.easy") }, { value: "1", label: t("games.cs2.options.botDifficultyChoices.normal") }, { value: "2", label: t("games.cs2.options.botDifficultyChoices.hard") }, { value: "3", label: t("games.cs2.options.botDifficultyChoices.expert") }],
         },
         { id: "mp_autoteambalance", label: t("games.source.options.teamBalance"), description: t("games.source.options.teamBalanceDescription"), kind: "boolean", default: true, restartRequired: false, section: gameplay, cvar: "mp_autoteambalance" },
-        { id: "token", label: t("games.source.options.token"), description: t("games.cs2.options.tokenDescription"), kind: "secret", noun: "token", restartRequired: true, ...advanced },
+        { id: "token", label: t("games.source.options.token"), description: t("games.cs2.options.tokenDescription"), kind: "secret", noun: t("gameOptions.tokenNoun"), restartRequired: true, ...advanced },
     ];
 };
 

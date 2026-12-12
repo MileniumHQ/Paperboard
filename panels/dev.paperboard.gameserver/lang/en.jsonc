@@ -226,7 +226,8 @@
         "tryAgain": "Try again",
         "noMatch": "No settings match your search.",
         "passwordNoun": "password",
-        // {noun} is what the secret is, such as password, with its first letter capital
+        "tokenNoun": "token",
+        // {noun} is what the secret is, such as password; the first letter is made capital
         "secretSet": "{noun} set",
         // {noun} is what the secret is, such as password
         "secretNone": "No {noun}",
@@ -1079,6 +1080,8 @@
                 "folder": "Folder",
                 "addedByHand": "Added by hand",
                 "title": "Datapacks",
+                "noun": "datapack",
+                "nouns": "datapacks",
                 "searchScope": "Datapacks for Minecraft {version}",
                 "emptySearch": "No datapacks for Minecraft {version} matched your search.",
                 "installedTitle": "Installed Datapacks",
@@ -1096,6 +1099,8 @@
             },
             "modpacks": {
                 "title": "Modpacks",
+                "noun": "modpack",
+                "nouns": "modpacks",
                 "searchScope": "{loader} modpacks that run on a server",
                 "emptySearch": "No {loader} modpacks matched your search.",
                 "installedTitle": "Installed Modpack",
@@ -1125,7 +1130,9 @@
                 "titleMods": "Mods",
                 "titlePlugins": "Plugins",
                 "nounMod": "mod",
+                "nounsMod": "mods",
                 "nounPlugin": "plugin",
+                "nounsPlugin": "plugins",
                 "searchScope": "Projects",
                 "emptySearchMods": "No mods matched your search.",
                 "emptySearchPlugins": "No plugins matched your search.",
@@ -1150,6 +1157,7 @@
             "resourcePack": {
                 "title": "Resource Pack",
                 "noun": "resource pack",
+                "nouns": "resource packs",
                 "searchScope": "Resource packs for Minecraft {version}",
                 "emptySearch": "No resource packs for Minecraft {version} matched your search.",
                 "installedTitle": "Current Resource Pack",
@@ -2151,6 +2159,7 @@
             "alreadyThere": "{name} is already in {folder}/"
         },
         "memory": {
+            "gb": "{amount} GB",
             "refuse": "Memory Allocation is {heap}, but the server's computer has {total} of memory and Java needs about {overhead} more than it. Lower Memory Allocation in Options to {limit} or less.",
             "warn": "[Server] Memory Allocation is {heap} of the {total} its computer has. With Java's own share that leaves too little for everything else, so the system may end the server when memory runs out. Lower Memory Allocation in Options if it stops on its own."
         },

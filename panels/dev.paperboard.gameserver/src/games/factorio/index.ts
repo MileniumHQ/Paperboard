@@ -40,7 +40,7 @@ export const options = (): readonly FactorioOption[] => [
     { id: "lan", label: t("games.factorio.options.showOnTheLocalNetwork"), kind: "boolean", default: true, restartRequired: true, section: listing() },
     { id: "public", label: t("games.factorio.options.listPublicly"), description: t("games.factorio.options.listPubliclyDescription"), kind: "boolean", default: false, restartRequired: true, section: listing() },
     { id: "username", label: t("games.factorio.options.factorioComUsername"), kind: "text", maxLength: 100, default: "", restartRequired: true, section: listing(), setting: "username" },
-    { id: "token", label: t("games.factorio.options.factorioComToken"), description: t("games.factorio.options.factorioComTokenDescription"), kind: "secret", noun: "token", restartRequired: true, section: listing() },
+    { id: "token", label: t("games.factorio.options.factorioComToken"), description: t("games.factorio.options.factorioComTokenDescription"), kind: "secret", noun: t("gameOptions.tokenNoun"), restartRequired: true, section: listing() },
     {
         id: "allowCommands", label: t("games.factorio.options.luaCommands"), description: t("games.factorio.options.luaCommandsDescription"), kind: "select",
         choices: [{ value: "admins-only", label: t("games.factorio.options.admins") }, { value: "true", label: t("games.factorio.options.everyone") }, { value: "false", label: t("games.factorio.options.noOne") }],

@@ -1,5 +1,6 @@
 import { errorCode } from "@mileniumhq/paperapi";
 import * as nodeFs from "node:fs";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { t } from "../lang";
 
 const GB = 1024 ** 3;
@@ -8,7 +9,7 @@ export const JVM_OVERHEAD_GB = 0.75;
 /** What the system and Paperboard need beside the server. */
 export const SYSTEM_RESERVE_GB = 0.5;
 
-const gb = (n: number) => `${Math.round(n * 10) / 10} GB`;
+const gb = (n: number) => t("service.memory.gb", { amount: new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 1 }).format(n) });
 
 /**
  * Whether a Java heap fits the computer's memory. A heap as large as the

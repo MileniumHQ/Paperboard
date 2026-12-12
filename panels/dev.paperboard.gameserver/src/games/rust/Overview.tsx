@@ -6,6 +6,7 @@ import { createMetrics, createUptime, overviewStats } from "../../components/ove
 import { rust } from "./index";
 import { fpsTone } from "./health";
 import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 export default function RustOverview() {
     const { calls, gameSettings } = useServer();
@@ -27,7 +28,7 @@ export default function RustOverview() {
             stats={metrics.value() && overviewStats(
                 uptime(),
                 { icon: "speed", label: t("games.rust.overview.serverFps"), value: String(Math.round(metrics.value()!.Framerate)), tone: fpsTone(metrics.value()!.Framerate) },
-                { icon: "deployed_code", label: t("games.rust.overview.entities"), value: metrics.value()!.EntityCount.toLocaleString() },
+                { icon: "deployed_code", label: t("games.rust.overview.entities"), value: metrics.value()!.EntityCount.toLocaleString(currentLanguage()) },
             )}
         >
             <Show when={metrics.error()}>

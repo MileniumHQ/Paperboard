@@ -1,8 +1,8 @@
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
+
 /** Presentation shared by the Modrinth add-on browsers. */
 export function formatCount(count: number): string {
-    if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-    if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k`;
-    return String(count);
+    return new Intl.NumberFormat(currentLanguage(), { notation: "compact", maximumFractionDigits: 1 }).format(count);
 }
 
 /** Modrinth version numbers are free text, including both 4.4.4 and v4.4.4. */

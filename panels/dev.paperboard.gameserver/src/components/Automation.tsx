@@ -16,10 +16,11 @@ import { createSaves } from "../lib/saves";
 import type { AutomationView } from "../service/automation";
 import { useServer } from "../lib/server";
 import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 const OFF = "off";
 const HOURS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`);
-const hourLabel = (hour: string) => new Date(2000, 0, 1, Number(hour.slice(0, 2))).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const hourLabel = (hour: string) => new Date(2000, 0, 1, Number(hour.slice(0, 2))).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
 
 /** What the server does on its own, for every game: restart after a crash and once a day. */
 export default function Automation() {

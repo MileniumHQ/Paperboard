@@ -8,6 +8,7 @@ import { gameModeLabel, worldSizeLabel, type TerrariaWorldHeader } from "./world
 import type { TerrariaWorld } from "./worldStore";
 import { useServer } from "../../lib/server";
 import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 const WLD_FILTERS = [{ name: t("games.terraria.worlds.filterName"), extensions: ["wld"] }];
 const UPLOAD_DIR = ".terraria-upload";
@@ -89,7 +90,7 @@ export default function TerrariaWorlds() {
                                     </tr>
                                     <tr>
                                         <th>{t("games.terraria.worlds.lastSaved")}</th>
-                                        <td>{new Date(world().modified).toLocaleString()}</td>
+                                        <td>{new Date(world().modified).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" })}</td>
                                     </tr>
                                 </Show>
                             </tbody>

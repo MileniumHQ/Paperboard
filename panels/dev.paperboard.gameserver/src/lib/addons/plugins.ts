@@ -51,6 +51,9 @@ export function pluginsKind(server: ServerPage): AddonKind {
     get noun() {
         return isMods() ? t("lib.addons.plugins.nounMod") : t("lib.addons.plugins.nounPlugin");
     },
+    get nouns() {
+        return isMods() ? t("lib.addons.plugins.nounsMod") : t("lib.addons.plugins.nounsPlugin");
+    },
     source: modrinthSource("project", "https://modrinth.com"),
     searchScope: () => t("lib.addons.plugins.searchScope"),
     emptySearch: () => (isMods() ? t("lib.addons.plugins.emptySearchMods") : t("lib.addons.plugins.emptySearchPlugins")),

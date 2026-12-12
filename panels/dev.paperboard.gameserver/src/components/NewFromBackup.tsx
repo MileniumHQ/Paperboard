@@ -26,8 +26,9 @@ import { panelOn } from "../lib/api";
 import { errorMessage } from "../lib/failure";
 import type { ServerRef, Servers } from "../lib/servers";
 import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
-const dateText = (iso: string) => new Date(iso).toLocaleString();
+const dateText = (iso: string) => new Date(iso).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" });
 const named = ({ record }: KeptBackup) => (record.label && !backupMaker(record.label) ? record.label : null);
 const labelOf = (kept: KeptBackup) => named(kept) ?? dateText(kept.record.createdAt);
 const detailOf = (kept: KeptBackup) => [named(kept) ? dateText(kept.record.createdAt) : null, formatBytes(kept.record.size), kept.location.label].filter(Boolean).join(" · ");

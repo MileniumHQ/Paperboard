@@ -2,6 +2,7 @@ import type { Server } from "./server";
 import { errorMessage } from "@mileniumhq/paperapi";
 import type { GameServerState } from "./types";
 import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 /** What the server does on its own: restart after a crash, once a day at a set hour, and update itself. */
 export interface AutomationSettings {
@@ -132,7 +133,7 @@ export function afterCrash(ctx: Server, exit: { whileStarting: boolean; exitCode
         ctx.automation.crashTimer = null;
         if (ctx.state.serverStatus !== "offline") return;
         // the fresh console still says why the server started again
-        const when = new Date(now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        const when = new Date(now).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
         start(ctx, [{ type: "warn", content: exitCode === null ? t("service.automation.restartedAfterCrash", { when }) : t("service.automation.restartedAfterCrashCode", { when, code: exitCode }) }]).catch((err) => say("error", t("service.automation.restartAfterCrashFailed", { error: errorMessage(err) })));
     }, CRASH_RESTART_DELAY_MS);
     timer.unref?.();

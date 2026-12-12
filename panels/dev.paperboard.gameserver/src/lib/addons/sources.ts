@@ -2,13 +2,14 @@ import { getProject, type ModrinthHit } from "../modrinth";
 import { formatCount } from "./presentation";
 import type { AddonHit, AddonProject, AddonSource } from "./kind";
 import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 // Modrinth as an add-on source: the catalog the Minecraft tabs search.
 
 function formatDate(iso: string): string {
     const date = new Date(iso);
     if (!iso || Number.isNaN(date.getTime())) return t("common.unknown");
-    return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    return date.toLocaleDateString(currentLanguage(), { year: "numeric", month: "short", day: "numeric" });
 }
 
 export const modrinthHits = (hits: ModrinthHit[]): AddonHit[] =>

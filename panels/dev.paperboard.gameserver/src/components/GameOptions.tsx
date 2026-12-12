@@ -25,6 +25,7 @@ import { errorMessage } from "../lib/failure";
 import { createSaves } from "../lib/saves";
 import { fitsNumber, numberRule } from "../games/options";
 import { freeName } from "../core/worlds";
+import { capitalize } from "@mileniumhq/paperapi/strings";
 import { t } from "../lang";
 
 /**
@@ -388,5 +389,5 @@ export default function GameOptions(props: {
 }
 
 function secretPlaceholder(noun: string, stored: boolean | undefined): string {
-    return stored ? t("gameOptions.secretSet", { noun: `${noun[0]!.toUpperCase()}${noun.slice(1)}` }) : t("gameOptions.secretNone", { noun });
+    return stored ? capitalize(t("gameOptions.secretSet", { noun })) : t("gameOptions.secretNone", { noun });
 }

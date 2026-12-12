@@ -7,6 +7,7 @@ import type { WorkshopItem, WorkshopMeta, WorkshopPage } from "../../games/steam
 import type { InstalledMod } from "../../games/terraria/modStore";
 import type { AddonHit, AddonKind, AddonListing, AddonNotice, AddonSource, InstalledAddon } from "./kind";
 import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 // tModLoader's Mods: the Steam Workshop through modscan, searched and
 // installed by the service (modscan sends no CORS headers, and SteamCMD runs
@@ -22,7 +23,7 @@ export interface ModChange<T> {
 const STEAM = "https://store.steampowered.com/";
 
 const formatDate = (seconds: number) =>
-    new Date(seconds * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    new Date(seconds * 1000).toLocaleDateString(currentLanguage(), { year: "numeric", month: "short", day: "numeric" });
 
 
 /** Steam's short descriptions are plain text; markdown must not read them as syntax */
@@ -155,6 +156,7 @@ export function workshopMods({ calls, files, serverVersion }: ServerPage): { kin
     icon: "extension",
     glyph: "extension",
     noun: t("lib.addons.plugins.nounMod"),
+    nouns: t("lib.addons.plugins.nounsMod"),
     source: workshopSource(steam),
     searchScope: () => t("lib.addons.workshop.searchScope"),
     emptySearch: () => t("lib.addons.plugins.emptySearchMods"),
