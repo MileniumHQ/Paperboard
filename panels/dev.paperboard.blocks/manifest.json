@@ -47,6 +47,92 @@
                 "name": "Blockly",
                 "detail": "Providing the block editor"
             }
-        ]
+        ],
+        "languages": {
+            "es-419": {
+                "description": "Automatiza todos los paneles encajando bloques",
+                "about": "./store/es-419/about.md",
+                "screenshots": [
+                    {
+                        "light": "./store/es-419/1-light.png",
+                        "dark": "./store/es-419/1-dark.png",
+                        "alt": "Da la bienvenida a los jugadores y reinicia el servidor todas las noches a las 04:00"
+                    },
+                    {
+                        "light": "./store/es-419/2-light.png",
+                        "dark": "./store/es-419/2-dark.png",
+                        "alt": "Empieza con un flujo listo, en cualquiera de tus computadoras"
+                    },
+                    {
+                        "light": "./store/es-419/3-light.png",
+                        "dark": "./store/es-419/3-dark.png",
+                        "alt": "La Biblioteca, con bloques de todos los paneles"
+                    },
+                    {
+                        "light": "./store/es-419/4-light.png",
+                        "dark": "./store/es-419/4-dark.png",
+                        "alt": "Datos guarda conteos y valores entre ejecuciones"
+                    },
+                    {
+                        "light": "./store/es-419/5-light.png",
+                        "dark": "./store/es-419/5-dark.png",
+                        "alt": "Ejecuta un flujo y lee su consola"
+                    },
+                    {
+                        "light": "./store/es-419/6-light.png",
+                        "dark": "./store/es-419/6-dark.png",
+                        "alt": "Proyectos, cada uno con una vista previa de sus flujos"
+                    }
+                ],
+                "credits": [
+                    {
+                        "name": "Blockly",
+                        "detail": "Aporta el editor de bloques"
+                    }
+                ]
+            },
+            "fr-CA": {
+                "description": "Automatisez tous vos panneaux en emboîtant des blocs",
+                "about": "./store/fr-CA/about.md",
+                "screenshots": [
+                    {
+                        "light": "./store/fr-CA/1-light.png",
+                        "dark": "./store/fr-CA/1-dark.png",
+                        "alt": "Accueillez les joueurs et redémarrez le serveur chaque nuit à 04:00"
+                    },
+                    {
+                        "light": "./store/fr-CA/2-light.png",
+                        "dark": "./store/fr-CA/2-dark.png",
+                        "alt": "Partez d’un flux tout prêt, sur n’importe lequel de vos ordinateurs"
+                    },
+                    {
+                        "light": "./store/fr-CA/3-light.png",
+                        "dark": "./store/fr-CA/3-dark.png",
+                        "alt": "La Bibliothèque, avec des blocs de tous les panneaux"
+                    },
+                    {
+                        "light": "./store/fr-CA/4-light.png",
+                        "dark": "./store/fr-CA/4-dark.png",
+                        "alt": "Données conserve des compteurs et des valeurs d’une exécution à l’autre"
+                    },
+                    {
+                        "light": "./store/fr-CA/5-light.png",
+                        "dark": "./store/fr-CA/5-dark.png",
+                        "alt": "Exécutez un flux et lisez sa console"
+                    },
+                    {
+                        "light": "./store/fr-CA/6-light.png",
+                        "dark": "./store/fr-CA/6-dark.png",
+                        "alt": "Les projets, chacun avec un aperçu de ses flux"
+                    }
+                ],
+                "credits": [
+                    {
+                        "name": "Blockly",
+                        "detail": "Fournit l’éditeur de blocs"
+                    }
+                ]
+            }
+        }
     }
 }

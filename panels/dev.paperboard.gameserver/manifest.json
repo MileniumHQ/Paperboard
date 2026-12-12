@@ -222,6 +222,342 @@
                 "name": "CPU",
                 "detail": "4 cores"
             }
-        ]
+        ],
+        "languages": {
+            "es-419": {
+                "description": "Ejecuta servidores de tus juegos favoritos",
+                "about": "./store/es-419/about.md",
+                "screenshots": [
+                    {
+                        "light": "./store/es-419/1-light.png",
+                        "dark": "./store/es-419/1-dark.png",
+                        "alt": "Minecraft, Valheim, Factorio, Rust, Terraria y más, cada uno en tu propia computadora"
+                    },
+                    {
+                        "light": "./store/es-419/2-light.png",
+                        "dark": "./store/es-419/2-dark.png",
+                        "alt": "El resumen y la consola en vivo de un servidor de Minecraft"
+                    },
+                    {
+                        "light": "./store/es-419/3-light.png",
+                        "dark": "./store/es-419/3-dark.png",
+                        "alt": "Un mapa en vivo de un mundo de Minecraft"
+                    },
+                    {
+                        "light": "./store/es-419/4-light.png",
+                        "dark": "./store/es-419/4-dark.png",
+                        "alt": "Jugadores con sus estadísticas, lista blanca y controles de operador"
+                    },
+                    {
+                        "light": "./store/es-419/5-light.png",
+                        "dark": "./store/es-419/5-dark.png",
+                        "alt": "Plugins instalados desde Modrinth"
+                    },
+                    {
+                        "light": "./store/es-419/6-light.png",
+                        "dark": "./store/es-419/6-dark.png",
+                        "alt": "Los modificadores del mundo de Valheim, y juego multiplataforma con jugadores de Xbox y Game Pass"
+                    },
+                    {
+                        "light": "./store/es-419/7-light.png",
+                        "dark": "./store/es-419/7-dark.png",
+                        "alt": "Copias de seguridad según una programación"
+                    }
+                ],
+                "services": [
+                    {
+                        "name": "Mojang",
+                        "detail": "Descargar servidores vanilla de Minecraft y skins de jugadores"
+                    },
+                    {
+                        "name": "PaperMC",
+                        "detail": "Descargar servidores Paper"
+                    },
+                    {
+                        "name": "Fabric, NeoForged y Minecraft Forge",
+                        "detail": "Descargar cargadores de mods"
+                    },
+                    {
+                        "name": "Modrinth",
+                        "detail": "Buscar plugins, mods y modpacks y mostrar sus páginas, incluidas las imágenes que sus autores guardan en cualquier otro sitio web"
+                    },
+                    {
+                        "name": "GeyserMC",
+                        "detail": "Descargar Geyser y Floodgate, y las cuentas de Xbox y skins de los jugadores de Bedrock"
+                    },
+                    {
+                        "name": "Adoptium",
+                        "detail": "Descargar el Java con el que funcionan los servidores de Minecraft"
+                    },
+                    {
+                        "name": "Terraria y tModLoader",
+                        "detail": "Servidores vanilla verificados de Terraria desde terraria.org, y servidores de tModLoader desde GitHub"
+                    },
+                    {
+                        "name": "Microsoft",
+                        "detail": ".NET para tModLoader, y los runtimes de Visual C++ y XNA que Palworld y Terraria necesitan en Windows"
+                    },
+                    {
+                        "name": "Steam",
+                        "detail": "Descargas de SteamCMD, imágenes de Workshop y fotos de perfil de los jugadores (Steam Community ve cada id de Steam)"
+                    },
+                    {
+                        "name": "Paperboard modscan",
+                        "detail": "Búsqueda y colecciones de Workshop, y los mods y sus dependencias; en caché 5 minutos, con el id de Steam del autor, en el sitio de Cloudflare más cercano"
+                    },
+                    {
+                        "name": "Facepunch",
+                        "detail": "Un servidor de Rust aparece en el navegador de servidores de Rust y sube su mapa para que los jugadores lo descarguen"
+                    },
+                    {
+                        "name": "Microsoft PlayFab",
+                        "detail": "Un servidor de Valheim con juego multiplataforma se registra en el relé de Valheim, que le da un código de acceso y transporta a sus jugadores"
+                    },
+                    {
+                        "name": "Factorio",
+                        "detail": "Descargar su servidor de factorio.com. En cada inicio, auth.factorio.com da una clave que verifica las cuentas de los jugadores y lista un servidor público"
+                    },
+                    {
+                        "name": "AlliedModders y Team Fortress Wiki",
+                        "detail": "SourceMod y Metamod:Source para servidores de Team Fortress 2, e imágenes de los mapas de Team Fortress 2"
+                    },
+                    {
+                        "name": "Arch Linux",
+                        "detail": "Descargar la biblioteca curl que Team Fortress 2 necesita en Linux, desde el archivo de Arch Linux"
+                    }
+                ],
+                "credits": [
+                    {
+                        "name": "Eclipse Temurin",
+                        "detail": "El Java con el que funcionan los servidores de Minecraft"
+                    },
+                    {
+                        "name": "Paper, Fabric, NeoForge y Forge",
+                        "detail": "El software de servidor que ejecutan los servidores de Minecraft"
+                    },
+                    {
+                        "name": "Geyser y Floodgate",
+                        "detail": "Permiten que los jugadores de Bedrock entren a servidores de Minecraft"
+                    },
+                    {
+                        "name": "tModLoader",
+                        "detail": "Servidores de Terraria con mods"
+                    },
+                    {
+                        "name": "Microsoft .NET",
+                        "detail": "El runtime sobre el que funciona tModLoader"
+                    },
+                    {
+                        "name": "SteamCMD",
+                        "detail": "Instala y actualiza servidores de Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust y Valheim"
+                    },
+                    {
+                        "name": "SourceMod y Metamod:Source",
+                        "detail": "Plugins para servidores de Team Fortress 2"
+                    },
+                    {
+                        "name": "prismarine-nbt",
+                        "detail": "Lee los datos de los mundos de Minecraft"
+                    },
+                    {
+                        "name": "pngjs",
+                        "detail": "Dibuja mapas de mundos, skins de jugadores e íconos de servidores"
+                    },
+                    {
+                        "name": "fflate",
+                        "detail": "Descomprime modpacks y mueve mundos"
+                    },
+                    {
+                        "name": "dot-properties",
+                        "detail": "Lee y escribe la configuración de los servidores"
+                    }
+                ],
+                "requirements": [
+                    {
+                        "name": "Computadora",
+                        "detail": "Minecraft en Linux, macOS o Windows. Terraria, Palworld, TF2, Garry's Mod y Rust en Linux o Windows, x64. CS2, Valheim y Factorio en Linux, x64"
+                    },
+                    {
+                        "name": "Almacenamiento",
+                        "detail": "4 GB, más la descarga del propio servidor (70 GB para Counter-Strike 2)"
+                    },
+                    {
+                        "name": "RAM",
+                        "detail": "8 GB, 16 GB para Palworld y Rust"
+                    },
+                    {
+                        "name": "CPU",
+                        "detail": "4 núcleos"
+                    }
+                ]
+            },
+            "fr-CA": {
+                "description": "Faites tourner des serveurs pour vos jeux préférés",
+                "about": "./store/fr-CA/about.md",
+                "screenshots": [
+                    {
+                        "light": "./store/fr-CA/1-light.png",
+                        "dark": "./store/fr-CA/1-dark.png",
+                        "alt": "Minecraft, Valheim, Factorio, Rust, Terraria et plus, chacun sur votre propre ordinateur"
+                    },
+                    {
+                        "light": "./store/fr-CA/2-light.png",
+                        "dark": "./store/fr-CA/2-dark.png",
+                        "alt": "L’aperçu et la console en direct d’un serveur Minecraft"
+                    },
+                    {
+                        "light": "./store/fr-CA/3-light.png",
+                        "dark": "./store/fr-CA/3-dark.png",
+                        "alt": "Une carte en direct d’un monde Minecraft"
+                    },
+                    {
+                        "light": "./store/fr-CA/4-light.png",
+                        "dark": "./store/fr-CA/4-dark.png",
+                        "alt": "Les joueurs avec leurs statistiques, la liste blanche et les commandes d’opérateur"
+                    },
+                    {
+                        "light": "./store/fr-CA/5-light.png",
+                        "dark": "./store/fr-CA/5-dark.png",
+                        "alt": "Des plugins installés depuis Modrinth"
+                    },
+                    {
+                        "light": "./store/fr-CA/6-light.png",
+                        "dark": "./store/fr-CA/6-dark.png",
+                        "alt": "Les modificateurs du monde de Valheim, et le jeu multiplateforme avec les joueurs Xbox et Game Pass"
+                    },
+                    {
+                        "light": "./store/fr-CA/7-light.png",
+                        "dark": "./store/fr-CA/7-dark.png",
+                        "alt": "Des sauvegardes selon un horaire"
+                    }
+                ],
+                "services": [
+                    {
+                        "name": "Mojang",
+                        "detail": "Télécharger les serveurs Minecraft vanilla et les skins des joueurs"
+                    },
+                    {
+                        "name": "PaperMC",
+                        "detail": "Télécharger les serveurs Paper"
+                    },
+                    {
+                        "name": "Fabric, NeoForged et Minecraft Forge",
+                        "detail": "Télécharger les chargeurs de mods"
+                    },
+                    {
+                        "name": "Modrinth",
+                        "detail": "Trouver des plugins, des mods et des modpacks et afficher leurs pages, y compris les images que leurs auteurs gardent sur d’autres sites web"
+                    },
+                    {
+                        "name": "GeyserMC",
+                        "detail": "Télécharger Geyser et Floodgate, ainsi que les comptes Xbox et les skins des joueurs de Bedrock"
+                    },
+                    {
+                        "name": "Adoptium",
+                        "detail": "Télécharger le Java sur lequel tournent les serveurs Minecraft"
+                    },
+                    {
+                        "name": "Terraria et tModLoader",
+                        "detail": "Les serveurs Terraria vanilla vérifiés de terraria.org, et les serveurs tModLoader de GitHub"
+                    },
+                    {
+                        "name": "Microsoft",
+                        "detail": ".NET pour tModLoader, et les environnements d’exécution Visual C++ et XNA dont Palworld et Terraria ont besoin sous Windows"
+                    },
+                    {
+                        "name": "Steam",
+                        "detail": "Téléchargements SteamCMD, images du Workshop et photos de profil des joueurs (Steam Community voit chaque identifiant Steam)"
+                    },
+                    {
+                        "name": "Paperboard modscan",
+                        "detail": "Recherche et collections du Workshop, et les mods et leurs dépendances; en cache 5 minutes, avec l’id Steam de l’auteur, au site Cloudflare le plus proche"
+                    },
+                    {
+                        "name": "Facepunch",
+                        "detail": "Un serveur Rust s’inscrit dans le navigateur de serveurs de Rust et téléverse sa carte pour que les joueurs la téléchargent"
+                    },
+                    {
+                        "name": "Microsoft PlayFab",
+                        "detail": "Un serveur Valheim en jeu multiplateforme s’inscrit au relais de Valheim, qui lui donne un code d’accès et transporte ses joueurs"
+                    },
+                    {
+                        "name": "Factorio",
+                        "detail": "Télécharger son serveur de factorio.com. À chaque démarrage, auth.factorio.com donne une clé qui vérifie les comptes des joueurs; un serveur public y est listé"
+                    },
+                    {
+                        "name": "AlliedModders et Team Fortress Wiki",
+                        "detail": "SourceMod et Metamod:Source pour les serveurs Team Fortress 2, et des images des cartes de Team Fortress 2"
+                    },
+                    {
+                        "name": "Arch Linux",
+                        "detail": "Télécharger la bibliothèque curl dont Team Fortress 2 a besoin sous Linux, depuis l’archive d’Arch Linux"
+                    }
+                ],
+                "credits": [
+                    {
+                        "name": "Eclipse Temurin",
+                        "detail": "Le Java sur lequel tournent les serveurs Minecraft"
+                    },
+                    {
+                        "name": "Paper, Fabric, NeoForge et Forge",
+                        "detail": "Le logiciel serveur que font tourner les serveurs Minecraft"
+                    },
+                    {
+                        "name": "Geyser et Floodgate",
+                        "detail": "Permettent aux joueurs de Bedrock de se joindre aux serveurs Minecraft"
+                    },
+                    {
+                        "name": "tModLoader",
+                        "detail": "Les serveurs Terraria avec mods"
+                    },
+                    {
+                        "name": "Microsoft .NET",
+                        "detail": "L’environnement d’exécution sur lequel tourne tModLoader"
+                    },
+                    {
+                        "name": "SteamCMD",
+                        "detail": "Installe et met à jour les serveurs Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust et Valheim"
+                    },
+                    {
+                        "name": "SourceMod et Metamod:Source",
+                        "detail": "Des plugins pour les serveurs Team Fortress 2"
+                    },
+                    {
+                        "name": "prismarine-nbt",
+                        "detail": "Lit les données des mondes Minecraft"
+                    },
+                    {
+                        "name": "pngjs",
+                        "detail": "Dessine les cartes des mondes, les skins des joueurs et les icônes des serveurs"
+                    },
+                    {
+                        "name": "fflate",
+                        "detail": "Décompresse les modpacks et déplace les mondes"
+                    },
+                    {
+                        "name": "dot-properties",
+                        "detail": "Lit et écrit les paramètres des serveurs"
+                    }
+                ],
+                "requirements": [
+                    {
+                        "name": "Ordinateur",
+                        "detail": "Minecraft sous Linux, macOS ou Windows. Terraria, Palworld, TF2, Garry's Mod et Rust sous Linux ou Windows, x64. CS2, Valheim et Factorio sous Linux, x64"
+                    },
+                    {
+                        "name": "Stockage",
+                        "detail": "4 Go, plus le téléchargement du serveur lui-même (70 Go pour Counter-Strike 2)"
+                    },
+                    {
+                        "name": "Mémoire vive",
+                        "detail": "8 Go, 16 Go pour Palworld et Rust"
+                    },
+                    {
+                        "name": "Processeur",
+                        "detail": "4 cœurs"
+                    }
+                ]
+            }
+        }
     }
 }
