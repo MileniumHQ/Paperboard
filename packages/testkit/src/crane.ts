@@ -48,19 +48,8 @@ export async function newerCraneBinary(): Promise<{ binary: string; version: str
 export { childEnv } from "./env";
 import { childEnv } from "./env";
 
-export interface CraneHandshake {
-	port: number;
-	token: string | null;
-	startId: string;
-	pid: number;
-	listen: { host: string; port: number; secure: boolean };
-}
-
-export function readHandshake(dataDir: string): CraneHandshake | null {
-	const file = path.join(dataDir, "local", "crane.json");
-	if (!fs.existsSync(file)) return null;
-	return JSON.parse(fs.readFileSync(file, "utf8"));
-}
+export { readHandshake, type CraneHandshake } from "./handshake";
+import { readHandshake, type CraneHandshake } from "./handshake";
 
 export interface CraneProcess {
 	proc: ChildProcess;
