@@ -32,6 +32,7 @@ export {
     paperFileViewSize,
     readPaperFileViewDrop,
     sortPaperFileViewEntries,
+    type PaperFileViewDateOptions,
     type PaperFileViewKind,
 } from "./files";
 export type * from "./types";

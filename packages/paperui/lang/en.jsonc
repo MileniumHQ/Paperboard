@@ -147,18 +147,18 @@
     },
     "preview": {
         "loading": "Loading {name}",
-        // a file's name, then what went wrong with it, from preview.errors
-        "failed": "{name} {reason}",
+        // {name} is a file's; {reason} is a sentence from preview.errors
+        "failed": "Couldn't open {name}. {reason}",
         "errors": {
-            "readStatus": "couldn't be read ({status})",
+            "readStatus": "It couldn't be read ({status}).",
             // {reason} is the browser's own words
-            "readFailed": "couldn't be read: {reason}",
-            "pictureBroken": "couldn't be shown: the picture is damaged or in a format this browser can't open",
-            "notAFont": "isn't a font this browser can read",
-            "notAPicture": "isn't a picture this browser can open",
-            "notAFilm": "isn't a film this browser can play",
-            "siteBlocked": "is on a site that doesn't let it be drawn here",
-            "encodeFailed": "the thumbnail couldn't be encoded"
+            "readFailed": "It couldn't be read: {reason}",
+            "pictureBroken": "The picture is damaged or in a format this browser can't open.",
+            "notAFont": "It isn't a font this browser can read.",
+            "notAPicture": "It isn't a picture this browser can open.",
+            "notAFilm": "It isn't a film this browser can play.",
+            "siteBlocked": "It's on a site that doesn't let it be drawn here.",
+            "encodeFailed": "The thumbnail couldn't be encoded."
         },
         "kinds": {
             "image": "Image",
@@ -217,6 +217,14 @@
         // when a file changed; {time} is a time of day, such as "4:52 PM"
         "today": "Today at {time}",
         "yesterday": "Yesterday at {time}",
+        // {date} is a day, such as "Nov 3"
+        "dateAt": "{date} at {time}",
+        // the same, inside a sentence, such as "Last backed up today at 4:52 PM"
+        "inSentence": {
+            "today": "today at {time}",
+            "yesterday": "yesterday at {time}",
+            "dateAt": "{date} at {time}"
+        },
         "kinds": {
             "folder": "Folder",
             "archive": "Archive",
@@ -276,6 +284,12 @@
         "step": "Step {step} of {total}",
         "next": "Next",
         "finish": "Finish"
+    },
+    "widget": {
+        "leftOut": {
+            "one": "+{count} more",
+            "other": "+{count} more"
+        }
     },
     "slidePage": {
         "more": "More"

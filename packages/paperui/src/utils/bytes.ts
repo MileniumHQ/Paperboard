@@ -1,3 +1,4 @@
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { t } from "../lang";
 
 // kilo-, mega-, giga- and terabytes
@@ -17,11 +18,10 @@ function unitName(unit: number): string {
     }
 }
 
-// a whole number drops its ".0"; under ten keeps one decimal so a slow
-// download still visibly moves
+// under ten keeps one decimal so a slow download still visibly moves, and a
+// whole number drops it; written the language's way ("1,5" in French)
 function amount(value: number): string {
-    const shown = value < 10 ? value.toFixed(1) : Math.round(value).toString();
-    return shown.endsWith(".0") ? shown.slice(0, -2) : shown;
+    return new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: value < 10 ? 1 : 0, useGrouping: false }).format(value);
 }
 
 /**

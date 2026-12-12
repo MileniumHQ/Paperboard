@@ -389,6 +389,15 @@
     background: var(--paper-surface);
 }
 
+/* a menu down the side is as wide as its longest entry, so no language cuts
+   one off: never narrower than a sidebar, nor wider than one and a half */
+.PaperList:where(.menu:not(.horizontal)) {
+    width: max-content;
+    min-width: var(--paper-size-sidebar);
+    max-width: calc(var(--paper-size-sidebar) * 1.5);
+    flex-shrink: 0;
+}
+
 .PaperList.menu.embedded {
     background: transparent;
 }
