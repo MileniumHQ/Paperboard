@@ -64,7 +64,7 @@
             {
                 "light": "./store/1-light.png",
                 "dark": "./store/1-dark.png",
-                "alt": "Servers for Minecraft, Valheim, Factorio, Rust and more, side by side"
+                "alt": "Minecraft, Valheim, Factorio, Rust, Terraria and more, each one running on your own computer"
             },
             {
                 "light": "./store/2-light.png",
@@ -94,7 +94,7 @@
             {
                 "light": "./store/7-light.png",
                 "dark": "./store/7-dark.png",
-                "alt": "Backups on a schedule, kept on another computer or Google Drive"
+                "alt": "Backups on a schedule"
             }
         ],
         "services": [
