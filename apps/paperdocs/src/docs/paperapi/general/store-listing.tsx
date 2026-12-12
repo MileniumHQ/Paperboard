@@ -33,7 +33,17 @@ export default function StoreListingDoc() {
         ],
         "services": [{ "name": "Open-Meteo", "detail": "Fetching forecasts" }],
         "credits": [{ "name": "Material Symbols", "detail": "Weather icons" }],
-        "requirements": [{ "name": "Network", "detail": "Internet access" }]
+        "requirements": [{ "name": "Network", "detail": "Internet access" }],
+        "languages": {
+            "fr-CA": {
+                "description": "La météo de vos villes",
+                "about": "./store/fr-CA/about.md",
+                "screenshots": [
+                    { "light": "./store/fr-CA/1-light.png", "dark": "./store/fr-CA/1-dark.png", "alt": "Les prévisions de trois villes" }
+                ],
+                "services": [{ "name": "Open-Meteo", "detail": "Obtenir les prévisions" }]
+            }
+        }
     }
 }`}
             </PaperCode>
@@ -79,6 +89,12 @@ export default function StoreListingDoc() {
                         <td><PaperCode>[]</PaperCode></td>
                         <td>The "Recommended system" section: storage, memory, processor, graphics.</td>
                     </tr>
+                    <tr>
+                        <td><PaperCode>languages</PaperCode></td>
+                        <td><PaperCode>Record&lt;"es-419" | "fr-CA", StoreTranslation&gt;</PaperCode></td>
+                        <td><PaperCode>{"{}"}</PaperCode></td>
+                        <td>The listing in another language, shown when Paperboard is set to it. See <PaperLink href="#translations">Translations</PaperLink>.</td>
+                    </tr>
                 </tbody>
             </PaperTable>
             <PaperCode block language="tsx">
@@ -88,6 +104,19 @@ export default function StoreListingDoc() {
     dark?: string;
     /** 1 to 120 characters; without it, "<panel name> screenshot <n>" */
     alt?: string;
+}
+
+/** every field optional; one left out shows English's */
+interface StoreTranslation {
+    /** the panel's description, 1 to 160 characters */
+    description?: string;
+    about?: string;
+    /** as many as English has, in the same order */
+    screenshots?: StoreScreenshot[];
+    /** each as many rows as English's, in the same order */
+    services?: StoreRow[];
+    credits?: StoreRow[];
+    requirements?: StoreRow[];
 }
 
 interface StoreRow {
@@ -109,6 +138,19 @@ interface StoreRow {
                 <li>The Paperboard server daemon ignores the block. A listing grants the panel nothing.</li>
             </PaperTextList>
 
+            <PaperText preset="subheader" as="h2" id="translations">Translations</PaperText>
+            <PaperText preset="body" as="p">
+                Paperboard is written in English, Spanish (<PaperCode>es-419</PaperCode>) and French (<PaperCode>fr-CA</PaperCode>), and a listing can be too. Keep each language's files in <PaperCode>store/&lt;language&gt;/</PaperCode> with the same names as English's.
+            </PaperText>
+            <PaperTextList>
+                <li>The Panel Library shows the language Paperboard is set to, and English for any field a translation leaves out.</li>
+                <li>A translation says the same things as English: as many screenshots, in the same order, and as many rows in each section. Product and project names stay as they are; words like "Storage" in Recommended system are translated.</li>
+                <li>A translated <PaperCode>about</PaperCode> needs an English one.</li>
+                <li>Each language's screenshots are uploaded with English's when the panel is published.</li>
+                <li>First-party panels translate every field into every language, and the strings gate checks that each translation is there and up to date with the English it was made from.</li>
+                <li><PaperCode>bun run shot &lt;panel&gt; --store --locale es-419,fr-CA</PaperCode> retakes a panel's translated screenshots.</li>
+            </PaperTextList>
+
             <PaperText preset="subheader" as="h2" id="errors">Errors</PaperText>
             <PaperTable>
                 <thead>
@@ -123,6 +165,9 @@ interface StoreRow {
                     <tr><td><PaperCode>store.&lt;field&gt; must be a .png, .webp or .jpg image</PaperCode></td><td>A screenshot has another extension.</td></tr>
                     <tr><td><PaperCode>store.about must be a .md file</PaperCode></td><td><PaperCode>about</PaperCode> names another kind of file.</td></tr>
                     <tr><td><PaperCode>store.screenshots[&lt;n&gt;].alt must be 1-120 characters</PaperCode></td><td>An empty or long <PaperCode>alt</PaperCode>.</td></tr>
+                    <tr><td><PaperCode>store.languages.&lt;language&gt;: a listing is translated into es-419 or fr-CA</PaperCode></td><td>A language Paperboard isn't written in, or <PaperCode>en</PaperCode>.</td></tr>
+                    <tr><td><PaperCode>store.languages.&lt;language&gt;.screenshots has &lt;n&gt; entries; store.screenshots has &lt;m&gt;</PaperCode></td><td>A translation has more or fewer screenshots than English. Sections give the same error with rows.</td></tr>
+                    <tr><td><PaperCode>store.languages.&lt;language&gt;.about translates an about the listing doesn't have</PaperCode></td><td>A translated <PaperCode>about</PaperCode> without an English one.</td></tr>
                     <tr><td><PaperCode>about exceeds the 32768-byte cap</PaperCode></td><td>The about file is over 32 KB.</td></tr>
                 </tbody>
             </PaperTable>

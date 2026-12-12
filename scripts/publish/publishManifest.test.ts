@@ -76,6 +76,18 @@ describe("panel publishing finds every panel and refuses incomplete ones", () =>
         expect(parts.about).toBe("# Listed\n");
         expect(parts.files.map((f) => [f.field, f.fileName, f.type, f.bytes.byteLength])).toEqual([["screenshot-0-light", "1-light.png", "image/png", 3]]);
 
+        mkdirSync(join(dir, "store", "fr-CA"));
+        writeFileSync(join(dir, "store", "fr-CA", "about.md"), "# Listé\n");
+        writeFileSync(join(dir, "store", "fr-CA", "1-light.png"), new Uint8Array([4, 5]));
+        const translated = await storeUploadParts({
+            about: "./store/about.md",
+            screenshots: [{ light: "./store/1-light.png" }],
+            languages: { "fr-CA": { about: "./store/fr-CA/about.md", screenshots: [{ light: "./store/fr-CA/1-light.png" }] } },
+        }, read);
+        expect(translated.abouts).toEqual({ "fr-CA": "# Listé\n" });
+        expect(translated.files.map((f) => [f.field, f.fileName, f.bytes.byteLength])).toEqual([["screenshot-0-light", "1-light.png", 3], ["screenshot-fr-CA-0-light", "1-light.png", 2]]);
+        await expect(storeUploadParts({ about: "./store/about.md", languages: { "es-419": { about: "./store/es-419/about.md" } } }, read)).rejects.toThrow("ENOENT");
+
         writeFileSync(join(dir, "store", "about.md"), "x".repeat(STORE_MAX_ABOUT_BYTES + 1));
         await expect(storeUploadParts({ about: "./store/about.md" }, read)).rejects.toThrow(`over the ${STORE_MAX_ABOUT_BYTES}-byte cap`);
     });

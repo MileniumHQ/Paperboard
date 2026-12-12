@@ -96,7 +96,7 @@ function packedUpload(packed: PackedPanel): PanelUpload {
         signature: String(meta["signature"]),
         manifest: meta["manifest"] as Record<string, unknown>,
         icon,
-        store: { about: store.about, files },
+        store: { about: store.about, abouts: store.abouts, files },
         archive: bytes,
     };
 }

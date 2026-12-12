@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as http from "node:http";
 import type { AddressInfo } from "node:net";
 import { fetchRegistryJson } from "../src/registryFetch";
-import { parseStoreListing, parseStoreManifest } from "../src/storeListing";
+import { parseStoreListing, parseStoreManifest, storeDescriptionIn, storeListingIn } from "../src/storeListing";
 
 // Untrusted registry and listing input is bounded.
 describe("untrusted registry and listing input is bounded", () => {
@@ -24,7 +24,43 @@ describe("untrusted registry and listing input is bounded", () => {
             services: [],
             credits: [],
             requirements: [],
+            languages: {},
         });
+    });
+
+    test("a translated listing has as many screenshots and rows as English, in a language Paperboard has", () => {
+        const english = { about: "./store/about.md", screenshots: [{ light: "./store/1-light.png", alt: "Chat" }], credits: [{ name: "Blockly", detail: "The editor" }] };
+        const french = { description: "Discutez", about: "./store/fr-CA/about.md", screenshots: [{ light: "./store/fr-CA/1-light.png", alt: "Discussion" }] };
+        expect(parseStoreManifest({ ...english, languages: { "fr-CA": french } })?.languages).toEqual({ "fr-CA": french });
+        expect(() => parseStoreManifest({ ...english, languages: { de: french } })).toThrow("es-419 or fr-CA");
+        expect(() => parseStoreManifest({ ...english, languages: { en: french } })).toThrow("es-419 or fr-CA");
+        expect(() => parseStoreManifest({ ...english, languages: { "fr-CA": { screenshots: [] } } })).toThrow("store.languages.fr-CA.screenshots has 0 entries; store.screenshots has 1");
+        expect(() => parseStoreManifest({ ...english, languages: { "fr-CA": { credits: [] } } })).toThrow("store.languages.fr-CA.credits has 0 rows");
+        expect(() => parseStoreManifest({ screenshots: [], languages: { "fr-CA": { about: "./store/fr-CA/about.md" } } })).toThrow("an about the listing doesn't have");
+        expect(() => parseStoreManifest({ ...english, languages: { "fr-CA": { description: "x".repeat(161) } } })).toThrow("description must be 1-160");
+    });
+
+    test("a listing shows in the language Paperboard shows, and in English where it isn't translated", () => {
+        const listing = parseStoreListing({
+            about: "Chat with friends",
+            screenshots: [{ light: "/media/1-light.png", alt: "Chat" }],
+            credits: [{ name: "Blockly", detail: "The editor" }],
+            languages: { "fr-CA": { description: "Discutez", about: "Discutez entre amis", screenshots: [{ light: "/media/fr-CA-1-light.png", alt: "Discussion" }] }, de: { about: "Plaudern" } },
+        })!;
+        expect(Object.keys(listing.languages!)).toEqual(["fr-CA"]);
+        const french = storeListingIn(listing, "fr-CA");
+        expect(french).toEqual({
+            about: "Discutez entre amis",
+            screenshots: [{ light: "/media/fr-CA-1-light.png", alt: "Discussion" }],
+            services: [],
+            credits: [{ name: "Blockly", detail: "The editor" }],
+            requirements: [],
+        });
+        expect(storeListingIn(listing, "es-419").about).toBe("Chat with friends");
+        expect(storeListingIn(listing, "en").languages).toBeUndefined();
+        expect(storeDescriptionIn(listing, "Chat", "fr-CA")).toBe("Discutez");
+        expect(storeDescriptionIn(listing, "Chat", "es-419")).toBe("Chat");
+        expect(storeDescriptionIn(undefined, "Chat", "fr-CA")).toBe("Chat");
     });
 
     test("parseStoreListing drops javascript: and protocol-relative URLs", () => {

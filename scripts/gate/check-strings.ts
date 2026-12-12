@@ -20,15 +20,18 @@
 //  stale-translation a string whose English changed, or that is new, since
 //                   lang/stamps.jsonc says it was translated: translate it,
 //                   then bun run strings:stamp
+// A panel's store listing (manifest.json store, translated in store.languages)
+// is held to translation and stale-translation too, as "manifest.store.…".
 // A deliberate exception, such as a code sample, carries `strings: <reason>`
 // in a comment on its line or the line above.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import type * as TS from "typescript";
 import { LANGUAGES, type Language, type StringTree } from "../../packages/paperapi/src/strings";
 import { parseJsonc } from "../../packages/paperapi/src/vite";
+import { parseStoreManifest, STORE_TABLES, type StoreRow, type StoreScreenshot, type StoreTable } from "../../packages/paperapi/src/storeListing";
 
 const ROOT = join(import.meta.dir, "..", "..");
 let ts: typeof TS;
@@ -159,12 +162,53 @@ export function writeStamps(stamps: Map<string, string[]>): string {
     return `${STAMPS_HEADER}{\n${lines.join(",\n")}\n}\n`;
 }
 
-/** Every language's tree in a lang folder, English first; a missing one is empty. */
+/** Every language's tree in a lang folder, English first; a missing one is empty.
+ * A panel's store listing is in it too, under "manifest.store" (storeTrees). */
 export function readLanguages(langDir: string): StringTree[] {
-    return STAMP_LANGUAGES.map((language) => {
+    const store = storeTrees(dirname(langDir));
+    return STAMP_LANGUAGES.map((language, i) => {
         const file = join(langDir, `${language}.jsonc`);
-        return existsSync(file) ? (parseJsonc(readFileSync(file, "utf8")) as StringTree) : {};
+        const tree = existsSync(file) ? (parseJsonc(readFileSync(file, "utf8")) as StringTree) : {};
+        return store ? { ...tree, [STORE_ROOT]: { store: store[i]! } } : tree;
     });
+}
+
+// no lang/en.jsonc has a "manifest" group: the listing's words can't meet a package's own
+const STORE_ROOT = "manifest";
+
+/** A panel's store listing, in STAMP_LANGUAGES order: its description, about
+ * page and screenshot descriptions, and the rows of its tables, from
+ * manifest.json and store.languages. Null when the package has no listing,
+ * or one not translated at all (create-panel's starter, whose words its
+ * author writes). */
+export function storeTrees(dir: string): StringTree[] | null {
+    const file = join(dir, "manifest.json");
+    if (!existsSync(file)) return null;
+    const manifest = JSON.parse(readFileSync(file, "utf8")) as { description?: string; store?: Record<string, unknown> };
+    if (!manifest.store?.languages) return null;
+    const store = parseStoreManifest(manifest.store)!;
+    const about = (path: string) => readFileSync(join(dir, path), "utf8");
+    const tree = (words: { description?: string; about?: string; screenshots?: StoreScreenshot[] } & Partial<Record<StoreTable, StoreRow[]>>): StringTree => {
+        const out: StringTree = {};
+        if (words.description) out.description = words.description;
+        if (words.about) out.about = about(words.about);
+        const alts = Object.fromEntries((words.screenshots ?? []).flatMap((shot, i) => (shot.alt ? [[String(i + 1), shot.alt]] : [])));
+        if (Object.keys(alts).length) out.screenshots = alts;
+        for (const table of STORE_TABLES) {
+            const rows = words[table] ?? [];
+            if (rows.length) out[table] = Object.fromEntries(rows.map((row, i) => [String(i + 1), { name: row.name, detail: row.detail }]));
+        }
+        return out;
+    };
+    return STAMP_LANGUAGES.map((language) => (language === "en" ? tree({ ...store, description: manifest.description }) : tree(store.languages[language] ?? {})));
+}
+
+/** Store screenshots a manifest names that aren't there. */
+function missingScreenshots(dir: string): string[] {
+    const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { store?: unknown };
+    const store = parseStoreManifest(manifest.store)!;
+    const shots = [...store.screenshots, ...Object.values(store.languages).flatMap((words) => words.screenshots ?? [])];
+    return shots.flatMap((shot) => [shot.light, shot.dark]).filter((path): path is string => !!path && !existsSync(join(dir, path)));
 }
 
 /** Where lang/stamps.jsonc doesn't match the strings as they are now. */
@@ -214,6 +258,17 @@ export function checkPackage(dir: string): Hit[] {
         if (!existsSync(join(langDir, `${language}.jsonc`))) {
             hits.push({ file: relative(ROOT, langDir), line: 0, rule: "translation", message: `no ${language}.jsonc: every language Paperboard has is translated` });
         }
+    }
+    const store = storeTrees(dir);
+    if (!store && relative(ROOT, dir).startsWith("panels/") && existsSync(join(dir, "manifest.json")) && JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).store) {
+        hits.push({ file: relative(ROOT, join(dir, "manifest.json")), line: 0, rule: "translation", message: "the store listing has no store.languages: Paperboard's own panels are listed in every language it has" });
+    }
+    if (store) {
+        const file = relative(ROOT, join(dir, "manifest.json"));
+        STAMP_LANGUAGES.slice(1).forEach((language, i) => {
+            for (const message of checkTranslation(store[0]!, store[i + 1]!, language)) hits.push({ file, line: 0, rule: "translation", message: `store.languages.${language}: ${message}` });
+        });
+        for (const path of missingScreenshots(dir)) hits.push({ file, line: 0, rule: "translation", message: `the store screenshot ${path} isn't there` });
     }
     for (const message of checkStamps(langDir)) hits.push({ file: relative(ROOT, join(langDir, "stamps.jsonc")), line: 0, rule: "stale-translation", message });
     const used = new Set<string>();
