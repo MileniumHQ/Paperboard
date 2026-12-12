@@ -196,9 +196,7 @@ function Versions(props: Omit<VersionsWindowProps, "of"> & { of: VersionsOf; fol
         props.onClose();
     };
     const time = (record: BackupRecord) => {
-        const at = Date.parse(record.createdAt);
-        const said = paperFileViewDate(at);
-        return said.includes(" at ") ? said : t("versions.dateAt", { date: said, time: new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) });
+        return paperFileViewDate(Date.parse(record.createdAt), { withTime: true });
     };
     // where each is says something once there's more than one place
     const manyPlaces = createMemo(() => new Set(kept().map(({ where }) => where)).size > 1);

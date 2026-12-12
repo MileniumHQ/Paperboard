@@ -36,8 +36,9 @@ import { PANEL_ID, shortName } from "./lib/contract";
 import type { Places } from "./places";
 import ViewBar, { type ViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (iso: string) => new Date(iso).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" });
 
 export default function BackupsView(props: { panel: BackedUpPanel; backups: Backups; places: Places; mode: ViewMode; onMode: (mode: ViewMode) => void }) {
     let view: PaperFileViewRef | undefined;

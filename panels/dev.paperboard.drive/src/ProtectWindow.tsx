@@ -21,6 +21,7 @@ import { driveOn } from "./client";
 import { baseOf, BACKUP_HOURS, PANEL_ID, type Protected } from "./lib/contract";
 import { t } from "./lang";
 import type { PlacedPlace, PlacedProtected, Places } from "./places";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 const KEEPS = [3, 7, 14, 30, 60, 100];
 const DEFAULTS = { everyHours: 24, keep: 14 };
@@ -256,9 +257,7 @@ export default function ProtectWindow(props: { of: ToProtect | null; places: Pla
 
 /** A date inside a sentence. */
 function when(ms: number): string {
-    const said = paperFileViewDate(ms);
     const tomorrow = new Date(Date.now() + 86_400_000).toDateString() === new Date(ms).toDateString();
-    const time = new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-    return tomorrow ? t("protect.tomorrowAt", { time }) : said.replace
-(/^(Today|Yesterday)/, (word) => word.toLowerCase());
+    if (!tomorrow) return paperFileViewDate(ms, { withTime: true, inSentence: true });
+    return t("protect.tomorrowAt", { time: new Date(ms).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" }) });
 }

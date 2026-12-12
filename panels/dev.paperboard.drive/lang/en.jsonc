@@ -408,7 +408,6 @@
         "deletedSince": "Deleted since",
         "changedSince": "Changed since",
         "nothingToRestore": "There's nothing to restore here",
-        "dateAt": "{date} at {time}",
         "byHand": "Made by hand",
         "nothingNew": "Nothing new",
         // {size} is already written out, such as "4 MB"

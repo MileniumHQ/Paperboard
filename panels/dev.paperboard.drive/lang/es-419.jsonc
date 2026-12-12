@@ -1,0 +1,843 @@
+{
+    "common": {
+        "cancel": "Cancelar",
+        "tryAgain": "Intentar de nuevo",
+        "backups": "Copias de seguridad…",
+        "backUp": "Hacer copia de seguridad…",
+        "eject": "Expulsar",
+        "unlink": "Desenlazar",
+        "undo": "Deshacer",
+        "newFolder": "Nueva carpeta",
+        "upload": "Subir",
+        "earlierVersions": "Versiones anteriores…",
+        "open": "Abrir",
+        "rename": "Renombrar",
+        "download": "Descargar",
+        "downloadZip": "Descargar como zip",
+        "cut": "Cortar",
+        "copy": "Copiar",
+        "duplicate": "Duplicar",
+        "moveToTrash": "Mover a la papelera",
+        "delete": "Eliminar",
+        "folder": "Carpeta",
+        "aComputer": "Una computadora",
+        "computerFailed": "{computer}: {error}"
+    },
+    "start": {
+        "failed": "Drive no pudo iniciarse",
+        "reload": "Recargar"
+    },
+    "sidebar": {
+        "label": "Lugares",
+        "recents": "Recientes",
+        "starred": "Destacados",
+        "trash": "Papelera",
+        "drives": "Unidades",
+        "folders": "Carpetas",
+        "linkFolder": "Enlazar una carpeta",
+        "backups": "Copias de seguridad",
+        "backedUpFolders": "Carpetas con copia de seguridad",
+        "unreadable": "No se puede leer",
+        "unreadableNote": "Ábrela para ver por qué",
+        "notConnected": "No conectado",
+        "notHere": "No está aquí ahora",
+        "free": "{size} libres",
+        "failing": {
+            "one": "Falló la copia de seguridad de {count} carpeta",
+            "other": "Falló la copia de seguridad de {count} carpetas",
+            "many": "Falló la copia de seguridad de {count} de carpetas"
+        },
+        "busy": {
+            "failed": "Algo no terminó",
+            "uploading": {
+                "one": "Subiendo {count} archivo",
+                "other": "Subiendo {count} archivos",
+                "many": "Subiendo {count} de archivos"
+            },
+            "copying": {
+                "one": "Copiando {count} elemento",
+                "other": "Copiando {count} elementos",
+                "many": "Copiando {count} de elementos"
+            },
+            "moving": {
+                "one": "Moviendo {count} elemento",
+                "other": "Moviendo {count} elementos",
+                "many": "Moviendo {count} de elementos"
+            },
+            "packing": {
+                "one": "Comprimiendo {count} elemento",
+                "other": "Comprimiendo {count} elementos",
+                "many": "Comprimiendo {count} de elementos"
+            },
+            "restoring": {
+                "one": "Restaurando {count} elemento",
+                "other": "Restaurando {count} elementos",
+                "many": "Restaurando {count} de elementos"
+            }
+        }
+    },
+    "places": {
+        "unplugged": "Se desconectó “{name}”",
+        "unpluggedFrom": "Se desconectó “{name}” de {computer}",
+        "unpluggedNote": "Expulsa un disco antes de desconectarlo para no perder nada.",
+        "ejected": "Ya puedes desconectar “{name}”",
+        "ejectFailed": "No se pudo expulsar “{name}”"
+    },
+    "unlink": {
+        "stillOn": "Sus archivos siguen en {computer}.",
+        "stillHere": "Sus archivos siguen en esta computadora.",
+        "done": "Se desenlazó “{name}”",
+        "failed": "No se pudo desenlazar “{name}”",
+        "title": "¿Desenlazar “{name}”?",
+        "stayOn": "Sus archivos se quedan en {computer}.",
+        "stayHere": "Sus archivos se quedan en esta computadora.",
+        "stopsBackups": {
+            "one": "{count} carpeta que contiene deja de tener copias de seguridad. Las copias hechas hasta ahora se conservan.",
+            "other": "{count} carpetas que contiene dejan de tener copias de seguridad. Las copias hechas hasta ahora se conservan.",
+            "many": "{count} de carpetas que contiene dejan de tener copias de seguridad. Las copias hechas hasta ahora se conservan."
+        },
+        "trashStays": "Lo que hay en su papelera se queda en una carpeta oculta allí, y reaparece cuando la enlazas de nuevo."
+    },
+    "viewBar": {
+        "up": "Carpeta contenedora",
+        "path": "Ruta de la carpeta",
+        "view": "Vista",
+        "icons": "Como íconos",
+        "list": "Como lista",
+        "sortBy": "Ordenar por",
+        "sortName": "Nombre",
+        "sortModified": "Modificación",
+        "sortSize": "Tamaño",
+        "sortKind": "Tipo",
+        "ascending": "Ascendente",
+        "descending": "Descendente"
+    },
+    "browser": {
+        "paperboardData": "Datos de Paperboard",
+        "lastBackupFailed": "Falló la última copia de seguridad",
+        "backedUp": "Con copia de seguridad",
+        "emptyFolder": "Esta carpeta está vacía",
+        "emptyDrive": "Tu unidad está vacía",
+        "emptyPlace": "“{name}” está vacío",
+        "emptyNote": "Suelta archivos aquí o presiona Subir.",
+        "ejectNamed": "Expulsar “{name}”",
+        "newFolderWithKey": "Nueva carpeta ({key})",
+        "missingTitle": "“{name}” no está aquí ahora",
+        "missingNote": "Drive lo mostrará de nuevo cuando {location} vuelva."
+    },
+    "menu": {
+        "pasteNamed": "Pegar “{name}”",
+        "paste": {
+            "other": "Pegar {count} elementos",
+            "one": "Pegar {count} elemento",
+            "many": "Pegar {count} de elementos"
+        },
+        "uploadFiles": "Subir archivos…",
+        "uploadFolder": "Subir carpeta…"
+    },
+    "files": {
+        "named": "“{name}”",
+        "items": {
+            "other": "{count} elementos",
+            "one": "{count} elemento",
+            "many": "{count} de elementos"
+        },
+        "deleteFailed": "No se pudo eliminar {what}",
+        "trashed": "Se movió {what} a la papelera",
+        "linksLeft": {
+            "one": "No se copió un enlace",
+            "other": "No se copiaron {count} enlaces",
+            "many": "No se copiaron {count} de enlaces"
+        },
+        "linksLeftNote": "Un enlace solo se copia junto con aquello a lo que apunta, y a un disco que pueda contener enlaces.",
+        "fromGone": "El lugar desde el que se arrastró ya no está en Drive.",
+        "moveFailed": "No se pudo mover {what}",
+        "copyFailed": "No se pudo copiar {what}",
+        "restored": "Se restauró {what}",
+        "restoredKept": "Se conservó lo que había antes.",
+        "restoreFailed": "No se pudo restaurar {what}",
+        "downloadFailed": "No se pudo descargar {what}",
+        "downloaded": "Se descargó “{name}”",
+        "renameFailed": "No se pudo renombrar “{name}”",
+        "newFolderName": "Nueva carpeta",
+        "newFolderNumbered": "Nueva carpeta {number}",
+        "newFolderFailed": "No se pudo crear una carpeta",
+        "archiveName": "Archivo",
+        "deleteForGoodTitle": "¿Eliminar {what} definitivamente?",
+        "deleteForGoodBody": "{why} Se eliminaría de inmediato, con todo lo que contiene. Esto no se puede deshacer.",
+        "uploadFailed": "No se pudo subir “{name}”",
+        "uploadFolderFailed": "No se pudo subir la carpeta",
+        "uploaded": {
+            "one": "Se subió {count} archivo",
+            "other": "Se subieron {count} archivos",
+            "many": "Se subieron {count} de archivos"
+        }
+    },
+    "taken": {
+        "titleNamed": "“{name}” ya está ahí",
+        "title": {
+            "other": "{count} elementos ya están ahí",
+            "one": "{count} elemento ya está ahí",
+            "many": "{count} de elementos ya están ahí"
+        },
+        "replace": "Reemplazar",
+        "keepBoth": "Conservar ambos",
+        "body": {
+            "one": "Conserva ambos, y el que agregas recibe un número después de su nombre, o reemplaza el que ya está.",
+            "other": "Conserva ambos, y los que agregas reciben un número después de su nombre, o reemplaza los que ya están.",
+            "many": "Conserva ambos, y los que agregas reciben un número después de su nombre, o reemplaza los que ya están."
+        }
+    },
+    "undo": {
+        "trash": "No se pudo deshacer el traslado de {what} a la papelera",
+        "move": "No se pudo deshacer el traslado de {what}",
+        "copy": "No se pudo deshacer la copia de {what}",
+        "rename": "No se pudo deshacer el cambio de nombre de “{name}”",
+        "make": "No se pudo deshacer la creación de “{name}”",
+        "cannotTrash": "{why} Elimínalo tú si no lo quieres."
+    },
+    "transfers": {
+        "copying": "Copiando {what}",
+        "moving": "Moviendo {what}",
+        "packing": "Comprimiendo {what}",
+        "restoring": "Restaurando {what}",
+        "stopFailed": "No se pudo detener {what}",
+        "uploadingNamed": "Subiendo “{name}”",
+        "uploading": {
+            "other": "Subiendo {count} archivos",
+            "one": "Subiendo {count} archivo",
+            "many": "Subiendo {count} de archivos"
+        },
+        "dismiss": "Descartar"
+    },
+    "search": {
+        "searching": "Buscando",
+        "foundSoFar": "Encontrados hasta ahora: {count}",
+        "foundFirst": "Se muestran los primeros {count}",
+        "found": "Encontrados: {count}",
+        "off": "Sin conexión: {computers}",
+        "label": "Buscar",
+        "labelWithKey": "Buscar ({key})",
+        "close": "Cerrar búsqueda",
+        "closeWithKey": "Cerrar búsqueda (Esc)",
+        "in": "En",
+        "everywhere": "En todas partes",
+        "someFailed": "No se buscó en todo",
+        "foundFor": "Resultados para “{query}”",
+        "nothingFound": "No se encontró nada",
+        "nothingCalled": "Ningún archivo ni carpeta se llama “{query}”.",
+        "computerFailed": "No se pudo buscar en {computer}: {error}"
+    },
+    "addFiles": {
+        "folders": {
+            "one": "una carpeta",
+            "other": "{count} carpetas",
+            "many": "{count} de carpetas"
+        },
+        "files": {
+            "one": "un archivo",
+            "other": "{count} archivos",
+            "many": "{count} de archivos"
+        },
+        "foldersAndFiles": "{folders} y {files}",
+        "title": "Agregar {what} a Drive",
+        "add": "Agregar",
+        "addTo": "Agregar a “{name}”",
+        "noPlaces": "Ningún lugar puede recibir archivos ahora",
+        "noFoldersNote": "Aun así pueden ir aquí."
+    },
+    "picker": {
+        "foldersIn": "Carpetas en {name}",
+        "noFolders": "No hay carpetas aquí dentro",
+        "notConnected": "Las computadoras con Drive no están conectadas.",
+        "thisComputer": "Esta computadora",
+        "pickOnDisk": "Elige una carpeta de uno de sus discos.",
+        "inDrive": "“{name}” está en los archivos propios de Drive: ya están en Drive.",
+        "inData": "“{name}” está en la carpeta de datos de Paperboard.",
+        "isDisk": "“{name}” es un disco: ya está en Unidades.",
+        "linked": "“{name}” ya está enlazada."
+    },
+    "linkFolder": {
+        "failed": "No se pudo enlazar “{name}”",
+        "link": "Enlazar",
+        "linkNamed": "Enlazar “{name}”",
+        "linkCount": {
+            "other": "Enlazar {count} carpetas",
+            "one": "Enlazar {count} carpeta",
+            "many": "Enlazar {count} de carpetas"
+        },
+        "openComputer": "Abre una computadora para elegir sus carpetas.",
+        "note": {
+            "one": "Sus archivos aparecen en Drive donde están. No se copia ni se mueve nada.",
+            "other": "Sus archivos aparecen en Drive donde están. No se copia ni se mueve nada.",
+            "many": "Sus archivos aparecen en Drive donde están. No se copia ni se mueve nada."
+        },
+        "computers": "Computadoras",
+        "home": "Carpeta personal",
+        "noFoldersNote": "Aun así puedes enlazar esta.",
+        "noComputers": "Ahora no se puede consultar a ninguna computadora"
+    },
+    "protect": {
+        "everyHour": "Cada hora",
+        "everyDay": "Cada día",
+        "everyWeek": "Cada semana",
+        "everyHours": {
+            "other": "Cada {count} horas",
+            "one": "Cada {count} hora",
+            "many": "Cada {count} de horas"
+        },
+        "aFolder": "Una carpeta",
+        "lastFailedWhy": "Falló la última copia de seguridad: {error}",
+        "lastBackedUp": "Última copia de seguridad: {when}.",
+        "nextSoon": "La siguiente está a punto de empezar.",
+        "next": "Siguiente: {when}.",
+        "tomorrowAt": "mañana a las {time}",
+        "locationFailed": "No se pudo cambiar adónde van las copias de seguridad",
+        "failed": "No se pudo hacer la copia de seguridad de “{name}”",
+        "started": "Se está haciendo una copia de seguridad de “{name}”",
+        "stopFailed": "No se pudo dejar de hacer copias de seguridad de “{name}”",
+        "stopped": "Ya no se hacen copias de seguridad de “{name}”",
+        "stoppedNote": "Las copias de seguridad que tiene siguen en Copias de seguridad.",
+        "changeFailed": "No se pudo guardar cómo se hacen sus copias de seguridad",
+        "titleBackedUp": "Copias de seguridad de “{name}”",
+        "title": "Hacer copia de seguridad de “{name}”",
+        "backUp": "Hacer copia de seguridad",
+        "stop": "Detener",
+        "earlierVersions": "Versiones anteriores",
+        "backingUp": "Haciendo copia de seguridad…",
+        "backUpNow": "Hacer copia ahora",
+        "intro": "Todo lo que hay en “{name}” se copia según una programación, y solo se vuelve a copiar lo que cambió. Puedes revisar versiones anteriores y recuperar lo que necesites.",
+        "keptIn": "Guardadas en",
+        "location": "{name}: {detail}",
+        "chooseLocation": "Elige adónde van sus copias de seguridad.",
+        "change": "Cambiar",
+        "choose": "Elegir",
+        "howOften": "Frecuencia",
+        "keep": "Conservar",
+        "keepNote": "Las copias programadas más antiguas se eliminan. Las hechas con Hacer copia ahora se conservan.",
+        "newest": "Las {count} más recientes",
+        "stopTitle": "¿Dejar de hacer copias de seguridad de “{name}”?",
+        "stopBody": "No se harán copias de seguridad nuevas. Las que tiene se conservan, en Copias de seguridad en la barra lateral."
+    },
+    "protected": {
+        "label": "Carpetas con copia de seguridad"
+    },
+    "recents": {
+        "date": "Última apertura",
+        "failed": "No se pueden mostrar algunos archivos recientes",
+        "empty": "No hay archivos recientes",
+        "emptyNote": "Los archivos que abras o agregues aparecen aquí."
+    },
+    "starred": {
+        "failed": "No se pueden mostrar algunos archivos destacados",
+        "empty": "Nada destacado",
+        "emptyNote": "Destaca archivos y carpetas para encontrarlos aquí.",
+        "starFailed": "No se pudo destacar {what}",
+        "unstarFailed": "No se pudo quitar {what} de Destacados",
+        "remove": "Quitar de Destacados",
+        "add": "Agregar a Destacados"
+    },
+    "found": {
+        "cannotTrash": "{why} Elimínalo mejor en su carpeta.",
+        "showInFolder": "Mostrar en la carpeta"
+    },
+    "trash": {
+        "putBackFailed": "No se pudo volver a colocar {what}",
+        "putBackNamed": "Volver a colocar “{name}”",
+        "putBack": {
+            "other": "Volver a colocar {count} elementos",
+            "one": "Volver a colocar {count} elemento",
+            "many": "Volver a colocar {count} de elementos"
+        },
+        "date": "Eliminado",
+        "summary": {
+            "one": "{count} elemento, {size}",
+            "other": "{count} elementos, {size}",
+            "many": "{count} de elementos, {size}"
+        },
+        "empty": "Vaciar",
+        "failed": "No se puede mostrar parte de la papelera",
+        "openTitle": "“{name}” está en la papelera",
+        "openNote": "Vuelve a colocarlo para abrirlo.",
+        "putBackAction": "Volver a colocar",
+        "emptyTitle": "La papelera está vacía",
+        "emptyNote": "Lo que eliminas espera aquí 30 días.",
+        "emptyTrash": "Vaciar papelera…",
+        "deleteNow": "Eliminar de inmediato…",
+        "emptyAsk": "¿Vaciar la papelera?",
+        "emptyBody": {
+            "other": "Los {count} elementos que contiene se eliminan definitivamente. Esto no se puede deshacer.",
+            "one": "El elemento que contiene se elimina definitivamente. Esto no se puede deshacer.",
+            "many": "Los {count} de elementos que contiene se eliminan definitivamente. Esto no se puede deshacer."
+        },
+        "deleteOneBody": "Esto no se puede deshacer.",
+        "deleteManyBody": "Después de esto no se podrán volver a colocar."
+    },
+    "backups": {
+        "unreadable": "No se pueden leer las copias de seguridad",
+        "copyFailed": {
+            "other": "No se pudieron copiar {count} copias de seguridad",
+            "one": "No se pudo copiar {count} copia de seguridad",
+            "many": "No se pudieron copiar {count} de copias de seguridad"
+        },
+        "getting": "Preparando “{name}”",
+        "saved": "Se guardó “{name}”",
+        "saveFailed": "No se pudo guardar una copia de “{name}”",
+        "unreachableNamed": "No se puede acceder a {computer}. Sus archivos se restauran allí, o puedes guardar una copia.",
+        "unreachable": "No se puede acceder a la computadora donde se hizo. Sus archivos se restauran allí, o puedes guardar una copia.",
+        "restoring": "Restaurando “{name}”",
+        "removeFailed": "No se pudo quitar “{name}”",
+        "count": {
+            "one": "{count} copia de seguridad",
+            "other": "{count} copias de seguridad",
+            "many": "{count} de copias de seguridad"
+        },
+        "failed": "No se pueden mostrar algunas copias de seguridad",
+        "label": "Copias de seguridad de {panel}",
+        "empty": "No hay copias de seguridad aquí",
+        "details": "Detalles",
+        "saveCopy": "Guardar una copia…",
+        "restoreMenu": "Restaurar…",
+        "removeMenu": "Quitar…",
+        "made": "Hecha",
+        "note": "Nota",
+        "size": "Tamaño",
+        "madeOn": "Hecha en",
+        "restoreTitle": "¿Restaurar esta copia de seguridad?",
+        "restore": "Restaurar",
+        "restoreBody": "{panel} vuelve a como lo tiene “{name}”. Lo que cambió desde entonces se pierde, a menos que otra copia de seguridad lo tenga.",
+        "removeTitle": {
+            "one": "¿Quitar esta copia de seguridad?",
+            "other": "¿Quitar {count} copias de seguridad?",
+            "many": "¿Quitar {count} de copias de seguridad?"
+        },
+        "remove": "Quitar",
+        "removeOneBody": "“{name}” se quita de {location} definitivamente. Esto no se puede deshacer.",
+        "removeManyBody": "Se quitan definitivamente del lugar donde se guardan. Esto no se puede deshacer.",
+        "locationFailed": "{location}: {error}",
+        "locationOff": "{location} no está conectado."
+    },
+    "versions": {
+        "title": "Versiones anteriores de “{name}”",
+        "none": "No hay versiones anteriores",
+        "noneNote": "Ya no se hacen copias de seguridad de esta carpeta.",
+        "deletedSince": "Eliminado desde entonces",
+        "changedSince": "Modificado desde entonces",
+        "nothingToRestore": "No hay nada que restaurar aquí",
+        "byHand": "Hecha a mano",
+        "nothingNew": "Nada nuevo",
+        "added": "{size} nuevos",
+        "readFailed": "No se pudieron leer las copias de seguridad",
+        "reading": "Leyendo las copias de seguridad",
+        "noBackups": "Aún no hay copias de seguridad",
+        "noBackupsNote": "La primera se hace en un momento.",
+        "unreadable": "No se pueden mostrar las copias de seguridad",
+        "unreadableWhere": "No se puede leer {where} ahora mismo.",
+        "restoreCopy": "Restaurar una copia",
+        "restoreAll": "Restaurar todo",
+        "uncompared": "No se puede mostrar qué cambió desde entonces",
+        "asOf": "Al {time}",
+        "label": "Versiones anteriores",
+        "nothingThen": "Entonces no había nada aquí"
+    },
+    "preview": {
+        "kind": "Tipo",
+        "size": "Tamaño",
+        "modified": "Modificación",
+        "where": "Ubicación",
+        "readFailed": "No se pudo leer “{name}”: {error}"
+    },
+    "widget": {
+        "unreachable": "No se puede acceder a {computer}",
+        "retry": "Reintentar",
+        "ofTotalNamed": "{name} · de {total}",
+        "ofTotal": "de {total}",
+        "storage": "Almacenamiento",
+        "notAnswering": "Drive no responde",
+        "loading": "Cargando…",
+        "open": "Abrir Drive",
+        "disks": {
+            "other": "{count} discos",
+            "one": "{count} disco",
+            "many": "{count} de discos"
+        },
+        "recentFiles": "Archivos recientes",
+        "starredEmptyNote": "Destaca archivos y carpetas en Drive para tenerlos aquí.",
+        "folder": "Carpeta",
+        "notTaken": "Drive no los aceptó",
+        "unreadDrop": "No se pudieron leer",
+        "opening": "Abriendo Drive",
+        "dropFiles": "Suelta archivos",
+        "addFiles": "Agregar archivos a Drive",
+        "yesterday": "Ayer"
+    },
+    "problems": {
+        "starFollow": "Drive no pudo mantener un destacado con su archivo",
+        "blocks": "Blocks no detectó un cambio en Drive",
+        "trashSweep": "Drive no puede vaciar de la papelera lo que es antiguo",
+        "trashRead": "Drive no puede leer la papelera de un disco",
+        "starred": "Drive no puede leer tus archivos destacados",
+        "listening": "Drive no puede saber si un flujo está atento a archivos",
+        "look": "Drive no puede ver qué discos están conectados",
+        "space": "Drive no puede leer cuánto espacio queda",
+        "sweep": "Drive no puede limpiar lo que dejó una subida interrumpida",
+        "watch": "Drive no puede vigilar los cambios de “{name}”",
+        "backup": "No se pudo hacer la copia de seguridad de “{name}”"
+    },
+    "errors": {
+        "starting": "Drive aún se está iniciando.",
+        "notFolder": "“{name}” no es una carpeta.",
+        "noLocation": "Primero elige adónde van las copias de seguridad.",
+        "wholeBackup": "Drive hace copias de seguridad de las carpetas que elijas.",
+        "notThere": "“{name}” no está ahí.",
+        "notAllowedOpen": "Paperboard no tiene permiso para abrir “{name}”.",
+        "cannotOpen": "No se puede abrir “{name}”: {error}",
+        "notThereNow": "“{name}” no está ahí ahora mismo.",
+        "pickFolder": "Elige una carpeta para enlazar.",
+        "notLinked": "Esa carpeta no está enlazada.",
+        "notPlugged": "Ese disco no está conectado.",
+        "notOnComputer": "Esa no es una carpeta de esta computadora.",
+        "placeGone": "Ese lugar ya no está en Drive.",
+        "linkedUnreadable": "No se pueden leer las carpetas enlazadas de {file}.",
+        "protectedUnreadable": "No se pueden leer las carpetas protegidas de {file}.",
+        "notProtected": "Ya no se hacen copias de seguridad de esa carpeta.",
+        "notHereNow": "“{name}” no está aquí ahora mismo.",
+        "goneNow": "“{name}” ya no está ahí.",
+        "emptyNotBackedUp": "“{name}” está vacío, así que no se hizo copia de seguridad.",
+        "protectedAlready": "Esa carpeta ya tiene copias de seguridad.",
+        "notPruned": "Se hizo la copia de seguridad, pero no se quitaron las más antiguas: {error}",
+        "backupHours": "Las copias de seguridad se hacen cada {hours} horas.",
+        "keepRange": "Conserva de 1 a {max} copias de seguridad.",
+        "pathNullCharacter": "Una ruta no puede contener un carácter nulo.",
+        "notPath": "“{path}” no es una ruta de la unidad.",
+        "notPathBecause": "“{path}” no es una ruta de la unidad: {problem}",
+        "noRoom": "No hay espacio: necesita {needs} y el disco tiene {free} libres.",
+        "notFile": "“{name}” no es un archivo.",
+        "notAllowedSave": "Paperboard no tiene permiso para guardar archivos en esta carpeta.",
+        "readOnly": "Esta carpeta es de solo lectura.",
+        "diskFull": "No queda suficiente espacio libre en este disco.",
+        "notWritten": "No se pudo escribir el archivo en esta carpeta.",
+        "notInDrive": "“{path}” no está en la unidad.",
+        "outside": "“{path}” lleva fuera de la unidad.",
+        "paperboardData": "La carpeta de datos de Paperboard no se puede abrir ni cambiar en Drive.",
+        "wholeDrive": "Esa es toda la unidad.",
+        "noFreeName": "No hay un nombre libre para “{name}” aquí.",
+        "tooMuchText": "“{name}” supera los {size} MB, más texto del que lee un bloque.",
+        "notText": "“{name}” no es un archivo de texto.",
+        "notFileOrFolder": "“{name}” no es un archivo ni una carpeta.",
+        "inReplaced": "“{name}” está en la carpeta que reemplazaría.",
+        "takenHere": "Aquí ya hay algo llamado “{name}”.",
+        "takenThere": "Allí ya hay algo llamado “{name}”.",
+        "insideItself": "“{name}” no puede ir dentro de sí mismo.",
+        "alreadyThere": "“{name}” ya está ahí.",
+        "nothingToMove": "No hay nada que mover.",
+        "nothingToDelete": "No hay nada que eliminar.",
+        "nothingToPutBack": "No hay nada que volver a colocar.",
+        "nothingToCopy": "No hay nada que copiar.",
+        "nothingToRestore": "No hay nada que restaurar.",
+        "nothingToDownload": "No hay nada que descargar.",
+        "folderName": "Una carpeta necesita un nombre.",
+        "fileName": "Un archivo necesita un nombre.",
+        "holdsData": "“{name}” contiene la carpeta de datos de Paperboard.",
+        "ownTrash": "“{name}” tiene una papelera propia. Vacíala primero.",
+        "onItsWay": "Todavía está llegando algo a “{name}”.",
+        "isFolder": "“{name}” es una carpeta.",
+        "partlyWritten": "“{name}” recibió {written} de sus {size}.",
+        "tooManyUploads": "Son muchos archivos a la vez: espera a que terminen estos.",
+        "uploadCanceled": "Se canceló esa subida.",
+        "changedWhileCopied": "“{name}” cambió mientras se copiaba.",
+        "changedWhileRead": "“{name}” cambió mientras se leía.",
+        "grewWhilePacked": "“{name}” creció mientras se comprimía.",
+        "wholePlace": "Ese es todo el lugar.",
+        "badNameHere": "“{name}” no puede ser un nombre en esta computadora.",
+        "stopped": "Detenido",
+        "cannotStop": "Este no se puede detener.",
+        "closing": "Drive se está cerrando",
+        "notRemovedNamed": "Se copió “{name}”, pero no se quitaron los originales: {error}",
+        "notRemoved": {
+            "other": "Se copiaron {count} elementos, pero no se quitaron los originales: {error}",
+            "one": "Se copió {count} elemento, pero no se quitó el original: {error}",
+            "many": "Se copiaron {count} de elementos, pero no se quitaron los originales: {error}"
+        },
+        "linksInThem": {
+            "one": "no se pudo copiar un enlace que contienen",
+            "other": "no se pudieron copiar {count} enlaces que contienen",
+            "many": "no se pudieron copiar {count} de enlaces que contienen"
+        },
+        "theyChanged": "cambiaron mientras tanto",
+        "trashNotFolder": "“{name}” no es una carpeta aquí.",
+        "noTrash": "Este lugar no puede tener papelera.",
+        "cannotTrash": "“{name}” no puede ir a la papelera.",
+        "notInTrashAnymore": "Eso ya no está en la papelera.",
+        "notInTrash": "Eso no está en la papelera.",
+        "cannotRead": "No se puede leer “{name}”.",
+        "notAList": "No es una lista creada por Drive.",
+        "starredCannotRead": "Drive no puede leer sus archivos destacados ({file}): {error}",
+        "starredUnreadIn": "No se pueden leer los archivos destacados de {file}: {error}",
+        "recentsCannotRead": "Drive no puede leer sus archivos recientes ({file}): {error}",
+        "recentsUnreadIn": "No se pueden leer los archivos recientes de {file}: {error}",
+        "locationUnreadable": "No se puede leer {location} ahora mismo: {error}",
+        "notBackedUp": "No se hacen copias de seguridad de “{name}”.",
+        "notPlace": "“{name}” no es un lugar de Drive.",
+        "notPaired": "Esa computadora no está vinculada con esta.",
+        "foundTooMany": "Más de {max} archivos y carpetas tienen estas palabras en su nombre. Busca con más palabras, o dentro de una carpeta.",
+        "notInBackedUp": "“{name}” no está en una carpeta con copias de seguridad.",
+        "noBackupsYet": "“{name}” aún no tiene copias de seguridad.",
+        "noBackupThen": "“{name}” no tiene ninguna copia de seguridad de entonces.",
+        "itemNotInTrash": "“{name}” no está en la papelera.",
+        "folderNotLinked": "“{name}” no está enlazada.",
+        "noDiskAt": "No hay ningún disco conectado en “{folder}”."
+    },
+    "names": {
+        "empty": "Un nombre no puede estar vacío.",
+        "dots": "“{name}” no puede ser un nombre.",
+        "slashes": "Un nombre no puede contener “/” ni “\\”.",
+        "nullCharacter": "Un nombre no puede contener un carácter nulo.",
+        "controlCharacters": "Un nombre no puede contener caracteres de control.",
+        "trash": "“{name}” no puede ser un nombre: así llama Drive a su papelera.",
+        "tooLong": "Un nombre puede tener {bytes} bytes como máximo."
+    },
+    "sizes": {
+        "bytes": {
+            "one": "{count} byte",
+            "other": "{count} bytes",
+            "many": "{count} de bytes"
+        },
+        "size": "{amount} {unit}",
+        "kb": "KB",
+        "mb": "MB",
+        "gb": "GB",
+        "tb": "TB"
+    },
+    "blocks": {
+        "inputs": {
+            "name": "Nombre",
+            "folder": "Carpeta",
+            "words": "Palabras",
+            "item": "Elemento",
+            "file": "Archivo",
+            "place": "Lugar",
+            "computer": "Computadora",
+            "time": "Hora",
+            "newName": "Nombre nuevo",
+            "hours": "Horas",
+            "keep": "Conservar",
+            "text": "Texto",
+            "path": "Ruta"
+        },
+        "item": {
+            "name": "Elemento de Drive",
+            "description": "Un archivo o carpeta de la unidad, por su ruta desde la raíz de la unidad, como Fotos/playa.jpg",
+            "isFolder": "Es carpeta",
+            "size": "Tamaño (bytes)",
+            "sizeDescription": "El tamaño de un archivo en bytes; 0 para una carpeta",
+            "modified": "Última modificación",
+            "parent": "Carpeta superior",
+            "parentDescription": "La carpeta en la que está; vacío en la raíz de la unidad"
+        },
+        "place": {
+            "name": "Lugar",
+            "description": "Un lugar que muestra Drive, por su carpeta en esta computadora: los archivos propios de Drive, un disco conectado o una carpeta enlazada"
+        },
+        "computer": {
+            "name": "Computadora",
+            "description": "Una de las computadoras vinculadas con esta, o esta misma"
+        },
+        "filesInFolder": {
+            "name": "Archivos de la carpeta",
+            "description": "Los archivos y carpetas de una carpeta de la unidad, primero las carpetas; deja la carpeta vacía para la raíz de la unidad",
+            "text": "Archivos de la carpeta {folder}"
+        },
+        "findFiles": {
+            "name": "Buscar archivos",
+            "description": "Los archivos y carpetas cuyo nombre contiene estas palabras, en una carpeta y todo lo que contiene; deja la carpeta vacía para toda la unidad",
+            "text": "Archivos llamados {words} en la carpeta {folder}"
+        },
+        "backedUpFolders": {
+            "name": "Carpetas con copia de seguridad",
+            "description": "Las carpetas de la unidad con copia de seguridad programada",
+            "text": "Carpetas con copia de seguridad"
+        },
+        "starredItems": {
+            "name": "Elementos destacados",
+            "description": "Los archivos y carpetas destacados de la unidad, el último destacado primero",
+            "text": "Elementos destacados"
+        },
+        "recentFiles": {
+            "name": "Archivos recientes",
+            "description": "Los archivos de la unidad abiertos o incorporados hace poco, el último primero",
+            "text": "Archivos recientes"
+        },
+        "trash": {
+            "name": "Elementos de la papelera",
+            "description": "Lo que hay en la papelera de la unidad, según dónde estaba cada uno, el último eliminado primero",
+            "text": "Elementos de la papelera"
+        },
+        "zip": {
+            "name": "Zip de un elemento",
+            "description": "Un archivo o carpeta de la unidad comprimido en un zip, para pasarlo a otro bloque o guardarlo",
+            "text": "Zip de {item}"
+        },
+        "file": {
+            "name": "Archivo",
+            "description": "Un archivo de la unidad, para pasarlo a otro bloque: una imagen para el ícono de un servidor o un mundo para importar",
+            "text": "Archivo {file}"
+        },
+        "textOfFile": {
+            "name": "Texto de un archivo",
+            "description": "Lo que dice un archivo de texto de la unidad",
+            "text": "Texto del archivo {file}"
+        },
+        "diskPluggedIn": {
+            "name": "Cuando se conecta un disco",
+            "description": "Se dispara cuando se conecta un disco a esta computadora, como una unidad USB o una tarjeta SD",
+            "text": "Cuando se conecta un disco",
+            "diskName": "Nombre del disco conectado",
+            "folder": "Carpeta del disco conectado",
+            "folderDescription": "Dónde están sus archivos en esta computadora"
+        },
+        "diskUnplugged": {
+            "name": "Cuando se desconecta un disco",
+            "description": "Se dispara cuando un disco sale de esta computadora, expulsado o retirado",
+            "text": "Cuando se desconecta un disco",
+            "diskName": "Nombre del disco desconectado",
+            "folder": "Carpeta del disco desconectado",
+            "folderDescription": "Dónde estaban sus archivos en esta computadora"
+        },
+        "fileEvent": {
+            "isAt": "Dónde está en esta computadora",
+            "wasAt": "Dónde estaba en esta computadora",
+            "itemDescription": "El archivo, cuando está en los archivos propios de Drive"
+        },
+        "fileAdded": {
+            "name": "Cuando se agrega un archivo",
+            "description": "Se dispara cuando se agrega un archivo a los archivos propios de Drive, a un disco o a una carpeta enlazada: guardado, copiado o movido allí, una vez completo; se dispara por cada archivo de una carpeta movida",
+            "text": "Cuando se agrega un archivo a {place}",
+            "path": "Ruta del archivo agregado",
+            "fileName": "Nombre del archivo agregado",
+            "place": "Lugar del archivo agregado",
+            "item": "Elemento de Drive agregado"
+        },
+        "fileChanged": {
+            "name": "Cuando cambia un archivo",
+            "description": "Se dispara cuando se vuelve a guardar un archivo de los archivos propios de Drive, de un disco o de una carpeta enlazada",
+            "text": "Cuando cambia un archivo en {place}",
+            "path": "Ruta del archivo modificado",
+            "fileName": "Nombre del archivo modificado",
+            "place": "Lugar del archivo modificado",
+            "item": "Elemento de Drive modificado"
+        },
+        "fileRemoved": {
+            "name": "Cuando se quita un archivo",
+            "description": "Se dispara cuando un archivo sale de los archivos propios de Drive, de un disco o de una carpeta enlazada: eliminado, enviado a la papelera o movido fuera; se dispara por cada archivo de una carpeta que se va",
+            "text": "Cuando se quita un archivo de {place}",
+            "path": "Ruta del archivo quitado",
+            "fileName": "Nombre del archivo quitado",
+            "place": "Lugar del archivo quitado",
+            "item": "Elemento de Drive quitado"
+        },
+        "createFolder": {
+            "name": "Crear carpeta",
+            "description": "Crea una carpeta; deja vacía la carpeta donde va para la raíz de la unidad",
+            "text": "Crear una carpeta llamada {name} en {folder}"
+        },
+        "copy": {
+            "name": "Copiar elemento",
+            "description": "Copia un archivo o carpeta a una carpeta, desde la unidad de esta computadora o de otra; si hay uno con el mismo nombre, se conserva y la copia se numera",
+            "text": "Copiar {item} de {computer} a la carpeta {folder}",
+            "computerDescription": "De quién es la unidad en que está; la de esta computadora si se omite",
+            "outputName": "Elemento copiado"
+        },
+        "restore": {
+            "name": "Restaurar desde una copia de seguridad",
+            "description": "Devuelve un archivo o carpeta de una carpeta con copia de seguridad a como lo tenía su copia más reciente en esa hora, y mueve a la papelera lo que hay ahora; la copia más reciente cuando la hora es 0 o se omite",
+            "text": "Restaurar {item} como estaba a las {time}"
+        },
+        "rename": {
+            "name": "Renombrar elemento",
+            "description": "Le da un nombre nuevo a un archivo o carpeta, en la carpeta donde está",
+            "text": "Renombrar {item} a {name}"
+        },
+        "move": {
+            "name": "Mover elemento",
+            "description": "Mueve un archivo o carpeta a otra carpeta; deja la carpeta vacía para la raíz de la unidad",
+            "text": "Mover {item} a la carpeta {folder}"
+        },
+        "delete": {
+            "name": "Mover a la papelera",
+            "description": "Mueve un archivo o carpeta a la papelera, donde se queda 30 días",
+            "text": "Mover {item} a la papelera"
+        },
+        "star": {
+            "name": "Destacar elemento",
+            "description": "Le pone una estrella a un archivo o carpeta, para que aparezca en Destacados",
+            "text": "Destacar {item}"
+        },
+        "unstar": {
+            "name": "Quitar destacado",
+            "description": "Le quita la estrella a un archivo o carpeta",
+            "text": "Quitar el destacado de {item}"
+        },
+        "putBack": {
+            "name": "Volver a colocar desde la papelera",
+            "description": "Devuelve un archivo o carpeta eliminado a donde estaba; el más reciente, si la papelera tiene varios de ahí",
+            "text": "Volver a colocar {item} desde la papelera"
+        },
+        "deleteImmediately": {
+            "name": "Eliminar de inmediato",
+            "description": "Elimina definitivamente algo de la papelera; lo más reciente, si la papelera tiene varios de ahí",
+            "text": "Eliminar {item} de inmediato"
+        },
+        "emptyTrash": {
+            "name": "Vaciar papelera",
+            "description": "Elimina definitivamente todo lo que hay en la papelera de la unidad",
+            "text": "Vaciar la papelera"
+        },
+        "protectFolder": {
+            "name": "Hacer copia de seguridad de una carpeta",
+            "description": "Hace una copia de seguridad de una carpeta cada cierta cantidad de horas (1, 3, 6, 12, 24 o 168) y conserva las más recientes; deja la carpeta vacía para toda la unidad",
+            "text": "Hacer copia de seguridad de la carpeta {folder} cada {hours} horas, conservando {keep} copias"
+        },
+        "unprotectFolder": {
+            "name": "Dejar de hacer copias de seguridad de una carpeta",
+            "description": "No hace más copias de seguridad de una carpeta; las que tiene se conservan",
+            "text": "Dejar de hacer copias de seguridad de la carpeta {folder}"
+        },
+        "changeBackupSchedule": {
+            "name": "Cambiar programación de copias de seguridad",
+            "description": "Hace la copia de seguridad de una carpeta con copias programadas cada cierta cantidad de horas (1, 3, 6, 12, 24 o 168) y conserva esa cantidad de las más recientes",
+            "text": "Hacer copia de seguridad de la carpeta {folder} cada {hours} horas en su lugar, conservando {keep} copias"
+        },
+        "backUpNow": {
+            "name": "Hacer copia de seguridad de una carpeta ahora",
+            "description": "Hace ahora una copia de seguridad de una carpeta con copias programadas",
+            "text": "Hacer copia de seguridad de la carpeta {folder} ahora"
+        },
+        "linkFolder": {
+            "name": "Enlazar carpeta",
+            "description": "Muestra en la barra lateral de Drive una carpeta de esta computadora, por su ruta completa; sus archivos se quedan donde están",
+            "text": "Enlazar la carpeta {folder} a Drive"
+        },
+        "unlinkFolder": {
+            "name": "Desenlazar carpeta",
+            "description": "Deja de mostrar en Drive una carpeta enlazada, por su ruta completa; sus archivos se quedan donde están",
+            "text": "Desenlazar la carpeta {folder} de Drive"
+        },
+        "ejectDisk": {
+            "name": "Expulsar disco",
+            "description": "Libera un disco para poder retirarlo, por la carpeta en la que están sus archivos, tal como la entrega Cuando se conecta un disco",
+            "text": "Expulsar el disco en {folder}"
+        },
+        "writeTextFile": {
+            "name": "Escribir archivo de texto",
+            "description": "Escribe texto en un archivo, reemplazando lo que contenía, y crea las carpetas de su ruta",
+            "text": "Escribir {text} en el archivo {file}"
+        },
+        "saveFile": {
+            "name": "Guardar archivo",
+            "description": "Guarda un archivo que entregó otro bloque, como la exportación de un mundo, reemplazando lo que había, y crea las carpetas de su ruta",
+            "text": "Guardar {file} como {path}",
+            "pathDescription": "Adónde va, con su nombre; la raíz de la unidad, con el nombre propio del archivo, si se omite"
+        }
+    }
+}

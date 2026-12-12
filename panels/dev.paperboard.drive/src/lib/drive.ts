@@ -23,6 +23,7 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { baseOf, CHUNK_BYTES, joinPath, outermost, parentOf, type DriveEntry, type DrivePart } from "./contract";
 import { CannotTrash, eachInTurn, Trash, TRASH_NAME } from "./trash";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { t } from "../lang";
 
 /** A name's most bytes, as most filesystems allow. */
@@ -133,7 +134,7 @@ export function sizeText(bytes: number): string {
         units.shift();
         value /= 1024;
     }
-    return t("sizes.size", { amount: value < 10 ? value.toFixed(1).replace(/\.0$/, "") : String(Math.round(value)), unit: units[0]! });
+    return t("sizes.size", { amount: new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: value < 10 ? 1 : 0, useGrouping: false }).format(value), unit: units[0]! });
 }
 
 /** Refuses what wouldn't fit on the disk `dir` is on, before any of it is written. */

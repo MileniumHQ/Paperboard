@@ -6,6 +6,7 @@ import { formatBytes, PaperButton, PaperIcon, PaperPreviewModal, paperFileViewKi
 import { t } from "./lang";
 import type { DriveEntry } from "./lib/contract";
 import { PREVIEW_MAX_BYTES, type DriveFiles } from "./lib/files";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 /** What reads an entry's bytes. */
 export type Reads = Pick<DriveFiles, "hold">;
@@ -23,7 +24,7 @@ function detailsOf(entry: DriveEntry, where: string | undefined): PaperPreviewDe
     const details: PaperPreviewDetail[] = [
         { label: t("preview.kind"), value: paperFileViewKind(entry).label },
         { label: t("preview.size"), value: formatBytes(entry.size) },
-        { label: t("preview.modified"), value: new Date(entry.modified).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) },
+        { label: t("preview.modified"), value: new Date(entry.modified).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" }) },
     ];
     if (where !== undefined) details.push({ label: t("preview.where"), value: where });
     return details;
