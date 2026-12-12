@@ -9,11 +9,12 @@ import { isHat } from "./interpreter";
 import { errorMessage, isRecord } from "@mileniumhq/paperapi";
 import { HeldQueue } from "./heldQueue";
 import { secretNamesIn } from "./secretNames";
+import { t } from "../lang";
 
 /** the project index, in the panel's files */
 export const PROJECTS_FILE = "projects.json";
 export const PROJECTS_VERSION = 1;
-export const NEW_PROJECT_NAME = "Untitled project";
+export const newProjectName = () => t("projects.untitled");
 export const MAX_PROJECT_NAME = 128;
 /** a project is a canvas a person keeps; more than this is not a workspace */
 export const MAX_PROJECTS = 200;
@@ -35,20 +36,20 @@ export function createProjectId(): string {
 }
 
 export function projectFlowsPath(id: string): string {
-    if (!isProjectId(id)) throw new Error(`"${id}" is not a project id`);
+    if (!isProjectId(id)) throw new Error(t("projects.notId", { id }));
     return `projects/${id}.json`;
 }
 
 /** A name a person typed, made fit to keep; empty is refused. */
 export function cleanProjectName(name: unknown): string {
     const clean = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
-    if (!clean) throw new Error("A project needs a name");
-    if (clean.length > MAX_PROJECT_NAME) throw new Error(`A project name may be at most ${MAX_PROJECT_NAME} characters`);
+    if (!clean) throw new Error(t("projects.needsName"));
+    if (clean.length > MAX_PROJECT_NAME) throw new Error(t("projects.nameTooLong", { max: String(MAX_PROJECT_NAME) }));
     return clean;
 }
 
 /** "Untitled project", or "Untitled project 2" when that is taken; a long base is cut so the number still fits. */
-export function nextProjectName(names: readonly string[], base = NEW_PROJECT_NAME): string {
+export function nextProjectName(names: readonly string[], base = newProjectName()): string {
     const taken = new Set(names);
     for (let n = 1; ; n++) {
         const suffix = n === 1 ? "" : ` ${n}`;
@@ -70,7 +71,7 @@ export function readPreview(raw: unknown): CanvasPreview | null {
     if (raw === null || raw === undefined) return null;
     // stacks drawn as boxes, by a Blocks from before miniatures showed their blocks: drawn again when it next opens
     if (isRecord(raw) && "rects" in raw && !("blocks" in raw)) return null;
-    if (!isRecord(raw) || !isRect(raw.bounds) || !Array.isArray(raw.blocks) || !raw.blocks.every(isPreviewBlock)) throw new Error("The canvas preview is broken");
+    if (!isRecord(raw) || !isRect(raw.bounds) || !Array.isArray(raw.blocks) || !raw.blocks.every(isPreviewBlock)) throw new Error(t("projects.previewBroken"));
     return { bounds: raw.bounds, blocks: raw.blocks.slice(0, MAX_PREVIEW_BLOCKS) };
 }
 
@@ -80,14 +81,14 @@ export function readPreview(raw: unknown): CanvasPreview | null {
  */
 export function readProjectIndex(saved: unknown): ProjectMeta[] | null {
     if (saved === null || saved === undefined) return null;
-    if (!isRecord(saved) || !Array.isArray(saved.projects)) throw new Error("the project list is damaged");
+    if (!isRecord(saved) || !Array.isArray(saved.projects)) throw new Error(t("projects.listDamaged"));
     if (typeof saved.version === "number" && saved.version > PROJECTS_VERSION) {
-        throw new Error(`it was saved by a newer version of Blocks (projects version ${saved.version}); update Blocks to open it`);
+        throw new Error(t("projects.listNewer", { version: String(saved.version) }));
     }
     const seen = new Set<string>();
     return saved.projects.map((p: unknown, i) => {
         if (!isRecord(p) || !isProjectId(p.id) || seen.has(p.id) || typeof p.name !== "string" || !p.name.trim()) {
-            throw new Error(`project ${i + 1} in the project list is damaged`);
+            throw new Error(t("projects.entryDamaged", { number: String(i + 1) }));
         }
         seen.add(p.id);
         let preview: CanvasPreview | null = null;
@@ -188,7 +189,7 @@ export class ProjectStore {
 
     flows(id: unknown): SavedFlows {
         const project = this.require(id);
-        if (project.loadError) throw new Error(`"${project.meta.name}" couldn't be read: ${project.loadError}`);
+        if (project.loadError) throw new Error(t("projects.unreadable", { name: project.meta.name, reason: project.loadError }));
         return project.flows;
     }
 
@@ -219,15 +220,15 @@ export class ProjectStore {
     duplicate(id: unknown): Promise<ProjectSummary> {
         return this.serial(() => {
             const source = this.require(id);
-            if (source.loadError) throw new Error(`"${source.meta.name}" couldn't be read, so it can't be copied: ${source.loadError}`);
-            return this.make(nextProjectName(this.names(), `Copy of ${source.meta.name}`), structuredClone(source.flows), source.meta.preview);
+            if (source.loadError) throw new Error(t("projects.copyUnreadable", { name: source.meta.name, reason: source.loadError }));
+            return this.make(nextProjectName(this.names(), t("projects.copyOf", { name: source.meta.name })), structuredClone(source.flows), source.meta.preview);
         });
     }
 
     /** create's work, run in its turn of `serial`. */
     private async make(name: unknown, initial: SavedFlows, preview: CanvasPreview | null): Promise<ProjectSummary> {
         this.requireOpen();
-        if (this.projects.size >= MAX_PROJECTS) throw new Error(`Blocks holds at most ${MAX_PROJECTS} projects`);
+        if (this.projects.size >= MAX_PROJECTS) throw new Error(t("projects.tooMany", { max: String(MAX_PROJECTS) }));
         const clean = name === undefined || name === "" ? nextProjectName(this.names()) : cleanProjectName(name);
         const now = Date.now();
         const meta: ProjectMeta = { id: createProjectId(), name: clean, enabled: true, createdAt: now, editedAt: now, preview };
@@ -240,7 +241,7 @@ export class ProjectStore {
             this.projects.delete(meta.id);
             // what is said is why the project wasn't made, and the cleanup's failure after it
             await this.storage.set(null, projectFlowsPath(meta.id)).catch((why: unknown) => {
-                throw new Error(`${errorMessage(err)} Its file ${projectFlowsPath(meta.id)} wasn't removed either: ${errorMessage(why)}`);
+                throw new Error(t("projects.fileKeptToo", { error: errorMessage(err), path: projectFlowsPath(meta.id), reason: errorMessage(why) }));
             });
             throw err;
         }
@@ -294,7 +295,7 @@ export class ProjectStore {
             // both are checked before either changes, so a refused change changes nothing
             const name = change.name === undefined ? undefined : cleanProjectName(change.name);
             const enabled = change.enabled;
-            if (enabled !== undefined && typeof enabled !== "boolean") throw new Error("enabled is true or false");
+            if (enabled !== undefined && typeof enabled !== "boolean") throw new Error(t("projects.enabledFlag"));
             const before = { ...project.meta };
             if (name !== undefined) project.meta.name = name;
             if (typeof enabled === "boolean") project.meta.enabled = enabled;
@@ -321,7 +322,7 @@ export class ProjectStore {
             // the canvas file goes: a deleted project is gone. The project is
             // deleted by now, so a file that stays says only that
             await this.storage.set(null, projectFlowsPath(project.meta.id)).catch((why: unknown) => {
-                throw new Error(`"${project.meta.name}" was deleted, but its file ${projectFlowsPath(project.meta.id)} wasn't removed: ${errorMessage(why)}`);
+                throw new Error(t("projects.fileKept", { name: project.meta.name, path: projectFlowsPath(project.meta.id), reason: errorMessage(why) }));
             });
         });
     }
@@ -333,12 +334,12 @@ export class ProjectStore {
     private require(id: unknown): Project {
         this.requireOpen();
         const project = typeof id === "string" ? this.projects.get(id) : undefined;
-        if (!project) throw new Error(`There's no project "${String(id)}"; it may have been deleted`);
+        if (!project) throw new Error(t("projects.noProject", { id: String(id) }));
         return project;
     }
 
     private requireOpen(): void {
-        if (!this.opened) throw new Error("The projects haven't been read yet");
+        if (!this.opened) throw new Error(t("projects.notRead"));
     }
 
     private names(): string[] {

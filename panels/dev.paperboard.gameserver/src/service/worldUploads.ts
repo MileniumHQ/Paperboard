@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { t } from "../lang";
 
 /**
  * Worlds uploaded as one file each, such as a Factorio save or a Terraria
@@ -16,7 +17,7 @@ export function fileWorldUploads(spec: {
 }) {
     const pattern = new RegExp(`^upload-[0-9a-f-]{36}\\${spec.extension}$`);
     const source = (root: string, file: unknown) => {
-        if (typeof file !== "string" || !pattern.test(file)) throw new Error(`Choose ${spec.what} to upload`);
+        if (typeof file !== "string" || !pattern.test(file)) throw new Error(t("service.worldUploads.choose", { what: spec.what }));
         return path.join(root, spec.dir, file);
     };
     return {
@@ -40,7 +41,7 @@ export function fileWorldUploads(spec: {
                 const directory = path.dirname(into.file);
                 await fs.mkdir(directory, { recursive: true });
                 const base = path.basename(into.file).toLowerCase();
-                if ((await fs.readdir(directory)).some((f) => f.toLowerCase() === base)) throw new Error(`A world named "${into.name}" already exists`);
+                if ((await fs.readdir(directory)).some((f) => f.toLowerCase() === base)) throw new Error(t("service.worldUploads.exists", { name: into.name }));
                 // COPYFILE_EXCL: a world written meanwhile under this name is kept, not replaced
                 await fs.copyFile(upload, into.file, fs.constants.COPYFILE_EXCL);
             } finally {

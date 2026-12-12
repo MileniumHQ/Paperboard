@@ -1,3 +1,4 @@
+import { t } from "../lang";
 // Log-file helpers for the Logs tab. Pure and testable: the file-name
 // boundary and the text tailing are the parts that must not be wrong.
 
@@ -25,9 +26,9 @@ export function tailChars(
     return { text: text.slice(text.length - max), truncated: true };
 }
 
-const MONTHS = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+const monthNames = () => [
+    t("core.logs.month.jan"), t("core.logs.month.feb"), t("core.logs.month.mar"), t("core.logs.month.apr"), t("core.logs.month.may"), t("core.logs.month.jun"),
+    t("core.logs.month.jul"), t("core.logs.month.aug"), t("core.logs.month.sep"), t("core.logs.month.oct"), t("core.logs.month.nov"), t("core.logs.month.dec"),
 ];
 
 // the user reads logs by when they happened, not by what the file is named
@@ -35,9 +36,14 @@ export function formatLogDate(epochMs: number): string {
     const date = new Date(epochMs);
     const hours = String(date.getHours()).padStart(2, "0");
     const minutes = String(date.getMinutes()).padStart(2, "0");
-    return `${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()} · ${hours}:${minutes}`;
+    return t("core.logs.date", {
+        month: monthNames()[date.getMonth()]!,
+        day: String(date.getDate()),
+        year: String(date.getFullYear()),
+        time: `${hours}:${minutes}`,
+    });
 }
 
 export function logLabel(name: string, mtimeMs: number): string {
-    return name === "latest.log" ? "Current session" : formatLogDate(mtimeMs);
+    return name === "latest.log" ? t("core.logs.currentSession") : formatLogDate(mtimeMs);
 }

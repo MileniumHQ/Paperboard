@@ -21,4 +21,4 @@ function sessionOf(ws: WebSocket, engine: object): McpSession {
 
 export const mcpRpc = rpcModule({
     "mcp:message": async ({ message }, ctx) => ({ answer: await sessionOf(ctx.ws, ctx.engine).handle(message) }),
-}, "The MCP message failed");
+}, () => "The MCP message failed");

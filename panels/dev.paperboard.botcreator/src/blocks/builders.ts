@@ -1,36 +1,37 @@
 // The builders that never reach Discord themselves (embeds, buttons, menus,
 // modal fields): in every Discord bot's project, beside its own blocks.
+import { t } from "../lang";
 import type { BlockChoice, BlockValueDefinition } from "@mileniumhq/paperapi";
 import { MAX_SELECT_OPTIONS, MAX_MODAL_FIELDS, buildButtonComponent, buildComponentRow, buildDiscordEmbed, buildModalField, buildSelectMenuComponent } from "../payloads";
 
 // ─── the builders: every Discord bot has them ───────────────────────────────
 
 export const choice = (label: string, value: string | number | boolean): BlockChoice => ({ label, value });
-export const VISIBILITY = [choice("for everyone", false), choice("only for them", true)];
+export const VISIBILITY = () => ([choice(t("discord.shared.visibility.choices.forEveryone"), false), choice(t("discord.shared.visibility.choices.onlyForThem"), true)]);
 const count = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => choice(String(from + i), from + i));
-export const contentInputs = {
-    embeds: { type: "list<embed>", name: "Embeds", optional: true },
-    components: { type: "list<component>", name: "Components", optional: true },
-} as const;
+export const contentInputs = () => ({
+    embeds: { type: "list<embed>", name: t("discord.shared.contentInputs.embeds.name"), optional: true },
+    components: { type: "list<component>", name: t("names.components"), optional: true },
+} as const);
 /** A length or count where 0 means "none": a number socket starts at 0. */
 export const unlessZero = (n: number | undefined) => (n ? n : undefined);
 
 /** Values built from their inputs and never reach Discord: the panel's own. */
-export const builderValues: BlockValueDefinition[] = [
+export const builderValues = (): BlockValueDefinition[] => ([
     {
         id: "create-embed",
-        name: "Embed",
-        category: "Embeds",
+        name: t("discord.embeds.createEmbed.name"),
+        category: t("categories.embeds"),
         icon: "article",
-        description: "A rich box of text for Send, Reply, Respond or Follow Up",
-        text: "Embed {title} saying {description} in {color}, linking {url}, with footer {footer} and image {image}",
+        description: t("discord.embeds.createEmbed.description"),
+        text: t("discord.embeds.createEmbed.text"),
         inputs: {
-            title: { type: "text", name: "Title", maxLength: 256 },
-            description: { type: "text", name: "Description", optional: true, maxLength: 4096 },
-            color: { type: "color", name: "Color", optional: true },
-            url: { type: "url", name: "Link", optional: true },
-            footer: { type: "text", name: "Footer", optional: true, maxLength: 2048 },
-            image: { type: "url", name: "Image", optional: true },
+            title: { type: "text", name: t("names.title"), maxLength: 256 },
+            description: { type: "text", name: t("names.description"), optional: true, maxLength: 4096 },
+            color: { type: "color", name: t("names.color"), optional: true },
+            url: { type: "url", name: t("names.link"), optional: true },
+            footer: { type: "text", name: t("discord.embeds.createEmbed.inputs.footer.name"), optional: true, maxLength: 2048 },
+            image: { type: "url", name: t("discord.embeds.createEmbed.inputs.image.name"), optional: true },
         },
         type: "embed",
         read: async (inputs: { title: string; description?: string; color?: string; url?: string; footer?: string; image?: string }) =>
@@ -38,22 +39,22 @@ export const builderValues: BlockValueDefinition[] = [
     },
     {
         id: "create-button",
-        name: "Button",
-        category: "Buttons & Menus",
+        name: t("names.button"),
+        category: t("categories.buttonsMenus"),
         icon: "smart_button",
-        description: "A button for a message's Components. A click starts When a Button or Menu Is Used with its Component ID; a link button opens its link instead",
-        text: "{style} button {label} with ID {component-id}, link {url} and emoji {emoji}, {disabled}",
+        description: t("discord.buttonsMenus.createButton.description"),
+        text: t("discord.buttonsMenus.createButton.text"),
         inputs: {
             style: {
                 type: "text",
-                name: "Style",
-                choices: [choice("Primary", "primary"), choice("Secondary", "secondary"), choice("Success", "success"), choice("Danger", "danger"), choice("Link", "link")],
+                name: t("names.style"),
+                choices: [choice(t("choices.primary"), "primary"), choice(t("discord.buttonsMenus.createButton.inputs.style.choices.secondary"), "secondary"), choice(t("discord.buttonsMenus.createButton.inputs.style.choices.success"), "success"), choice(t("choices.danger"), "danger"), choice(t("discord.buttonsMenus.createButton.inputs.style.choices.link"), "link")],
             },
-            label: { type: "text", name: "Label", maxLength: 80 },
-            "component-id": { type: "text", name: "Component ID", optional: true, maxLength: 100 },
-            url: { type: "url", name: "Link", optional: true },
-            emoji: { type: "text", name: "Emoji", optional: true },
-            disabled: { type: "boolean", name: "Disabled", choices: [choice("enabled", false), choice("disabled", true)] },
+            label: { type: "text", name: t("names.label"), maxLength: 80 },
+            "component-id": { type: "text", name: t("names.componentID"), optional: true, maxLength: 100 },
+            url: { type: "url", name: t("names.link"), optional: true },
+            emoji: { type: "text", name: t("names.emoji"), optional: true },
+            disabled: { type: "boolean", name: t("discord.buttonsMenus.createButton.inputs.disabled.name"), choices: [choice(t("discord.buttonsMenus.createButton.inputs.disabled.choices.enabled"), false), choice(t("discord.buttonsMenus.createButton.inputs.disabled.choices.disabled"), true)] },
         },
         type: "component",
         read: (inputs: { style: string; label: string; "component-id"?: string; url?: string; emoji?: string; disabled: boolean }) => {
@@ -69,18 +70,18 @@ export const builderValues: BlockValueDefinition[] = [
     },
     {
         id: "create-select-menu",
-        name: "Select Menu",
-        category: "Buttons & Menus",
+        name: t("discord.buttonsMenus.createSelectMenu.name"),
+        category: t("categories.buttonsMenus"),
         icon: "arrow_drop_down_circle",
-        description: "A dropdown for a message's Components. It fills a row of its own; a pick starts When a Button or Menu Is Used with its Component ID. Options are only for a menu of options",
-        text: "Menu of {menu} with ID {component-id}: {options}, {min-picks} to {max-picks} picks, hint {placeholder}",
+        description: t("discord.buttonsMenus.createSelectMenu.description"),
+        text: t("discord.buttonsMenus.createSelectMenu.text"),
         inputs: {
-            menu: { type: "text", name: "Menu", choices: [choice("options", "text"), choice("users", "user"), choice("roles", "role"), choice("channels", "channel")] },
-            "component-id": { type: "text", name: "Component ID", maxLength: 100 },
-            options: { type: "list<text>", name: "Options", optional: true },
-            "min-picks": { type: "number", name: "Fewest Picks", choices: [...count(1, MAX_SELECT_OPTIONS), choice("0", 0)] },
-            "max-picks": { type: "number", name: "Most Picks", choices: count(1, MAX_SELECT_OPTIONS) },
-            placeholder: { type: "text", name: "Hint", optional: true, maxLength: 150 },
+            menu: { type: "text", name: t("discord.buttonsMenus.createSelectMenu.inputs.menu.name"), choices: [choice(t("discord.buttonsMenus.createSelectMenu.inputs.menu.choices.text"), "text"), choice(t("discord.buttonsMenus.createSelectMenu.inputs.menu.choices.user"), "user"), choice(t("discord.buttonsMenus.createSelectMenu.inputs.menu.choices.role"), "role"), choice(t("discord.buttonsMenus.createSelectMenu.inputs.menu.choices.channel"), "channel")] },
+            "component-id": { type: "text", name: t("names.componentID"), maxLength: 100 },
+            options: { type: "list<text>", name: t("names.options"), optional: true },
+            "min-picks": { type: "number", name: t("discord.buttonsMenus.createSelectMenu.inputs.minPicks.name"), choices: [...count(1, MAX_SELECT_OPTIONS), choice("0", 0)] },
+            "max-picks": { type: "number", name: t("discord.buttonsMenus.createSelectMenu.inputs.maxPicks.name"), choices: count(1, MAX_SELECT_OPTIONS) },
+            placeholder: { type: "text", name: t("names.hint"), optional: true, maxLength: 150 },
         },
         type: "component",
         read: (inputs: { menu: string; "component-id": string; options?: string[]; "min-picks": number; "max-picks": number; placeholder?: string }) =>
@@ -95,30 +96,30 @@ export const builderValues: BlockValueDefinition[] = [
     },
     {
         id: "create-interaction-row",
-        name: "Component Row",
-        category: "Buttons & Menus",
+        name: t("discord.buttonsMenus.createInteractionRow.name"),
+        category: t("categories.buttonsMenus"),
         icon: "view_week",
-        description: "Up to five buttons, or one select menu, on one row. Components before or after it go on their own rows",
-        text: "Row of {components}",
-        inputs: { components: { type: "list<component>", name: "Components" } },
+        description: t("discord.buttonsMenus.createInteractionRow.description"),
+        text: t("discord.buttonsMenus.createInteractionRow.text"),
+        inputs: { components: { type: "list<component>", name: t("names.components") } },
         type: "component",
         read: (inputs: { components: unknown[] }) => buildComponentRow(inputs.components),
     },
     {
         id: "create-text-field",
-        name: "Text Field",
-        category: "Modals",
+        name: t("names.textField"),
+        category: t("categories.modals"),
         icon: "text_fields",
-        description: `A question for Show Modal. Answers arrive in order as Answer to Field 1 to Answer to Field ${MAX_MODAL_FIELDS} of When a Modal Is Submitted. A length of 0 is no limit`,
-        text: "{style} text field {label}, hint {placeholder}, prefilled with {value}, {required}, {min-length} to {max-length} characters",
+        description: t("discord.modals.createTextField.description", { max: MAX_MODAL_FIELDS }),
+        text: t("discord.modals.createTextField.text"),
         inputs: {
-            style: { type: "text", name: "Style", choices: [choice("One-line", "short"), choice("Paragraph", "paragraph")] },
-            label: { type: "text", name: "Label", maxLength: 45 },
-            placeholder: { type: "text", name: "Hint", optional: true, maxLength: 100 },
-            value: { type: "text", name: "Answer", optional: true, maxLength: 4000 },
-            required: { type: "boolean", name: "Required", choices: [choice("required", true), choice("optional", false)] },
-            "min-length": { type: "number", name: "Shortest", optional: true, integer: true, min: 0, max: 4000 },
-            "max-length": { type: "number", name: "Longest", optional: true, integer: true, min: 0, max: 4000 },
+            style: { type: "text", name: t("names.style"), choices: [choice(t("choices.oneLine"), "short"), choice(t("choices.paragraph"), "paragraph")] },
+            label: { type: "text", name: t("names.label"), maxLength: 45 },
+            placeholder: { type: "text", name: t("names.hint"), optional: true, maxLength: 100 },
+            value: { type: "text", name: t("discord.modals.createTextField.inputs.value.name"), optional: true, maxLength: 4000 },
+            required: { type: "boolean", name: t("names.required"), choices: [choice(t("choices.required"), true), choice(t("choices.optional"), false)] },
+            "min-length": { type: "number", name: t("discord.modals.createTextField.inputs.minLength.name"), optional: true, integer: true, min: 0, max: 4000 },
+            "max-length": { type: "number", name: t("discord.modals.createTextField.inputs.maxLength.name"), optional: true, integer: true, min: 0, max: 4000 },
         },
         type: "text-field",
         read: (inputs: { style: string; label: string; placeholder?: string; value?: string; required: boolean; "min-length"?: number; "max-length"?: number }) =>
@@ -132,4 +133,4 @@ export const builderValues: BlockValueDefinition[] = [
                 maxLength: unlessZero(inputs["max-length"]),
             }),
     },
-];
+]);

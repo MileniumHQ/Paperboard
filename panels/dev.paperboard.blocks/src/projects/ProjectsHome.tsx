@@ -28,8 +28,9 @@ import {
 import CanvasPreview from "./CanvasPreview";
 import { DeleteProjectModal, RenameProjectModal } from "./ProjectDialogs";
 import { NewProjectModal } from "./NewProjectModal";
-import { AUTO_START, createRunsOn, editedText, switchFailed, type BlocksComputer, type PlacedProject, type ProjectRef, type ProjectsState } from "./state";
+import { autoStart, createRunsOn, editedText, switchFailed, type BlocksComputer, type PlacedProject, type ProjectRef, type ProjectsState } from "./state";
 import { PANEL_NAME } from "../panel";
+import { t } from "../lang";
 
 
 export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (project: PlacedProject) => void }) {
@@ -43,7 +44,7 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
     // New project asks what to start with: an empty canvas or a template
     const [creating, setCreating] = createSignal(false);
     const runsOn = createRunsOn(props.projects);
-    const duplicate = (project: ProjectRef) => change("Couldn't copy the project", async () => { await props.projects.duplicate(project); });
+    const duplicate = (project: ProjectRef) => change(t("home.copyFailed"), async () => { await props.projects.duplicate(project); });
     // a switch flips on its own, never waiting on another change, and moves once the service says so
     const switching = createAction();
     const setEnabled = (project: ProjectRef, enabled: boolean) => switching.run(switchFailed(enabled), () => props.projects.setEnabled(project, enabled));
@@ -53,9 +54,9 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
     const unlisted = (): PaperComputerNotesProps<BlocksComputer> => ({
         computers: props.projects.computers(),
         panel: PANEL_NAME,
-        what: "projects",
+        what: t("home.computerNotesWhat"),
         problem: (computer) => computer.state?.projectsError,
-        onRetry: ({ id }) => void reading.run("Couldn't read the projects", () => props.projects.readAgain(id)),
+        onRetry: ({ id }) => void reading.run(t("home.readFailed"), () => props.projects.readAgain(id)),
         listed: (computer) => Boolean(computer.state?.projects.length),
     });
 
@@ -89,7 +90,7 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
         <PaperEffect variant="success">
             <PaperButton variant="success" disabled={working() || runsOn.runsOn() === undefined} onClick={() => setCreating(true)}>
                 <PaperIcon>add</PaperIcon>
-                New project
+                {t("home.newProject")}
             </PaperButton>
         </PaperEffect>
     );
@@ -97,25 +98,25 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
     return (
         <PaperFlex fullWidth fullHeight overflowY="auto">
             <PaperPage width="wide">
-                <PaperPageHeader icon="extension" title="Projects">
+                <PaperPageHeader icon="extension" title={t("home.title")}>
                     {/* an empty page offers this in its empty state instead */}
                     <Show when={props.projects.list().length > 0 || (!asking() && !emptyShown())}>{newProject()}</Show>
                 </PaperPageHeader>
                 <Index each={props.projects.computers()}>
                     {(computer) => (
                         <Show when={computer().state?.blocksError}>
-                            {(why) => <PaperError title={props.projects.several() ? `Flows can't drive projects on ${computer().name}` : "Flows can't drive projects"} error={why()} />}
+                            {(why) => <PaperError title={props.projects.several() ? t("home.flowsCantDriveOn", { computer: computer().name }) : t("home.flowsCantDrive")} error={why()} />}
                         </Show>
                     )}
                 </Index>
                 <PaperComputerNotes {...unlisted()} />
-                <Show when={props.projects.loaded()} fallback={<PaperLoader loaderStatus="indeterminate" label="Loading projects" />}>
+                <Show when={props.projects.loaded()} fallback={<PaperLoader loaderStatus="indeterminate" label={t("home.loading")} />}>
                     <Show
                         when={props.projects.list().length > 0}
                         fallback={
                             // unreadable, or an unreachable computer that may have some, is not empty
                             <Show when={emptyShown()}>
-                                <PaperEmptyState icon="extension" title="No projects yet" description="A project holds flows built from blocks, which run when something happens in any panel, or when you click Run.">
+                                <PaperEmptyState icon="extension" title={t("home.emptyTitle")} description={t("home.emptyDescription")}>
                                     {newProject()}
                                 </PaperEmptyState>
                             </Show>
@@ -137,10 +138,10 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                                         subtitle={editedText(project.editedAt, now())}
                                         description={project.loadError ?? undefined}
                                         badge={
-                                            <Show when={!held(project)} fallback={<PaperBadge>{project.away ? "Unreachable" : "Connecting"}</PaperBadge>}>
+                                            <Show when={!held(project)} fallback={<PaperBadge>{project.away ? t("home.unreachable") : t("home.connecting")}</PaperBadge>}>
                                                 {project.loadError
-                                                    ? <PaperBadge variant="danger">Not loaded</PaperBadge>
-                                                    : !project.enabled ? <PaperBadge variant="monochrome">Off</PaperBadge> : undefined}
+                                                    ? <PaperBadge variant="danger">{t("home.notLoaded")}</PaperBadge>
+                                                    : !project.enabled ? <PaperBadge variant="monochrome">{t("home.off")}</PaperBadge> : undefined}
                                             </Show>
                                         }
                                         onClick={() => { if (!held(project)) props.onOpen(project); }}
@@ -150,11 +151,11 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                                                     <PaperToggle
                                                         checked={project.enabled}
                                                         disabled={held(project) || Boolean(project.loadError)}
-                                                        aria-label={`${project.name}: ${AUTO_START}`}
-                                                        title={project.enabled ? "Flows start on their events" : "Flows don't start on their events"}
+                                                        aria-label={t("home.autoStartFor", { name: project.name, label: autoStart() })}
+                                                        title={project.enabled ? t("home.startsOnEvents") : t("home.noStartOnEvents")}
                                                         onChange={(enabled) => setEnabled(project, enabled)}
                                                     />
-                                                    <PaperText preset="hint">{AUTO_START}</PaperText>
+                                                    <PaperText preset="hint">{autoStart()}</PaperText>
                                                 </PaperFlex>
                                             </label>
                                         }
@@ -163,8 +164,8 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                                                 icon
                                                 variant="text"
                                                 disabled={held(project)}
-                                                title="More"
-                                                aria-label={`More for ${project.name}`}
+                                                title={t("home.more")}
+                                                aria-label={t("home.moreFor", { name: project.name })}
                                                 onClick={(e) => {
                                                     setMenuFor(project);
                                                     menu.openBelow(e, { align: "right" });
@@ -181,13 +182,13 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                 </Show>
             </PaperPage>
             <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
-                <PaperContextMenuItem icon="open_in_new" disabled={menuHeld()} onClick={fromMenu(props.onOpen)}>Open</PaperContextMenuItem>
-                <PaperContextMenuItem icon="edit" disabled={menuHeld()} onClick={fromMenu(setRenaming)}>Rename</PaperContextMenuItem>
+                <PaperContextMenuItem icon="open_in_new" disabled={menuHeld()} onClick={fromMenu(props.onOpen)}>{t("home.open")}</PaperContextMenuItem>
+                <PaperContextMenuItem icon="edit" disabled={menuHeld()} onClick={fromMenu(setRenaming)}>{t("common.rename")}</PaperContextMenuItem>
                 <PaperContextMenuItem icon="file_copy" disabled={working() || menuHeld() || Boolean(menuFor()?.loadError)} onClick={fromMenu((p) => void duplicate(p))}>
-                    Make a copy
+                    {t("common.makeCopy")}
                 </PaperContextMenuItem>
                 <PaperSeparator role="separator" />
-                <PaperContextMenuItem icon="delete" danger disabled={menuHeld()} onClick={fromMenu(setDeleting)}>Delete</PaperContextMenuItem>
+                <PaperContextMenuItem icon="delete" danger disabled={menuHeld()} onClick={fromMenu(setDeleting)}>{t("common.delete")}</PaperContextMenuItem>
             </PaperContextMenu>
             <NewProjectModal
                 open={creating()}

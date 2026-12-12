@@ -253,6 +253,16 @@ describe("a publish is signed, matches its manifest, and never rewrites a live v
         }
     });
 
+    test("a manifest's languages are checked: only languages, widgets and options it has", async () => {
+        await expect(
+            publishPanel(upload("dev.example.clock", "1.0.0", { manifest: { id: "dev.example.clock", languages: { de: { name: "Uhr" } } } }), ctx),
+        ).rejects.toThrow(/manifest languages\.de/);
+        await expect(
+            publishPanel(upload("dev.example.clock", "1.0.0", { manifest: { id: "dev.example.clock", languages: { "fr-CA": { widgets: { time: { name: "Heure" } } } } } }), ctx),
+        ).rejects.toThrow(/no widget "time"/);
+        await publishPanel(upload("dev.example.clock", "1.0.0", { manifest: { id: "dev.example.clock", languages: { "fr-CA": { name: "Horloge" } } } }), ctx);
+    });
+
     test("a manifest id that differs from the published id is refused", async () => {
         await refused(
             () => publishPanel(upload("dev.example.clock", "1.0.0", { manifest: { id: "dev.example.other" } }), ctx),
@@ -463,6 +473,33 @@ describe("publisher-supplied content cannot gain library authority", () => {
             expect(await status(path)).toBe(404);
             expect(await status(path, "HEAD")).toBe(404);
         }
+    });
+
+    test("a translated listing keeps each language's about, and serves its screenshots", async () => {
+        const translated = (abouts: Record<string, string>) =>
+            upload("dev.example.clock", "1.0.0", {
+                manifest: {
+                    id: "dev.example.clock",
+                    store: {
+                        about: "store/about.md",
+                        screenshots: [{ light: "store/1-light.png", alt: "Clock" }],
+                        languages: { "fr-CA": { about: "store/fr-CA/about.md", screenshots: [{ light: "store/fr-CA/1-light.png", alt: "Horloge" }] } },
+                    },
+                },
+                store: { about: "About", abouts, files: new Map([["screenshot-0-light", new Uint8Array([1])], ["screenshot-fr-CA-0-light", new Uint8Array([2])]]) },
+            });
+        await refused(() => publishPanel(translated({}), ctx), /fr-CA/);
+        expect(writes(calls)).toEqual([]);
+
+        const record = await publishPanel(translated({ "fr-CA": "À propos" }), ctx);
+        const french = record.store!.languages!["fr-CA"]!;
+        expect(french.about).toBe("À propos");
+        expect(french.screenshots![0]!.alt).toBe("Horloge");
+        const path = new URL(french.screenshots![0]!.light).pathname;
+        expect(path).not.toBe(new URL(record.store!.screenshots[0]!.light).pathname);
+        const shot = await request(path);
+        expect(shot.status).toBe(200);
+        expect(new Uint8Array(await shot.arrayBuffer())).toEqual(new Uint8Array([2]));
     });
 
     test("an archive over 64 MiB is refused before any write", async () => {

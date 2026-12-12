@@ -26,6 +26,7 @@ import { following, type Following } from "./lib/following";
 import { CannotTrash, PartlyDone, type Trash } from "./lib/trash";
 import { Transfers, type RemoteDrive } from "./lib/transfers";
 import type { FileChangeKind } from "./lib/watch";
+import { t } from "./lang";
 
 type Ctx = ContractContext<typeof driveContract>;
 
@@ -55,7 +56,7 @@ const searches = new Map<string, AbortController>();
 let data = "";
 
 function ready(): Places {
-    if (!places) throw new Error("Drive is still starting.");
+    if (!places) throw new Error(t("errors.starting"));
     return places;
 }
 
@@ -126,7 +127,7 @@ async function followStars(change: Promise<boolean>) {
         problemsApi.clear(PANEL_ID, "stars");
     } catch (err) {
         // while the file can't be read, that problem says why, and clears with it
-        if (!stars!.unreadable) problemsApi.report(PANEL_ID, { key: "stars", title: "Drive couldn't keep a star with its file", message: errorMessage(err) });
+        if (!stars!.unreadable) problemsApi.report(PANEL_ID, { key: "stars", title: t("problems.starFollow"), message: errorMessage(err) });
     }
 }
 /** Something was renamed or moved: its star and its backups go along. */
@@ -156,8 +157,8 @@ function tellTrash() {
 async function protect(place: string, folder: string, everyHours: number, keep: number) {
     // it's there, and a folder
     const on = await drive(place);
-    if (folder !== "" && (await on.stat(folder)).kind !== "folder") throw new Error(`“${folder}” isn't a folder.`);
-    if (!(await backupApi.status(PANEL_ID)).location) throw new Error("Choose where backups go first.");
+    if (folder !== "" && (await on.stat(folder)).kind !== "folder") throw new Error(t("errors.notFolder", { name: folder }));
+    if (!(await backupApi.status(PANEL_ID)).location) throw new Error(t("errors.noLocation"));
     return protection!.protect(place, folder, everyHours, keep);
 }
 
@@ -171,7 +172,7 @@ function tellBlocks(event: "disk-plugged-in" | "disk-unplugged" | (typeof FILE_E
     toBlocks = toBlocks.then(() =>
         blocksApi.panel(PANEL_ID).fire(event, payload).then(
             () => problemsApi.clear(PANEL_ID, "blocks"),
-            (err: unknown) => problemsApi.report(PANEL_ID, { key: "blocks", title: "Blocks didn't hear something change in Drive", message: errorMessage(err) }),
+            (err: unknown) => problemsApi.report(PANEL_ID, { key: "blocks", title: t("problems.blocks"), message: errorMessage(err) }),
         ),
     );
 }
@@ -194,7 +195,7 @@ async function sweepTrash() {
             await follows!.sweep(place, trash);
             clearTrashProblem(place);
         } catch (err) {
-            trashProblem(place, "Drive can't clear what is old from the trash", err);
+            trashProblem(place, t("problems.trashSweep"), err);
         }
     }
 }
@@ -362,7 +363,7 @@ const calls: CallHandlers<typeof driveContract> = {
                     return (await trash.list()).map((item) => ({ place, ...item }));
                 } catch (err) {
                     // one that can't be read keeps none of the others from showing
-                    trashProblem(place, "Drive can't read a disk's trash", err);
+                    trashProblem(place, t("problems.trashRead"), err);
                     return [];
                 }
             }),
@@ -416,7 +417,7 @@ export default definePanelService({
         if (open === 0) await places?.endUploads();
     },
     beforeBackup(_ctx, { target }) {
-        if (target === null || !protection) throw new Error("Drive backs up the folders you choose.");
+        if (target === null || !protection) throw new Error(t("errors.wholeBackup"));
         return protection.contents(target);
     },
     async onInit(ctx) {
@@ -431,7 +432,7 @@ export default definePanelService({
         await recents.open().catch((err) => console.error("[drive] the recent files couldn't be read:", err));
         stars = new Stars(path.join(data, STARRED_FILE), (error) => {
             if (error === null) problemsApi.clear(PANEL_ID, "starred");
-            else problemsApi.report(PANEL_ID, { key: "starred", title: "Drive can't read your starred files", message: error.message });
+            else problemsApi.report(PANEL_ID, { key: "starred", title: t("problems.starred"), message: error.message });
         });
         // quiet: said as a problem; Starred and starring say why until the file can be read
         await stars.open().catch(() => {});
@@ -487,7 +488,7 @@ export default definePanelService({
         protection = new Protection({
             saved: path.join(data, PROTECTED_FILE),
             where: (id) => opened.whereIs(id),
-            nameOf: (id) => opened.list().find((one) => one.id === id)?.name ?? "Folder",
+            nameOf: (id) => opened.list().find((one) => one.id === id)?.name ?? t("common.folder"),
             onChange: (list) => ctx.setState({ protected: list }),
             onProblem: (id, title, error) => {
                 if (error === null) problemsApi.clear(PANEL_ID, `backup:${id}`);
@@ -541,7 +542,8 @@ export default definePanelService({
                     problemsApi.clear(PANEL_ID, "listening");
                     opened.watchFiles(listened.size > 0);
                 },
-                (err) => problemsApi.report(PANEL_ID, { key: "listening", title: "Drive can't tell whether a flow listens for files", message: errorMessage(err) }),
+                (err) => problemsApi.report(PANEL_ID, { key: "listening", title: t("problems.listening"),
+ message: errorMessage(err) }),
             );
         }
         console.log(`[${PANEL_ID}] service ready.`);

@@ -22,6 +22,7 @@ import {
 } from "solid-js";
 import { cx } from "../../utils/cx";
 import { createPlace } from "../../utils/places";
+import { t } from "../../lang";
 
 export interface PaperWizardProps extends JSX.HTMLAttributes<HTMLFormElement> {
     initialData?: Record<string, any>;
@@ -253,7 +254,7 @@ export function PaperWizard(props: ParentProps<PaperWizardProps>) {
                                     disabled={!optionsShown()}
                                 >
                                     <PaperIcon>arrow_back</PaperIcon>
-                                    {local.backLabel ?? "Back"}
+                                    {local.backLabel ?? t("common.back")}
                                 </PaperButton>
                             </PaperEffect>
                         </Show>
@@ -266,7 +267,7 @@ export function PaperWizard(props: ParentProps<PaperWizardProps>) {
                             aria-valuemin={1}
                             aria-valuemax={totalSteps()}
                             aria-valuenow={currentStep() + 1}
-                            aria-valuetext={`Step ${currentStep() + 1} of ${totalSteps()}`}
+                            aria-valuetext={t("wizard.step", { step: currentStep() + 1, total: totalSteps() })}
                         >
                             <For each={stepNumbers()}>
                                 {(i) => (
@@ -293,8 +294,8 @@ export function PaperWizard(props: ParentProps<PaperWizardProps>) {
                                 disabled={!optionsShown() || !canProceedCurrent()}
                             >
                                 {isLastStep()
-                                    ? local.finishLabel ?? "Finish"
-                                    : local.nextLabel ?? "Next"}
+                                    ? local.finishLabel ?? t("wizard.finish")
+                                    : local.nextLabel ?? t("wizard.next")}
                                 <PaperIcon>
                                     {isLastStep() ? "check_circle" : "arrow_forward"}
                                 </PaperIcon>

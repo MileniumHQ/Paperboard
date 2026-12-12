@@ -25,6 +25,7 @@ import { tokenStyle, type PaperTokens } from "../../utils/tokens";
 
 export type { PaperTokens };
 import { errorMessage } from "../../utils/errorMessage";
+import { t } from "../../lang";
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -202,7 +203,7 @@ export function PaperProvider(props: ParentProps<PaperProviderProps>) {
             () => setIconsReady(true),
             (err) => {
                 setIconsReady(true);
-                throw new Error(`PaperUI's icon font failed to load: ${errorMessage(err)}`);
+                throw new Error(t("provider.iconFontFailed", { reason: errorMessage(err) }));
             },
         );
     }

@@ -4,6 +4,7 @@
 import { createSignal, For, Index, Show, type ParentProps } from "solid-js";
 import { createHostBars, PaperButton, PaperContextMenu, PaperContextMenuItem, PaperFlex, PaperIcon, PaperSeparator, PaperText, useContextMenuState, type PaperFileViewMode, type PaperFileViewSort, type PaperFileViewSortKey } from "@mileniumhq/paperui";
 import styles from "./Browser.module.css";
+import { t } from "./lang";
 
 export type ViewMode = PaperFileViewMode;
 const MODE_KEY = "drive:view";
@@ -40,8 +41,8 @@ export const createViewMode = () => createStoredViewMode(MODE_KEY, "icons");
 /** How cross-folder views (Search, Recents, Starred) show files: list by default so each item's folder and computer are visible. */
 export const createFoundViewMode = () => createStoredViewMode(FOUND_MODE_KEY, "list");
 
-const SORTS: Record<PaperFileViewSortKey, string> = { name: "Name", modified: "Modified", size: "Size", kind: "Kind" };
-const KEYS = Object.keys(SORTS) as PaperFileViewSortKey[];
+const KEYS: PaperFileViewSortKey[] = ["name", "modified", "size", "kind"];
+const sortName = (key: PaperFileViewSortKey) => ({ name: t("viewBar.sortName"), modified: t("viewBar.sortModified"), size: t("viewBar.sortSize"), kind: t("viewBar.sortKind") })[key];
 /** the newest and the biggest come first, as a column's head does it */
 const firstDir = (key: PaperFileViewSortKey) => (key === "modified" || key === "size" ? -1 : 1);
 
@@ -79,14 +80,14 @@ export default function ViewBar(props: ParentProps<ViewBarProps>) {
                 variant="text"
                 size="small"
                 class={styles.up}
-                aria-label="Enclosing folder"
-                title="Enclosing folder"
+                aria-label={t("viewBar.up")}
+                title={t("viewBar.up")}
                 disabled={atTop()}
                 onClick={() => !atTop() && props.onGo(props.crumbs[props.crumbs.length - 2].path)}
             >
                 chevron_left
             </PaperButton>
-            <nav class={styles.crumbs} aria-label="Folder path">
+            <nav class={styles.crumbs} aria-label={t("viewBar.path")}>
                 <Index each={props.crumbs}>
                     {(crumb, i) => (
                         <>
@@ -113,31 +114,31 @@ export default function ViewBar(props: ParentProps<ViewBarProps>) {
             <PaperText preset="label" truncate class={styles.title}>
                 {last().label}
             </PaperText>
-            <PaperFlex direction="row" align="center" gap="none" class={styles.modes} role="group" aria-label="View">
-                <PaperButton icon size="small" variant={props.mode === "icons" ? undefined : "text"} aria-pressed={props.mode === "icons"} aria-label="As icons" title="As icons" onClick={() => props.onMode("icons")}>
+            <PaperFlex direction="row" align="center" gap="none" class={styles.modes} role="group" aria-label={t("viewBar.view")}>
+                <PaperButton icon size="small" variant={props.mode === "icons" ? undefined : "text"} aria-pressed={props.mode === "icons"} aria-label={t("viewBar.icons")} title={t("viewBar.icons")} onClick={() => props.onMode("icons")}>
                     grid_view
                 </PaperButton>
-                <PaperButton icon size="small" variant={props.mode === "list" ? undefined : "text"} aria-pressed={props.mode === "list"} aria-label="As list" title="As list" onClick={() => props.onMode("list")}>
+                <PaperButton icon size="small" variant={props.mode === "list" ? undefined : "text"} aria-pressed={props.mode === "list"} aria-label={t("viewBar.list")} title={t("viewBar.list")} onClick={() => props.onMode("list")}>
                     view_list
                 </PaperButton>
             </PaperFlex>
-            <PaperButton icon variant="text" size="small" aria-label="Sort by" title="Sort by" aria-haspopup="menu" onClick={(e) => menu.openBelow(e.currentTarget, { align: "right" })}>
+            <PaperButton icon variant="text" size="small" aria-label={t("viewBar.sortBy")} title={t("viewBar.sortBy")} aria-haspopup="menu" onClick={(e) => menu.openBelow(e.currentTarget, { align: "right" })}>
                 swap_vert
             </PaperButton>
             <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
                 <For each={KEYS}>
                     {(key) => (
                         <PaperContextMenuItem checked={props.sort.key === key} onClick={() => props.onSort({ key, dir: props.sort.key === key ? props.sort.dir : firstDir(key) })}>
-                            {key === "modified" && props.dateLabel ? props.dateLabel : SORTS[key]}
+                            {key === "modified" && props.dateLabel ? props.dateLabel : sortName(key)}
                         </PaperContextMenuItem>
                     )}
                 </For>
                 <PaperSeparator />
                 <PaperContextMenuItem checked={props.sort.dir === 1} onClick={() => props.onSort({ ...props.sort, dir: 1 })}>
-                    Ascending
+                    {t("viewBar.ascending")}
                 </PaperContextMenuItem>
                 <PaperContextMenuItem checked={props.sort.dir === -1} onClick={() => props.onSort({ ...props.sort, dir: -1 })}>
-                    Descending
+                    {t("viewBar.descending")}
                 </PaperContextMenuItem>
             </PaperContextMenu>
             {props.children}

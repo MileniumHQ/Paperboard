@@ -5,6 +5,7 @@ import { roleVars, isPaperRole } from "../../utils/colors";
 import type { PaperRole } from "../../types";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export type PaperAvatarSize = "small" | "medium" | "large" | "xlarge";
 
@@ -91,8 +92,8 @@ export function PaperAvatar(props: PaperAvatarProps) {
                     <button
                         type="button"
                         class={styles.edit}
-                        title={local.editLabel || "Edit"}
-                        aria-label={local.editLabel || "Edit"}
+                        title={local.editLabel || t("common.edit")}
+                        aria-label={local.editLabel || t("common.edit")}
                         onClick={() => onEdit()()}
                     >
                         <PaperIcon>edit</PaperIcon>

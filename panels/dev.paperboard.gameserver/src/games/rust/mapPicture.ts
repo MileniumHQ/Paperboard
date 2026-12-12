@@ -1,5 +1,6 @@
 import { errorMessage } from "@mileniumhq/paperapi";
 import { loadPng } from "../../core/lazy";
+import { t } from "../../lang";
 
 // Rust draws its map with `world.rendermap <scale>`: a PNG of the world at
 // that many pixels a metre, inside an ocean border of RENDER_MARGIN pixels a
@@ -21,10 +22,10 @@ export async function worldPicture(render: Buffer): Promise<Buffer> {
     try {
         image = PNG.sync.read(render);
     } catch (err) {
-        throw new Error(`Rust's map render isn't a readable PNG: ${errorMessage(err)}`);
+        throw new Error(t("games.rust.mapPicture.notPng", { error: errorMessage(err) }));
     }
     const { width, height } = image;
-    if (width !== height || width <= RENDER_MARGIN * 2) throw new Error(`Rust's map render is ${width}×${height}, not a map inside its ocean border`);
+    if (width !== height || width <= RENDER_MARGIN * 2) throw new Error(t("games.rust.mapPicture.badSize", { width: String(width), height: String(height) }));
     const side = width - RENDER_MARGIN * 2;
     const world = new PNG({ width: side, height: side });
     PNG.bitblt(image, world, RENDER_MARGIN, RENDER_MARGIN, side, side, 0, 0);

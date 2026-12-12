@@ -12,6 +12,7 @@ import {
 } from "../shared/updateQueue";
 import { pushToShells } from "./communication/shellPush";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../shared/lang";
 
 export type UpdateItemIdentity = Pick<UpdateItem, "key" | "kind" | "computerId" | "computerName" | "panelId" | "name" | "version">;
 
@@ -76,7 +77,7 @@ export class UpdateQueue {
         });
         // refused before anyone waits on it, so no waiter outlives the refusal
         if (active.length > 0 && active.length < job.items.length) {
-            throw new Error("Part of that update is already in the list");
+            throw new Error(t("updateQueue.alreadyListed"));
         }
         const settled = Promise.all(job.items.map((identity) => new Promise<UpdateItem>((resolve) =>
             this.settles.set(identity.key, [...(this.settles.get(identity.key) ?? []), resolve]))));

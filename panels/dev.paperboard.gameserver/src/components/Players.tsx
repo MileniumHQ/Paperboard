@@ -7,9 +7,10 @@ import { createSaves } from "../lib/saves";
 import PlayerHead from "./PlayerHead";
 import PlayerRoster, { statusColor } from "./PlayerRoster";
 import { createPlayers, type PlayerInfo } from "./players/state";
-import { formatPlaytime, playtimeSeconds, SORT_LABELS, sortPlayers, type SortKey } from "./players/leaderboard";
+import { formatPlaytime, playtimeSeconds, SORT_KEYS, sortLabel, sortPlayers, type SortKey } from "./players/leaderboard";
 import PlayerInspector, { canEditLists } from "./players/PlayerInspector";
 import { DeleteDataDialog, ReasonActionDialog, WhitelistDialog } from "./players/PlayerDialogs";
+import { t } from "../lang";
 
 /** a Bedrock player: a Floodgate uuid, or a name with Floodgate's prefix */
 function isBedrockPlayer(player: PlayerInfo, naming: BedrockNaming | null): boolean {
@@ -47,8 +48,8 @@ export default function Players() {
     const onlineSorted = createMemo(() => sortedPlayers().filter((p) => isPlayerOn(p.name)));
     const offlineSorted = createMemo(() => sortedPlayers().filter((p) => !isPlayerOn(p.name)));
     const sections = createMemo(() => [
-        { label: "Online", players: onlineSorted() },
-        { label: "Offline", players: offlineSorted() },
+        { label: t("players.sectionOnline"), players: onlineSorted() },
+        { label: t("players.sectionOffline"), players: offlineSorted() },
     ]);
 
     const onlineCount = () => roster.all().filter((p) => isPlayerOn(p.name)).length;
@@ -58,21 +59,21 @@ export default function Players() {
     // op and whitelist switches flip at once and save in the order pressed
     // (lib/saves); a refusal is quoted and the switch shows what is stored
     const saves = createSaves({
-        failed: (err) => showError("Couldn't change the permission", errorMessage(err)),
+        failed: (err) => showError(t("players.permissionFailedTitle"), errorMessage(err)),
     });
 
     // a player with no playtime in this world has not joined it, said as the other games say it
     const rowText = (player: PlayerInfo) => {
         const seconds = playtimeSeconds(player);
-        if (isPlayerOn(player.name)) return seconds === undefined ? "Playing" : `Playing · ${formatPlaytime(seconds)}`;
-        return seconds === undefined ? "Not seen yet" : `Played ${formatPlaytime(seconds)}`;
+        if (isPlayerOn(player.name)) return seconds === undefined ? t("players.playing") : t("players.playingFor", { playtime: formatPlaytime(seconds) });
+        return seconds === undefined ? t("players.notSeenYet") : t("players.played", { playtime: formatPlaytime(seconds) });
     };
 
     return (
         <>
             <PaperPageHeader
                 icon="group"
-                title="Players"
+                title={t("players.title")}
             >
                 <PaperFlex minWidth="field">
                     <PaperSelectMenu
@@ -80,10 +81,10 @@ export default function Players() {
                         value={sortBy()}
                         onValueChange={(val) => setSortBy(String(val) as SortKey)}
                     >
-                        <For each={Object.keys(SORT_LABELS) as SortKey[]}>
+                        <For each={SORT_KEYS}>
                             {(key) => (
                                 <PaperSelectMenuItem value={key}>
-                                    {SORT_LABELS[key]}
+                                    {sortLabel(key)}
                                 </PaperSelectMenuItem>
                             )}
                         </For>
@@ -94,19 +95,19 @@ export default function Players() {
                     disabled={!canEditLists(serverStatus())}
                     onClick={() => setWhitelistOpen(true)}
                 >
-                    <PaperIcon>how_to_reg</PaperIcon>Whitelist
+                    <PaperIcon>how_to_reg</PaperIcon>{t("players.whitelist")}
                 </PaperButton>
             </PaperPageHeader>
 
             {/* what couldn't be read stands above the players read before */}
             <Show when={roster.error()}>
-                {(err) => <PaperError title="Couldn't load the players" error={err()} action={{ label: "Try again", disabled: roster.loading(), onClick: () => void roster.reload() }} />}
+                {(err) => <PaperError title={t("players.loadFailedTitle")} error={err()} action={{ label: t("players.tryAgain"), disabled: roster.loading(), onClick: () => void roster.reload() }} />}
             </Show>
             <Show when={roster.statsError()}>
-                {(err) => <PaperError title="Couldn't read the players' stats" error={err()} action={{ label: "Try again", disabled: roster.loading(), onClick: () => void roster.reload() }} />}
+                {(err) => <PaperError title={t("players.statsFailedTitle")} error={err()} action={{ label: t("players.tryAgain"), disabled: roster.loading(), onClick: () => void roster.reload() }} />}
             </Show>
             <Show when={roster.onlineError()}>
-                {(err) => <PaperError title="Couldn't read who is online" error={err()} action={{ label: "Try again", onClick: () => void roster.askOnline() }} />}
+                {(err) => <PaperError title={t("players.onlineFailedTitle")} error={err()} action={{ label: t("players.tryAgain"), onClick: () => void roster.askOnline() }} />}
             </Show>
 
             <PlayerRoster
@@ -114,9 +115,9 @@ export default function Players() {
                 total={roster.all().length}
                 onSearch={setSearchQuery}
                 filters={[
-                    { label: "Online", count: onlineCount(), selected: showOnline(), onToggle: () => setShowOnline((v) => !v) },
-                    { label: "Whitelisted", count: whitelistedCount(), selected: showWhitelisted(), onToggle: () => setShowWhitelisted((v) => !v) },
-                    { label: "OP", count: opCount(), selected: showOp(), onToggle: () => setShowOp((v) => !v) },
+                    { label: t("players.filterOnline"), count: onlineCount(), selected: showOnline(), onToggle: () => setShowOnline((v) => !v) },
+                    { label: t("players.filterWhitelisted"), count: whitelistedCount(), selected: showWhitelisted(), onToggle: () => setShowWhitelisted((v) => !v) },
+                    { label: t("players.filterOp"), count: opCount(), selected: showOp(), onToggle: () => setShowOp((v) => !v) },
                 ]}
                 sections={sections()}
                 icon={(player) => <PlayerHead name={player.name} uuid={player.uuid ?? undefined} size="medium" />}
@@ -124,13 +125,13 @@ export default function Players() {
                 badges={(player) => (
                     <>
                         <Show when={player.op}>
-                            <PaperBadge variant="primary">OP</PaperBadge>
+                            <PaperBadge variant="primary">{t("players.badgeOp")}</PaperBadge>
                         </Show>
                         <Show when={player.whitelisted}>
-                            <PaperBadge>WL</PaperBadge>
+                            <PaperBadge>{t("players.badgeWhitelisted")}</PaperBadge>
                         </Show>
                         <Show when={player.banned}>
-                            <PaperBadge variant="danger">Banned</PaperBadge>
+                            <PaperBadge variant="danger">{t("players.badgeBanned")}</PaperBadge>
                         </Show>
                     </>
                 )}
@@ -165,8 +166,12 @@ export default function Players() {
 
             <ReasonActionDialog
                 open={actionModal() !== null}
-                title={`${actionModal() === "ban" ? "Ban" : "Kick"} ${roster.openPlayer()?.name ?? "player"}?`}
-                confirmLabel={actionModal() === "ban" ? "Ban" : "Kick"}
+                title={
+                    actionModal() === "ban"
+                        ? t("players.banTitle", { name: roster.openPlayer()?.name ?? t("players.playerFallback") })
+                        : t("players.kickTitle", { name: roster.openPlayer()?.name ?? t("players.playerFallback") })
+                }
+                confirmLabel={actionModal() === "ban" ? t("players.ban") : t("players.kick")}
                 onClose={() => setActionModal(null)}
                 onSubmit={async (reason) => {
                     const player = roster.openPlayer();

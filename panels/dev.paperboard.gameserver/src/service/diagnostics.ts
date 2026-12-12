@@ -12,6 +12,7 @@ import { isWindowsTarget } from "../lib/platform";
 import { makeTrashRemoveDeps } from "./trashDeps";
 import { trashRemovePathsWith } from "./trash";
 import { resolveLevelName, assertServerOffline } from "./worlds";
+import { t } from "../lang";
 
 export { detectServerIssue };
 
@@ -50,7 +51,7 @@ export async function killConflictingProcessWith(
     });
     const pids = parseListeningPids(output).filter((pid) => pid !== deps.ownPid);
     if (exitCode !== 0 && !(exitCode === 1 && !isWin && pids.length === 0)) {
-        throw new Error(`Could not look up the process on port ${safePort} (${command} exited ${exitCode})`);
+        throw new Error(t("service.diagnostics.lookupFailed", { port: String(safePort), command, code: String(exitCode) }));
     }
     for (const pid of pids) deps.kill(pid);
     return pids.length;

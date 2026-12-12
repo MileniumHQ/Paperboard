@@ -30,7 +30,7 @@ import {
     type WebGLRenderer,
 } from "three";
 import type { PaperModelFormat } from "../PaperPreview/kinds";
-import { MODEL_MESSAGES } from "./messages";
+import { modelMessage } from "./messages";
 
 /** A failure the viewer shows as it is, and whether trying again could help. */
 export class ModelError extends Error {
@@ -87,7 +87,7 @@ export async function loadModel(src: string, format: PaperModelFormat, options: 
         parsed = await untilAborted(parsing, signal);
     } catch (err) {
         if (signal?.aborted) throw signal.reason;
-        throw err instanceof ModelError ? err : new ModelError(MODEL_MESSAGES.unreadable, false);
+        throw err instanceof ModelError ? err : new ModelError(modelMessage("unreadable"), false);
     }
 
     neutralize(parsed.root, (material) => material.name === Loader.DEFAULT_MATERIAL_NAME);
@@ -107,7 +107,7 @@ export async function loadModel(src: string, format: PaperModelFormat, options: 
     }
     if (!hasSomethingToShow(oriented)) {
         model.dispose();
-        throw new ModelError(MODEL_MESSAGES.empty, false);
+        throw new ModelError(modelMessage("empty"), false);
     }
     prepare(oriented);
     return model;
@@ -122,9 +122,9 @@ async function readSource(src: string, signal: AbortSignal | undefined, onProgre
         response = await fetch(src, { signal, credentials: "same-origin" });
     } catch (err) {
         if (signal?.aborted) throw signal.reason;
-        throw new ModelError(MODEL_MESSAGES.unreachable, true);
+        throw new ModelError(modelMessage("unreachable"), true);
     }
-    if (!response.ok) throw new ModelError(response.status === 404 || response.status === 410 ? MODEL_MESSAGES.missing : MODEL_MESSAGES.unreachable, true);
+    if (!response.ok) throw new ModelError(response.status === 404 || response.status === 410 ? modelMessage("missing") : modelMessage("unreachable"), true);
 
     const total = Number(response.headers.get("content-length")) || 0;
     try {
@@ -152,14 +152,14 @@ async function readSource(src: string, signal: AbortSignal | undefined, onProgre
         return out.buffer;
     } catch (err) {
         if (signal?.aborted) throw signal.reason;
-        throw new ModelError(MODEL_MESSAGES.unreachable, true);
+        throw new ModelError(modelMessage("unreachable"), true);
     }
 }
 
 /** The bytes of a data: URL, decoded here: a panel's policy doesn't let fetch() read one. */
 function decodeDataUrl(url: string): ArrayBuffer {
     const comma = url.indexOf(",");
-    if (comma < 0) throw new ModelError(MODEL_MESSAGES.unreadable, false);
+    if (comma < 0) throw new ModelError(modelMessage("unreadable"), false);
     const meta = url.slice(5, comma);
     const body = url.slice(comma + 1);
     try {
@@ -172,7 +172,7 @@ function decodeDataUrl(url: string): ArrayBuffer {
         return new TextEncoder().encode(decodeURIComponent(body)).buffer;
     } catch (err) {
         // malformed base64 or percent-encoding: an unreadable file
-        throw new ModelError(MODEL_MESSAGES.unreadable, false);
+        throw new ModelError(modelMessage("unreadable"), false);
     }
 }
 
@@ -295,7 +295,7 @@ async function part<T>(load: () => Promise<T>): Promise<T> {
     try {
         return await load();
     } catch (err) {
-        throw new ModelError(MODEL_MESSAGES.viewer, true);
+        throw new ModelError(modelMessage("viewer"), true);
     }
 }
 
@@ -350,7 +350,7 @@ const PARSERS: Record<PaperModelFormat, Parser> = {
         const { ColladaLoader } = await part(() => import("three/examples/jsm/loaders/ColladaLoader.js"));
         const collada = new ColladaLoader(context.manager).parse(text(bytes), context.path);
         // the parser logs and returns nothing for a file that isn't Collada
-        if (!collada?.scene) throw new ModelError(MODEL_MESSAGES.unreadable, false);
+        if (!collada?.scene) throw new ModelError(modelMessage("unreadable"), false);
         return { root: collada.scene, animations: collada.scene.animations ?? [] };
     },
 
@@ -401,9 +401,9 @@ const GLB_BIN = 0x004e4942;
 
 /** A GLB's JSON and binary chunk, read here so the JSON can be checked before anything loads. */
 function readGlb(bytes: ArrayBuffer): GltfFile {
-    if (bytes.byteLength < 20) throw new ModelError(MODEL_MESSAGES.unreadable, false);
+    if (bytes.byteLength < 20) throw new ModelError(modelMessage("unreadable"), false);
     const view = new DataView(bytes);
-    if (view.getUint32(0, true) !== GLB_MAGIC || view.getUint32(4, true) !== 2) throw new ModelError(MODEL_MESSAGES.unreadable, false);
+    if (view.getUint32(0, true) !== GLB_MAGIC || view.getUint32(4, true) !== 2) throw new ModelError(modelMessage("unreadable"), false);
     const length = Math.min(view.getUint32(8, true), bytes.byteLength);
     let json: GltfJson | undefined;
     let bin: ArrayBuffer | undefined;
@@ -411,12 +411,12 @@ function readGlb(bytes: ArrayBuffer): GltfFile {
         const size = view.getUint32(at, true);
         const type = view.getUint32(at + 4, true);
         const start = at + 8;
-        if (start + size > length) throw new ModelError(MODEL_MESSAGES.unreadable, false);
+        if (start + size > length) throw new ModelError(modelMessage("unreadable"), false);
         if (type === GLB_JSON && !json) json = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, start, size)));
         else if (type === GLB_BIN && !bin) bin = bytes.slice(start, start + size);
         at = start + size;
     }
-    if (!json) throw new ModelError(MODEL_MESSAGES.unreadable, false);
+    if (!json) throw new ModelError(modelMessage("unreadable"), false);
     return { json, bin };
 }
 
@@ -426,12 +426,12 @@ const BASISU = "KHR_texture_basisu";
 
 async function parseGltf(file: GltfFile, context: Context, renderer: WebGLRenderer): Promise<Parsed> {
     const { json } = file;
-    if (!json || typeof json !== "object") throw new ModelError(MODEL_MESSAGES.unreadable, false);
+    if (!json || typeof json !== "object") throw new ModelError(modelMessage("unreadable"), false);
     const used = new Set(json.extensionsUsed ?? []);
 
     // geometry on another site: nothing to show without it
     for (const buffer of json.buffers ?? []) {
-        if (buffer.uri !== undefined && !context.allow(buffer.uri)) throw new ModelError(MODEL_MESSAGES.foreign, false);
+        if (buffer.uri !== undefined && !context.allow(buffer.uri)) throw new ModelError(modelMessage("foreign"), false);
     }
     // a picture on another site: the model shows without it
     dropTextures(json, (texture) => imagesOf(json, texture).some((image) => image?.uri !== undefined && !context.allow(image.uri)));
@@ -453,12 +453,12 @@ async function parseGltf(file: GltfFile, context: Context, renderer: WebGLRender
             done.push(() => draco.dispose());
         }
         if (MESHOPT.some((name) => used.has(name))) {
-            if (!wasmAllowed()) throw new ModelError(MODEL_MESSAGES.compression, false);
+            if (!wasmAllowed()) throw new ModelError(modelMessage("compression"), false);
             const { MeshoptDecoder } = await part(() => import("three/examples/jsm/libs/meshopt_decoder.module.js"));
             try {
                 await MeshoptDecoder.ready;
             } catch (err) {
-                throw new ModelError(MODEL_MESSAGES.compression, false);
+                throw new ModelError(modelMessage("compression"), false);
             }
             loader.setMeshoptDecoder(MeshoptDecoder);
         }

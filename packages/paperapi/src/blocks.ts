@@ -40,6 +40,20 @@ export * from "./blocksSchema";
 export { blockFile, blockFileBytes, blockFileStream, releaseBlockFiles, writeBlockFile, type BlockFileSource } from "./blockFiles";
 export { blockSecret, readBlockSecret, releaseBlockSecrets } from "./blockSecrets";
 
+/** A block set, or what builds it in the language Paperboard shows now. */
+export type BlockSetSource = BlockSet | (() => BlockSet | Promise<BlockSet>);
+
+// What each live handle does to say its blocks again in a new language.
+const relabelers = new Set<() => Promise<void>>();
+
+/**
+ * For a host, after setLanguage: registers every set given as a function
+ * again, built in the new language, keeping only the blocks still offered.
+ */
+export async function relabelBlocks(): Promise<void> {
+    for (const relabel of [...relabelers]) await relabel();
+}
+
 /** What one panel (or one of its projects) registers in one call. */
 export interface BlockSet {
     /**
@@ -75,14 +89,18 @@ export interface BlockProjectDefinition {
 export interface BlocksHandle {
     readonly panelId: string;
     readonly project?: string;
-    /** registers the set, types first; a broken definition registers nothing */
-    register(set: BlockSet): Promise<void>;
+    /**
+     * Registers the set, types first; a broken definition registers nothing.
+     * Give the function that builds it when its words come from `t()`: it is
+     * built again when the language changes, so the blocks follow it.
+     */
+    register(set: BlockSetSource): Promise<void>;
     /**
      * Registers the set as everything this handle offers: what it registered
      * before and leaves out is unregistered, so a block that can't work now
      * (plugins on a server software without them) isn't offered at all.
      */
-    replace(set: BlockSet): Promise<void>;
+    replace(set: BlockSetSource): Promise<void>;
     unregister(kind: BlockKind, id: string): Promise<void>;
     /** fires an event with its payload, checked against the values it declares */
     fire(event: string, payload: Record<string, unknown>): Promise<void>;
@@ -181,13 +199,13 @@ interface Registered {
     /** keyed "panel:entry" */
     events: Map<string, BlockEventDefinition>;
     values: Map<string, BlockValueDefinition>;
-    /** "panel:project" */
-    projects: Set<string>;
+    /** "panel:project", with what stops its live handle saying its blocks again in a new language */
+    projects: Map<string, () => void>;
     /** each category's symbol, keyed "panel:name" */
     categories: Map<string, string>;
 }
 
-const newRegistered = (): Registered => ({ types: new Map(), events: new Map(), values: new Map(), projects: new Set(), categories: new Map() });
+const newRegistered = (): Registered => ({ types: new Map(), events: new Map(), values: new Map(), projects: new Map(), categories: new Map() });
 
 // what this process registered through the daemon
 const processRegistered = newRegistered();
@@ -339,6 +357,10 @@ async function checkedInputs(raw: unknown, defs: BlockDefinitionBaseInputs | und
 }
 
 function handleFor(panelId: string, project: string | undefined, registered: Registered, backend: BlocksHost): BlocksHandle {
+    return handleParts(panelId, project, registered, backend).handle;
+}
+
+function handleParts(panelId: string, project: string | undefined, registered: Registered, backend: BlocksHost): { handle: BlocksHandle; retire: () => void } {
     const ctx: BlockContext = project ? { panelId, project } : { panelId };
     const running = (call: ActionCall): BlockRunContext => ({ ...ctx, progress: (done) => call.progress(done), signal: call.signal });
     const lookup = lookupFor(panelId, registered);
@@ -359,6 +381,8 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
         await backend.unregister(panelId, blockEntry(kind, id, project));
     };
 
+    // the functions that built what this handle offers, in order, for relabel
+    const builders: (() => BlockSet | Promise<BlockSet>)[] = [];
     const register = async (set: BlockSet): Promise<void> => {
         if (project && set.types?.length) {
             throw new Error(`Types belong to the panel, not project "${project}": register them on blocksApi.panel()`);
@@ -441,15 +465,38 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
         for (const [entry, block] of entriesOf(set)) offered.set(entry, block);
     };
 
-    return {
+    const relabel = async () => {
+        for (const build of builders) {
+            const set = await build();
+            const still = <T extends { id: string }>(kind: BlockKind, defs: T[] | undefined) => defs?.filter((def) => offered.has(blockEntry(kind, def.id, project)));
+            await register({
+                ...set,
+                types: still("type", set.types),
+                commands: still("command", set.commands),
+                values: still("value", set.values),
+                events: still("event", set.events),
+                templates: still("template", set.templates),
+            });
+        }
+    };
+    const handle: BlocksHandle = {
         panelId,
         ...(project ? { project } : {}),
-        register,
-        replace: async (set) => {
+        register: async (source) => {
+            await register(typeof source === "function" ? await source() : source);
+            if (typeof source !== "function") return;
+            builders.push(source);
+            relabelers.add(relabel);
+        },
+        replace: async (source) => {
+            const set = typeof source === "function" ? await source() : source;
             const next = entriesOf(set);
             const gone = [...offered].filter(([entry]) => !next.has(entry)).map(([, block]) => block);
             await register(set);
             for (const { kind, id } of gone) await unregister(kind, id);
+            builders.splice(0, builders.length, ...(typeof source === "function" ? [source] : []));
+            if (builders.length) relabelers.add(relabel);
+            else relabelers.delete(relabel);
         },
         unregister,
         fire: async (eventId, payload) => {
@@ -491,6 +538,7 @@ function handleFor(panelId: string, project: string | undefined, registered: Reg
             );
         },
     };
+    return { handle, retire: () => void relabelers.delete(relabel) };
 }
 
 /** A project's handle on a registry, with what defining and removing it does there. */
@@ -502,16 +550,21 @@ function projectHandle(
     define: (project: BlockProjectDefinition) => Promise<void>,
     remove: () => Promise<void>,
 ): BlocksProjectHandle {
-    registered.projects.add(`${panelId}:${project.id}`);
+    const key = `${panelId}:${project.id}`;
+    const { handle, retire } = handleParts(panelId, project.id, registered, backend);
+    // a project defined again has a new handle: only that one says its blocks again in a new language
+    registered.projects.get(key)?.();
+    registered.projects.set(key, retire);
     return {
-        ...handleFor(panelId, project.id, registered, backend),
+        ...handle,
         project: project.id,
         update: (next) => define({ id: project.id, ...next }),
         remove: async () => {
             for (const map of [registered.events, registered.values]) {
                 for (const key of [...map.keys()]) if (key.startsWith(`${panelId}:${project.id}/`)) map.delete(key);
             }
-            registered.projects.delete(`${panelId}:${project.id}`);
+            if (registered.projects.get(key) === retire) registered.projects.delete(key);
+            retire();
             await remove();
         },
     };

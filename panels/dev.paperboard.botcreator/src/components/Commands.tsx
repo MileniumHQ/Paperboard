@@ -30,8 +30,7 @@ import {
     COMMAND_DESCRIPTION_MAX_LENGTH,
     COMMAND_OPTION_TYPES,
     COMMAND_OPTION_TYPE_ICONS,
-    COMMAND_OPTION_TYPE_LABELS,
-    count,
+    commandOptionTypeLabel,
     describeCommandDescriptionProblem,
     describeCommandNameProblem,
     describeCommandOptionProblem,
@@ -46,6 +45,7 @@ import {
     type SlashCommandDefinition,
     type SlashCommandOption,
 } from "../types";
+import { t } from "../lang";
 
 
 // local-only ids for builder rows; never sent to Discord
@@ -55,11 +55,16 @@ function newOptionId(): string {
 }
 
 /** What a command's platform says when one is added, beside the form. */
-const SUBTITLES: Record<Platform, string> = {
-    discord: "Slash commands this bot registers with Discord",
-    telegram: "Commands this bot lists in Telegram's menu",
-    slack: "Slash commands this bot answers in Slack",
-};
+function subtitleFor(platform: Platform): string {
+    switch (platform) {
+        case "discord":
+            return t("commands.subtitle.discord");
+        case "telegram":
+            return t("commands.subtitle.telegram");
+        case "slack":
+            return t("commands.subtitle.slack");
+    }
+}
 
 export default function Commands(props: { bot: () => BotSummary }) {
     const service = useBot();
@@ -97,11 +102,11 @@ export default function Commands(props: { bot: () => BotSummary }) {
     const syncError = () => (props.bot().connected ? props.bot().commandSyncError : null);
     // a command saved whose flow trigger Blocks didn't take
     const sayTrigger = (result: CommandMutationResult) => {
-        if (result.triggerError) showError("Flow trigger not registered", result.triggerError);
+        if (result.triggerError) showError(t("commands.triggerNotRegistered"), result.triggerError);
     };
 
     const scopeLabel = (value: string) => {
-        if (value === GLOBAL_SCOPE) return "Global";
+        if (value === GLOBAL_SCOPE) return t("commands.scopeGlobal");
         return guilds().find((g) => g.id === value)?.name ?? value;
     };
 
@@ -137,7 +142,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
         );
 
     // the same rules the service rejects with, said under the field that breaks them
-    const nameProblem = () => describeCommandNameProblem(name(), platform()) ?? (isDuplicate() ? "A command with this name already exists in this scope." : null);
+    const nameProblem = () => describeCommandNameProblem(name(), platform()) ?? (isDuplicate() ? t("commands.alreadyExists") : null);
     const optionNameProblem = (index: number) => {
         const option = options()[index];
         return option ? describeOptionNameProblem(option.name, options()) : null;
@@ -153,7 +158,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
             description: description(),
         }, platform());
         if (problem) return problem;
-        if (isDuplicate()) return "A command with this name already exists in this scope.";
+        if (isDuplicate()) return t("commands.alreadyExists");
         const optionProblem = optionProblems().find((p) => Boolean(p));
         if (optionProblem) return optionProblem;
         return "";
@@ -209,7 +214,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
             sayTrigger(result);
         } catch (err) {
             // the form stays open with what was typed
-            showError("Couldn't create the command", err);
+            showError(t("commands.createFailed"), err);
         } finally {
             setBusy(false);
         }
@@ -225,10 +230,10 @@ export default function Commands(props: { bot: () => BotSummary }) {
             // a bot that is on says what its sync refused above; one that is
             // off clears the command now, and says here if it couldn't
             const kept = props.bot().connected ? null : result.syncError;
-            if (kept) showError(`/${target.name} is still on ${PLATFORM_INFO[platform()].name}`, [kept, result.triggerError].filter(Boolean).join(" "));
+            if (kept) showError(t("commands.stillOn", { name: target.name, platform: PLATFORM_INFO[platform()].name }), [kept, result.triggerError].filter(Boolean).join(" "));
             else sayTrigger(result);
         } catch (err) {
-            showError(`Couldn't delete /${target.name}`, err);
+            showError(t("commands.deleteFailed", { name: target.name }), err);
         } finally {
             setBusy(false);
         }
@@ -238,36 +243,37 @@ export default function Commands(props: { bot: () => BotSummary }) {
         <>
             <PaperPageHeader
                 icon="terminal"
-                title="Commands"
-                subtitle={SUBTITLES[platform()]}
+                title={t("commands.title")}
+                subtitle={subtitleFor(platform())}
             >
                 <PaperEffect variant="success">
                     <PaperButton variant="success" onClick={openCreate}>
                         <PaperIcon>add</PaperIcon>
-                        Create command
+                        {t("commands.create")}
                     </PaperButton>
                 </PaperEffect>
             </PaperPageHeader>
 
             <Show when={!props.bot().connected}>
-                <PaperQuote variant="warning" icon="cloud_off" title="Bot offline">
-                    Commands are stored here and register the next time the bot
-                    connects.
+                <PaperQuote variant="warning" icon="cloud_off" title={t("commands.offline.title")}>
+                    {t("commands.offline.body")}
                 </PaperQuote>
             </Show>
 
             <Show when={syncError()}>
-                {(why) => <PaperError title={`Couldn't register the commands with ${PLATFORM_INFO[platform()].name}`} error={why()} />}
+                {(why) => <PaperError title={t("commands.registerFailed", { platform: PLATFORM_INFO[platform()].name })} error={why()} />}
             </Show>
 
             {/* Slack's API can't register a slash command: its app's settings do */}
             <Show when={platform() === "slack"}>
-                <PaperQuote variant="primary" icon="info" title="Add each command in Slack too">
-                    Slack only sends a command its app lists. Add the same name under{" "}
-                    <PaperLink href={`https://api.slack.com/apps/${props.bot().applicationId}/slash-commands`} target="_blank">
-                        Slash Commands in the app's settings
-                    </PaperLink>
-                    .
+                <PaperQuote variant="primary" icon="info" title={t("commands.slack.title")}>
+                    {t.parts("commands.slack.body", {
+                        link: (
+                            <PaperLink href={`https://api.slack.com/apps/${props.bot().applicationId}/slash-commands`} target="_blank">
+                                {t("commands.slack.link")}
+                            </PaperLink>
+                        ),
+                    })}
                 </PaperQuote>
             </Show>
 
@@ -277,8 +283,8 @@ export default function Commands(props: { bot: () => BotSummary }) {
                     <PaperCard>
                         <PaperEmptyState
                             icon="terminal"
-                            title={discord() ? "No slash commands yet" : "No commands yet"}
-                            description="Create one, then build a flow on its trigger to answer it."
+                            title={discord() ? t("commands.empty.titleDiscord") : t("commands.empty.title")}
+                            description={t("commands.empty.description")}
                         />
                     </PaperCard>
                 }
@@ -296,11 +302,11 @@ export default function Commands(props: { bot: () => BotSummary }) {
                             >
                                 <PaperFlex direction="row" gap="half" align="center" wrap>
                                     <Show when={command.options.length > 0}>
-                                        <PaperBadge>{count(command.options.length, "parameter")}</PaperBadge>
+                                        <PaperBadge>{t("commands.parameters", { count: command.options.length })}</PaperBadge>
                                     </Show>
                                     <Show when={command.userInstall}>
                                         <PaperBadge>
-                                            User app
+                                            {t("commands.userApp")}
                                         </PaperBadge>
                                     </Show>
                                     <Show when={discord()}>
@@ -316,12 +322,12 @@ export default function Commands(props: { bot: () => BotSummary }) {
                                     </Show>
                                     <PaperCopyButton
                                         text={`/${command.name}`}
-                                        title="Copy command"
+                                        title={t("commands.copy")}
                                     />
                                     <PaperButton size="tiny"
                                         icon
                                         variant="danger"
-                                        title="Delete command"
+                                        title={t("commands.deleteTitle")}
                                         disabled={busy()}
                                         onClick={() => setDeleteTarget(command)}>
                                         <PaperIcon>delete</PaperIcon>
@@ -336,19 +342,19 @@ export default function Commands(props: { bot: () => BotSummary }) {
             <PaperModal
                 open={createOpen()}
                 onClose={closeCreate}
-                title={discord() ? "Create Slash Command" : "Create Command"}
+                title={discord() ? t("commands.form.titleDiscord") : t("commands.form.title")}
                 size={discord() ? "large" : "medium"}
                 footer={
                     <>
                         <PaperButton variant="text" disabled={busy()} onClick={closeCreate}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton
                             variant="success"
                             disabled={busy() || Boolean(formProblem())}
                             onClick={() => void submitCreate()}>
                             <PaperIcon>{busy() ? "hourglass_top" : "add"}</PaperIcon>
-                            {busy() ? "Creating…" : "Create"}
+                            {busy() ? t("commands.form.creating") : t("commands.form.create")}
                         </PaperButton>
                     </>
                 }
@@ -357,8 +363,8 @@ export default function Commands(props: { bot: () => BotSummary }) {
                     <PaperFlex direction="column" gap="half">
                         <PaperInput
                             fullWidth
-                            label="Command"
-                            placeholder="ping"
+                            label={t("commands.form.command")}
+                            placeholder={t("commands.form.commandPlaceholder")}
                             // one extra char so the optional leading slash fits
                             maxLength={33}
                             value={name()}
@@ -370,7 +376,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
                         />
                         <PaperInput
                             fullWidth
-                            label="Description"
+                            label={t("commands.form.description")}
                             maxLength={COMMAND_DESCRIPTION_MAX_LENGTH}
                             value={description()}
                             error={wrong("description", describeCommandDescriptionProblem(description()))}
@@ -392,36 +398,32 @@ export default function Commands(props: { bot: () => BotSummary }) {
                                 }}
                             >
                                 <PaperSelectMenuItem value={GLOBAL_SCOPE} icon="public">
-                                    Global (every server)
+                                    {t("commands.form.globalScope")}
                                 </PaperSelectMenuItem>
                                 <For each={guilds()}>
                                     {(guild) => (
                                         <PaperSelectMenuItem value={guild.id} icon="dns">
-                                            {guild.name} (this server only)
+                                            {t("commands.form.thisServerOnly", { server: String(guild.name) })}
                                         </PaperSelectMenuItem>
                                     )}
                                 </For>
                             </PaperSelectMenu>
 
                             <Show when={scope() === GLOBAL_SCOPE}>
-                                <PaperQuote variant="warning" icon="schedule" title="Propagation">
-                                    Global commands can take up to an hour to appear. Pick a
-                                    server while testing to register instantly.
+                                <PaperQuote variant="warning" icon="schedule" title={t("commands.form.propagation.title")}>
+                                    {t("commands.form.propagation.body")}
                                 </PaperQuote>
                             </Show>
 
                             <Show when={scope() === GLOBAL_SCOPE}>
                                 <PaperCheckbox
                                     checked={userInstall()}
-                                    label="Also available as a user app"
+                                    label={t("commands.form.userApp")}
                                     onChange={(checked) => setUserInstall(checked)}
                                 />
                                 <Show when={userInstall()}>
                                     <PaperText preset="hint">
-                                        Users can install this command on their
-                                        account so it works in DMs and servers
-                                        without the bot. Needs User Install
-                                        enabled in the Discord developer portal.
+                                        {t("commands.form.userAppHint")}
                                     </PaperText>
                                 </Show>
                             </Show>
@@ -432,18 +434,17 @@ export default function Commands(props: { bot: () => BotSummary }) {
                         <PaperFlex direction="column" gap="half">
                             <PaperFlex direction="row" justify="space-between" align="center">
                                 <PaperText preset="heading">
-                                    Parameters
+                                    {t("commands.form.parameters")}
                                 </PaperText>
                                 <PaperButton onClick={addOption}>
                                     <PaperIcon>add</PaperIcon>
-                                    Add parameter
+                                    {t("commands.form.addParameter")}
                                 </PaperButton>
                             </PaperFlex>
 
                             <Show when={options().length === 0}>
                                 <PaperText preset="hint">
-                                    No parameters. Discord shows this command with no
-                                    arguments.
+                                    {t("commands.form.noParameters")}
                                 </PaperText>
                             </Show>
 
@@ -470,7 +471,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
                                                                         value={type}
                                                                         icon={COMMAND_OPTION_TYPE_ICONS[type]}
                                                                     >
-                                                                        {COMMAND_OPTION_TYPE_LABELS[type]}
+                                                                        {commandOptionTypeLabel(type)}
                                                                     </PaperSelectMenuItem>
                                                                 )}
                                                             </For>
@@ -479,7 +480,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
                                                     <PaperFlex flex minWidth="field-medium">
                                                         <PaperInput
                                                             fullWidth
-                                                            label="Parameter name"
+                                                            label={t("commands.form.parameterName")}
                                                             value={option().name}
                                                             error={wrong(`${option().id}:name`, optionNameProblem(index))}
                                                             onBlur={() => touch(`${option().id}:name`)}
@@ -493,14 +494,14 @@ export default function Commands(props: { bot: () => BotSummary }) {
                                                     <PaperFlex direction="row" gap="onefourth">
                                                         <PaperButton size="tiny"
                                                             icon
-                                                            title="Move up"
+                                                            title={t("commands.form.moveUp")}
                                                             disabled={index === 0}
                                                             onClick={() => moveOption(index, -1)}>
                                                             <PaperIcon>arrow_upward</PaperIcon>
                                                         </PaperButton>
                                                         <PaperButton size="tiny"
                                                             icon
-                                                            title="Move down"
+                                                            title={t("commands.form.moveDown")}
                                                             disabled={index === options().length - 1}
                                                             onClick={() => moveOption(index, 1)}>
                                                             <PaperIcon>arrow_downward</PaperIcon>
@@ -508,7 +509,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
                                                         <PaperButton size="tiny"
                                                             icon
                                                             variant="danger"
-                                                            title="Remove parameter"
+                                                            title={t("commands.form.removeParameter")}
                                                             onClick={() => removeOption(option().id)}>
                                                             <PaperIcon>delete</PaperIcon>
                                                         </PaperButton>
@@ -517,7 +518,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
 
                                                 <PaperInput
                                                     fullWidth
-                                                    label="Parameter description"
+                                                    label={t("commands.form.parameterDescription")}
                                                     value={option().description}
                                                     error={wrong(`${option().id}:description`, optionDescriptionProblem(index))}
                                                     onBlur={() => touch(`${option().id}:description`)}
@@ -531,7 +532,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
 
                                                 <PaperCheckbox
                                                     checked={option().required}
-                                                    label="Required"
+                                                    label={t("commands.form.required")}
                                                     onChange={(checked) =>
                                                         updateOption(option().id, {
                                                             required: checked,
@@ -541,8 +542,7 @@ export default function Commands(props: { bot: () => BotSummary }) {
 
                                                 <Show when={orderProblem()}>
                                                     <PaperText preset="hint">
-                                                        Required parameters must come before
-                                                        optional ones.
+                                                        {t("commands.form.requiredFirst")}
                                                     </PaperText>
                                                 </Show>
                                         </PaperCard>
@@ -558,25 +558,24 @@ export default function Commands(props: { bot: () => BotSummary }) {
             <PaperModal
                 open={deleteTarget() !== null}
                 onClose={() => setDeleteTarget(null)}
-                title={`Delete /${deleteTarget()?.name ?? ""}`}
+                title={t("commands.delete.title", { name: deleteTarget()?.name ?? "" })}
                 size="small"
                 footer={
                     <>
                         <PaperButton variant="text" onClick={() => setDeleteTarget(null)}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton
                             variant="danger"
                             disabled={busy()}
                             onClick={() => void confirmDelete()}>
-                            Delete
+                            {t("common.delete")}
                         </PaperButton>
                     </>
                 }
             >
                 <PaperText preset="text">
-                    This removes the command and its trigger. Flows bound to the trigger
-                    stop firing until a command with this name is created again in the same scope.
+                    {t("commands.delete.body")}
                 </PaperText>
             </PaperModal>
         </>

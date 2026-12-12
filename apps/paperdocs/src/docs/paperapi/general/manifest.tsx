@@ -14,7 +14,7 @@ export default function ManifestDoc() {
             <PaperText preset="body" as="p">
                 manifest.json at the root of a panel folder tells Paperboard the panel's id, name, version, pages, service and widgets.
                 The Paperboard server daemon reads it to list the panel and start its service, and <PaperCode>paperapi pack</PaperCode> reads it to build the release.
-                The <PaperCode>store</PaperCode> block describes the panel's page in the Panel Library.
+                The <PaperCode>store</PaperCode> block describes the panel's page in the Panel Library, and <PaperCode>languages</PaperCode> says the panel's words in Spanish and French.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
@@ -116,6 +116,12 @@ export default function ManifestDoc() {
                         <td>The base URLs of the online services the panel talks to, which people can change in Settings, under Endpoints. See <PaperLink href="/docs/paperapi/endpoints/">Endpoints API</PaperLink>.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>languages</PaperCode></td>
+                        <td><PaperCode>Record&lt;"es-419" | "fr-CA", PanelTranslation&gt;</PaperCode></td>
+                        <td>No</td>
+                        <td>The name, description and widgets in Spanish and French. See <PaperLink href="/docs/paperapi/manifest/#languages">Languages</PaperLink>.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>store</PaperCode></td>
                         <td><PaperCode>object</PaperCode></td>
                         <td>No</td>
@@ -132,6 +138,53 @@ export default function ManifestDoc() {
             <PaperText preset="body" as="p">
                 The daemon drops every other field. There is no permissions or network field: a panel's reach is fixed, and is described on <PaperLink href="/docs/paperapi/permissions/">Permissions</PaperLink>.
             </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="languages">Languages</PaperText>
+            <PaperText preset="body" as="p">
+                Paperboard is written in English, Spanish (<PaperCode>es-419</PaperCode>) and French (<PaperCode>fr-CA</PaperCode>). The manifest is in English, and <PaperCode>languages</PaperCode> says the panel's name, description and widgets in the others.
+            </PaperText>
+            <PaperCode block language="json">
+{`{
+    "name": "Game Server",
+    "description": "Your game servers, in one place",
+    "widgets": [
+        { "id": "status", "name": "Server status", "sizes": ["2x1"], "options": [{ "id": "server", "label": "Server" }] }
+    ],
+    "languages": {
+        "fr-CA": {
+            "name": "Serveur de jeu",
+            "description": "Vos serveurs de jeu, au même endroit",
+            "widgets": {
+                "status": { "name": "État du serveur", "options": { "server": "Serveur" } }
+            }
+        }
+    }
+}`}
+            </PaperCode>
+            <PaperCode block language="tsx">
+{`/** every field optional; one left out shows English's */
+interface PanelTranslation {
+    /** up to 128 characters */
+    name?: string;
+    /** up to 2048 characters */
+    description?: string;
+    /** by widget id */
+    widgets?: Record<string, {
+        /** up to 64 characters */
+        name?: string;
+        /** up to 256 characters, when the widget has an English one */
+        description?: string;
+        /** each option's label, by option id; up to 64 characters */
+        options?: Record<string, string>;
+    }>;
+}`}
+            </PaperCode>
+            <PaperTextList>
+                <li>Paperboard shows the language it is set to, everywhere the name and widgets appear: Home, the panel's bar, the widget gallery and the Panel Library. A computer shows the language of the app that drives it.</li>
+                <li>Translate a name that is a plain description, like "Game Server". Leave out a name that is a brand, like "Drive": it stays as it is in every language.</li>
+                <li>A widget or option a translation names must be in <PaperCode>widgets</PaperCode>.</li>
+                <li>The store listing is translated in the <PaperCode>store</PaperCode> block's own <PaperCode>languages</PaperCode>. See <PaperLink href="/docs/paperapi/store-listing/#translations">Store listing</PaperLink>.</li>
+            </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="panel-id">Panel id</PaperText>
             <PaperTextList>
@@ -163,6 +216,7 @@ export default function ManifestDoc() {
                     <tr><td><PaperCode>Invalid base path in manifest for &lt;id&gt;</PaperCode></td><td><PaperCode>base</PaperCode> is absolute or contains <PaperCode>..</PaperCode>.</td></tr>
                     <tr><td><PaperCode>Invalid service path in manifest for &lt;id&gt;</PaperCode></td><td><PaperCode>service</PaperCode> is absolute or contains <PaperCode>..</PaperCode>.</td></tr>
                     <tr><td><PaperCode>Invalid widgets in manifest for &lt;id&gt;: &lt;reason&gt;</PaperCode></td><td>A widget breaks a rule on <PaperLink href="/docs/paperapi/widgets/">Widgets</PaperLink>.</td></tr>
+                    <tr><td><PaperCode>Invalid languages in manifest for &lt;id&gt;: &lt;reason&gt;</PaperCode></td><td>A translation names a language Paperboard isn&apos;t written in, a widget or option the panel doesn&apos;t have, or text that is empty or too long.</td></tr>
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">

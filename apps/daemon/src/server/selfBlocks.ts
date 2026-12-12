@@ -18,9 +18,8 @@ import { usageRoots } from "../rpc/system";
 import { PAPERCRANE_VERSION } from "../system/discovery";
 import { getDetailedOsInfo } from "../system/osInfo";
 import { usageSampler } from "../system/usage";
+import { t } from "../lang";
 
-const SYSTEM = "System";
-const PANELS = "Panels";
 // the store changes a few times a day; a flow asking every minute reads it once
 const STORE_KEPT_MS = 5 * 60_000;
 
@@ -92,13 +91,15 @@ function releaseReader(engine: PaperCraneEngine) {
 
 export function selfBlocks(parts: SelfBlocksParts): BlockSet {
     const { engine, peers } = parts;
+    const SYSTEM = t("blocks.categories.system");
+    const PANELS = t("blocks.categories.panels");
     const store = storeReader(engine);
     const newer = releaseReader(engine);
 
     const installed = async (): Promise<PanelManifest[]> => (await engine.listPanels()).panels;
     const panelOf = async (id: string): Promise<PanelManifest> => {
         const panel = (await installed()).find((one) => one.id === id);
-        if (!panel) throw new Error(`${id} isn't installed on this computer`);
+        if (!panel) throw new Error(t("blocks.errors.notInstalled", { panel: id }));
         return panel;
     };
     /** the registry's newer release of an installed panel, waiting or not; a linked one runs from its source folder, so nothing installs over it */
@@ -111,12 +112,12 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
     };
     const storePanelOf = async (id: string): Promise<StorePanel> => {
         const panel = (await store()).get(id);
-        if (!panel) throw new Error(`The store has no panel ${id}`);
+        if (!panel) throw new Error(t("blocks.errors.notInStore", { panel: id }));
         return panel;
     };
     const computerOf = (id: string) => {
         const computer = peers.computers().find((one) => one.id === id);
-        if (!computer) throw new Error("That computer isn't paired with this one");
+        if (!computer) throw new Error(t("blocks.errors.notPaired"));
         return computer;
     };
 
@@ -128,70 +129,70 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
         types: [
             {
                 id: "computer",
-                name: "Computer",
+                name: t("blocks.computer.name"),
                 icon: "computer",
                 category: SYSTEM,
-                description: "This computer, or one paired with it",
+                description: t("blocks.computer.description"),
                 base: "text",
                 choices: () => peers.computers().map(({ id, name }) => ({ label: name, value: id })),
                 fields: {
-                    name: { type: "text", name: "Name", resolve: (id: string) => computerOf(id).name },
+                    name: { type: "text", name: t("blocks.computer.fieldName"), resolve: (id: string) => computerOf(id).name },
                     online: {
                         type: "boolean",
-                        name: "Is Online",
-                        description: "Whether it answered when it was last asked",
+                        name: t("blocks.computer.fieldOnline"),
+                        description: t("blocks.computer.fieldOnlineDescription"),
                         resolve: (id: string) => computerOf(id).isThis || !peers.isDown(id),
                     },
-                    this: { type: "boolean", name: "Is This Computer", resolve: (id: string) => computerOf(id).isThis },
+                    this: { type: "boolean", name: t("blocks.computer.fieldThis"), resolve: (id: string) => computerOf(id).isThis },
                 },
             },
             {
                 id: "usage",
-                name: "System Usage",
+                name: t("blocks.usage.name"),
                 icon: "monitoring",
                 category: SYSTEM,
-                description: "How busy a computer is",
+                description: t("blocks.usage.description"),
                 base: "object",
                 fields: {
-                    cpu: { type: "number", name: "CPU Used (%)", description: "Percent of the processor in use; nothing when it couldn't be measured", optional: true },
-                    "memory-used": { type: "number", name: "Memory Used (bytes)" },
-                    "memory-total": { type: "number", name: "Memory Total (bytes)" },
-                    "disk-used": { type: "number", name: "Disk Used (bytes)", description: "On the drive Paperboard keeps its data on; nothing when it can't be read", optional: true },
-                    "disk-total": { type: "number", name: "Disk Total (bytes)", description: "Nothing when it can't be read", optional: true },
-                    uptime: { type: "duration", name: "Uptime", description: "How long the computer has been on" },
+                    cpu: { type: "number", name: t("blocks.usage.cpu"), description: t("blocks.usage.cpuDescription"), optional: true },
+                    "memory-used": { type: "number", name: t("blocks.usage.memoryUsed") },
+                    "memory-total": { type: "number", name: t("blocks.usage.memoryTotal") },
+                    "disk-used": { type: "number", name: t("blocks.usage.diskUsed"), description: t("blocks.usage.diskUsedDescription"), optional: true },
+                    "disk-total": { type: "number", name: t("blocks.usage.diskTotal"), description: t("blocks.usage.diskTotalDescription"), optional: true },
+                    uptime: { type: "duration", name: t("blocks.usage.uptime"), description: t("blocks.usage.uptimeDescription") },
                 },
             },
             {
                 id: "problem",
-                name: "Problem",
+                name: t("blocks.problem.name"),
                 icon: "error",
                 category: SYSTEM,
-                description: "Something that went wrong in a panel, kept until it's fixed or dismissed",
+                description: t("blocks.problem.description"),
                 base: "object",
                 fields: {
-                    panel: { type: "panel", name: "Panel" },
-                    title: { type: "text", name: "Title", description: "What failed" },
-                    message: { type: "text", name: "Message", description: "Why, in the failure's own words" },
-                    at: { type: "timestamp", name: "Reported At" },
+                    panel: { type: "panel", name: t("blocks.problem.panel") },
+                    title: { type: "text", name: t("blocks.problem.title"), description: t("blocks.problem.titleDescription") },
+                    message: { type: "text", name: t("blocks.problem.message"), description: t("blocks.problem.messageDescription") },
+                    at: { type: "timestamp", name: t("blocks.problem.reportedAt") },
                 },
             },
             {
                 id: "panel",
-                name: "Panel",
+                name: t("blocks.panel.name"),
                 icon: "widgets",
                 category: PANELS,
-                description: "A panel installed on this computer",
+                description: t("blocks.panel.description"),
                 base: "text",
                 choices: async () =>
                     (await installed()).sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name }) => ({ label: name, value: id })),
                 fields: {
-                    name: { type: "text", name: "Name", resolve: async (id: string) => (await panelOf(id)).name },
-                    version: { type: "text", name: "Version", resolve: async (id: string) => (await panelOf(id)).version ?? "" },
-                    enabled: { type: "boolean", name: "Is Enabled", resolve: async (id: string) => !(await panelOf(id)).disabled },
+                    name: { type: "text", name: t("blocks.panel.fieldName"), resolve: async (id: string) => (await panelOf(id)).name },
+                    version: { type: "text", name: t("blocks.panel.version"), resolve: async (id: string) => (await panelOf(id)).version ?? "" },
+                    enabled: { type: "boolean", name: t("blocks.panel.enabled"), resolve: async (id: string) => !(await panelOf(id)).disabled },
                     running: {
                         type: "boolean",
-                        name: "Is Running",
-                        description: "Whether its service is up; false for a panel without one",
+                        name: t("blocks.panel.running"),
+                        description: t("blocks.panel.runningDescription"),
                         resolve: async (id: string) => {
                             await panelOf(id);
                             return engine.serviceRoots().some((root) => root.panelId === id);
@@ -199,8 +200,8 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
                     },
                     update: {
                         type: "text",
-                        name: "Newer Version",
-                        description: "The store's newer version; nothing when it's up to date",
+                        name: t("blocks.panel.update"),
+                        description: t("blocks.panel.updateDescription"),
                         optional: true,
                         resolve: async (id: string) => updateOf(await panelOf(id)),
                     },
@@ -208,20 +209,20 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "store-panel",
-                name: "Store Panel",
+                name: t("blocks.storePanel.name"),
                 icon: "storefront",
                 category: PANELS,
-                description: "A panel in the store, installed or not",
+                description: t("blocks.storePanel.description"),
                 base: "text",
                 choices: async () =>
                     [...(await store())].sort(([, a], [, b]) => a.name.localeCompare(b.name)).map(([id, { name }]) => ({ label: name, value: id })),
                 fields: {
-                    name: { type: "text", name: "Name", resolve: async (id: string) => (await storePanelOf(id)).name },
-                    description: { type: "text", name: "Description", resolve: async (id: string) => (await storePanelOf(id)).description },
-                    version: { type: "text", name: "Newest Version", resolve: async (id: string) => (await storePanelOf(id)).version },
+                    name: { type: "text", name: t("blocks.storePanel.fieldName"), resolve: async (id: string) => (await storePanelOf(id)).name },
+                    description: { type: "text", name: t("blocks.storePanel.fieldDescription"), resolve: async (id: string) => (await storePanelOf(id)).description },
+                    version: { type: "text", name: t("blocks.storePanel.version"), resolve: async (id: string) => (await storePanelOf(id)).version },
                     installed: {
                         type: "boolean",
-                        name: "Is Installed",
+                        name: t("blocks.storePanel.installed"),
                         resolve: async (id: string) => {
                             await storePanelOf(id);
                             return engine.panelPlace(id) !== null;
@@ -233,32 +234,32 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
         values: [
             {
                 id: "this-computer",
-                name: "This Computer",
+                name: t("blocks.thisComputer.name"),
                 category: SYSTEM,
                 icon: "computer",
-                description: "The computer these blocks run on",
-                text: "this computer",
+                description: t("blocks.thisComputer.description"),
+                text: t("blocks.thisComputer.text"),
                 type: "computer",
                 read: () => peers.ownId(),
             },
             {
                 id: "computers",
-                name: "All Computers",
+                name: t("blocks.computers.name"),
                 category: SYSTEM,
                 icon: "devices",
-                description: "This computer and every one paired with it, this one first",
-                text: "all computers",
+                description: t("blocks.computers.description"),
+                text: t("blocks.computers.text"),
                 type: "list<computer>",
                 read: () => peers.computers().map(({ id }) => id),
             },
             // what only a computer knows about itself: another one's are read there, through the Library's computer picker
             {
                 id: "operating-system",
-                name: "Operating System",
+                name: t("blocks.operatingSystem.name"),
                 category: SYSTEM,
                 icon: "computer",
-                description: "The operating system this computer runs, and its version",
-                text: "operating system",
+                description: t("blocks.operatingSystem.description"),
+                text: t("blocks.operatingSystem.text"),
                 type: "text",
                 read: async () => {
                     const info = await getDetailedOsInfo();
@@ -267,21 +268,21 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "paperboard-version",
-                name: "Paperboard Version",
+                name: t("blocks.paperboardVersion.name"),
                 category: SYSTEM,
                 icon: "info",
-                description: "The version of Paperboard this computer runs",
-                text: "Paperboard version",
+                description: t("blocks.paperboardVersion.description"),
+                text: t("blocks.paperboardVersion.text"),
                 type: "text",
                 read: () => PAPERCRANE_VERSION,
             },
             {
                 id: "system-usage",
-                name: "System Usage",
+                name: t("blocks.systemUsage.name"),
                 category: SYSTEM,
                 icon: "monitoring",
-                description: "How much of this computer's processor, memory and disk is in use",
-                text: "system usage",
+                description: t("blocks.systemUsage.description"),
+                text: t("blocks.systemUsage.text"),
                 type: "usage",
                 read: async () => {
                     const report = await usageSampler.sample(() => usageRoots(engine));
@@ -297,11 +298,11 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "problems",
-                name: "Panel Problems",
+                name: t("blocks.problems.name"),
                 category: SYSTEM,
                 icon: "error",
-                description: "What went wrong in this computer's panels, the latest first",
-                text: "panel problems",
+                description: t("blocks.problems.description"),
+                text: t("blocks.problems.text"),
                 type: "list<problem>",
                 read: () =>
                     Object.entries(problemsFor(engine).every())
@@ -310,21 +311,21 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "installed-panels",
-                name: "Installed Panels",
+                name: t("blocks.installedPanels.name"),
                 category: PANELS,
                 icon: "widgets",
-                description: "The panels installed on this computer, by name",
-                text: "installed panels",
+                description: t("blocks.installedPanels.description"),
+                text: t("blocks.installedPanels.text"),
                 type: "list<panel>",
                 read: async () => (await installed()).sort((a, b) => a.name.localeCompare(b.name)).map(({ id }) => id),
             },
             {
                 id: "available-updates",
-                name: "Panels With Updates",
+                name: t("blocks.availableUpdates.name"),
                 category: PANELS,
                 icon: "update",
-                description: "The installed panels the store has a newer version of",
-                text: "panels with updates",
+                description: t("blocks.availableUpdates.description"),
+                text: t("blocks.availableUpdates.text"),
                 type: "list<panel>",
                 read: async () => {
                     const panels = (await installed()).sort((a, b) => a.name.localeCompare(b.name));
@@ -334,11 +335,11 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "store-panels",
-                name: "Store Panels",
+                name: t("blocks.storePanels.name"),
                 category: PANELS,
                 icon: "storefront",
-                description: "Every panel in the store, by name",
-                text: "store panels",
+                description: t("blocks.storePanels.description"),
+                text: t("blocks.storePanels.text"),
                 type: "list<store-panel>",
                 read: async () => [...(await store())].sort(([, a], [, b]) => a.name.localeCompare(b.name)).map(([id]) => id),
             },
@@ -346,42 +347,42 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
         commands: [
             {
                 id: "add-panel",
-                name: "Add Panel",
+                name: t("blocks.addPanel.name"),
                 category: PANELS,
                 icon: "add_circle",
-                description: "Installs a panel from the store on every paired computer",
-                text: "Add panel {panel}",
-                inputs: { panel: { type: "store-panel", name: "Panel" } },
+                description: t("blocks.addPanel.description"),
+                text: t("blocks.addPanel.text"),
+                inputs: { panel: { type: "store-panel", name: t("blocks.addPanel.panel") } },
                 output: "panel",
                 run: async ({ panel }: { panel: string }) => {
-                    if (engine.panelPlace(panel) !== null) throw new Error(`${(await panelOf(panel)).name} is already installed`);
+                    if (engine.panelPlace(panel) !== null) throw new Error(t("blocks.errors.alreadyInstalled", { name: (await panelOf(panel)).name }));
                     return (await installPanelHere(parts, panel, {})).id;
                 },
             },
             {
                 id: "remove-panel",
-                name: "Remove Panel",
+                name: t("blocks.removePanel.name"),
                 category: PANELS,
                 icon: "delete",
-                description: "Uninstalls a panel from every paired computer; its settings and files are kept",
+                description: t("blocks.removePanel.description"),
                 dangerous: true,
-                text: "Remove panel {panel}",
-                inputs: { panel: { type: "panel", name: "Panel" } },
+                text: t("blocks.removePanel.text"),
+                inputs: { panel: { type: "panel", name: t("blocks.removePanel.panel") } },
                 run: async ({ panel }: { panel: string }) => {
                     await panelOf(panel);
                     const { packagesWarning } = await uninstallPanelHere(parts, panel, false);
                     // the panel is gone, and what it left behind is said where the flow ran
-                    if (packagesWarning) throw new Error(`It was removed, but ${packagesWarning}`);
+                    if (packagesWarning) throw new Error(t("blocks.errors.removedBut", { warning: packagesWarning }));
                 },
             },
             {
                 id: "update-panel",
-                name: "Update Panel",
+                name: t("blocks.updatePanel.name"),
                 category: PANELS,
                 icon: "update",
-                description: "Updates a panel to the store's newest version on every paired computer; does nothing when it's up to date, and fails while something important it runs holds its updates",
-                text: "Update panel {panel}",
-                inputs: { panel: { type: "panel", name: "Panel" } },
+                description: t("blocks.updatePanel.description"),
+                text: t("blocks.updatePanel.text"),
+                inputs: { panel: { type: "panel", name: t("blocks.updatePanel.panel") } },
                 output: "panel",
                 run: async ({ panel }: { panel: string }) => {
                     const release = await releaseOf(await panelOf(panel));
@@ -393,12 +394,12 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "enable-panel",
-                name: "Enable Panel",
+                name: t("blocks.enablePanel.name"),
                 category: PANELS,
                 icon: "play_circle",
-                description: "Lets this computer run a panel again",
-                text: "Enable panel {panel}",
-                inputs: { panel: { type: "panel", name: "Panel" } },
+                description: t("blocks.enablePanel.description"),
+                text: t("blocks.enablePanel.text"),
+                inputs: { panel: { type: "panel", name: t("blocks.enablePanel.panel") } },
                 run: async ({ panel }: { panel: string }) => {
                     await panelOf(panel);
                     await engine.setPanelEnabled(panel, true, false);
@@ -406,12 +407,12 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "disable-panel",
-                name: "Disable Panel",
+                name: t("blocks.disablePanel.name"),
                 category: PANELS,
                 icon: "block",
-                description: "Stops a panel and everything it runs on this computer, and keeps it from starting; its settings and files are kept",
-                text: "Disable panel {panel}",
-                inputs: { panel: { type: "panel", name: "Panel" } },
+                description: t("blocks.disablePanel.description"),
+                text: t("blocks.disablePanel.text"),
+                inputs: { panel: { type: "panel", name: t("blocks.disablePanel.panel") } },
                 run: async ({ panel }: { panel: string }) => {
                     await panelOf(panel);
                     await engine.setPanelEnabled(panel, false, true);
@@ -419,50 +420,50 @@ export function selfBlocks(parts: SelfBlocksParts): BlockSet {
             },
             {
                 id: "restart-panel",
-                name: "Restart Panel",
+                name: t("blocks.restartPanel.name"),
                 category: PANELS,
                 icon: "restart_alt",
-                description: "Restarts a panel's service on this computer",
-                text: "Restart panel {panel}",
-                inputs: { panel: { type: "panel", name: "Panel" } },
+                description: t("blocks.restartPanel.description"),
+                text: t("blocks.restartPanel.text"),
+                inputs: { panel: { type: "panel", name: t("blocks.restartPanel.panel") } },
                 run: async ({ panel }: { panel: string }) => {
                     const { name } = await panelOf(panel);
-                    if (!(await engine.restartPanelService(panel))) throw new Error(`${name} has no service to restart`);
+                    if (!(await engine.restartPanelService(panel))) throw new Error(t("blocks.errors.noService", { name }));
                 },
             },
         ],
         events: [
             {
                 id: "panel-added",
-                name: "When a Panel Is Added",
+                name: t("blocks.panelAdded.name"),
                 category: PANELS,
                 icon: "add_circle",
-                description: "Fires when a panel is installed on this computer",
-                text: "When a panel is added",
-                values: { panel: { type: "panel", name: "Added Panel" } },
+                description: t("blocks.panelAdded.description"),
+                text: t("blocks.panelAdded.text"),
+                values: { panel: { type: "panel", name: t("blocks.panelAdded.panel") } },
             },
             {
                 id: "panel-removed",
-                name: "When a Panel Is Removed",
+                name: t("blocks.panelRemoved.name"),
                 category: PANELS,
                 icon: "delete",
-                description: "Fires when a panel is uninstalled from this computer",
-                text: "When a panel is removed",
+                description: t("blocks.panelRemoved.description"),
+                text: t("blocks.panelRemoved.text"),
                 values: {
-                    id: { type: "text", name: "Removed Panel ID" },
-                    name: { type: "text", name: "Removed Panel Name" },
+                    id: { type: "text", name: t("blocks.panelRemoved.id") },
+                    name: { type: "text", name: t("blocks.panelRemoved.panelName") },
                 },
             },
             {
                 id: "panel-updated",
-                name: "When a Panel Updates",
+                name: t("blocks.panelUpdated.name"),
                 category: PANELS,
                 icon: "update",
-                description: "Fires when a panel on this computer changes to another version",
-                text: "When a panel updates",
+                description: t("blocks.panelUpdated.description"),
+                text: t("blocks.panelUpdated.text"),
                 values: {
-                    panel: { type: "panel", name: "Updated Panel" },
-                    from: { type: "text", name: "Old Version" },
+                    panel: { type: "panel", name: t("blocks.panelUpdated.panel") },
+                    from: { type: "text", name: t("blocks.panelUpdated.from") },
                 },
             },
         ],
@@ -502,7 +503,7 @@ export function startSelfBlocks(parts: SelfBlocksParts, host: BlocksHost): { han
         return reading;
     };
     const offPanels = parts.engine.onPanelsChanged(() => void reread());
-    const ready = handle.register(selfBlocks(parts)).then(reread);
+    const ready = handle.register(() => selfBlocks(parts)).then(reread);
     return {
         handle,
         ready,

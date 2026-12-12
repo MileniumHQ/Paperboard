@@ -1,6 +1,7 @@
 import type { AppUpdateState } from "../shared/appUpdate";
 import { initialAppUpdateState } from "../shared/appUpdate";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../shared/lang";
 
 interface AppUpdater {
     on(event: string, listener: (...args: any[]) => void): unknown;
@@ -65,7 +66,7 @@ export class AppUpdateSession {
     }
 
     check(): Promise<AppUpdateState> {
-        if (this.disposed) return Promise.reject(new Error("App updater has stopped"));
+        if (this.disposed) return Promise.reject(new Error(t("appUpdater.stopped")));
         if (this.running) return this.running;
         this.stale = false;
         this.failedRun = false;
@@ -80,7 +81,7 @@ export class AppUpdateSession {
             const result = await this.updater.checkForUpdates();
             this.cancelDownload = result?.cancellationToken ? () => result.cancellationToken!.cancel() : null;
             if (timedOut || this.disposed) this.cancelDownload?.();
-            if (result === null) throw new Error("Automatic updates are unavailable for this installation. Download the latest Paperboard installer.");
+            if (result === null) throw new Error(t("appUpdater.unavailable"));
             await result.downloadPromise;
         })();
         try {
@@ -92,7 +93,7 @@ export class AppUpdateSession {
                         timedOut = true;
                         this.updater.cancel?.();
                         this.cancelDownload?.();
-                        reject(new Error("The app update timed out. Check your connection and try again."));
+                        reject(new Error(t("appUpdater.timedOut")));
                     }, this.timeoutMs);
                 };
                 this.armTimeout();
@@ -116,7 +117,7 @@ export class AppUpdateSession {
         this.disposed = true;
         this.updater.cancel?.();
         clearTimeout(this.timer);
-        this.rejectRun?.(new Error("App updater has stopped"));
+        this.rejectRun?.(new Error(t("appUpdater.stopped")));
         this.cancelDownload?.();
         for (const [event, listener] of this.listeners) this.updater.removeListener(event, listener);
     }

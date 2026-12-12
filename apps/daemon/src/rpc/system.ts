@@ -15,6 +15,7 @@ import { installCraneRelease, confirmCraneUpdate } from "../packages/craneUpdate
 import { restartsOnFailure } from "../system/serviceManager";
 import { daemonReleaseKey } from "@mileniumhq/release";
 import { WORKLOAD_STOP_GRACE_MS } from "../engine/workloads";
+import { t } from "../lang";
 
 // self-update URL must be https or loopback http
 function isSafeUpdateUrl(rawUrl: string): boolean {
@@ -104,6 +105,10 @@ export const systemRpc = rpcModule({
                 .map((c) => ({ name: c.clientName, pairedAt: c.pairedAt })),
         };
     },
+    "system:language": async ({ language }, ctx) => {
+        await ctx.engine.useLanguage(language);
+        return { success: true };
+    },
     "system:close-all": async (_, ctx, action) => {
         if (!ctx.auth.noAuth && !ctx.isOwnHost()) {
             throw forbidden(`${action} needs this computer's own host credential (local/crane.json)`);
@@ -171,4 +176,4 @@ export const systemRpc = rpcModule({
         setImmediate(exitForUpdate);
         return { status: "restarting" };
     },
-}, "System operation failed");
+}, () => t("rpc.systemFailed"));

@@ -6,6 +6,7 @@ import { semverGt } from "@mileniumhq/release";
 import { logger } from "daemon/core/logger";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import type { RpcResult } from "@mileniumhq/paperapi/protocol";
+import { t } from "../shared/lang";
 
 export type UpdateTaskType =
     | "local_panel"
@@ -127,7 +128,7 @@ export async function planUpdateTasks(
             // fact, no task. Checksum-less entries are refused here at plan
             // time, never as a confusing "Done (1 failed)" at execution.
             if (!validSha256(reg.sha256)) {
-                refused.push(`${panel.name || panel.id}: the registry gave no checksum`);
+                refused.push(t("updatePlan.noChecksum", { name: panel.name || panel.id }));
                 continue;
             }
             tasks.push({
@@ -157,7 +158,7 @@ export async function planUpdateTasks(
                       ? reg.sha256
                       : undefined;
             if (!validSha256(pkgSha256)) {
-                refused.push(`${pkgId}: the registry gave no checksum`);
+                refused.push(t("updatePlan.noChecksum", { name: pkgId }));
                 continue;
             }
             tasks.push({
@@ -187,16 +188,16 @@ export async function planUpdateTasks(
             // anyway contradicts "planned facts, not execution surprises".
             // The next run retries once the version is readable.
             if (!currentCraneVersion) {
-                refused.push(`Paperboard Server on ${comp.name}: its installed version is unknown`);
+                refused.push(t("updatePlan.serverVersionUnknown", { computer: comp.name }));
                 continue;
             }
             if (semverGt(craneEntry.version, currentCraneVersion)) {
                 // trust boundary: crane binary updates refuse without a
                 // checksum exactly like panels and packages
                 if (!validSha256(craneEntry.sha256)) {
-                    refused.push(`Paperboard Server on ${comp.name}: the registry gave no checksum`);
+                    refused.push(t("updatePlan.serverNoChecksum", { computer: comp.name }));
                 } else if (typeof craneEntry.signature !== "string" || !craneEntry.signature) {
-                    refused.push(`Paperboard Server on ${comp.name}: the release is not signed`);
+                    refused.push(t("updatePlan.serverUnsigned", { computer: comp.name }));
                 } else {
                     tasks.push({
                         type: "ext_crane",

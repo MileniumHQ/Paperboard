@@ -14,6 +14,7 @@ import { streamToFileWithProgress } from "daemon/packages/download";
 import { validSha256 } from "daemon/packages/packageChecksum";
 import { SshHostKeyChanged, SshPasswordRefused, SshSignInNeeded, type OpenSshOptions, type SshExecResult, type SshSession } from "./ssh";
 import type { ComputerSetupState, SetupStep, SetupStepId } from "../../shared/shellContract";
+import { t } from "../../shared/lang";
 
 export interface CraneIndexEntry {
     version: string;
@@ -63,10 +64,10 @@ function parsePairingLine(line: string): PairingLine {
         parsed = JSON.parse(line) as Partial<PairingLine>;
     } catch {
         // quiet: the line itself is the error said
-        throw new SetupStopped(`papercrane pair answered with something other than a pairing: ${line}`);
+        throw new SetupStopped(t("setup.notAPairing", { line }));
     }
     if (typeof parsed.code !== "string" || typeof parsed.fingerprint !== "string" || typeof parsed.listen?.host !== "string" || typeof parsed.listen.port !== "number") {
-        throw new SetupStopped(`papercrane pair answered with something other than a pairing: ${line}`);
+        throw new SetupStopped(t("setup.notAPairing", { line }));
     }
     return parsed as PairingLine;
 }
@@ -77,13 +78,18 @@ class SetupStopped extends Error {}
 class UseCode extends Error {}
 class Cancelled extends Error {}
 
-const STEP_LABELS: Record<SetupStepId, { doing: string; done: string }> = {
-    connect: { doing: "Connecting", done: "Connected" },
-    signIn: { doing: "Signing in", done: "Signed in" },
-    check: { doing: "Looking for Paperboard Server", done: "Found Paperboard Server" },
-    install: { doing: "Installing Paperboard Server", done: "Installed Paperboard Server" },
-    pair: { doing: "Pairing", done: "Paired" },
-};
+const STEPS: SetupStepId[] = ["connect", "signIn", "check", "install", "pair"];
+
+// what a step says while it runs
+function stepDoing(step: SetupStepId): string {
+    switch (step) {
+        case "connect": return t("setup.steps.connecting");
+        case "signIn": return t("setup.steps.signingIn");
+        case "check": return t("setup.steps.looking");
+        case "install": return t("setup.steps.installing");
+        case "pair": return t("setup.steps.pairing");
+    }
+}
 
 const sh = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const ps = (s: string) => `'${s.replace(/'/g, "''")}'`;
@@ -101,7 +107,7 @@ const encodedPowerShell = (script: string) => {
 const said = (r: SshExecResult): string => {
     const lines = `${r.stderr}\n${r.stdout}`.split("\n").map((line) => line.trimEnd()).filter((line) => line !== "").slice(-6);
     const last = lines.pop();
-    if (last === undefined) return `it exited with ${r.code ?? "no code"} and said nothing`;
+    if (last === undefined) return r.code === null ? t("setup.saidNothingNoCode") : t("setup.saidNothing", { code: String(r.code) });
     return lines.length > 0 ? `${last}\n${lines.join("\n")}` : last;
 };
 
@@ -132,7 +138,7 @@ export class ComputerSetupJob {
             jobId: id,
             revision: 0,
             host,
-            steps: (Object.keys(STEP_LABELS) as SetupStepId[]).map((step) => ({ id: step, status: "waiting", label: STEP_LABELS[step].doing })),
+            steps: STEPS.map((step) => ({ id: step, status: "waiting", label: stepDoing(step) })),
             signIn: null,
             alsoAdds: null,
             result: null,
@@ -183,8 +189,8 @@ export class ComputerSetupJob {
         this.begin("connect");
         this.session = await this.signInStep();
         const session = this.session;
-        this.done("connect", `Connected to ${this.host}`);
-        this.done("signIn", `Signed in as ${session.username}`);
+        this.done("connect", t("setup.steps.connectedTo", { host: this.host }));
+        this.done("signIn", t("setup.steps.signedInAs", { username: session.username }));
 
         this.begin("check");
         const remote = await this.detect(session);
@@ -202,15 +208,15 @@ export class ComputerSetupJob {
         if (!found && picked) {
             // a server answers but there's no papercrane to drive: the desktop
             // app runs it there, and a second daemon on its data would fight it
-            throw new UseCode(`Paperboard is open on ${session.host}, so its server can't be set up over SSH. Pair it with the code from Show Code in its Settings instead.`);
+            throw new UseCode(t("setup.appOpen", { host: session.host }));
         }
         // another answers when this account's runs elsewhere, or runs nowhere
         // while its file is current; an older one can't say, and pairing checks it
         const another = daemon ? daemon.port !== undefined && daemon.port !== this.port : older === null;
         if (picked && another) throw new UseCode(this.notPicked(session));
-        this.done("check", !binary ? "Paperboard Server isn't installed yet"
-            : older !== null ? `Found ${older ? `Paperboard Server ${older}` : "Paperboard Server"}, an older version`
-            : running ? "Found Paperboard Server, running" : "Found Paperboard Server, not running");
+        this.done("check", !binary ? t("setup.steps.notInstalled")
+            : older !== null ? (older ? t("setup.steps.foundOlderVersion", { version: older }) : t("setup.steps.foundOlder"))
+            : running ? t("setup.steps.foundRunning") : t("setup.steps.foundStopped"));
 
         // what install-service found blocking it in Windows Firewall: the reason pairing can't reach it
         let blocked: string | null = null;
@@ -224,9 +230,9 @@ export class ComputerSetupJob {
             blocked = await this.startService(remote, binary, session.username);
             // the older file found first on its PATH would still be the papercrane that runs, and be found older again
             if (found && older !== null) await this.retireOlder(remote, found, binary);
-            this.done("install", older !== null ? "Updated Paperboard Server" : installed ? STEP_LABELS.install.done : "Started Paperboard Server");
+            this.done("install", older !== null ? t("setup.steps.updated") : installed ? t("setup.steps.installed") : t("setup.steps.started"));
         } else {
-            this.skip("install", "Already installed");
+            this.skip("install", t("setup.steps.alreadyInstalled"));
         }
 
         this.begin("pair");
@@ -235,9 +241,9 @@ export class ComputerSetupJob {
             id = await this.pairOver(remote, binary, session, picked);
         } catch (err) {
             if (blocked === null) throw err;
-            throw new SetupStopped(`${blocked}\nThen set ${this.host} up again.`, { cause: err });
+            throw new SetupStopped(t("setup.firewallBlocked", { blocked, host: this.host }), { cause: err });
         }
-        this.done("pair", STEP_LABELS.pair.done);
+        this.done("pair", t("setup.steps.paired"));
         return id;
     }
 
@@ -258,7 +264,7 @@ export class ComputerSetupJob {
                 // its own words: a server may take no passwords at all
                 error = err instanceof SshPasswordRefused ? err.message : undefined;
             }
-            this.done("connect", `Connected to ${this.host}`);
+            this.done("connect", t("setup.steps.connectedTo", { host: this.host }));
             this.begin("signIn");
             this.set({ signIn: { username: attempt.username ?? this.deps.defaultUsername(this.host), ...(error ? { error } : {}) } });
             attempt = await new Promise((resolve, reject) => {
@@ -275,7 +281,7 @@ export class ComputerSetupJob {
             const [kernel, machine] = uname.stdout.trim().split(/\s+/);
             const remoteOs = kernel === "Linux" ? "linux" : kernel === "Darwin" ? "macos" : null;
             const arch = machine === "x86_64" || machine === "amd64" ? "x64" : machine === "aarch64" || machine === "arm64" ? "arm64" : null;
-            if (!remoteOs || !arch) throw new SetupStopped(`Paperboard Server doesn't run on ${uname.stdout.trim()}.`);
+            if (!remoteOs || !arch) throw new SetupStopped(t("setup.unsupportedSystem", { system: uname.stdout.trim() }));
             return {
                 os: remoteOs,
                 arch,
@@ -286,9 +292,9 @@ export class ComputerSetupJob {
         const run = (script: string, stdin?: Buffer | string) =>
             session.exec(encodedPowerShell(script), stdin === undefined ? {} : { stdin });
         const windows = await run("$env:PROCESSOR_ARCHITECTURE");
-        if (windows.code !== 0) throw new SetupStopped(`Couldn't tell what system ${session.host} runs: ${said(uname)}`);
+        if (windows.code !== 0) throw new SetupStopped(t("setup.systemUnknown", { host: session.host, reason: said(uname) }));
         const arch = windows.stdout.trim().toUpperCase();
-        if (arch !== "AMD64" && arch !== "ARM64") throw new SetupStopped(`Paperboard Server doesn't run on Windows for ${arch}.`);
+        if (arch !== "AMD64" && arch !== "ARM64") throw new SetupStopped(t("setup.unsupportedWindows", { arch }));
         return { os: "windows", arch: arch === "AMD64" ? "x64" : "arm64", installPath: "$env:LOCALAPPDATA\\Paperboard\\bin\\papercrane.exe", run };
     }
 
@@ -297,7 +303,7 @@ export class ComputerSetupJob {
         const found = remote.os === "windows"
             ? await remote.run(`$c = Get-Command papercrane -ErrorAction SilentlyContinue; if ($c) { $c.Source } elseif (Test-Path "${remote.installPath}") { "${remote.installPath}" }`)
             : await remote.run(`if command -v papercrane >/dev/null 2>&1; then command -v papercrane; elif [ -x "${remote.installPath}" ]; then echo "${remote.installPath}"; fi`);
-        if (found.code !== 0) throw new SetupStopped(`Couldn't look for Paperboard Server: ${said(found)}`);
+        if (found.code !== 0) throw new SetupStopped(t("setup.lookFailed", { reason: said(found) }));
         return found.stdout.trim().split("\n")[0]?.trim() || null;
     }
 
@@ -324,14 +330,14 @@ export class ComputerSetupJob {
             // the cmdlets, not schtasks: in Windows PowerShell 5.1 a native
             // program's stderr under 'Stop' throws, and most computers have no such task
             const task = await remote.run(`Get-ScheduledTask -TaskPath '\\' -TaskName 'Paperboard server daemon' -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false; $global:LASTEXITCODE = 0`);
-            if (task.code !== 0) throw new SetupStopped(`Couldn't remove the older Paperboard Server's sign-in task on ${this.host}: ${said(task)}`);
+            if (task.code !== 0) throw new SetupStopped(t("setup.oldTaskFailed", { host: this.host, reason: said(task) }));
         }
         const pid = await this.runningPid(remote, binary);
         if (pid !== null) {
             const stopped = remote.os === "windows"
                 ? await remote.run(`Stop-Process -Id ${pid} -Force -ErrorAction SilentlyContinue; for ($i = 0; $i -lt 40 -and (Get-Process -Id ${pid} -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }; if (Get-Process -Id ${pid} -ErrorAction SilentlyContinue) { exit 1 }; $global:LASTEXITCODE = 0`)
                 : await remote.run(`kill ${pid} 2>/dev/null; i=0; while kill -0 ${pid} 2>/dev/null; do i=$((i+1)); [ $i -ge 40 ] && exit 1; sleep 0.5; done`);
-            if (stopped.code !== 0) throw new SetupStopped(`The older Paperboard Server on ${this.host} (process ${pid}) didn't stop. Restart ${this.host}, then set it up again.`);
+            if (stopped.code !== 0) throw new SetupStopped(t("setup.olderDidNotStop", { host: this.host, pid: String(pid) }));
         }
         if (remote.os === "windows") {
             // the file it ran from, set aside by the update, runs nothing now.
@@ -347,14 +353,14 @@ export class ComputerSetupJob {
         if (remote.os === "windows") {
             const removed = await remote.run(`$old = ${ps(found)}; if ((Test-Path $old) -and (Resolve-Path $old).Path -ne (Resolve-Path ${ps(binary)}).Path) { Remove-Item -Force $old }; $global:LASTEXITCODE = 0`);
             if (removed.code === 0) return;
-            this.notice = [this.notice, `An older papercrane is still at ${found} on ${this.host}. Delete it there, so the one Paperboard updates runs.`].filter(Boolean).join(" ");
+            this.notice = [this.notice, t("setup.olderLeftWindows", { path: found, host: this.host })].filter(Boolean).join(" ");
             return;
         }
         const link = `[ ${sh(found)} -ef ${sh(binary)} ] || ln -sf ${sh(binary)} ${sh(found)}`;
         let linked = await remote.run(link);
         if (linked.code !== 0 && this.password !== undefined) linked = await remote.run(`sudo -S -p '' sh -c ${sh(link)}`, `${this.password}\n`);
         if (linked.code === 0) return;
-        this.notice = [this.notice, `An older papercrane is still at ${found} on ${this.host}. Delete it there (sudo rm ${found}), so the one Paperboard updates runs.`].filter(Boolean).join(" ");
+        this.notice = [this.notice, t("setup.olderLeft", { path: found, host: this.host })].filter(Boolean).join(" ");
     }
 
     // the process of the server running for this computer's data; null when none runs
@@ -362,10 +368,10 @@ export class ComputerSetupJob {
         const status = await remote.run(this.crane(remote, binary, "status --json"));
         // 3: no daemon runs for its data
         if (status.code === 3) return null;
-        if (status.code !== 0) throw new SetupStopped(`papercrane status failed on ${this.host}: ${said(status)}`);
+        if (status.code !== 0) throw new SetupStopped(t("setup.statusFailed", { host: this.host, reason: said(status) }));
         const { running, pid } = JSON.parse(status.stdout) as { running: boolean; pid?: number };
         if (!running) return null;
-        if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) throw new SetupStopped(`The older Paperboard Server on ${this.host} is running, but it didn't say which process it is. Restart ${this.host}, then set it up again.`);
+        if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) throw new SetupStopped(t("setup.olderNoPid", { host: this.host }));
         return pid;
     }
 
@@ -374,7 +380,7 @@ export class ComputerSetupJob {
         const status = await remote.run(this.crane(remote, binary, "status --json"));
         // 3: no daemon runs for its data
         if (status.code === 3) return null;
-        if (status.code !== 0) throw new SetupStopped(`papercrane status failed on ${this.host}: ${said(status)}`);
+        if (status.code !== 0) throw new SetupStopped(t("setup.statusFailed", { host: this.host, reason: said(status) }));
         const answer = JSON.parse(status.stdout) as { running: boolean; version?: string; listen?: { port?: number } };
         return answer.running ? { version: answer.version ?? "", port: answer.listen?.port } : null;
     }
@@ -385,7 +391,7 @@ export class ComputerSetupJob {
         const folder = await remote.run(`$f = "${part}"; (New-Item -ItemType Directory -Force (Split-Path $f)).FullName; Split-Path -Leaf $f`);
         if (folder.code !== 0) return folder;
         const [dir, name] = folder.stdout.trim().split(/\r?\n/).map((line) => line.trim());
-        if (!dir || !name) return { code: 1, stdout: "", stderr: `Windows didn't say where ${part} goes` };
+        if (!dir || !name) return { code: 1, stdout: "", stderr: t("setup.windowsNoFolder", { path: part }) };
         await session.upload(bytes, `/${dir.replace(/\\/g, "/")}/${name}`);
         return remote.run(`(Get-FileHash -Algorithm SHA256 "${part}").Hash.ToLower()`);
     }
@@ -395,22 +401,22 @@ export class ComputerSetupJob {
         const target = `${remote.os}-${remote.arch}`;
         const index = await this.deps.craneIndex();
         const entry = index.entries[target];
-        if (!entry) throw new SetupStopped(`Paperboard publishes no server for ${target}.`);
+        if (!entry) throw new SetupStopped(t("setup.noRelease", { target }));
         if (!validSha256(entry.sha256) || !verifyRelease(releaseMessage.crane(entry.version, entry.sha256), entry.signature, daemonReleaseKey())) {
-            throw new SetupStopped(`The Paperboard Server ${entry.version} release for ${target} isn't signed by Paperboard's release key, so it wasn't installed.`);
+            throw new SetupStopped(t("setup.unsigned", { version: entry.version, target }));
         }
         const dir = fs.mkdtempSync(path.join(this.deps.tempDir(), "pb-crane-"));
         try {
             const archive = path.join(dir, remote.os === "windows" ? "crane.zip" : "crane.tar.gz");
             await streamToFileWithProgress(entry.downloadUrl ?? index.downloadUrl(target), archive, (p) => {
-                if (p.stage === "downloading") this.progress("install", Math.round(p.percent * 0.8), `Downloading Paperboard Server ${entry.version}`);
+                if (p.stage === "downloading") this.progress("install", Math.round(p.percent * 0.8), t("setup.steps.downloading", { version: entry.version }));
             }, undefined, entry.sha256);
             const contents = path.join(dir, "contents");
             await extractArchive(archive, contents);
             const name = remote.os === "windows" ? `papercrane-${target}.exe` : `papercrane-${target}`;
             const bytes = fs.readFileSync(path.join(contents, name));
             const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
-            this.progress("install", 85, `Copying Paperboard Server to ${this.host}`);
+            this.progress("install", 85, t("setup.steps.copying", { host: this.host }));
             // named for this copy: one an earlier setup left half done may
             // still be held open by the copy that never finished
             const attempt = crypto.randomBytes(4).toString("hex");
@@ -418,15 +424,15 @@ export class ComputerSetupJob {
             const copied = remote.os === "windows"
                 ? await this.copyToWindows(remote, session, part, bytes)
                 : await remote.run(`f="${part}"; mkdir -p "$(dirname "$f")" && cat > "$f" && chmod 755 "$f" && { sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"; } | cut -d' ' -f1`, bytes);
-            if (copied.code !== 0) throw new SetupStopped(`Couldn't copy Paperboard Server to ${this.host}: ${said(copied)}`);
-            if (copied.stdout.trim() !== sha256) throw new SetupStopped(`Paperboard Server arrived on ${this.host} changed (its checksum differs), so it wasn't installed.`);
+            if (copied.code !== 0) throw new SetupStopped(t("setup.copyFailed", { host: this.host, reason: said(copied) }));
+            if (copied.stdout.trim() !== sha256) throw new SetupStopped(t("setup.checksumDiffers", { host: this.host }));
             const placed = remote.os === "windows"
                 // a running server's file can't be replaced, only renamed: it
                 // runs on from the new name until its service starts this one,
                 // and what earlier setups set aside goes once nothing runs it
                 ? await remote.run(`$f = "${remote.installPath}"; Get-ChildItem "$f.*.old", "$f.*.part" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne "${part}" } | Remove-Item -Force -ErrorAction SilentlyContinue; if (Test-Path $f) { Move-Item -Force $f "$f.${attempt}.old" }; Move-Item -Force "${part}" $f; $f`)
                 : await remote.run(`mv "${part}" "${remote.installPath}" && echo "${remote.installPath}"`);
-            if (placed.code !== 0) throw new SetupStopped(`Couldn't put Paperboard Server in place on ${this.host}: ${said(placed)}`);
+            if (placed.code !== 0) throw new SetupStopped(t("setup.placeFailed", { host: this.host, reason: said(placed) }));
             return placed.stdout.trim();
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
@@ -436,7 +442,7 @@ export class ComputerSetupJob {
     // a service that starts with the computer; install-service also starts an installed one again
     // what it says blocks it in Windows Firewall, if anything
     private async startService(remote: Remote, binary: string, username: string): Promise<string | null> {
-        this.progress("install", 90, "Setting it up to start with the computer");
+        this.progress("install", 90, t("setup.steps.startWithComputer"));
         const sudo = (command: string) => `sudo -S -p '' ${command}`;
         let result: SshExecResult;
         const root = remote.os !== "windows" && (await remote.run("id -u")).stdout.trim() === "0";
@@ -445,7 +451,7 @@ export class ComputerSetupJob {
             // desktop, which an SSH session isn't: only a system task runs
             const admin = await remote.run("([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)");
             if (admin.stdout.trim() !== "True") {
-                throw new UseCode(`${username} isn't an administrator on ${this.host}, so Paperboard Server can't be set up to start with it. Install it there, then pair it with its code.`);
+                throw new UseCode(t("setup.notAdmin", { username, host: this.host }));
             }
             result = await remote.run(this.crane(remote, binary, "install-service --system"));
         } else if (root) {
@@ -460,7 +466,7 @@ export class ComputerSetupJob {
         } else {
             result = await remote.run(this.crane(remote, binary, "install-service"));
         }
-        if (result.code !== 0) throw new SetupStopped(`Paperboard Server didn't start on ${this.host}: ${said(result)}`);
+        if (result.code !== 0) throw new SetupStopped(t("setup.startFailed", { host: this.host, reason: said(result) }));
         if (remote.os === "linux" && !root) await this.keepRunningAfterSignOut(remote, sudo);
         const output = `${result.stderr}\n${result.stdout}`;
         const at = output.indexOf("Windows Firewall is blocking");
@@ -477,7 +483,7 @@ export class ComputerSetupJob {
             const elevated = await remote.run(sudo(`loginctl enable-linger "$(id -un)"`), `${this.password}\n`);
             if (elevated.code === 0) return;
         }
-        this.notice = `Paperboard Server stops when you sign out of ${this.host}. To keep it running, run "sudo loginctl enable-linger $USER" there.`;
+        this.notice = t("setup.linger", { host: this.host });
     }
 
     // `picked`: a server answered on the port that was picked, so only that one may pair
@@ -499,7 +505,7 @@ export class ComputerSetupJob {
         // ending before its line is an answer too, said in its own words
         const ended = stream.done.then((result) => {
             if (pairing) return pairing;
-            throw new SetupStopped(`Pairing didn't open on ${this.host}: ${said(result)}`);
+            throw new SetupStopped(t("setup.pairingClosed", { host: this.host, reason: said(result) }));
         });
         const { code, listen, fingerprint } = await Promise.race([first, ended]);
         // quiet: once the code is out, the pairing itself says whether it worked
@@ -515,7 +521,7 @@ export class ComputerSetupJob {
     }
 
     private notPicked(session: SshSession): string {
-        return `The Paperboard Server on port ${this.port} of ${session.host} isn't the one ${session.username} runs, so it can't be set up over SSH. Pair it with its code instead.`;
+        return t("setup.notPicked", { port: String(this.port), host: session.host, username: session.username });
     }
 
     // the computer is paired with others, which it would add too
@@ -553,7 +559,7 @@ export class ComputerSetupJob {
 
     private begin(id: SetupStepId): void {
         if (this.state.steps.find((s) => s.id === id)!.status === "success") return;
-        this.step(id, { status: "loading", label: STEP_LABELS[id].doing });
+        this.step(id, { status: "loading", label: stepDoing(id) });
     }
 
     private progress(id: SetupStepId, percent: number | undefined, label: string): void {

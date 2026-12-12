@@ -3,6 +3,7 @@ import { endpoint } from "../../../lib/endpoints";
 import { fetchJson, fetchSha256Sidecar } from "../../../software/http";
 import type { SoftwareProvider, VersionItem } from "../../../software/types";
 import { compareNumeric, forgeInstallerArgs, releaseParts } from "./forgeFamily";
+import { t } from "../../../lang";
 
 /** Forge's folder on its files site, where its version index and promotions are. */
 const forgeFiles = async () => `${await endpoint("forge-files")}/net/minecraftforge/forge`;
@@ -72,8 +73,8 @@ export const forgeProvider: SoftwareProvider = {
         if (!build) {
             throw new Error(
                 pinned !== undefined
-                    ? `Forge ${pinned} is not a build for Minecraft ${mcVersion}`
-                    : `Forge has no build for Minecraft ${mcVersion}`,
+                    ? t("games.minecraft.providers.forgeNotBuild", { pinned, version: mcVersion })
+                    : t("games.minecraft.providers.forgeNoBuild", { version: mcVersion }),
             );
         }
         const url = forgeInstallerUrl(await endpoint("forge-maven"), mcVersion, build);

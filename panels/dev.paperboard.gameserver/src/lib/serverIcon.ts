@@ -3,6 +3,7 @@
 // (PNG, JPEG, WebP, GIF); the service checks the result and writes it.
 import { SERVER_ICON_SIZE } from "../core/serverIcon";
 import type { ServerCalls } from "./api";
+import { t } from "../lang";
 
 /**
  * The picked image as the game wants it: the centre square, at 64×64. A
@@ -13,7 +14,7 @@ async function scaleToServerIcon(file: File): Promise<string> {
     try {
         bitmap = await createImageBitmap(file);
     } catch {
-        throw new Error(`"${file.name}" isn't an image Paperboard can read.`);
+        throw new Error(t("lib.serverIcon.unreadable", { name: file.name }));
     }
     try {
         const side = Math.min(bitmap.width, bitmap.height);
@@ -21,7 +22,7 @@ async function scaleToServerIcon(file: File): Promise<string> {
         canvas.width = SERVER_ICON_SIZE;
         canvas.height = SERVER_ICON_SIZE;
         const context = canvas.getContext("2d");
-        if (!context) throw new Error("The browser couldn't make a canvas to scale the icon.");
+        if (!context) throw new Error(t("lib.serverIcon.noCanvas"));
         context.imageSmoothingEnabled = side > SERVER_ICON_SIZE;
         context.imageSmoothingQuality = "high";
         context.drawImage(

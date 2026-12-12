@@ -4,6 +4,7 @@
 // same and rejects generic agents. The version is set with the app's by
 // apps/paperboard/scripts/sync-versions.ts.
 import { errorCode } from "@mileniumhq/paperapi";
+import { t } from "../lang";
 
 export const PAPERBOARD_USER_AGENT =
     "MileniumHQ/Paperboard/0.5.0 (+https://paperboard.dev)";
@@ -34,7 +35,7 @@ export async function apiFetch(
         if (init.signal?.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
         const code = errorCode(err);
         throw Object.assign(
-            new Error(`Couldn't reach ${siteOf(input)}${code ? ` (${code})` : ""}. Check the computer's internet connection, then try again.`, { cause: err }),
+            new Error(code ? t("lib.userAgent.unreachableCode", { site: siteOf(input), code }) : t("lib.userAgent.unreachable", { site: siteOf(input) }), { cause: err }),
             code ? { code } : {},
         );
     }

@@ -5,6 +5,8 @@ import { useServer } from "../../lib/server";
 import { createMetrics, createUptime, overviewStats } from "../../components/overviewStats";
 import { rust } from "./index";
 import { fpsTone } from "./health";
+import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 export default function RustOverview() {
     const { calls, gameSettings } = useServer();
@@ -14,26 +16,27 @@ export default function RustOverview() {
 
     return (
         <ServerOverview
+            // strings: brand name
             avatar={<PaperAvatar size="xlarge" shape="square" src={rust.art.icon} alt="Rust" fallbackIcon="forest" />}
             detail={
-                <Show when={description()} fallback={<PaperText color="text-subtle">No description</PaperText>}>
+                <Show when={description()} fallback={<PaperText color="text-subtle">{t("games.rust.overview.noDescription")}</PaperText>}>
                     <PaperText color="text-subtle">{description()}</PaperText>
                 </Show>
             }
-            software="Steam"
+            software="Steam" // strings: brand name
             control={rust.describe({ software: "", version: "" }).control}
             stats={metrics.value() && overviewStats(
                 uptime(),
-                { icon: "speed", label: "Server FPS", value: String(Math.round(metrics.value()!.Framerate)), tone: fpsTone(metrics.value()!.Framerate) },
-                { icon: "deployed_code", label: "Entities", value: metrics.value()!.EntityCount.toLocaleString() },
+                { icon: "speed", label: t("games.rust.overview.serverFps"), value: String(Math.round(metrics.value()!.Framerate)), tone: fpsTone(metrics.value()!.Framerate) },
+                { icon: "deployed_code", label: t("games.rust.overview.entities"), value: metrics.value()!.EntityCount.toLocaleString(currentLanguage()) },
             )}
         >
             <Show when={metrics.error()}>
                 {(err) => (
                     <PaperError
-                        title="Couldn't read the server's health"
+                        title={t("games.rust.overview.healthFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: metrics.loading(), onClick: () => void metrics.reload() }}
+                        action={{ label: t("games.shared.tryAgain"), disabled: metrics.loading(), onClick: () => void metrics.reload() }}
                     />
                 )}
             </Show>

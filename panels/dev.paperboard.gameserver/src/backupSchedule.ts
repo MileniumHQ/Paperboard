@@ -1,3 +1,4 @@
+import { t } from "./lang";
 // Routine backups: a backup of a server every so many hours, keeping the
 // newest few. Each server keeps its schedule in its own saved entry, beside
 // its settings rather than in them, so restoring a backup never changes it.
@@ -41,9 +42,9 @@ const isTime = (value: unknown) => typeof value === "string" && Number.isFinite(
 export function readScheduleChoice(value: unknown): BackupScheduleChoice {
     const raw = value as Record<string, unknown> | null;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("A backup schedule is an object");
-    if (!isRoutineHours(raw.everyHours)) throw new Error(`Routine backups run every ${ROUTINE_BACKUP_HOURS.join(", ")} hours`);
+    if (!isRoutineHours(raw.everyHours)) throw new Error(t("serversList.backupSchedule.hours", { hours: ROUTINE_BACKUP_HOURS.join(", ") }));
     if (!Number.isInteger(raw.keep) || (raw.keep as number) < 1 || (raw.keep as number) > MAX_ROUTINE_BACKUPS_KEPT)
-        throw new Error(`Keep from 1 to ${MAX_ROUTINE_BACKUPS_KEPT} routine backups`);
+        throw new Error(t("serversList.backupSchedule.keep", { max: String(MAX_ROUTINE_BACKUPS_KEPT) }));
     return { everyHours: raw.everyHours, keep: raw.keep as number };
 }
 
@@ -52,10 +53,10 @@ export function readBackupSchedule(value: unknown): BackupSchedule {
     const choice = readScheduleChoice(value);
     const raw = value as Record<string, unknown>;
     const last = raw.last as Record<string, unknown> | null;
-    if (!isTime(raw.nextRunAt)) throw new Error("The routine backup schedule's next time is damaged");
+    if (!isTime(raw.nextRunAt)) throw new Error(t("serversList.backupSchedule.nextDamaged"));
     if (last !== null && (!last || typeof last !== "object" || !isTime(last.at) || typeof last.ok !== "boolean" || (last.message !== null && typeof last.message !== "string")))
-        throw new Error("The routine backup schedule's last result is damaged");
-    if (raw.waiting !== undefined && typeof raw.waiting !== "string") throw new Error("The routine backup schedule's wait is damaged");
+        throw new Error(t("serversList.backupSchedule.lastDamaged"));
+    if (raw.waiting !== undefined && typeof raw.waiting !== "string") throw new Error(t("serversList.backupSchedule.waitDamaged"));
     return {
         ...choice,
         nextRunAt: raw.nextRunAt as string,
@@ -69,8 +70,8 @@ export const BLOCKS_BACKUP_LABEL = "Blocks backup";
 
 /** what made a backup the panel labelled itself ("Routine"), or null for a backup someone made and named or left unnamed */
 export function backupMaker(label: string | null): string | null {
-    if (label === ROUTINE_BACKUP_LABEL) return "Routine";
-    if (label === BLOCKS_BACKUP_LABEL) return "From Blocks";
+    if (label === ROUTINE_BACKUP_LABEL) return t("serversList.backupSchedule.routine");
+    if (label === BLOCKS_BACKUP_LABEL) return t("serversList.backupSchedule.fromBlocks");
     return null;
 }
 

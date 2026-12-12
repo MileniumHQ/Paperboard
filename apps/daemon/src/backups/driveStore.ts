@@ -11,6 +11,7 @@ import { accessToken } from "./cloudToken";
 import { assertSecureUrl, expectOk, httpRequest } from "./http";
 import { CLOUD_FOLDER_NAME, parseBackupRecord, targetFolder, type BackupStore, type BytesProgress, type FileSlice, type StoredFile } from "./types";
 import { panelFilesDirName } from "../core/storage";
+import { t } from "../lang";
 
 export interface DriveEndpoints {
     tokenUrl: string;
@@ -78,7 +79,7 @@ export class DriveBackupStore implements BackupStore {
         private readonly credentials: DriveCredentials,
         private readonly endpoints: DriveEndpoints = GOOGLE_ENDPOINTS,
     ) {
-        for (const url of [endpoints.tokenUrl, endpoints.apiBase, endpoints.uploadBase]) assertSecureUrl(url, "A Google endpoint");
+        for (const url of [endpoints.tokenUrl, endpoints.apiBase, endpoints.uploadBase]) assertSecureUrl(url, t("backups.addresses.googleEndpoint"));
     }
 
     private async api(path: string, init: Parameters<typeof httpRequest>[1] = {}, base = this.endpoints.apiBase) {
@@ -97,13 +98,13 @@ export class DriveBackupStore implements BackupStore {
         for (let page = 0; page < LIST_PAGES_MAX; page++) {
             const params = new URLSearchParams({ q: query, fields: `nextPageToken, files(${fields})`, pageSize: "1000", spaces: "drive" });
             if (pageToken) params.set("pageToken", pageToken);
-            const body = JSON.parse(expectOk(await this.api(`/files?${params}`), "Listing Google Drive").body.toString("utf8"));
+            const body = JSON.parse(expectOk(await this.api(`/files?${params}`), t("backups.steps.listGdrive")).body.toString("utf8"));
             out.push(...(Array.isArray(body.files) ? body.files : []));
             pageToken = typeof body.nextPageToken === "string" ? body.nextPageToken : "";
             if (!pageToken) return out;
         }
         // pruning and usage from part of a listing would be wrong, so none is used
-        throw new Error(`The Google Drive folder lists more than ${LIST_PAGES_MAX} pages; Paperboard stops there rather than work from part of it`);
+        throw new Error(t("backups.cloud.gdriveTooLong", { max: LIST_PAGES_MAX }));
     }
 
     private inFolder(): string {
@@ -127,19 +128,19 @@ export class DriveBackupStore implements BackupStore {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name: CLOUD_FOLDER_NAME, mimeType: FOLDER_MIME }),
         });
-        const id = JSON.parse(expectOk(res, "Creating the Google Drive folder").body.toString("utf8")).id;
-        if (typeof id !== "string") throw new Error("Google Drive did not return the new folder");
+        const id = JSON.parse(expectOk(res, t("backups.steps.createGdriveFolder")).body.toString("utf8")).id;
+        if (typeof id !== "string") throw new Error(t("backups.cloud.gdriveNoFolder"));
         return id;
     }
 
     async check(): Promise<void> {
         const res = await this.api(`/files/${encodeURIComponent(this.settings.folderId)}?fields=id,trashed`);
-        const body = JSON.parse(expectOk(res, "Reaching the Google Drive folder").body.toString("utf8"));
-        if (body.trashed) throw new Error(`The "${CLOUD_FOLDER_NAME}" folder is in the Google Drive trash`);
+        const body = JSON.parse(expectOk(res, t("backups.steps.reachGdriveFolder")).body.toString("utf8"));
+        if (body.trashed) throw new Error(t("backups.cloud.gdriveTrashed", { folder: CLOUD_FOLDER_NAME }));
     }
 
     async available(): Promise<number | null> {
-        const about = JSON.parse(expectOk(await this.api("/about?fields=storageQuota"), "Reading Google Drive storage").body.toString("utf8"));
+        const about = JSON.parse(expectOk(await this.api("/about?fields=storageQuota"), t("backups.steps.readGdriveStorage")).body.toString("utf8"));
         const limit = Number(about.storageQuota?.limit);
         const usage = Number(about.storageQuota?.usage ?? 0);
         return Number.isFinite(limit) ? Math.max(0, limit - usage) : null;
@@ -169,11 +170,11 @@ export class DriveBackupStore implements BackupStore {
                 },
                 this.endpoints.uploadBase,
             ),
-            "Starting the Google Drive upload",
+            t("backups.steps.startGdriveUpload"),
         );
         const location = session.headers.location;
-        if (typeof location !== "string") throw new Error("Google Drive did not start an upload session");
-        assertSecureUrl(location, "The Google Drive upload address");
+        if (typeof location !== "string") throw new Error(t("backups.cloud.gdriveNoSession"));
+        assertSecureUrl(location, t("backups.addresses.gdriveUpload"));
         expectOk(
             await httpRequest(location, {
                 method: "PUT",
@@ -183,16 +184,16 @@ export class DriveBackupStore implements BackupStore {
                 onProgress,
                 signal,
             }),
-            "Uploading to Google Drive",
+            t("backups.steps.uploadGdrive"),
         );
     }
 
     async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {
         const [id] = await this.idsOf(name);
-        if (!id) throw new Error(`${name} is not in Google Drive`);
+        if (!id) throw new Error(t("backups.cloud.notInGdrive", { name }));
         // a backup from before v0.5 keeps its record in its archive's description
         if (OLD_NAME.exec(name)?.[2] === ".json") {
-            const res = expectOk(await this.api(`/files/${encodeURIComponent(id)}?fields=id,name,description,appProperties`), "Reading a backup record");
+            const res = expectOk(await this.api(`/files/${encodeURIComponent(id)}?fields=id,name,description,appProperties`), t("backups.steps.readRecord"));
             const file = JSON.parse(res.body.toString("utf8"));
             if (file.appProperties?.pbFormat === "2") {
                 await fs.promises.writeFile(destPath, String(file.description ?? ""), { flag: "wx", mode: 0o600 });
@@ -201,14 +202,14 @@ export class DriveBackupStore implements BackupStore {
         }
         expectOk(
             await this.api(`/files/${encodeURIComponent(id)}?alt=media`, { toFile: destPath, maxFileBytes: maxBytes, timeoutMs: 120_000, onProgress }),
-            "Downloading from Google Drive",
+            t("backups.steps.downloadGdrive"),
         );
     }
 
     async remove(name: string): Promise<void> {
         for (const id of await this.idsOf(name)) {
             const res = await this.api(`/files/${encodeURIComponent(id)}`, { method: "DELETE" });
-            if (res.status !== 404) expectOk(res, "Deleting from Google Drive");
+            if (res.status !== 404) expectOk(res, t("backups.steps.deleteGdrive"));
         }
     }
 }

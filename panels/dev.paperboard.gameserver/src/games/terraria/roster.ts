@@ -7,6 +7,7 @@ import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "../../service/failures";
 import { SeenPlayers } from "../../service/seenPlayers";
 import { serial } from "../../service/serialFile";
+import { t } from "../../lang";
 
 export type ConsoleEvent =
     | { kind: "join"; name: string }
@@ -48,8 +49,8 @@ export function hostOf(address: string): string {
 
 /** Terraria names are one line of at most 20 characters; kick and ban take the rest of the line. */
 export function playerName(input: unknown): string {
-    if (typeof input !== "string" || !input.trim()) throw new Error("Choose a player");
-    if (/[\r\n]/.test(input) || input.length > 20) throw new Error("Terraria player names are one line of up to 20 characters");
+    if (typeof input !== "string" || !input.trim()) throw new Error(t("games.terraria.roster.choosePlayer"));
+    if (/[\r\n]/.test(input) || input.length > 20) throw new Error(t("games.terraria.roster.nameLength"));
     return input;
 }
 
@@ -109,11 +110,11 @@ export class PlayerStore {
         return serial(this.banFile, async () => {
             // through the sightings' queue: a join or leave still being written counts
             const player = (await this.seen()).find((p) => sameName(p.name, name));
-            if (!player) throw new Error(`${name} has never joined this server`);
-            if (!player.address) throw new Error(`Paperboard has no address for ${player.name} yet; ban them while they are online`);
+            if (!player) throw new Error(t("games.terraria.roster.neverJoined", { name }));
+            if (!player.address) throw new Error(t("games.terraria.roster.noAddress", { name: player.name }));
             const address = hostOf(player.address);
             const bans = await this.readBans();
-            if (bans.some((ban) => ban.address === address)) throw new Error(`${player.name}'s address is already banned`);
+            if (bans.some((ban) => ban.address === address)) throw new Error(t("games.terraria.roster.alreadyBanned", { name: player.name }));
             await writeFileAtomic(this.banFile, formatBanlist([...bans, { name: player.name, address }]));
         });
     }
@@ -123,7 +124,7 @@ export class PlayerStore {
         return serial(this.banFile, async () => {
             const bans = await this.readBans();
             const kept = bans.filter((ban) => !sameName(ban.name, name));
-            if (kept.length === bans.length) throw new Error(`${name} is not banned`);
+            if (kept.length === bans.length) throw new Error(t("games.terraria.roster.notBanned", { name }));
             await writeFileAtomic(this.banFile, formatBanlist(kept));
         });
     }

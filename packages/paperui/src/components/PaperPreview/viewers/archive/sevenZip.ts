@@ -5,6 +5,8 @@
 import { lzma1, lzma2 } from "./lzma";
 import { Sink, UNPACKED_MAX_BYTES } from "./sink";
 import { ARCHIVE_LISTING_ENTRIES, type ArchiveEntry, type ArchiveListing } from "./types";
+import { unreadable, unsupported } from "./errors";
+import { t } from "../../../../lang";
 
 export const SEVEN_ZIP_MAGIC = [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c];
 
@@ -36,7 +38,6 @@ const METHOD_LZMA = "030101";
 const METHOD_LZMA2 = "21";
 const METHOD_AES = "06f10701";
 
-const damaged = (why: string) => new Error(`isn't a 7z archive it can read: ${why}`);
 
 /** A cursor over header bytes, with the 7z number encodings. */
 class Reader {
@@ -44,12 +45,12 @@ class Reader {
     constructor(readonly data: Uint8Array) {}
 
     byte(): number {
-        if (this.pos >= this.data.length) throw damaged("its header is cut short");
+        if (this.pos >= this.data.length) throw unreadable("its header is cut short");
         return this.data[this.pos++];
     }
 
     bytes(count: number): Uint8Array {
-        if (count < 0 || this.pos + count > this.data.length) throw damaged("its header is cut short");
+        if (count < 0 || this.pos + count > this.data.length) throw unreadable("its header is cut short");
         const out = this.data.subarray(this.pos, this.pos + count);
         this.pos += count;
         return out;
@@ -65,14 +66,14 @@ class Reader {
             value += this.byte() * 2 ** (8 * i);
             mask >>= 1;
         }
-        if (value > Number.MAX_SAFE_INTEGER) throw damaged("a number in its header is out of range");
+        if (value > Number.MAX_SAFE_INTEGER) throw unreadable("a number in its header is out of range");
         return value;
     }
 
     /** A count of things the header says it has, checked against what could be there so a lie can't make a loop run on. */
     count(): number {
         const value = this.number();
-        if (value > this.data.length) throw damaged("its header counts more than it holds");
+        if (value > this.data.length) throw unreadable("its header counts more than it holds");
         return value;
     }
 
@@ -128,7 +129,7 @@ function skipDigests(reader: Reader, count: number): void {
 
 function readFolder(reader: Reader): Folder {
     const coderCount = reader.count();
-    if (coderCount < 1 || coderCount > 32) throw damaged("a folder has a number of coders that can't be");
+    if (coderCount < 1 || coderCount > 32) throw unreadable("a folder has a number of coders that can't be");
     const coders: Coder[] = [];
     let inputs = 0;
     let outputs = 0;
@@ -141,14 +142,14 @@ function readFolder(reader: Reader): Folder {
             coder.outputs = reader.count();
         }
         if (flags & 0x20) coder.props = reader.bytes(reader.count());
-        if (flags & 0x80) throw damaged("a coder uses an alternative method");
+        if (flags & 0x80) throw unreadable("a coder uses an alternative method");
         inputs += coder.inputs;
         outputs += coder.outputs;
         coders.push(coder);
     }
     const bindPairs = Array.from({ length: outputs - 1 }, () => ({ input: reader.count(), output: reader.count() }));
     const packedCount = inputs - bindPairs.length;
-    if (packedCount < 1) throw damaged("a folder has no packed stream");
+    if (packedCount < 1) throw unreadable("a folder has no packed stream");
     const packed: number[] = [];
     if (packedCount === 1) {
         for (let i = 0; i < inputs; i++) if (!bindPairs.some((pair) => pair.input === i)) packed.push(i);
@@ -166,14 +167,14 @@ function readStreams(reader: Reader): Streams {
             for (let property = reader.byte(); property !== ID.end; property = reader.byte()) {
                 if (property === ID.size) for (let i = 0; i < count; i++) streams.packSizes.push(reader.number());
                 else if (property === ID.crc) skipDigests(reader, count);
-                else throw damaged("its pack info has a part it doesn't know");
+                else throw unreadable("its pack info has a part it doesn't know");
             }
         } else if (id === ID.unpackInfo) {
-            if (reader.byte() !== ID.folder) throw damaged("its unpack info has no folders");
+            if (reader.byte() !== ID.folder) throw unreadable("its unpack info has no folders");
             const count = reader.count();
-            if (reader.byte() !== 0) throw damaged("its folders are kept outside the header");
+            if (reader.byte() !== 0) throw unreadable("its folders are kept outside the header");
             for (let i = 0; i < count; i++) streams.folders.push(readFolder(reader));
-            if (reader.byte() !== ID.unpackSize) throw damaged("its folders have no sizes");
+            if (reader.byte() !== ID.unpackSize) throw unreadable("its folders have no sizes");
             for (const folder of streams.folders) {
                 const outputs = folder.coders.reduce((n, coder) => n + coder.outputs, 0);
                 for (let i = 0; i < outputs; i++) folder.sizes.push(reader.number());
@@ -182,7 +183,7 @@ function readStreams(reader: Reader): Streams {
                 folder.unpackSize = folder.sizes[main < 0 ? 0 : main];
             }
             for (let property = reader.byte(); property !== ID.end; property = reader.byte()) {
-                if (property !== ID.crc) throw damaged("its unpack info has a part it doesn't know");
+                if (property !== ID.crc) throw unreadable("its unpack info has a part it doesn't know");
                 const defined = reader.definedBits(streams.folders.length);
                 defined.forEach((present, i) => {
                     if (!present) return;
@@ -209,13 +210,13 @@ function readStreams(reader: Reader): Streams {
                 property = reader.byte();
             } else for (const folder of streams.folders) if (folder.substreams === 1) streams.sizes.push(folder.unpackSize);
             for (; property !== ID.end; property = reader.byte()) {
-                if (property !== ID.crc) throw damaged("its sub-streams have a part it doesn't know");
+                if (property !== ID.crc) throw unreadable("its sub-streams have a part it doesn't know");
                 // checksums are given for the streams whose folder doesn't already have one
                 let unknown = 0;
                 for (const folder of streams.folders) if (folder.substreams !== 1 || !folder.crcDefined) unknown += folder.substreams;
                 skipDigests(reader, unknown);
             }
-        } else throw damaged("its streams have a part it doesn't know");
+        } else throw unreadable("its streams have a part it doesn't know");
     }
     // with no sub-stream part, each folder is one file
     if (streams.sizes.length === 0 && streams.folders.some((folder) => folder.substreams === 1)) {
@@ -245,13 +246,13 @@ function readFiles(reader: Reader, sizes: number[], encrypted: boolean[]): Archi
         if (id === ID.emptyStream) emptyStream = reader.bits(count);
         else if (id === ID.emptyFile) emptyFile = reader.bits(emptyStream.filter(Boolean).length);
         else if (id === ID.names) {
-            if (reader.byte() !== 0) throw damaged("its names are kept outside the header");
+            if (reader.byte() !== 0) throw unreadable("its names are kept outside the header");
             const bytes = reader.bytes(end - reader.pos);
             names = new TextDecoder("utf-16le").decode(bytes).split("\0");
             names.length = count;
         } else if (id === ID.modified) {
             const defined = reader.definedBits(count);
-            if (reader.byte() !== 0) throw damaged("its dates are kept outside the header");
+            if (reader.byte() !== 0) throw unreadable("its dates are kept outside the header");
             times = defined.map((present) => {
                 if (!present) return null;
                 const low = reader.bytes(4);
@@ -287,9 +288,9 @@ function readFiles(reader: Reader, sizes: number[], encrypted: boolean[]): Archi
 /** The header's bytes, unpacked from the stream that holds them, which `packed` is. */
 function unpackHeader(packed: Uint8Array<ArrayBuffer>, streams: Streams): Uint8Array<ArrayBuffer> {
     const folder = streams.folders[0];
-    if (!folder) throw damaged("its packed header has no data");
-    if (folder.coders.some((coder) => coder.method === METHOD_AES)) throw new Error("is encrypted, even its list of files");
-    if (folder.coders.length !== 1) throw new Error("has a header packed in a way a preview can't unpack");
+    if (!folder) throw unreadable("its packed header has no data");
+    if (folder.coders.some((coder) => coder.method === METHOD_AES)) throw new Error(t("preview.errors.archiveEncrypted"));
+    if (folder.coders.length !== 1) throw unsupported("its header is packed in a way the preview doesn't unpack");
     const coder = folder.coders[0];
     if (coder.method === METHOD_COPY) return packed;
     const sink = new Sink(UNPACKED_MAX_BYTES);
@@ -297,24 +298,24 @@ function unpackHeader(packed: Uint8Array<ArrayBuffer>, streams: Streams): Uint8A
     else if (coder.method === METHOD_LZMA2) {
         const chunks = lzma2(packed, 0, sink);
         while (!chunks.next().done);
-    } else throw new Error("has a header packed in a way a preview can't unpack");
+    } else throw unsupported("its header is packed in a way the preview doesn't unpack");
     return sink.buf.subarray(0, sink.len);
 }
 
 /** Lists the .7z in `blob`. */
 export async function list7z(blob: Blob): Promise<ArchiveListing> {
-    if (blob.size < START_HEADER) throw damaged("it's too short");
+    if (blob.size < START_HEADER) throw unreadable("it's too short");
     const start = new DataView(await blob.slice(0, START_HEADER).arrayBuffer());
-    if (!SEVEN_ZIP_MAGIC.every((byte, i) => start.getUint8(i) === byte)) throw damaged("it doesn't begin as one does");
+    if (!SEVEN_ZIP_MAGIC.every((byte, i) => start.getUint8(i) === byte)) throw unreadable("it doesn't begin as one does");
     const offset = Number(start.getBigUint64(12, true));
     const size = Number(start.getBigUint64(20, true));
     if (size === 0) return { entries: [], total: 0 };
-    if (offset + size + START_HEADER > blob.size) throw damaged("its header runs past the end of the file, so the file is cut short");
-    if (size > UNPACKED_MAX_BYTES) throw new Error("has a header too large to read");
+    if (offset + size + START_HEADER > blob.size) throw unreadable("its header runs past the end of the file, so the file is cut short");
+    if (size > UNPACKED_MAX_BYTES) throw new Error(t("preview.errors.archiveTooLarge"));
     let header = new Uint8Array(await blob.slice(START_HEADER + offset, START_HEADER + offset + size).arrayBuffer());
     // an encoded header points at packed bytes elsewhere in the file, and what they unpack to is the header
     for (let depth = 0; ; depth++) {
-        if (depth > 4) throw damaged("its header is packed too many times");
+        if (depth > 4) throw unreadable("its header is packed too many times");
         const reader = new Reader(header);
         const kind = reader.byte();
         if (kind === ID.header) {
@@ -326,18 +327,18 @@ export async function list7z(blob: Blob): Promise<ArchiveListing> {
                 } else if (id === ID.additionalStreams) readStreams(reader);
                 else if (id === ID.mainStreams) streams = readStreams(reader);
                 else if (id === ID.files) listing = readFiles(reader, streams.sizes, streams.encrypted);
-                else throw damaged("its header has a part it doesn't know");
+                else throw unreadable("its header has a part it doesn't know");
             }
             return listing;
         }
-        if (kind !== ID.encodedHeader) throw damaged("its header begins with a part it doesn't know");
+        if (kind !== ID.encodedHeader) throw unreadable("its header begins with a part it doesn't know");
         const streams = readStreams(reader);
         const folder = streams.folders[0];
         const packStart = START_HEADER + streams.packPos;
         const packEnd = packStart + (streams.packSizes[0] ?? 0);
-        if (packEnd > blob.size) throw damaged("its packed header runs past the end of the file");
-        if (packEnd - packStart > UNPACKED_MAX_BYTES) throw new Error("has a header too large to read");
+        if (packEnd > blob.size) throw unreadable("its packed header runs past the end of the file");
+        if (packEnd - packStart > UNPACKED_MAX_BYTES) throw new Error(t("preview.errors.archiveTooLarge"));
         header = unpackHeader(new Uint8Array(await blob.slice(packStart, packEnd).arrayBuffer()), streams);
-        if (folder && header.length !== folder.unpackSize) throw damaged("its header unpacks to the wrong size");
+        if (folder && header.length !== folder.unpackSize) throw unreadable("its header unpacks to the wrong size");
     }
 }

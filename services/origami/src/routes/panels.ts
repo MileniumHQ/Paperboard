@@ -94,7 +94,7 @@ export async function handlePanelsRoutes(
     }
 
     const mediaMatch = pathname.match(
-        /^\/panel\/([a-zA-Z0-9_\-\.]+)\/media\/([a-zA-Z0-9._+-]+)\/([0-9]+-(?:light|dark)\.(?:png|webp|jpg|jpeg))$/,
+        /^\/panel\/([a-zA-Z0-9_\-\.]+)\/media\/([a-zA-Z0-9._+-]+)\/((?:[a-zA-Z]{2,3}-[a-zA-Z0-9]{2,3}-)?[0-9]+-(?:light|dark)\.(?:png|webp|jpg|jpeg))$/,
     );
     if (mediaMatch) {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -104,9 +104,12 @@ export async function handlePanelsRoutes(
         // only media the live record references is served: a taken-down
         // panel or a superseded release does not keep its screenshots public
         const record = await getPanel(env.PACKAGES, panelId!);
-        const referenced = record?.store?.screenshots?.some((shot) =>
-            [shot.light, shot.dark].some((u) =>
-                typeof u === "string" && u.endsWith(`/panel/${panelId}/media/${version}/${name}`),
+        const shots = [record?.store?.screenshots, ...Object.values(record?.store?.languages ?? {}).map((translation) => translation?.screenshots)];
+        const referenced = shots.some((list) =>
+            list?.some((shot) =>
+                [shot.light, shot.dark].some((u) =>
+                    typeof u === "string" && u.endsWith(`/panel/${panelId}/media/${version}/${name}`),
+                ),
             ),
         );
         if (!record || !referenced || !bucket) {

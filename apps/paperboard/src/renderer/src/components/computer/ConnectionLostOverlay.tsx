@@ -3,6 +3,7 @@ import { PaperError, PaperFlex, PaperText, PaperButton, PaperIcon } from "@milen
 import styles from "./ConnectionLostOverlay.module.css";
 import { computerAddress, type ComputerInfo } from "../../lib/shell";
 import { createReachCheck } from "../../lib/reachCheck";
+import { t } from "../../../../shared/lang";
 
 export interface ConnectionLostOverlayProps {
     computer: ComputerInfo;
@@ -34,15 +35,13 @@ export const ConnectionLostOverlay: Component<ConnectionLostOverlayProps> = (
                     cloud_off
                 </PaperIcon>
                 <PaperText preset="title">
-                    Connection Lost
+                    {t("connectionLost.title")}
                 </PaperText>
                 <PaperText preset="text" class={styles.message}>
-                    Cannot communicate with{" "}
-                    <strong>{props.computer.name}</strong>{" "}
-                    {computerAddress(props.computer, { inSentence: true })}.
-                    Make sure the Paperboard server daemon is running.
-                    Paperboard keeps looking for it on your network, and
-                    reconnects once it's found.
+                    {t.parts("connectionLost.message", {
+                        name: <strong>{props.computer.name}</strong>,
+                        address: computerAddress(props.computer, { inSentence: true }),
+                    })}
                 </PaperText>
                 <Show when={props.computer.status?.error}>
                     <PaperText preset="hint" class={styles.message}>
@@ -55,7 +54,7 @@ export const ConnectionLostOverlay: Component<ConnectionLostOverlayProps> = (
             <Show when={reach.error()}>
                 {(why) => (
                     <div class={styles.failure}>
-                        <PaperError alert title="Couldn't reach this computer" error={why()} />
+                        <PaperError alert title={t("connectionLost.reachFailed")} error={why()} />
                     </div>
                 )}
             </Show>
@@ -65,7 +64,7 @@ export const ConnectionLostOverlay: Component<ConnectionLostOverlayProps> = (
                     disabled={reach.checking()}
                     onClick={handleReconnect}>
                     <PaperIcon>restart_alt</PaperIcon>
-                    {reach.checking() ? "Reconnecting..." : "Attempt Reconnect"}
+                    {reach.checking() ? t("connectionLost.reconnecting") : t("connectionLost.reconnect")}
                 </PaperButton>
             </PaperFlex>
         </PaperFlex>

@@ -3,6 +3,7 @@
 import { assertSecureUrl, expectOk, type HttpRequestInit, type HttpResult } from "./http";
 import { accessToken, patiently } from "./cloudToken";
 import { CLOUD_FOLDER_NAME, type BackupStore, type BytesProgress, type FileSlice, type StoredFile } from "./types";
+import { t } from "../lang";
 
 export interface DropboxEndpoints {
     tokenUrl: string;
@@ -44,7 +45,7 @@ export class DropboxBackupStore implements BackupStore {
         private readonly endpoints: DropboxEndpoints = DROPBOX_ENDPOINTS,
         private readonly pieceBytes = PIECE_BYTES,
     ) {
-        for (const url of [endpoints.tokenUrl, endpoints.apiBase, endpoints.contentBase]) assertSecureUrl(url, "A Dropbox endpoint");
+        for (const url of [endpoints.tokenUrl, endpoints.apiBase, endpoints.contentBase]) assertSecureUrl(url, t("backups.addresses.dropboxEndpoint"));
     }
 
     private async send(url: string, init: HttpRequestInit): Promise<HttpResult> {
@@ -68,17 +69,17 @@ export class DropboxBackupStore implements BackupStore {
     }
 
     async accountId(): Promise<string> {
-        const id = JSON.parse(expectOk(await this.call("/users/get_current_account", null), "Reaching Dropbox").body.toString("utf8")).account_id;
-        if (typeof id !== "string" || !id) throw new Error("Dropbox didn't say whose account it is");
+        const id = JSON.parse(expectOk(await this.call("/users/get_current_account", null), t("backups.steps.reachDropbox")).body.toString("utf8")).account_id;
+        if (typeof id !== "string" || !id) throw new Error(t("backups.cloud.dropboxNoAccount"));
         return id;
     }
 
     async check(): Promise<void> {
-        if ((await this.accountId()) !== this.settings.accountId) throw new Error("That is another Dropbox account. Sign in with the one this location was added with");
+        if ((await this.accountId()) !== this.settings.accountId) throw new Error(t("backups.cloud.dropboxOtherAccount"));
     }
 
     async available(): Promise<number | null> {
-        const space = JSON.parse(expectOk(await this.call("/users/get_space_usage", null), "Reading Dropbox storage").body.toString("utf8"));
+        const space = JSON.parse(expectOk(await this.call("/users/get_space_usage", null), t("backups.steps.readDropboxStorage")).body.toString("utf8"));
         const { allocated, used } = space.allocation ?? {};
         // a team's members share what all of them have used
         return typeof allocated === "number" && allocated > 0 ? Math.max(0, allocated - Number(used ?? space.used ?? 0)) : null;
@@ -90,7 +91,7 @@ export class DropboxBackupStore implements BackupStore {
         let res = await this.call("/files/list_folder", { path: folder === "" ? ROOT : at(folder), recursive: true, limit: 2000 });
         for (let page = 1; ; page++) {
             if (isMissing(res)) return [];
-            const body = JSON.parse(expectOk(res, "Listing Dropbox").body.toString("utf8"));
+            const body = JSON.parse(expectOk(res, t("backups.steps.listDropbox")).body.toString("utf8"));
             for (const entry of Array.isArray(body.entries) ? body.entries : []) {
                 // cut by length: Dropbox may show a folder in another case than it was made in
                 const name = String(entry.path_display ?? "").slice(ROOT.length + 1);
@@ -98,7 +99,7 @@ export class DropboxBackupStore implements BackupStore {
             }
             if (body.has_more !== true) return found;
             // pruning and usage from part of a listing would be wrong, so none is used
-            if (page === PAGES_MAX) throw new Error(`The Dropbox folder lists more than ${PAGES_MAX} pages; Paperboard stops there rather than work from part of it`);
+            if (page === PAGES_MAX) throw new Error(t("backups.cloud.dropboxTooLong", { max: PAGES_MAX }));
             res = await this.call("/files/list_folder/continue", { cursor: body.cursor });
         }
     }
@@ -108,7 +109,7 @@ export class DropboxBackupStore implements BackupStore {
         const piece = (sent: number) => ({ path: from.path, start: from.start + sent, size: Math.min(this.pieceBytes, from.size - sent) });
         const send = async (path: string, arg: unknown, sent: number) => expectOk(
             await this.content(path, arg, { bodyFile: piece(sent), timeoutMs: 120_000, onProgress: onProgress && ((done) => onProgress(sent + done)), signal }),
-            "Uploading to Dropbox",
+            t("backups.steps.uploadDropbox"),
         );
         if (from.size <= this.pieceBytes) {
             await send("/files/upload", commit, 0);
@@ -116,7 +117,7 @@ export class DropboxBackupStore implements BackupStore {
         }
         const started = await send("/files/upload_session/start", {}, 0);
         const session_id = JSON.parse(started.body.toString("utf8")).session_id;
-        if (typeof session_id !== "string") throw new Error("Dropbox did not start an upload session");
+        if (typeof session_id !== "string") throw new Error(t("backups.cloud.dropboxNoSession"));
         let sent = this.pieceBytes;
         for (; from.size - sent > this.pieceBytes; sent += this.pieceBytes) await send("/files/upload_session/append_v2", { cursor: { session_id, offset: sent } }, sent);
         await send("/files/upload_session/finish", { cursor: { session_id, offset: sent }, commit }, sent);
@@ -124,12 +125,12 @@ export class DropboxBackupStore implements BackupStore {
 
     async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {
         const res = await this.content("/files/download", { path: at(name) }, { toFile: destPath, maxFileBytes: maxBytes, timeoutMs: 120_000, onProgress });
-        if (isMissing(res)) throw new Error(`${name} is not in Dropbox`);
-        expectOk(res, "Downloading from Dropbox");
+        if (isMissing(res)) throw new Error(t("backups.cloud.notInDropbox", { name }));
+        expectOk(res, t("backups.steps.downloadDropbox"));
     }
 
     async remove(name: string): Promise<void> {
         const res = await this.call("/files/delete_v2", { path: at(name) });
-        if (!isMissing(res)) expectOk(res, "Deleting from Dropbox");
+        if (!isMissing(res)) expectOk(res, t("backups.steps.deleteDropbox"));
     }
 }

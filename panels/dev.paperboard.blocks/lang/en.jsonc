@@ -1,0 +1,724 @@
+{
+    "common": {
+        "allProjects": "All projects",
+        "makeCopy": "Make a copy",
+        "rename": "Rename",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "tryAgain": "Try again"
+    },
+    "phone": {
+        "title": "Blocks isn't on phones yet",
+        "description": "Open Blocks on a computer to build and edit flows. Your flows keep running."
+    },
+    "home": {
+        "title": "Projects",
+        "newProject": "New project",
+        "flowsCantDrive": "Flows can't drive projects",
+        "flowsCantDriveOn": "Flows can't drive projects on {computer}",
+        "loading": "Loading projects",
+        "emptyTitle": "No projects yet",
+        "emptyDescription": "A project holds flows built from blocks, which run when something happens in any panel, or when you click Run.",
+        "unreachable": "Unreachable",
+        "connecting": "Connecting",
+        "notLoaded": "Not loaded",
+        // a project's Auto-start switch is off
+        "off": "Off",
+        "autoStartFor": "{name}: {label}",
+        "startsOnEvents": "Flows start on their events",
+        "noStartOnEvents": "Flows don't start on their events",
+        "more": "More",
+        "moreFor": "More for {name}",
+        "open": "Open",
+        "computerNotesWhat": "projects",
+        "copyFailed": "Couldn't copy the project",
+        "readFailed": "Couldn't read the projects"
+    },
+    "projects": {
+        "autoStart": "Auto-start",
+        "turnOnFailed": "Couldn't turn the flows on",
+        "turnOffFailed": "Couldn't turn the flows off",
+        "neverEdited": "Never edited",
+        "editedNow": "Edited just now",
+        "editedMinutes": {
+            "one": "Edited {count} minute ago",
+            "other": "Edited {count} minutes ago"
+        },
+        "editedHours": {
+            "one": "Edited {count} hour ago",
+            "other": "Edited {count} hours ago"
+        },
+        "editedOn": "Edited {date}",
+        "computerGone": "Its computer isn't one of yours anymore",
+        "untitled": "Untitled project",
+        "copyOf": "Copy of {name}",
+        "needsName": "A project needs a name",
+        "nameTooLong": "A project name may be at most {max} characters",
+        "tooMany": "Blocks holds at most {max} projects",
+        "noProject": "There's no project \"{id}\"; it may have been deleted",
+        "notRead": "The projects haven't been read yet",
+        "notId": "\"{id}\" is not a project id",
+        "enabledFlag": "enabled is true or false",
+        "unreadable": "\"{name}\" couldn't be read: {reason}",
+        "copyUnreadable": "\"{name}\" couldn't be read, so it can't be copied: {reason}",
+        "fileKeptToo": "{error} Its file {path} wasn't removed either: {reason}",
+        "fileKept": "\"{name}\" was deleted, but its file {path} wasn't removed: {reason}",
+        "previewBroken": "The canvas preview is broken",
+        "listDamaged": "the project list is damaged",
+        "listNewer": "it was saved by a newer version of Blocks (projects version {version}); update Blocks to open it",
+        "entryDamaged": "project {number} in the project list is damaged"
+    },
+    "projectDialogs": {
+        "nameLabel": "Project name",
+        "renameTitle": "Rename project",
+        "renameFailed": "Couldn't rename the project",
+        "deleteTitle": "Delete project?",
+        "deleteFailed": "Couldn't delete the project",
+        "deleteEmpty": "\"{name}\" will be deleted. This can't be undone; a backup made before now still has it.",
+        "deleteWithFlows": {
+            "one": "\"{name}\" and its flow will be deleted. This can't be undone; a backup made before now still has it.",
+            "other": "\"{name}\" and its {count} flows will be deleted. This can't be undone; a backup made before now still has it."
+        }
+    },
+    "newProject": {
+        "title": "New project",
+        "runsOn": "Runs on",
+        "empty": "Empty project",
+        "emptyDescription": "An empty canvas to build on",
+        "create": "Create",
+        "failed": "Couldn't make the project",
+        "templatesFailed": "Couldn't look for panels' templates",
+        "noComputer": "No computer can run the project right now",
+        "templateGone": "That template isn't offered anymore"
+    },
+    "templates": {
+        "countRuns": {
+            "name": "Count runs with Data",
+            "description": "Each time you click Run, counts one more and logs the count, which a restart keeps",
+            // ends with a space: the count follows it
+            "logText": "Runs so far: "
+        },
+        "noValues": "{panel} doesn't list its {needs} values; update it",
+        "listFailed": "Couldn't list the {what} values: {reason}",
+        "makeFirst": "Make a {what} in {panel} first",
+        "nothingYet": "{panel} has nothing to make it for yet",
+        "noCommand": "{panel} has no command \"{id}\"; update it",
+        "noCommandIn": "{panel} has no command \"{id}\" in {project}; update it",
+        "noEvent": "{panel} has no event \"{id}\"; update it",
+        "noEventIn": "{panel} has no event \"{id}\" in {project}; update it",
+        "noInput": "{block} has no input \"{input}\"",
+        "noStart": "{block}'s {input} can't start as a value",
+        "unfired": "{template} logs {value}, which its event doesn't fire"
+    },
+    "editor": {
+        "projectMenu": "Project",
+        "fileMenu": "File",
+        "export": "Export",
+        "import": "Import",
+        "backupMenu": "Backup",
+        "createBackup": "Create backup",
+        "loadBackup": "Load backup",
+        "runsOn": "Runs on {computer}",
+        "autoStartHint": "When off, this project's flows don't start on their events",
+        "stop": {
+            "one": "Stop the flow running now",
+            "other": "Stop the {count} flows running now"
+        },
+        "stopLabel": "Stop",
+        "stopFailed": "Couldn't stop the flows",
+        "run": "Run",
+        "runHint": "Run the flows that start when Run is clicked, or with none, the schedules once",
+        "runFailed": "Couldn't run the flows",
+        "leaveTitle": "Your latest changes aren't saved",
+        "stay": "Stay",
+        "leave": "Leave without them",
+        "leaveHint": "Stay to keep them on the canvas, or leave without them.",
+        "awayTitle": "{title}.",
+        "unsaved": "Your latest changes are not saved: {reason}",
+        "unsavedForCopy": "Your latest changes are not saved, so the copy would miss them: {reason}",
+        "copyFailed": "Project not copied",
+        "closeFailed": "Project not closed",
+        "openLibrary": "Open the Library",
+        "library": "Library",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "resetView": "Reset the view",
+        "trash": "Drop a block here to delete it",
+        "loadFailed": "Couldn't load your flows",
+        "drawFailed": "The blocks couldn't be drawn",
+        "themeFailed": "The blocks couldn't follow the theme",
+        "progressFailed": "Couldn't show how far the running blocks are",
+        "choicesFailed": "Couldn't load the choices",
+        "clearLogFailed": "Couldn't clear the log",
+        "secretAskFailed": "Couldn't ask for the secret",
+        "secretKeepFailed": "Couldn't keep the secret",
+        "secretsReadFailed": "Couldn't read which secrets are set",
+        "jumpFailed": "Couldn't jump to that section",
+        "listNotDrawn": "The Library's list isn't drawn yet",
+        "noSection": "The Library has no section \"{section}\""
+    },
+    "library": {
+        "search": "Search",
+        "searchPlaceholder": "Block",
+        "collapse": "Collapse Library",
+        "createVariable": "Create variable",
+        "project": "Project",
+        "section": "Section"
+    },
+    "console": {
+        "title": "Console",
+        "clear": "Clear Console"
+    },
+    "dialogs": {
+        "title": "Blocks",
+        "namePlaceholder": "Name",
+        "ok": "OK",
+        "save": "Save",
+        "replace": "Replace",
+        "clear": "Clear"
+    },
+    "file": {
+        "filterName": "Flow files",
+        "defaultName": "Flows",
+        "stacks": {
+            "one": "{count} stack",
+            "other": "{count} stacks"
+        },
+        "exported": "Flows exported",
+        "exportFailed": "Couldn't export the flows",
+        "exportedTo": "Exported to {name}.",
+        "exportUnsaved": "Your latest changes are not saved, so the file would miss them: {reason}",
+        "imported": "Flows imported",
+        "importFailed": "Couldn't import the flows",
+        "added": "Added {stacks} from {name}.",
+        "notLoaded": "The canvas has not loaded yet, so nothing can be added to it.",
+        "tooBig": "This file is too big to be a flow file.",
+        "unreadable": "The imported file could not be read.",
+        "tempKeptToo": "{error} The temporary file {path} wasn't removed either: {reason}",
+        "tempKept": "That much worked, but the temporary file {path} wasn't removed: {reason}",
+        "backupMade": "Backup made",
+        "backupFailed": "Couldn't make a backup",
+        "backedUp": "Backed up ({size}).",
+        "backupUnsaved": "Your latest changes are not saved, so the backup would miss them: {reason}",
+        "openFailed": "Couldn't open the backups",
+        "locationFailed": "Couldn't change where backups are kept",
+        "loadTitle": "Load a backup",
+        "loadWarning": "Loading a backup replaces every project, with its flows and variables, with the backup's. Flows running now stop.",
+        "loadingBackups": "Loading backups",
+        "listFailed": "Couldn't list the backups",
+        "none": "No backups here yet. Make one with Backup, then Create backup.",
+        "keptIn": "Kept in {location}",
+        "change": "Change",
+        "loading": "Loading...",
+        "loadButton": "Load backup",
+        "loadFailed": "Couldn't load the backup",
+        "loaded": "Backup loaded",
+        "loadedFrom": "Loaded the backup from {date}.",
+        "showFailed": "Couldn't show the backup",
+        "showFailedText": "The backup was loaded, but the canvas could not show it: {error}"
+    },
+    "flows": {
+        "notDrawn": "The canvas isn't drawn yet",
+        "notSaved": "Couldn't save your changes",
+        "elsewhereFailed": "Couldn't show the changes made in another window",
+        "updateFailed": "The blocks couldn't be updated",
+        "computerBlocksFailed": "Couldn't load the blocks of {computer}",
+        "panelChoicesFailed": "Couldn't load {panel}'s choices",
+        "awayPanel": "{name} isn't available: its panel isn't running",
+        "awayPanelOn": "{name} isn't available: its panel isn't running on {computer}",
+        "awayUnpaired": "{name} isn't available: its computer isn't paired with this one anymore",
+        "awayUnreachable": "{name} isn't available: {computer} can't be reached ({reason})",
+        "resultGone": "The block this reads is gone. Drag a new one out of its gear"
+    },
+    "canvas": {
+        "firesWith": "What it fires with",
+        "givesBack": "What it gives back",
+        "runsOn": "Runs on {computer}",
+        // said after "Runs on"
+        "unpaired": "a computer that isn't paired anymore",
+        "textTooltip": "A piece of text",
+        "secretPlaceholder": "Secret",
+        "secretTooltip": "A key, token or password, kept on this computer and never shown",
+        "choicesFailed": "The choices for this dropdown couldn't be loaded: {error}",
+        // a dropdown's choice for leaving an optional input out
+        "choiceNone": "none",
+        // a dropdown's choice in an event, for firing on every value
+        "choiceAny": "any",
+        // the last choice of a dropdown of suggestions: it asks for a value of your own
+        "choiceOther": "other…"
+    },
+    "schedule": {
+        "soon": "Runs any moment now",
+        "today": "Next run today at {time}",
+        "tomorrow": "Next run tomorrow at {time}",
+        "weekday": "Next run {day} at {time}",
+        "date": "Next run {date} at {time}",
+        "off": "Doesn't run while Auto-start is off",
+        "notTime": "\"{text}\" isn't a time of day; write it as 04:00 or 23:30",
+        "tooOften": "A schedule runs at most every {seconds} seconds",
+        "tooRarely": "A schedule runs at least every {days} days",
+        "notSchedule": "\"{type}\" is not a schedule",
+        "noDay": "The schedule names no day",
+        "damaged": "the file is damaged",
+        "newer": "it was saved by a newer version of Blocks (schedules version {version})",
+        "refused": "This schedule doesn't run: {reason}",
+        "unread": "When the schedules last ran couldn't be read ({reason}), so they start again from now",
+        "notNoted": "This run couldn't be noted, so a restart may run it again: {reason}",
+        "skipped": "A scheduled run was skipped: the last one is still going",
+        "notSaved": "When the schedules last ran couldn't be saved, so a restart may run one again: {error}"
+    },
+    "data": {
+        "damaged": "the Data is damaged",
+        "newer": "it was saved by a newer version of Blocks (Data version {version}); update Blocks to read it",
+        "needsKey": "Data needs a key",
+        "keyTooLong": "A key may be at most {max} characters",
+        "sayWhat": "Say what to save",
+        "cannotSave": "That value can't be saved",
+        "tooManyKeys": "A project keeps at most {max} keys of Data; delete some first",
+        "tooBig": "A project's Data may hold at most {max} KB, and this would pass it",
+        "changeNotNumber": "The change must be a number",
+        "answerNotNumber": "The answer isn't a number",
+        "holdsList": "\"{name}\" holds a list, not a number",
+        "holdsObject": "\"{name}\" holds an object, not a number",
+        "holdsOther": "\"{name}\" holds the {type} {value}, not a number"
+    },
+    "flowFile": {
+        "notJson": "This file isn't a Blocks flow file: it isn't JSON.",
+        "notFlowFile": "This file isn't a Blocks flow file.",
+        "noVersion": "This Blocks flow file has no version, so it can't be read.",
+        "newer": "This file was made by a newer version of Blocks (version {version}); update Blocks to import it.",
+        "empty": "This flow file has no blocks in it."
+    },
+    "savedFlows": {
+        "notObject": "The saved flows are not an object",
+        "noWorkspace": "The saved flows have no workspace",
+        "blocksNotList": "The saved workspace's blocks are not a list",
+        "blockNoType": "A saved block has no type or id",
+        "variablesNotList": "The saved workspace's variables are not a list",
+        "noSchemas": "The saved flows have no block schemas",
+        "brokenSchema": "The saved schema for \"{type}\" is broken"
+    },
+    "service": {
+        "notTold": "The other panels weren't told the projects changed: {error}",
+        "filesKept": "The files this flow was given are kept a day longer: {error}",
+        "secretsKept": "The secrets this flow was given are kept a day longer: {error}",
+        "secretNotSet": "This secret isn't set on this computer. Click it to set it",
+        "secretsNotRemoved": "The secrets no flow uses anymore weren't removed: {error}",
+        "projectDeleted": "This project was deleted, and its Data with it",
+        "tooManyRuns": "A flow didn't start: {max} of this project's flows are already running. Stop them, or check for a flow that starts itself.",
+        "failureNotHeard": "\"When a Flow Fails\" didn't hear this failure: {error}",
+        "noRunHat": "Add a \"When Run is clicked\" block for Run to start",
+        "notRead": "The projects couldn't be read: {reason}",
+        "dataKept": "The project was deleted, but its Data wasn't: {error}",
+        "blocksNotAdded": "The Projects blocks couldn't be added: {error}",
+        "wholeBackup": "Blocks backs up as a whole, so it has no \"{target}\" to back up",
+        "nothingToBackUp": "The projects couldn't be read, so there is nothing to back up",
+        "cannotRestore": "The projects couldn't be read, so they can't be replaced by a backup"
+    },
+    "builtins": {
+        "sections": {
+            "flow": "Flow",
+            "logic": "Logic",
+            "math": "Math",
+            "text": "Text",
+            "lists": "Lists",
+            "data": "Data",
+            "time": "Time",
+            "web": "Web",
+            "variables": "Variables",
+            "functions": "Functions"
+        },
+        "onRun": {
+            "message": "When Run is clicked",
+            "tooltip": "Runs when you click Run"
+        },
+        "every": {
+            "message": "Every %1 %2",
+            "minutes": "minutes",
+            "hours": "hours",
+            "seconds": "seconds",
+            "tooltip": "Runs again and again, this long apart, while the project's Auto-start is on. A run still going when the next is due skips that one"
+        },
+        "everyDay": {
+            "message": "Every day at %1",
+            "tooltip": "Runs each day at this time on this computer's clock (24-hour, as 04:00), while the project's Auto-start is on"
+        },
+        "onDays": {
+            "message": "On %1 at %2",
+            "weekdays": "weekdays",
+            "weekends": "weekends",
+            "mondays": "Mondays",
+            "tuesdays": "Tuesdays",
+            "wednesdays": "Wednesdays",
+            "thursdays": "Thursdays",
+            "fridays": "Fridays",
+            "saturdays": "Saturdays",
+            "sundays": "Sundays",
+            "tooltip": "Runs on those days at this time on this computer's clock (24-hour, as 04:00), while the project's Auto-start is on"
+        },
+        "forEachAt": {
+            "message": "For each %1 at %2 in list %3",
+            "item": "item",
+            "position": "position",
+            "tooltip": "Runs the steps once for each item in the list, with the item and its position (the first is 1)"
+        },
+        "wait": {
+            "message": "Wait %1 seconds",
+            "tooltip": "Waits before the next step"
+        },
+        "waitUntil": {
+            "message": "Wait until %1",
+            "tooltip": "Waits until the condition is true, checking twice a second"
+        },
+        "log": {
+            "message": "Log %1",
+            "tooltip": "Writes to the run log"
+        },
+        "stop": {
+            "message": "Stop this flow",
+            "tooltip": "Ends this run here, without an error"
+        },
+        "fail": {
+            "message": "Fail with %1",
+            "tooltip": "Ends this run with an error, unless an \"if it fails\" catches it"
+        },
+        "attempt": {
+            "try": "Try %1",
+            "ifFails": "If it fails %1",
+            "tooltip": "Runs the first steps; if one fails, runs the second ones instead of ending the flow"
+        },
+        "errorMessage": {
+            "message": "error message",
+            "tooltip": "What went wrong, inside \"If it fails\""
+        },
+        "hasValue": {
+            "message": "%1 has a value",
+            "tooltip": "False when a value is missing, like an optional input nobody filled in"
+        },
+        "textTest": {
+            "message": "%1 %2 %3",
+            "contains": "contains",
+            "startsWith": "starts with",
+            "endsWith": "ends with",
+            "tooltip": "Checks for a piece of text"
+        },
+        "regexTest": {
+            "message": "%1 matches pattern %2",
+            "tooltip": "Checks text against a regular expression"
+        },
+        "regexFind": {
+            "message": "find pattern %1 in %2",
+            "tooltip": "The first match (or its first group); empty text when nothing matches"
+        },
+        "toNumber": {
+            "message": "number from %1",
+            "tooltip": "Reads text as a number"
+        },
+        "base64": {
+            "message": "%1 %2 as base64",
+            "encode": "encode",
+            "decode": "decode",
+            "tooltip": "Base64 encoding"
+        },
+        "randomId": {
+            "message": "random ID",
+            "tooltip": "A new random unique ID"
+        },
+        "jsonParse": {
+            "message": "read JSON %1",
+            "tooltip": "Turns JSON text into a value"
+        },
+        "jsonText": {
+            "message": "%1 as JSON",
+            "tooltip": "Turns a value into JSON text"
+        },
+        "getKey": {
+            "message": "%1 of object %2",
+            "tooltip": "One key of an object, like a web answer's"
+        },
+        "now": {
+            "message": "now",
+            "tooltip": "This moment, as a timestamp"
+        },
+        "timeFormat": {
+            "message": "%1 as %2",
+            "dateTime": "date and time",
+            "date": "date",
+            "time": "time",
+            "weekday": "weekday",
+            "iso": "ISO text",
+            "tooltip": "A timestamp as text, in this computer's time zone"
+        },
+        "timePart": {
+            "message": "%1 of %2",
+            "year": "year",
+            "month": "month",
+            "day": "day",
+            "hour": "hour",
+            "minute": "minute",
+            "second": "second",
+            "tooltip": "One part of a timestamp, in this computer's time zone"
+        },
+        "timeAdd": {
+            "message": "%1 %2 after %3",
+            "seconds": "seconds",
+            "minutes": "minutes",
+            "hours": "hours",
+            "days": "days",
+            "tooltip": "A later timestamp; a negative amount goes back"
+        },
+        "webGet": {
+            "message": "get %1 as %2",
+            "text": "text",
+            "json": "JSON",
+            "file": "a file",
+            "tooltip": "Fetches a web address (https, or http on this computer): its text, its JSON, or the file it gives"
+        },
+        "webPost": {
+            "message": "post %1 to %2 and read %3",
+            "json": "JSON",
+            "text": "text",
+            "tooltip": "Sends a value as JSON to a web address (https, or http on this computer)"
+        },
+        "textPad": {
+            "message": "pad %1 to %2 characters at the %3 with %4",
+            "start": "start",
+            "end": "end",
+            "tooltip": "Adds characters to one end until the text is that long, as 7 to 007; with nothing, it adds spaces"
+        },
+        "numberFormat": {
+            "message": "%1 with %2 decimals %3",
+            "grouped": "and separators",
+            "plain": "and no separators",
+            "tooltip": "A number as text, rounded to that many decimals, with or without thousands separators, as this computer writes numbers"
+        },
+        "dataSet": {
+            "message": "Save data %1 as %2",
+            "tooltip": "Keeps a value under a key in this project. It stays through restarts and backups, until it's deleted"
+        },
+        "dataGet": {
+            "message": "data %1 or %2",
+            "tooltip": "The value saved under a key, or the second one when nothing is"
+        },
+        "dataChange": {
+            "message": "Change data %1 by %2",
+            "tooltip": "Adds to the number saved under a key, which starts at 0. Flows counting at the same time never lose a count"
+        },
+        "dataHas": {
+            "message": "data %1 exists",
+            "tooltip": "True when a value is saved under the key"
+        },
+        "dataDelete": {
+            "message": "Delete data %1",
+            "tooltip": "Forgets the value saved under a key, if there is one"
+        },
+        "dataKeys": {
+            "message": "data keys",
+            "tooltip": "Every key this project has saved data under, in order"
+        },
+        "placeholders": {
+            "text": "Text",
+            "url": "URL",
+            "pattern": "Pattern",
+            "key": "Key",
+            "separator": "Separator"
+        }
+    },
+    "registry": {
+        "properties": "Properties",
+        "choiceTooltip": "{name}; a variable or any block can take its place",
+        "typeTooltip": "A {name}; a block can take its place",
+        "propertyMessage": "%1 of {type} %2",
+        "propertyTooltip": "A field of a {type}",
+        "dangerous": "{description}. This is a dangerous command",
+        "maybeNone": "{description}; it may have none (check with \"has a value\")",
+        "result": "What \"{name}\" gave back, the last time it ran",
+        "resultMaybeNone": "What \"{name}\" gave back, the last time it ran; it may have none (check with \"has a value\")",
+        "resultField": "{result} {field}",
+        "resultFieldTooltip": "{field} of what \"{name}\" gave back, the last time it ran",
+        "changes": "When {name} changes",
+        "changesTooltip": "Runs each time {name} changes",
+        "eventValue": "{name}, inside \"{event}\""
+    },
+    "panelBlocks": {
+        "category": "Projects",
+        "inputs": {
+            "name": "Name"
+        },
+        "project": {
+            "name": "Project",
+            "description": "A Blocks project, and the flows in it",
+            "autoStartName": "Auto-Start Is On",
+            "autoStartDescription": "Its flows start when their events happen",
+            "runningName": "Is Running",
+            "runningDescription": "One of its flows is running now",
+            "flowsName": "Number of Flows",
+            "flowsDescription": "How many flows it has"
+        },
+        "projects": {
+            "name": "Projects",
+            "description": "Every Blocks project, the most recently edited first"
+        },
+        "create": {
+            "name": "Create Project",
+            "description": "A new, empty project, switched on",
+            "text": "Create project {name}",
+            "outputName": "Project"
+        },
+        "rename": {
+            "name": "Rename Project",
+            "description": "Gives the project a new name",
+            "text": "Rename project {project} to {name}",
+            "newName": "New Name"
+        },
+        "duplicate": {
+            "name": "Duplicate Project",
+            "description": "A copy of the project and its flows, named \"Copy of …\"",
+            "text": "Duplicate project {project}",
+            "outputName": "Project Copy"
+        },
+        "delete": {
+            "name": "Delete Project",
+            "description": "Deletes the project, its flows and its Data, and stops its runs",
+            "text": "Delete project {project}"
+        },
+        "turnOn": {
+            "name": "Turn On Auto-Start",
+            "description": "Its flows start when their events happen, as the switch on its card does",
+            "text": "Turn on Auto-start for {project}"
+        },
+        "turnOff": {
+            "name": "Turn Off Auto-Start",
+            "description": "Its flows stop listening for events; runs already going carry on",
+            "text": "Turn off Auto-start for {project}"
+        },
+        "run": {
+            "name": "Run Project",
+            "description": "Starts its \"When Run is clicked\" flows (or with none, its schedules' flows once), as its Run button does, and gives how many started",
+            "text": "Run project {project}",
+            "outputName": "Flows Started"
+        },
+        "stop": {
+            "name": "Stop Project",
+            "description": "Stops every run of its flows, and gives how many were stopped",
+            "text": "Stop project {project}",
+            "outputName": "Runs Stopped"
+        },
+        "failed": {
+            "name": "When a Flow Fails",
+            "description": "Fires when a flow stops on an error. A flow started from this block that fails doesn't fire it again",
+            "text": "When a flow in {project} fails",
+            "projectName": "Failed Flow's Project",
+            "errorName": "Error Message",
+            "errorDescription": "What went wrong, as the console says it"
+        }
+    },
+    "run": {
+        "stopped": "The run was stopped",
+        "subjects": {
+            "position": "The position",
+            "list": "The list",
+            "condition": "The condition",
+            "numberOfTimes": "The number of times",
+            "change": "The change",
+            "wait": "The wait",
+            "value": "The value",
+            "firstValue": "The first value",
+            "secondValue": "The second value",
+            "firstNumber": "The first number",
+            "secondNumber": "The second number",
+            "number": "The number",
+            "divisor": "The divisor",
+            "lowest": "The lowest",
+            "highest": "The highest",
+            "length": "The length",
+            "decimals": "The decimals",
+            "object": "The object",
+            "time": "The time",
+            "amount": "The amount",
+            "variable": "The variable"
+        },
+        "thisVariable": "This variable",
+        "describe": {
+            "nothing": "nothing",
+            "list": "a list",
+            "file": "the file {name}",
+            "secret": "a secret",
+            "text": "the text \"{text}\"",
+            "object": "an object"
+        },
+        // {what} is a noun phrase from "subjects", such as "The list"
+        "isEmpty": "{what} is empty",
+        // {value} says what was there instead, as "describe" words it
+        "mustBeNumber": "{what} must be a number, not {value}",
+        "mustBeBoolean": "{what} must be true or false, not {value}",
+        "mustBeList": "{what} must be a list, not {value}",
+        "itemsMustBeNumbers": "Every item must be a number, not {value}",
+        "answerNotNumber": "The answer isn't a number",
+        "holdsItself": "A list or object that holds itself can't be compared",
+        "breakOutside": "Break and Continue only work inside a loop",
+        "returnOutside": "Return only works inside a function",
+        "loopLimit": "This loop went round {count} times, so the run stopped it",
+        "noVariable": "This block names no variable",
+        "turnedOff": "This block is turned off",
+        "callsNoFunction": "This block calls no function",
+        "noFunction": "There's no function called \"{name}\"",
+        "tooDeep": "Functions called each other {depth} deep, so the run stopped",
+        "sayKey": "Say which key",
+        "variableNotNumber": "{name} holds {value}, not a number",
+        "waitRange": "A wait is between 0 and {max} seconds",
+        "waitUntilTimeout": "The condition didn't come true within {hours} hours",
+        "flowFailed": "The flow failed",
+        "removeIsStep": "Only \"remove\" can be a step; get the item into a variable instead",
+        "removeNotValue": "\"remove\" is a step, not a value",
+        "dataFile": "Data can't keep a file: it lasts only while its flow runs. Save it with Drive's Save File block instead",
+        "dataSecret": "Data can't keep a secret: it lasts only while its flow runs. Keep it in a Secret block instead",
+        "compareKinds": "Only two numbers or two texts can be compared that way, not {first} and {second}",
+        "divideByZero": "Can't divide by zero",
+        "negativeRoot": "A negative number has no square root",
+        "logarithm": "Only a positive number has a logarithm",
+        "lowestAbove": "The lowest ({low}) is above the highest ({high})",
+        "listEmpty": "The list is empty",
+        "sayReplace": "Say what to replace",
+        "notNumber": "\"{text}\" isn't a number",
+        "secretEmpty": "This secret is empty",
+        "noJsonText": "There's no text to read as JSON",
+        "notJson": "\"{text}\" isn't JSON",
+        "onlyObjectKeys": "Only an object has keys, not {value}",
+        "noKey": "The object has no \"{key}\"",
+        "errorOutside": "The error message only exists inside \"if it fails\"",
+        "repeatRange": "A list repeats a whole number of times, 0 to {max}",
+        "noValueYet": "{name} has no value yet",
+        "choiceKeyUnreadable": "The choice for \"{key}\" can't be read ({error}): {value}",
+        "choiceUnreadable": "The choice can't be read ({error}): {value}",
+        "pickField": "Pick a field",
+        "namesNoBlock": "This value names no block to read",
+        "emptyUntil": "This value is empty until its \"{block}\" block runs",
+        "gaveNothing": "Its \"{block}\" block gave back nothing",
+        "onlyInside": "This value only exists inside \"{block}\" blocks"
+    },
+    "blockFunctions": {
+        "notAddress": "\"{address}\" isn't a web address",
+        "plainHttp": "Plain http only reaches this computer; use https for {host}",
+        "httpsOnly": "Only https web addresses work, not {protocol}",
+        "sentNothing": "{url} sent nothing for {seconds} seconds",
+        "noAnswer": "{url} didn't answer within {seconds} seconds",
+        "failed": "{method} {url} failed: {error}",
+        "answered": "{method} {url} answered {status} {text}",
+        "tooLong": "{url} answered with more than {max} characters",
+        "notJson": "{url} didn't answer with JSON ({error})",
+        "notMoment": "{timestamp} isn't a moment in time",
+        "listEmpty": "The list is empty",
+        "textEmpty": "The text is empty",
+        "fromEnd": "#{position} from the end",
+        "spot": "#{position}",
+        // {spot} is "fromEnd" or "spot", such as "#3 from the end"
+        "noPositionList": "There's no {spot} in a list of {length}",
+        "noPositionText": "There's no {spot} in a text of {length}",
+        "notPattern": "\"{pattern}\" isn't a pattern: {error}",
+        "notBase64": "That isn't base64 text",
+        "base64NotText": "That base64 isn't text",
+        "padRange": "Pad to a whole number of characters, 0 to {max}",
+        "decimalsRange": "A number has a whole number of decimals, 0 to {max}"
+    }
+}

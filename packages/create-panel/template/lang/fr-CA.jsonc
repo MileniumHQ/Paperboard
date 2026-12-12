@@ -1,0 +1,56 @@
+{
+    "counter": {
+        "title": "Compteur",
+        "subtitle": "État qui vit seulement dans cette fenêtre",
+        "decrement": "Diminuer",
+        "increment": "Augmenter",
+        "reset": "Réinitialiser"
+    },
+    "notes": {
+        "title": "Notes",
+        "subtitle": "Conservée dans la configuration du panneau sous son id",
+        "label": "Note",
+        "placeholder": "Écrivez quelque chose à conserver",
+        "save": "Enregistrer la note",
+        "saved": "Enregistrée.",
+        "saveFailed": "Impossible d’enregistrer la note",
+        "loadFailed": "Impossible de charger la note",
+        "reading": "Lecture de la note"
+    },
+    "service": {
+        "title": "Service",
+        "subtitle": "Interroge le service d’arrière-plan du panneau et reflète ce qu’il conserve",
+        "count": "Salutations données jusqu’à présent : {count}",
+        "nameLabel": "Nom",
+        "greet": "Saluer",
+        "greetFailed": "Impossible de saluer",
+        "loadFailed": "Impossible de joindre le service",
+        "connecting": "Connexion au service"
+    },
+    "greet": {
+        "nameRequired": "Le nom est obligatoire",
+        "nameTooLong": "Le nom doit contenir 64 caractères ou moins",
+        "greeting": "Bonjour, {name}!"
+    },
+    "blocks": {
+        "general": "Général",
+        "greet": {
+            "name": "Saluer",
+            "description": "Salue une personne par son nom",
+            "text": "Saluer {name}",
+            "nameInput": "Nom",
+            "greeting": "Salutation"
+        }
+    },
+    "widget": {
+        "title": "Salutations",
+        "pressLabel": "Ouvrir le panneau",
+        "failed": "Le service ne répond pas",
+        "retry": "Réessayer",
+        "loading": "Chargement",
+        "caption": "salutations"
+    },
+    "common": {
+        "tryAgain": "Réessayer"
+    }
+}

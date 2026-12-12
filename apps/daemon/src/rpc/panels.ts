@@ -1,21 +1,26 @@
 import type { RpcContext } from "./context";
-import { Refusal } from "./errors";
+import { Refusal, rpcErrorCode } from "./errors";
+import { ErrorCode } from "../core/protocol";
 import { rpcModule } from "./dispatch";
 import { resourcePanelId } from "../security/principal";
 import { installPanelHere, uninstallPanelHere } from "../panels/panelOps";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import type { DownloadProgressPayload } from "../packages/download";
+import { t } from "../lang";
 
 function ownPanel(requested: string, ctx: RpcContext): string {
     return resourcePanelId(ctx.callerPanelId(), requested)!;
 }
 
-// a failure of the operation itself is answered as what failed, with no code
-async function failedAs<T>(what: string, run: () => Promise<T>): Promise<T> {
+// a failure of the operation itself is answered as what failed, with the code
+// of the failure under it when it has one (NOT_FOUND for a panel not installed)
+async function failedAs<T>(failed: (reason: string) => string, run: () => Promise<T>): Promise<T> {
     try {
         return await run();
     } catch (err) {
-        throw new Refusal(`${what} failed: ${errorMessage(err)}`);
+        // the words are translated; a caller tells failures apart by the code
+        const code = rpcErrorCode(err);
+        throw new Refusal(failed(errorMessage(err)), code === ErrorCode.INTERNAL ? undefined : code);
     }
 }
 
@@ -48,14 +53,14 @@ export const panelsRpc = rpcModule({
     },
     "panel:uninstall": ({ panelId, deleteData }, ctx) => {
         const owned = ownPanel(panelId, ctx);
-        return failedAs("Uninstall", async () => ({ success: true, ...(await uninstallPanelHere(ctx, owned, deleteData === true)) }));
+        return failedAs((reason) => t("rpc.uninstallFailed", { reason }), async () => ({ success: true, ...(await uninstallPanelHere(ctx, owned, deleteData === true)) }));
     },
     "panel:setEnabled": ({ panelId, enabled, stop }, ctx) =>
-        failedAs(enabled ? "Enabling it" : "Disabling it", () => ctx.engine.setPanelEnabled(panelId, enabled, stop === true)),
+        failedAs((reason) => (enabled ? t("rpc.enableFailed", { reason }) : t("rpc.disableFailed", { reason })), () => ctx.engine.setPanelEnabled(panelId, enabled, stop === true)),
     "panel:restartService": ({ panelId }, ctx) => {
         const owned = ownPanel(panelId, ctx);
-        return failedAs("Restart", async () => ({ restarted: await ctx.engine.restartPanelService(owned) }));
+        return failedAs((reason) => t("rpc.restartFailed", { reason }), async () => ({ restarted: await ctx.engine.restartPanelService(owned) }));
     },
     "config:get": async ({ id, path }, ctx) => ({ data: await ctx.engine.getConfig(ownPanel(id, ctx), path) }),
     "config:set": async ({ id, path, data }, ctx) => ({ success: await ctx.engine.setConfig(ownPanel(id, ctx), data, path) }),
-}, "Panel operation failed");
+}, () => t("rpc.panelFailed"));

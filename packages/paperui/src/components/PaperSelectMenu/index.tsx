@@ -28,6 +28,7 @@ import {
 import { useContextMenu } from "../PaperContextMenu";
 import { useSettingListText } from "../../contexts/settingList";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 interface RegisteredOption {
     value: string | number;
@@ -311,7 +312,7 @@ function SelectMenuInner(
                             when={selectedLabel()}
                             fallback={
                                 <span class={styles.placeholder}>
-                                    {local.placeholder ?? "Select…"}
+                                    {local.placeholder ?? t("selectMenu.placeholder")}
                                 </span>
                             }
                         >
@@ -338,14 +339,14 @@ function SelectMenuInner(
                         <SearchField
                             open={open()}
                             value={search()}
-                            placeholder={local.searchPlaceholder ?? "Search"}
+                            placeholder={local.searchPlaceholder ?? t("selectMenu.search")}
                             onInput={setSearch}
                         />
                     </Show>
                     {local.children}
                     <Show when={noMatches()}>
                         <div class={styles.noMatches} role="status">
-                            No matches
+                            {t("selectMenu.noMatches")}
                         </div>
                     </Show>
                 </PaperContextMenu>

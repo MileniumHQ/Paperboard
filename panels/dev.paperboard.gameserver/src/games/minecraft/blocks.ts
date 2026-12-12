@@ -28,57 +28,58 @@ import type { BlockChoice, BlockInputDefinition } from "@mileniumhq/paperapi";
 import { fileBlocks } from "./fileBlocks";
 import { loaderBlocks } from "./loaderBlocks";
 import { mergeBlocks } from "../../service/blocks";
+import { t } from "../../lang";
 
 
 /** Minecraft's types, beside the shared ones (its worlds are the shared World); the panel registers them. */
 export const minecraftBlockTypes: BlockTypeDefinition[] = [
     {
         id: "plugin",
-        name: "Plugin",
+        name: t("games.minecraft.blocks.plugin.name"),
         icon: "extension",
         base: "object",
         fields: {
-            file: { type: "text", name: "File Name" },
-            name: { type: "text", name: "Name" },
-            version: { type: "text", name: "Version", description: "Empty for a plugin Paperboard did not install" },
+            file: { type: "text", name: t("games.minecraft.blocks.plugin.fields.file.name") },
+            name: { type: "text", name: t("games.minecraft.blocks.plugin.fields.name.name") },
+            version: { type: "text", name: t("games.minecraft.blocks.plugin.fields.version.name"), description: t("games.minecraft.blocks.plugin.fields.version.description") },
         },
     },
     {
         id: "datapack",
-        name: "Datapack",
+        name: t("games.minecraft.blocks.datapack.name"),
         icon: "deployed_code",
         base: "object",
         fields: {
-            name: { type: "text", name: "File Name", description: "Its file or folder in the world's datapacks folder" },
-            title: { type: "text", name: "Title", description: "Empty for a datapack Paperboard did not install" },
-            version: { type: "text", name: "Version", description: "Empty for a datapack Paperboard did not install" },
+            name: { type: "text", name: t("games.minecraft.blocks.datapack.fields.name.name"), description: t("games.minecraft.blocks.datapack.fields.name.description") },
+            title: { type: "text", name: t("games.minecraft.blocks.datapack.fields.title.name"), description: t("games.minecraft.blocks.datapack.fields.title.description") },
+            version: { type: "text", name: t("games.minecraft.blocks.datapack.fields.version.name"), description: t("games.minecraft.blocks.datapack.fields.version.description") },
         },
     },
     {
         id: "modpack",
-        name: "Modpack",
+        name: t("games.minecraft.blocks.modpack.name"),
         icon: "package_2",
         base: "object",
         fields: {
-            title: { type: "text", name: "Title" },
-            version: { type: "text", name: "Version" },
-            minecraft: { type: "text", name: "Minecraft Version" },
+            title: { type: "text", name: t("games.minecraft.blocks.modpack.fields.title.name") },
+            version: { type: "text", name: t("games.minecraft.blocks.modpack.fields.version.name") },
+            minecraft: { type: "text", name: t("games.minecraft.blocks.modpack.fields.minecraft.name") },
         },
     },
     {
         id: "player-statistics",
-        name: "Player Statistics",
+        name: t("games.minecraft.blocks.playerStatistics.name"),
         icon: "leaderboard",
         base: "object",
         fields: {
-            player: { type: "player", name: "Player" },
-            "play-time": { type: "duration", name: "Play Time" },
-            deaths: { type: "number", name: "Deaths" },
-            "mob-kills": { type: "number", name: "Mob Kills" },
-            "player-kills": { type: "number", name: "Player Kills" },
-            jumps: { type: "number", name: "Jumps" },
-            "blocks-mined": { type: "number", name: "Blocks Mined" },
-            distance: { type: "number", name: "Distance (blocks)" },
+            player: { type: "player", name: t("games.minecraft.blocks.playerStatistics.fields.player.name") },
+            "play-time": { type: "duration", name: t("games.minecraft.blocks.playerStatistics.fields.playTime.name") },
+            deaths: { type: "number", name: t("games.minecraft.blocks.playerStatistics.fields.deaths.name") },
+            "mob-kills": { type: "number", name: t("games.minecraft.blocks.playerStatistics.fields.mobKills.name") },
+            "player-kills": { type: "number", name: t("games.minecraft.blocks.playerStatistics.fields.playerKills.name") },
+            jumps: { type: "number", name: t("games.minecraft.blocks.playerStatistics.fields.jumps.name") },
+            "blocks-mined": { type: "number", name: t("games.minecraft.blocks.playerStatistics.fields.blocksMined.name") },
+            distance: { type: "number", name: t("games.minecraft.blocks.playerStatistics.fields.distance.name") },
         },
     },
 ];
@@ -95,7 +96,7 @@ const statisticsValue = (stats: PlayerStatSummary) => ({
     distance: stats.distanceCm / 100,
 });
 
-const player = { type: "player", name: "Player" } as const;
+const player = { type: "player", get name() { return t("games.minecraft.blocks.playerInput"); } } as const;
 
 /** Each version once, by its number: the newest first, as Modrinth lists them. */
 const versionChoices = (versions: readonly { versionNumber: string }[]): BlockChoice[] =>
@@ -108,9 +109,9 @@ const versionChoices = (versions: readonly { versionNumber: string }[]): BlockCh
 function versionInput(project: string, list: (project: string) => Promise<readonly { versionNumber: string }[]>): BlockInputDefinition {
     return {
         type: "text",
-        name: "Version",
+        name: t("games.minecraft.blocks.versionInput.name"),
         optional: true,
-        description: "A version Modrinth lists for it on this server; the newest when left out",
+        description: t("games.minecraft.blocks.versionInput.description"),
         choices: async (_ctx, inputs) => (typeof inputs[project] === "string" ? versionChoices(await list(inputs[project] as string)) : []),
         follows: [project],
     };
@@ -119,37 +120,37 @@ function versionInput(project: string, list: (project: string) => Promise<readon
 /** The version numbered `number` of those listed, or the newest without one; throws naming what has none. */
 function pickVersion<T extends { versionNumber: string }>(versions: readonly T[], number: string | undefined, what: string): T {
     const picked = number === undefined ? versions[0] : versions.find((v) => v.versionNumber === number);
-    if (!picked) throw new Error(number === undefined ? `${what} has no version for this server` : `${what} has no version ${number} for this server`);
+    if (!picked) throw new Error(number === undefined ? t("games.minecraft.blocks.noVersion", { what }) : t("games.minecraft.blocks.noVersionNumbered", { what, number }));
     return picked;
 }
 
 /** Commands that do one thing to one player. */
 function playerCommands(ctx: Server): BlockCommandDefinition[] {
     const simple = (id: string, name: string, icon: string, text: string, run: (player: string) => Promise<void>): BlockCommandDefinition => ({
-        id, name, category: "Players", icon, text, inputs: { player }, run: ({ player }: { player: string }) => run(player),
+        id, name, category: t("blocks.categories.players"), icon, text, inputs: { player }, run: ({ player }: { player: string }) => run(player),
     });
     const withReason = (verb: "kick" | "ban", name: string, icon: string, description: string): BlockCommandDefinition => ({
         id: `${verb}-player`,
         name,
-        category: "Players",
+        category: t("blocks.categories.players"),
         icon,
         description,
-        text: `${verb === "kick" ? "Kick" : "Ban"} player {player} because {reason}`,
-        inputs: { player, reason: { type: "text", name: "Reason", optional: true } },
+        text: verb === "kick" ? t("games.minecraft.blocks.kickPlayer.text") : t("games.minecraft.blocks.banPlayer.text"),
+        inputs: { player, reason: { type: "text", name: t("games.minecraft.blocks.reasonInput"), optional: true } },
         run: ({ player, reason }: { player: string; reason?: string }) => punishPlayer(ctx, verb, player, reason),
     });
     return [
-        withReason("kick", "Kick Player", "person_remove", "Disconnects a player from the server, with a reason they see"),
-        withReason("ban", "Ban Player", "gavel", "Bans a player from the server, with a reason they see"),
-        simple("pardon-player", "Pardon Player", "undo", "Pardon player {player}", (p) => playerCommand(ctx, "pardon", p)),
-        simple("kill-player", "Kill Player", "heart_broken", "Kill player {player}", (p) => playerCommand(ctx, "kill", p)),
-        simple("op-player", "Make Operator", "shield", "Make {player} an operator", (p) => flagPlayer(ctx, "op", p, true)),
-        simple("deop-player", "Remove Operator", "shield_person", "Remove {player} as an operator", (p) => flagPlayer(ctx, "op", p, false)),
-        simple("whitelist-player", "Add to Whitelist", "verified_user", "Add {player} to the whitelist", (p) => flagPlayer(ctx, "whitelist", p, true)),
-        simple("unwhitelist-player", "Remove from Whitelist", "person_off", "Remove {player} from the whitelist", (p) => flagPlayer(ctx, "whitelist", p, false)),
+        withReason("kick", t("games.minecraft.blocks.kickPlayer.name"), "person_remove", t("games.minecraft.blocks.kickPlayer.description")),
+        withReason("ban", t("games.minecraft.blocks.banPlayer.name"), "gavel", t("games.minecraft.blocks.banPlayer.description")),
+        simple("pardon-player", t("games.minecraft.blocks.pardonPlayer.name"), "undo", t("games.minecraft.blocks.pardonPlayer.text"), (p) => playerCommand(ctx, "pardon", p)),
+        simple("kill-player", t("games.minecraft.blocks.killPlayer.name"), "heart_broken", t("games.minecraft.blocks.killPlayer.text"), (p) => playerCommand(ctx, "kill", p)),
+        simple("op-player", t("games.minecraft.blocks.opPlayer.name"), "shield", t("games.minecraft.blocks.opPlayer.text"), (p) => flagPlayer(ctx, "op", p, true)),
+        simple("deop-player", t("games.minecraft.blocks.deopPlayer.name"), "shield_person", t("games.minecraft.blocks.deopPlayer.text"), (p) => flagPlayer(ctx, "op", p, false)),
+        simple("whitelist-player", t("games.minecraft.blocks.whitelistPlayer.name"), "verified_user", t("games.minecraft.blocks.whitelistPlayer.text"), (p) => flagPlayer(ctx, "whitelist", p, true)),
+        simple("unwhitelist-player", t("games.minecraft.blocks.unwhitelistPlayer.name"), "person_off", t("games.minecraft.blocks.unwhitelistPlayer.text"), (p) => flagPlayer(ctx, "whitelist", p, false)),
         {
-            ...simple("delete-player-data", "Delete Player Data", "delete", "Delete the player data of {player}", (p) => deletePlayerData(ctx, p)),
-            description: "Moves a player's inventory, position, advancements and statistics to the trash; they start over on their next join",
+            ...simple("delete-player-data", t("games.minecraft.blocks.deletePlayerData.name"), "delete", t("games.minecraft.blocks.deletePlayerData.text"), (p) => deletePlayerData(ctx, p)),
+            description: t("games.minecraft.blocks.deletePlayerData.description"),
         },
     ];
 }
@@ -158,34 +159,34 @@ function playerCommands(ctx: Server): BlockCommandDefinition[] {
 function gameruleBlocks(ctx: Server): { command: BlockCommandDefinition; value: BlockValueDefinition } {
     const rule = {
         type: "text",
-        name: "Game Rule",
+        name: t("games.minecraft.blocks.gameRuleInput"),
         choices: () => gamerulesFor(ctx.state.serverVersion).map((rule) => ({ label: rule.name, value: rule.name })),
     };
     return {
         command: {
             id: "set-game-rule",
-            name: "Set Game Rule",
-            category: "Game Rules",
+            name: t("games.minecraft.blocks.setGameRule.name"),
+            category: t("serviceMain.categories.gameRules"),
             icon: "list_alt_check",
-            description: "Sets a game rule now, or for the next start when the server is offline",
-            text: "Set game rule {rule} to {value}",
-            inputs: { rule, value: { type: "text", name: "Value" } },
+            description: t("games.minecraft.blocks.setGameRule.description"),
+            text: t("games.minecraft.blocks.setGameRule.text"),
+            inputs: { rule, value: { type: "text", name: t("games.minecraft.blocks.setGameRule.inputs.value.name") } },
             run: async ({ rule, value }: { rule: string; value: string }) => {
                 await setGamerule(ctx, rule, value);
             },
         },
         value: {
             id: "game-rule",
-            name: "Game Rule",
-            category: "Game Rules",
+            name: t("games.minecraft.blocks.gameRule.name"),
+            category: t("serviceMain.categories.gameRules"),
             icon: "list_alt_check",
-            description: "A game rule's value, as the running server last reported it",
-            text: "Game rule {rule}",
+            description: t("games.minecraft.blocks.gameRule.description"),
+            text: t("games.minecraft.blocks.gameRule.text"),
             inputs: { rule },
             type: "text",
             read: ({ rule }: { rule: string }) => {
                 const value = ctx.state.gamerules[rule];
-                if (value === undefined) throw new Error(`The server has not reported ${rule} yet; start it first`);
+                if (value === undefined) throw new Error(t("games.minecraft.blocks.gameRule.notReported", { rule }));
                 return value;
             },
         },
@@ -197,9 +198,9 @@ export function minecraftBlocks(ctx: Server): BlockSet {
 }
 
 function coreBlocks(ctx: Server): BlockSet {
-    const world = { type: "text", name: "World" } as const;
+    const world = { type: "text", name: t("games.minecraft.blocks.worldInput") } as const;
     const roster = (id: string, name: string, icon: string, flag: "whitelisted" | "op" | "banned"): BlockValueDefinition => ({
-        id, name, category: "Players", icon, type: "list<player>",
+        id, name, category: t("blocks.categories.players"), icon, type: "list<player>",
         read: async () => (await listListed(ctx)).filter((entry) => entry[flag]).map((entry) => entry.name),
     });
     const rules = gameruleBlocks(ctx);
@@ -209,61 +210,61 @@ function coreBlocks(ctx: Server): BlockSet {
             rules.command,
             {
                 id: "switch-world",
-                name: "Switch World",
-                category: "Worlds",
+                name: t("games.minecraft.blocks.switchWorld.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "public",
-                description: "Makes a world on this server the one it starts with; the server must be stopped",
-                text: "Switch to world {world}",
+                description: t("games.minecraft.blocks.switchWorld.description"),
+                text: t("games.minecraft.blocks.switchWorld.text"),
                 inputs: { world },
                 run: async ({ world }: { world: string }) => {
                     if (!(await listWorlds(ctx)).some((w) => w.name.toLowerCase() === world.toLowerCase())) {
-                        throw new Error(`This server has no world named "${world}"; Create World makes one`);
+                        throw new Error(t("games.minecraft.blocks.switchWorld.noWorld", { world }));
                     }
                     await activateWorld(ctx, world);
                 },
             },
             {
                 id: "create-world",
-                name: "Create World",
-                category: "Worlds",
+                name: t("games.minecraft.blocks.createWorld.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "add_location_alt",
-                description: "Makes a new world the one the server starts with; it generates on the next start",
-                text: "Create world {world} from seed {seed}",
-                inputs: { world, seed: { type: "text", name: "Seed", optional: true } },
+                description: t("games.minecraft.blocks.createWorld.description"),
+                text: t("games.minecraft.blocks.createWorld.text"),
+                inputs: { world, seed: { type: "text", name: t("games.minecraft.blocks.createWorld.inputs.seed.name"), optional: true } },
                 run: async ({ world, seed }: { world: string; seed?: string }) => {
                     await activateWorld(ctx, world, seed, true);
                 },
             },
             {
                 id: "delete-world",
-                name: "Delete World",
-                category: "Worlds",
+                name: t("games.minecraft.blocks.deleteWorld.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "delete",
-                description: "Moves a world, with its Nether and End, to the trash; the server must be stopped",
-                text: "Delete world {world}",
+                description: t("games.minecraft.blocks.deleteWorld.description"),
+                text: t("games.minecraft.blocks.deleteWorld.text"),
                 inputs: { world },
                 run: ({ world }: { world: string }) => removeWorld(ctx, world),
             },
             {
                 id: "reset-world",
-                name: "Reset the World",
-                category: "Worlds",
+                name: t("games.minecraft.blocks.resetWorld.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "restart_alt",
-                description: "Moves the active world to the trash, so the next start generates it fresh",
+                description: t("games.minecraft.blocks.resetWorld.description"),
                 run: () => resetWorldFiles(ctx),
             },
             {
                 id: "install-software",
-                name: "Install Server Software",
-                category: "Server",
+                name: t("games.minecraft.blocks.installSoftware.name"),
+                category: t("blocks.categories.server"),
                 icon: "deployed_code",
-                description: "Installs a server software for a Minecraft version over this one; the server must be stopped",
-                text: "Install {software} {version}",
+                description: t("games.minecraft.blocks.installSoftware.description"),
+                text: t("games.minecraft.blocks.installSoftware.text"),
                 inputs: {
-                    software: { type: "text", name: "Software", choices: SOFTWARE_IDS.map((value) => ({ label: SOFTWARE_NAMES[value], value })) },
+                    software: { type: "text", name: t("games.minecraft.blocks.installSoftware.inputs.software.name"), choices: SOFTWARE_IDS.map((value) => ({ label: SOFTWARE_NAMES[value], value })) },
                     version: {
                         type: "text",
-                        name: "Version",
+                        name: t("games.minecraft.blocks.installSoftware.inputs.version.name"),
                         maxLength: 64,
                         // the releases of the software picked beside it; a snapshot is typed in
                         anyValue: true,
@@ -281,13 +282,13 @@ function coreBlocks(ctx: Server): BlockSet {
             },
             needsCall(ctx, "deletePlugin", {
                 id: "install-plugin",
-                name: "Install Plugin",
-                category: "Plugins",
+                name: t("games.minecraft.blocks.installPlugin.name"),
+                category: t("serviceMain.categories.plugins"),
                 icon: "download",
-                description: "Installs a build of a Modrinth plugin or mod for this server's software and Minecraft version, the newest unless one is picked; it loads when the server next starts",
-                text: "Install plugin {plugin} version {version}",
+                description: t("games.minecraft.blocks.installPlugin.description"),
+                text: t("games.minecraft.blocks.installPlugin.text"),
                 inputs: {
-                    plugin: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address, such as essentialsx" },
+                    plugin: { type: "text", name: t("games.minecraft.blocks.installPlugin.inputs.plugin.name"), description: t("games.minecraft.blocks.installPlugin.inputs.plugin.description") },
                     version: versionInput("plugin", async (plugin) => (await pluginBuilds(plugin, pluginTarget(ctx.state), livePluginInstallDeps(ctx))).builds),
                 },
                 output: "plugin",
@@ -297,33 +298,33 @@ function coreBlocks(ctx: Server): BlockSet {
             }),
             needsCall(ctx, "deletePlugin", {
                 id: "delete-plugin",
-                name: "Delete Plugin",
-                category: "Plugins",
+                name: t("games.minecraft.blocks.deletePlugin.name"),
+                category: t("serviceMain.categories.plugins"),
                 icon: "delete",
-                description: "Moves a plugin's file to the trash",
-                text: "Delete plugin {file}",
-                inputs: { file: { type: "text", name: "File Name" } },
+                description: t("games.minecraft.blocks.deletePlugin.description"),
+                text: t("games.minecraft.blocks.deletePlugin.text"),
+                inputs: { file: { type: "text", name: t("games.minecraft.blocks.deletePlugin.inputs.file.name") } },
                 run: ({ file }: { file: string }) => removePlugin(ctx, file),
             }),
             needsCall(ctx, "uninstallAllPlugins", {
                 id: "uninstall-plugins",
-                name: "Uninstall Every Plugin",
-                category: "Plugins",
+                name: t("games.minecraft.blocks.uninstallPlugins.name"),
+                category: t("serviceMain.categories.plugins"),
                 icon: "delete_sweep",
-                description: "Moves every plugin and mod to the trash, and gives how many went",
+                description: t("games.minecraft.blocks.uninstallPlugins.description"),
                 output: "number",
-                outputName: "Plugins Removed",
+                outputName: t("games.minecraft.blocks.uninstallPlugins.outputName"),
                 run: () => uninstallAllPlugins(ctx),
             }),
             needsCall(ctx, "installDatapack", {
                 id: "install-datapack",
-                name: "Install Datapack",
-                category: "Datapacks",
+                name: t("games.minecraft.blocks.installDatapack.name"),
+                category: t("serviceMain.categories.datapacks"),
                 icon: "download",
-                description: "Installs a build of a Modrinth datapack for this server's Minecraft version into the active world, the newest unless one is picked",
-                text: "Install datapack {datapack} version {version}",
+                description: t("games.minecraft.blocks.installDatapack.description"),
+                text: t("games.minecraft.blocks.installDatapack.text"),
                 inputs: {
-                    datapack: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address, such as terralith" },
+                    datapack: { type: "text", name: t("games.minecraft.blocks.installDatapack.inputs.datapack.name"), description: t("games.minecraft.blocks.installDatapack.inputs.datapack.description") },
                     version: versionInput("datapack", (datapack) => runGameCall(ctx, "listDatapackVersions", { projectId: datapack })),
                 },
                 output: "datapack",
@@ -332,34 +333,34 @@ function coreBlocks(ctx: Server): BlockSet {
                     const installed = await runGameCall(ctx, "installDatapack", { projectId: datapack, ...(versionId ? { versionId } : {}) });
                     const listing = await runGameCall(ctx, "listDatapacks", undefined);
                     const pack = listing.packs.find((p) => p.name === installed.name);
-                    if (!pack) throw new Error(`${installed.name} was installed, but the active world doesn't list it`);
+                    if (!pack) throw new Error(t("games.minecraft.blocks.installDatapack.notListed", { name: installed.name }));
                     return { name: pack.name, title: pack.record?.title ?? "", version: pack.record?.version ?? "" };
                 },
             }),
             needsCall(ctx, "removeDatapack", {
                 id: "remove-datapack",
-                name: "Remove Datapack",
-                category: "Datapacks",
+                name: t("games.minecraft.blocks.removeDatapack.name"),
+                category: t("serviceMain.categories.datapacks"),
                 icon: "delete",
-                description: "Moves a datapack out of the active world into the trash",
-                text: "Remove datapack {datapack}",
-                inputs: { datapack: { type: "text", name: "Datapack", description: "Its name, as Datapacks lists it" } },
+                description: t("games.minecraft.blocks.removeDatapack.description"),
+                text: t("games.minecraft.blocks.removeDatapack.text"),
+                inputs: { datapack: { type: "text", name: t("games.minecraft.blocks.removeDatapack.inputs.datapack.name"), description: t("games.minecraft.blocks.removeDatapack.inputs.datapack.description") } },
                 run: async ({ datapack }: { datapack: string }) => {
                     // the tab removes what it listed; a block can name anything, so it is checked first
                     const listing = await runGameCall(ctx, "listDatapacks", undefined);
-                    if (!listing.packs.some((p) => p.name === datapack)) throw new Error(`The active world has no datapack named ${datapack}`);
+                    if (!listing.packs.some((p) => p.name === datapack)) throw new Error(t("games.minecraft.blocks.removeDatapack.noDatapack", { datapack }));
                     await runGameCall(ctx, "removeDatapack", { name: datapack });
                 },
             }),
             needsCall(ctx, "installModpack", {
                 id: "install-modpack",
-                name: "Install Modpack",
-                category: "Modpack",
+                name: t("games.minecraft.blocks.installModpack.name"),
+                category: t("serviceMain.categories.modpack"),
                 icon: "package_2",
-                description: "Installs a Modrinth modpack in place of the server's mods, while the server is stopped; with no version, its newest",
-                text: "Install modpack {modpack} version {version}",
+                description: t("games.minecraft.blocks.installModpack.description"),
+                text: t("games.minecraft.blocks.installModpack.text"),
                 inputs: {
-                    modpack: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address" },
+                    modpack: { type: "text", name: t("games.minecraft.blocks.installModpack.inputs.modpack.name"), description: t("games.minecraft.blocks.installModpack.inputs.modpack.description") },
                     version: versionInput("modpack", (modpack) => runGameCall(ctx, "listModpackVersions", { projectId: modpack })),
                 },
                 run: async ({ modpack, version }: { modpack: string; version?: string }) => {
@@ -369,23 +370,23 @@ function coreBlocks(ctx: Server): BlockSet {
             }),
             needsCall(ctx, "removeModpack", {
                 id: "remove-modpack",
-                name: "Remove Modpack",
-                category: "Modpack",
+                name: t("games.minecraft.blocks.removeModpack.name"),
+                category: t("serviceMain.categories.modpack"),
                 icon: "delete",
-                description: "Moves the modpack's files to the trash, keeping the server software, while the server is stopped",
+                description: t("games.minecraft.blocks.removeModpack.description"),
                 run: async () => {
                     await runGameCall(ctx, "removeModpack", undefined);
                 },
             }),
             needsCall(ctx, "selectResourcePack", {
                 id: "set-resource-pack",
-                name: "Set Resource Pack",
-                category: "Resource Pack",
+                name: t("games.minecraft.blocks.setResourcePack.name"),
+                category: t("serviceMain.categories.resourcePack"),
                 icon: "palette",
-                description: "Offers players a build of a Modrinth resource pack for this server's Minecraft version when they join, the newest unless one is picked, in place of the one it offered",
-                text: "Set the resource pack to {pack} version {version}",
+                description: t("games.minecraft.blocks.setResourcePack.description"),
+                text: t("games.minecraft.blocks.setResourcePack.text"),
                 inputs: {
-                    pack: { type: "text", name: "Modrinth Project", description: "Its id or the name in its Modrinth address" },
+                    pack: { type: "text", name: t("games.minecraft.blocks.setResourcePack.inputs.pack.name"), description: t("games.minecraft.blocks.setResourcePack.inputs.pack.description") },
                     version: versionInput("pack", (pack) => runGameCall(ctx, "listResourcePackVersions", { projectId: pack })),
                 },
                 run: async ({ pack, version }: { pack: string; version?: string }) => {
@@ -395,22 +396,22 @@ function coreBlocks(ctx: Server): BlockSet {
             }),
             needsCall(ctx, "selectResourcePack", {
                 id: "set-resource-pack-address",
-                name: "Set Resource Pack Address",
-                category: "Resource Pack",
+                name: t("games.minecraft.blocks.setResourcePackAddress.name"),
+                category: t("serviceMain.categories.resourcePack"),
                 icon: "link",
-                description: "Offers players the resource pack at an address when they join, in place of the one it offered",
-                text: "Set the resource pack to the one at {address}",
-                inputs: { address: { type: "url", name: "Address" } },
+                description: t("games.minecraft.blocks.setResourcePackAddress.description"),
+                text: t("games.minecraft.blocks.setResourcePackAddress.text"),
+                inputs: { address: { type: "url", name: t("games.minecraft.blocks.setResourcePackAddress.inputs.address.name") } },
                 run: async ({ address }: { address: string }) => {
                     await runGameCall(ctx, "selectResourcePack", { url: address });
                 },
             }),
             needsCall(ctx, "removeResourcePack", {
                 id: "remove-resource-pack",
-                name: "Remove Resource Pack",
-                category: "Resource Pack",
+                name: t("games.minecraft.blocks.removeResourcePack.name"),
+                category: t("serviceMain.categories.resourcePack"),
                 icon: "delete",
-                description: "Stops offering players a resource pack when they join",
+                description: t("games.minecraft.blocks.removeResourcePack.description"),
                 run: async () => {
                     await runGameCall(ctx, "removeResourcePack", undefined);
                 },
@@ -420,10 +421,10 @@ function coreBlocks(ctx: Server): BlockSet {
             rules.value,
             needsCall(ctx, "listDatapacks", {
                 id: "datapacks",
-                name: "Datapacks",
-                category: "Datapacks",
+                name: t("games.minecraft.blocks.datapacks.name"),
+                category: t("serviceMain.categories.datapacks"),
                 icon: "deployed_code",
-                description: "The datapacks in the active world",
+                description: t("games.minecraft.blocks.datapacks.description"),
                 type: "list<datapack>",
                 read: async () => {
                     const listing = await runGameCall(ctx, "listDatapacks", undefined);
@@ -432,10 +433,10 @@ function coreBlocks(ctx: Server): BlockSet {
             }),
             needsCall(ctx, "readModpack", {
                 id: "modpack",
-                name: "Modpack",
-                category: "Modpack",
+                name: t("games.minecraft.blocks.modpack.name"),
+                category: t("serviceMain.categories.modpack"),
                 icon: "package_2",
-                description: "The modpack the server runs; none when it runs none",
+                description: t("games.minecraft.blocks.modpack.description"),
                 type: "modpack",
                 optional: true,
                 read: async () => {
@@ -445,73 +446,73 @@ function coreBlocks(ctx: Server): BlockSet {
             }),
             needsCall(ctx, "readResourcePack", {
                 id: "resource-pack",
-                name: "Resource Pack Address",
-                category: "Resource Pack",
+                name: t("games.minecraft.blocks.resourcePack.name"),
+                category: t("serviceMain.categories.resourcePack"),
                 icon: "palette",
-                description: "The address of the resource pack players are offered when they join; none when it offers none",
+                description: t("games.minecraft.blocks.resourcePack.description"),
                 type: "url",
                 optional: true,
                 read: async () => (await runGameCall(ctx, "readResourcePack", undefined)).url || null,
             }),
-            roster("whitelisted-players", "Whitelisted Players", "verified_user", "whitelisted"),
-            roster("operators", "Operators", "shield", "op"),
-            roster("banned-players", "Banned Players", "gavel", "banned"),
+            roster("whitelisted-players", t("games.minecraft.blocks.whitelistedPlayers.name"), "verified_user", "whitelisted"),
+            roster("operators", t("games.minecraft.blocks.operators.name"), "shield", "op"),
+            roster("banned-players", t("games.minecraft.blocks.bannedPlayers.name"), "gavel", "banned"),
             {
                 id: "player-by-uuid",
-                name: "Player by UUID",
-                category: "Players",
+                name: t("games.minecraft.blocks.playerByUuid.name"),
+                category: t("blocks.categories.players"),
                 icon: "badge",
-                description: "The player a UUID belongs to, from the server's player files",
-                text: "Player with UUID {uuid}",
-                inputs: { uuid: { type: "text", name: "UUID" } },
+                description: t("games.minecraft.blocks.playerByUuid.description"),
+                text: t("games.minecraft.blocks.playerByUuid.text"),
+                inputs: { uuid: { type: "text", name: t("games.minecraft.blocks.playerByUuid.inputs.uuid.name") } },
                 type: "player",
                 read: ({ uuid }: { uuid: string }) => playerForUuid(ctx, uuid),
             },
             needsCall(ctx, "listPlayerStats", {
                 id: "player-statistics",
-                name: "All Players' Statistics",
-                category: "Players",
+                name: t("games.minecraft.blocks.allPlayersStatistics.name"),
+                category: t("blocks.categories.players"),
                 icon: "leaderboard",
-                description: "Every player's statistics in the active world, as of its last save",
+                description: t("games.minecraft.blocks.allPlayersStatistics.description"),
                 type: "list<player-statistics>",
                 read: async () => (await listPlayerStats(ctx)).map(statisticsValue),
             }),
             needsCall(ctx, "listPlayerStats", {
                 id: "statistics-of",
-                name: "Statistics of Player",
-                category: "Players",
+                name: t("games.minecraft.blocks.statisticsOf.name"),
+                category: t("blocks.categories.players"),
                 icon: "leaderboard",
-                description: "A player's statistics in the active world, as of its last save",
-                text: "Statistics of {player}",
+                description: t("games.minecraft.blocks.statisticsOf.description"),
+                text: t("games.minecraft.blocks.statisticsOf.text"),
                 inputs: { player },
                 type: "player-statistics",
                 read: async ({ player }: { player: string }) => {
                     const stats = (await listPlayerStats(ctx)).find((s) => s.name.toLowerCase() === player.toLowerCase());
-                    if (!stats) throw new Error(`The active world has no statistics for ${player}`);
+                    if (!stats) throw new Error(t("games.minecraft.blocks.statisticsOf.noStats", { player }));
                     return statisticsValue(stats);
                 },
             }),
             {
                 id: "worlds",
-                name: "Worlds",
-                category: "Worlds",
+                name: t("games.minecraft.blocks.worlds.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "public",
                 type: "list<world>",
                 read: async () => (await listWorlds(ctx)).map((w) => ({ name: w.name, active: w.active, generated: w.generated, nether: w.hasNether, end: w.hasEnd })),
             },
             {
                 id: "active-world",
-                name: "Active World",
-                category: "Worlds",
+                name: t("games.minecraft.blocks.activeWorld.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "public",
-                description: "The name of the world the server starts with",
+                description: t("games.minecraft.blocks.activeWorld.description"),
                 type: "text",
                 read: () => resolveLevelName(ctx),
             },
             {
                 id: "plugins",
-                name: "Plugins",
-                category: "Plugins",
+                name: t("games.minecraft.blocks.plugins.name"),
+                category: t("serviceMain.categories.plugins"),
                 icon: "extension",
                 type: "list<plugin>",
                 read: async () => {

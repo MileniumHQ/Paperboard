@@ -4,9 +4,10 @@ import type { RpcContext } from "./context";
 import { rpcModule } from "./dispatch";
 import { Refusal } from "./errors";
 import { devices } from "../system/devices";
+import { t } from "../lang";
 
 function thisComputer(ctx: RpcContext): string {
-    if (!ctx.peers) throw new Refusal("This daemon keeps no peers, so its devices can't say which computer they're in");
+    if (!ctx.peers) throw new Refusal(t("devices.noPeers"));
     return ctx.peers.ownId();
 }
 
@@ -21,5 +22,5 @@ export const devicesRpc = rpcModule(
             return { success: true };
         },
     },
-    "The devices plugged in couldn't be read",
+    () => t("rpc.devicesFailed"),
 );

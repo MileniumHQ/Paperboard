@@ -6,6 +6,7 @@ import type { DataDirState } from "../shared/shellContract";
 import connectionPool from "./communication/papercrane/ConnectionPool";
 import { chooseDataDir, refusalFor } from "./dataDirMove";
 import { agreeToQuit, confirmQuit } from "./quitGate";
+import { t } from "../shared/lang";
 
 /** The daemon this app started itself; only its folder is this app's to move. */
 const ownDaemon = () => connectionPool.getClient("local")?.getEmbeddedServer() ?? null;
@@ -25,14 +26,14 @@ export const checkDataDir = (dir: string, migrate: boolean): string | null => re
  */
 export async function changeDataDir(dir: string, migrate: boolean): Promise<boolean> {
     const state = dataDirState();
-    if (!state.movable) throw new Error("This Paperboard folder can't be changed here.");
+    if (!state.movable) throw new Error(t("dataDirMove.notMovable"));
     // a game server or terminal keeps running through a restart, from the folder it started in
     const daemon = ownDaemon()!;
     const running = daemon.engine.workloadRoots();
     if (running.length > 0) {
         const { panels } = await daemon.engine.listPanels();
         const owners = [...new Set(running.map(({ owner }) => panels.find((panel) => panel.id === owner)?.name ?? owner ?? "Paperboard"))];
-        throw new Error(`Stop what's running in ${owners.join(", ")} first.`);
+        throw new Error(t("dataDirMove.stopFirst", { owners: owners.join(t("common.listSeparator")) }));
     }
     const current = state.dir;
     const refusal = refusalFor(current, dir, migrate);

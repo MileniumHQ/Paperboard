@@ -4,7 +4,7 @@
 // a folder of two hundred models costs one WebGL context, not two hundred.
 import { WebGLRenderer } from "three";
 import { loadModel, ModelError } from "./load";
-import { MODEL_MESSAGES } from "./messages";
+import { modelMessage } from "./messages";
 import { configureRenderer, Stage } from "./stage";
 import type { PaperModelFormat } from "../PaperPreview/kinds";
 
@@ -70,10 +70,10 @@ async function draw(src: string, format: PaperModelFormat, size: number, signal?
         // a context lost while the model loaded (too many live viewers) draws
         // nothing: its picture would be blank, so it is refused, not kept
         const lost = () => renderer.getContext().isContextLost();
-        if (lost()) throw new ModelError(MODEL_MESSAGES.lost, true);
+        if (lost()) throw new ModelError(modelMessage("lost"), true);
         return await new Promise<Blob>((resolve, reject) =>
             renderer.domElement.toBlob((blob) => {
-                if (lost()) reject(new ModelError(MODEL_MESSAGES.lost, true));
+                if (lost()) reject(new ModelError(modelMessage("lost"), true));
                 else if (blob) resolve(blob);
                 else reject(new Error("renderModelThumbnail: the picture couldn't be encoded"));
             }, "image/png"),

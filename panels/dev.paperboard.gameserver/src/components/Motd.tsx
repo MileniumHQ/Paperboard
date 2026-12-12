@@ -27,6 +27,7 @@ import {
 import { errorMessage } from "../lib/failure";
 import { motdClasses } from "./MotdPreview";
 import styles from "./Motd.module.css";
+import { t } from "../lang";
 
 export { MotdPreview } from "./MotdPreview";
 
@@ -335,7 +336,7 @@ export function MotdEditor(props: {
 
     const save = async () => {
         await saving.run(
-            "Couldn't save the message",
+            t("motd.saveFailedTitle"),
             async () => {
                 await props.save(props.dialect.serialize(doc));
                 props.onClose();
@@ -354,16 +355,16 @@ export function MotdEditor(props: {
             size="medium"
             footer={
                 <>
-                    <PaperButton variant="text" onClick={props.onClose}>Cancel</PaperButton>
+                    <PaperButton variant="text" onClick={props.onClose}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant="primary" disabled={!loaded() || saving.busy()} onClick={() => void save()}>
-                        Save
+                        {t("common.save")}
                     </PaperButton>
                 </>
             }
         >
             <Show
                 when={!loadError()}
-                fallback={<PaperError fill title={`Couldn't load ${props.source}`} error={loadError()} action={{ label: "Try again", onClick: () => void load() }} />}
+                fallback={<PaperError fill title={t("motd.loadFailedTitle", { source: props.source })} error={loadError()} action={{ label: t("motd.tryAgain"), onClick: () => void load() }} />}
             >
                 <PaperFlex direction="column" gap="half" fullWidth>
                     <PaperFlex direction="row" gap="onefourth" align="center" wrap class={styles.palette}>
@@ -386,8 +387,8 @@ export function MotdEditor(props: {
                         <PaperButton
                             size="tiny"
                             icon
-                            title="Clear formatting"
-                            aria-label="Clear formatting"
+                            title={t("motd.clearFormatting")}
+                            aria-label={t("motd.clearFormatting")}
                             disabled={!loaded()}
                             onMouseDown={keepSelection}
                             onClick={() => applyFormat("r")}

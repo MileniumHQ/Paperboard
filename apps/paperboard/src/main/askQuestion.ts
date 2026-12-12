@@ -3,6 +3,7 @@
 import { app, dialog, type BrowserWindow } from "electron";
 import type { Question } from "../shared/question";
 import { askShell } from "./shellAsk";
+import { t } from "../shared/lang";
 
 // a shell that is stuck, or that isn't up, doesn't take the question
 const TAKE_MS = 1_500;
@@ -27,7 +28,8 @@ async function askSystem(question: Question, signal: AbortSignal): Promise<boole
     // the app may be in the background, with its prompt behind what's in front
     if (process.platform === "darwin") app.focus({ steal: true });
     // macOS and Windows put the answer first in their own order; GTK takes Cancel first
-    const buttons = process.platform === "linux" ? ["Cancel", question.confirm] : [question.confirm, "Cancel"];
+    const cancel = t("common.cancel");
+    const buttons = process.platform === "linux" ? [cancel, question.confirm] : [question.confirm, cancel];
     const yes = buttons.indexOf(question.confirm);
     const { response } = await dialog.showMessageBox({
         type: question.danger ? "warning" : "question",
@@ -36,7 +38,7 @@ async function askSystem(question: Question, signal: AbortSignal): Promise<boole
         detail: question.body,
         buttons,
         defaultId: yes,
-        cancelId: buttons.indexOf("Cancel"),
+        cancelId: buttons.indexOf(cancel),
         noLink: true,
         signal,
     });

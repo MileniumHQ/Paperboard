@@ -7,6 +7,7 @@ import { trashDirName } from "../../service/trash";
 import { unlessMissing } from "../../service/failures";
 import { fileWorldUploads } from "../../service/worldUploads";
 import { freeName } from "../../core/worlds";
+import { t } from "../../lang";
 
 /** One .wld file in a server's worlds folder, as the Worlds tab shows it. */
 export interface TerrariaWorld {
@@ -59,7 +60,7 @@ export async function listWorlds(directory: string, active: string): Promise<Ter
 }
 
 /** Uploads land here first and become worlds only once they read as one. */
-export const uploads = fileWorldUploads({ dir: ".terraria-upload", extension: ".wld", what: "a world", check: readHeader });
+export const uploads = fileWorldUploads({ dir: ".terraria-upload", extension: ".wld", get what() { return t("games.terraria.worldStore.what"); }, check: readHeader });
 
 /** A file name for an uploaded world: its own name, minus what file names can't hold */
 export function suggestedWorldName(title: string, taken: readonly string[]): string {
@@ -97,7 +98,7 @@ export async function trashWorld(root: string, name: unknown): Promise<void> {
     // tModLoader keeps the modded part of a world beside it, as .twld
     const own = [world, `${checked}.twld`];
     const files = entries.filter((file) => own.some((base) => file === base || (file.startsWith(base) && /^\.bak\d*$/.test(file.slice(base.length)))));
-    if (!files.some((file) => file.startsWith(world))) throw new Error(`There is no world named "${checked}"`);
+    if (!files.some((file) => file.startsWith(world))) throw new Error(t("games.terraria.worldStore.noWorld", { name: checked }));
     const trash = path.join(root, trashDirName(), "worlds");
     await fs.mkdir(trash, { recursive: true });
     for (const file of files) await fs.rename(path.join(directory, file), path.join(trash, file));

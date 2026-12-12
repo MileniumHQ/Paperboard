@@ -5,6 +5,7 @@ import { driveOn } from "./client";
 import type { Trashed } from "./lib/contract";
 import type { Places } from "./places";
 import { placeKey } from "./places";
+import { t } from "./lang";
 
 export interface TrashedHere extends Trashed {
     /** what it is known by here */
@@ -19,10 +20,10 @@ export function createReadEverywhere<T extends { key: string }>(places: Places, 
         async (ids: string) => {
             const computers = ids.split("\n");
             const answers = await Promise.allSettled(computers.map(read));
-            const nameOf = (id: string) => places.computers().find((computer) => computer.id === id)?.name ?? "A computer";
+            const nameOf = (id: string) => places.computers().find((computer) => computer.id === id)?.name ?? t("common.aComputer");
             return {
                 items: answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : [])),
-                failed: answers.flatMap((answer, i) => (answer.status === "fulfilled" ? [] : [{ key: computers[i]!, why: `${nameOf(computers[i]!)}: ${answer.reason instanceof Error ? answer.reason.message : String(answer.reason)}` }])),
+                failed: answers.flatMap((answer, i) => (answer.status === "fulfilled" ? [] : [{ key: computers[i]!, why: t("common.computerFailed", { computer: nameOf(computers[i]!), error: answer.reason instanceof Error ? answer.reason.message : String(answer.reason) }) }])),
             };
         },
         { source: () => reachable() || null, key: "key" },

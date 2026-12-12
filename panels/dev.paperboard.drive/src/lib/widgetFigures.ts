@@ -1,6 +1,8 @@
 // What Drive's Home widgets work out from the service's answers: each disk's
 // space once, and how a time reads in a list.
 import type { Place } from "./contract";
+import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 export interface DiskSpace {
     id: string;
@@ -40,8 +42,8 @@ export function fullness(disk: Pick<DiskSpace, "free" | "total">): "ok" | "filli
 export function whenLabel(at: number, now: number): string {
     const day = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
     const days = Math.round((day(now) - day(at)) / 86_400_000);
-    if (days <= 0) return new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-    if (days === 1) return "Yesterday";
+    if (days <= 0) return new Date(at).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
+    if (days === 1) return t("widget.yesterday");
     const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
-    return new Date(at).toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" });
+    return new Date(at).toLocaleDateString(currentLanguage(), sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" });
 }

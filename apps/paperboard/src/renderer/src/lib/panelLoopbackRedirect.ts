@@ -12,6 +12,7 @@
 import { parseLoopbackRedirectUri, type PanelLoopbackRedirectResult } from "../../../shared/loopbackRedirect";
 import { isBrowserShell, logToMain, shellIpc, type ShellIpc } from "./shell";
 import { errorMessage } from "@mileniumhq/paperapi";
+import { t } from "../../../shared/lang";
 
 export const LOOPBACK_REDIRECT_REQUEST = "paperboard:loopback-redirect";
 export const LOOPBACK_REDIRECT_CANCEL = `${LOOPBACK_REDIRECT_REQUEST}-cancel`;
@@ -69,10 +70,10 @@ export function createFrameLoopbackRedirects(computerId: string, host: LoopbackR
             const redirect = parseLoopbackRedirectUri(redirectUri);
             if (typeof redirect === "string") return failed("invalid-request", redirect);
             if (host.browser()) {
-                return failed("unavailable", "Paperboard in a web browser cannot catch a sign-in redirect on this device. Open the Paperboard app, or paste the address the browser ended on.");
+                return failed("unavailable", t("loopbackRedirect.browser"));
             }
             if (computerId === LOCAL_COMPUTER_ID) return { status: "local" };
-            if (open.size > 0) return failed("busy", "This panel is already waiting for a sign-in redirect");
+            if (open.size > 0) return failed("busy", t("loopbackRedirect.busy"));
             const shellId = crypto.randomUUID();
             open.set(requestId, shellId);
             try {

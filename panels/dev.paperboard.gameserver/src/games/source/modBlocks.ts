@@ -3,29 +3,30 @@
 import type { BlockFile, BlockSet } from "@mileniumhq/paperapi";
 import type { Server } from "../../service/server";
 import { SOURCE_CALLS as ids } from "./index";
+import { t } from "../../lang";
 
 export async function modBlocks(server: Server): Promise<BlockSet> {
     const { needsCall, runGameCall, withStagedFile } = await import("../../service/blocks");
     const view = () => runGameCall(server, ids.sourcemod, undefined);
-    const plugin = { type: "text", name: "Plugin", choices: async () => (await view()).plugins.map((p) => ({ label: p.title, value: p.file })) };
-    const live = "a running server with SourceMod loaded takes it at once";
+    const plugin = { type: "text", name: t("games.source.blocks.pluginInput"), choices: async () => (await view()).plugins.map((p) => ({ label: p.title, value: p.file })) };
+    const live = t("games.source.blocks.live");
     return {
         values: [
             needsCall(server, ids.sourcemod, {
                 id: "sourcemod",
-                name: "SourceMod Is On",
-                category: "Plugins",
+                name: t("games.source.blocks.sourcemodIsOn.name"),
+                category: t("serviceMain.categories.plugins"),
                 icon: "extension",
-                description: "Whether SourceMod loads when the server next starts",
+                description: t("games.source.blocks.sourcemodIsOn.description"),
                 type: "boolean",
                 read: async () => (await view()).on,
             }),
             needsCall(server, ids.sourcemod, {
                 id: "plugins",
-                name: "Plugins",
-                category: "Plugins",
+                name: t("games.source.blocks.plugins.name"),
+                category: t("serviceMain.categories.plugins"),
                 icon: "extension",
-                description: "The files of SourceMod's plugins, on or off, as Mods lists them; none while SourceMod's files are missing",
+                description: t("games.source.blocks.plugins.description"),
                 type: "list<text>",
                 read: async () => (await view()).plugins.map((p) => p.file),
             }),
@@ -33,35 +34,35 @@ export async function modBlocks(server: Server): Promise<BlockSet> {
         commands: [
             needsCall(server, ids.sourcemodSet, {
                 id: "set-sourcemod",
-                name: "Turn SourceMod On or Off",
-                category: "Plugins",
+                name: t("games.source.blocks.turnSourcemod.name"),
+                category: t("serviceMain.categories.plugins"),
                 icon: "toggle_on",
-                description: "Turns SourceMod on, downloading it the first time, or off, as Mods does; a running server takes it at its next start",
-                text: "Turn SourceMod {on}",
-                inputs: { on: { type: "boolean", name: "On", choices: [{ label: "on", value: true }, { label: "off", value: false }] } },
+                description: t("games.source.blocks.turnSourcemod.description"),
+                text: t("games.source.blocks.turnSourcemod.text"),
+                inputs: { on: { type: "boolean", name: t("games.source.blocks.onInput"), choices: [{ label: t("games.source.blocks.choiceOn"), value: true }, { label: t("games.source.blocks.choiceOff"), value: false }] } },
                 run: async ({ on }: { on: boolean }) => {
                     await runGameCall(server, ids.sourcemodSet, { on });
                 },
             }),
             needsCall(server, ids.plugin, {
                 id: "set-plugin",
-                name: "Turn Plugin On or Off",
-                category: "Plugins",
+                name: t("games.source.blocks.turnPlugin.name"),
+                category: t("serviceMain.categories.plugins"),
                 icon: "toggle_on",
-                description: `Turns a SourceMod plugin on or off, as Mods does; ${live}`,
-                text: "Turn plugin {plugin} {on}",
-                inputs: { plugin, on: { type: "boolean", name: "On", choices: [{ label: "on", value: true }, { label: "off", value: false }] } },
+                description: t("games.source.blocks.turnPlugin.description", { live }),
+                text: t("games.source.blocks.turnPlugin.text"),
+                inputs: { plugin, on: { type: "boolean", name: t("games.source.blocks.onInput"), choices: [{ label: t("games.source.blocks.choiceOn"), value: true }, { label: t("games.source.blocks.choiceOff"), value: false }] } },
                 run: async ({ plugin, on }: { plugin: string; on: boolean }) => {
                     await runGameCall(server, ids.plugin, { file: plugin, on });
                 },
             }),
             needsCall(server, ids.pluginRemove, {
                 id: "remove-plugin",
-                name: "Remove Plugin",
-                category: "Plugins",
+                name: t("games.source.blocks.removePlugin.name"),
+                category: t("serviceMain.categories.plugins"),
                 icon: "delete",
-                description: `Deletes a plugin that was added to SourceMod; one SourceMod comes with can only be turned off. ${live}`,
-                text: "Remove plugin {plugin}",
+                description: t("games.source.blocks.removePlugin.description", { live }),
+                text: t("games.source.blocks.removePlugin.text"),
                 inputs: { plugin },
                 run: async ({ plugin }: { plugin: string }) => {
                     await runGameCall(server, ids.pluginRemove, { file: plugin });
@@ -69,14 +70,14 @@ export async function modBlocks(server: Server): Promise<BlockSet> {
             }),
             needsCall(server, ids.pluginUpload, {
                 id: "add-plugin-file",
-                name: "Add Plugin File",
-                category: "Plugins",
+                name: t("games.source.blocks.addPluginFile.name"),
+                category: t("serviceMain.categories.plugins"),
                 icon: "upload",
-                description: `Adds a compiled SourceMod plugin (.smx), as uploading one in Mods does; SourceMod must be on. ${live}`,
-                text: "Add plugin file {file}",
-                inputs: { file: { type: "file", name: "Plugin File" } },
+                description: t("games.source.blocks.addPluginFile.description", { live }),
+                text: t("games.source.blocks.addPluginFile.text"),
+                inputs: { file: { type: "file", name: t("games.source.blocks.addPluginFile.fileInput") } },
                 output: "list<text>",
-                outputName: "Added Plugins",
+                outputName: t("games.source.blocks.addPluginFile.output"),
                 run: async ({ file }: { file: BlockFile }) => (await withStagedFile(server, file, (stage) => runGameCall(server, ids.pluginUpload, { stage }))).added,
             }),
         ],

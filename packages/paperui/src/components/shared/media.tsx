@@ -23,6 +23,7 @@ import {
     useContextMenuState,
 } from "../PaperContextMenu";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export const PAPER_MEDIA_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
@@ -39,27 +40,27 @@ export function formatMediaTime(seconds: number): string {
     return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
-function mediaErrorMessage(error: MediaError | null, noun: string): string {
+function mediaErrorMessage(error: MediaError | null, kind: "audio" | "video"): string {
     switch (error?.code) {
         case 1:
-            return "Loading stopped";
+            return t("media.loadingStopped");
         case 2:
-            return "Network error";
+            return t("media.networkError");
         case 3:
-            return `Can't decode ${noun}`;
+            return kind === "audio" ? t("media.audio.cantDecode") : t("media.video.cantDecode");
         case 4:
             // also what browsers report for a 404 or an unreachable URL
-            return `Can't load ${noun}`;
+            return kind === "audio" ? t("media.audio.cantLoad") : t("media.video.cantLoad");
         default:
-            return `${noun[0].toUpperCase()}${noun.slice(1)} unavailable`;
+            return kind === "audio" ? t("media.audio.unavailable") : t("media.video.unavailable");
     }
 }
 
 /**
- * One media element's state, kept from its own events. `noun` names the
- * media in error messages ("audio", "video").
+ * One media element's state, kept from its own events. `kind` says which
+ * media it is, for its error messages.
  */
-export function createMediaPlayer(options: { noun: string; onError?: (message: string) => void }) {
+export function createMediaPlayer(options: { kind: "audio" | "video"; onError?: (message: string) => void }) {
     let media: HTMLMediaElement | undefined;
 
     const [playing, setPlaying] = createSignal(false);
@@ -151,7 +152,7 @@ export function createMediaPlayer(options: { noun: string; onError?: (message: s
                 setVolume(e.currentTarget.volume);
             },
             onRateChange: (e: Event & { currentTarget: HTMLMediaElement }) => setRate(e.currentTarget.playbackRate),
-            onError: (e: Event & { currentTarget: HTMLMediaElement }) => fail(mediaErrorMessage(e.currentTarget.error, options.noun)),
+            onError: (e: Event & { currentTarget: HTMLMediaElement }) => fail(mediaErrorMessage(e.currentTarget.error, options.kind)),
         },
 
         async togglePlay() {
@@ -168,8 +169,8 @@ export function createMediaPlayer(options: { noun: string; onError?: (message: s
                 if (err instanceof DOMException && err.name === "AbortError") return;
                 fail(
                     err instanceof DOMException && err.name === "NotAllowedError"
-                        ? "Playback blocked"
-                        : mediaErrorMessage(media.error, options.noun),
+                        ? t("media.playbackBlocked")
+                        : mediaErrorMessage(media.error, options.kind),
                 );
             }
         },
@@ -234,7 +235,7 @@ export function MediaPlayButton(props: { player: MediaPlayer; class?: string }) 
             icon
             size="small"
             class={cx(styles.play, props.class)}
-            aria-label={props.player.playing() ? "Pause" : "Play"}
+            aria-label={props.player.playing() ? t("common.pause") : t("common.play")}
             disabled={props.player.error() !== null}
             onClick={() => void props.player.togglePlay()}
         >
@@ -249,7 +250,7 @@ export function MediaError(props: { player: MediaPlayer }) {
         <div class={styles.error} role="alert">
             <span class={styles.errorText}>{props.player.error()}</span>
             <PaperButton size="tiny" onClick={() => props.player.retry()}>
-                Retry
+                {t("common.retry")}
             </PaperButton>
         </div>
     );
@@ -270,8 +271,8 @@ export function MediaSeek(props: { player: MediaPlayer }) {
             step="any"
             value={p.currentTime()}
             disabled={!p.hasDuration()}
-            aria-label="Seek"
-            aria-valuetext={`${formatMediaTime(p.currentTime())} of ${formatMediaTime(p.duration())}`}
+            aria-label={t("media.seek")}
+            aria-valuetext={t("media.seekValue", { current: formatMediaTime(p.currentTime()), total: formatMediaTime(p.duration()) })}
             onInput={(e) => p.seekTo(Number(e.currentTarget.value))}
             onKeyDown={(e) => p.onSeekKey(e)}
         />
@@ -363,8 +364,8 @@ export function MediaActions(props: { player: MediaPlayer; label: string; childr
                 icon
                 size="small"
                 variant="text"
-                aria-label={p.muted() ? "Unmute" : "Mute"}
-                aria-description={`Volume ${Math.round(p.effectiveVolume() * 100)}%. Arrow keys change it.`}
+                aria-label={p.muted() ? t("media.unmute") : t("media.mute")}
+                aria-description={t("media.volumeHint", { percent: Math.round(p.effectiveVolume() * 100) })}
                 onClick={() => p.toggleMute()}
                 onKeyDown={onVolumeKey}
                 onPointerEnter={openVolume}
@@ -392,8 +393,8 @@ export function MediaActions(props: { player: MediaPlayer; label: string; childr
                                 step={VOLUME_STEP}
                                 value={p.effectiveVolume()}
                                 tabIndex={-1}
-                                aria-label="Volume"
-                                valueText={(v) => `${Math.round(v * 100)}%`}
+                                aria-label={t("media.volume")}
+                                valueText={(v) => t("media.percent", { percent: Math.round(v * 100) })}
                                 onInput={(v) => p.setVolumeLevel(v)}
                             />
                         </div>
@@ -416,17 +417,17 @@ export function MediaActions(props: { player: MediaPlayer; label: string; childr
             </PaperButton>
 
             <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
-                <PaperContextMenuSub label="Playback speed" icon="speed">
+                <PaperContextMenuSub label={t("media.speed")} icon="speed">
                     <For each={PAPER_MEDIA_RATES}>
                         {(r) => (
                             <PaperContextMenuItem value={`speed-${r}`} checked={p.rate() === r} onClick={() => p.setRate(r)}>
-                                {r === 1 ? "Normal" : `${r}x`}
+                                {r === 1 ? t("media.normal") : t("media.rate", { rate: r })}
                             </PaperContextMenuItem>
                         )}
                     </For>
                 </PaperContextMenuSub>
                 <PaperContextMenuItem value="loop" icon="repeat" checked={p.loop()} onClick={() => p.toggleLoop()}>
-                    Loop
+                    {t("media.loop")}
                 </PaperContextMenuItem>
             </PaperContextMenu>
         </div>

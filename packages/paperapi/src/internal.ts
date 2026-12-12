@@ -3,5 +3,6 @@
 // installed, and the store listing's shape and limits. The wait for a
 // painted page is "@mileniumhq/paperapi/internal/paint": it needs a
 // document, which the registry's worker has none of.
+export * from "./panelLanguages";
 export * from "./panelMerge";
 export * from "./storeListing";

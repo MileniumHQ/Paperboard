@@ -30,23 +30,22 @@ import {
 import { DeleteBotModal, ReplaceTokenModal } from "./BotDialogs";
 import { PlatformPicker } from "./Setup";
 import { PANEL_NAME, type BotRef, type BotsComputer, type BotsState, type PlacedBot } from "../state";
-import { count } from "../types";
 import { botImage } from "../picture";
-import { PLATFORM_INFO, type Platform } from "../platforms";
+import { PLATFORM_INFO, placeCount, type Platform } from "../platforms";
+import { t } from "../lang";
 
 /** "Discord · 3 servers" for a bot online, or why it isn't, as its card says it. */
 function botStatusText(bot: PlacedBot): string {
     const state = botState(bot);
-    return state ? `${PLATFORM_INFO[bot.platform].name} · ${state}` : PLATFORM_INFO[bot.platform].name;
+    return state ? t("home.status.platformState", { platform: PLATFORM_INFO[bot.platform].name, state }) : PLATFORM_INFO[bot.platform].name;
 }
 
 // null for a bot online on a platform that can't list where it is: the badge says Online
 function botState(bot: PlacedBot): string | null {
-    const place = PLATFORM_INFO[bot.platform].place;
-    if (bot.connected) return place ? count(bot.guildCount, place.one) : null;
-    if (!bot.hasToken) return "Needs a token";
-    if (bot.connecting) return "Connecting…";
-    return bot.enabled ? "Offline" : "Off";
+    if (bot.connected) return placeCount(bot.platform, bot.guildCount);
+    if (!bot.hasToken) return t("home.status.needsToken");
+    if (bot.connecting) return t("home.status.connecting");
+    return bot.enabled ? t("home.status.offline") : t("home.status.off");
 }
 
 export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef) => void; onNew: (platform: Platform) => void }) {
@@ -58,7 +57,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
         panel: PANEL_NAME,
         what: "bots",
         problem: (computer) => computer.state?.botsError,
-        onRetry: ({ id }) => void reading.run("Couldn't read the saved bots", () => props.bots.readAgain(id)),
+        onRetry: ({ id }) => void reading.run(t("home.couldntRead"), () => props.bots.readAgain(id)),
         listed: (computer) => Boolean(computer.state?.bots.length),
     });
     // a switch flips once saved; its thump waits for the bot to be on or off.
@@ -73,7 +72,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
         try {
             await props.bots.setEnabled(bot, enabled);
         } catch (err) {
-            if (flips.get(bot.key) === mine) mine.toast = showError(enabled ? `${bot.name} didn't come online` : `${bot.name} didn't go offline`, err);
+            if (flips.get(bot.key) === mine) mine.toast = showError(enabled ? t("home.cameOnlineFailed", { name: bot.name }) : t("home.wentOfflineFailed", { name: bot.name }), err);
         }
     };
 
@@ -106,7 +105,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
         <PaperEffect variant="success">
             <PaperButton variant="success" disabled={!props.bots.answered()} onClick={() => setPicking(true)}>
                 <PaperIcon>add</PaperIcon>
-                New bot
+                {t("home.newBot")}
             </PaperButton>
         </PaperEffect>
     );
@@ -114,18 +113,18 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
     return (
         <PaperFlex fullWidth fullHeight overflowY="auto">
             <PaperPage width="wide">
-                <PaperPageHeader icon="smart_toy" title="Bots">
+                <PaperPageHeader icon="smart_toy" title={t("home.title")}>
                     {/* an empty page offers this in its empty state instead */}
                     <Show when={!emptyShown()}>{newBot()}</Show>
                 </PaperPageHeader>
                 <PaperComputerNotes {...unlisted()} />
-                <Show when={props.bots.loaded()} fallback={<PaperLoader loaderStatus="indeterminate" label="Loading bots" />}>
+                <Show when={props.bots.loaded()} fallback={<PaperLoader loaderStatus="indeterminate" label={t("home.loading")} />}>
                     <Show
                         when={props.bots.list().length > 0}
                         fallback={
                             // a list that couldn't be read, or wasn't yet, is not an empty one
                             <Show when={emptyShown()}>
-                                <PaperEmptyState icon="smart_toy" title="No bots yet" description="Make a bot for Discord, Telegram or Slack, then decide what it does in Blocks.">
+                                <PaperEmptyState icon="smart_toy" title={t("home.empty.title")} description={t("home.empty.description")}>
                                     {newBot()}
                                 </PaperEmptyState>
                             </Show>
@@ -147,10 +146,10 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                                         subtitle={botStatusText(bot)}
                                         description={bot.away ? computerAway(props.bots.computer(bot.computer), PANEL_NAME)?.title : held(bot) || bot.connected ? undefined : bot.lastError ?? undefined}
                                         badge={
-                                            <Show when={!held(bot)} fallback={<PaperBadge>{bot.away ? "Unreachable" : "Connecting"}</PaperBadge>}>
+                                            <Show when={!held(bot)} fallback={<PaperBadge>{bot.away ? t("home.badge.unreachable") : t("home.badge.connecting")}</PaperBadge>}>
                                                 {bot.connected
-                                                    ? <PaperBadge variant="success">Online</PaperBadge>
-                                                    : bot.enabled && bot.lastError ? <PaperBadge variant="danger">Error</PaperBadge> : undefined}
+                                                    ? <PaperBadge variant="success">{t("common.online")}</PaperBadge>
+                                                    : bot.enabled && bot.lastError ? <PaperBadge variant="danger">{t("home.badge.error")}</PaperBadge> : undefined}
                                             </Show>
                                         }
                                         onClick={() => { if (!held(bot)) props.onOpen(bot); }}
@@ -158,8 +157,8 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                                             <PaperToggle
                                                 checked={bot.enabled}
                                                 disabled={!bot.hasToken || held(bot)}
-                                                aria-label={`${bot.name} is on`}
-                                                title={bot.enabled ? "On: runs while Paperboard does" : "Off"}
+                                                aria-label={t("common.botIsOn", { name: bot.name })}
+                                                title={bot.enabled ? t("common.runsWhilePaperboard") : t("common.off")}
                                                 onChange={(enabled) => setEnabled(bot, enabled)}
                                             />
                                         }
@@ -168,8 +167,8 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                                                 icon
                                                 variant="text"
                                                 disabled={held(bot)}
-                                                title="More"
-                                                aria-label={`More for ${bot.name}`}
+                                                title={t("home.more")}
+                                                aria-label={t("home.moreFor", { name: bot.name })}
                                                 onClick={(e) => {
                                                     setMenuFor(bot);
                                                     menu.openBelow(e, { align: "right" });
@@ -186,10 +185,10 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                 </Show>
             </PaperPage>
             <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
-                <PaperContextMenuItem icon="open_in_new" disabled={menuHeld()} onClick={fromMenu(props.onOpen)}>Open</PaperContextMenuItem>
-                <PaperContextMenuItem icon="key" disabled={menuHeld()} onClick={fromMenu(setReplacing)}>Replace token</PaperContextMenuItem>
+                <PaperContextMenuItem icon="open_in_new" disabled={menuHeld()} onClick={fromMenu(props.onOpen)}>{t("common.open")}</PaperContextMenuItem>
+                <PaperContextMenuItem icon="key" disabled={menuHeld()} onClick={fromMenu(setReplacing)}>{t("home.menu.replaceToken")}</PaperContextMenuItem>
                 <PaperSeparator role="separator" />
-                <PaperContextMenuItem icon="delete" danger disabled={menuHeld()} onClick={fromMenu(setDeleting)}>Delete</PaperContextMenuItem>
+                <PaperContextMenuItem icon="delete" danger disabled={menuHeld()} onClick={fromMenu(setDeleting)}>{t("common.delete")}</PaperContextMenuItem>
             </PaperContextMenu>
             <PlatformPicker
                 open={picking()}

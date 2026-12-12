@@ -1,6 +1,7 @@
 import { PaperAvatar, type PaperAvatarSize } from "@mileniumhq/paperui";
 import { createServedPicture } from "../lib/pictures";
 import type { PictureSource } from "../service/contract";
+import { t } from "../lang";
 
 /**
  * An avatar of a picture from elsewhere (an add-on's icon, a Workshop
@@ -16,7 +17,7 @@ export default function PictureAvatar(props: {
     shape?: "circle" | "square" | "sharp";
 }) {
     const picture = createServedPicture(() => props.from, () => props.url);
-    const failed = () => (picture.error() === null ? undefined : `The picture couldn't be loaded: ${picture.error()}`);
+    const failed = () => (picture.error() === null ? undefined : t("pictureAvatar.loadFailed", { reason: String(picture.error()) }));
     return (
         <PaperAvatar
             src={picture.src()}

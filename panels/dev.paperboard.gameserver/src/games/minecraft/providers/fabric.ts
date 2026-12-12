@@ -2,6 +2,7 @@ import { isSupportedMcVersion } from "../../../lib/versionProfile";
 import { endpoint } from "../../../lib/endpoints";
 import { fetchJson } from "../../../software/http";
 import type { SoftwareProvider, VersionItem } from "../../../software/types";
+import { t } from "../../../lang";
 
 /** Fabric's meta service's version lists. */
 const fabricVersions = async () => `${await endpoint("fabric")}/versions`;
@@ -39,8 +40,8 @@ export const fabricProvider: SoftwareProvider = {
         if (!loader) {
             throw new Error(
                 pinned !== undefined
-                    ? `Fabric Loader ${pinned} is not published for Minecraft ${mcVersion}`
-                    : `No loader found for Fabric on Minecraft ${mcVersion}`,
+                    ? t("games.minecraft.providers.fabricNotPublished", { pinned, version: mcVersion })
+                    : t("games.minecraft.providers.fabricNoLoader", { version: mcVersion }),
             );
         }
         return {

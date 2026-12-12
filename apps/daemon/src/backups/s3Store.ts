@@ -5,6 +5,7 @@
 import * as crypto from "crypto";
 import { assertSecureUrl, expectOk, httpRequest, type HttpRequestInit } from "./http";
 import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
+import { t } from "../lang";
 
 export interface S3Settings {
     /** https://s3.<region>.amazonaws.com, https://<account>.r2.cloudflarestorage.com */
@@ -95,7 +96,7 @@ export class S3BackupStore implements BackupStore {
         private readonly settings: S3Settings,
         private readonly credentials: S3Credentials,
     ) {
-        this.endpoint = assertSecureUrl(settings.endpoint, "The S3 endpoint");
+        this.endpoint = assertSecureUrl(settings.endpoint, t("backups.addresses.s3Endpoint"));
         this.prefix = normalizeS3Prefix(settings.prefix);
     }
 
@@ -139,7 +140,7 @@ export class S3BackupStore implements BackupStore {
         for (let page = 0; page < LIST_PAGES_MAX; page++) {
             const query: Record<string, string> = { "list-type": "2", prefix: `${this.prefix}${prefix}` };
             if (token) query["continuation-token"] = token;
-            const res = expectOk(await this.send("GET", this.objectUrl("", query)), "Listing the bucket");
+            const res = expectOk(await this.send("GET", this.objectUrl("", query)), t("backups.steps.listBucket"));
             const xml = res.body.toString("utf8");
             const keys = xmlValues(xml, "Key");
             const sizes = xmlValues(xml, "Size");
@@ -149,11 +150,11 @@ export class S3BackupStore implements BackupStore {
             if (!token) return out;
         }
         // pruning and usage from part of a listing would be wrong, so none is used
-        throw new Error(`The bucket lists more than ${LIST_PAGES_MAX} pages under ${prefix || "its folder"}; Paperboard stops there rather than work from part of it`);
+        throw new Error(prefix ? t("backups.cloud.bucketTooLongUnder", { max: LIST_PAGES_MAX, prefix }) : t("backups.cloud.bucketTooLong", { max: LIST_PAGES_MAX }));
     }
 
     async check(): Promise<void> {
-        expectOk(await this.send("GET", this.objectUrl("", { "list-type": "2", prefix: this.prefix, "max-keys": "1" })), "Reaching the bucket");
+        expectOk(await this.send("GET", this.objectUrl("", { "list-type": "2", prefix: this.prefix, "max-keys": "1" })), t("backups.steps.reachBucket"));
     }
 
     async available(): Promise<number | null> {
@@ -170,19 +171,19 @@ export class S3BackupStore implements BackupStore {
                 onProgress,
                 signal,
             }),
-            "Uploading to the bucket",
+            t("backups.steps.uploadBucket"),
         );
     }
 
     async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {
         expectOk(
             await this.send("GET", this.objectUrl(`${this.prefix}${name}`), { toFile: destPath, maxFileBytes: maxBytes, timeoutMs: 120_000, onProgress }),
-            "Downloading from the bucket",
+            t("backups.steps.downloadBucket"),
         );
     }
 
     async remove(name: string): Promise<void> {
         // S3 answers the same for a key that isn't there
-        expectOk(await this.send("DELETE", this.objectUrl(`${this.prefix}${name}`)), "Deleting from the bucket");
+        expectOk(await this.send("DELETE", this.objectUrl(`${this.prefix}${name}`)), t("backups.steps.deleteBucket"));
     }
 }

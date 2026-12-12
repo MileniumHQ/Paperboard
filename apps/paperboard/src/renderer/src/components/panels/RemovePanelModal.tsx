@@ -4,6 +4,8 @@ import { panelsApi, type PanelItem } from "@mileniumhq/paperapi";
 import { logToMain, type ComputerInfo } from "../../lib/shell";
 import { reached } from "../launcher/launcherPanels";
 import { removePanel, removesFrom } from "./removePanel";
+import { t } from "../../../../shared/lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 export interface RemoveTarget {
     compId: string;
@@ -45,7 +47,7 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
     );
 
     const mesh = createMemo(() => removesFrom(props.target?.compId, props.computers));
-    const list = new Intl.ListFormat("en", { type: "conjunction" });
+    const list = new Intl.ListFormat(currentLanguage(), { type: "conjunction" });
     const names = (on: boolean) => list.format(mesh().filter((computer) => reached(computer) === on).map((computer) => computer.name));
     const reachable = () => mesh().some(reached);
     const several = () => mesh().length > 1;
@@ -57,7 +59,7 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
     const confirm = async () => {
         const target = props.target;
         if (!target || busy() || !reachable()) return;
-        await action.run(`Couldn't remove ${target.panel.name}`, async () => {
+        await action.run(t("panels.removeFailed", { name: target.panel.name }), async () => {
             const { id: panelId } = target.panel;
             const options = { deleteData: deleteData() };
             const { warnings, failures } = await removePanel(mesh().filter(reached).map(({ id, name }) => ({ id, name })), several(), {
@@ -75,44 +77,44 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
         <PaperModal
             open={props.target !== null}
             onClose={close}
-            title={leftBehind() ? "Panel Removed" : `Remove ${name()}?`}
+            title={leftBehind() ? t("panels.removed") : t("panels.removeTitle", { name: name() })}
             size="small"
             footer={
-                <Show when={!leftBehind()} fallback={<PaperButton onClick={close}>Close</PaperButton>}>
+                <Show when={!leftBehind()} fallback={<PaperButton onClick={close}>{t("common.close")}</PaperButton>}>
                     <PaperButton onClick={close} variant="text" disabled={busy()}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton onClick={() => void confirm()} variant="danger" disabled={busy() || !reachable()}>
-                        {busy() ? "Removing..." : "Remove"}
+                        {busy() ? t("panels.removing") : t("panels.removeButton")}
                     </PaperButton>
                 </Show>
             }
         >
             <Show when={leftBehind()}>
-                {(why) => <PaperError alert title={`Couldn't remove the packages only ${props.target?.panel.name ?? "the panel"} used`} error={why()} />}
+                {(why) => <PaperError alert title={t("panels.packagesLeft", { name: props.target?.panel.name ?? t("panels.thePanel") })} error={why()} />}
             </Show>
             <Show when={!leftBehind() && props.target}>
                 <PaperFlex direction="column" gap="full">
                     <PaperText preset="text">
                         {several()
-                            ? "It's removed from every computer, and what it runs there stops. Its settings and files stay unless you delete them, so adding it again picks up where you left off."
-                            : "What it runs stops. Its settings and files stay unless you delete them, so adding it again picks up where you left off."}
+                            ? t("panels.removeEverywhere")
+                            : t("panels.removeHere")}
                     </PaperText>
                     <PaperCheckbox
                         checked={deleteData()}
                         disabled={busy() || !reachable()}
                         onChange={setDeleteData}
-                        label={several() ? "Delete its data from every computer too" : "Delete its settings and files too"}
+                        label={several() ? t("panels.deleteDataEverywhere") : t("panels.deleteData")}
                         description={
                             several() && reachable()
-                                ? `Its settings, files and saved keys are deleted on ${names(true)}. Its backups stay where they are.`
-                                : "Saved keys go with them. Its backups stay where they are."
+                                ? t("panels.deleteDataOn", { computers: names(true) })
+                                : t("panels.deleteDataHint")
                         }
                     />
                     <Show when={names(false)}>
                         {(off) => (
                             <PaperQuote variant={deleteData() ? "warning" : "monochrome"} icon="cloud_off">
-                                {!reachable() ? `${off()} can't be reached right now, so the panel can't be removed.` : deleteData() ? `${off()} can't be reached right now, so its data there stays. The panel is removed there once it's back.` : `${off()} can't be reached right now. It's removed there once it's back.`}
+                                {!reachable() ? t("panels.offCantRemove", { computers: off() }) : deleteData() ? t("panels.offDataStays", { computers: off() }) : t("panels.offLater", { computers: off() })}
                             </PaperQuote>
                         )}
                     </Show>

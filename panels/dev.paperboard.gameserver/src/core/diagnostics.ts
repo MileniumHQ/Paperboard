@@ -1,3 +1,4 @@
+import { t } from "../lang";
 
 export interface ServerIssueAction {
     label: string;
@@ -25,12 +26,12 @@ export function detectServerIssue(
     if (/FAILED TO BIND TO PORT|Address already in use|bind\(..\) failed/i.test(cleanLine)) {
         return {
             id: "port-conflict",
-            title: "Port Conflict Detected",
-            description: `A process is already using port ${serverPort}. You can kill the conflicting process or change ports in Options.`,
+            title: t("core.diagnostics.portConflict.title"),
+            description: t("core.diagnostics.portConflict.description", { port: serverPort }),
             variant: "danger",
             actions: [
                 {
-                    label: "Kill Process & Retry",
+                    label: t("core.diagnostics.portConflict.action"),
                     variant: "danger",
                     icon: "skull",
                     actionKey: "killPortAndRetry",
@@ -41,13 +42,12 @@ export function detectServerIssue(
     if (/DirectoryLock\$LockException|session\.lock.*already locked/i.test(cleanLine)) {
         return {
             id: "world-locked",
-            title: "World Already Locked",
-            description:
-                "Another Minecraft server instance is already running this world. Kill it to free the world.",
+            title: t("core.diagnostics.worldLocked.title"),
+            description: t("core.diagnostics.worldLocked.description"),
             variant: "danger",
             actions: [
                 {
-                    label: "Kill Old Instance & Start",
+                    label: t("core.diagnostics.worldLocked.action"),
                     variant: "danger",
                     icon: "skull",
                     actionKey: "killPortAndRetry",

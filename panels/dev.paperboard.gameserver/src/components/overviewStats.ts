@@ -4,6 +4,7 @@ import { createPolling, createRead, type PaperRole } from "@mileniumhq/paperui";
 import { useServer } from "../lib/server";
 import { errorMessage } from "../lib/failure";
 import { durationLabel } from "../core/format";
+import { t } from "../lang";
 
 /** One readout of a running server on its Overview. */
 export interface OverviewStat {
@@ -24,11 +25,11 @@ export type OverviewStats = readonly [OverviewStat, OverviewStat, OverviewStat, 
 export function playersStat(): OverviewStat {
     const { maxPlayers, onlinePlayerNames } = useServer();
     const cap = maxPlayers();
-    return { icon: "group", label: "Players", value: cap === null ? String(onlinePlayerNames().size) : `${onlinePlayerNames().size} / ${cap}` };
+    return { icon: "group", label: t("overviewStats.players"), value: cap === null ? String(onlinePlayerNames().size) : `${onlinePlayerNames().size} / ${cap}` };
 }
 
 /** How long the server has been online. Call `createUptime` once in the component and hand its value here. */
-export const uptimeStat = (seconds: number): OverviewStat => ({ icon: "schedule", label: "Uptime", value: durationLabel(seconds) });
+export const uptimeStat = (seconds: number): OverviewStat => ({ icon: "schedule", label: t("overviewStats.uptime"), value: durationLabel(seconds) });
 
 /** Seconds the server has been online, counted on while the component is shown. */
 export function createUptime(): () => number {

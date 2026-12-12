@@ -1,5 +1,6 @@
 import type { MapDimension, RegionCoord } from "../core/map";
 import type { ServerCalls } from "./api";
+import { t } from "../lang";
 
 export interface MapDimensionRegions {
     dimension: MapDimension;
@@ -28,7 +29,7 @@ export async function listMapRegions(calls: ServerCalls): Promise<MapRegionsResu
     // the service and this UI ship together; an unrecognized shape is a
     // failure, not "no terrain" — coercing it to empty hid real errors
     if (!result || !Array.isArray(result.dimensions)) {
-        throw new Error("The map service returned an unrecognized region listing");
+        throw new Error(t("lib.map.unrecognizedListing"));
     }
     return {
         levelName: result.levelName ?? "",

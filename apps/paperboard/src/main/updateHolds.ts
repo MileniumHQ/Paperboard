@@ -9,6 +9,7 @@ import { updateQueue } from "./updateQueue";
 import { failedItem, heldPanels, inUseJob, taskJob } from "./updateTasks";
 import type { UpdateHold, UpdateItem } from "../shared/updateQueue";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../shared/lang";
 
 const HOLD_REFRESH_MS = 30_000;
 
@@ -98,7 +99,9 @@ async function readPackageHolds(problems: string[]): Promise<void> {
         const kept = updateQueue.snapshot().holds.filter((hold) => hold.kind === "package" && unread.has(hold.computerId));
         updateQueue.setHolds("packages", [...holds, ...kept]);
         for (const failure of packages.failures) {
-            problems.push(`${failure.computerId === "local" ? "This computer" : failure.computerName} didn't say which updates wait on it: ${failure.error}.`);
+            problems.push(failure.computerId === "local"
+                ? t("updateHolds.localDidNotSay", { reason: failure.error })
+                : t("updateHolds.didNotSay", { name: failure.computerName, reason: failure.error }));
         }
         for (const hold of unheld) {
             void updateQueue.enqueue(inUseJob([hold])).then(([item]) => {
@@ -129,7 +132,9 @@ async function releaseStoppedPanels(problems: string[]): Promise<void> {
             void updateQueue.enqueue(taskJob(task));
         } catch (err) {
             logger.warn(`[Updater] could not look at what holds ${task.id} back:`, err);
-            problems.push(`Couldn't check whether ${task.name}${task.computerName ? ` on ${task.computerName}` : ""} can update now: ${errorMessage(err)}.`);
+            problems.push(task.computerName
+                ? t("updateHolds.checkFailedOn", { name: task.name, computer: task.computerName, reason: errorMessage(err) })
+                : t("updateHolds.checkFailed", { name: task.name, reason: errorMessage(err) }));
         }
     }
 }
@@ -141,9 +146,9 @@ async function releaseStoppedPanels(problems: string[]): Promise<void> {
  * them is no longer held.
  */
 export async function releaseHolds(keys: string[]): Promise<UpdateItem[]> {
-    if (keys.length === 0) throw new Error("No update was chosen");
+    if (keys.length === 0) throw new Error(t("updateHolds.noneChosen"));
     const holds = keys.map((key) => updateQueue.hold(key));
-    if (holds.some((hold) => !hold)) throw new Error("That update is no longer waiting");
+    if (holds.some((hold) => !hold)) throw new Error(t("updateHolds.notWaiting"));
     const items = await updateQueue.enqueue(inUseJob(holds as UpdateHold[]));
     for (const item of items) {
         if (item.status === "failed") logger.warn(`[Updater] Stop and update of ${item.name} failed: ${item.error}`);

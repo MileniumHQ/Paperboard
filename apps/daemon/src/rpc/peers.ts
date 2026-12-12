@@ -6,6 +6,7 @@ import { rpcModule } from "./dispatch";
 import { resourcePanelId } from "../security/principal";
 import { forbidden, Refusal } from "./errors";
 import { isHomeLayout } from "../peers/homeLine";
+import { t } from "../lang";
 
 function peersFor(ctx: RpcContext) {
     if (!ctx.peers) throw new Refusal("This daemon keeps no peers");
@@ -89,4 +90,4 @@ export const peersRpc = rpcModule({
         const { peers, token } = paired(ctx, action);
         return peers.callBack(token);
     },
-}, "Pairing failed");
+}, () => t("rpc.pairingFailed"));

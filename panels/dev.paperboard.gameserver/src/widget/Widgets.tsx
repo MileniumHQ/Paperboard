@@ -25,6 +25,7 @@ import { useWidgetServer, type ServerView, type WidgetServer } from "./connectio
 import { consoleTail, playerCount, rosterRows } from "./view";
 import styles from "./widgets.module.css";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
 
 type Props = { widget: WidgetContext };
 type Status = ServerView["serverStatus"];
@@ -71,21 +72,21 @@ function Connected(props: {
             <Match when={ready()}>{(server) => props.children(server)}</Match>
             <Match when={props.server.connection().phase === "loading"}>
                 <PaperWidget title={props.title} icon={props.icon}>
-                    <PaperWidgetMessage title="Connecting to Game Server…" />
+                    <PaperWidgetMessage title={t("widget.widgets.connecting")} />
                 </PaperWidget>
             </Match>
             <Match when={props.server.connection().phase === "unavailable"}>
                 <PaperWidget title={props.title} icon={props.icon}>
                     <PaperWidgetMessage
                         tone="danger"
-                        title="Game Server isn't answering"
+                        title={t("widget.widgets.notAnswering")}
                         description={props.short ? undefined : (props.server.connection() as { message: string }).message}
                     >
                         <PaperButton size="tiny" onClick={() => props.server.retry()}>
-                            Retry
+                            {t("widget.widgets.retry")}
                         </PaperButton>
                         <PaperButton size="tiny" onClick={() => props.widget.openPanel()}>
-                            Open
+                            {t("widget.widgets.open")}
                         </PaperButton>
                     </PaperWidgetMessage>
                 </PaperWidget>
@@ -117,7 +118,7 @@ function askForCap(server: WidgetServer) {
 // ── Server status (2x1, 2x2) ────────────────────────────────────────────
 
 // before the service answers, the widget doesn't know the server's name yet
-const SERVER_TITLE = "Server";
+const serverTitle = () => t("widget.widgets.serverTitle");
 
 export function StatusWidget(props: Props) {
     const server = useWidgetServer(props.widget);
@@ -125,10 +126,10 @@ export function StatusWidget(props: Props) {
     const size = useSize(props.widget);
     const tall = () => size().h > 1;
     const power = createAction({ message: errorMessage, toast: false });
-    const run = (verb: string, action: (calls: ServiceCalls<typeof gameServerContract>) => Promise<unknown>) => void power.run(`Couldn't ${verb} the server`, () => server.call(action));
+    const run = (failure: string, action: (calls: ServiceCalls<typeof gameServerContract>) => Promise<unknown>) => void power.run(failure, () => server.call(action));
 
     return (
-        <Connected server={server} widget={props.widget} title={SERVER_TITLE} icon="dns" short={!tall()}>
+        <Connected server={server} widget={props.widget} title={serverTitle()} icon="dns" short={!tall()}>
             {(s) => {
                 const status = () => s().serverStatus;
                 const installed = () => s().serverVersion !== "";
@@ -138,15 +139,15 @@ export function StatusWidget(props: Props) {
                 // first, in the tile, until the server's state moves on
                 const [askStop, setAskStop] = createSignal(false);
                 createEffect(on(status, () => setAskStop(false), { defer: true }));
-                const stop = () => run("stop", (calls) => calls.stopServer());
+                const stop = () => run(t("widget.widgets.stopFailedTitle"), (calls) => calls.stopServer());
                 const address = () => `${s().localIp}:${s().serverPort}`;
-                const players = () => !s().supportsPlayers ? { ...playerCount(0, null), short: "Unavailable", long: "Player count unavailable", online: "—" } : playerCount(s().onlinePlayers.length, s().maxPlayers);
+                const players = () => !s().supportsPlayers ? { ...playerCount(0, null), short: t("widget.widgets.unavailable"), online: t("widget.widgets.noCount") } : playerCount(s().onlinePlayers.length, s().maxPlayers);
                 // what the one button does now; a server with nothing installed
                 // can't start, so it opens the panel to set up
                 const control = () =>
                     status() === "offline"
-                        ? { label: "Start server", short: "Start", icon: "play_arrow", variant: "success" as const, act: () => run("start", (calls) => calls.startServer()) }
-                        : { label: "Stop server", short: "Stop", icon: "stop", variant: "danger" as const, act: () => (s().onlinePlayers.length > 0 ? setAskStop(true) : stop()) };
+                        ? { label: t("widget.widgets.startServer"), short: t("common.start"), icon: "play_arrow", variant: "success" as const, act: () => run(t("widget.widgets.startFailedTitle"), (calls) => calls.startServer()) }
+                        : { label: t("widget.widgets.stopServer"), short: t("common.stop"), icon: "stop", variant: "danger" as const, act: () => (s().onlinePlayers.length > 0 ? setAskStop(true) : stop()) };
                 const canControl = () => (installed() || status() !== "offline") && !askStop();
                 const button = (small: boolean) => (
                     <PaperButton
@@ -172,7 +173,7 @@ export function StatusWidget(props: Props) {
                         title={s().name}
                         // a 2x1 header holds the version and the button; the icon would cut the title
                         icon={tall() ? "dns" : undefined}
-                        detail={installed() ? s().softwareLabel : "Not set up"}
+                        detail={installed() ? s().softwareLabel : t("widget.widgets.notSetUp")}
                         action={!tall() && canControl() ? button(false) : undefined}
                         footer={
                             tall() && canControl() ? (
@@ -199,14 +200,14 @@ export function StatusWidget(props: Props) {
                             <Match when={askStop()}>
                                 <PaperWidgetMessage
                                     tone="warning"
-                                    title={`Stop ${s().name}?`}
-                                    description={`${players().online} ${s().onlinePlayers.length === 1 ? "player is" : "players are"} online, and stopping disconnects them.`}
+                                    title={t("widget.widgets.stopTitle", { name: s().name })}
+                                    description={t("widget.widgets.playersOnlineStop", { count: s().onlinePlayers.length })}
                                 >
                                     <PaperButton size="tiny" variant="text" onClick={() => setAskStop(false)}>
-                                        Cancel
+                                        {t("common.cancel")}
                                     </PaperButton>
                                     <PaperButton size="tiny" variant="danger" onClick={() => { setAskStop(false); stop(); }}>
-                                        Stop
+                                        {t("common.stop")}
                                     </PaperButton>
                                 </PaperWidgetMessage>
                             </Match>
@@ -218,18 +219,18 @@ export function StatusWidget(props: Props) {
                                         description={tall() ? failed().message : undefined}
                                     >
                                         <PaperButton size="tiny" onClick={() => power.setError(null)}>
-                                            Dismiss
+                                            {t("widget.widgets.dismiss")}
                                         </PaperButton>
                                         <PaperButton size="tiny" onClick={() => props.widget.openPanel()}>
-                                            Open
+                                            {t("widget.widgets.open")}
                                         </PaperButton>
                                     </PaperWidgetMessage>
                                 )}
                             </Match>
                             <Match when={!installed() && status() === "offline"}>
-                                <PaperWidgetMessage title="Nothing installed" description={tall() ? "Pick a server version in Game Server." : undefined}>
+                                <PaperWidgetMessage title={t("widget.widgets.nothingInstalled")} description={tall() ? t("widget.widgets.pickVersion") : undefined}>
                                     <PaperButton size="tiny" onClick={() => props.widget.openPanel()}>
-                                        Set up
+                                        {t("widget.widgets.setUp")}
                                     </PaperButton>
                                 </PaperWidgetMessage>
                             </Match>
@@ -237,7 +238,7 @@ export function StatusWidget(props: Props) {
                                 {(issue) => (
                                     <PaperWidgetMessage tone="warning" title={issue().title} description={tall() ? issue().description : undefined}>
                                         <PaperButton size="tiny" onClick={() => props.widget.openPanel()}>
-                                            Open
+                                            {t("widget.widgets.open")}
                                         </PaperButton>
                                     </PaperWidgetMessage>
                                 )}
@@ -269,9 +270,9 @@ function useNameCasing(server: WidgetServer) {
             if (!shown || !path) return;
             server.call((calls) => calls.readServerFile({ path }))
                 .then((file) => {
-                    if (file.kind !== "text") throw new Error(file.kind === "unavailable" ? file.reason : `${path} is not text`);
+                    if (file.kind !== "text") throw new Error(file.kind === "unavailable" ? file.reason : t("widget.widgets.notText", { path }));
                     const parsed: unknown = file.text ? JSON.parse(file.text) : [];
-                    if (!Array.isArray(parsed)) throw new Error(`${path} is not a list of players`);
+                    if (!Array.isArray(parsed)) throw new Error(t("widget.widgets.notList", { path }));
                     const next = new Map<string, string>();
                     for (const entry of parsed.slice(0, 1000)) {
                         if (typeof entry?.name === "string") next.set(entry.name.toLowerCase(), entry.name);
@@ -298,7 +299,7 @@ export function PlayersWidget(props: Props) {
         server.call((calls) => calls.getPlayerSkin({ player: request.name, size: request.size }));
 
     return (
-        <Connected server={server} widget={props.widget} title="Players" icon="group" short={false}>
+        <Connected server={server} widget={props.widget} title={t("widget.widgets.players")} icon="group" short={false}>
             {(s) => {
                 const online = () => s().serverStatus === "online";
                 const roster = createMemo(() => rosterRows(s().onlinePlayers, ROSTER_ROWS));
@@ -322,25 +323,25 @@ export function PlayersWidget(props: Props) {
                 );
                 const more = createMemo(() => roster().more);
                 const moreRow = createMemo((): PaperWidgetRow | null =>
-                    more() > 0 ? { id: "more", label: `and ${more()} more`, ariaLabel: `${more()} more players: open Game Server`, onClick: () => props.widget.openPanel() } : null,
+                    more() > 0 ? { id: "more", label: t("widget.widgets.more", { count: more() }), ariaLabel: t("widget.widgets.moreAria", { count: more() }), onClick: () => props.widget.openPanel() } : null,
                 );
                 // names as typed are only how they're spelled: the roster stands
                 // without them, first saying why they're missing
                 const namesRow = createMemo((): PaperWidgetRow | null =>
-                    casing.error() ? { id: "names", label: `Names as typed not read: ${casing.error()}`, tone: "danger", ariaLabel: `Names as typed not read: ${casing.error()}. Open Game Server`, onClick: () => props.widget.openPanel() } : null,
+                    casing.error() ? { id: "names", label: t("widget.widgets.namesNotRead", { error: casing.error() }), tone: "danger", ariaLabel: t("widget.widgets.namesNotReadAria", { error: casing.error() }), onClick: () => props.widget.openPanel() } : null,
                 );
                 const rows = createMemo((): PaperWidgetRow[] => [namesRow(), ...playerRows(), moreRow()].filter((row): row is PaperWidgetRow => row !== null));
                 return (
                     <PaperWidget
-                        title="Players"
+                        title={t("widget.widgets.players")}
                         icon="group"
                         detail={online() ? playerCount(s().onlinePlayers.length, s().maxPlayers).short : undefined}
                     >
-                        <Switch fallback={<PaperWidgetRows rows={rows()} aria-label="Players online" />}>
+                        <Switch fallback={<PaperWidgetRows rows={rows()} aria-label={t("widget.widgets.playersOnlineList")} />}>
                             <Match when={s().serverStatus === "offline"}>
-                                <PaperWidgetMessage title="The server is offline" description="Start it from the status widget or Game Server.">
+                                <PaperWidgetMessage title={t("widget.widgets.offlineTitle")} description={t("widget.widgets.offlineBody")}>
                                     <PaperButton size="tiny" onClick={() => props.widget.openPanel()}>
-                                        Open
+                                        {t("widget.widgets.open")}
                                     </PaperButton>
                                 </PaperWidgetMessage>
                             </Match>
@@ -348,7 +349,7 @@ export function PlayersWidget(props: Props) {
                                 <PaperWidgetMessage title={getStatusBadge(s().serverStatus).label} />
                             </Match>
                             <Match when={s().onlinePlayers.length === 0}>
-                                <PaperWidgetMessage title="No one is online" />
+                                <PaperWidgetMessage title={t("widget.widgets.noOne")} />
                             </Match>
                         </Switch>
                     </PaperWidget>
@@ -360,17 +361,17 @@ export function PlayersWidget(props: Props) {
 
 // ── Console tail (4x1) ──────────────────────────────────────────────────
 
-const TONE_WORD = { error: "Error", warn: "Warning", plain: "" } as const;
+const toneWord = (tone: "error" | "warn" | "plain") => (tone === "error" ? t("widget.widgets.toneError") : tone === "warn" ? t("widget.widgets.toneWarning") : "");
 
 export function ConsoleWidget(props: Props) {
     const server = useWidgetServer(props.widget);
     const open = (
-        <PaperButton size="tiny" icon variant="text" title="Open the console" aria-label="Open the console" onClick={() => props.widget.openPanel()}>
+        <PaperButton size="tiny" icon variant="text" title={t("widget.widgets.openConsole")} aria-label={t("widget.widgets.openConsole")} onClick={() => props.widget.openPanel()}>
             open_in_new
         </PaperButton>
     );
     return (
-        <Connected server={server} widget={props.widget} title="Console" icon="terminal" short>
+        <Connected server={server} widget={props.widget} title={t("widget.widgets.console")} icon="terminal" short>
             {(s) => {
                 const rows = createMemo((): PaperWidgetRow[] =>
                     consoleTail(s().serverEntries, 2).map((line, index) => ({
@@ -378,14 +379,14 @@ export function ConsoleWidget(props: Props) {
                         label: <span class={styles.mono} title={line.text}>{line.text}</span>,
                         detail: line.time || undefined,
                         tone: line.tone === "error" ? "danger" : line.tone === "warn" ? "warning" : "none",
-                        ariaLabel: `${TONE_WORD[line.tone] ? `${TONE_WORD[line.tone]}: ` : ""}${line.text}. Open the console`,
+                        ariaLabel: toneWord(line.tone) ? t("widget.widgets.lineAriaTone", { tone: toneWord(line.tone), text: line.text }) : t("widget.widgets.lineAria", { text: line.text }),
                         onClick: () => props.widget.openPanel(),
                     })),
                 );
                 return (
-                    <PaperWidget title="Console" icon="terminal" detail={<StatusWord status={s().serverStatus} />} action={open}>
-                        <Show when={s().serverEntries.length > 0} fallback={<PaperWidgetMessage title="No server output yet" />}>
-                            <PaperWidgetRows rows={rows()} aria-label="Latest server log" />
+                    <PaperWidget title={t("widget.widgets.console")} icon="terminal" detail={<StatusWord status={s().serverStatus} />} action={open}>
+                        <Show when={s().serverEntries.length > 0} fallback={<PaperWidgetMessage title={t("widget.widgets.noOutput")} />}>
+                            <PaperWidgetRows rows={rows()} aria-label={t("widget.widgets.latestLog")} />
                         </Show>
                     </PaperWidget>
                 );
@@ -400,10 +401,10 @@ export function MotdWidget(props: Props) {
     const server = useWidgetServer(props.widget);
     askForCap(server);
     return (
-        <Connected server={server} widget={props.widget} title="Server list" icon="dns" short>
+        <Connected server={server} widget={props.widget} title={t("widget.widgets.serverList")} icon="dns" short>
             {(s) => (
                 <PaperWidget
-                    title="Server list"
+                    title={t("widget.widgets.serverList")}
                     icon="dns"
                     detail={
                         s().serverStatus === "online" ? (

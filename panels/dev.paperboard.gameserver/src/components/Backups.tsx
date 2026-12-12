@@ -6,6 +6,8 @@ import { useServer } from "../lib/server";
 import { PANEL_ID } from "../service/contract";
 import { errorMessage, type Outcome } from "../lib/failure";
 import { createSaves } from "../lib/saves";
+import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 // Backups of the whole server folder (worlds, settings, plugins, mods),
 // made now or routinely by the panel's service on the server's computer's
@@ -17,17 +19,17 @@ const DEFAULT_SCHEDULE = { everyHours: 24, keep: 7 } as const;
 const KEEP_CHOICES = [1, 2, 3, 5, 7, 10, 14, 30];
 
 const everyText = (hours: number) =>
-    hours === 1 ? "Every hour"
-    : hours === 24 ? "Every day"
-    : hours === 168 ? "Every week"
-    : hours % 24 === 0 ? `Every ${hours / 24} days`
-    : `Every ${hours} hours`;
+    hours === 1 ? t("backups.every.hour")
+    : hours === 24 ? t("backups.every.day")
+    : hours === 168 ? t("backups.every.week")
+    : hours % 24 === 0 ? t("backups.every.days", { days: hours / 24 })
+    : t("backups.every.hours", { hours });
 
 /** all its files, and how much of them earlier backups didn't have */
 const sizeText = (record: BackupRecord) =>
-    record.needs.length === 0 ? formatBytes(record.size) : `${formatBytes(record.size)}, ${record.added === 0 ? "nothing" : formatBytes(record.added)} new`;
+    record.needs.length === 0 ? formatBytes(record.size) : t("backups.sizeWithNew", { size: formatBytes(record.size), added: record.added === 0 ? t("backups.nothingNew") : formatBytes(record.added) });
 
-const dateText = (iso: string) => new Date(iso).toLocaleString();
+const dateText = (iso: string) => new Date(iso).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" });
 
 export default function Backups(props: { active: boolean; whileRunning: "quiesce" | "offline" }) {
     const server = useServer();
@@ -94,7 +96,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
     // it; a backup made now and a new location take their turn with its
     // saves, so two location pickers never open at once
     const saves = createSaves({
-        failed: (err) => showError("Couldn't save the backup schedule", errorMessage(err)),
+        failed: (err) => showError(t("backups.scheduleSaveFailed"), errorMessage(err)),
         changed: () => setNotice(null),
     });
 
@@ -124,21 +126,21 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
     };
 
     // a first choice has no earlier backups anywhere else to speak of
-    const changeLocation = () => act("location", status()?.location ? "Couldn't change the location" : "Couldn't choose the location", async () => {
+    const changeLocation = () => act("location", status()?.location ? t("backups.changeLocationFailed") : t("backups.chooseLocationFailed"), async () => {
         const first = !status()?.location;
         const result = await backupApi.chooseLocation(PANEL_ID, ofServer);
         if (result.status !== "chosen") return null;
         return first
-            ? { title: "Location chosen", message: `Backups of this server go to ${result.location.label}.` }
-            : { title: "Location changed", message: `New backups of this server go to ${result.location.label}. Earlier ones stay where they are.` };
+            ? { title: t("backups.locationChosen.title"), message: t("backups.locationChosen.message", { location: result.location.label }) }
+            : { title: t("backups.locationChanged.title"), message: t("backups.locationChanged.message", { location: result.location.label }) };
     });
 
     // "Backing up" once a backup runs: a first one waits on the location picker before it
-    const backUpNow = () => act(status()?.location ? "create" : "location", "Couldn't back up the server", async () => {
+    const backUpNow = () => act(status()?.location ? "create" : "location", t("backups.backUpFailed"), async () => {
         if (!(await ensureLocation())) return null;
         setBusy("create");
         const record = await server.calls.backUp({});
-        return { title: "Backed up", message: `Backed up the server (${sizeText(record)}).` };
+        return { title: t("backups.backedUp.title"), message: t("backups.backedUp.message", { size: sizeText(record) }) };
     });
 
     const schedule = () => read.value()?.schedule ?? null;
@@ -188,7 +190,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
             else await server.calls.deleteBackup({ backupId: asked.record.id });
             done = true;
         } catch (err) {
-            showError(asked.kind === "restore" ? "Couldn't restore the backup" : "Couldn't delete the backup", errorMessage(err));
+            showError(asked.kind === "restore" ? t("backups.restoreFailed") : t("backups.deleteFailed"), errorMessage(err));
         } finally {
             setConfirmBusy(false);
         }
@@ -196,31 +198,31 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
         setConfirmOpen(false);
         setNotice(
             asked.kind === "restore"
-                ? { title: "Restored", message: `Restored the backup from ${dateText(asked.record.createdAt)}.` }
-                : { title: "Deleted", message: "Deleted the backup." },
+                ? { title: t("backups.restored.title"), message: t("backups.restored.message", { date: dateText(asked.record.createdAt) }) }
+                : { title: t("backups.deleted.title"), message: t("backups.deleted.message") },
         );
         await load();
     };
 
     /** a backup named in a sentence: its label, or when it was made */
     const named = (record: BackupRecord) => record.label && !backupMaker(record.label) ? record.label : null;
-    const backupName = (record: BackupRecord) => named(record) ? `“${record.label}”` : `the backup from ${dateText(record.createdAt)}`;
+    const backupName = (record: BackupRecord) => named(record) ? t("backups.namedByLabel", { label: record.label! }) : t("backups.namedByDate", { date: dateText(record.createdAt) });
     const recordTitle = (record: BackupRecord) => named(record) ?? dateText(record.createdAt);
     const recordDetail = (record: BackupRecord) =>
-        [backupMaker(record.label) ?? (record.label ? dateText(record.createdAt) : "Made by hand"), sizeText(record)].join(" · ");
+        [backupMaker(record.label) ?? (record.label ? dateText(record.createdAt) : t("backups.madeByHand")), sizeText(record)].join(" · ");
 
     return (
         <>
-            <PaperPageHeader icon="backup" title="Backups">
+            <PaperPageHeader icon="backup" title={t("backups.title")}>
                 <PaperButton disabled={busy() !== null || progress() !== null || status() === null} onClick={() => void backUpNow()}>
                     <PaperIcon>{busy() === "create" || progress() ? "progress_activity" : "backup"}</PaperIcon>
-                    {progress() ? backupProgressText(progress()!) : busy() === "create" ? "Backing up..." : "Back Up Now"}
+                    {progress() ? backupProgressText(progress()!) : busy() === "create" ? t("backups.backingUp") : t("backups.backUpNow")}
                 </PaperButton>
             </PaperPageHeader>
 
             {/* it hears the progress again by itself, and reads what it missed */}
             <Show when={lost()}>
-                {(why) => <PaperError title="Couldn't follow the backup's progress" error={why()} />}
+                {(why) => <PaperError title={t("backups.progressLost")} error={why()} />}
             </Show>
 
             <Show when={notice()}>
@@ -231,18 +233,16 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
 
             <PaperSettingList autoHeight>
                 <PaperSettingItem
-                    title="Kept in"
-                    description={status()?.location ? `${status()!.location!.label}: ${status()!.location!.detail}` : "Choose where this server's backups go."}
+                    title={t("backups.keptIn.title")}
+                    description={status()?.location ? t("backups.keptIn.location", { label: status()!.location!.label, detail: status()!.location!.detail }) : t("backups.keptIn.choose")}
                 >
                     <PaperButton size="small" disabled={busy() !== null || status() === null} onClick={() => void changeLocation()}>
-                        {status()?.location ? "Change" : "Choose"}
+                        {status()?.location ? t("backups.keptIn.change") : t("backups.keptIn.chooseButton")}
                     </PaperButton>
                 </PaperSettingItem>
                 <PaperSettingItem
-                    title="Routine Backups"
-                    description={`Backs up the server on a schedule, even with Paperboard closed. ${props.whileRunning === "quiesce"
-                        ? "A running server keeps going; saving pauses during the copy."
-                        : "A running server is saved, stopped for the copy and started again."}`}
+                    title={t("backups.routine.title")}
+                    description={props.whileRunning === "quiesce" ? t("backups.routine.descriptionQuiesce") : t("backups.routine.descriptionOffline")}
                 >
                     <PaperToggle
                         checked={routine.value() !== null}
@@ -253,7 +253,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                 <Show when={routine.value()}>
                     {(current) => (
                         <>
-                            <PaperSettingItem title="How Often">
+                            <PaperSettingItem title={t("backups.howOften")}>
                                 <PaperSelectMenu
                                     name="backupEvery"
                                     value={String(current().everyHours)}
@@ -264,14 +264,14 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                                     </For>
                                 </PaperSelectMenu>
                             </PaperSettingItem>
-                            <PaperSettingItem title="Keep" description="Older routine backups are deleted. Backups made with Back Up Now are kept.">
+                            <PaperSettingItem title={t("backups.keep.title")} description={t("backups.keep.description")}>
                                 <PaperSelectMenu
                                     name="backupKeep"
                                     value={String(current().keep)}
                                     onValueChange={(value) => routine.set({ everyHours: current().everyHours, keep: Number(value) })}
                                 >
                                     <For each={keepChoices()}>
-                                        {(keep) => <PaperSelectMenuItem value={String(keep)}>{keep === 1 ? "The newest" : `The newest ${keep}`}</PaperSelectMenuItem>}
+                                        {(keep) => <PaperSelectMenuItem value={String(keep)}>{t("backups.keep.newest", { count: keep })}</PaperSelectMenuItem>}
                                     </For>
                                 </PaperSelectMenu>
                             </PaperSettingItem>
@@ -283,17 +283,17 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                         <PaperFlex direction="column" gap="half" padding="full">
                             <PaperText size={2} color="text-subtle">
                                 {stored().waiting === undefined
-                                    ? `Next routine backup: ${dateText(stored().nextRunAt)}`
+                                    ? t("backups.next.at", { date: dateText(stored().nextRunAt) })
                                     : status()?.location
-                                      ? `Next routine backup: once ${status()!.location!.label} is plugged in`
+                                      ? t("backups.next.pluggedIn", { location: status()!.location!.label })
                                       : stored().waiting}
                             </PaperText>
                             <Show when={stored().last}>
                                 {(last) => (
                                     <PaperText size={2} color={last().ok ? "text-subtle" : "danger-ink"}>
                                         {last().ok
-                                            ? `Last routine backup: ${dateText(last().at)}`
-                                            : `The routine backup at ${dateText(last().at)} failed: ${last().message ?? "no reason given"}`}
+                                            ? t("backups.last.ok", { date: dateText(last().at) })
+                                            : t("backups.last.failed", { date: dateText(last().at), reason: last().message ?? t("backups.last.noReason") })}
                                     </PaperText>
                                 )}
                             </Show>
@@ -303,7 +303,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
             </PaperSettingList>
 
             <PaperFlex direction="column" gap="half" fullWidth>
-                <PaperSectionHeader icon="history" title="Saved Backups" count={backups()?.length || undefined} />
+                <PaperSectionHeader icon="history" title={t("backups.saved")} count={backups()?.length || undefined} />
                 {/* above the backups read before, which stay on screen */}
                 <Show when={!read.error() && away()}>
                     {(why) => (
@@ -315,9 +315,9 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                 <Show when={read.error()}>
                     {(err) => (
                         <PaperError
-                            title="Couldn't load the backups"
+                            title={t("backups.loadFailed")}
                             error={err()}
-                            action={{ label: "Try again", disabled: read.loading(), onClick: () => void load() }}
+                            action={{ label: t("backups.tryAgain"), disabled: read.loading(), onClick: () => void load() }}
                         />
                     )}
                 </Show>
@@ -325,7 +325,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                     when={backups()}
                     fallback={
                         <Show when={read.error() === null && !away()}>
-                            <PaperFlex paddingX="full"><PaperText size={2} color="text-subtle">Loading backups…</PaperText></PaperFlex>
+                            <PaperFlex paddingX="full"><PaperText size={2} color="text-subtle">{t("backups.loading")}</PaperText></PaperFlex>
                         </Show>
                     }
                 >
@@ -336,7 +336,7 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                                 // under the header's title, which sits in from the card edge by a gap
                                 <PaperFlex paddingX="full">
                                     <PaperText size={2} color="text-subtle">
-                                        {status()?.location ? "No backups here yet." : "Choose where backups go, then back up the server."}
+                                        {status()?.location ? t("backups.none.here") : t("backups.none.chooseFirst")}
                                     </PaperText>
                                 </PaperFlex>
                             }
@@ -346,8 +346,8 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                                     {(record) => (
                                         <PaperSettingItem title={recordTitle(record)} description={recordDetail(record)}>
                                             <PaperFlex direction="row" gap="half">
-                                                <PaperButton size="small" disabled={busy() !== null} onClick={() => ask("restore", record)}>Restore</PaperButton>
-                                                <PaperButton size="small" icon variant="text" title="Delete backup" aria-label="Delete backup"
+                                                <PaperButton size="small" disabled={busy() !== null} onClick={() => ask("restore", record)}>{t("backups.restore")}</PaperButton>
+                                                <PaperButton size="small" icon variant="text" title={t("backups.deleteBackup")} aria-label={t("backups.deleteBackup")}
                                                     disabled={busy() !== null} onClick={() => ask("delete", record)}>
                                                     <PaperIcon>delete</PaperIcon>
                                                 </PaperButton>
@@ -363,16 +363,16 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
 
             <PaperModal
                 open={confirmOpen()}
-                title={confirming() ? `${confirming()!.kind === "delete" ? "Delete" : "Restore"} ${backupName(confirming()!.record)}?` : ""}
+                title={confirming() ? confirming()!.kind === "delete" ? t("backups.confirmDelete", { name: backupName(confirming()!.record) }) : t("backups.confirmRestore", { name: backupName(confirming()!.record) }) : ""}
                 size="small"
                 onClose={() => { if (!confirmBusy()) setConfirmOpen(false); }}
                 footer={
                     <>
-                        <PaperButton variant="text" disabled={confirmBusy()} onClick={() => setConfirmOpen(false)}>Cancel</PaperButton>
+                        <PaperButton variant="text" disabled={confirmBusy()} onClick={() => setConfirmOpen(false)}>{t("common.cancel")}</PaperButton>
                         <PaperButton variant="danger" disabled={confirmBusy()} onClick={() => void confirm()}>
                             {confirmBusy()
-                                ? confirming()?.kind === "delete" ? "Deleting..." : "Restoring..."
-                                : confirming()?.kind === "delete" ? "Delete" : "Restore"}
+                                ? confirming()?.kind === "delete" ? t("backups.deleting") : t("backups.restoring")
+                                : confirming()?.kind === "delete" ? t("common.delete") : t("backups.restore")}
                         </PaperButton>
                     </>
                 }
@@ -380,8 +380,8 @@ export default function Backups(props: { active: boolean; whileRunning: "quiesce
                 <PaperFlex direction="column" gap="half">
                     <PaperText preset="body">
                         {confirming()?.kind === "delete"
-                            ? `It is deleted from ${status()?.location?.label ?? "its location"}.`
-                            : `The server stops, and its whole folder (worlds, settings, plugins and mods) is replaced with this backup${confirming() ? `, made ${dateText(confirming()!.record.createdAt)}` : ""}. Anything since then is lost. A running server starts again on it.`}
+                            ? t("backups.deleteBody", { location: status()?.location?.label ?? t("backups.itsLocation") })
+                            : confirming() ? t("backups.restoreBodyDated", { date: dateText(confirming()!.record.createdAt) }) : t("backups.restoreBody")}
                     </PaperText>
                 </PaperFlex>
             </PaperModal>

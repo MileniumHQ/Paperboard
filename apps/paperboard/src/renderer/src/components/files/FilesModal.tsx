@@ -39,6 +39,7 @@ import { createShownWhileClosing } from "../../lib/openings";
 import { downloadPanelFile, readPanelFile, uploadPanelFile } from "../../lib/panelFileTransfer";
 import { isImportableName } from "../../../../shared/fileTransfer";
 import styles from "./FilesModal.module.css";
+import { t } from "../../../../shared/lang";
 
 /** Where the window opens. */
 export interface FilesAt {
@@ -63,7 +64,7 @@ const PREVIEW_MAX_BYTES = 100 * 1024 * 1024;
 const FilesModal: Component<FilesModalProps> = (props) => {
     const shown = createShownWhileClosing(() => props.at);
     return (
-        <PaperModal open={props.at !== null} onClose={props.onClose} title={`Files on ${shown()?.value.computerName ?? ""}`} size="full" noPadding>
+        <PaperModal open={props.at !== null} onClose={props.onClose} title={t("files.title", { computer: shown()?.value.computerName ?? "" })} size="full" noPadding>
             <PaperFlex direction="column" fullWidth class={styles.window}>
                 <Show when={shown()} keyed>
                     {({ value }) => <Files at={value} />}
@@ -130,11 +131,11 @@ function Files(props: { at: FilesAt }) {
         const to = join(paperFileViewParent(entry.path), name);
         let renamed = false;
         try {
-            if (!isImportableName(name)) throw new Error(`“${name}” can't be a file's name.`);
+            if (!isImportableName(name)) throw new Error(t("files.badName", { name }));
             await files.move(path, split(to).path, panelId);
             renamed = true;
         } catch (err) {
-            showError(`Couldn't rename “${entry.name}”`, err);
+            showError(t("files.renameFailed", { name: entry.name }), err);
         }
         await reload(paperFileViewParent(entry.path));
         if (renamed) setSelection([to]);
@@ -143,14 +144,14 @@ function Files(props: { at: FilesAt }) {
         const where = folder();
         try {
             const taken = new Set((await list(where)).map(({ name }) => name.toLowerCase()));
-            const path = join(where, freeName("New folder", taken));
+            const path = join(where, freeName(t("files.newFolder"), taken));
             await files.createFolder(split(path).path, split(path).panelId);
             await reload(where);
             if (folder() !== where) return;
             setSelection([path]);
             view?.rename(path);
         } catch (err) {
-            showError("Couldn't make a folder", err);
+            showError(t("files.newFolderFailed"), err);
         }
     }
     async function move(chosen: readonly string[], to: string) {
@@ -160,7 +161,7 @@ function Files(props: { at: FilesAt }) {
             try {
                 await files.move(split(path).path, split(join(to, nameOf(path))).path, split(path).panelId);
             } catch (err) {
-                showError(`Couldn't move “${nameOf(path)}”`, err);
+                showError(t("files.moveFailed", { name: nameOf(path) }), err);
             }
         }
         await reload(to, ...paths.map(paperFileViewParent));
@@ -174,11 +175,13 @@ function Files(props: { at: FilesAt }) {
     // the question keeps its words while it fades out
     const asked = createShownWhileClosing(deleting);
     const remove = createAction();
-    const deletingWhat = () => (asked()?.value.length === 1 ? `“${asked()!.value[0].name}”` : `${asked()?.value.length ?? 0} items`);
+    const deleteTitle = () =>
+        asked()?.value.length === 1 ? t("files.deleteOne", { name: asked()!.value[0].name }) : t("files.deleteMany", { count: asked()?.value.length ?? 0 });
     async function confirmDelete() {
         const entries = deleting();
         if (!entries) return;
-        await remove.run(`Couldn't delete ${deletingWhat()}`, async () => {
+        const failed = entries.length === 1 ? t("files.deleteOneFailed", { name: entries[0].name }) : t("files.deleteManyFailed", { count: entries.length });
+        await remove.run(failed, async () => {
             try {
                 for (const entry of entries) await files.delete(split(entry.path).path, split(entry.path).panelId, { folders: true });
             } finally {
@@ -194,8 +197,8 @@ function Files(props: { at: FilesAt }) {
     let stop: AbortController | null = null;
     onCleanup(() => stop?.abort());
     async function upload(picked: PaperFileViewFiles, where: string) {
-        if (where === "") return void showError("Files go in a panel's folder", "Open the folder of the panel they are for.");
-        if (uploading()) return void showError("Files are still being uploaded", "Wait for them, or cancel them first.");
+        if (where === "") return void showError(t("files.notInPanel"), t("files.notInPanelHint"));
+        if (uploading()) return void showError(t("files.stillUploading"), t("files.stillUploadingHint"));
         if (picked.files.length === 0 && picked.folders.length === 0) return;
         const mine = (stop = new AbortController());
         setUploading({ left: picked.files.length });
@@ -234,7 +237,7 @@ function Files(props: { at: FilesAt }) {
                 }
             }
         } catch (err) {
-            if (!mine.signal.aborted) showError("Couldn't upload everything", err);
+            if (!mine.signal.aborted) showError(t("files.uploadFailed"), err);
         } finally {
             setUploading(null);
             await reload(where);
@@ -248,7 +251,7 @@ function Files(props: { at: FilesAt }) {
                 // they chose no place for one: the rest aren't asked about either
                 if (!(await downloadPanelFile({ computerId: props.at.computerId, ...split(entry.path) }))) return;
             } catch (err) {
-                showError(`Couldn't download “${entry.name}”`, err);
+                showError(t("files.downloadFailed", { name: entry.name }), err);
             }
         }
     }
@@ -283,7 +286,7 @@ function Files(props: { at: FilesAt }) {
             shownUrl = URL.createObjectURL(blob.slice(0, blob.size, previewMediaType(entry.name)));
             setLook({ entry, src: shownUrl });
         } catch (err) {
-            if (mine === token) setLook({ entry, error: `“${entry.name}” couldn't be read: ${err instanceof Error ? err.message : String(err)}` });
+            if (mine === token) setLook({ entry, error: t("files.readFailed", { name: entry.name, reason: err instanceof Error ? err.message : String(err) }) });
         }
     }
     const thumbnail = async (entry: PaperFileViewEntry, options: PaperFileViewThumbnailOptions): Promise<Blob | null> => {
@@ -315,16 +318,16 @@ function Files(props: { at: FilesAt }) {
 
     return (
         <>
-            <PaperPageBar dense title="Panels" crumbs={crumbs()} onSelectCrumb={(index) => go(index < 0 ? "" : crumbPath(index))}>
-                <PaperButton icon size="tiny" variant="text" title={mode() === "icons" ? "As list" : "As icons"} aria-label={mode() === "icons" ? "As list" : "As icons"} onClick={() => setMode(mode() === "icons" ? "list" : "icons")}>
+            <PaperPageBar dense title={t("files.panels")} crumbs={crumbs()} onSelectCrumb={(index) => go(index < 0 ? "" : crumbPath(index))}>
+                <PaperButton icon size="tiny" variant="text" title={mode() === "icons" ? t("files.asList") : t("files.asIcons")} aria-label={mode() === "icons" ? t("files.asList") : t("files.asIcons")} onClick={() => setMode(mode() === "icons" ? "list" : "icons")}>
                     {mode() === "icons" ? "view_list" : "grid_view"}
                 </PaperButton>
-                <PaperButton icon size="tiny" variant="text" title="New folder" aria-label="New folder" disabled={atTop()} onClick={() => void newFolder()}>
+                <PaperButton icon size="tiny" variant="text" title={t("files.newFolder")} aria-label={t("files.newFolder")} disabled={atTop()} onClick={() => void newFolder()}>
                     create_new_folder
                 </PaperButton>
                 <PaperButton size="tiny" disabled={atTop() || uploading() !== null} onClick={() => picker.click()}>
                     <PaperIcon zeroHeight>upload</PaperIcon>
-                    Upload
+                    {t("files.upload")}
                 </PaperButton>
                 <input
                     ref={picker}
@@ -339,7 +342,7 @@ function Files(props: { at: FilesAt }) {
             </PaperPageBar>
             <PaperFlex direction="column" flex fullWidth minHeight={0}>
                 <PaperFileView
-                    aria-label={crumbs().at(-1) ?? "Panels"}
+                    aria-label={crumbs().at(-1) ?? t("files.panels")}
                     folder={folder()}
                     list={list}
                     mode={mode()}
@@ -361,7 +364,7 @@ function Files(props: { at: FilesAt }) {
                     thumbnail={thumbnail}
                     sort={sort()}
                     onSortChange={setSort}
-                    empty={atTop() ? <PaperEmptyState icon="folder" title="No panels here" description="Panels keep their files on the computer they run on." /> : <PaperEmptyState icon="folder" title="Nothing here" description="Drop files here, or press Upload." />}
+                    empty={atTop() ? <PaperEmptyState icon="folder" title={t("files.noPanels")} description={t("files.noPanelsHint")} /> : <PaperEmptyState icon="folder" title={t("files.empty")} description={t("files.emptyHint")} />}
                     ref={(v) => (view = v)}
                 />
             </PaperFlex>
@@ -370,11 +373,11 @@ function Files(props: { at: FilesAt }) {
                     <PaperFlex direction="row" align="center" gap="half" fullWidth class={styles.uploads}>
                         <PaperFlex flex minWidth={0}>
                             <PaperText preset="body" truncate role="status">
-                                {now().name === undefined ? "Starting the upload" : now().left === 1 ? `Uploading “${now().name}”` : `Uploading “${now().name}”, ${now().left - 1} more to go`}
+                                {now().name === undefined ? t("files.uploadStarting") : now().left === 1 ? t("files.uploading", { name: now().name! }) : t("files.uploadingMore", { name: now().name!, count: now().left - 1 })}
                             </PaperText>
                         </PaperFlex>
                         <PaperButton size="small" variant="text" onClick={() => stop?.abort()}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                     </PaperFlex>
                 )}
@@ -386,35 +389,35 @@ function Files(props: { at: FilesAt }) {
                     fallback={
                         <>
                             <PaperContextMenuItem icon="create_new_folder" onClick={() => void newFolder()}>
-                                New folder
+                                {t("files.newFolder")}
                             </PaperContextMenuItem>
                             <PaperContextMenuItem icon="upload" disabled={uploading() !== null} onClick={() => picker.click()}>
-                                Upload files…
+                                {t("files.uploadFiles")}
                             </PaperContextMenuItem>
                         </>
                     }
                 >
-                    <PaperContextMenuHeader>{one()?.name ?? `${menuOn().length} items`}</PaperContextMenuHeader>
+                    <PaperContextMenuHeader>{one()?.name ?? t("files.items", { count: menuOn().length })}</PaperContextMenuHeader>
                     <Show when={one()}>
                         {(entry) => (
                             <>
-                                <PaperContextMenuItem icon={entry().kind === "folder" ? "folder_open" : "visibility"} keybind="Enter" onClick={() => open(entry())}>
-                                    Open
+                                <PaperContextMenuItem icon={entry().kind === "folder" ? "folder_open" : "visibility"} keybind="Enter" /* strings: key name */ onClick={() => open(entry())}>
+                                    {t("library.open")}
                                 </PaperContextMenuItem>
                                 <PaperContextMenuItem icon="edit" keybind="F2" onClick={() => view?.rename(entry().path)}>
-                                    Rename
+                                    {t("files.rename")}
                                 </PaperContextMenuItem>
                             </>
                         )}
                     </Show>
                     <Show when={menuOn().every(({ kind }) => kind === "file")}>
                         <PaperContextMenuItem icon="download" onClick={() => void download(menuOn())}>
-                            Download
+                            {t("files.download")}
                         </PaperContextMenuItem>
                     </Show>
                     <PaperSeparator />
-                    <PaperContextMenuItem icon="delete" danger keybind="Delete" onClick={() => setDeleting(menuOn())}>
-                        Delete…
+                    <PaperContextMenuItem icon="delete" danger keybind="Delete" /* strings: key name */ onClick={() => setDeleting(menuOn())}>
+                        {t("files.deleteMenu")}
                     </PaperContextMenuItem>
                 </Show>
             </PaperContextMenu>
@@ -423,19 +426,19 @@ function Files(props: { at: FilesAt }) {
                 open={deleting() !== null}
                 onClose={() => !remove.busy() && setDeleting(null)}
                 size="small"
-                title={`Delete ${deletingWhat()}?`}
+                title={deleteTitle()}
                 footer={
                     <>
                         <PaperButton variant="text" disabled={remove.busy()} onClick={() => setDeleting(null)}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton variant="danger" autofocus disabled={remove.busy()} onClick={() => void confirmDelete()}>
-                            Delete
+                            {t("files.delete")}
                         </PaperButton>
                     </>
                 }
             >
-                <PaperText preset="body">This can't be undone, and the panel may need what is deleted.</PaperText>
+                <PaperText preset="body">{t("files.deleteBody")}</PaperText>
             </PaperModal>
 
             <PaperPreviewModal
@@ -451,7 +454,7 @@ function Files(props: { at: FilesAt }) {
                 actions={
                     <PaperButton size="small" onClick={() => look() && void download([look()!.entry])}>
                         <PaperIcon zeroHeight>download</PaperIcon>
-                        Download
+                        {t("files.download")}
                     </PaperButton>
                 }
             />

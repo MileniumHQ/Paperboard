@@ -35,6 +35,8 @@ The guides for building panels are at <https://paperboard.dev/docs/developers/>.
 
 - `manifest.json` names the panel and points at what the build makes.
 - `src/App.tsx` is the panel's menu and pages, in `src/pages/`.
+- `lang/en.jsonc` holds every word the panel shows; the code shows them with `t("key")` from `src/lang.ts`. See
+  <https://paperboard.dev/docs/paperapi/apis/strings/>.
 - `src/panel.ts` holds what the page, the service and the widget share.
 <!-- @if service -->
 - `src/service.ts` is the background service. Its calls are what the

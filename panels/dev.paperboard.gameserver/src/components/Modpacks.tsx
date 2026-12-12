@@ -8,15 +8,25 @@ import type { ModpackInstallOutcome } from "../service/contract";
 import AddonBrowser from "./addons/AddonBrowser";
 import type { InstallExtrasProps } from "./addons/AddonModals";
 import { createAddonBrowser } from "./addons/state";
+import { t } from "../lang";
 
-const STAGE_LABEL = {
-    preparing: "Reading the modpack…",
-    downloading: "Downloading mods…",
-    "installing-server": "Installing the pack's loader…",
-    placing: "Placing files…",
-    completed: "Installed",
-    error: "Failed",
-} as const;
+// what the service's install stage is called
+function stageLabel(stage: "preparing" | "downloading" | "installing-server" | "placing" | "completed" | "error"): string {
+    switch (stage) {
+        case "preparing":
+            return t("modpacks.stage.preparing");
+        case "downloading":
+            return t("modpacks.stage.downloading");
+        case "installing-server":
+            return t("modpacks.stage.installingServer");
+        case "placing":
+            return t("modpacks.stage.placing");
+        case "completed":
+            return t("modpacks.stage.completed");
+        case "error":
+            return t("modpacks.stage.error");
+    }
+}
 
 // where an install is, from the service's progress
 function InstallStages() {
@@ -26,13 +36,13 @@ function InstallStages() {
             {(p) => (
                 <PaperFlex direction="column" gap="half">
                     <PaperText size={2} color="text-subtle">
-                        {STAGE_LABEL[p().stage]}
-                        {p().stage === "downloading" ? ` ${p().done} of ${p().total}` : ""}
+                        {stageLabel(p().stage)}
+                        {p().stage === "downloading" ? ` ${t("modpacks.downloadProgress", { done: p().done, total: p().total })}` : ""}
                     </PaperText>
                     <PaperProgress
                         value={p().stage === "downloading" ? p().done : undefined}
                         max={Math.max(1, p().total)}
-                        aria-label={STAGE_LABEL[p().stage]}
+                        aria-label={stageLabel(p().stage)}
                     />
                 </PaperFlex>
             )}
@@ -50,12 +60,11 @@ function ModpackInstallNotes(props: InstallExtrasProps) {
     };
     return (
         <>
-            <PaperQuote variant="warning" icon="warning" title="This replaces the server's mods">
-                Every jar in mods/ moves to the server folder's trash, and configs the pack ships replace yours (the old ones go to the trash
-                too). Worlds and server.properties are kept.
+            <PaperQuote variant="warning" icon="warning" title={t("modpacks.replacesTitle")}>
+                {t("modpacks.replacesBody")}
                 <Show when={switches()}>
                     {" "}
-                    The server switches to Minecraft {props.version!.gameVersions!.join(", ")}; a world opened by a newer version cannot go back.
+                    {t("modpacks.switchesVersion", { versions: props.version!.gameVersions!.join(", ") })}
                 </Show>
             </PaperQuote>
             <Show when={props.installing}>
@@ -87,13 +96,13 @@ export default function Modpacks(props: { active: boolean }) {
                 <>
                     <RecoveryNotice />
                     <Show when={browser.uploading()}>
-                        <PaperQuote icon="info" title="Installing the uploaded modpack">
+                        <PaperQuote icon="info" title={t("modpacks.uploadingTitle")}>
                             <InstallStages />
                         </PaperQuote>
                     </Show>
                     <Show when={serverStatus() !== "offline"}>
-                        <PaperQuote icon="info" title="The server is running">
-                            Stop the server to install, update or remove a modpack.
+                        <PaperQuote icon="info" title={t("modpacks.runningTitle")}>
+                            {t("modpacks.runningBody")}
                         </PaperQuote>
                     </Show>
                     <Show when={outcome()}>
@@ -101,19 +110,24 @@ export default function Modpacks(props: { active: boolean }) {
                             <PaperQuote
                                 variant={done().warning ? "warning" : "success"}
                                 icon={done().warning ? "warning" : "check_circle"}
-                                title={`${done().title} ${versionLabel(done().versionNumber)} installed`}
+                                title={t("modpacks.installedTitle", { title: done().title, version: versionLabel(done().versionNumber) })}
                             >
                                 <PaperFlex direction="column" gap="half">
                                     <span>
-                                        {done().switchedServer
-                                            ? `The server now runs ${loaderName(server.serverSoftware())} ${done().loaderVersion} for Minecraft ${done().mcVersion}. `
-                                            : ""}
-                                        The replaced mods and configs are in the server folder's trash.
+                                        <Show when={done().switchedServer}>
+                                            {t("modpacks.switchedServer", {
+                                                loader: loaderName(server.serverSoftware()),
+                                                loaderVersion: done().loaderVersion,
+                                                mcVersion: done().mcVersion,
+                                            })}{" "}
+                                        </Show>
+                                        {t("modpacks.replacedInTrash")}
                                     </span>
                                     <Show when={done().kept.length > 0}>
                                         <span>
-                                            Kept your own {done().kept.slice(0, 3).join(", ")}
-                                            {done().kept.length > 3 ? ` and ${done().kept.length - 3} more` : ""} instead of the pack's copy.
+                                            {done().kept.length > 3
+                                                ? t("modpacks.keptMore", { names: done().kept.slice(0, 3).join(", "), more: done().kept.length - 3 })
+                                                : t("modpacks.keptSome", { names: done().kept.join(", ") })}
                                         </span>
                                     </Show>
                                     <Show when={done().warning}>

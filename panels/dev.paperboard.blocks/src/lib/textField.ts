@@ -3,6 +3,7 @@
 // "URL"), faint. Blockly's text block wraps its field in big quote marks;
 // this panel's text block is just the field.
 import * as Blockly from "blockly";
+import { t } from "../lang";
 
 export const TEXT_FIELD = "pb_field_text";
 /** the class of a field showing its placeholder */
@@ -55,11 +56,11 @@ export class PaperTextField extends Blockly.FieldTextInput {
 if (!Blockly.registry.hasItem(Blockly.registry.Type.FIELD, TEXT_FIELD)) Blockly.fieldRegistry.register(TEXT_FIELD, PaperTextField);
 
 /** Blockly's text block, without its quote marks. */
-export const TEXT_BLOCK = {
+export const textBlock = () => ({
     type: "text",
     message0: "%1",
     args0: [{ type: TEXT_FIELD, name: "TEXT", text: "" }],
     output: "String",
     style: "text_blocks",
-    tooltip: "A piece of text",
-};
+    tooltip: t("canvas.textTooltip"),
+});

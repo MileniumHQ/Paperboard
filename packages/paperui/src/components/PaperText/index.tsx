@@ -7,6 +7,7 @@ import type { PaperColor, PaperTextPreset } from "../../types";
 import { copyText } from "../../utils/clipboard";
 import { textStyle } from "./style";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export { PRESETS } from "./style";
 
@@ -96,10 +97,10 @@ export function PaperText(props: PaperTextProps) {
                     onClick={handleCopyAnchor}
                     title={
                         copied() === "copied"
-                            ? "Copied link"
+                            ? t("text.copiedLink")
                             : copied() === "failed"
-                              ? "Copy failed"
-                              : "Copy link"
+                              ? t("common.copyFailed")
+                              : t("text.copyLink")
                     }>
                     <PaperIcon zeroHeight>
                         {copied() === "copied" ? "check" : copied() === "failed" ? "error" : "link"}

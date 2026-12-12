@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 import { useServer } from "../lib/server";
 import { PaperError, PaperQuote } from "@mileniumhq/paperui";
+import { t } from "../lang";
 
 export interface HostSupport {
     supported: boolean;
@@ -12,7 +13,7 @@ export function UnsupportedHost(props: { game: string; host: HostSupport | null 
     const { summary } = useServer();
     return (
         <Show when={props.host && !props.host.supported}>
-            <PaperQuote variant="warning" icon="warning" title={`${summary().computerName} can't run ${props.game} yet`}>
+            <PaperQuote variant="warning" icon="warning" title={t("installNotices.unsupported", { computer: summary().computerName, game: props.game })}>
                 {props.host?.reason}
             </PaperQuote>
         </Show>
@@ -35,12 +36,12 @@ export default function InstallNotices(props: {
     return (
         <>
             <Show when={serverStatus() !== "offline"}>
-                <PaperQuote variant="warning" icon="warning" title="Server running">
-                    Stop the server to {props.stopFor}.
+                <PaperQuote variant="warning" icon="warning" title={t("installNotices.running.title")}>
+                    {t("installNotices.running.message", { action: props.stopFor })}
                 </PaperQuote>
             </Show>
             <Show when={props.loadFailure}>
-                {(failure) => <PaperError title={failure().title} error={failure().error} action={{ label: "Try again", disabled: failure().retrying, onClick: failure().retry }} />}
+                {(failure) => <PaperError title={failure().title} error={failure().error} action={{ label: t("installNotices.tryAgain"), disabled: failure().retrying, onClick: failure().retry }} />}
             </Show>
             <UnsupportedHost game={props.game} host={props.host} />
         </>

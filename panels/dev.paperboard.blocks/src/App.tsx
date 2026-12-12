@@ -12,6 +12,7 @@ import Editor from "./Editor";
 import ProjectsHome from "./projects/ProjectsHome";
 import { createProjects, type PlacedProject } from "./projects/state";
 import { PANEL_NAME } from "./panel";
+import { t } from "./lang";
 
 export default function App() {
     const query = window.matchMedia(`(max-width: ${PAPER_PANEL_COMPACT_WIDTH - 1}px)`);
@@ -25,8 +26,8 @@ export default function App() {
             <PaperFlex direction="column" fullWidth fullHeight align="center" justify="center" gap="full" padding="double">
                 <PaperEmptyState
                     icon="phonelink_off"
-                    title="Blocks isn't on phones yet"
-                    description="Open Blocks on a computer to build and edit flows. Your flows keep running."
+                    title={t("phone.title")}
+                    description={t("phone.description")}
                 />
             </PaperFlex>
         }>
@@ -75,7 +76,7 @@ function Projects() {
     return (
         <Show when={opened()?.key} keyed fallback={<ProjectsHome projects={projects} onOpen={open} />}>
             {(key) => (
-                <PaperComputerAway why={why()} leave={{ label: "All projects", onClick: () => leave() }}>
+                <PaperComputerAway why={why()} leave={{ label: t("common.allProjects"), onClick: () => leave() }}>
                     <Editor project={createMemo<PlacedProject>((last) => projects.find(key) ?? last, opened()!)} projects={projects} onLeaveAway={(way) => (leave = way)} onHome={() => setOpened(null)} onOpen={open} />
                 </PaperComputerAway>
             )}

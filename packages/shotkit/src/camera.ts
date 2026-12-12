@@ -57,7 +57,9 @@ function makeFrame(page: Page, frame: string | null, what: string): Frame {
     const clickAt = async (locate: string, description: string, button: "left" | "right" = "left") => {
         await until(`(${shown})(${locate})`, description);
         // where it is once it holds still for a frame and nothing covers it:
-        // a page still laying out moves it between finding and clicking
+        // a page still laying out moves it between finding and clicking. A
+        // panel's frame must be at its own size too: one still flying in is
+        // scaled, and a point inside it lands elsewhere on screen
         const box = await run<{ x: number; y: number }>(`
             await doc.fonts.ready;
             const d = doc;
@@ -68,10 +70,12 @@ function makeFrame(page: Page, frame: string | null, what: string): Frame {
                 if (!el) return null;
                 el.scrollIntoView({ block: "nearest" });
                 const r = el.getBoundingClientRect();
-                const offset = ${frame === null ? "{ left: 0, top: 0 }" : `document.querySelector(${JSON.stringify(frame)}).getBoundingClientRect()`};
+                const host = ${frame === null ? "null" : `document.querySelector(${JSON.stringify(frame)})`};
+                const offset = host ? host.getBoundingClientRect() : { left: 0, top: 0 };
+                const unscaled = !host || (Math.abs(offset.width - host.offsetWidth) < 0.5 && Math.abs(offset.height - host.offsetHeight) < 0.5);
                 const inside = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
                 const hit = d.elementFromPoint(inside.x, inside.y);
-                return { x: offset.left + inside.x, y: offset.top + inside.y, clear: hit !== null && (el.contains(hit) || hit.contains(el)) };
+                return { x: offset.left + inside.x, y: offset.top + inside.y, clear: unscaled && hit !== null && (el.contains(hit) || hit.contains(el)) };
             };
             for (let last = at(); ; ) {
                 await frame();
@@ -179,6 +183,9 @@ export async function openCamera(stage: Stage, options: { locale: string; now: n
         await page.send("Network.setUserAgentOverride", { userAgent: await page.evaluate<string>("navigator.userAgent"), acceptLanguage: options.locale });
         await page.send("Emulation.setLocaleOverride", { locale: options.locale });
         await page.send("Emulation.setTimezoneOverride", { timezoneId: options.timeZone });
+        // the stage's registry serves screenshots over http on 127.0.0.1,
+        // which the app's image policy refuses (Origami's are https)
+        await page.send("Page.setBypassCSP", { enabled: true });
         await page.navigate(stage.signInUrl);
     } catch (err) {
         await chrome.close();

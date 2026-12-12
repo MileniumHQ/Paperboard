@@ -3,6 +3,7 @@
 import { createEffect, createMemo, createSignal, on } from "solid-js";
 import { PaperButton, PaperFlex, PaperInput, PaperModal, PaperText, showError } from "@mileniumhq/paperui";
 import { MAX_PROJECT_NAME } from "../lib/projects";
+import { t } from "../lang";
 import type { PlacedProject } from "./state";
 
 
@@ -38,8 +39,8 @@ export function ProjectNameField(props: {
     return (
         <PaperInput
             size="small"
-            aria-label="Project name"
-            title="Rename"
+            aria-label={t("projectDialogs.nameLabel")}
+            title={t("common.rename")}
             maxLength={MAX_PROJECT_NAME}
             value={draft()}
             onFocus={() => setEditing(true)}
@@ -88,7 +89,7 @@ export function RenameProjectModal(props: {
             await props.onRename(project, name());
             props.onClose();
         } catch (err) {
-            showError("Couldn't rename the project", err);
+            showError(t("projectDialogs.renameFailed"), err);
         } finally {
             setBusy(false);
         }
@@ -97,12 +98,12 @@ export function RenameProjectModal(props: {
         <PaperModal
             open={Boolean(props.project)}
             onClose={props.onClose}
-            title="Rename project"
+            title={t("projectDialogs.renameTitle")}
             size="small"
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
-                    <PaperButton variant="text" onClick={props.onClose}>Cancel</PaperButton>
-                    <PaperButton variant="primary" disabled={busy() || !name().trim()} onClick={() => void submit()}>Rename</PaperButton>
+                    <PaperButton variant="text" onClick={props.onClose}>{t("common.cancel")}</PaperButton>
+                    <PaperButton variant="primary" disabled={busy() || !name().trim()} onClick={() => void submit()}>{t("common.rename")}</PaperButton>
                 </PaperFlex>
             }
         >
@@ -111,7 +112,7 @@ export function RenameProjectModal(props: {
                     <PaperInput
                         fullWidth
                         autofocus
-                        label="Project name"
+                        label={t("projectDialogs.nameLabel")}
                         maxLength={MAX_PROJECT_NAME}
                         value={name()}
                         onInput={(e) => setName(e.currentTarget.value)}
@@ -122,15 +123,18 @@ export function RenameProjectModal(props: {
     );
 }
 
-/** What a project's delete takes with it besides its name: its flows, when it has any. */
-const flowsText = (count: number) => (count === 0 ? "" : count === 1 ? " and its flow" : ` and its ${count} flows`);
-
 export function DeleteProjectModal(props: {
     project: PlacedProject | null;
     onDelete: (project: PlacedProject) => Promise<unknown>;
     onClose: () => void;
 }) {
     const [busy, setBusy] = createSignal(false);
+    // what the delete takes with the project: its flows, when it has any
+    const deleteText = () => {
+        const name = props.project?.name ?? "";
+        const count = props.project?.flowCount ?? 0;
+        return count === 0 ? t("projectDialogs.deleteEmpty", { name }) : t("projectDialogs.deleteWithFlows", { name, count });
+    };
     const confirm = async () => {
         const project = props.project;
         if (!project || busy()) return;
@@ -139,7 +143,7 @@ export function DeleteProjectModal(props: {
             await props.onDelete(project);
             props.onClose();
         } catch (err) {
-            showError("Couldn't delete the project", err);
+            showError(t("projectDialogs.deleteFailed"), err);
         } finally {
             setBusy(false);
         }
@@ -148,19 +152,18 @@ export function DeleteProjectModal(props: {
         <PaperModal
             open={Boolean(props.project)}
             onClose={props.onClose}
-            title="Delete project?"
+            title={t("projectDialogs.deleteTitle")}
             size="small"
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
-                    <PaperButton variant="text" onClick={props.onClose}>Cancel</PaperButton>
-                    <PaperButton variant="danger" disabled={busy()} onClick={() => void confirm()}>Delete</PaperButton>
+                    <PaperButton variant="text" onClick={props.onClose}>{t("common.cancel")}</PaperButton>
+                    <PaperButton variant="danger" disabled={busy()} onClick={() => void confirm()}>{t("common.delete")}</PaperButton>
                 </PaperFlex>
             }
         >
             <PaperFlex direction="column" gap="half">
                 <PaperText preset="text">
-                    "{props.project?.name}"{flowsText(props.project?.flowCount ?? 0)} will be deleted.
-                    This can't be undone; a backup made before now still has it.
+                    {deleteText()}
                 </PaperText>
             </PaperFlex>
         </PaperModal>

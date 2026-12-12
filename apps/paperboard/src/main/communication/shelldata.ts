@@ -3,7 +3,7 @@
 // event.senderFrame.url is checked via shellGuard: panel:// origins get a
 // typed PANEL_IPC_REFUSED, never an answer.
 import { type IpcMain, type IpcMainInvokeEvent, type WebContents, BrowserWindow, app, dialog, nativeTheme, shell } from "electron";
-import { syncTitleBarOverlays, applyNativeTheme, applyRunOnStartup, currentGraphics, readAppSettings } from "../appSettings";
+import { syncTitleBarOverlays, applyLanguage, applyNativeTheme, applyRunOnStartup, currentGraphics, readAppSettings } from "../appSettings";
 import * as path from "path";
 import { logger } from "daemon/core/logger";
 import { getAppUpdateState } from "../appUpdateSession";
@@ -28,8 +28,10 @@ import connectionPool from "./papercrane/ConnectionPool";
 import { launchOptionsFromArgv } from "../../shared/launchOptions";
 import { answerPanelPermissionAsk, openSystemPrivacySettings, panelPermissionStore } from "../panelPermissionHost";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { issueContext, sendIssue } from "../issueSend";
 import { changeDataDir, checkDataDir, dataDirState, pickFolder } from "../dataDirSetting";
+import { t } from "../../shared/lang";
 
 // native dialogs, modal to the window whose panel asked
 function nativeFileDialogs(event: IpcMainInvokeEvent): PanelFileTransferDeps {
@@ -93,6 +95,9 @@ export function logRendererMessage({ level, message }: SendArgs<"renderer-log">)
 export async function applySavedAppSettings(): Promise<string | null> {
     const settings = readAppSettings();
     applyNativeTheme(settings);
+    const shown = currentLanguage();
+    applyLanguage(settings);
+    if (currentLanguage() !== shown) connectionPool.tellLanguageToAll();
     const loginItemError = applyRunOnStartup(settings);
     syncTitleBarOverlays();
     return loginItemError;
@@ -155,10 +160,10 @@ export default function registerShellIpc(ipcMain: IpcMain) {
             // straight to that computer's daemon, which refreshes with the same client
             "backup-cloud-connect": (target) => {
                 const { kind } = target;
-                if (!isCloudKind(kind)) throw new Error("That kind of backup location has no sign-in");
+                if (!isCloudKind(kind)) throw new Error(t("shellHandlers.noCloudSignIn"));
                 const name = CLOUD_NAMES[kind];
                 const cloud = paperboardClient(kind, import.meta.env);
-                if (!cloud) throw new Error(`This build of Paperboard has no ${name} sign-in. Use a release build to connect ${name}.`);
+                if (!cloud) throw new Error(t("shellHandlers.buildWithoutSignIn", { name }));
                 const client = connectionPool.getClient(target.computerId.trim());
                 // the browser tab is answered after the daemon keeps the sign-in; a
                 // sign-in still waiting for the browser is replaced

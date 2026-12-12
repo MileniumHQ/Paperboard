@@ -22,6 +22,8 @@ import { errorMessage } from "../../lib/failure";
 import PlayerHead from "../PlayerHead";
 import { formatDistance, formatPlaytime, playtimeSeconds } from "./leaderboard";
 import type { PlayerFlagField, PlayerInfo } from "./state";
+import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 // how often an online player's open page asks the game for their health,
 // food and experience: each ask is four console commands
@@ -80,7 +82,7 @@ export default function PlayerInspector(props: {
     const playtimeText = () => formatPlaytime(props.player ? playtimeSeconds(props.player) : undefined);
     const distanceText = () => {
         const s = summary();
-        return s ? formatDistance(s.distanceCm) : "–";
+        return s ? formatDistance(s.distanceCm) : t("players.inspector.noValue");
     };
     // health is fractional (19.62 after a scratch); the hearts bar rounds
     // it up to the next half heart, so the number does too
@@ -110,8 +112,8 @@ export default function PlayerInspector(props: {
                 <PaperFlex fullHeight fullWidth center padding="full">
                     <PaperEmptyState
                         icon="group"
-                        title="Select a player"
-                        description="Pick someone from the roster to see their status, stats, and controls."
+                        title={t("players.inspector.selectTitle")}
+                        description={t("players.inspector.selectDescription")}
                     />
                 </PaperFlex>
             }
@@ -139,23 +141,24 @@ export default function PlayerInspector(props: {
                                 variant={props.player?.banned ? "danger" : isPlayerOnline() ? "success" : "monochrome"}
                             >
                                 {props.player?.banned
-                                    ? "Banned"
+                                    ? t("players.inspector.banned")
                                     : isPlayerOnline()
-                                        ? "Online"
-                                        : "Offline"}
+                                        ? t("players.inspector.online")
+                                        : t("players.inspector.offline")}
                             </PaperBadge>
                             <Show when={props.player?.op}>
-                                <PaperBadge variant="primary">OP</PaperBadge>
+                                <PaperBadge variant="primary">{t("players.inspector.op")}</PaperBadge>
                             </Show>
                             <Show when={props.player?.whitelisted}>
-                                <PaperBadge>Whitelisted</PaperBadge>
+                                <PaperBadge>{t("players.inspector.whitelisted")}</PaperBadge>
                             </Show>
                             <Show when={props.bedrock}>
+                                {/* strings: brand name */}
                                 <PaperBadge variant="monochrome">Bedrock</PaperBadge>
                             </Show>
                         </PaperFlex>
                         <Show when={props.player?.banned && props.player.banReason}>
-                            {(reason) => <PaperText size={2} color="text-subtle">Ban reason: {reason()}</PaperText>}
+                            {(reason) => <PaperText size={2} color="text-subtle">{t("players.inspector.banReason", { reason: reason() })}</PaperText>}
                         </Show>
                         <Show when={props.player?.uuid}>
                             <PaperFlex direction="row" gap="half" align="center">
@@ -174,7 +177,7 @@ export default function PlayerInspector(props: {
                 </PaperFlex>
 
                 <Show when={headFailure()}>
-                    {(err) => <PaperError title="Couldn't look up the head" error={err()} />}
+                    {(err) => <PaperError title={t("players.inspector.headFailedTitle")} error={err()} />}
                 </Show>
 
                 <PaperSeparator />
@@ -185,7 +188,7 @@ export default function PlayerInspector(props: {
                         disabled={!isOnline() || !isPlayerOnline()}
                         onClick={() => props.onAction("kick")}
                     >
-                        <PaperIcon>logout</PaperIcon>Kick
+                        <PaperIcon>logout</PaperIcon>{t("players.inspector.kick")}
                     </PaperButton>
                     <Show
                         when={!props.player?.banned}
@@ -195,7 +198,7 @@ export default function PlayerInspector(props: {
                                 disabled={!isOnline()}
                                 onClick={() => void props.onPardon()}
                             >
-                                Pardon
+                                {t("players.inspector.pardon")}
                             </PaperButton>
                         }
                     >
@@ -204,14 +207,14 @@ export default function PlayerInspector(props: {
                             disabled={!isOnline()}
                             onClick={() => props.onAction("ban")}
                         >
-                            <PaperIcon>block</PaperIcon>Ban
+                            <PaperIcon>block</PaperIcon>{t("players.inspector.ban")}
                         </PaperButton>
                     </Show>
                     <PaperButton
                         disabled={!isOnline() || !isPlayerOnline()}
                         onClick={() => props.onKill()}
                     >
-                        <PaperIcon>bolt</PaperIcon>Kill
+                        <PaperIcon>bolt</PaperIcon>{t("players.inspector.kill")}
                     </PaperButton>
                 </PaperFlex>
 
@@ -219,34 +222,34 @@ export default function PlayerInspector(props: {
 
                 {/* stats */}
                 <PaperText size={2} weight={700} color="text-subtle">
-                    Status
+                    {t("players.inspector.status")}
                 </PaperText>
                 {/* asked again on its own every few seconds */}
                 <Show when={liveError()}>
-                    {(err) => <PaperError title="Couldn't read the live stats" error={err()} />}
+                    {(err) => <PaperError title={t("players.inspector.liveFailedTitle")} error={err()} />}
                 </Show>
                 <PaperGrid min="field">
                     <PaperStatTile
                         icon="favorite"
-                        label="Health"
-                        value={health() ?? "–"}
+                        label={t("players.inspector.health")}
+                        value={health() ?? t("players.inspector.noValue")}
                         tone="danger"
                         meter={healthMeter()}
                     />
                     <PaperStatTile
                         icon="restaurant"
-                        label="Food"
-                        value={food() ?? "–"}
+                        label={t("players.inspector.food")}
+                        value={food() ?? t("players.inspector.noValue")}
                         tone="warning"
                         meter={foodMeter()}
                     />
                     <PaperStatTile
                         icon="bolt"
-                        label="Experience"
+                        label={t("players.inspector.experience")}
                         value={
                             stats()?.xpLevel !== undefined
-                                ? `Level ${stats()!.xpLevel}`
-                                : "–"
+                                ? t("players.inspector.level", { level: String(stats()!.xpLevel) })
+                                : t("players.inspector.noValue")
                         }
                         tone="success"
                         meter={
@@ -257,34 +260,34 @@ export default function PlayerInspector(props: {
                     />
                     <PaperStatTile
                         icon="skull"
-                        label="Deaths"
-                        value={summary()?.deaths ?? "–"}
+                        label={t("players.inspector.deaths")}
+                        value={summary()?.deaths ?? t("players.inspector.noValue")}
                     />
                     <PaperStatTile
                         icon="swords"
-                        label="Mob kills"
-                        value={summary()?.mobKills ?? "–"}
+                        label={t("players.inspector.mobKills")}
+                        value={summary()?.mobKills ?? t("players.inspector.noValue")}
                     />
                     <PaperStatTile
                         icon="military_tech"
-                        label="Player kills"
-                        value={summary()?.playerKills ?? "–"}
+                        label={t("players.inspector.playerKills")}
+                        value={summary()?.playerKills ?? t("players.inspector.noValue")}
                     />
                     <PaperStatTile
                         icon="route"
-                        label="Distance"
+                        label={t("players.inspector.distance")}
                         value={distanceText()}
                     />
                     <PaperStatTile
                         icon="diamond"
-                        label="Blocks mined"
+                        label={t("players.inspector.blocksMined")}
                         value={
-                            summary() ? summary()!.blocksMined.toLocaleString() : "–"
+                            summary() ? summary()!.blocksMined.toLocaleString(currentLanguage()) : t("players.inspector.noValue")
                         }
                     />
                     <PaperStatTile
                         icon="schedule"
-                        label="Total playtime"
+                        label={t("players.inspector.totalPlaytime")}
                         value={playtimeText()}
                     />
                 </PaperGrid>
@@ -293,7 +296,7 @@ export default function PlayerInspector(props: {
 
                 {/* permissions */}
                 <PaperText size={2} weight={700} color="text-subtle">
-                    Permissions
+                    {t("players.inspector.permissions")}
                 </PaperText>
                 {/* made again for each player, so a switch saving for one never shows on another */}
                 <Show when={name()} keyed>
@@ -303,16 +306,16 @@ export default function PlayerInspector(props: {
                         return (
                             <PaperSettingList autoHeight>
                                 <PaperSettingItem
-                                    title="Operator"
+                                    title={t("players.inspector.operator")}
                                     description={
                                         props.bedrock
-                                            ? "Full command and administration access. While the server runs, only a Bedrock player who has joined once can be made an operator."
-                                            : "Full command and administration access."
+                                            ? t("players.inspector.operatorBedrockDescription")
+                                            : t("players.inspector.operatorDescription")
                                     }
                                 >
                                     <PaperToggle checked={op.value()} disabled={!canEditLists(serverStatus())} onChange={op.set} />
                                 </PaperSettingItem>
-                                <PaperSettingItem title="Whitelisted" description="May join while the whitelist is enabled.">
+                                <PaperSettingItem title={t("players.inspector.whitelistedTitle")} description={t("players.inspector.whitelistedDescription")}>
                                     <PaperToggle checked={whitelisted.value()} disabled={!canEditLists(serverStatus())} onChange={whitelisted.set} />
                                 </PaperSettingItem>
                             </PaperSettingList>
@@ -324,20 +327,20 @@ export default function PlayerInspector(props: {
 
                 {/* danger */}
                 <PaperText size={2} weight={700} color="danger-ink">
-                    Danger
+                    {t("players.inspector.danger")}
                 </PaperText>
                 <PaperCard accent="danger" padding="full">
                     <PaperFlex direction="row" justify="space-between" align="center" gap="full">
                         <PaperFlex direction="column" gap="onefourth" minWidth={0}>
                             <PaperText size={3} weight={600}>
-                                Delete player data
+                                {t("players.inspector.deleteTitle")}
                             </PaperText>
                             <PaperText size={2} color="text-subtle">
-                                Inventory, position and progress, moved to trash.
+                                {t("players.inspector.deleteDescription")}
                             </PaperText>
                         </PaperFlex>
                         <PaperButton variant="danger" onClick={props.onDeleteRequest}>
-                            <PaperIcon>delete</PaperIcon>Delete
+                            <PaperIcon>delete</PaperIcon>{t("common.delete")}
                         </PaperButton>
                     </PaperFlex>
                 </PaperCard>

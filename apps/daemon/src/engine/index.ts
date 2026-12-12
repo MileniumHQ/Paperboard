@@ -13,6 +13,9 @@ import { extractArchive } from "./archives";
 import { panelServices, PanelServicesManager, type BackupHook, type PageConnection } from "../panels/panelServices";
 import { CredentialStore } from "../security/credentials";
 import { logger } from "../core/logger";
+import { keepLanguage } from "../core/language";
+import { currentLanguage, setLanguage, type Language } from "@mileniumhq/paperapi/strings";
+import { relabelBlocks } from "@mileniumhq/paperapi/blocks";
 import { resolveRegistryUrl } from "../core/util";
 import { daemonReleaseKey } from "@mileniumhq/release";
 import type { MonitorLifecycle } from "@mileniumhq/paperapi/monitorProtocol";
@@ -27,6 +30,7 @@ import { isWriteFileAtomicTemp } from "@mileniumhq/paperapi/fs";
 import { Refusal } from "../rpc/errors";
 import { ErrorCode } from "../core/protocol";
 import { isUploadPart } from "../server/atomicUpload";
+import { t } from "../lang";
 
 export type { ProcessStreams, TerminalStreams } from "./workloads";
 export type { StagedPackage, PackageUpdateWait, PackageInstallOutcome } from "./packages";
@@ -258,7 +262,7 @@ export class PaperCraneEngine {
         try {
             fs.mkdirSync(fullPath);
         } catch (err) {
-            if (errorCode(err) === "EEXIST") throw new Refusal(`“${path.basename(fullPath)}” is there already`);
+            if (errorCode(err) === "EEXIST") throw new Refusal(t("files.thereAlready", { name: path.basename(fullPath) }));
             throw err;
         }
         return fullPath;
@@ -269,14 +273,14 @@ export class PaperCraneEngine {
         const from = this.resolveSecureTargetPath(targetPath, appId);
         const dest = this.resolveSecureTargetPath(to, appId);
         const home = this.resolveSecureTargetPath("", appId);
-        if (from === home || dest === home) throw new Refusal("The panel's own folder can't be moved");
+        if (from === home || dest === home) throw new Refusal(t("files.ownFolder"));
         const moved = fs.lstatSync(from, { bigint: true, throwIfNoEntry: false });
-        if (!moved) throw new Refusal(`“${path.basename(from)}” isn't there anymore`);
-        if (dest.startsWith(from + path.sep)) throw new Refusal("A folder can't go into itself");
+        if (!moved) throw new Refusal(t("files.gone", { name: path.basename(from) }));
+        if (dest.startsWith(from + path.sep)) throw new Refusal(t("files.intoItself"));
         const there = fs.lstatSync(dest, { bigint: true, throwIfNoEntry: false });
         // a name that differs in case only may be the same entry, and then it's a rename
         const same = there && moved.ino === there.ino && moved.dev === there.dev && dest.toLowerCase() === from.toLowerCase();
-        if (there && !same) throw new Refusal(`“${path.basename(dest)}” is there already`);
+        if (there && !same) throw new Refusal(t("files.thereAlready", { name: path.basename(dest) }));
         fs.renameSync(from, dest);
         return dest;
     }
@@ -418,6 +422,18 @@ export class PaperCraneEngine {
         await fs.promises.mkdir(path.dirname(file), { recursive: true });
         await writeFileAtomic(file, serialized);
         return true;
+    }
+
+    /** Shows the language the app that drives this computer shows, from now on and after a restart: its own blocks are named in it, and it tells the panels' services and the apps listing its panels. */
+    public async useLanguage(language: Language): Promise<void> {
+        if (language === currentLanguage()) return;
+        await keepLanguage(this.localDir, language);
+        setLanguage(language);
+        // Paperboard's own blocks are named in it too
+        await relabelBlocks();
+        this.services.tellLanguage(language);
+        // panels are listed in the language too
+        this.panels.changed();
     }
 
     // Secret vault delegation — daemon-owned store, see credentials.ts
@@ -564,7 +580,7 @@ export class PaperCraneEngine {
             if (failure) throw new Error(failure);
             return { panel: installed[0]! };
         }
-        if (this.panelPlace(panelId) === null) throw new Refusal(`${panelId} was removed from this computer`, ErrorCode.NOT_FOUND);
+        if (this.panelPlace(panelId) === null) throw new Refusal(t("panels.removedHere", { panel: panelId }), ErrorCode.NOT_FOUND);
         return { panel: await this.installPanel(panelId, expected, onProgress) };
     }
     public restartPanelService(panelId: string): Promise<boolean> { return this.panels.restartPanelService(panelId); }

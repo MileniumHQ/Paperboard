@@ -18,6 +18,7 @@ import { humanizeIdentifier } from "../core/format";
 import { errorMessage } from "../lib/failure";
 import { createSaves, type SavedSetting } from "../lib/saves";
 import { commitOnEnter } from "./GameOptions";
+import { t } from "../lang";
 
 const WIKI_URL = "https://minecraft.wiki/w/Game_rule";
 
@@ -71,7 +72,7 @@ export default function GameRules() {
             calls
                 .queryGamerules()
                 .catch((err) => {
-                    if (current) showError("Couldn't read the game rules from the server", errorMessage(err));
+                    if (current) showError(t("gameRules.readFailed"), errorMessage(err));
                 });
         }),
     );
@@ -80,7 +81,7 @@ export default function GameRules() {
     // offline edits persist and re-apply at next start, and a failure to
     // persist one comes back here to be shown
     const saves = createSaves({
-        failed: (err, name) => showError(`Couldn't change ${humanizeIdentifier(name)}`, errorMessage(err)),
+        failed: (err, name) => showError(t("gameRules.changeFailed", { rule: humanizeIdentifier(name) }), errorMessage(err)),
     });
     const ruleSetting = (rule: GameruleEntry) =>
         saves.setting(
@@ -104,21 +105,21 @@ export default function GameRules() {
 
     return (
         <>
-            <PaperPageHeader icon="list_alt_check" title="Game Rules" />
+            <PaperPageHeader icon="list_alt_check" title={t("gameRules.title")} />
             <PaperCard>
                 <PaperFlex padding="full">
                     <PaperInput
                         fullWidth
                         icon="search"
-                        placeholder="Game rule"
+                        placeholder={t("gameRules.search")}
                         value={search()}
                         onInput={(e) => setSearch(e.currentTarget.value)}
                     />
                 </PaperFlex>
             </PaperCard>
             <Show when={!isOnline()}>
-                <PaperQuote variant="warning" icon="info" title="Server offline">
-                    Edits are saved and applied the next time the server starts. Values load live once it is online.
+                <PaperQuote variant="warning" icon="info" title={t("gameRules.offline.title")}>
+                    {t("gameRules.offline.message")}
                 </PaperQuote>
             </Show>
             <PaperSettingList autoHeight>
@@ -134,8 +135,10 @@ export default function GameRules() {
                 </For>
             </PaperSettingList>
             <PaperText size={2} color="text-subtle">
-                <Show when={isOnline()}>Values are read live from the running server. </Show>
-                Descriptions provided by <PaperLink href={WIKI_URL} target="_blank">Minecraft Wiki</PaperLink>.
+                <Show when={isOnline()}>{t("gameRules.liveNote")} </Show>
+                {t.parts("gameRules.credit", {
+                    link: <PaperLink href={WIKI_URL} target="_blank">{/* strings: brand name */}Minecraft Wiki</PaperLink>,
+                })}
             </PaperText>
         </>
     );

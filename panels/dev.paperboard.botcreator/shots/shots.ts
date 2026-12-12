@@ -82,6 +82,9 @@ export default defineShots({
             const page = await openPanel("dev.paperboard.blocks");
             await page.clickText("Daily standup");
             await page.until(`[...doc.querySelectorAll(".blocklyBlockCanvas .blocklyBlock")].some((block) => !block.closest(".blocklyFlyout"))`);
+            // a step out, so both stacks fit side by side in every language:
+            // French blocks are the widest (the zoom-out button's icon)
+            await page.clickText("remove", { within: "button" });
         }, { n: 5, as: "wide" }),
         home: scene("Your bot's status and command activity on Home", async ({ openHome }) => {
             await openHome();

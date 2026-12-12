@@ -7,14 +7,15 @@ import type { ServerCalls } from "../../service/calls";
 import { addonStageDir } from "../../core/addonUpload";
 import { linkFolder, unlinkFolder } from "../serviceKit";
 import { SOURCE_CALLS as ids, SOURCEMOD_PACKAGES, type SourceModView } from "./index";
-import { pluginFile, SourceMod, SOURCEMOD_MISSING } from "./sourcemod";
+import { pluginFile, SourceMod, sourcemodMissing } from "./sourcemod";
 import type { SourceGame } from "./instance";
+import { t } from "../../lang";
 
 export const mods = async (game: SourceGame) => new SourceMod(await game.server.root());
 export const modsOn = async (game: SourceGame) => !!game.spec.sourcemod && game.server.settings.sourcemod === true;
 
 function supportsMods(game: SourceGame) {
-    if (!game.spec.sourcemod) throw new Error(`SourceMod does not run on ${game.spec.name}`);
+    if (!game.spec.sourcemod) throw new Error(t("games.source.mods.notRunning", { game: game.spec.name }));
 }
 async function modsView(game: SourceGame): Promise<SourceModView> {
     supportsMods(game);
@@ -23,7 +24,7 @@ async function modsView(game: SourceGame): Promise<SourceModView> {
 }
 async function modChange(game: SourceGame, work: (sm: SourceMod) => Promise<void>): Promise<SourceModView> {
     supportsMods(game);
-    if (game.modsBusy) throw new Error("Wait for the current SourceMod change to finish");
+    if (game.modsBusy) throw new Error(t("games.source.mods.changeInProgress"));
     game.modsBusy = true;
     try { await work(await mods(game)); } finally { game.modsBusy = false; }
     return modsView(game);
@@ -35,7 +36,7 @@ async function smLive(game: SourceGame, command: string): Promise<string | null>
 }
 async function loadPlugin(game: SourceGame, file: string) {
     const reply = await smLive(game, `sm plugins load ${file}`);
-    if (reply !== null && !/Loaded plugin|already loaded/i.test(reply)) throw new Error(`SourceMod did not load ${file}: ${reply.replace(/^\[SM\]\s*/, "").trim()}`);
+    if (reply !== null && !/Loaded plugin|already loaded/i.test(reply)) throw new Error(t("games.source.mods.loadFailed", { file, reply: reply.replace(/^\[SM\]\s*/, "").trim() }));
 }
 /** Links SourceMod's folders into the game's while it is on, and takes them out while it is off; gives whether it is on. */
 export async function placeMods(game: SourceGame): Promise<boolean> {
@@ -47,7 +48,7 @@ export async function placeMods(game: SourceGame): Promise<boolean> {
         return false;
     }
     const sm = await mods(game);
-    if (!(await sm.installed())) throw new Error(SOURCEMOD_MISSING);
+    if (!(await sm.installed())) throw new Error(sourcemodMissing());
     await linkFolder(links[0], sm.addons);
     await linkFolder(links[1], sm.cfg);
     return true;
@@ -58,7 +59,7 @@ export function modCalls(game: SourceGame): ServerCalls {
     return {
         [ids.sourcemod]: () => modsView(game),
         [ids.sourcemodSet]: (ctx, { on }) => modChange(game, async (sm) => {
-            if (typeof on !== "boolean") throw new Error("Choose on or off");
+            if (typeof on !== "boolean") throw new Error(t("games.source.mods.chooseOnOrOff"));
             if (on && !(await sm.installed())) {
                 const [metamod, sourcemod] = await Promise.all(SOURCEMOD_PACKAGES.map(async ({ id }) => {
                     if (!(await packageApi.isInstalled(id))) await packageApi.download(id);
@@ -71,7 +72,7 @@ export function modCalls(game: SourceGame): ServerCalls {
             if (ctx.state.serverStatus === "offline") await placeMods(game);
         }),
         [ids.plugin]: (_ctx, { file, on }) => modChange(game, async (sm) => {
-            if (typeof on !== "boolean") throw new Error("Choose on or off");
+            if (typeof on !== "boolean") throw new Error(t("games.source.mods.chooseOnOrOff"));
             const name = pluginFile(file);
             if (!(await sm.setEnabled(name, on))) return;
             if (on) await loadPlugin(game, name);
@@ -87,7 +88,7 @@ export function modCalls(game: SourceGame): ServerCalls {
             let added: string[] = [];
             try {
                 const view = await modChange(game, async (sm) => {
-                    if (!(await modsOn(game))) throw new Error("Turn SourceMod on before adding plugins");
+                    if (!(await modsOn(game))) throw new Error(t("games.source.mods.turnOnBeforeAdding"));
                     added = await sm.upload(dir);
                     const enabled = new Set((await sm.list()).filter((p) => p.enabled).map((p) => p.file));
                     // a plugin of the same name that was running is replaced by the new one
@@ -101,8 +102,8 @@ export function modCalls(game: SourceGame): ServerCalls {
         },
         discardAddonUpload: async (ctx, { stage }) => { await fs.rm(path.join(await ctx.root(), addonStageDir(stage)), { recursive: true, force: true }); return true; },
         [ids.admin]: (_ctx, { steamId: raw, admin }) => modChange(game, async (sm) => {
-            if (typeof admin !== "boolean") throw new Error("Choose admin or not");
-            if (!(await modsOn(game))) throw new Error("Turn SourceMod on in Mods first");
+            if (typeof admin !== "boolean") throw new Error(t("games.source.mods.chooseAdminOrNot"));
+            if (!(await modsOn(game))) throw new Error(t("games.source.mods.turnOnFirst"));
             const id = game.steamId(raw);
             await sm.setAdmin(id, admin);
             await smLive(game, "sm_reloadadmins");

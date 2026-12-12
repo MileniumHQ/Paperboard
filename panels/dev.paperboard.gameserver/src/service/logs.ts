@@ -5,6 +5,7 @@ import { errorCode } from "./api";
 import { listDirectory } from "./filesystem";
 import { isLogFileName, tailChars } from "../core/logs";
 import { PANEL_ID } from "./types";
+import { t } from "../lang";
 
 // the log viewer is bounded twice: a compressed archive we will not expand,
 // and a character cap on what is returned over the bridge
@@ -76,7 +77,7 @@ export async function readLogFile(
     }
     const relative = `${logFolder(ctx)}/${name}`;
     if (!(await ctx.files.exists(relative, PANEL_ID))) {
-        throw new Error(`Log file not found: ${name}`);
+        throw new Error(t("service.logs.notFound", { name }));
     }
     const absolute = await ctx.files.getPath(relative, PANEL_ID);
     const size = fs.statSync(absolute).size;
@@ -85,7 +86,7 @@ export async function readLogFile(
     if (name.endsWith(".gz")) {
         if (size > MAX_COMPRESSED_BYTES) {
             throw new Error(
-                `Log archive too large to open (${Math.round(size / 1024 / 1024)} MB compressed)`,
+                t("service.logs.archiveTooLarge", { mb: Math.round(size / 1024 / 1024) }),
             );
         }
         // bound the DECOMPRESSED output too: a crafted archive can expand

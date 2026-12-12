@@ -6,6 +6,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { randomUUID } from "crypto";
 import { errorCode } from "@mileniumhq/paperapi/errors";
+import { t } from "../lang";
 
 /** a name nothing in the folder has: "name", else "name 2", before its ending */
 export function freeName(folder: string, name: string, ending = path.extname(name)): string {
@@ -37,8 +38,8 @@ export async function putOver(from: string, to: string): Promise<void> {
         if (errorCode(err) === "ENOENT") return null;
         throw err;
     });
-    if (there?.isSymbolicLink()) throw new Error(`${to} is a link, so nothing was put there`);
-    if (there && there.isDirectory() !== stat.isDirectory()) throw new Error(`${to} is a ${there.isDirectory() ? "folder" : "file"} now, so the backup's ${stat.isDirectory() ? "folder" : "file"} can't go there`);
+    if (there?.isSymbolicLink()) throw new Error(t("backups.copyOut.isLink", { path: to }));
+    if (there && there.isDirectory() !== stat.isDirectory()) throw new Error(there.isDirectory() ? t("backups.copyOut.folderNotFile", { path: to }) : t("backups.copyOut.fileNotFolder", { path: to }));
     if (!stat.isDirectory()) return putFile(from, to);
     await fs.promises.mkdir(to, { recursive: true });
     for (const name of await fs.promises.readdir(from)) await putOver(path.join(from, name), path.join(to, name));
@@ -47,6 +48,6 @@ export async function putOver(from: string, to: string): Promise<void> {
 /** the folder files are put in, checked */
 export function destination(into: unknown): string {
     if (typeof into !== "string" || !path.isAbsolute(into)) throw new Error("into must be a whole path of a folder on this computer");
-    if (!fs.statSync(into, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${into} is not a folder on this computer`);
+    if (!fs.statSync(into, { throwIfNoEntry: false })?.isDirectory()) throw new Error(t("backups.copyOut.notFolder", { path: into }));
     return into;
 }

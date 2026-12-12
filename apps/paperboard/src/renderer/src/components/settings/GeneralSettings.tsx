@@ -1,16 +1,16 @@
-import { createMemo, Show } from "solid-js";
-import { PaperButton, PaperIcon, PaperPage, PaperSectionHeader, PaperSettingItem, PaperSettingList, PaperToggle, showError } from "@mileniumhq/paperui";
+import { createMemo, For, Show } from "solid-js";
+import { currentLanguage, isLanguage, LANGUAGES, type Language } from "@mileniumhq/paperapi/strings";
+import { PaperButton, PaperIcon, PaperPage, PaperSectionHeader, PaperSelectMenu, PaperSelectMenuItem, PaperSettingItem, PaperSettingList, PaperToggle, showError } from "@mileniumhq/paperui";
 import { isBrowserShell, shellIpc, signOutOfBrowser } from "../../lib/shell";
 import { SettingsLoadError, type AppSettingsPage } from "./appSettingsPage";
 import DataDirSetting from "./DataDirSetting";
+import { LanguageFlag } from "./LanguageFlag";
 import HostSettings from "./HostSettings";
-
-const QUIT_NOTE = "Closes Paperboard and its panels.";
-const SIGN_OUT_NOTE = "Its other tabs sign out too. To come back, choose Open in Browser from Paperboard's icon in the taskbar or menu bar.";
+import { t } from "../../../../shared/lang";
 
 const quitApp = () => shellIpc().send("quit-app");
 const signOut = () =>
-    signOutOfBrowser().catch((err) => showError("Couldn't sign out", err));
+    signOutOfBrowser().catch((err) => showError(t("general.signOutFailed"), err));
 
 // the desktop app's own folder: a browser tab or the phone app runs no app here to restart
 const keepsFolder = () => !isBrowserShell();
@@ -19,50 +19,64 @@ const runsHere = (page: AppSettingsPage) => !page.compact && keepsFolder();
 // a host whose own group signs out has the only Sign out
 const signsOut = (page: AppSettingsPage) => isBrowserShell() && !page.host?.signsOut;
 
-/** Whether General has anything on this host: the desktop app always has its folder. */
-export const hasGeneral = (page: AppSettingsPage): boolean => page.host !== undefined || keepsFolder() || signsOut(page);
-
 /** Settings' General page. */
 export default function GeneralSettings(props: { page: AppSettingsPage }) {
     // one value object per settings change, not a new one on every read
-    const value = createMemo(() => ({ runOnStartup: props.page.settings.runOnStartup }) as Record<string, any>);
+    // the language is the one the window shows, chosen or not
+    const value = createMemo(() => ({ runOnStartup: props.page.settings.runOnStartup, language: currentLanguage() }) as Record<string, any>);
+    // a new language reloads the window into it; everything else saves as it is
+    const change = (next: Record<string, any>) => {
+        const { language, ...rest } = next;
+        if (isLanguage(language) && language !== currentLanguage()) props.page.onLanguage(language);
+        else props.page.onChange({ ...props.page.settings, ...rest });
+    };
     return (
         <PaperPage padding={props.page.compact ? "full" : undefined}>
-            <Show when={runsHere(props.page)}>
-                <SettingsLoadError page={props.page} />
-            </Show>
+            <SettingsLoadError page={props.page} />
             <Show when={props.page.host}>{(host) => <HostSettings group={host()} />}</Show>
-            <Show when={keepsFolder() || signsOut(props.page)}>
-                <Show when={props.page.host}>
-                    <PaperSectionHeader title="General" />
-                </Show>
-                <PaperSettingList autoHeight value={value()} onValueChange={(next) => props.page.onChange({ ...props.page.settings, ...next })}>
-                    <Show when={runsHere(props.page) && !props.page.loadError}>
-                        <PaperSettingItem title="Run on startup" description="Launch Paperboard automatically when you log in.">
-                            <PaperToggle name="runOnStartup" checked={props.page.settings.runOnStartup} />
-                        </PaperSettingItem>
-                    </Show>
-                    <Show when={keepsFolder()}>
-                        <DataDirSetting />
-                    </Show>
-                    <Show when={runsHere(props.page)}>
-                        <PaperSettingItem title="Quit App" description={QUIT_NOTE}>
-                            <PaperButton variant="danger" onClick={quitApp} aria-label="Quit Paperboard">
-                                <PaperIcon>close</PaperIcon>
-                                Quit App
-                            </PaperButton>
-                        </PaperSettingItem>
-                    </Show>
-                    <Show when={signsOut(props.page)}>
-                        <PaperSettingItem title="Sign out of this browser" description={SIGN_OUT_NOTE}>
-                            <PaperButton onClick={signOut}>
-                                <PaperIcon>logout</PaperIcon>
-                                Sign Out
-                            </PaperButton>
-                        </PaperSettingItem>
-                    </Show>
-                </PaperSettingList>
+            <Show when={props.page.host}>
+                <PaperSectionHeader title={t("settings.general")} />
             </Show>
+            <PaperSettingList autoHeight value={value()} onValueChange={change}>
+                <Show when={!props.page.loadError}>
+                    <PaperSettingItem title={t("general.language")} description={t("general.languageHint")}>
+                        <PaperSelectMenu name="language" value={currentLanguage()} fullWidth={!props.page.compact} aria-label={t("general.language")}>
+                            <For each={Object.keys(LANGUAGES) as Language[]}>
+                                {(language) => (
+                                    <PaperSelectMenuItem value={language} icon={<LanguageFlag language={language} />}>
+                                        {/* each by its own name, so it can be found from any other */}
+                                        {LANGUAGES[language]}
+                                    </PaperSelectMenuItem>
+                                )}
+                            </For>
+                        </PaperSelectMenu>
+                    </PaperSettingItem>
+                </Show>
+                <Show when={runsHere(props.page) && !props.page.loadError}>
+                    <PaperSettingItem title={t("general.runOnStartup")} description={t("general.runOnStartupHint")}>
+                        <PaperToggle name="runOnStartup" checked={props.page.settings.runOnStartup} />
+                    </PaperSettingItem>
+                </Show>
+                <Show when={keepsFolder()}>
+                    <DataDirSetting />
+                </Show>
+                <Show when={runsHere(props.page)}>
+                    <PaperSettingItem title={t("general.quit")} description={t("general.quitHint")}>
+                        <PaperButton variant="danger" onClick={quitApp} aria-label={t("general.quitLabel")}>
+                            <PaperIcon>close</PaperIcon>
+                            {t("general.quit")}
+                        </PaperButton>
+                    </PaperSettingItem>
+                </Show>
+                <Show when={signsOut(props.page)}>
+                    <PaperSettingItem title={t("general.signOutTitle")} description={t("general.signOutHint")}>
+                        <PaperButton onClick={signOut}>
+                            <PaperIcon>logout</PaperIcon>
+                            {t("general.signOut")}
+                        </PaperButton>
+                    </PaperSettingItem>
+                </Show>
+            </PaperSettingList>
         </PaperPage>
     );
 }

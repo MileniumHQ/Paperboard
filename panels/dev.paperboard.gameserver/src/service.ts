@@ -24,7 +24,7 @@ import type { BackupSchedule } from "./backupSchedule";
 import * as nodeFs from "node:fs/promises";
 import { Server } from "./service/server";
 import { acceptEula, eulaBlocks, readEula } from "./service/eula";
-import { announceChanges, fireTrigger, mergeBlocks, offerBlocks, routineBackupBlocks, serverOperation, sharedBlocks, sharedTypes, updateBlocks } from "./service/blocks";
+import { announceChanges, type BlocksFailure, fireTrigger, mergeBlocks, offerBlocks, routineBackupBlocks, serverOperation, sharedBlocks, sharedTypes, updateBlocks } from "./service/blocks";
 import { backUp, backedUp, backupHooks, deleteBackup, newFromBackup, newFromNewest, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
 import { STEAM_FOLDER } from "./games/steam/steamcmd";
 import { SERVER_EVENTS, serverType, serversBlocks, type ServersBlocksHost } from "./service/serversBlocks";
@@ -43,6 +43,7 @@ import { assertGameCall, gameFor, games } from "./games";
 import { loadServerOptions } from "./service/options";
 import { joinPort } from "./core/portNames";
 import { report, resumeFolder, takeResume } from "./games/serviceKit";
+import { t } from "./lang";
 export * from "./service/types";
 
 export type { ServerSummary };
@@ -82,9 +83,9 @@ function announceServers(): void {
     panelBlocks.changed("servers").catch((err) => console.error("[gameserver] the change to the server list did not reach Blocks:", err));
 }
 /** One of the panel's own server events, for the server it happened to. */
-function fireServerEvent(id: string, server: string, failed: (what: string, err: unknown) => void): void {
+function fireServerEvent(id: string, server: string, failed: BlocksFailure): void {
     if (!panelBlocks || !SERVER_EVENTS.includes(id)) return;
-    panelBlocks.fire(id, { server }).catch((err) => failed(`${id} did not reach Blocks`, err));
+    panelBlocks.fire(id, { server }).catch((err) => failed(`event:${id}`, t("blocks.errors.eventLost", { event: id }), err));
 }
 // each server's console and chat are kept on disk so a service restart (an
 // update, a crash, a reboot) opens with what was last said
@@ -92,7 +93,7 @@ const historyFile = (id: string) => fileApi.getPath(`${saved.serversDirectory}/h
 function publish(changed?: Server): void {
     const servers = saved.servers.map((server): ServerSummary => {
         const entry = entries.get(server.id);
-        if (!entry) throw new Error(`Server is missing: ${server.id}`);
+        if (!entry) throw new Error(t("serviceMain.serverMissing", { id: server.id }));
         const state = entry.state;
         return {
             id: server.id,
@@ -128,13 +129,13 @@ function publish(changed?: Server): void {
 function requireServer(id: unknown): Server {
     if (rootContext.state.serversError) throw new Error(rootContext.state.serversError);
     const entry = typeof id === "string" ? entries.get(id) : undefined;
-    if (!entry) throw new Error("Choose a server that has not been removed");
+    if (!entry) throw new Error(t("serviceMain.chooseServer"));
     return entry;
 }
 /** A server that could not be set up runs nothing until setting it up again succeeds. */
 function requireInitialized(server: Server): Server {
     const failure = server.state.initFailure;
-    if (failure !== null) throw new Error(`${server.name} could not be set up (${failure}). Try again from its Overview tab.`);
+    if (failure !== null) throw new Error(t("serviceMain.setupFailed", { name: server.name, failure }));
     return server;
 }
 // what a server's icon call changes in the lists that show it
@@ -146,14 +147,14 @@ function game<K extends ServerCallName>(name: K, before?: (server: Server, input
         onServer(id, name, async (server) => {
             await before?.(server, input);
             const call = (await server.game.calls())[name];
-            if (!call) throw new Error(`${server.definition.name} has no call "${name}"`);
+            if (!call) throw new Error(t("serviceMain.noCall", { game: server.definition.name, call: name }));
             return call(server, input);
         });
 }
 /** Runs work for one server's call: the server must be set up and its game must answer the call. */
 async function onServer<T>(id: unknown, name: CallName, work: (server: Server) => T | Promise<T>): Promise<Awaited<T>> {
     const server = requireInitialized(requireServer(id));
-    if (server.removing) throw new Error("This server was removed or is being removed");
+    if (server.removing) throw new Error(t("serviceMain.removed"));
     assertGameCall(server.definition, {
         settings: server.state.gameSettings,
         software: server.state.serverSoftware,
@@ -173,7 +174,7 @@ async function onServer<T>(id: unknown, name: CallName, work: (server: Server) =
     }
 }
 function createServer(stored: StoredServer): Server {
-    const history = historyWriter(() => historyFile(stored.id), (err) => report(server, "The console history could not be saved", err));
+    const history = historyWriter(() => historyFile(stored.id), (err) => report(server, "history", t("serviceMain.historyNotSaved"), err));
     const server: Server = new Server(stored, {
         history,
         changed(server, before) {
@@ -182,13 +183,13 @@ function createServer(stored: StoredServer): Server {
             announceChanges(server.blocks, before, server.state, server.name);
             // what it can do may have changed with its software or settings
             if (before.serverSoftware !== server.state.serverSoftware || before.serverVersion !== server.state.serverVersion || before.gameSettings !== server.state.gameSettings) {
-                server.offeredBlocks?.refresh().catch((err) => report(server, "The Blocks Library can't offer what this server can do now", err));
+                server.offeredBlocks?.refresh().catch((err) => report(server, "blocks-offer", t("serviceMain.blocksCantOffer"), err));
             }
             publish(server);
             history.changed(server.state);
         },
         trigger(server, id, output) {
-            const failed = (what: string, err: unknown) => report(server, what, err);
+            const failed = (id: string, what: string, err: unknown) => report(server, id, what, err);
             fireTrigger(server.blocks, id, output, failed);
             fireServerEvent(id, server.id, failed);
         },
@@ -215,7 +216,7 @@ async function initialize(server: Server): Promise<Server> {
     try {
         await nodeFs.mkdir(await fileApi.getPath(server.stored.directory, PANEL_ID), { recursive: true });
         server.blocks = await blocksApi.defineProject({ id: server.id, ...blocksProject(server) }, PANEL_ID);
-        const set = mergeBlocks(sharedBlocks(server), routineBackupBlocks(server, routine), updateBlocks(server), eulaBlocks(server), settingsBlocks(server), await game.blocks?.());
+        const set = async () => mergeBlocks(sharedBlocks(server), routineBackupBlocks(server, routine), updateBlocks(server), eulaBlocks(server), settingsBlocks(server), await game.blocks?.());
         server.offeredBlocks = offerBlocks(server, server.blocks, set, () => rootContext.changed({ server: server.id }));
         await server.offeredBlocks.refresh();
         let wasRunning = false;
@@ -230,7 +231,7 @@ async function initialize(server: Server): Promise<Server> {
             server.setState({ serverEntries: history.serverEntries, chatMessages: history.chatMessages });
         } catch (err) {
             console.error(`[gameserver] the console history of ${server.name} could not be read:`, err);
-            server.setState({ serverEntries: [{ type: "error", content: `[Server] The saved console history could not be read: ${errorMessage(err)}` }] });
+            server.setState({ serverEntries: [{ type: "error", content: t("serviceMain.historyNotRead", { error: errorMessage(err) }) }] });
         }
         // A server left running is taken back as it is: recovery must never
         // modify that running process's files.
@@ -262,7 +263,7 @@ async function initialize(server: Server): Promise<Server> {
         const crashed = wasRunning && !running;
         const restart = !running && (resume || (crashed && automation.restartAfterCrash));
         if (crashed) {
-            if (!resume) server.console.say("warn", `[Server] The server stopped while Paperboard was not running.${restart ? " Starting it again." : ""}`);
+            if (!resume) server.console.say("warn", restart ? t("serviceMain.stoppedWhileAwayRestarting") : t("serviceMain.stoppedWhileAway"));
             // the game takes back what that run set aside, as it would have at its exit
             await releaseServer(server, portMoves);
         }
@@ -272,7 +273,7 @@ async function initialize(server: Server): Promise<Server> {
         if (restart) void startServerInstance(server).catch((err) => console.error(`[gameserver] ${server.name} could not start again:`, err));
         return server;
     } catch (err) {
-        server.console.say("error", `[Server] The server could not be set up: ${errorMessage(err)}`, { initFailure: errorMessage(err) });
+        server.console.say("error", t("serviceMain.couldNotSetUp", { error: errorMessage(err) }), { initFailure: errorMessage(err) });
         throw err;
     }
 }
@@ -286,7 +287,7 @@ async function loadSettings(server: Server, running: boolean) {
     server.icon = (await server.game.readIcon?.()) ?? null;
     // the server runs either way; only the Blocks Library keeps the game's art
     if (server.icon && server.blocks) {
-        await server.blocks.update(blocksProject(server)).catch((err) => report(server, "The Blocks Library can't show this server's icon", err));
+        await server.blocks.update(blocksProject(server)).catch((err) => report(server, "blocks-icon", t("serviceMain.blocksCantShowIcon"), err));
     }
     return automation;
 }
@@ -302,7 +303,7 @@ async function dispose(server: Server): Promise<void> {
 function retryInitialize(id: unknown): Promise<void> {
     return serial(async () => {
         const server = requireServer(id);
-        if (server.state.initFailure === null) throw new Error(`${server.name} is already set up`);
+        if (server.state.initFailure === null) throw new Error(t("serviceMain.alreadySetUp", { name: server.name }));
         await dispose(server);
         // the failure stands until the setup is done: the notice says Retrying…, and Start stays blocked
         await initialize(server);
@@ -316,12 +317,12 @@ function serversRunning(processes: string[]): Server[] {
 }
 function requireRoom(): void {
     if (rootContext.state.serversError) throw new Error(rootContext.state.serversError);
-    if (saved.servers.length >= MAX_SERVERS) throw new Error(`A computer can keep at most ${MAX_SERVERS} servers`);
+    if (saved.servers.length >= MAX_SERVERS) throw new Error(t("serviceMain.tooManyServers", { max: String(MAX_SERVERS) }));
 }
 /** The folder a new server of this id gets. */
 function newServerFolder(id: string): string {
     requireRoom();
-    if (entries.has(id)) throw new Error("There is a server with this id already");
+    if (entries.has(id)) throw new Error(t("serviceMain.idTaken"));
     return `${saved.serversDirectory}/${id}`;
 }
 /** Saves a new server and gives its entry, not set up yet. */
@@ -375,12 +376,12 @@ function removeServer(id: unknown): Promise<string> {
         const server = requireServer(id);
         if (server.activeOperations || server.backupHold)
             throw new Error(
-                "Wait for this server's current operation to finish before removing it",
+                t("serviceMain.removeBusy"),
             );
         server.removing = true;
         try {
             await server.game.beforeRemove();
-            await stopToOffline(server, "the server (its files and entry were kept)");
+            await stopToOffline(server, t("serviceMain.removedServerLabel"));
             // Keep its directory and backups; removal never deletes user data.
             // Its routine backups end with its entry, which holds their schedule.
             for (const name of server.game.portNames) await server.ports.release(name);
@@ -491,25 +492,25 @@ const serversHost: ServersBlocksHost = {
     },
 };
 /** The sections the panel's and its servers' blocks sit in; registered first, so every server's blocks find them. */
-const BLOCK_CATEGORIES = [
-    { name: "Servers", icon: "storage" },
-    { name: "Server", icon: "dns" },
-    { name: "Players", icon: "group" },
-    { name: "Chat", icon: "chat" },
-    { name: "Worlds", icon: "public" },
-    { name: "Maps", icon: "map" },
-    { name: "Game Rules", icon: "rule" },
-    { name: "Options", icon: "tune" },
-    { name: "Files", icon: "folder" },
-    { name: "Plugins", icon: "extension" },
-    { name: "Datapacks", icon: "deployed_code" },
-    { name: "Modpack", icon: "package_2" },
-    { name: "Resource Pack", icon: "palette" },
-    { name: "Loader", icon: "settings_applications" },
-    { name: "Crossplay", icon: "devices" },
-    { name: "Backups", icon: "backup" },
-    { name: "Automation", icon: "autorenew" },
-    { name: "Logs", icon: "receipt_long" },
+const blockCategories = () => [
+    { name: t("blocks.categories.servers"), icon: "storage" },
+    { name: t("blocks.categories.server"), icon: "dns" },
+    { name: t("blocks.categories.players"), icon: "group" },
+    { name: t("blocks.categories.chat"), icon: "chat" },
+    { name: t("blocks.categories.worlds"), icon: "public" },
+    { name: t("serviceMain.categories.maps"), icon: "map" },
+    { name: t("serviceMain.categories.gameRules"), icon: "rule" },
+    { name: t("blocks.categories.options"), icon: "tune" },
+    { name: t("blocks.categories.files"), icon: "folder" },
+    { name: t("serviceMain.categories.plugins"), icon: "extension" },
+    { name: t("serviceMain.categories.datapacks"), icon: "deployed_code" },
+    { name: t("serviceMain.categories.modpack"), icon: "package_2" },
+    { name: t("serviceMain.categories.resourcePack"), icon: "palette" },
+    { name: t("serviceMain.categories.loader"), icon: "settings_applications" },
+    { name: t("serviceMain.categories.crossplay"), icon: "devices" },
+    { name: t("blocks.categories.backups"), icon: "backup" },
+    { name: t("blocks.categories.automation"), icon: "autorenew" },
+    { name: t("blocks.categories.logs"), icon: "receipt_long" },
 ];
 type Calls = CallsOf<typeof gameServerContract>;
 type Handlers = CallHandlers<typeof gameServerContract>;
@@ -615,14 +616,17 @@ export const gameServerService = definePanelService({
             void Promise.all([...entries.values()].map((server) => server.history!.flush())).then(() => process.kill(process.pid, "SIGTERM"));
         });
         try {
-            const gameTypes = await Promise.all(games.map((g) => gameModuleFor(g.id).blockTypes?.() ?? []));
             const onlinePlayers = (id: string) => {
                 const server = entries.get(id);
-                if (!server) throw new Error(`There is no server "${id}"`);
+                if (!server) throw new Error(t("serviceMain.noServer", { id }));
                 return server.state.onlinePlayers;
             };
             const handle = blocksApi.panel(PANEL_ID);
-            await handle.register({ categories: BLOCK_CATEGORIES, types: [...sharedTypes(onlinePlayers, () => serversHost.ids()), ...gameTypes.flat(), serverType(serversHost)], ...serversBlocks(serversHost) });
+            await handle.register(async () => ({
+                categories: blockCategories(),
+                types: [...sharedTypes(onlinePlayers, () => serversHost.ids()), ...(await Promise.all(games.map((g) => gameModuleFor(g.id).blockTypes?.() ?? []))).flat(), serverType(serversHost)],
+                ...serversBlocks(serversHost),
+            }));
             saved = readServersConfig(await config.get(PANEL_ID));
             // saved at once, so the servers folder a first start reserves is kept
             await config.set(saved, PANEL_ID);
@@ -651,11 +655,11 @@ export const gameServerService = definePanelService({
         const running = serversRunning(processes);
         for (const server of running) {
             if (server.state.serverStatus === "restarting")
-                throw new Error(`${server.name} is restarting; try again once it's back online`);
+                throw new Error(t("serviceMain.restartingTryLater", { name: server.name }));
         }
         // side by side: a game can take two minutes to save its world, and the update waits for all of them
         const stops = await Promise.allSettled(running.map((server) => {
-            server.console.say("info", "[Server] Stopping...");
+            server.console.say("info", t("serviceMain.stopping"));
             return stopToOffline(server);
         }));
         const refused = stops.find((stop) => stop.status === "rejected");
@@ -663,7 +667,7 @@ export const gameServerService = definePanelService({
         // one that won't stop refuses the update, and no one says it ended: those stopped for it start again
         for (const [i, server] of running.entries()) {
             if (stops[i]!.status === "rejected") continue;
-            startServerInstance(server, [{ type: "warn", content: `[Server] The update was called off: ${errorMessage(refused.reason)}. Starting again.` }])
+            startServerInstance(server, [{ type: "warn", content: t("serviceMain.updateCalledOff", { error: errorMessage(refused.reason) }) }])
                 .catch((failed) => console.error(`[gameserver] ${server.name} could not start again after the update was called off:`, failed)); // quiet: startServerInstance puts its own failure in the console
         }
         throw refused.reason;
@@ -671,8 +675,8 @@ export const gameServerService = definePanelService({
     async afterUpdate(_ctx, { processes, ok, error }) {
         for (const server of serversRunning(processes)) {
             const why = ok
-                ? { type: "info" as const, content: "[Server] Updated. Starting again." }
-                : { type: "warn" as const, content: `[Server] The update failed, so nothing changed: ${error ?? "no reason given"}. Starting again.` };
+                ? { type: "info" as const, content: t("serviceMain.updated") }
+                : { type: "warn" as const, content: t("serviceMain.updateFailed", { error: error ?? t("serviceMain.noReasonGiven") }) };
             // quiet: startServerInstance puts its own failure in the console
             await startServerInstance(server, [why]).catch((err) =>
                 console.error(`[gameserver] ${server.name} could not start again after the update:`, err),

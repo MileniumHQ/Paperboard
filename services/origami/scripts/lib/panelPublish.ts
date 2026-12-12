@@ -21,6 +21,8 @@
 // updates. Publishing it again lists it again.
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
+import { validatePanelLanguages } from "@mileniumhq/paperapi/panelLanguages";
+import { validateWidgetDeclarations } from "@mileniumhq/paperapi/widgetManifest";
 import {
     iconKey,
     isValidPanelVersion,
@@ -36,7 +38,10 @@ import {
     STORE_IMAGE_TYPES,
     STORE_MAX_ABOUT_BYTES,
     STORE_MAX_SCREENSHOT_BYTES,
+    type StoreLanguage,
     type StoreListing,
+    type StoreScreenshot,
+    type StoreTranslation,
 } from "@mileniumhq/paperapi/internal";
 import { kvGetArgs, kvListArgs, kvPut, ORIGAMI_DIR, runCommand, withTempFile, type CommandRunner } from "./wrangler";
 
@@ -131,7 +136,9 @@ export function createWranglerStorage(run: CommandRunner = runCommand): PanelSto
 
 export interface StoreUpload {
     about?: string;
-    /** raw screenshot parts, keyed by `storeScreenshotField(index, theme)` */
+    /** each translation's about text, by language */
+    abouts?: Partial<Record<StoreLanguage, string>>;
+    /** raw screenshot parts, keyed by `storeScreenshotField(index, theme, language)` */
     files: Map<string, Uint8Array>;
 }
 
@@ -196,6 +203,12 @@ function assertInput(upload: PanelUpload): string | null {
     if (upload.manifest?.unlisted !== undefined && typeof upload.manifest.unlisted !== "boolean") {
         return "manifest unlisted must be true or false";
     }
+    // the library shows the name and description in the app's language from these
+    try {
+        validatePanelLanguages(upload.manifest?.languages, validateWidgetDeclarations(upload.manifest?.widgets));
+    } catch (err) {
+        return `manifest ${errorMessage(err)}`;
+    }
     if (upload.icon && !iconExtension(upload.icon.name)) {
         return `unsupported icon extension: '${upload.icon.name}' must be .png, .svg, or .webp`;
     }
@@ -208,12 +221,45 @@ function assertInput(upload: PanelUpload): string | null {
     return null;
 }
 
+interface ScreenshotMedia {
+    alt?: string;
+    files: { theme: "light" | "dark"; ext: string; bytes: Uint8Array }[];
+}
+
 interface StoreMedia {
-    listing: Omit<StoreListing, "screenshots">;
-    screenshots: {
-        alt?: string;
-        files: { theme: "light" | "dark"; ext: string; bytes: Uint8Array }[];
-    }[];
+    listing: Omit<StoreListing, "screenshots" | "languages">;
+    screenshots: ScreenshotMedia[];
+    languages: Partial<Record<StoreLanguage, { words: Omit<StoreTranslation, "screenshots">; screenshots?: ScreenshotMedia[] }>>;
+}
+
+function checkedAbout(declared: string, text: string | undefined): string {
+    if (typeof text !== "string" || !text.trim()) {
+        throw new PanelPublishError(`about names ${declared} but the upload has no about text`);
+    }
+    if (new TextEncoder().encode(text).byteLength > STORE_MAX_ABOUT_BYTES) {
+        throw new PanelPublishError(`${declared} exceeds the ${STORE_MAX_ABOUT_BYTES}-byte cap`);
+    }
+    return text;
+}
+
+function checkedScreenshots(upload: PanelUpload, shots: StoreScreenshot[], language?: StoreLanguage): ScreenshotMedia[] {
+    return shots.map((shot, index) => {
+        const files: ScreenshotMedia["files"] = [];
+        for (const theme of ["light", "dark"] as const) {
+            const declared = shot[theme];
+            if (!declared) continue;
+            const field = storeScreenshotField(index, theme, language);
+            const bytes = upload.store?.files.get(field);
+            if (!bytes) {
+                throw new PanelPublishError(`screenshot ${declared} is missing from the upload (${field})`);
+            }
+            if (bytes.byteLength > STORE_MAX_SCREENSHOT_BYTES) {
+                throw new PanelPublishError(`screenshot ${declared} exceeds the ${STORE_MAX_SCREENSHOT_BYTES}-byte cap`);
+            }
+            files.push({ theme, ext: storeImageExtension(declared)!, bytes });
+        }
+        return { ...(shot.alt ? { alt: shot.alt } : {}), files };
+    });
 }
 
 // Validates the whole listing before any bytes are written: a malformed
@@ -222,51 +268,24 @@ function readStoreUpload(upload: PanelUpload): StoreMedia | null {
     const manifest = parseStoreManifest(upload.manifest?.store);
     if (!manifest) return null;
 
-    let about: string | undefined;
-    if (manifest.about) {
-        const text = upload.store?.about;
-        if (typeof text !== "string" || !text.trim()) {
-            throw new PanelPublishError(
-                `about names ${manifest.about} but the upload has no about text`,
-            );
-        }
-        if (new TextEncoder().encode(text).byteLength > STORE_MAX_ABOUT_BYTES) {
-            throw new PanelPublishError(`about exceeds the ${STORE_MAX_ABOUT_BYTES}-byte cap`);
-        }
-        about = text;
-    }
-
-    const screenshots: StoreMedia["screenshots"] = [];
-    for (const [index, shot] of manifest.screenshots.entries()) {
-        const files: StoreMedia["screenshots"][number]["files"] = [];
-        for (const theme of ["light", "dark"] as const) {
-            const declared = shot[theme];
-            if (!declared) continue;
-            const field = storeScreenshotField(index, theme);
-            const bytes = upload.store?.files.get(field);
-            if (!bytes) {
-                throw new PanelPublishError(
-                    `screenshot ${declared} is missing from the upload (${field})`,
-                );
-            }
-            if (bytes.byteLength > STORE_MAX_SCREENSHOT_BYTES) {
-                throw new PanelPublishError(
-                    `screenshot ${declared} exceeds the ${STORE_MAX_SCREENSHOT_BYTES}-byte cap`,
-                );
-            }
-            files.push({ theme, ext: storeImageExtension(declared)!, bytes });
-        }
-        screenshots.push({ ...(shot.alt ? { alt: shot.alt } : {}), files });
+    const languages: StoreMedia["languages"] = {};
+    for (const [language, translation] of Object.entries(manifest.languages) as [StoreLanguage, StoreTranslation][]) {
+        const { about, screenshots, ...words } = translation;
+        languages[language] = {
+            words: { ...words, ...(about ? { about: checkedAbout(about, upload.store?.abouts?.[language]) } : {}) },
+            ...(screenshots ? { screenshots: checkedScreenshots(upload, screenshots, language) } : {}),
+        };
     }
 
     return {
         listing: {
-            ...(about ? { about } : {}),
+            ...(manifest.about ? { about: checkedAbout(manifest.about, upload.store?.about) } : {}),
             services: manifest.services,
             credits: manifest.credits,
             requirements: manifest.requirements,
         },
-        screenshots,
+        screenshots: checkedScreenshots(upload, manifest.screenshots),
+        languages,
     };
 }
 
@@ -286,11 +305,26 @@ async function uploadIcon(upload: PanelUpload, ctx: PublishContext): Promise<Pic
 // Media keys are per version: a republish never overwrites bytes an older
 // record still references. Returns the listing with the registry's URLs.
 async function uploadStoreMedia(upload: PanelUpload, media: StoreMedia, ctx: PublishContext): Promise<StoreListing> {
-    const screenshots: StoreListing["screenshots"] = [];
-    for (const [index, shot] of media.screenshots.entries()) {
+    const languages: NonNullable<StoreListing["languages"]> = {};
+    for (const [language, translation] of Object.entries(media.languages) as [StoreLanguage, StoreMedia["languages"][StoreLanguage] & {}][]) {
+        languages[language] = {
+            ...translation.words,
+            ...(translation.screenshots ? { screenshots: await uploadScreenshots(upload, translation.screenshots, ctx, language) } : {}),
+        };
+    }
+    return {
+        ...media.listing,
+        screenshots: await uploadScreenshots(upload, media.screenshots, ctx),
+        ...(Object.keys(languages).length ? { languages } : {}),
+    };
+}
+
+async function uploadScreenshots(upload: PanelUpload, shots: ScreenshotMedia[], ctx: PublishContext, language?: StoreLanguage): Promise<StoreScreenshot[]> {
+    const screenshots: StoreScreenshot[] = [];
+    for (const [index, shot] of shots.entries()) {
         const urls: Partial<Record<"light" | "dark", string>> = {};
         for (const file of shot.files) {
-            const name = `${index}-${file.theme}.${file.ext}`;
+            const name = `${language ? `${language}-` : ""}${index}-${file.theme}.${file.ext}`;
             await ctx.storage.putObject(
                 `${storeMediaPrefix(upload.id)}${upload.version}/${name}`,
                 file.bytes,
@@ -305,7 +339,7 @@ async function uploadStoreMedia(upload: PanelUpload, media: StoreMedia, ctx: Pub
             ...(shot.alt ? { alt: shot.alt } : {}),
         });
     }
-    return { ...media.listing, screenshots };
+    return screenshots;
 }
 
 async function readIndex(storage: PanelStorage): Promise<Record<string, PanelRecord>> {

@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { PAPERBOARD_USER_AGENT } from "../core/userAgent";
 import { LimitError } from "../core/storage";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../lang";
 
 export interface DownloadProgressPayload {
     stage:
@@ -67,7 +68,7 @@ export async function streamToFileWithProgress(
         }).catch((err) => {
             if (controller.signal.aborted) throw controller.signal.reason;
             // fetch's own words ("fetch failed") name no server and no way on
-            throw new Error(`Couldn't reach ${new URL(url).host}. Check this computer's internet connection and try again.`, { cause: err });
+            throw new Error(t("downloads.unreachable", { host: new URL(url).host }), { cause: err });
         });
         if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
         const totalBytes = Number(res.headers.get("content-length")) || 0;
@@ -101,9 +102,9 @@ export async function streamToFileWithProgress(
         await fs.promises.rm(tempFilePath, { force: true });
         // fetch reports a stop as its own abort error; the caller's reason says why
         if (signal?.aborted) throw signal.reason;
-        if (errorCode(err) === "ENOSPC") throw new Error("This computer's disk is full. Free some space and try again.", { cause: err });
+        if (errorCode(err) === "ENOSPC") throw new Error(t("downloads.diskFull"), { cause: err });
         // a body cut off midway: Bun's fetch gives the code, Electron's says "terminated"
-        if (errorCode(err) === "ECONNRESET" || (err instanceof TypeError && err.message === "terminated")) throw new Error("The download was cut off. Check this computer's internet connection and try again.", { cause: err });
+        if (errorCode(err) === "ECONNRESET" || (err instanceof TypeError && err.message === "terminated")) throw new Error(t("downloads.cutOff"), { cause: err });
         throw err;
     } finally {
         clearTimeout(idle); clearTimeout(lifetime);

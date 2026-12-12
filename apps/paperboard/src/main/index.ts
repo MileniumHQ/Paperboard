@@ -5,6 +5,7 @@
 import { app, dialog } from "electron";
 import { relaunchOnX11IfNeeded } from "./displayBackend";
 import { pendingMove } from "./dataDirMove";
+import { t } from "../shared/lang";
 
 // the relaunch replaces this process, so nothing below may run first
 if (relaunchOnX11IfNeeded(app, process.argv, process.env, process.platform)) process.exit(0);
@@ -13,7 +14,7 @@ if (relaunchOnX11IfNeeded(app, process.argv, process.env, process.platform)) pro
 function failed(err: unknown): void {
     console.error("[Main] Paperboard couldn't start:", err);
     void app.whenReady().then(() => {
-        dialog.showErrorBox("Paperboard couldn't start", err instanceof Error ? err.message : String(err));
+        dialog.showErrorBox(t("mainWindow.startFailed"), err instanceof Error ? err.message : String(err));
         app.exit(1);
     });
 }

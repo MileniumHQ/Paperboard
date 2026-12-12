@@ -1,3 +1,4 @@
+import { t } from "../../lang";
 // Source servers print their game log to the console with `log on` and
 // `sv_logecho 1`, in Valve's HL log standard: each line starts with
 // `L MM/DD/YYYY - HH:MM:SS: ` and names a player as
@@ -114,7 +115,7 @@ export function parseStatus(text: string): SourceStatus {
     const map = field("map");
     const version = field("version")?.split("/")[0]?.trim() ?? "";
     const counts = /^(\d+) humans, (\d+) bots \((\d+)(?:\/\d+)? max\)/.exec(field("players") ?? "");
-    if (hostname === null || map === null || !counts) throw new Error("The server's status reply is not in the expected format");
+    if (hostname === null || map === null || !counts) throw new Error(t("games.source.log.statusFormat"));
     const players: SourceStatusPlayer[] = [];
     for (const line of lines) {
         const row = /^#\s*(\d+)\s+(?:\d+\s+)?"(.*)"\s+(\S+)\s+(.*)$/.exec(line);
@@ -177,6 +178,6 @@ export const isSteamId = (value: string, form: SteamIdForm = "steam3") => STEAM_
 
 /** A player's Steam id as the game's server writes it; anything else is refused. */
 export function steamId(value: unknown, form: SteamIdForm = "steam3"): string {
-    if (typeof value !== "string" || !isSteamId(value, form)) throw new Error("Choose a player by their Steam id");
+    if (typeof value !== "string" || !isSteamId(value, form)) throw new Error(t("games.source.log.choosePlayer"));
     return value;
 }

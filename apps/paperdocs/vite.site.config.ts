@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
+import { paperStrings } from "@mileniumhq/paperapi/vite";
 import { docsSearchPlugin } from "./vite-plugin-docs-search.ts";
 import { paperuiAlias } from "./vite.site.shared.ts";
 
@@ -10,7 +11,7 @@ import { paperuiAlias } from "./vite.site.shared.ts";
 // pass only carries the SSR module graph.
 export default defineConfig({
     base: "/",
-    plugins: [docsSearchPlugin(), solid({ ssr: true })],
+    plugins: [docsSearchPlugin(), solid({ ssr: true }), paperStrings()],
     publicDir: false,
     resolve: { alias: paperuiAlias },
     build: {

@@ -12,13 +12,14 @@ import { sayInChat } from "./calls";
 import { automationView, readAutomation, writeAutomation } from "./automation";
 import { assertGameCall } from "../games";
 import type { GameOption } from "../games/types";
-import { assertEulaAccepted, EULA_TYPE } from "./eula";
+import { assertEulaAccepted, eulaType } from "./eula";
 import { backUp, restoreBackup } from "./backups";
 import { BLOCKS_BACKUP_LABEL, MAX_ROUTINE_BACKUPS_KEPT, ROUTINE_BACKUP_HOURS, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
 import { randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs/promises";
 import * as nodePath from "node:path";
 import { addonStageDir } from "../core/addonUpload";
+import { t } from "../lang";
 
 /**
  * A player, by the name the server knows them by. The panel's own type.
@@ -27,7 +28,7 @@ import { addonStageDir } from "../core/addonUpload";
 function playerType(onlinePlayers: (server: string) => readonly string[], servers: () => readonly string[]): BlockTypeDefinition<string> {
     return {
         id: "player",
-        name: "Player",
+        name: t("blocks.player"),
         icon: "person",
         base: "text",
         // who's online: on the block's server, or on any; someone offline is typed in a text block
@@ -35,8 +36,8 @@ function playerType(onlinePlayers: (server: string) => readonly string[], server
         fields: {
             online: {
                 type: "boolean",
-                name: "Is Online",
-                description: "On this server, right now",
+                name: t("blocks.types.player.isOnline"),
+                description: t("blocks.types.player.isOnlineDescription"),
                 perProject: true,
                 resolve: (name, { project }) => onlinePlayers(project!).includes(name),
             },
@@ -45,90 +46,102 @@ function playerType(onlinePlayers: (server: string) => readonly string[], server
 }
 
 // A backup is its record as Paperboard keeps it, passed as it is.
-const BACKUP_TYPE: BlockTypeDefinition<BackupRecord> = {
-    id: "backup",
-    name: "Backup",
-    icon: "backup",
-    base: "object",
-    fields: {
-        id: { type: "text", name: "ID" },
-        name: { type: "text", name: "Name", description: "A backup nobody named has none", optional: true, resolve: (record) => record.label ?? null },
-        created: { type: "timestamp", name: "Created", resolve: (record) => Date.parse(record.createdAt) },
-        size: { type: "number", name: "Size (bytes)" },
-    },
-};
+function backupType(): BlockTypeDefinition<BackupRecord> {
+    return {
+        id: "backup",
+        name: t("blocks.backup"),
+        icon: "backup",
+        base: "object",
+        fields: {
+            id: { type: "text", name: t("blocks.types.backup.id") },
+            name: { type: "text", name: t("common.name"), description: t("blocks.types.backup.nameDescription"), optional: true, resolve: (record) => record.label ?? null },
+            created: { type: "timestamp", name: t("blocks.types.backup.created"), resolve: (record) => Date.parse(record.createdAt) },
+            size: { type: "number", name: t("blocks.sizeBytes") },
+        },
+    };
+}
 
 const BACKUP_EVENTS = { finished: "backup-finished", failed: "backup-failed" } as const;
 
-const LOG_FILE_TYPE: BlockTypeDefinition = {
-    id: "log-file",
-    name: "Log File",
-    icon: "description",
-    base: "object",
-    fields: {
-        name: { type: "text", name: "Name" },
-        size: { type: "number", name: "Size (bytes)" },
-        modified: { type: "timestamp", name: "Modified" },
-    },
-};
+function logFileType(): BlockTypeDefinition {
+    return {
+        id: "log-file",
+        name: t("blocks.types.logFile.name"),
+        icon: "description",
+        base: "object",
+        fields: {
+            name: { type: "text", name: t("common.name") },
+            size: { type: "number", name: t("blocks.sizeBytes") },
+            modified: { type: "timestamp", name: t("blocks.types.logFile.modified") },
+        },
+    };
+}
 
-const AUTOMATION_TYPE: BlockTypeDefinition = {
-    id: "automation",
-    name: "Automation",
-    icon: "autorenew",
-    description: "What a server does on its own",
-    base: "object",
-    fields: {
-        "restart-after-crash": { type: "boolean", name: "Restart After a Crash" },
-        "daily-restart": { type: "text", name: "Daily Restart", description: "The hour it restarts each day, as 04:00; none when it doesn't", optional: true },
-        "automatic-updates": { type: "boolean", name: "Update Automatically", description: "Always off for a game that can't update itself" },
-        "time-zone": { type: "text", name: "Time Zone", description: "The computer's, which the daily restart hour is on" },
-    },
-};
+function automationType(): BlockTypeDefinition {
+    return {
+        id: "automation",
+        name: t("blocks.types.automation.name"),
+        icon: "autorenew",
+        description: t("blocks.types.automation.description"),
+        base: "object",
+        fields: {
+            "restart-after-crash": { type: "boolean", name: t("blocks.types.automation.restartAfterCrash") },
+            "daily-restart": { type: "text", name: t("blocks.types.automation.dailyRestart"), description: t("blocks.types.automation.dailyRestartDescription"), optional: true },
+            "automatic-updates": { type: "boolean", name: t("blocks.types.automation.automaticUpdates"), description: t("blocks.types.automation.automaticUpdatesDescription") },
+            "time-zone": { type: "text", name: t("blocks.types.automation.timeZone"), description: t("blocks.types.automation.timeZoneDescription") },
+        },
+    };
+}
 
-const ROUTINE_BACKUPS_TYPE: BlockTypeDefinition = {
-    id: "routine-backups",
-    name: "Routine Backups",
-    icon: "event_repeat",
-    description: "The backups a server makes on its own, every so many hours",
-    base: "object",
-    fields: {
-        "every-hours": { type: "number", name: "Hours Between Backups" },
-        keep: { type: "number", name: "Backups Kept" },
-        next: { type: "timestamp", name: "Next Backup", description: "When the next one is due" },
-    },
-};
+function routineBackupsType(): BlockTypeDefinition {
+    return {
+        id: "routine-backups",
+        name: t("blocks.types.routineBackups.name"),
+        icon: "event_repeat",
+        description: t("blocks.types.routineBackups.description"),
+        base: "object",
+        fields: {
+            "every-hours": { type: "number", name: t("blocks.types.routineBackups.everyHours") },
+            keep: { type: "number", name: t("blocks.types.routineBackups.keep") },
+            next: { type: "timestamp", name: t("blocks.types.routineBackups.next"), description: t("blocks.types.routineBackups.nextDescription") },
+        },
+    };
+}
 
-const UPDATE_TYPE: BlockTypeDefinition = {
-    id: "update",
-    name: "Update Status",
-    icon: "update",
-    description: "Whether a newer build of a server's game is out",
-    base: "object",
-    fields: {
-        installed: { type: "text", name: "Installed Build", description: "The build the server has; none before its first install", optional: true },
-        latest: { type: "text", name: "Latest Build", description: "The newest build there is" },
-        available: { type: "boolean", name: "Update Available", description: "True when the server has an older build than the newest" },
-    },
-};
+function updateType(): BlockTypeDefinition {
+    return {
+        id: "update",
+        name: t("blocks.types.update.name"),
+        icon: "update",
+        description: t("blocks.types.update.description"),
+        base: "object",
+        fields: {
+            installed: { type: "text", name: t("blocks.types.update.installed"), description: t("blocks.types.update.installedDescription"), optional: true },
+            latest: { type: "text", name: t("blocks.types.update.latest"), description: t("blocks.types.update.latestDescription") },
+            available: { type: "boolean", name: t("blocks.types.update.available"), description: t("blocks.types.update.availableDescription") },
+        },
+    };
+}
 
-const WORLD_TYPE: BlockTypeDefinition = {
-    id: "world",
-    name: "World",
-    icon: "public",
-    base: "object",
-    fields: {
-        name: { type: "text", name: "Name" },
-        active: { type: "boolean", name: "Is Active", description: "The world the server starts with" },
-        generated: { type: "boolean", name: "Is Generated", description: "False until the server first starts with it" },
-        nether: { type: "boolean", name: "Has the Nether", description: "Only a Minecraft world has one", optional: true },
-        end: { type: "boolean", name: "Has the End", description: "Only a Minecraft world has one", optional: true },
-    },
-};
+function worldType(): BlockTypeDefinition {
+    return {
+        id: "world",
+        name: t("blocks.types.world.name"),
+        icon: "public",
+        base: "object",
+        fields: {
+            name: { type: "text", name: t("common.name") },
+            active: { type: "boolean", name: t("blocks.types.world.active"), description: t("blocks.types.world.activeDescription") },
+            generated: { type: "boolean", name: t("blocks.types.world.generated"), description: t("blocks.types.world.generatedDescription") },
+            nether: { type: "boolean", name: t("blocks.types.world.nether"), description: t("blocks.types.world.netherDescription"), optional: true },
+            end: { type: "boolean", name: t("blocks.types.world.end"), description: t("blocks.types.world.endDescription"), optional: true },
+        },
+    };
+}
 
 /** The types every game's blocks use, reading who's online on each server. A game adds its own through blockTypes(). */
 export function sharedTypes(onlinePlayers: (server: string) => readonly string[], servers: () => readonly string[]): BlockTypeDefinition[] {
-    return [playerType(onlinePlayers, servers), BACKUP_TYPE, LOG_FILE_TYPE, AUTOMATION_TYPE, ROUTINE_BACKUPS_TYPE, UPDATE_TYPE, WORLD_TYPE, EULA_TYPE];
+    return [playerType(onlinePlayers, servers), backupType(), logFileType(), automationType(), routineBackupsType(), updateType(), worldType(), eulaType()];
 }
 
 /** The server's automation as its value reads. */
@@ -142,13 +155,15 @@ function automationValue(ctx: Server) {
     };
 }
 
-const DAILY_RESTART_CHOICES = [
-    { label: "never", value: "never" },
-    ...Array.from({ length: 24 }, (_, hour) => {
-        const at = `${String(hour).padStart(2, "0")}:00`;
-        return { label: `at ${at}`, value: at };
-    }),
-];
+function dailyRestartChoices() {
+    return [
+        { label: t("blocks.dailyRestart.never"), value: "never" },
+        ...Array.from({ length: 24 }, (_, hour) => {
+            const at = `${String(hour).padStart(2, "0")}:00`;
+            return { label: t("blocks.dailyRestart.at", { time: at }), value: at };
+        }),
+    ];
+}
 
 /**
  * Starts a server, as Start the Server does: done once it is online. A start
@@ -171,7 +186,7 @@ export async function startFromBlocks(ctx: Server, signal?: AbortSignal): Promis
         const check = () => {
             const status = ctx.state.serverStatus;
             if (status === "online") end(resolve);
-            else if (status === "offline") end(() => reject(new Error(`${ctx.name} stopped before it was online. Logs has what it printed.`)));
+            else if (status === "offline") end(() => reject(new Error(t("blocks.errors.stoppedBeforeOnline", { server: ctx.name }))));
         };
         const aborted = () => end(() => reject(signal!.reason));
         const unwatch = ctx.watchState(check);
@@ -183,13 +198,13 @@ export async function startFromBlocks(ctx: Server, signal?: AbortSignal): Promis
 
 /** Stops a server, as Stop the Server does: done once it is offline, so a Start after it starts it. */
 export async function stopFromBlocks(ctx: Server): Promise<void> {
-    if (ctx.state.serverStatus === "restarting") throw new Error("The server is restarting; stop it once it is online");
+    if (ctx.state.serverStatus === "restarting") throw new Error(t("blocks.errors.restartingStop"));
     await stopToOffline(ctx, "the server");
 }
 
 /** Restarts a server that is online, as Restart the Server does. */
 export async function restartFromBlocks(ctx: Server): Promise<void> {
-    if (ctx.state.serverStatus !== "online") throw new Error("The server is not online, so it can't restart");
+    if (ctx.state.serverStatus !== "online") throw new Error(t("blocks.errors.notOnlineRestart"));
     await restartServerInstance(ctx);
 }
 
@@ -224,7 +239,7 @@ async function showingBackupProgress<T>(server: Server, run: BlockRunContext, wo
 /** The backup a block was given, as one this server has. */
 function backupId(backup: unknown): string {
     const id = (backup as { id?: unknown } | null)?.id;
-    if (typeof id !== "string" || !id) throw new Error("Give a backup of this server");
+    if (typeof id !== "string" || !id) throw new Error(t("blocks.errors.giveBackup"));
     return id;
 }
 
@@ -234,18 +249,18 @@ export function sharedBlocks(ctx: Server): BlockSet {
         values: [
             {
                 id: "server-status",
-                name: "Server Status",
-                category: "Server",
+                name: t("blocks.sharedValues.serverStatus.name"),
+                category: t("blocks.categories.server"),
                 icon: "dns",
-                description: "offline, starting, online, stopping or restarting",
+                description: t("blocks.sharedValues.serverStatus.description"),
                 type: "text",
                 changes: true,
                 read: () => ctx.state.serverStatus,
             },
             {
                 id: "player-count",
-                name: "Player Count",
-                category: "Players",
+                name: t("blocks.sharedValues.playerCount"),
+                category: t("blocks.categories.players"),
                 icon: "tag",
                 type: "number",
                 changes: true,
@@ -253,8 +268,8 @@ export function sharedBlocks(ctx: Server): BlockSet {
             },
             {
                 id: "online-players",
-                name: "Online Players",
-                category: "Players",
+                name: t("blocks.sharedValues.onlinePlayers"),
+                category: t("blocks.categories.players"),
                 icon: "group",
                 type: "list<player>",
                 changes: true,
@@ -262,41 +277,41 @@ export function sharedBlocks(ctx: Server): BlockSet {
             },
             {
                 id: "backups",
-                name: "Backups",
-                category: "Backups",
+                name: t("blocks.sharedValues.backups.name"),
+                category: t("blocks.categories.backups"),
                 icon: "backup",
-                description: "The server's backups, newest first",
+                description: t("blocks.sharedValues.backups.description"),
                 type: "list<backup>",
                 read: () => backupApi.list(PANEL_ID, { target: ctx.id }),
             },
             {
                 id: "log-files",
-                name: "Log Files",
-                category: "Logs",
+                name: t("blocks.sharedValues.logFiles.name"),
+                category: t("blocks.categories.logs"),
                 icon: "description",
-                description: "The server's log files, newest first",
+                description: t("blocks.sharedValues.logFiles.description"),
                 type: "list<log-file>",
                 read: async () => (await listLogFiles(ctx)).map((file) => ({ name: file.name, size: file.size, modified: file.mtimeMs })),
             },
             {
                 id: "log",
-                name: "Log File Text",
-                category: "Logs",
+                name: t("blocks.sharedValues.log.name"),
+                category: t("blocks.categories.logs"),
                 icon: "article",
-                description: "What a log file says: the end of a long one, all of an archived one",
-                text: "Text of log file {file}",
-                inputs: { file: { type: "text", name: "Log File" } },
+                description: t("blocks.sharedValues.log.description"),
+                text: t("blocks.sharedValues.log.text"),
+                inputs: { file: { type: "text", name: t("blocks.sharedValues.log.file") } },
                 type: "text",
                 read: async ({ file }: { file: string }) => (await readLogFile(ctx, file)).content,
             },
             {
                 id: "console-output",
-                name: "Console Output",
-                category: "Logs",
+                name: t("blocks.sharedValues.consoleOutput.name"),
+                category: t("blocks.categories.logs"),
                 icon: "terminal",
-                description: "The last lines the server's console showed, oldest first",
-                text: "Last {lines} lines of the console",
-                inputs: { lines: { type: "number", name: "Lines", integer: true, min: 1, max: MAX_BUFFERED_ENTRIES, default: 50 } },
+                description: t("blocks.sharedValues.consoleOutput.description"),
+                text: t("blocks.sharedValues.consoleOutput.text"),
+                inputs: { lines: { type: "number", name: t("blocks.sharedValues.consoleOutput.lines"), integer: true, min: 1, max: MAX_BUFFERED_ENTRIES, default: 50 } },
                 type: "text",
                 read: ({ lines }: { lines: number }) =>
                     ctx.state.serverEntries
@@ -306,10 +321,10 @@ export function sharedBlocks(ctx: Server): BlockSet {
             },
             needsCall(ctx, "readAutomation", {
                 id: "automation",
-                name: "Automation",
-                category: "Automation",
+                name: t("blocks.types.automation.name"),
+                category: t("blocks.categories.automation"),
                 icon: "autorenew",
-                description: "Whether the server restarts after a crash, the hour it restarts each day, and whether it updates itself",
+                description: t("blocks.sharedValues.automation.description"),
                 type: "automation",
                 read: () => automationValue(ctx),
             }),
@@ -317,111 +332,111 @@ export function sharedBlocks(ctx: Server): BlockSet {
         commands: [
             {
                 id: "start-server",
-                name: "Start the Server",
-                category: "Server",
+                name: t("blocks.commands.start.name"),
+                category: t("blocks.categories.server"),
                 icon: "power",
-                description: "Launches the server; done once it is online, and fails when it stops before that",
+                description: t("blocks.commands.start.description"),
                 run: (_inputs, run) => startFromBlocks(ctx, run.signal),
             },
             {
                 id: "stop-server",
-                name: "Stop the Server",
-                category: "Server",
+                name: t("blocks.commands.stop.name"),
+                category: t("blocks.categories.server"),
                 icon: "stop",
-                description: "Saves and stops the server; done once it is offline",
+                description: t("blocks.commands.stop.description"),
                 run: () => stopFromBlocks(ctx),
             },
             {
                 id: "restart-server",
-                name: "Restart the Server",
-                category: "Server",
+                name: t("blocks.commands.restart.name"),
+                category: t("blocks.categories.server"),
                 icon: "restart_alt",
-                description: "Stops the running server and starts it again",
+                description: t("blocks.commands.restart.description"),
                 run: () => restartFromBlocks(ctx),
             },
             {
                 id: "save-world",
-                name: "Save the World",
-                category: "Server",
+                name: t("blocks.commands.saveWorld.name"),
+                category: t("blocks.categories.server"),
                 icon: "save",
-                description: "Writes the running world to disk, once the server confirms it",
+                description: t("blocks.commands.saveWorld.description"),
                 run: () => ctx.game.saveWorld(),
             },
             {
                 id: "run-command",
-                name: "Run Console Command",
-                category: "Server",
+                name: t("blocks.commands.runCommand.name"),
+                category: t("blocks.categories.server"),
                 icon: "terminal",
-                description: "Runs a console command on the server",
-                text: "Run console command {command}",
-                inputs: { command: { type: "text", name: "Command" } },
+                description: t("blocks.commands.runCommand.description"),
+                text: t("blocks.commands.runCommand.text"),
+                inputs: { command: { type: "text", name: t("blocks.commands.runCommand.command") } },
                 run: ({ command }: { command: string }) => sendServerCommand(ctx, command),
             },
             {
                 id: "say",
-                name: "Say in Chat",
-                category: "Chat",
+                name: t("blocks.commands.say.name"),
+                category: t("blocks.categories.chat"),
                 icon: "chat",
-                description: "Says a message to everyone in the game",
-                text: "Say {message} in chat",
-                inputs: { message: { type: "text", name: "Message", maxLength: 500 } },
+                description: t("blocks.commands.say.description"),
+                text: t("blocks.commands.say.text"),
+                inputs: { message: { type: "text", name: t("blocks.message"), maxLength: 500 } },
                 run: async ({ message }: { message: string }) => {
                     await sayInChat(ctx, message);
                 },
             },
             {
                 id: "back-up",
-                name: "Back Up the Server",
-                category: "Backups",
+                name: t("blocks.commands.backUp.name"),
+                category: t("blocks.categories.backups"),
                 icon: "backup",
-                description: "Backs the server up to where its backups go",
-                text: "Back up the server as {name}",
-                inputs: { name: { type: "text", name: "Backup Name", optional: true, maxLength: 128 } },
+                description: t("blocks.commands.backUp.description"),
+                text: t("blocks.commands.backUp.text"),
+                inputs: { name: { type: "text", name: t("blocks.commands.backUp.backupName"), optional: true, maxLength: 128 } },
                 output: "backup",
                 run: ({ name }: { name?: string }, run) => showingBackupProgress(ctx, run, () => backUp(ctx, name?.trim() || BLOCKS_BACKUP_LABEL, run.signal)),
             },
             {
                 id: "restore-backup",
-                name: "Restore Backup",
-                category: "Backups",
+                name: t("blocks.commands.restoreBackup.name"),
+                category: t("blocks.categories.backups"),
                 icon: "settings_backup_restore",
-                description: "Puts the server's files and settings back as they were in one of its backups. A running server is stopped for it",
-                text: "Restore backup {backup}",
+                description: t("blocks.commands.restoreBackup.description"),
+                text: t("blocks.commands.restoreBackup.text"),
                 dangerous: true,
-                inputs: { backup: { type: "backup", name: "Backup" } },
+                inputs: { backup: { type: "backup", name: t("blocks.backup") } },
                 output: "backup",
                 run: async ({ backup }: { backup: unknown }, run) => {
                     const restored = await showingBackupProgress(ctx, run, () => restoreBackup(ctx, backupId(backup)));
                     // its flow stopped meanwhile: no one is waiting for it, so the console says why it went on
-                    if (run.signal.aborted) ctx.console.say("info", "[Paperboard] The restore finished after its flow stopped. A restore is never stopped halfway.");
+                    if (run.signal.aborted) ctx.console.say("info", t("blocks.commands.restoreBackup.finishedAfterStop"));
                     return restored;
                 },
             },
             {
                 id: "delete-backup",
-                name: "Delete Backup",
-                category: "Backups",
+                name: t("blocks.commands.deleteBackup.name"),
+                category: t("blocks.categories.backups"),
                 icon: "delete",
-                description: "Deletes one of the server's backups from where its backups go. It can't be brought back",
-                text: "Delete backup {backup}",
+                description: t("blocks.commands.deleteBackup.description"),
+                text: t("blocks.commands.deleteBackup.text"),
                 dangerous: true,
-                inputs: { backup: { type: "backup", name: "Backup" } },
+                inputs: { backup: { type: "backup", name: t("blocks.backup") } },
                 run: async ({ backup }: { backup: unknown }) => {
                     await backupApi.delete(PANEL_ID, backupId(backup), { target: ctx.id });
                 },
             },
             needsCall(ctx, "writeAutomation", {
                 id: "set-restart-after-crash",
-                name: "Set Restart After a Crash",
-                category: "Automation",
+                name: t("blocks.commands.setRestartAfterCrash.name"),
+                category: t("blocks.categories.automation"),
                 icon: "restart_alt",
-                description: "Whether the server starts again on its own after it crashes",
-                text: "{restart} after a crash",
+                description: t("blocks.commands.setRestartAfterCrash.description"),
+                text: t("blocks.commands.setRestartAfterCrash.text"),
                 inputs: {
                     restart: {
                         type: "boolean",
-                        name: "Restart After a Crash",
-                        choices: [{ label: "restart", value: true }, { label: "stay offline", value: false }],
+                        name: t("blocks.types.automation.restartAfterCrash"),
+                        choices: [{ label: t("blocks.commands.setRestartAfterCrash.restart"), value: true }, { label: t("blocks.commands.setRestartAfterCrash.stayOffline"), value: false }],
                     },
                 },
                 run: async ({ restart }: { restart: boolean }) => {
@@ -430,55 +445,55 @@ export function sharedBlocks(ctx: Server): BlockSet {
             }),
             needsCall(ctx, "writeAutomation", {
                 id: "set-daily-restart",
-                name: "Set Daily Restart",
-                category: "Automation",
+                name: t("blocks.commands.setDailyRestart.name"),
+                category: t("blocks.categories.automation"),
                 icon: "schedule",
-                description: "The hour a running server restarts each day, on the computer's clock. Players are warned before it does",
-                text: "Restart the server daily {hour}",
-                inputs: { hour: { type: "text", name: "Daily Restart", choices: DAILY_RESTART_CHOICES } },
+                description: t("blocks.commands.setDailyRestart.description"),
+                text: t("blocks.commands.setDailyRestart.text"),
+                inputs: { hour: { type: "text", name: t("blocks.types.automation.dailyRestart"), choices: dailyRestartChoices() } },
                 run: async ({ hour }: { hour: string }) => {
                     await writeAutomation(ctx, { dailyRestart: hour === "never" ? null : hour }, restartServerInstance);
                 },
             }),
             needsCall(ctx, "writeAutomation", {
                 id: "set-automatic-updates",
-                name: "Set Automatic Updates",
-                category: "Automation",
+                name: t("blocks.commands.setAutomaticUpdates.name"),
+                category: t("blocks.categories.automation"),
                 icon: "update",
-                description: "Whether the server installs a newer build before each start, restarting a running server for one. Only for games that can update themselves",
-                text: "{update} automatically",
+                description: t("blocks.commands.setAutomaticUpdates.description"),
+                text: t("blocks.commands.setAutomaticUpdates.text"),
                 inputs: {
                     update: {
                         type: "boolean",
-                        name: "Update Automatically",
-                        choices: [{ label: "update", value: true }, { label: "don't update", value: false }],
+                        name: t("blocks.types.automation.automaticUpdates"),
+                        choices: [{ label: t("blocks.commands.setAutomaticUpdates.update"), value: true }, { label: t("blocks.commands.setAutomaticUpdates.dontUpdate"), value: false }],
                     },
                 },
                 run: async ({ update }: { update: boolean }) => {
-                    if (!automationView(ctx, readAutomation(ctx)).canUpdate) throw new Error("This game can't update itself, so it has no automatic updates");
+                    if (!automationView(ctx, readAutomation(ctx)).canUpdate) throw new Error(t("blocks.errors.cannotUpdate"));
                     await writeAutomation(ctx, { autoUpdate: update }, restartServerInstance);
                 },
             }),
         ],
         events: [
-            { id: TRIGGER_IDS.serverStarted, name: "When the Server Starts", category: "Server", icon: "play_arrow", description: "Runs once the server has finished starting" },
-            { id: TRIGGER_IDS.serverStopped, name: "When the Server Stops", category: "Server", icon: "stop", description: "Runs when the server's process ends, however it ended" },
-            { id: TRIGGER_IDS.serverCrashed, name: "When the Server Crashes", category: "Server", icon: "error", description: "Runs when the server stops without being asked to" },
+            { id: TRIGGER_IDS.serverStarted, name: t("blocks.events.serverStarts.name"), category: t("blocks.categories.server"), icon: "play_arrow", description: t("blocks.events.serverStarts.description") },
+            { id: TRIGGER_IDS.serverStopped, name: t("blocks.events.serverStops.name"), category: t("blocks.categories.server"), icon: "stop", description: t("blocks.events.serverStops.description") },
+            { id: TRIGGER_IDS.serverCrashed, name: t("blocks.events.serverCrashes.name"), category: t("blocks.categories.server"), icon: "error", description: t("blocks.events.serverCrashes.description") },
             {
                 id: BACKUP_EVENTS.finished,
-                name: "When a Backup Finishes",
-                category: "Backups",
+                name: t("blocks.events.backupFinishes.name"),
+                category: t("blocks.categories.backups"),
                 icon: "backup",
-                description: "Runs once a backup of the server is saved where its backups go: one made with Back Up Now, Back Up the Server or the routine schedule",
-                values: { backup: { type: "backup", name: "Finished Backup" } },
+                description: t("blocks.events.backupFinishes.description"),
+                values: { backup: { type: "backup", name: t("blocks.events.backupFinishes.backup") } },
             },
             {
                 id: BACKUP_EVENTS.failed,
-                name: "When a Backup Fails",
-                category: "Backups",
+                name: t("blocks.events.backupFails.name"),
+                category: t("blocks.categories.backups"),
                 icon: "error",
-                description: "Runs when a backup of the server made with Back Up Now, Back Up the Server or the routine schedule could not be made",
-                values: { error: { type: "text", name: "Backup Error" } },
+                description: t("blocks.events.backupFails.description"),
+                values: { error: { type: "text", name: t("blocks.events.backupFails.error") } },
             },
         ],
     };
@@ -500,10 +515,10 @@ export function routineBackupBlocks(ctx: Server, routine: RoutineSchedule): Bloc
         values: [
             {
                 id: "routine-backups",
-                name: "Routine Backups",
-                category: "Backups",
+                name: t("blocks.types.routineBackups.name"),
+                category: t("blocks.categories.backups"),
                 icon: "event_repeat",
-                description: "How often the server backs itself up, how many of those it keeps, and when the next is due; none while it doesn't",
+                description: t("blocks.routineBackups.description"),
                 type: "routine-backups",
                 optional: true,
                 read: () => (ctx.stored.backupSchedule ? routineValue(ctx.stored.backupSchedule) : null),
@@ -512,28 +527,28 @@ export function routineBackupBlocks(ctx: Server, routine: RoutineSchedule): Bloc
         commands: [
             {
                 id: "set-routine-backups",
-                name: "Set Routine Backups",
-                category: "Backups",
+                name: t("blocks.routineBackups.set.name"),
+                category: t("blocks.categories.backups"),
                 icon: "event_repeat",
-                description: "Backs the server up every so many hours, keeping the newest few of those; the backups someone makes are never deleted. Its backups need somewhere to go first",
-                text: "Back up the server every {hours} hours, keeping the newest {keep}",
+                description: t("blocks.routineBackups.set.description"),
+                text: t("blocks.routineBackups.set.text"),
                 inputs: {
-                    hours: { type: "number", name: "Hours", choices: ROUTINE_BACKUP_HOURS.map((hours) => ({ label: String(hours), value: hours })) },
-                    keep: { type: "number", name: "Backups to Keep", integer: true, min: 1, max: MAX_ROUTINE_BACKUPS_KEPT },
+                    hours: { type: "number", name: t("blocks.routineBackups.set.hours"), choices: ROUTINE_BACKUP_HOURS.map((hours) => ({ label: String(hours), value: hours })) },
+                    keep: { type: "number", name: t("blocks.routineBackups.set.keep"), integer: true, min: 1, max: MAX_ROUTINE_BACKUPS_KEPT },
                 },
                 output: "routine-backups",
                 run: async ({ hours, keep }: { hours: BackupScheduleChoice["everyHours"]; keep: number }) => {
                     const schedule = await routine.set(ctx, { everyHours: hours, keep });
-                    if (!schedule) throw new Error("The routine backups were turned off while they were set");
+                    if (!schedule) throw new Error(t("blocks.errors.routineTurnedOff"));
                     return routineValue(schedule);
                 },
             },
             {
                 id: "stop-routine-backups",
-                name: "Stop Routine Backups",
-                category: "Backups",
+                name: t("blocks.routineBackups.stop.name"),
+                category: t("blocks.categories.backups"),
                 icon: "event_busy",
-                description: "Stops the server's routine backups. The ones it made are kept",
+                description: t("blocks.routineBackups.stop.description"),
                 run: async () => {
                     await routine.set(ctx, null);
                 },
@@ -549,10 +564,10 @@ export function updateBlocks(ctx: Server): BlockSet {
         values: [
             {
                 id: "update",
-                name: "Update Status",
-                category: "Server",
+                name: t("blocks.types.update.name"),
+                category: t("blocks.categories.server"),
                 icon: "update",
-                description: "The build the server has, the newest one, and whether it's behind",
+                description: t("blocks.update.status.description"),
                 type: "update",
                 read: async () => {
                     const status = await ctx.game.updateStatus!();
@@ -563,10 +578,10 @@ export function updateBlocks(ctx: Server): BlockSet {
         commands: [
             {
                 id: "update-server",
-                name: "Update the Server",
-                category: "Server",
+                name: t("blocks.update.command.name"),
+                category: t("blocks.categories.server"),
                 icon: "system_update_alt",
-                description: "Installs the newest build of the game, as the Updates tab does, or its first one on a server made from Blocks; the server must be stopped",
+                description: t("blocks.update.command.description"),
                 run: (_inputs, run) => ctx.game.installUpdate!(run.signal),
             },
         ],
@@ -619,35 +634,35 @@ const inputKey = (id: string) => id.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()
 
 /** The world blocks Minecraft has, for a game that keeps its worlds the same way, and a world's file in and out. */
 export function worldBlocks(ctx: Server, shelf: WorldShelf, created: string): BlockSet {
-    const world = { type: "text", name: "World" } as const;
+    const world = { type: "text", name: t("blocks.types.world.name") } as const;
     const worlds = async () => (await shelf.list()).map(({ name, active, generated }) => ({ name, active, generated }));
     const generation = shelf.generation.map((option) => ({ option, key: inputKey(option.id) }));
     return {
         values: [
-            { id: "worlds", name: "Worlds", category: "Worlds", icon: "public", type: "list<world>", read: worlds },
+            { id: "worlds", name: t("blocks.worlds.worlds"), category: t("blocks.categories.worlds"), icon: "public", type: "list<world>", read: worlds },
             {
                 id: "active-world",
-                name: "Active World",
-                category: "Worlds",
+                name: t("blocks.worlds.active.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "public",
-                description: "The name of the world the server starts with; none before it has one",
+                description: t("blocks.worlds.active.description"),
                 type: "text",
                 optional: true,
                 read: async () => (await worlds()).find((w) => w.active)?.name ?? null,
             },
             {
                 id: "world-file",
-                name: "World File",
-                category: "Worlds",
+                name: t("blocks.worlds.file.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "download",
-                description: "A world's file, as Worlds downloads it",
-                text: "File of world {world}",
+                description: t("blocks.worlds.file.description"),
+                text: t("blocks.worlds.file.text"),
                 inputs: { world },
                 type: "file",
                 read: async ({ world }: { world: string }) => {
                     const found = (await worlds()).find((w) => w.name === world);
-                    if (!found) throw new Error(`This server has no world named "${world}"`);
-                    if (!found.generated) throw new Error(`World "${world}" is made on the server's next start, so it has no file yet`);
+                    if (!found) throw new Error(t("blocks.errors.noWorld", { world }));
+                    if (!found.generated) throw new Error(t("blocks.errors.worldNotGenerated", { world }));
                     const file = await shelf.file(world);
                     const name = nodePath.basename(file);
                     return blockFile(name, mediaTypeOf(name), { path: file });
@@ -657,23 +672,23 @@ export function worldBlocks(ctx: Server, shelf: WorldShelf, created: string): Bl
         commands: [
             {
                 id: "switch-world",
-                name: "Switch World",
-                category: "Worlds",
+                name: t("blocks.worlds.switch.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "public",
-                description: "Makes a world on this server the one it starts with; the server must be stopped",
-                text: "Switch to world {world}",
+                description: t("blocks.worlds.switch.description"),
+                text: t("blocks.worlds.switch.text"),
                 inputs: { world },
                 run: async ({ world }: { world: string }) => {
-                    if (!(await worlds()).some((w) => w.name === world)) throw new Error(`This server has no world named "${world}"; Create World makes one`);
+                    if (!(await worlds()).some((w) => w.name === world)) throw new Error(t("blocks.errors.noWorldCreate", { world }));
                     await shelf.play(world);
                 },
             },
             {
                 id: "create-world",
-                name: "Create World",
-                category: "Worlds",
+                name: t("blocks.worlds.create.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "add_location_alt",
-                description: `Makes a new world the one the server starts with, with the settings New World asks for; ${created}. The server must be stopped`,
+                description: t("blocks.worlds.create.description", { created }),
                 text: shelf.createText,
                 inputs: { world, ...Object.fromEntries(generation.map(({ option, key }) => [key, generationInput(option)])) },
                 run: async ({ world, ...given }: { world: string } & Record<string, unknown>) => {
@@ -685,11 +700,11 @@ export function worldBlocks(ctx: Server, shelf: WorldShelf, created: string): Bl
             },
             {
                 id: "delete-world",
-                name: "Delete World",
-                category: "Worlds",
+                name: t("blocks.worlds.delete.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "delete",
-                description: "Moves a world to the trash; the server must be stopped",
-                text: "Delete world {world}",
+                description: t("blocks.worlds.delete.description"),
+                text: t("blocks.worlds.delete.text"),
                 inputs: { world },
                 run: async ({ world }: { world: string }) => {
                     await shelf.remove(world);
@@ -697,12 +712,12 @@ export function worldBlocks(ctx: Server, shelf: WorldShelf, created: string): Bl
             },
             {
                 id: "import-world",
-                name: "Import World",
-                category: "Worlds",
+                name: t("blocks.worlds.import.name"),
+                category: t("blocks.categories.worlds"),
                 icon: "upload",
-                description: "Adds a world from its file, as Worlds uploads one; without a name it's named as the world names itself",
-                text: "Import world {file} as {world}",
-                inputs: { file: { type: "file", name: "World File" }, world: { ...world, optional: true } },
+                description: t("blocks.worlds.import.description"),
+                text: t("blocks.worlds.import.text"),
+                inputs: { file: { type: "file", name: t("blocks.worlds.import.file") }, world: { ...world, optional: true } },
                 run: async ({ file, world }: { file: BlockFile; world?: string }) => {
                     const upload = `upload-${randomUUID()}${shelf.upload.extension}`;
                     const dir = nodePath.join(await ctx.root(), shelf.upload.dir);
@@ -729,37 +744,37 @@ export function playerEvents(): BlockEventDefinition[] {
     return [
         {
             id: TRIGGER_IDS.playerJoined,
-            name: "When a Player Joins",
-            category: "Players",
+            name: t("blocks.playerEvents.joins.name"),
+            category: t("blocks.categories.players"),
             icon: "person_add",
-            text: "When player {player} joins",
-            inputs: { player: { type: "player", name: "Player", optional: true } },
-            values: { player: { type: "player", name: "Player Who Joined" } },
+            text: t("blocks.playerEvents.joins.text"),
+            inputs: { player: { type: "player", name: t("blocks.player"), optional: true } },
+            values: { player: { type: "player", name: t("blocks.playerEvents.joins.player") } },
             filters: { player: "player" },
         },
         {
             id: TRIGGER_IDS.playerLeft,
-            name: "When a Player Leaves",
-            category: "Players",
+            name: t("blocks.playerEvents.leaves.name"),
+            category: t("blocks.categories.players"),
             icon: "logout",
-            text: "When player {player} leaves",
-            inputs: { player: { type: "player", name: "Player", optional: true } },
-            values: { player: { type: "player", name: "Player Who Left" } },
+            text: t("blocks.playerEvents.leaves.text"),
+            inputs: { player: { type: "player", name: t("blocks.player"), optional: true } },
+            values: { player: { type: "player", name: t("blocks.playerEvents.leaves.player") } },
             filters: { player: "player" },
         },
         {
             id: TRIGGER_IDS.chatMessage,
-            name: "When a Player Chats",
-            category: "Chat",
+            name: t("blocks.playerEvents.chats.name"),
+            category: t("blocks.categories.chat"),
             icon: "chat",
-            text: "When player {player} says {message}",
+            text: t("blocks.playerEvents.chats.text"),
             inputs: {
-                player: { type: "player", name: "Player", optional: true },
-                message: { type: "text", name: "Message", optional: true },
+                player: { type: "player", name: t("blocks.player"), optional: true },
+                message: { type: "text", name: t("blocks.message"), optional: true },
             },
             values: {
-                player: { type: "player", name: "Player Who Chatted" },
-                message: { type: "text", name: "Chat Message" },
+                player: { type: "player", name: t("blocks.playerEvents.chats.player") },
+                message: { type: "text", name: t("blocks.playerEvents.chats.message") },
             },
             filters: { player: "player", message: "message" },
         },
@@ -784,23 +799,23 @@ export interface PlayerRoster {
 
 /** Kick, ban and unban, and the banned players, for a game whose Players tab has them. */
 export function rosterBlocks(roster: PlayerRoster): BlockSet {
-    const player = { type: "player", name: "Player" } as const;
+    const player = { type: "player", name: t("blocks.player") } as const;
     const command = (id: string, name: string, icon: string, description: string, text: string, run: (player: string) => Promise<unknown>): BlockCommandDefinition => ({
-        id, name, category: "Players", icon, description, text, inputs: { player }, run: async ({ player }: { player: string }) => void (await run(player)),
+        id, name, category: t("blocks.categories.players"), icon, description, text, inputs: { player }, run: async ({ player }: { player: string }) => void (await run(player)),
     });
     return {
         commands: [
-            ...(roster.kick ? [command("kick-player", "Kick Player", "person_remove", "Disconnects a player from the server", "Kick player {player}", roster.kick)] : []),
-            command("ban-player", "Ban Player", "gavel", "Bans a player from the server, and disconnects them if they're on it", "Ban player {player}", roster.ban),
-            command("unban-player", "Unban Player", "undo", "Lets a banned player join again", "Unban player {player}", roster.unban),
+            ...(roster.kick ? [command("kick-player", t("blocks.roster.kick.name"), "person_remove", t("blocks.roster.kick.description"), t("blocks.roster.kick.text"), roster.kick)] : []),
+            command("ban-player", t("blocks.roster.ban.name"), "gavel", t("blocks.roster.ban.description"), t("blocks.roster.ban.text"), roster.ban),
+            command("unban-player", t("blocks.roster.unban.name"), "undo", t("blocks.roster.unban.description"), t("blocks.roster.unban.text"), roster.unban),
         ],
         values: [
             {
                 id: "banned-players",
-                name: "Banned Players",
-                category: "Players",
+                name: t("blocks.roster.banned.name"),
+                category: t("blocks.categories.players"),
                 icon: "block",
-                description: "The players banned from the server, as the Players tab lists them",
+                description: t("blocks.roster.banned.description"),
                 type: "list<player>",
                 read: () => roster.banned(),
             },
@@ -814,15 +829,15 @@ export function rosterBlocks(roster: PlayerRoster): BlockSet {
  */
 export function onlyIdNamed<T>(name: string, players: readonly T[], nameOf: (p: T) => string, idOf: (p: T) => string, where: string): string {
     const ids = [...new Set(players.filter((p) => nameOf(p) === name).map(idOf))];
-    if (ids.length === 0) throw new Error(`There's no player named ${name} ${where}`);
-    if (ids.length > 1) throw new Error(`${ids.length} players are named ${name}; use the Players tab to pick one`);
+    if (ids.length === 0) throw new Error(t("blocks.errors.noPlayerNamed", { name, where }));
+    if (ids.length > 1) throw new Error(t("blocks.errors.playersShareName", { count: ids.length, name }));
     return ids[0]!;
 }
 
 /** A file's name as one in a folder of the server: its last part, refused when that names no file. */
 export function blockFileName(file: BlockFile): string {
     const name = nodePath.basename(file.name.replaceAll("\\", "/"));
-    if (!name || name === "." || name === "..") throw new Error(`"${file.name}" isn't a file name`);
+    if (!name || name === "." || name === "..") throw new Error(t("blocks.errors.notFileName", { name: file.name }));
     return name;
 }
 
@@ -848,7 +863,7 @@ export async function withStagedFile<T>(ctx: Server, file: BlockFile, upload: (s
 /** A picture the panel keeps as a data: address (a map, a player's head) as an image a block gives, named `name` and its type's extension. */
 export async function pictureFile(name: string, dataUrl: string): Promise<BlockFile> {
     const match = /^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
-    if (!match) throw new Error(`The picture of ${name} isn't a base64 data: address of an image`);
+    if (!match) throw new Error(t("blocks.errors.pictureNotImage", { name }));
     const type = match[1]!;
     const extension = type === "image/svg+xml" ? "svg" : type === "image/jpeg" ? "jpg" : type.slice("image/".length);
     return blockFile(`${name}.${extension}`, type, Buffer.from(match[2]!, "base64"));
@@ -903,15 +918,21 @@ export function availableBlocks(ctx: Server, set: BlockSet): BlockSet {
  * changed, replacing what it offered when that's different; one refresh
  * runs at a time, so the last one stands.
  */
-export function offerBlocks(server: Server, handle: BlocksProjectHandle, set: BlockSet, ran: () => void): { refresh(): Promise<void> } {
+export function offerBlocks(server: Server, handle: BlocksProjectHandle, set: () => Promise<BlockSet>, ran: () => void): { refresh(): Promise<void> } {
     let offered: string | null = null;
     let queue: Promise<void> = Promise.resolve();
     const refresh = () => {
         const next = queue.then(async () => {
-            const now = availableBlocks(server, set);
+            const now = availableBlocks(server, await set());
             const key = JSON.stringify([now.commands?.map((c) => c.id), now.values?.map((v) => v.id)]);
             if (key === offered) return;
-            await handle.replace(bindBlocks(server, ran, now));
+            // the set built just now is offered as is; a language change builds it again
+            let built: BlockSet | null = now;
+            await handle.replace(async () => {
+                const available = built ?? availableBlocks(server, await set());
+                built = null;
+                return bindBlocks(server, ran, available);
+            });
             offered = key;
         });
         // quiet: a refresh that failed is said by its caller; the next one tries again
@@ -922,7 +943,7 @@ export function offerBlocks(server: Server, handle: BlocksProjectHandle, set: Bl
 }
 
 const live = (server: Server) => {
-    if (server.removing) throw new Error("This server was removed or is being removed");
+    if (server.removing) throw new Error(t("blocks.errors.serverRemoved"));
 };
 
 /**
@@ -1040,14 +1061,15 @@ const EVENT_VALUES: Record<TriggerId, (output: unknown) => Record<string, unknow
 };
 
 /** An event that didn't reach Blocks, said in the server's console: what depends on it didn't run. */
-export type BlocksFailure = (what: string, err: unknown) => void;
+/** `id` names what failed and never changes; `what` is how it reads */
+export type BlocksFailure = (id: string, what: string, err: unknown) => void;
 
 /** Fires When a Backup Finishes or When a Backup Fails for how a backup of the server ended. */
 export function fireBackupEnded(blocks: BlocksProjectHandle | undefined, ended: { ok: true; backup: BackupRecord } | { ok: false; error: string }, failed: BlocksFailure): void {
     if (!blocks) return;
     const event = ended.ok ? BACKUP_EVENTS.finished : BACKUP_EVENTS.failed;
     blocks.fire(event, ended.ok ? { backup: ended.backup } : { error: ended.error })
-        .catch((err) => failed(`${event} did not reach Blocks`, err));
+        .catch((err) => failed(`event:${event}`, t("blocks.errors.eventLost", { event }), err));
 }
 
 /** Fires the Blocks event for a trigger a game emitted. */
@@ -1055,8 +1077,8 @@ export function fireTrigger(blocks: BlocksProjectHandle | undefined, id: string,
     if (!blocks) return;
     const values = EVENT_VALUES[id as TriggerId];
     if (!values) {
-        failed(`${id} did not reach Blocks`, new Error(`the trigger ${id} has no Blocks event`));
+        failed(`event:${id}`, t("blocks.errors.eventLost", { event: id }), new Error(`the trigger ${id} has no Blocks event`));
         return;
     }
-    blocks.fire(id, values(output)).catch((err) => failed(`${id} did not reach Blocks`, err));
+    blocks.fire(id, values(output)).catch((err) => failed(`event:${id}`, t("blocks.errors.eventLost", { event: id }), err));
 }

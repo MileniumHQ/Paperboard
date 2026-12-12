@@ -12,6 +12,7 @@ import { gameServerContract } from "../service/contract";
 import type { ServersState, ServerSummary } from "../service";
 import type { GameServerState } from "../service/types";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
 
 /** the last log lines a widget keeps; the console tail shows two */
 export const TAIL_ENTRIES = 4;
@@ -44,14 +45,14 @@ export type Connection =
     | { phase: "ready"; server: ServerView }
     | { phase: "unavailable"; message: string };
 
-const NOT_CHOSEN = "No server is chosen, or it was removed. Choose a Server in the widget options.";
+const notChosen = () => t("widget.connection.notChosen");
 
 /** The option is explicit; only widgets from before several servers use the legacy server. */
 function chosenServer(state: ServersState, option: string | undefined): ServerSummary {
     if (state.serversError) throw new Error(state.serversError);
     const id = option || state.legacyServer;
     const server = state.servers.find((s) => s.id === id);
-    if (!server) throw new Error(NOT_CHOSEN);
+    if (!server) throw new Error(notChosen());
     return server;
 }
 
@@ -59,7 +60,7 @@ function serverView(server: ServerSummary, snapshot: GameServerState, widgetId: 
     const game = gameFor(server.game);
     const options = { software: snapshot.serverSoftware, version: snapshot.serverVersion, settings: snapshot.gameSettings };
     const features = game.describe(options);
-    if (widgetId && !features.widgets.includes(widgetId)) throw new Error(`${game.name} does not support the ${widgetId} widget`);
+    if (widgetId && !features.widgets.includes(widgetId)) throw new Error(t("widget.connection.unsupported", { game: game.name, widget: widgetId }));
     return {
         name: server.name,
         serverStatus: snapshot.serverStatus,
@@ -137,7 +138,7 @@ export function useWidgetServer(widget: WidgetContext): WidgetServer {
                 refresh();
                 return;
             }
-            if (!session.snapshot) throw new Error(NOT_CHOSEN);
+            if (!session.snapshot) throw new Error(notChosen());
             setConnection({ phase: "ready", server: serverView(server, session.snapshot, widget.widgetId) });
         } catch (err) {
             failed(session, err);
@@ -194,6 +195,6 @@ export function useWidgetServer(widget: WidgetContext): WidgetServer {
             refresh();
         },
         call: (run) =>
-            open?.chosen ? run(serviceClient(gameServerContract, { server: open.chosen }).calls) : Promise.reject(new Error("Choose a server in the widget options")),
+            open?.chosen ? run(serviceClient(gameServerContract, { server: open.chosen }).calls) : Promise.reject(new Error(t("widget.connection.chooseServer"))),
     };
 }

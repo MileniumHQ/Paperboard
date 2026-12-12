@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { createLatest } from "@mileniumhq/paperui";
 import { computersApi, logToMain } from "./shell";
 import { errorMessage } from "@mileniumhq/paperapi";
+import { t } from "../../../shared/lang";
 
 /**
  * Whether a paired computer answers, for the dialogs that offer to try it
@@ -25,7 +26,7 @@ export function createReachCheck() {
                 setError(null);
                 return true;
             }
-            setError(probe?.error || "Unreachable");
+            setError(probe?.error || t("reachCheck.unreachable"));
         } catch (err) {
             logToMain("error", "Checking a computer failed:", err);
             if (current()) setError(errorMessage(err));

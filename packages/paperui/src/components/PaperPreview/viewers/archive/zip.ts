@@ -4,6 +4,7 @@
 // entries) are read too.
 
 import { ARCHIVE_LISTING_ENTRIES, type ArchiveEntry, type ArchiveListing } from "./types";
+import { unreadable } from "./errors";
 
 // the most of the central directory read: ~1000 entries of any real name length fit with room to spare
 const DIRECTORY_READ_BYTES = 4 * 1024 * 1024;
@@ -19,13 +20,13 @@ const view = async (blob: Blob, start: number, end: number) => new DataView(awai
 
 // a 64-bit field is only trusted while a page can hold it as a number
 function safe(value: bigint, what: string): number {
-    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(`isn't a zip it can read: its ${what} is out of range`);
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw unreadable(`its ${what} is out of range`);
     return Number(value);
 }
 
 /** Lists the entries of the zip in `blob`; rejects with the reason when it isn't one. */
 export async function listZip(blob: Blob): Promise<ArchiveListing> {
-    if (blob.size < END_RECORD) throw new Error("isn't a zip: it's too short");
+    if (blob.size < END_RECORD) throw unreadable("it's too short for a zip");
     const tailStart = Math.max(0, blob.size - END_RECORD - MAX_COMMENT);
     const tail = await view(blob, tailStart, blob.size);
     let end = -1;
@@ -36,29 +37,29 @@ export async function listZip(blob: Blob): Promise<ArchiveListing> {
             break;
         }
     }
-    if (end < 0) throw new Error("isn't a zip, or is cut short: it has no end record");
+    if (end < 0) throw unreadable("it has no end record, so it isn't a zip or is cut short");
     let total = tail.getUint16(end + 10, true);
     let directorySize = tail.getUint32(end + 12, true);
     let directoryAt = tail.getUint32(end + 16, true);
     if (total === 0xffff || directorySize === 0xffffffff || directoryAt === 0xffffffff) {
         const locatorAt = tailStart + end - 20;
-        if (locatorAt < 0) throw new Error("isn't a zip it can read: its zip64 end record is missing");
+        if (locatorAt < 0) throw unreadable("its zip64 end record is missing");
         const locator = await view(blob, locatorAt, locatorAt + 20);
-        if (locator.getUint32(0, true) !== SIG_LOCATOR64) throw new Error("isn't a zip it can read: its zip64 end record is missing");
+        if (locator.getUint32(0, true) !== SIG_LOCATOR64) throw unreadable("its zip64 end record is missing");
         const at = safe(locator.getBigUint64(8, true), "zip64 end record");
         const record = await view(blob, at, at + 56);
-        if (record.byteLength < 56 || record.getUint32(0, true) !== SIG_END64) throw new Error("isn't a zip it can read: its zip64 end record is damaged");
+        if (record.byteLength < 56 || record.getUint32(0, true) !== SIG_END64) throw unreadable("its zip64 end record is damaged");
         total = safe(record.getBigUint64(32, true), "entry count");
         directorySize = safe(record.getBigUint64(40, true), "directory size");
         directoryAt = safe(record.getBigUint64(48, true), "directory offset");
     }
-    if (directoryAt + directorySize > blob.size) throw new Error("isn't a zip it can read: its directory runs past the end of the file");
+    if (directoryAt + directorySize > blob.size) throw unreadable("its directory runs past the end of the file");
     const directory = await view(blob, directoryAt, directoryAt + Math.min(directorySize, DIRECTORY_READ_BYTES));
     const bytes = new Uint8Array(directory.buffer);
     const entries: ArchiveEntry[] = [];
     let at = 0;
     while (entries.length < Math.min(total, ARCHIVE_LISTING_ENTRIES) && at + 46 <= directory.byteLength) {
-        if (directory.getUint32(at, true) !== SIG_ENTRY) throw new Error("isn't a zip it can read: its directory is damaged");
+        if (directory.getUint32(at, true) !== SIG_ENTRY) throw unreadable("its directory is damaged");
         const flags = directory.getUint16(at + 8, true);
         const time = directory.getUint16(at + 12, true);
         const day = directory.getUint16(at + 14, true);

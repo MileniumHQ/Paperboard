@@ -9,6 +9,7 @@ import { Client, utils, type AnyAuthMethod, type AuthenticationType, type Client
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { appendKnownHost, checkHostKey, fingerprintOf, knownHostName, knownKeyTypes, readKnownHosts } from "./knownHosts";
 import { resolveWithOverrides } from "./sshConfig";
+import { t } from "../../shared/lang";
 
 export class SshHostKeyChanged extends Error {
     constructor(
@@ -142,10 +143,12 @@ export async function openSsh(options: OpenSshOptions): Promise<SshSession> {
                     if (knownHostsFile !== undefined) appendKnownHost(knownHostsFile, keyHost, keyPort, key);
                     return true;
                 }
-                const reason = check.kind === "revoked"
-                    ? `The host key of ${where} (${fingerprint}) is marked revoked in known_hosts`
-                    : `The host key of ${where} changed: known_hosts has a different ${check.knownTypes.join("/")} key, and it presented ${fingerprint}`;
-                refusal = new SshHostKeyChanged(`${reason}. Setup stopped, so nothing was sent. If the computer was reinstalled, remove its line from ${knownFiles.filter((file) => readKnownHosts(file) !== "").join(" or ")} (ssh-keygen -R ${knownHostName(keyHost, keyPort)}) and try again.`, fingerprint);
+                const files = knownFiles.filter((file) => readKnownHosts(file) !== "").join(t("ssh.fileOr"));
+                const command = `ssh-keygen -R ${knownHostName(keyHost, keyPort)}`;
+                const message = check.kind === "revoked"
+                    ? t("ssh.hostKeyRevoked", { where, fingerprint, files, command })
+                    : t("ssh.hostKeyChanged", { where, types: check.knownTypes.join("/"), fingerprint, files, command });
+                refusal = new SshHostKeyChanged(message, fingerprint);
             } catch (err) {
                 // quiet: the error is the connection's outcome, rejected below
                 refusal = err instanceof Error ? err : new Error(errorMessage(err));
@@ -181,13 +184,13 @@ export async function openSsh(options: OpenSshOptions): Promise<SshSession> {
             if (err.level === "client-authentication" && refusal === undefined) return;
             fail(refusal ?? connectFailure(where, err, options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS));
         });
-        client.on("close", () => fail(refusal ?? new SshUnreachable(`${where} closed the connection before signing in finished`)));
+        client.on("close", () => fail(refusal ?? new SshUnreachable(t("ssh.closedBeforeSignIn", { where }))));
         client.on("ready", () => {
             if (settled) return;
             settled = true;
             if (hostKeyFingerprint === undefined) {
                 client.end();
-                reject(new Error(`Signed in to ${where} without checking its host key`));
+                reject(new Error(t("ssh.hostKeyUnchecked", { where })));
                 return;
             }
             resolve(createSession(client, hostName, where, username, hostKeyFingerprint));
@@ -212,7 +215,7 @@ function loadKeys(files: string[]): ParsedKey[] {
         const parsed = utils.parseKey(fs.readFileSync(file));
         if (parsed instanceof Error) {
             if (/no passphrase given/i.test(parsed.message)) continue;
-            throw new Error(`Couldn't read the SSH key ${file}: ${parsed.message}`);
+            throw new Error(t("ssh.keyUnreadable", { file, reason: parsed.message }));
         }
         const key = Array.isArray(parsed) ? (parsed[0] as ParsedKey) : parsed;
         if (key.isPrivateKey()) keys.push(key);
@@ -241,28 +244,33 @@ function authMethods(username: string, agent: string | undefined, keys: ParsedKe
 }
 
 function signInRefusal(where: string, username: string, passwordGiven: boolean, passwordTried: boolean): Error {
-    if (!passwordGiven) return new SshSignInNeeded(`${where} didn't accept any SSH key for ${username}. Enter the password for ${username} to sign in.`);
-    if (!passwordTried) return new SshPasswordRefused(`${where} doesn't take passwords for ${username}, only SSH keys. Add your key to its authorized_keys, or turn on password sign-in there.`);
-    return new SshPasswordRefused(`${where} refused the password for ${username}.`);
+    if (!passwordGiven) return new SshSignInNeeded(t("ssh.noKeyAccepted", { where, username }));
+    if (!passwordTried) return new SshPasswordRefused(t("ssh.keysOnly", { where, username }));
+    return new SshPasswordRefused(t("ssh.passwordRefused", { where, username }));
 }
 
 function connectFailure(where: string, err: Error & { level?: string }, timeoutMs: number): Error {
     const code = errorCode(err);
-    if (err.level === "client-timeout") return new SshUnreachable(`Couldn't reach ${where}: it didn't answer within ${Math.round(timeoutMs / 1000)} seconds`);
+    if (err.level === "client-timeout") return new SshUnreachable(t("ssh.noAnswer", { where, count: Math.round(timeoutMs / 1000) }));
     if (err.level === "client-socket") {
-        const reason: Record<string, string> = {
-            ECONNREFUSED: "connection refused (is SSH turned on there?)",
-            ENOTFOUND: "no computer by that name was found",
-            EAI_AGAIN: "its name couldn't be looked up",
-            EHOSTUNREACH: "the computer can't be reached from this network",
-            ENETUNREACH: "the network can't be reached",
-            ETIMEDOUT: "the connection timed out",
-            ECONNRESET: "the connection was reset",
-        };
-        return new SshUnreachable(`Couldn't reach ${where}: ${(code && reason[code]) ?? errorMessage(err)}`);
+        return new SshUnreachable(t("ssh.unreachable", { where, reason: socketReason(code) ?? errorMessage(err) }));
     }
-    if (err.level === "protocol" || /identification/i.test(err.message)) return new SshUnreachable(`${where} answered, but it isn't an SSH server (${errorMessage(err)})`);
-    return new Error(`Couldn't connect to ${where} over SSH: ${errorMessage(err)}`);
+    if (err.level === "protocol" || /identification/i.test(err.message)) return new SshUnreachable(t("ssh.notSsh", { where, reason: errorMessage(err) }));
+    return new Error(t("ssh.connectFailed", { where, reason: errorMessage(err) }));
+}
+
+// a socket error, said; undefined for one without words of its own
+function socketReason(code: string | undefined): string | undefined {
+    switch (code) {
+        case "ECONNREFUSED": return t("ssh.reasons.refused");
+        case "ENOTFOUND": return t("ssh.reasons.notFound");
+        case "EAI_AGAIN": return t("ssh.reasons.lookupFailed");
+        case "EHOSTUNREACH": return t("ssh.reasons.hostUnreachable");
+        case "ENETUNREACH": return t("ssh.reasons.networkUnreachable");
+        case "ETIMEDOUT": return t("ssh.reasons.timedOut");
+        case "ECONNRESET": return t("ssh.reasons.reset");
+        default: return undefined;
+    }
 }
 
 const HELD = Symbol("stdin held open");
@@ -274,8 +282,8 @@ function createSession(client: Client, host: string, where: string, username: st
         lost ??= err;
         for (const abort of [...pending]) abort(lost);
     };
-    client.on("error", (err: Error) => loseConnection(new Error(`The SSH connection to ${where} failed: ${errorMessage(err)}`)));
-    client.on("close", () => loseConnection(new Error(`The SSH connection to ${where} closed`)));
+    client.on("error", (err: Error) => loseConnection(new Error(t("ssh.connectionFailed", { where, reason: errorMessage(err) }))));
+    client.on("close", () => loseConnection(new Error(t("ssh.connectionClosed", { where }))));
 
     // runs a command on its own channel; resolves on the channel's close with what it said
     // stdin HELD stays open until cancel()
@@ -301,10 +309,10 @@ function createSession(client: Client, host: string, where: string, username: st
             const abort = (err: Error) => settle(err);
             pending.add(abort);
             if (timeoutMs !== undefined) {
-                timer = setTimeout(() => settle(new Error(`"${command}" on ${where} didn't finish within ${Math.round(timeoutMs / 1000)} seconds`)), timeoutMs);
+                timer = setTimeout(() => settle(new Error(t("ssh.commandTimedOut", { command, where, count: Math.round(timeoutMs / 1000) }))), timeoutMs);
             }
             client.exec(command, (err, opened) => {
-                if (err) return settle(new Error(`Couldn't run a command on ${where}: ${errorMessage(err)}`));
+                if (err) return settle(new Error(t("ssh.runFailed", { where, reason: errorMessage(err) })));
                 channel = opened;
                 if (!pending.has(abort) || closeChannel) {
                     opened.close();
@@ -375,10 +383,10 @@ function createSession(client: Client, host: string, where: string, username: st
                 };
                 pending.add(settle);
                 client.sftp((err, sftp) => {
-                    if (err) return settle(new Error(`Couldn't copy files to ${where}: ${errorMessage(err)}`));
+                    if (err) return settle(new Error(t("ssh.sftpFailed", { where, reason: errorMessage(err) })));
                     sftp.writeFile(remotePath, bytes, (writeErr) => {
                         sftp.end();
-                        settle(writeErr ? new Error(`Couldn't copy ${remotePath} to ${where}: ${errorMessage(writeErr)}`) : undefined);
+                        settle(writeErr ? new Error(t("ssh.copyFailed", { path: remotePath, where, reason: errorMessage(writeErr) })) : undefined);
                     });
                 });
             });

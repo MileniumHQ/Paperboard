@@ -1,6 +1,7 @@
 import { type Component, For, Show } from "solid-js";
 import { PaperError, PaperFlex, PaperSelector, PaperSelectorItem, PaperText, createRead, formatBytes } from "@mileniumhq/paperui";
 import { computersApi, devicesApi, type Device } from "@mileniumhq/paperapi";
+import { t } from "../../../../shared/lang";
 
 /** a device as the picker lists it: a device's id is its computer's own, so the two make its key */
 export type PickedDevice = Device & { key: string; computerName: string };
@@ -12,7 +13,7 @@ const DevicePicker: Component<{ selected: string | null; disabled: boolean; onPi
     const read = createRead(
         async () => {
             const [{ devices, unreachable }, computers] = await Promise.all([devicesApi.list(), computersApi.list()]);
-            const nameOf = (id: string) => computers.find((computer) => computer.id === id)?.name ?? "Another computer";
+            const nameOf = (id: string) => computers.find((computer) => computer.id === id)?.name ?? t("devicePicker.anotherComputer");
             return {
                 devices: devices.map((device): PickedDevice => ({ ...device, key: `${device.computer}/${device.id}`, computerName: nameOf(device.computer) })),
                 unreachable,
@@ -21,19 +22,19 @@ const DevicePicker: Component<{ selected: string | null; disabled: boolean; onPi
         { key: "key", changed: (reload) => devicesApi.onChanged(reload) },
     );
 
-    const where = (device: PickedDevice) => (device.space ? `${device.computerName}, ${formatBytes(device.space.free)} free of ${formatBytes(device.space.total)}` : device.computerName);
+    const where = (device: PickedDevice) => (device.space ? t("devicePicker.where", { computer: device.computerName, free: formatBytes(device.space.free), total: formatBytes(device.space.total) }) : device.computerName);
 
     return (
         <PaperFlex direction="column" gap="half">
             <Show when={read.error()}>
-                {(err) => <PaperError title="Couldn't list the storage devices" error={err()} action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload() }} />}
+                {(err) => <PaperError title={t("devicePicker.listFailed")} error={err()} action={{ label: t("common.tryAgain"), disabled: read.loading(), onClick: () => void read.reload() }} />}
             </Show>
-            <Show when={read.value()} fallback={<Show when={!read.error()}><PaperText preset="hint">Looking for storage devices…</PaperText></Show>}>
+            <Show when={read.value()} fallback={<Show when={!read.error()}><PaperText preset="hint">{t("devicePicker.looking")}</PaperText></Show>}>
                 {(found) => (
                     <>
                         <Show
                             when={found().devices.length > 0}
-                            fallback={<PaperText preset="hint">No storage devices are plugged in.</PaperText>}
+                            fallback={<PaperText preset="hint">{t("devicePicker.none")}</PaperText>}
                         >
                             <PaperSelector
                                 name="backup-device"
@@ -53,7 +54,7 @@ const DevicePicker: Component<{ selected: string | null; disabled: boolean; onPi
                             </PaperSelector>
                         </Show>
                         <For each={found().unreachable}>
-                            {(computer) => <PaperText preset="hint">{computer.name} can't be reached, so its devices aren't listed.</PaperText>}
+                            {(computer) => <PaperText preset="hint">{t("devicePicker.unreachable", { name: computer.name })}</PaperText>}
                         </For>
                     </>
                 )}

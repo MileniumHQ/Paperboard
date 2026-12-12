@@ -6,6 +6,8 @@ import { discardUpload, listAdded, pickFiles } from "./upload";
 import type { WorkshopItem, WorkshopMeta, WorkshopPage } from "../../games/steam/modscan";
 import type { InstalledMod } from "../../games/terraria/modStore";
 import type { AddonHit, AddonKind, AddonListing, AddonNotice, AddonSource, InstalledAddon } from "./kind";
+import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 // tModLoader's Mods: the Steam Workshop through modscan, searched and
 // installed by the service (modscan sends no CORS headers, and SteamCMD runs
@@ -21,7 +23,7 @@ export interface ModChange<T> {
 const STEAM = "https://store.steampowered.com/";
 
 const formatDate = (seconds: number) =>
-    new Date(seconds * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    new Date(seconds * 1000).toLocaleDateString(currentLanguage(), { year: "numeric", month: "short", day: "numeric" });
 
 
 /** Steam's short descriptions are plain text; markdown must not read them as syntax */
@@ -38,7 +40,10 @@ export const workshopHits = (items: WorkshopItem[]): AddonHit[] =>
         description: cardDescription(item.description),
         iconUrl: item.previewImageUrl ?? undefined,
         dependencies: item.children ?? undefined,
-        stat: item.subscriptions === null ? `Updated ${formatDate(item.timeUpdated)}` : `${formatCount(item.subscriptions)} subscribers`,
+        stat:
+            item.subscriptions === null
+                ? t("lib.addons.workshop.updated", { date: formatDate(item.timeUpdated) })
+                : t("lib.addons.workshop.subscribers", { count: formatCount(item.subscriptions) }),
     }));
 
 /** the Workshop as the server's service reads it, and what its answers said */
@@ -56,7 +61,7 @@ function workshop(calls: ServerPage["calls"]) {
     const lookup = async (ids: string[]) => remember(await calls.terrariaModItems({ ids }));
     const item = async (id: string): Promise<WorkshopItem> => {
         const found = known.get(id) ?? (await lookup([id])).find((i) => i.id === id);
-        if (!found) throw new Error(`Steam Workshop has no public item ${id}`);
+        if (!found) throw new Error(t("lib.addons.workshop.noItem", { id }));
         return found;
     };
     return { meta, remember, lookup, item };
@@ -66,7 +71,7 @@ const workshopSource = (steam: ReturnType<typeof workshop>): AddonSource => ({
     name: "Steam Workshop",
     pictures: "steam-workshop",
     url: "https://steamcommunity.com/app/1281930/workshop/",
-    pageLabel: "Open on Steam Workshop",
+    pageLabel: t("lib.addons.workshop.openPage"),
     pageUrl: (target) => `https://steamcommunity.com/sharedfiles/filedetails/?id=${target.projectId}`,
     async project(target) {
         const item = await steam.item(target.projectId);
@@ -80,11 +85,11 @@ const workshopSource = (steam: ReturnType<typeof workshop>): AddonSource => ({
             // the description is BBCode, escaped into plain text
             allowHtml: false,
             info: [
-                { label: "Subscribers", value: item.subscriptions === null ? "Unknown" : formatCount(item.subscriptions) },
-                { label: "Favorites", value: item.favorites === null ? "Unknown" : formatCount(item.favorites) },
-                { label: "Last Updated", value: formatDate(item.timeUpdated) },
-                { label: "Size", value: formatBytes(item.fileSize) },
-                { label: "Tags", value: item.tags.length ? item.tags.join(", ") : "None" },
+                { label: t("lib.addons.info.subscribers"), value: item.subscriptions === null ? t("common.unknown") : formatCount(item.subscriptions) },
+                { label: t("lib.addons.info.favorites"), value: item.favorites === null ? t("common.unknown") : formatCount(item.favorites) },
+                { label: t("lib.addons.info.lastUpdated"), value: formatDate(item.timeUpdated) },
+                { label: t("lib.addons.info.size"), value: formatBytes(item.fileSize) },
+                { label: t("lib.addons.info.tags"), value: item.tags.length ? item.tags.join(", ") : t("lib.addons.info.none") },
             ],
         };
     },
@@ -109,16 +114,16 @@ export function installedMods(mods: InstalledMod[]): InstalledAddon[] {
             subtitle: mod.file,
             iconUrl: mod.record?.previewImageUrl ?? undefined,
             badge: !mod.info
-                ? { label: "Unreadable", variant: "warning" }
+                ? { label: t("lib.addons.workshop.unreadable"), variant: "warning" }
                 : !mod.enabled
-                  ? { label: "Off", variant: "warning" }
+                  ? { label: t("lib.addons.workshop.off"), variant: "warning" }
                   : uploaded
-                    ? { label: "Uploaded", variant: "monochrome" }
-                    : { label: "Installed", variant: "success" },
+                    ? { label: t("lib.addons.shared.uploaded"), variant: "monochrome" }
+                    : { label: t("lib.addons.shared.installed"), variant: "success" },
             footer: !mod.info
-                ? (mod.problem ?? "Not a tModLoader mod")
+                ? (mod.problem ?? t("lib.addons.workshop.notAMod"))
                 : !mod.enabled
-                  ? "Not in enabled.json, so tModLoader skips it"
+                  ? t("lib.addons.workshop.disabled")
                   : `v${mod.info.version}`,
             project: mod.record?.workshopId ? { projectId: mod.record.workshopId, slug: mod.record.workshopId } : undefined,
             version: mod.info?.version,
@@ -129,7 +134,7 @@ export function installedMods(mods: InstalledMod[]): InstalledAddon[] {
 
 /** the notice after a change: what it did, and when the server loads it */
 export const changeMessage = (did: string, restart: boolean) =>
-    `${did} ${restart ? "Restart the server to load the change." : "It loads the next time the server starts."}`;
+    restart ? t("lib.addons.workshop.changeRestart", { did }) : t("lib.addons.workshop.changeNextStart", { did });
 
 /** the Mods tab's kind, and what a mod requires, as the server's service installs it */
 export function workshopMods({ calls, files, serverVersion }: ServerPage): { kind: AddonKind; requiredChain(ids: string[]): Promise<WorkshopItem[]> } {
@@ -140,28 +145,29 @@ export function workshopMods({ calls, files, serverVersion }: ServerPage): { kin
         for (let next = ids, round = 0; next.length > 0 && round < 8; round++) {
             const items = await steam.lookup(next);
             const missing = next.filter((id) => !items.some((i) => i.id === id));
-            if (missing.length > 0) throw new Error(`Steam Workshop has no public item ${missing.join(", ")}, which this mod requires.`);
+            if (missing.length > 0) throw new Error(t("lib.addons.workshop.noRequired", { ids: missing.join(", ") }));
             for (const item of items) found.set(item.id, item);
             next = [...new Set(items.flatMap((i) => i.children ?? []))].filter((id) => !found.has(id));
         }
         return [...found.values()];
     };
     const kind: AddonKind = {
-    title: "Mods",
+    title: t("lib.addons.workshop.title"),
     icon: "extension",
     glyph: "extension",
-    noun: "mod",
+    noun: t("lib.addons.plugins.nounMod"),
+    nouns: t("lib.addons.plugins.nounsMod"),
     source: workshopSource(steam),
-    searchScope: () => "tModLoader mods",
-    emptySearch: () => "No mods matched your search.",
-    installedTitle: "Installed Mods",
-    resultBadge: "Installed",
+    searchScope: () => t("lib.addons.workshop.searchScope"),
+    emptySearch: () => t("lib.addons.plugins.emptySearchMods"),
+    installedTitle: t("lib.addons.plugins.installedMods"),
+    resultBadge: t("lib.addons.shared.installed"),
 
     async list(): Promise<AddonListing> {
         const { mods } = await calls.terrariaMods();
         return { items: installedMods(mods), meta: undefined };
     },
-    listFailureTitle: () => "Couldn't read tModLoader/Mods/",
+    listFailureTitle: () => t("lib.addons.workshop.listFailed"),
 
     async search(query, signal) {
         const page = await calls.terrariaModSearch({
@@ -174,43 +180,45 @@ export function workshopMods({ calls, files, serverVersion }: ServerPage): { kin
     async versions(projectId) {
         const item = await steam.item(projectId);
         // one upload per item; the service picks the folder built for this tModLoader
-        return [{ id: "latest", label: `Latest · updated ${formatDate(item.timeUpdated)}`, recommended: true }];
+        return [{ id: "latest", label: t("lib.addons.workshop.latest", { date: formatDate(item.timeUpdated) }), recommended: true }];
     },
 
     detail: true,
     itemClick: "detail",
 
     upload: {
-        sources: [pickFiles(files, "Upload mods", ["tmod"])],
-        failureTitle: "Couldn't add the mods",
+        sources: [pickFiles(files, t("lib.addons.plugins.uploadMods"), t("lib.addons.plugins.mods"), ["tmod"])],
+        failureTitle: t("lib.addons.plugins.uploadModsFailed"),
         // checking the files and their references waits on any running change
         commit: (stage) => calls.terrariaModUpload({ stage }),
         discard: discardUpload(calls),
         describe: (outcome) => {
             const { result, restart } = outcome as ModChange<{ added: string[] }>;
-            return { title: "Added", message: changeMessage(`${listAdded(result.added)} ${result.added.length === 1 ? "is" : "are"} on.`, restart) };
+            return {
+                title: t("lib.addons.shared.added"),
+                message: changeMessage(t("lib.addons.workshop.addedOn", { names: listAdded(result.added), count: result.added.length }), restart),
+            };
         },
     },
 
     install: {
-        title: (target) => `Install ${target.title}`,
-        action: "Install",
-        busyAction: "Installing…",
+        title: (target) => t("lib.addons.shared.installTitle", { title: target.title }),
+        action: t("common.install"),
+        busyAction: t("lib.addons.shared.installing"),
         icon: "download",
-        errorTitle: (target) => `Couldn't install ${target.title}`,
-        noVersions: () => ({ title: "Nothing to install", text: `Steam Workshop has no file for tModLoader ${serverVersion()}.` }),
+        errorTitle: (target) => t("lib.addons.shared.installFailed", { title: target.title }),
+        noVersions: () => ({ title: t("lib.addons.workshop.nothingToInstall"), text: t("lib.addons.workshop.noFile", { version: serverVersion() }) }),
         // SteamCMD's first run updates itself, then downloads; minutes, not seconds
         run: (target, _versionId, payload) =>
             calls.terrariaModInstall({ id: target.projectId, dependencies: Array.isArray(payload) ? payload : (target.dependencies ?? []) }),
     },
 
     remove: {
-        title: (item) => `Uninstall ${item.title}`,
-        action: "Uninstall",
-        busyAction: "Uninstalling…",
-        errorTitle: (item) => `Couldn't uninstall ${item.title}`,
-        describe: () =>
-            "This moves the mod out of tModLoader/Mods/ into a .trash folder inside the server folder, where it can be restored, and turns it off. The change takes effect after a restart.",
+        title: (item) => t("lib.addons.plugins.uninstallTitle", { name: item.title }),
+        action: t("common.uninstall"),
+        busyAction: t("lib.addons.shared.uninstalling"),
+        errorTitle: (item) => t("lib.addons.plugins.uninstallFailed", { name: item.title }),
+        describe: () => t("lib.addons.workshop.uninstallDescribe"),
         run: async (item) => {
             await calls.terrariaModRemove({ file: item.id });
         },

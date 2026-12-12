@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { t } from "../../lang";
 
 // Valve's VPK archives, which hold a Source game's own files. A directory
 // file (pak01_dir.vpk) lists every file by extension, folder and name, with
@@ -29,17 +30,17 @@ export interface VpkDirectory {
 
 /** Reads a directory file's listing. Throws on a file that isn't one. */
 export function parseVpkDirectory(file: string, data: Buffer): VpkDirectory {
-    if (data.length < 12 || data.readUInt32LE(0) !== SIGNATURE) throw new Error(`${path.basename(file)} is not a VPK archive`);
+    if (data.length < 12 || data.readUInt32LE(0) !== SIGNATURE) throw new Error(t("games.source.vpk.notArchive", { file: path.basename(file) }));
     const version = data.readUInt32LE(4);
-    if (version !== 1 && version !== 2) throw new Error(`${path.basename(file)} is VPK version ${version}, which Paperboard can't read`);
+    if (version !== 1 && version !== 2) throw new Error(t("games.source.vpk.version", { file: path.basename(file), version: String(version) }));
     const treeSize = data.readUInt32LE(8);
     const headerSize = version === 1 ? 12 : 28;
     const treeEnd = headerSize + treeSize;
-    if (treeEnd > data.length) throw new Error(`${path.basename(file)} is cut short`);
+    if (treeEnd > data.length) throw new Error(t("games.source.vpk.cutShort", { file: path.basename(file) }));
     let at = headerSize;
     const text = () => {
         const end = data.indexOf(0, at);
-        if (end < 0 || end >= treeEnd) throw new Error(`${path.basename(file)} has a broken listing`);
+        if (end < 0 || end >= treeEnd) throw new Error(t("games.source.vpk.brokenListing", { file: path.basename(file) }));
         const value = data.toString("latin1", at, end);
         at = end + 1;
         return value;
@@ -48,12 +49,12 @@ export function parseVpkDirectory(file: string, data: Buffer): VpkDirectory {
     for (let extension = text(); extension; extension = text()) {
         for (let folder = text(); folder; folder = text()) {
             for (let name = text(); name; name = text()) {
-                if (at + 18 > treeEnd) throw new Error(`${path.basename(file)} has a broken listing`);
+                if (at + 18 > treeEnd) throw new Error(t("games.source.vpk.brokenListing", { file: path.basename(file) }));
                 const preloadLength = data.readUInt16LE(at + 4);
                 const archive = data.readUInt16LE(at + 6);
                 const offset = data.readUInt32LE(at + 8);
                 const length = data.readUInt32LE(at + 12);
-                if (data.readUInt16LE(at + 16) !== ENTRY_END) throw new Error(`${path.basename(file)} has a broken listing`);
+                if (data.readUInt16LE(at + 16) !== ENTRY_END) throw new Error(t("games.source.vpk.brokenListing", { file: path.basename(file) }));
                 at += 18;
                 const preload = data.subarray(at, at + preloadLength);
                 at += preloadLength;
@@ -93,7 +94,7 @@ export async function readVpkFile(directory: VpkDirectory, file: string): Promis
     try {
         const bytes = Buffer.alloc(entry.length);
         const { bytesRead } = await handle.read(bytes, 0, entry.length, start);
-        if (bytesRead !== entry.length) throw new Error(`${path.basename(archive)} ends before ${file}`);
+        if (bytesRead !== entry.length) throw new Error(t("games.source.vpk.endsEarly", { archive: path.basename(archive), file }));
         return Buffer.concat([entry.preload, bytes]);
     } finally {
         await handle.close();

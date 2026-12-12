@@ -14,6 +14,7 @@ import {
 } from "@mileniumhq/paperui";
 import type { ServerSoftwareType, VersionItem } from "../lib/software";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
 
 // Shared Minecraft version picker: search, release-channel filters and the
 // version list. Used by onboarding (Setup) and the Versions tab so there is
@@ -91,15 +92,14 @@ export default function VersionPicker(props: {
             minWidth={0}
             minHeight={0}
         >
-            <PaperQuote variant="warning" icon="info" title="Compatibility">
-                Paperboard works best on the latest Minecraft version. Full
-                feature support for older versions may vary.
+            <PaperQuote variant="warning" icon="info" title={t("versionPicker.compatibilityTitle")}>
+                {t("versionPicker.compatibilityBody")}
             </PaperQuote>
 
             <PaperInput
                 fullWidth
                 icon="search"
-                placeholder="Version"
+                placeholder={t("versionPicker.search")}
                 value={searchQuery()}
                 onInput={(e) => setSearchQuery(e.currentTarget.value)}
             />
@@ -110,13 +110,13 @@ export default function VersionPicker(props: {
                         checked={includeReleases()}
                         onChange={setIncludeReleases}
                         disabled={loading() || !allVersions().some((v) => v.type === "release")}
-                        label="Releases"
+                        label={t("versionPicker.releases")}
                     />
                     <PaperCheckbox
                         checked={includeSnapshots()}
                         onChange={setIncludeSnapshots}
                         disabled={loading() || !allVersions().some((v) => v.type === "snapshot")}
-                        label="Snapshots"
+                        label={t("versionPicker.snapshots")}
                     />
                 </PaperFlex>
             </PaperCard>
@@ -127,7 +127,7 @@ export default function VersionPicker(props: {
                     fallback={
                         <PaperFlex padding="full" center>
                             <PaperText preset="body" color="text-subtle">
-                                Loading versions...
+                                {t("versionPicker.loading")}
                             </PaperText>
                         </PaperFlex>
                     }
@@ -141,12 +141,12 @@ export default function VersionPicker(props: {
                                 fallback={
                                     <PaperFlex padding="full" center>
                                         <PaperText preset="body" color="text-subtle">
-                                            No versions matching your filters.
+                                            {t("versionPicker.noMatches")}
                                         </PaperText>
                                     </PaperFlex>
                                 }
                             >
-                                {(err) => <PaperError fill title="Couldn't load the versions" error={err()} action={{ label: "Try again", onClick: () => void loadVersions() }} />}
+                                {(err) => <PaperError fill title={t("versionPicker.loadFailedTitle")} error={err()} action={{ label: t("versionPicker.tryAgain"), onClick: () => void loadVersions() }} />}
                             </Show>
                         }
                     >
@@ -163,9 +163,7 @@ export default function VersionPicker(props: {
                                     <PaperListItem
                                         value={item.id}
                                         description={
-                                            item.type && item.type !== "release"
-                                                ? item.type.replace("old_", "")
-                                                : undefined
+                                            item.type === "snapshot" ? t("versionPicker.snapshot") : undefined
                                         }
                                     >
                                         {item.id}

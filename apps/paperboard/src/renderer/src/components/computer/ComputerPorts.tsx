@@ -1,8 +1,18 @@
 import { type Component, createEffect, For, on, Show } from "solid-js";
 import { PaperError, PaperFlex, PaperSectionHeader, PaperSettingItem, PaperSettingList, PaperText, PaperToggle, createRead, createSavedValue, showError } from "@mileniumhq/paperui";
 import { portSettingsApi, type PortPolicy, type PortProtocol } from "@mileniumhq/paperapi";
+import { t } from "../../../../shared/lang";
 
-const PROTOCOL_NAMES: Record<PortProtocol, string> = { tcp: "TCP", udp: "UDP", "tcp+udp": "TCP and UDP" };
+function protocolName(protocol: PortProtocol): string {
+    switch (protocol) {
+        case "tcp":
+            return t("ports.tcp");
+        case "udp":
+            return t("ports.udp");
+        case "tcp+udp":
+            return t("ports.tcpUdp");
+    }
+}
 
 // The Ports section of a computer's page in Settings: the network ports its
 // panels are using while their programs run, and what happens when one a
@@ -24,21 +34,21 @@ const ComputerPorts: Component<{ computerId: string; shown: boolean }> = (props)
 
     const setRefuse = (refuse: boolean) => {
         return policy.set(refuse ? "refuse" : "next-free").catch((err) => {
-            showError("The setting was not saved", err);
+            showError(t("ports.notSaved"), err);
         });
     };
 
     return (
         <PaperFlex direction="column" gap="half" fullWidth>
-            <PaperSectionHeader icon="lan" title="Ports" />
+            <PaperSectionHeader icon="lan" title={t("ports.title")} />
 
             <PaperFlex direction="column" gap="full" fullWidth>
                 <Show when={ports.error()}>
                     {(err) => (
                         <PaperError
-                            title="Couldn't load ports"
+                            title={t("ports.loadFailed")}
                             error={err()}
-                            action={{ label: "Try again", disabled: ports.loading(), onClick: () => void ports.reload() }}
+                            action={{ label: t("common.tryAgain"), disabled: ports.loading(), onClick: () => void ports.reload() }}
                         />
                     )}
                 </Show>
@@ -47,20 +57,20 @@ const ComputerPorts: Component<{ computerId: string; shown: boolean }> = (props)
                         <>
                             <PaperSettingList autoHeight>
                                 <PaperSettingItem
-                                    title="Refuse taken ports"
-                                    description="When a port a panel asks for is in use, show an error instead of giving it the next free one."
+                                    title={t("ports.refuse")}
+                                    description={t("ports.refuseHint")}
                                 >
                                     <PaperToggle checked={policy.value() === "refuse"} onChange={setRefuse} />
                                 </PaperSettingItem>
                             </PaperSettingList>
                             <Show
                                 when={list().length > 0}
-                                fallback={<PaperText preset="hint" inset>No panel is using a port on this computer.</PaperText>}
+                                fallback={<PaperText preset="hint" inset>{t("ports.none")}</PaperText>}
                             >
                                 <PaperSettingList autoHeight>
                                     <For each={list()}>
                                         {(claim) => (
-                                            <PaperSettingItem title={claim.label} description={PROTOCOL_NAMES[claim.protocol]}>
+                                            <PaperSettingItem title={claim.label} description={protocolName(claim.protocol)}>
                                                 {/* a claim of ports in a row, such as a game port and its query port, shows them all */}
                                                 <PaperText preset="label">{claim.count > 1 ? `${claim.port}–${claim.port + claim.count - 1}` : claim.port}</PaperText>
                                             </PaperSettingItem>
@@ -72,7 +82,7 @@ const ComputerPorts: Component<{ computerId: string; shown: boolean }> = (props)
                     )}
                 </Show>
                 <Show when={!ports.value() && !ports.error()}>
-                    <PaperText preset="hint" inset>Loading ports…</PaperText>
+                    <PaperText preset="hint" inset>{t("ports.loading")}</PaperText>
                 </Show>
             </PaperFlex>
         </PaperFlex>

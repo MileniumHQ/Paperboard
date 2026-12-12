@@ -31,6 +31,7 @@ import { markResume, report, resumeIfMarked, settle, stoppedAndReleased } from "
 import { createServerId, isServerId, serverName } from "../servers";
 import { backedUpServers, type BackedUpServer } from "../backedUpServers";
 import { ROUTINE_BACKUP_LABEL, isRoutineLabel, readScheduleChoice, routineBackupsToPrune, type BackupSchedule, type BackupScheduleChoice } from "../backupSchedule";
+import { t } from "../lang";
 
 export interface BackupsHost {
     /** the server an id names; throws when there is none */
@@ -69,24 +70,24 @@ const isSettings = (value: unknown): value is Settings => typeof value === "obje
 
 function serverData(record: Pick<BackupRecord, "format">, data: unknown): ServerData {
     const { game, settings } = record.format === 2 ? { game: null, settings: data } : isSettings(data) ? data : {};
-    if (!isSettings(settings) || (game !== null && typeof game !== "string")) throw new Error("The backup holds no settings for this server");
+    if (!isSettings(settings) || (game !== null && typeof game !== "string")) throw new Error(t("service.backups.noSettings"));
     return { game, settings };
 }
 
 /** the server a backup or restore is for */
 function targeted(host: BackupsHost, target: string | null): Server {
-    if (target === null) throw new Error("Game Server backs up one server at a time; choose a server");
+    if (target === null) throw new Error(t("service.backups.chooseServer"));
     return host.server(target);
 }
 
 /** the server a backup or restore is for, if it can take one now */
 function serverFor(host: BackupsHost, target: string | null): Server {
     const server = targeted(host, target);
-    if (server.removing) throw new Error("This server was removed or is being removed");
-    if (server.backupHold) throw new Error(`${server.name} is already being ${server.backupHold === "backup" ? "backed up" : "restored"}`);
-    if (server.game.isMutating()) throw new Error(`${server.name} is installing or changing its files; try again once that finishes`);
+    if (server.removing) throw new Error(t("service.backups.removed"));
+    if (server.backupHold) throw new Error(server.backupHold === "backup" ? t("service.backups.alreadyBackingUp", { name: server.name }) : t("service.backups.alreadyRestoring", { name: server.name }));
+    if (server.game.isMutating()) throw new Error(t("service.backups.busyFiles", { name: server.name }));
     const status = server.state.serverStatus;
-    if (status !== "online" && status !== "offline") throw new Error(`${server.name} is starting or stopping; try again once it has finished`);
+    if (status !== "online" && status !== "offline") throw new Error(t("service.backups.startingOrStopping", { name: server.name }));
     return server;
 }
 
@@ -111,7 +112,7 @@ function contentsOf(host: BackupsHost, server: Server): BackupContents {
  */
 async function letGo(server: Server, what: string): Promise<void> {
     server.backupHold = null;
-    await server.game.backup.after().catch((err) => report(server, `The server could not carry on after ${what}`, err));
+    await server.game.backup.after().catch((err) => report(server, "backup-after", t("service.backups.couldNotCarryOn", { what }), err));
     await resumeIfMarked(server, what);
 }
 
@@ -138,7 +139,7 @@ export function backupHooks(host: BackupsHost) {
                 await server.game.backup.before();
                 return contents;
             } catch (err) {
-                await letGo(server, "the refused backup");
+                await letGo(server, t("service.backups.afterRefusedBackup"));
                 throw err;
             }
         },
@@ -163,14 +164,14 @@ export function backupHooks(host: BackupsHost) {
                 else if (await server.process.exists(server.game.primaryProcessId)) {
                     // the marker is what says it ran: it starts again at the end, or once a service that died meanwhile is back
                     await markResume(server);
-                    server.console.say("info", "[Server] Stopping to restore a backup...");
+                    server.console.say("info", t("service.backups.stoppingToRestore"));
                     await stopServerInstance(server);
                 }
                 // the run's cleanup (afterStop) is done before the files are swapped
-                await stoppedAndReleased(server, 90_000, `${server.name} to stop`);
+                await stoppedAndReleased(server, 90_000, t("service.lifecycle.waitToStop", { what: server.name }));
                 return goesTo(server.stored.directory);
             } catch (err) {
-                await letGo(server, "the refused restore");
+                await letGo(server, t("service.backups.afterRefusedRestore"));
                 throw err;
             }
         },
@@ -188,13 +189,13 @@ export function backupHooks(host: BackupsHost) {
                     await host.reload(server);
                 } finally {
                     server.backupHold = null;
-                    await resumeIfMarked(server, "the restore that failed");
+                    await resumeIfMarked(server, t("service.backups.afterFailedRestore"));
                 }
                 return;
             }
             // throwing puts the files back, and this hears the failure next
             const { game, settings } = serverData(ended.backup, ended.data);
-            if (game !== null && game !== server.definition.id) throw new Error(`This is a backup of another game's server, and ${server.name} is ${server.definition.name}`);
+            if (game !== null && game !== server.definition.id) throw new Error(t("service.backups.otherGame", { name: server.name, game: server.definition.name }));
             const previous = server.settings;
             await host.replaceSettings(server, settings);
             try {
@@ -204,14 +205,14 @@ export function backupHooks(host: BackupsHost) {
                 throw err;
             }
             server.backupHold = null;
-            await resumeIfMarked(server, "the restore");
+            await resumeIfMarked(server, t("service.backups.afterRestore"));
         },
     };
 }
 
 async function makeBackup(server: Server, label: string | null, signal?: AbortSignal): Promise<BackupRecord> {
     let record: BackupRecord;
-    const failed = (what: string, err: unknown) => report(server, what, err);
+    const failed = (id: string, what: string, err: unknown) => report(server, id, what, err);
     try {
         record = await backupApi.create(PANEL_ID, { target: server.id, ...(label ? { label } : {}), signal });
     } catch (err) {
@@ -230,7 +231,7 @@ async function makeBackup(server: Server, label: string | null, signal?: AbortSi
  */
 export function backUp(server: Server, label: string | null | undefined, signal?: AbortSignal): Promise<BackupRecord> {
     const name = label?.trim() || null;
-    if (isRoutineLabel(name)) throw new Error(`"${ROUTINE_BACKUP_LABEL}" is kept for routine backups; choose another name`);
+    if (isRoutineLabel(name)) throw new Error(t("service.backups.routineLabel", { label: ROUTINE_BACKUP_LABEL }));
     return makeBackup(server, name, signal);
 }
 
@@ -242,7 +243,7 @@ export function restoreBackup(server: Server, backupId: string): Promise<BackupR
 /** the game and settings of a server a backup can make; throws when it can't make one here */
 function newServerData(record: BackupRecord, data: unknown): { game: string; settings: Settings } {
     const { game, settings } = serverData(record, data);
-    if (game === null) throw new Error("This backup was made by an older Paperboard, and only its own server can be restored from it");
+    if (game === null) throw new Error(t("service.backups.olderBackup"));
     assertHost(gameFor(game));
     return { game, settings };
 }
@@ -263,10 +264,10 @@ export interface NewFromBackup {
  * fetched once the server is there.
  */
 export async function newFromBackup(host: BackupsHost, { id, name, backupId, target, locationId }: NewFromBackup): Promise<void> {
-    if (!isServerId(id)) throw new Error("This is not a server's id");
+    if (!isServerId(id)) throw new Error(t("service.backups.notAnId"));
     const named = serverName(name);
     const folder = host.newServerFolder(id);
-    if (arriving.has(id)) throw new Error("This server is already being restored");
+    if (arriving.has(id)) throw new Error(t("service.backups.alreadyArriving"));
     const from = { target, locationId };
     arriving.set(id, { name: named, folder });
     try {
@@ -280,11 +281,11 @@ export async function newFromBackup(host: BackupsHost, { id, name, backupId, tar
     const server = host.server(id);
     // one that was never set up is asked for its download in its setup
     if (!server.game.backupExclude?.length || server.settings.configured !== true || server.state.initFailure !== null) return;
-    if (!server.game.installUpdate) throw new Error(`${server.definition.name} leaves its install out of backups, and can't install it again`);
-    server.console.say("info", `[Paperboard] Restored from a backup. Downloading ${server.definition.name}, which backups leave out...`);
+    if (!server.game.installUpdate) throw new Error(t("service.backups.noReinstall", { game: server.definition.name }));
+    server.console.say("info", t("service.backups.downloading", { game: server.definition.name }));
     void serverOperation(server, () => server.game.installUpdate!())
-        .then(() => server.console.say("info", `[Paperboard] ${server.definition.name} is downloaded. Start the server when you're ready.`))
-        .catch((err) => report(server, `${server.definition.name} could not be downloaded; install it from Versions`, err));
+        .then(() => server.console.say("info", t("service.backups.downloaded", { game: server.definition.name })))
+        .catch((err) => report(server, "backup-download", t("service.backups.downloadFailed", { game: server.definition.name }), err));
 }
 
 /** The servers this computer reaches backups of, and why any location of theirs couldn't be read. */
@@ -300,7 +301,7 @@ export async function backedUp(): Promise<{ servers: BackedUpServer[]; unread: s
 export async function newFromNewest(host: BackupsHost, key: string, name: string): Promise<string> {
     const { servers, unread } = await backedUp();
     const newest = servers.find((server) => server.key === key)?.backups[0];
-    if (!newest) throw new Error(["No backup of this server can be reached", ...unread].join(". "));
+    if (!newest) throw new Error([t("service.backups.unreachable"), ...unread].join(". "));
     const id = createServerId();
     await newFromBackup(host, { id, name, backupId: newest.record.id, target: newest.record.target!, locationId: newest.location.id });
     return id;
@@ -316,7 +317,7 @@ const RETRY_MS = 15 * 60 * 1000;
 /** the timer wakes at least this often, so a changed clock is noticed */
 const MAX_SLEEP_MS = 60 * 60 * 1000;
 const hours = (n: number) => n * 60 * 60 * 1000;
-const ROUTINE_FAILED = "The routine backup failed";
+const routineFailed = () => t("service.backups.routineFailed");
 
 /**
  * Each server's routine backups, run from one timer, one server at a time.
@@ -385,7 +386,7 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
             }
             return null;
         } catch (err) {
-            return `Backed up, but older routine backups were not removed: ${errorMessage(err).slice(0, 400)}`;
+            return t("service.backups.pruneFailed", { error: errorMessage(err).slice(0, 400) });
         }
     }
 
@@ -405,8 +406,8 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
                 return kept === undefined ? null : prune(server, kept);
             });
             result = { at: new Date(now()).toISOString(), ok: message === null, message };
-            if (message === null) settle(server, ROUTINE_FAILED);
-            else report(server, ROUTINE_FAILED, new Error(message));
+            if (message === null) settle(server, "backup-routine");
+            else report(server, "backup-routine", routineFailed(), new Error(message));
         } catch (err) {
             if (isLocationAway(err)) {
                 // not a failure: it stays due, and runs once the location is back
@@ -414,7 +415,7 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
             } else {
                 retrySoon = true;
                 result = { at: new Date(now()).toISOString(), ok: false, message: errorMessage(err).slice(0, 500) };
-                report(server, ROUTINE_FAILED, err);
+                report(server, "backup-routine", routineFailed(), err);
             }
         }
         try {
@@ -434,7 +435,7 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
         } catch (err) {
             // the backup stays due in the saved servers; waiting keeps it from running again at once
             backoffUntil = now() + RETRY_MS;
-            report(server, "The routine backup's result could not be saved", err);
+            report(server, "backup-result", t("service.backups.resultNotSaved"), err);
         }
     }
 
@@ -461,10 +462,10 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
          * many are kept leaves the next one when it was.
          */
         async set(server: Server, given: Partial<BackupScheduleChoice> | null): Promise<BackupSchedule | null> {
-            if (given && !(await backupApi.status(PANEL_ID, { target: server.id })).location) throw new Error("Choose where this server's backups go first");
+            if (given && !(await backupApi.status(PANEL_ID, { target: server.id })).location) throw new Error(t("service.backups.chooseLocation"));
             const saved = await host.saveSchedule(server, (current) => {
                 if (!given) return null;
-                if (!current && (given.everyHours === undefined || given.keep === undefined)) throw new Error("Routine backups were turned off in another window");
+                if (!current && (given.everyHours === undefined || given.keep === undefined)) throw new Error(t("service.backups.turnedOffElsewhere"));
                 const choice = readScheduleChoice({ everyHours: given.everyHours ?? current?.everyHours, keep: given.keep ?? current?.keep });
                 return {
                     ...choice,

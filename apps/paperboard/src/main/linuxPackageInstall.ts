@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { errorCode } from "@mileniumhq/paperapi/errors";
+import { t } from "../shared/lang";
 
 // What a Linux install that is not an AppImage needs to offer an update: the
 // feed for its arch, and, for a deb or rpm Paperboard published, that package
@@ -18,7 +19,7 @@ export interface LinuxPackageInstall {
 }
 
 export function linuxPackageInstall(resourcesPath: string, arch: string): LinuxPackageInstall {
-    if (arch !== "x64" && arch !== "arm64") throw new Error(`Paperboard is not built for Linux ${arch}`);
+    if (arch !== "x64" && arch !== "arm64") throw new Error(t("appUpdater.notBuiltLinux", { arch }));
     const feed = arch === "arm64" ? "latest-linux-arm64.yml" : "latest-linux.yml";
     let packageType: string;
     try {

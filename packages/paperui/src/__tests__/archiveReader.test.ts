@@ -9,6 +9,9 @@ import { listZip } from "../components/PaperPreview/viewers/archive/zip";
 import { archive } from "./helpers/archives";
 import { buildZip, type ZipFileSpec } from "./helpers/zipBuilder";
 
+/** An error whose cause, for whoever debugs it, says `why`; its message is the preview's own sentence. */
+const because = (why: string) => ({ cause: expect.stringContaining(why) });
+
 const zip = (entries: ZipFileSpec[], comment?: string) => new Blob([buildZip(entries, comment)]);
 
 afterEach(() => vi.unstubAllGlobals());
@@ -39,10 +42,10 @@ describe("listing a zip", () => {
     });
 
     test("rejects what isn't a zip, saying why", async () => {
-        await expect(listZip(new Blob(["tiny"]))).rejects.toThrow("too short");
-        await expect(listZip(new Blob([new Uint8Array(100)]))).rejects.toThrow("no end record");
+        await expect(listZip(new Blob(["tiny"]))).rejects.toMatchObject(because("too short"));
+        await expect(listZip(new Blob([new Uint8Array(100)]))).rejects.toMatchObject(because("no end record"));
         const bytes = buildZip([{ name: "a.txt", data: "x" }]);
-        await expect(listZip(new Blob([bytes.slice(0, bytes.length - 4)]))).rejects.toThrow("no end record");
+        await expect(listZip(new Blob([bytes.slice(0, bytes.length - 4)]))).rejects.toMatchObject(because("no end record"));
     });
 });
 
@@ -107,7 +110,7 @@ describe("listing a tar", () => {
         // the checksum of the second entry's header holds a digit that can't be
         const damaged = new Uint8Array(bytes);
         damaged[512 + 150] = 0x39;
-        await expect(read(new Blob([damaged]))).rejects.toThrow("a tar header's checksum is wrong");
+        await expect(read(new Blob([damaged]))).rejects.toMatchObject(because("a tar header's checksum is wrong"));
     });
 
     test("stops at a thousand entries and says there are more", async () => {
@@ -205,6 +208,6 @@ describe("listing a 7z", () => {
 
     test("says it is cut short when the file ends before its header", async () => {
         const bytes = new Uint8Array(await archive("tree.7z").arrayBuffer());
-        await expect(read(new Blob([bytes.slice(0, bytes.length - 20)]))).rejects.toThrow("cut short");
+        await expect(read(new Blob([bytes.slice(0, bytes.length - 20)]))).rejects.toMatchObject(because("cut short"));
     });
 });

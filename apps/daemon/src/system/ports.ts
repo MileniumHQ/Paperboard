@@ -20,6 +20,7 @@ import { SerialQueue } from "@mileniumhq/paperapi/serialQueue";
 import { ErrorCode } from "../core/protocol";
 import { RpcError, invalidParams } from "../rpc/errors";
 import type { PortClaim, PortPolicy, PortProtocol } from "@mileniumhq/paperapi";
+import { t } from "../lang";
 
 interface PortsFile {
     version: 1;
@@ -46,7 +47,7 @@ function isCount(value: unknown, port: number): value is number {
 
 /** "port 2456", or "ports 2456 to 2457" for a claim of two */
 export function portsText(port: number, count: number): string {
-    return count === 1 ? `port ${port}` : `ports ${port} to ${port + count - 1}`;
+    return count === 1 ? t("ports.port", { port: String(port) }) : t("ports.range", { first: String(port), last: String(port + count - 1) });
 }
 
 function isProtocol(value: unknown): value is PortProtocol {
@@ -94,13 +95,13 @@ function probeUdp(port: number): Promise<NodeJS.ErrnoException | null> {
 
 /** why the system refused to open a port, for people */
 export function portRefusal(err: NodeJS.ErrnoException, port: number, platform: NodeJS.Platform = process.platform): string {
-    if (err.code === "EADDRINUSE") return "another program on this computer is using it";
+    if (err.code === "EADDRINUSE") return t("ports.inUse");
     if (err.code === "EACCES") {
         // Windows keeps ranges of ports for itself (Hyper-V, WSL, Docker), chosen anew at each boot
-        if (platform === "win32") return "Windows keeps it for itself (it sets ports aside for Hyper-V and WSL), or another program holds it";
-        if (port < 1024) return "this computer only lets administrators open ports below 1024";
+        if (platform === "win32") return t("ports.windowsReserved");
+        if (port < 1024) return t("ports.adminOnly");
     }
-    return `this computer would not open it (${err.code ?? err.message})`;
+    return t("ports.refused", { reason: err.code ?? err.message });
 }
 
 /** opens and closes the port the way a server would, on every interface */
@@ -176,8 +177,8 @@ export class PortRegistry {
     private async problem(port: number, count: number, protocol: PortProtocol, panelId: string, name: string): Promise<string | null> {
         for (let at = port; at < port + count; at++) {
             const holder = this.state.claims.find((c) => at >= c.port && at < c.port + c.count && !(c.panelId === panelId && c.name === name));
-            const problem = protocol !== "udp" && this.own.includes(at) ? "Paperboard uses it" : holder ? `${holder.label} has it` : await this.probe(at, protocol);
-            if (problem) return count === 1 ? problem : `${problem} (port ${at})`;
+            const problem = protocol !== "udp" && this.own.includes(at) ? t("ports.paperboardUses") : holder ? t("ports.heldBy", { label: holder.label }) : await this.probe(at, protocol);
+            if (problem) return count === 1 ? problem : t("ports.problemAt", { problem, port: String(at) });
         }
         return null;
     }
@@ -187,13 +188,13 @@ export class PortRegistry {
         const problem = await this.problem(wanted, count, protocol, panelId, name);
         if (!problem) return wanted;
         if (this.state.policy === "refuse") {
-            throw new PortTakenError(`${label} can't use ${portsText(wanted, count)}: ${problem}.`);
+            throw new PortTakenError(t("ports.cantUse", { label, ports: portsText(wanted, count), problem }));
         }
         const last = Math.min(65535, wanted + NEXT_FREE_SPAN);
         for (let port = wanted + 1; port + count - 1 <= last; port++) {
             if (!(await this.problem(port, count, protocol, panelId, name))) return port;
         }
-        throw new PortTakenError(`${label} can't use ${portsText(wanted, count)} (${problem}), and ports ${wanted + 1} to ${last} are taken too.`);
+        throw new PortTakenError(t("ports.cantUseAny", { label, ports: portsText(wanted, count), problem, first: String(wanted + 1), last: String(last) }));
     }
 
     private async store(claim: PortClaim): Promise<PortClaim> {
@@ -241,7 +242,7 @@ export class PortRegistry {
         if (!isCount(count, port)) throw invalidParams(`Invalid port count: ${JSON.stringify(params.count)}; 1 to ${MAX_PORT_COUNT} ports in a row, ending by 65535`);
         return this.queue.run(async () => {
             const problem = await this.problem(port, count, protocol, panelId, name);
-            return problem === null ? null : `${label} can't use ${portsText(port, count)}: ${problem}.`;
+            return problem === null ? null : t("ports.cantUse", { label, ports: portsText(port, count), problem });
         });
     }
 

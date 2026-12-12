@@ -1,6 +1,7 @@
 import { isInstallArtifactName } from "../core/installFiles";
 import { isServerSoftware, type ServerSoftwareType } from "./catalog";
 import { DEFAULT_LAUNCH, parseLaunchSpec, type LaunchSpec } from "./launch";
+import { t } from "../lang";
 
 // What the last successful install put in the server folder, written to
 // panel config by the install action alone. Lifecycle launches from it and
@@ -38,7 +39,7 @@ export function parseInstallRecord(raw: unknown): InstallRecord | null {
         !files.every((name) => isInstallArtifactName(name)) ||
         typeof record.staging !== "string"
     ) {
-        throw new Error("The recorded server install is unreadable; reinstall the server software from Versions");
+        throw new Error(t("software.installRecord.unreadable"));
     }
     return {
         software: record.software,

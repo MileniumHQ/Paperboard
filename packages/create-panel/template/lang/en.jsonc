@@ -1,0 +1,62 @@
+{
+    // every word the panel shows lives here; the code shows them with t("key")
+    "counter": {
+        "title": "Counter",
+        "subtitle": "State that lives in this window only",
+        "decrement": "Decrement",
+        "increment": "Increment",
+        "reset": "Reset",
+    },
+    "notes": {
+        "title": "Notes",
+        "subtitle": "Kept in the panel's config under its id",
+        "label": "Note",
+        "placeholder": "Write something worth keeping",
+        "save": "Save note",
+        "saved": "Saved.",
+        "saveFailed": "Couldn't save the note",
+        "loadFailed": "Couldn't load the note",
+        "reading": "Reading the note",
+    },
+    // @if service
+    "service": {
+        "title": "Service",
+        "subtitle": "Asks the panel's background service and mirrors what it keeps",
+        "count": "Greetings given so far: {count}",
+        "nameLabel": "Name",
+        "greet": "Greet",
+        "greetFailed": "Couldn't greet",
+        "loadFailed": "Couldn't reach the service",
+        "connecting": "Connecting to the service",
+    },
+    "greet": {
+        "nameRequired": "Name is required",
+        "nameTooLong": "Name must be 64 characters or fewer",
+        "greeting": "Hello, {name}!",
+    },
+    "blocks": {
+        "general": "General",
+        "greet": {
+            "name": "Greet",
+            "description": "Greets a person by name",
+            // {name} is where the block's Name input shows
+            "text": "Greet {name}",
+            "nameInput": "Name",
+            "greeting": "Greeting",
+        },
+    },
+    // @endif
+    // @if widget
+    "widget": {
+        "title": "Greetings",
+        "pressLabel": "Open the panel",
+        "failed": "Service not answering",
+        "retry": "Retry",
+        "loading": "Loading",
+        "caption": "greetings",
+    },
+    // @endif
+    "common": {
+        "tryAgain": "Try again",
+    },
+}

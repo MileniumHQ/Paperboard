@@ -3,8 +3,10 @@
 // it's open.
 import { createSignal, onCleanup, Show } from "solid-js";
 import { formatBytes, PaperButton, PaperIcon, PaperPreviewModal, paperFileViewKind, previewKind, previewMediaType, type PaperPreviewDetail } from "@mileniumhq/paperui";
+import { t } from "./lang";
 import type { DriveEntry } from "./lib/contract";
 import { PREVIEW_MAX_BYTES, type DriveFiles } from "./lib/files";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 /** What reads an entry's bytes. */
 export type Reads = Pick<DriveFiles, "hold">;
@@ -20,11 +22,11 @@ export interface PreviewOptions {
 /** What the preview says about a file; `where` is the folder it's in, when the view knows. */
 function detailsOf(entry: DriveEntry, where: string | undefined): PaperPreviewDetail[] {
     const details: PaperPreviewDetail[] = [
-        { label: "Kind", value: paperFileViewKind(entry).label },
-        { label: "Size", value: formatBytes(entry.size) },
-        { label: "Modified", value: new Date(entry.modified).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) },
+        { label: t("preview.kind"), value: paperFileViewKind(entry).label },
+        { label: t("preview.size"), value: formatBytes(entry.size) },
+        { label: t("preview.modified"), value: new Date(entry.modified).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" }) },
     ];
-    if (where !== undefined) details.push({ label: "Where", value: where });
+    if (where !== undefined) details.push({ label: t("preview.where"), value: where });
     return details;
 }
 
@@ -47,7 +49,7 @@ export function createPreview(options: PreviewOptions) {
             const src = await held.url;
             if (mine === token) setLook({ entry, where, src, tooBig });
         } catch (err) {
-            if (mine === token) setLook({ entry, where, error: `“${entry.name}” couldn't be read: ${err instanceof Error ? err.message : String(err)}`, tooBig });
+            if (mine === token) setLook({ entry, where, error: t("preview.readFailed", { name: entry.name, error: err instanceof Error ? err.message : String(err) }), tooBig });
         }
     }
     // a closed preview still shows its file while it fades: that file is let go once it has left
@@ -90,7 +92,7 @@ export function createPreview(options: PreviewOptions) {
                         {(download) => (
                             <PaperButton size="small" onClick={() => look() && download()(look()!.entry)}>
                                 <PaperIcon zeroHeight>download</PaperIcon>
-                                Download
+                                {t("common.download")}
                             </PaperButton>
                         )}
                     </Show>

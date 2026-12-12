@@ -21,6 +21,7 @@ import {
 import { InstallerStillRunningError, type InstallerResult, type InstallerRun } from "../../service/installerProcess";
 import { shouldRelayInstallProgress, toInstallProgress, type InstallProgress } from "../../service/installProgress";
 import { assertRecoverySettled } from "../../service/recoveryState";
+import { t } from "../../lang";
 
 // Installs a server software for a Minecraft version: resolve the build,
 // download it (and run its installer when it has one) into a staging
@@ -71,9 +72,9 @@ function fsOf(deps: InstallDeps): ActivationFs {
  * cannot race a start.
  */
 export async function withInstallLock<T>(ctx: Server, work: () => Promise<T>): Promise<T> {
-    assertRecoverySettled(ctx, "installing");
+    assertRecoverySettled(ctx, t("games.minecraft.install.installing"));
     const state = minecraftOf(ctx);
-    if (state.installing) throw new Error("A server install is already running");
+    if (state.installing) throw new Error(t("games.minecraft.install.alreadyRunning"));
     state.installing = true;
     try {
         return await work();
@@ -158,7 +159,7 @@ async function install(
         } else {
             const plan = provider.install;
             const build = resolved.build;
-            if (!build) throw new Error(`${name} resolved no build for Minecraft ${version}`);
+            if (!build) throw new Error(t("games.minecraft.install.noBuild", { name, version }));
             await deps.download({
                 url: resolved.artifact.url,
                 targetPath: `${staging}/installer.jar`,
@@ -184,7 +185,7 @@ async function install(
             if (result.exitCode !== 0) {
                 const detail = result.tail.slice(-5).join("\n");
                 throw new Error(
-                    `The ${name} installer failed (exit code ${result.exitCode})${detail ? `:\n${detail}` : ""}`,
+                    detail ? t("games.minecraft.install.installerFailedDetail", { name, code: String(result.exitCode), detail }) : t("games.minecraft.install.installerFailed", { name, code: String(result.exitCode) }),
                 );
             }
             const detected = await detectInstallerLaunch(
@@ -193,7 +194,7 @@ async function install(
             );
             if (!detected) {
                 throw new Error(
-                    `The ${name} installer reported success but left no server to launch for ${name} ${build}`,
+                    t("games.minecraft.install.noLaunch", { name, build }),
                 );
             }
             launch = detected;
@@ -223,7 +224,7 @@ async function install(
             await activation.rollback();
             activation = null;
             throw new Error(
-                `Could not record the new install, so the previous server was restored: ${errorMessage(err)}`,
+                t("games.minecraft.install.recordFailed", { error: errorMessage(err) }),
             );
         }
         // recorded: from here the new install is the server. A failed
@@ -232,7 +233,7 @@ async function install(
         try {
             await activation.commit();
         } catch (err) {
-            warning = `${name} ${version} is installed, but removing the previous server files failed (${errorMessage(err)}). Paperboard retries when the panel service restarts.`;
+            warning = t("games.minecraft.install.cleanupWarning", { name, version, error: errorMessage(err) });
             console.error("[Service:Install] commit cleanup failed:", err);
         }
         publish({ stage: "completed", percent: 100 });

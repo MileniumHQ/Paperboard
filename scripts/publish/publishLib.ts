@@ -11,7 +11,14 @@
 // and the canonical asset names are mirrored by
 // services/origami/src/routes/paperdl.ts: change both sides together.
 
-import { readStoreFiles, storeScreenshotField, type StoreFileReader } from "../../packages/paperapi/src/internal";
+import {
+    readStoreFiles,
+    storeScreenshotField,
+    type StoreFileReader,
+    type StoreLanguage,
+    type StoreScreenshotFiles,
+    type StoreTranslationFiles,
+} from "../../packages/paperapi/src/internal";
 import { DOWNLOAD_HOST, FILE_SEGMENT, GH_REPO, VERSION_SEGMENT } from "../../services/origami/src/downloadUrl";
 
 export { GH_REPO };
@@ -426,24 +433,36 @@ export interface StoreUploadPart {
     bytes: Uint8Array;
 }
 
-export async function storeUploadParts(
-    rawStore: unknown,
-    read: StoreFileReader,
-): Promise<{ about?: string; files: StoreUploadPart[] }> {
+export interface StoreUploadParts {
+    about?: string;
+    /** each translation's about text, by language */
+    abouts: Partial<Record<StoreLanguage, string>>;
+    files: StoreUploadPart[];
+}
+
+export async function storeUploadParts(rawStore: unknown, read: StoreFileReader): Promise<StoreUploadParts> {
     const listing = await readStoreFiles(rawStore, read);
-    if (!listing) return { files: [] };
+    if (!listing) return { abouts: {}, files: [] };
     const files: StoreUploadPart[] = [];
-    for (const [index, shot] of listing.screenshots.entries()) {
-        for (const theme of ["light", "dark"] as const) {
-            const file = shot[theme];
-            if (!file) continue;
-            files.push({
-                field: storeScreenshotField(index, theme),
-                fileName: file.path.split("/").pop()!,
-                type: file.type,
-                bytes: file.bytes,
-            });
+    const addShots = (shots: StoreScreenshotFiles[], language?: StoreLanguage) => {
+        for (const [index, shot] of shots.entries()) {
+            for (const theme of ["light", "dark"] as const) {
+                const file = shot[theme];
+                if (!file) continue;
+                files.push({
+                    field: storeScreenshotField(index, theme, language),
+                    fileName: file.path.split("/").pop()!,
+                    type: file.type,
+                    bytes: file.bytes,
+                });
+            }
         }
+    };
+    addShots(listing.screenshots);
+    const abouts: StoreUploadParts["abouts"] = {};
+    for (const [language, translation] of Object.entries(listing.languages) as [StoreLanguage, StoreTranslationFiles][]) {
+        if (translation.screenshots) addShots(translation.screenshots, language);
+        if (translation.about !== undefined) abouts[language] = translation.about;
     }
-    return { ...(listing.about !== undefined ? { about: listing.about } : {}), files };
+    return { ...(listing.about !== undefined ? { about: listing.about } : {}), abouts, files };
 }

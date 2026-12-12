@@ -8,6 +8,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { parseArgs } from "node:util";
+import { LANGUAGES } from "@mileniumhq/paperapi/strings";
 import { openCamera } from "./camera";
 import { DEFAULT_NOW, DEFAULT_TIME_ZONE, NOW_ENV } from "./clock";
 import { findScenes, pickScenes, type FoundScene } from "./scenes";
@@ -25,7 +26,13 @@ Options:
   --size <WxH>       the window in CSS pixels (default the scene's, else 1440x900)
   --scale <n>        device pixels per CSS pixel (default the scene's, else 1)
   --store            write the store screenshots among the scenes over the panel's store/<n>-<theme>.png
+                     (store/<language>/<n>-<theme>.png in another language)
   --verbose          print what Paperboard prints`;
+
+// English's store screenshots are the manifest's, store/<n>-<theme>.png, and
+// each other language's are the same names in store/<language>/
+const STORE_LANGUAGES: string[] = Object.keys(LANGUAGES);
+const storeFolder = (locale: string): string[] => (locale === "en" ? [] : [locale]);
 
 function fail(message: string): never {
     console.error(`shotkit: ${message}`);
@@ -74,7 +81,8 @@ async function shoot(patterns: string[]): Promise<void> {
         const notStore = scenes.filter((found) => !isStore(found));
         if (notStore.length > 0) fail(`--store takes only store screenshots; these aren't: ${notStore.map((s) => s.name).join(", ")}`);
         if (scenes.length === 0) fail(`no store screenshots in ${patterns.join(" ")}`);
-        if (locales.join() !== "en") fail("store screenshots are in English (--locale en)");
+        const unwritten = locales.filter((locale) => !STORE_LANGUAGES.includes(locale));
+        if (unwritten.length > 0) fail(`store screenshots are in ${STORE_LANGUAGES.join(", ")}, not ${unwritten.join(", ")}`);
         if (size || scale) fail("store screenshots are taken at the scene's own size");
         // the store shows the manifest's alt under each screenshot, so it must say what the scene shows
         for (const found of scenes) {
@@ -94,13 +102,13 @@ async function shoot(patterns: string[]): Promise<void> {
         for (const shots of groups) {
             const group = scenes.filter((s) => s.shots === shots);
             console.error(`shotkit: starting a stage for ${group[0]!.group} (${locale})…`);
-            const stage = await startStage({ now, shots, onOutput: flags.verbose ? (line) => console.error(`  ${line}`) : undefined });
+            const stage = await startStage({ now, locale, shots, onOutput: flags.verbose ? (line) => console.error(`  ${line}`) : undefined });
             try {
                 const camera = await openCamera(stage, { locale, now, timeZone: DEFAULT_TIME_ZONE });
                 try {
                     for (const found of group) {
                         for (const theme of themes) {
-                            const file = flags.store ? path.join(found.panelDir!, "store", `${found.scene.store}-${theme}.png`) : path.join(out, locale, `${found.group}-${found.sceneName}-${theme}.png`);
+                            const file = flags.store ? path.join(found.panelDir!, "store", ...storeFolder(locale), `${found.scene.store}-${theme}.png`) : path.join(out, locale, `${found.group}-${found.sceneName}-${theme}.png`);
                             console.error(`shotkit: ${found.name} (${locale}, ${theme})`);
                             const png = await camera.take(found, theme, { width: size ? Number(size[1]) : undefined, height: size ? Number(size[2]) : undefined, scale }).catch((err: Error & { screenshot?: Buffer }) => {
                                 let shown = "";
@@ -134,7 +142,8 @@ async function stay(patterns: string[]): Promise<void> {
     const picked = pickScenes(await findScenes(), patterns);
     const shots = picked[0]!.shots;
     if (picked.some((found) => found.shots !== shots)) fail("a stage is one group's: name one");
-    const stage = await startStage({ now, shots, onOutput: flags.verbose ? (line) => console.error(`  ${line}`) : undefined });
+    if (locales.length !== 1) fail("a stage is in one language: --locale names one");
+    const stage = await startStage({ now, locale: locales[0]!, shots, onOutput: flags.verbose ? (line) => console.error(`  ${line}`) : undefined });
     console.log(`Stage up in ${stage.dataDir}`);
     console.log(`Sign in (works once): ${stage.signInUrl}`);
     console.log("In its console, window.paperboardDev opens panels, Settings and the Library. Ctrl+C stops it.");

@@ -8,6 +8,8 @@ import { isTarHeader, listTar } from "./tar";
 import type { ArchiveListing } from "./types";
 import { unxz, XZ_MAGIC } from "./xz";
 import { listZip } from "./zip";
+import { damaged, unreadable } from "./errors";
+import { t } from "../../../../lang";
 
 const startsWith = (bytes: Uint8Array, magic: readonly number[]) => magic.every((byte, i) => bytes[i] === byte);
 
@@ -31,7 +33,7 @@ async function* gunzip(data: Uint8Array<ArrayBuffer>, sink: Sink, complete: bool
     } catch (err) {
         // the stream says it is cut when the bytes it was given were only the start of the file
         if (err instanceof TypeError && !complete) throw new InputEnd();
-        if (err instanceof TypeError) throw new Error(`is damaged: ${err.message}`);
+        if (err instanceof TypeError) throw damaged(err.message);
         throw err;
     } finally {
         try {
@@ -60,7 +62,7 @@ async function listCompressedTar(blob: Blob, unpack: (data: Uint8Array<ArrayBuff
                 finished = true;
                 if (err instanceof SinkFull) cut = true;
                 else if (err instanceof InputEnd) {
-                    if (complete) throw new Error("is cut short: its compressed data ends early");
+                    if (complete) throw new Error(t("preview.errors.archiveCutShort"));
                     cut = true;
                 } else throw err;
             }
@@ -80,7 +82,7 @@ async function listCompressedTar(blob: Blob, unpack: (data: Uint8Array<ArrayBuff
 /** Lists what is in the archive at `src`: a blob address costs nothing; any other address is downloaded whole. */
 export async function readArchive(src: string, signal: AbortSignal): Promise<ArchiveListing> {
     const response = await fetch(src, { signal });
-    if (!response.ok) throw new Error(`couldn't be read (${response.status})`);
+    if (!response.ok) throw new Error(t("preview.errors.readStatus", { status: response.status }));
     const blob = await response.blob();
     const head = new Uint8Array(await blob.slice(0, 512).arrayBuffer());
     if (head[0] === 0x50 && head[1] === 0x4b) return listZip(blob);
@@ -88,6 +90,6 @@ export async function readArchive(src: string, signal: AbortSignal): Promise<Arc
     if (head[0] === 0x1f && head[1] === 0x8b) return listCompressedTar(blob, (data, sink, complete) => gunzip(data, sink, complete), signal);
     if (startsWith(head, XZ_MAGIC)) return listCompressedTar(blob, (data, sink) => unxz(data, sink), signal);
     if (head[0] === 0x42 && head[1] === 0x5a && head[2] === 0x68) return listCompressedTar(blob, (data, sink) => unbzip2(data, sink), signal);
-    if (!isTarHeader(head)) throw new Error("isn't an archive a preview can read");
+    if (!isTarHeader(head)) throw unreadable("it isn't a zip, 7z or tar");
     return listTar(async (start, length) => new Uint8Array(await blob.slice(start, start + length).arrayBuffer()), () => false);
 }

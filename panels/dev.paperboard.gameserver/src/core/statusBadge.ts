@@ -2,6 +2,7 @@
 // widgets show the same words.
 import type { PaperBadgeVariant } from "@mileniumhq/paperui";
 import type { ServerStatus } from "./state";
+import { t } from "../lang";
 
 export function getStatusBadge(status: ServerStatus): {
     label: string;
@@ -9,15 +10,15 @@ export function getStatusBadge(status: ServerStatus): {
 } {
     switch (status) {
         case "online":
-            return { label: "Online", variant: "success" };
+            return { label: t("core.statusBadge.online"), variant: "success" };
         case "starting":
-            return { label: "Starting...", variant: "warning" };
+            return { label: t("core.statusBadge.starting"), variant: "warning" };
         case "stopping":
-            return { label: "Stopping...", variant: "danger" };
+            return { label: t("core.statusBadge.stopping"), variant: "danger" };
         case "restarting":
-            return { label: "Restarting...", variant: "warning" };
+            return { label: t("core.statusBadge.restarting"), variant: "warning" };
         case "offline":
         default:
-            return { label: "Offline", variant: "monochrome" };
+            return { label: t("core.statusBadge.offline"), variant: "monochrome" };
     }
 }

@@ -1,4 +1,4 @@
-import { blocksApi } from "./blocks";
+import { blocksApi, relabelBlocks } from "./blocks";
 import { getPanelId } from "./ipc";
 import { STATE_EVENT, STATE_KEY_VALUE, STATE_VALUE, WIDGET_CHOICES_COMMAND, callBlockId, eventBlockId } from "./serviceCalls";
 import { parseWidgetChoices, type WidgetChoice } from "./widgetManifest";
@@ -6,7 +6,9 @@ import type { BackupContents, BackupCopied, BackupRecord, RestoreEnded, RestoreP
 import { isRecord } from "./records";
 import { readValue, typed } from "./protocol";
 import { errorMessage } from "./errors";
+import { LANGUAGE_MESSAGE, isLanguage, setLanguage } from "./strings";
 import { problemsApi } from "./problems";
+import { t } from "./lang";
 import {
     callInputProblem,
     callOutputProblem,
@@ -214,6 +216,7 @@ export function definePanelService<
     }
     const panelId = contract?.panelId || options.id || getPanelId();
     endWithTheDaemon(panelId);
+    followTheLanguage(panelId);
     // identity is threaded as a parameter everywhere; writing it back to
     // process.env gives two services in one process the same name
     let currentState = structuredClone(contract?.state?.initial ?? options.state ?? {}) as State;
@@ -511,6 +514,26 @@ function endWithTheDaemon(panelId: string): void {
         // if a SIGTERM handler hangs, never outlive the dead daemon
         setTimeout(() => process.exit(1), 5000).unref?.();
         process.kill(process.pid, "SIGTERM");
+    });
+}
+
+let followsTheLanguage = false;
+const RELABEL_PROBLEM = "paperapi:relabel";
+// A service starts in the language PAPERBOARD_LANGUAGE says (strings.ts), and
+// the daemon tells it when the person picks another, so what it says from
+// then on (an error, a notification, its blocks' names) is in that one.
+function followTheLanguage(panelId: string): void {
+    if (followsTheLanguage || typeof process === "undefined" || typeof process.send !== "function") return;
+    followsTheLanguage = true;
+    process.on("message", (message: unknown) => {
+        if (!isRecord(message) || message.type !== LANGUAGE_MESSAGE) return;
+        if (!isLanguage(message.language)) throw new Error(`The daemon sent a language Paperboard isn't written in: ${String(message.language)}`);
+        setLanguage(message.language);
+        // the blocks this service registered say their words again in it
+        relabelBlocks().then(
+            () => problemsApi.clear(panelId, RELABEL_PROBLEM),
+            (err: unknown) => problemsApi.report(panelId, { key: RELABEL_PROBLEM, title: t("blocks.renameFailed"), message: errorMessage(err) }),
+        );
     });
 }
 

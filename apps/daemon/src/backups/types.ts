@@ -5,6 +5,7 @@
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { BACKUP_LABEL_MAX } from "@mileniumhq/paperapi/protocol";
 import { isBackupPath, isBackupTarget, type BackupRecord } from "@mileniumhq/paperapi/backups";
+import { t } from "../lang";
 
 // the record and progress shapes are PaperAPI's: the daemon sends them as they are
 export type { BackupContents, BackupCopied, BackupProgress, BackupProgressChange, BackupRecord, BackupStep, RestoreEnded } from "@mileniumhq/paperapi/backups";
@@ -169,10 +170,8 @@ export function parseBackupRecord(raw: unknown): BackupRecord | null {
  * backup that was never made. */
 export class BackupListingError extends Error {
     constructor(readonly unreadable: string[]) {
-        const shown = unreadable.slice(0, 5).join(", ");
-        super(
-            `${unreadable.length} backup record${unreadable.length === 1 ? "" : "s"} at this location could not be read (${shown}${unreadable.length > 5 ? ", ..." : ""}), so its backups are not listed. Check the location, or remove the damaged records there`,
-        );
+        const shown = unreadable.slice(0, 5).join(t("common.listSeparator"));
+        super(t("backups.recordsUnreadable", { count: unreadable.length, records: unreadable.length > 5 ? t("backups.recordsMore", { records: shown }) : shown }));
         this.name = "BackupListingError";
     }
 }

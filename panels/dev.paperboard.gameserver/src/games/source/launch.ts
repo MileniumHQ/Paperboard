@@ -13,6 +13,7 @@ import { mapAvailable } from "./rotation";
 import { placeMods } from "./modLinks";
 import { libraryPath } from "./libraries";
 import type { SourceGame } from "./instance";
+import { t } from "../../lang";
 
 export const DEFAULT_CLIENT_PORT = 27005;
 const STDBUF = ["/usr/bin/stdbuf", "/bin/stdbuf"];
@@ -23,20 +24,20 @@ export async function prepareLaunch(game: SourceGame): Promise<PreparedLaunch> {
     assertHost(game.definition);
     const saved = server.settings;
     const install = await game.installDir();
-    if (!(await installedBuild(spec.appId, install))) throw new Error(`Install ${spec.name} in Updates first`);
+    if (!(await installedBuild(spec.appId, install))) throw new Error(t("games.source.launch.installFirst", { game: spec.name }));
     const windows = process.platform === "win32";
     const binary = spec.binaries[windows ? "win32" : "linux"]!;
     const executable = path.join(install, binary.executable);
     await fs.access(executable, windows ? fs.constants.F_OK : fs.constants.X_OK);
     const map = mapName(optionValue(options.find((o) => o.id === "map")!, saved));
-    if (!(await mapAvailable(game, map))) throw new Error(`The starting map ${map} is not installed; choose another on the Overview`);
+    if (!(await mapAvailable(game, map))) throw new Error(t("games.source.launch.mapNotInstalled", { map }));
 
     // Linux: Source holds its console output in a buffer when it isn't a terminal,
     // links libraries the computer may lack, and loads Steam's client library from ~/.steam/sdk64
     let linux: { stdbuf: string; env: Record<string, string> } | null = null;
     if (!windows) {
         const stdbuf = (await Promise.all(STDBUF.map(async (p) => ((await exists(p)) ? p : null)))).find(Boolean);
-        if (!stdbuf) throw new Error(`${spec.name}'s console needs stdbuf, which the server's computer doesn't have. Install coreutils there, then start again.`);
+        if (!stdbuf) throw new Error(t("games.source.launch.needsStdbuf", { game: spec.name }));
         const libraries = await libraryPath(server, spec, install);
         const home = path.join(await server.root(), "profile");
         const sdk = path.join(home, ".steam", "sdk64");
@@ -64,7 +65,7 @@ export async function prepareLaunch(game: SourceGame): Promise<PreparedLaunch> {
     const own = (await spec.launchArgs?.(saved, await game.gameDir())) ?? [];
     const args = ["-game", spec.gameDir, "-console", "-ip", "0.0.0.0", "-port", String(port), "+clientport", String(server.runPort("client", Number(saved.clientPort ?? DEFAULT_CLIENT_PORT))), "-nohltv", "+maxplayers", String(Number(optionValue(options.find((o) => o.id === "maxplayers")!, saved))), "+sv_lan", internet ? "0" : "1", "+exec", "paperboard_secrets.cfg", ...own, "+map", map];
     return {
-        message: `Starting ${spec.name}${saved.build ? ` build ${saved.build}` : ""}…`,
+        message: saved.build ? t("games.source.launch.startingBuild", { game: spec.name, build: String(saved.build) }) : t("games.source.launch.starting", { game: spec.name }),
         command: linux
             ? { executable: linux.stdbuf, args: ["-oL", "-eL", executable, ...args], cwd: install, env: linux.env }
             // Windows: -console reads a real console and quits on a pipe; Paperboard talks over RCON

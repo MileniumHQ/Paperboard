@@ -17,6 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import { errorMessage } from "./errors";
 import { LimitedQueue } from "./serialQueue";
+import { t } from "./lang";
 
 // ─── which addresses are public ─────────────────────────────────────────────
 
@@ -84,9 +85,9 @@ function expandV6(ip: string): number[] | null {
     }
     const [head, tail] = s.split("::") as [string, string | undefined];
     const h = head ? head.split(":") : [];
-    const t = tail ? tail.split(":") : [];
-    const fill = tail !== undefined ? 8 - h.length - t.length : 0;
-    const words = [...h, ...Array(Math.max(0, fill)).fill("0"), ...t].map((w) => parseInt(w, 16));
+    const back = tail ? tail.split(":") : [];
+    const fill = tail !== undefined ? 8 - h.length - back.length : 0;
+    const words = [...h, ...Array(Math.max(0, fill)).fill("0"), ...back].map((w) => parseInt(w, 16));
     return words.length === 8 && words.every((w) => Number.isInteger(w) && w >= 0 && w <= 0xffff) ? words : null;
 }
 
@@ -440,11 +441,11 @@ export function createPictureFetch(options: PictureFetchOptions): PictureFetch {
             });
         } catch (err) {
             // the fetch's own error stays as the cause, so a caller can tell a missing picture (status 404) from a failure
-            throw new Error(`Couldn't load the picture from ${request.from}: ${errorMessage(err)}`, { cause: err });
+            throw new Error(t("picture.unloaded", { from: request.from, error: errorMessage(err) }), { cause: err });
         }
         const declared = answer.contentType.split(";")[0]!.trim().toLowerCase();
         const type = pictureType(answer.body, declared);
-        if (!type) throw new Error(`${request.from} sent ${declared || "something without a type"} where a picture should be, and it isn't one`);
+        if (!type) throw new Error(declared ? t("picture.notPicture", { from: request.from, kind: declared }) : t("picture.untyped", { from: request.from }));
         return `data:${type};base64,${Buffer.from(answer.body).toString("base64")}`;
     };
 

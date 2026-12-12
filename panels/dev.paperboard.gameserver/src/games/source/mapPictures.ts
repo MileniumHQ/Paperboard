@@ -3,6 +3,7 @@ import { endpoint } from "../../lib/endpoints";
 import { apiFetch } from "../../lib/userAgent";
 import { servedPicture } from "../../service/pictures";
 import type { SourceMapPictures, SourceMapPictureSource } from "./index";
+import { t } from "../../lang";
 
 // A Source dedicated server ships no map pictures (its texture archives name
 // them, but the files aren't downloaded). A game's spec can name a wiki page
@@ -61,14 +62,14 @@ export function parseMapPictures(html: string, page: string): ParsedMapList {
         // a row holding one file name and a picture is a map; heading and prefix rows are not
         if (codes.length !== 1 || !image || !MAP_NAME.test(codes[0]!)) continue;
         const url = largestPicture(decode(image[1]!), image[2] === undefined ? "" : decode(image[2]), page);
-        if (url.origin !== origin) throw new Error(`${page} shows the picture of ${codes[0]} from ${url.origin}, which is not its own site`);
+        if (url.origin !== origin) throw new Error(t("games.source.mapPictures.foreignPicture", { page, code: codes[0]!, origin: url.origin }));
         const file = codes[0]!.toLowerCase();
         pictures[file] ??= url.href;
         const title = nameBesidePicture(cells);
         // a page that names a map by its file name has told us nothing the file name doesn't
         if (title && title.toLowerCase() !== file) titles[file] ??= title;
     }
-    if (Object.keys(pictures).length === 0) throw new Error(`${page} lists no map pictures; its layout may have changed`);
+    if (Object.keys(pictures).length === 0) throw new Error(t("games.source.mapPictures.noPictures", { page }));
     return { pictures, titles };
 }
 
@@ -102,16 +103,16 @@ async function load(source: SourceMapPictureSource, page: string): Promise<Parse
     } catch (err) {
         // fetch says only "fetch failed"; what failed is its cause
         const cause = err instanceof Error && err.cause instanceof Error ? `: ${err.cause.message}` : "";
-        throw new Error(`Couldn't reach ${source.name} for map pictures: ${errorMessage(err)}${cause}`);
+        throw new Error(t("games.source.mapPictures.unreachable", { source: source.name, error: errorMessage(err) + cause }));
     }
-    if (!response.ok) throw new Error(`${source.name} answered HTTP ${response.status} for its map list`);
-    if (Number(response.headers.get("content-length") ?? 0) > MAX_BYTES) throw new Error(`${source.name}'s map list is larger than expected`);
+    if (!response.ok) throw new Error(t("games.source.mapPictures.httpStatus", { source: source.name, status: String(response.status) }));
+    if (Number(response.headers.get("content-length") ?? 0) > MAX_BYTES) throw new Error(t("games.source.mapPictures.listTooLarge", { source: source.name }));
     const html = await response.text();
-    if (html.length > MAX_BYTES) throw new Error(`${source.name}'s map list is larger than expected`);
+    if (html.length > MAX_BYTES) throw new Error(t("games.source.mapPictures.listTooLarge", { source: source.name }));
     try {
         return parseMapPictures(html, page);
     } catch (err) {
-        throw new Error(`Couldn't read map pictures from ${source.name}: ${errorMessage(err)}`);
+        throw new Error(t("games.source.mapPictures.readFailed", { source: source.name, error: errorMessage(err) }));
     }
 }
 

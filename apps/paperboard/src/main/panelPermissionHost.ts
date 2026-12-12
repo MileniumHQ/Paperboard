@@ -24,6 +24,7 @@ import {
 } from "./panelPermissions";
 import type { PermissionFailure, ScreenSource, SystemBlock } from "../shared/panelPermissions";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../shared/lang";
 
 const SYSTEM_SETTINGS: Record<"darwin" | "win32", Partial<Record<PanelPermission, string>>> = {
     darwin: {
@@ -53,9 +54,9 @@ export function answerPanelPermissionAsk(sender: WebContents, answer: { askId: s
 }
 
 export function openSystemPrivacySettings(permission: PanelPermission): Promise<void> {
-    if (process.platform !== "darwin" && process.platform !== "win32") throw new Error("This system has no privacy settings for Paperboard");
+    if (process.platform !== "darwin" && process.platform !== "win32") throw new Error(t("permissionHost.noSettings"));
     const url = SYSTEM_SETTINGS[process.platform][permission];
-    if (!url) throw new Error(`This system has no ${permission} privacy setting`);
+    if (!url) throw new Error(t("permissionHost.noSetting", { permission }));
     return shell.openExternal(url);
 }
 

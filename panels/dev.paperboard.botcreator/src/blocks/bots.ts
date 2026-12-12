@@ -3,9 +3,10 @@
 // the panel-wide set that holds them with the types and the builders. A
 // token comes as a secret, so a flow names it without holding it, and goes
 // to the vault the way Bot Creator's own dialogs put it there.
+import { t } from "../lang";
 import { readBlockSecret, type BlockCommandDefinition, type BlockEventDefinition, type BlockSet, type BlockTypeDefinition, type BlockValueDefinition } from "@mileniumhq/paperapi";
 import type { BotSummary } from "../bots";
-import { COMMAND_OPTION_TYPES, COMMAND_OPTION_TYPE_LABELS, GLOBAL_SCOPE, type CommandMutationResult, type SlashCommandDefinition } from "../types";
+import { COMMAND_OPTION_TYPES, commandOptionTypeLabel, GLOBAL_SCOPE, type CommandMutationResult, type SlashCommandDefinition } from "../types";
 import type { Inputs } from "./bot";
 import { choice } from "./builders";
 import { PLATFORMS, PLATFORM_INFO, type Platform } from "../platforms";
@@ -53,10 +54,10 @@ async function tokensOf(i: Inputs): Promise<BotTokens> {
     return { token: await readBlockSecret(i.token), app: i["app-token"] === undefined || i["app-token"] === null ? null : await readBlockSecret(i["app-token"]) };
 }
 
-const tokenInputs = {
-    token: { type: "secret", name: "Token" },
-    "app-token": { type: "secret", name: "App Token", optional: true, description: "A Slack bot's app-level token (xapp-…), beside its bot token (xoxb-…). Only Slack bots have one" },
-} as const;
+const tokenInputs = () => ({
+    token: { type: "secret", name: t("bots.shared.tokenInputs.token.name") },
+    "app-token": { type: "secret", name: t("bots.shared.tokenInputs.appToken.name"), optional: true, description: t("bots.shared.tokenInputs.appToken.description") },
+} as const);
 
 /** A slash command, as a value carrying the bot it belongs to, so it can be deleted by itself. */
 interface SlashCommandValue {
@@ -94,55 +95,55 @@ function botTypes(host: BotsBlocksHost): BlockTypeDefinition[] {
     return [
         {
             id: "bot",
-            name: "Bot",
+            name: t("bots.types.bot.name"),
             icon: "smart_toy",
-            description: "One of Bot Creator's bots",
+            description: t("bots.types.bot.description"),
             base: "text",
             choices: () => host.ids().map((id) => choice(host.bot(id).summary.name, id)),
             fields: {
-                name: { type: "text", name: "Name", description: "Its username, as of its last login", resolve: (v: string) => of(v).summary.name },
+                name: { type: "text", name: t("names.name"), description: t("bots.types.bot.fields.name.description"), resolve: (v: string) => of(v).summary.name },
                 platform: {
                     type: "text",
-                    name: "Platform",
+                    name: t("names.platform"),
                     description: PLATFORMS.map((p) => PLATFORM_INFO[p].name).join(", "),
                     resolve: (v: string) => PLATFORM_INFO[of(v).summary.platform].name,
                 },
-                online: { type: "boolean", name: "Is Online", description: "Connected to its platform right now", resolve: (v: string) => of(v).summary.connected },
+                online: { type: "boolean", name: t("bots.types.bot.fields.online.name"), description: t("bots.types.bot.fields.online.description"), resolve: (v: string) => of(v).summary.connected },
                 "turned-on": {
                     type: "boolean",
-                    name: "Is Turned On",
-                    description: "Goes online whenever Paperboard runs, until it's turned off",
+                    name: t("bots.types.bot.fields.turnedOn.name"),
+                    description: t("bots.types.bot.fields.turnedOn.description"),
                     resolve: (v: string) => of(v).summary.enabled,
                 },
-                status: { type: "text", name: "Status", description: "online, connecting, offline or turned off", resolve: (v: string) => botStatus(of(v).summary) },
+                status: { type: "text", name: t("names.status"), description: t("descriptions.onlineConnectingOfflineOrTurned"), resolve: (v: string) => botStatus(of(v).summary) },
                 error: {
                     type: "text",
-                    name: "Last Error",
-                    description: "Why it last failed to connect or run; none when nothing failed",
+                    name: t("bots.types.bot.fields.error.name"),
+                    description: t("bots.types.bot.fields.error.description"),
                     optional: true,
                     resolve: (v: string) => of(v).summary.lastError,
                 },
                 user: {
                     type: "user",
-                    name: "Discord User",
-                    description: "None until it has logged in once, and none for a Telegram or Slack bot",
+                    name: t("bots.types.bot.fields.user.name"),
+                    description: t("bots.types.bot.fields.user.description"),
                     optional: true,
                     resolve: (v: string) => (of(v).summary.platform === "discord" && of(v).summary.applicationId) || null,
                 },
-                avatar: { type: "url", name: "Avatar", description: "None for its platform's default avatar", optional: true, resolve: (v: string) => of(v).summary.avatar || null },
-                servers: { type: "list<server>", name: "Servers", description: "The Discord servers it is in; none while it's offline", resolve: (v: string) => of(v).servers },
-                "server-count": { type: "number", name: "Server Count", resolve: (v: string) => of(v).servers.length },
+                avatar: { type: "url", name: t("names.avatar"), description: t("bots.types.bot.fields.avatar.description"), optional: true, resolve: (v: string) => of(v).summary.avatar || null },
+                servers: { type: "list<server>", name: t("names.servers"), description: t("bots.types.bot.fields.servers.description"), resolve: (v: string) => of(v).servers },
+                "server-count": { type: "number", name: t("names.serverCount"), resolve: (v: string) => of(v).servers.length },
                 "slash-commands": {
                     type: "list<slash-command>",
-                    name: "Slash Commands",
+                    name: t("bots.types.bot.fields.slashCommands.name"),
                     resolve: (v: string) => of(v).commands.map((command) => slashCommandValue(v, command)),
                 },
-                uptime: { type: "duration", name: "Uptime", description: "0 while it's offline", resolve: (v: string) => of(v).uptime },
-                added: { type: "timestamp", name: "Date Added", description: "When it was added to Bot Creator", resolve: (v: string) => of(v).summary.createdAt },
+                uptime: { type: "duration", name: t("names.uptime"), description: t("bots.types.bot.fields.uptime.description"), resolve: (v: string) => of(v).uptime },
+                added: { type: "timestamp", name: t("bots.types.bot.fields.added.name"), description: t("bots.types.bot.fields.added.description"), resolve: (v: string) => of(v).summary.createdAt },
                 "user-install-link": {
                     type: "url",
-                    name: "User Install Link",
-                    description: "Adds a Discord bot's slash commands to someone's own account. User Install must be on in Discord's developer portal. None for a Telegram or Slack bot",
+                    name: t("bots.types.bot.fields.userInstallLink.name"),
+                    description: t("bots.types.bot.fields.userInstallLink.description"),
                     optional: true,
                     resolve: (v: string) => (of(v).summary.platform === "discord" ? host.userInstallLink(of(v).summary.id) : null),
                 },
@@ -150,40 +151,40 @@ function botTypes(host: BotsBlocksHost): BlockTypeDefinition[] {
         },
         {
             id: "slash-command",
-            name: "Slash Command",
+            name: t("bots.types.slashCommand.name"),
             icon: "terminal",
-            description: "One of a bot's slash commands",
+            description: t("bots.types.slashCommand.description"),
             base: "object",
             fields: {
-                name: { type: "text", name: "Name" },
-                description: { type: "text", name: "Description" },
-                bot: { type: "bot", name: "Bot" },
-                server: { type: "server", name: "Server", description: "None when it's in every server", optional: true },
-                "usable-in-dms": { type: "boolean", name: "Usable in DMs" },
+                name: { type: "text", name: t("names.name") },
+                description: { type: "text", name: t("names.description") },
+                bot: { type: "bot", name: t("names.bot") },
+                server: { type: "server", name: t("names.server"), description: t("bots.types.slashCommand.fields.server.description"), optional: true },
+                "usable-in-dms": { type: "boolean", name: t("names.usableInDMs") },
             },
         },
         {
             id: "command-option",
-            name: "Command Option",
+            name: t("bots.types.commandOption.name"),
             icon: "tune",
-            description: "Something a slash command asks for",
+            description: t("bots.types.commandOption.description"),
             base: "object",
             fields: {
-                name: { type: "text", name: "Name" },
-                description: { type: "text", name: "Description" },
-                type: { type: "text", name: "Type" },
-                required: { type: "boolean", name: "Required" },
+                name: { type: "text", name: t("names.name") },
+                description: { type: "text", name: t("names.description") },
+                type: { type: "text", name: t("names.type") },
+                required: { type: "boolean", name: t("names.required") },
             },
         },
     ];
 }
 
-const botInput = { type: "bot", name: "Bot" } as const;
+const botInput = () => ({ type: "bot", name: t("names.bot") } as const);
 
 /** Every command a block made, or why its platform or Blocks didn't take it. */
 function committed(result: CommandMutationResult, what: string): CommandMutationResult {
-    if (result.syncError) throw new Error(`${what} is saved, but its platform refused it: ${result.syncError}`);
-    if (result.triggerError) throw new Error(`${what} is saved, but its event isn't: ${result.triggerError}`);
+    if (result.syncError) throw new Error(t("bots.errors.isSavedButItsPlatform", { what, syncError: result.syncError }));
+    if (result.triggerError) throw new Error(t("bots.errors.isSavedButItsEvent", { what, triggerError: result.triggerError }));
     return result;
 }
 
@@ -193,90 +194,88 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
     const commands: BlockCommandDefinition<Inputs>[] = [
         {
             id: "add-bot",
-            name: "Add Bot",
-            category: "Bots",
+            name: t("bots.bots.addBot.name"),
+            category: t("categories.bots"),
             icon: "add",
-            description: "Adds a bot with its token, once it logs in with it. It's turned on, and stays on whenever Paperboard runs",
-            text: "Add a {platform} bot with {token} {app-token}",
+            description: t("bots.bots.addBot.description"),
+            text: t("bots.bots.addBot.text"),
             inputs: {
-                platform: { type: "text", name: "Platform", choices: PLATFORMS.map((p) => choice(PLATFORM_INFO[p].name, p)) },
-                ...tokenInputs,
+                platform: { type: "text", name: t("names.platform"), choices: PLATFORMS.map((p) => choice(PLATFORM_INFO[p].name, p)) },
+                ...tokenInputs(),
             },
             output: "bot",
-            outputName: "Bot",
+            outputName: t("bots.bots.addBot.output"),
             run: async (i) => host.add(i.platform, await tokensOf(i)),
         },
         {
             id: "replace-bot-token",
-            name: "Replace Token",
-            category: "Bots",
+            name: t("bots.bots.replaceBotToken.name"),
+            category: t("categories.bots"),
             icon: "key",
-            description: "Gives the bot a new token for the same bot. The saved one is kept unless its platform takes the new one. A bot that's on logs in with it",
-            text: "Replace {bot}'s token with {token} {app-token}",
-            inputs: { bot: botInput, ...tokenInputs },
+            description: t("bots.bots.replaceBotToken.description"),
+            text: t("bots.bots.replaceBotToken.text"),
+            inputs: { bot: botInput(), ...tokenInputs() },
             run: async (i) => host.replaceToken(idOfBot(i.bot), await tokensOf(i)),
         },
         {
             id: "turn-on-bot",
-            name: "Turn On Bot",
-            category: "Bots",
+            name: t("bots.bots.turnOnBot.name"),
+            category: t("categories.bots"),
             icon: "power",
-            description: "Logs the bot in. It stays on whenever Paperboard runs, until it's turned off",
-            text: "Turn on bot {bot}",
-            inputs: { bot: botInput },
+            description: t("bots.bots.turnOnBot.description"),
+            text: t("bots.bots.turnOnBot.text"),
+            inputs: { bot: botInput() },
             run: (i) => host.setOn(idOfBot(i.bot), true),
         },
         {
             id: "turn-off-bot",
-            name: "Turn Off Bot",
-            category: "Bots",
+            name: t("bots.bots.turnOffBot.name"),
+            category: t("categories.bots"),
             icon: "power_settings_new",
-            description: "Logs the bot out. It stays off until it's turned on again",
-            text: "Turn off bot {bot}",
-            inputs: { bot: botInput },
+            description: t("bots.bots.turnOffBot.description"),
+            text: t("bots.bots.turnOffBot.text"),
+            inputs: { bot: botInput() },
             run: (i) => host.setOn(idOfBot(i.bot), false),
         },
         {
             id: "restart-bot",
-            name: "Restart Bot",
-            category: "Bots",
+            name: t("bots.bots.restartBot.name"),
+            category: t("categories.bots"),
             icon: "restart_alt",
-            description: "Logs a bot that's on out and back in",
-            text: "Restart bot {bot}",
-            inputs: { bot: botInput },
+            description: t("bots.bots.restartBot.description"),
+            text: t("bots.bots.restartBot.text"),
+            inputs: { bot: botInput() },
             run: (i) => host.restart(idOfBot(i.bot)),
         },
         {
             id: "delete-bot",
-            name: "Delete Bot",
-            category: "Bots",
+            name: t("bots.bots.deleteBot.name"),
+            category: t("categories.bots"),
             icon: "delete",
-            description: "Removes the bot's commands from its platform, stops it, and removes it and its token from Bot Creator. Its flows stop working. If its platform won't take its commands off, the bot is kept",
-            text: "Delete bot {bot}",
+            description: t("bots.bots.deleteBot.description"),
+            text: t("bots.bots.deleteBot.text"),
             dangerous: true,
-            inputs: { bot: botInput },
+            inputs: { bot: botInput() },
             run: (i) => host.remove(idOfBot(i.bot)),
         },
         {
             id: "create-slash-command",
-            name: "Add Slash Command",
-            category: "Slash Commands",
+            name: t("bots.slashCommands.createSlashCommand.name"),
+            category: t("categories.slashCommands"),
             icon: "terminal",
-            description:
-                "Adds a command to a bot and registers it with its platform. Its name is lowercase; required options come first. " +
-                "Server, options and DMs are Discord's. The bot's When /name Is Used starts a flow from it",
-            text: "Add /{name} to {bot} saying {description} in {server} with {options}, {dms}",
+            description: t("bots.slashCommands.createSlashCommand.description"),
+            text: t("bots.slashCommands.createSlashCommand.text"),
             inputs: {
-                name: { type: "text", name: "Name", maxLength: 32 },
-                bot: botInput,
-                description: { type: "text", name: "Description", maxLength: 100 },
-                server: { type: "server", name: "Server", optional: true, description: "Left empty, it's in every server" },
-                options: { type: "list<command-option>", name: "Options", optional: true },
+                name: { type: "text", name: t("names.name"), maxLength: 32 },
+                bot: botInput(),
+                description: { type: "text", name: t("names.description"), maxLength: 100 },
+                server: { type: "server", name: t("names.server"), optional: true, description: t("bots.slashCommands.createSlashCommand.inputs.server.description") },
+                options: { type: "list<command-option>", name: t("names.options"), optional: true },
                 dms: {
                     type: "boolean",
-                    name: "Usable in DMs",
-                    description: "Also usable by people who added the bot to their own account. Only for a command in every server",
-                    choices: [choice("in servers only", false), choice("in DMs too", true)],
+                    name: t("names.usableInDMs"),
+                    description: t("bots.slashCommands.createSlashCommand.inputs.dms.description"),
+                    choices: [choice(t("bots.slashCommands.createSlashCommand.inputs.dms.choices.inServersOnly"), false), choice(t("bots.slashCommands.createSlashCommand.inputs.dms.choices.inDMsToo"), true)],
                 },
             },
             output: "slash-command",
@@ -286,7 +285,7 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
                     await host.createCommand(bot, {
                         name: i.name,
                         description: i.description,
-                        scope: optionalId(i.server, "Server") ?? GLOBAL_SCOPE,
+                        scope: optionalId(i.server, t("discord.shared.idKinds.server")) ?? GLOBAL_SCOPE,
                         options: i.options ?? [],
                         userInstall: i.dms,
                     }),
@@ -297,13 +296,13 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
         },
         {
             id: "delete-slash-command",
-            name: "Delete Slash Command",
-            category: "Slash Commands",
+            name: t("bots.slashCommands.deleteSlashCommand.name"),
+            category: t("categories.slashCommands"),
             icon: "delete",
-            description: "Removes the command from its bot and from its platform. Flows that start from it stop firing",
-            text: "Delete slash command {command}",
+            description: t("bots.slashCommands.deleteSlashCommand.description"),
+            text: t("bots.slashCommands.deleteSlashCommand.text"),
             dangerous: true,
-            inputs: { command: { type: "slash-command", name: "Slash Command" } },
+            inputs: { command: { type: "slash-command", name: t("names.slashCommand") } },
             run: async (i) => {
                 const command = i.command as SlashCommandValue;
                 committed(await host.deleteCommand(idOfBot(command.bot), command.id), `/${command.name}`);
@@ -313,104 +312,102 @@ export function botsBlocks(host: BotsBlocksHost): BlockSet {
     const values: BlockValueDefinition<Inputs>[] = [
         {
             id: "create-command-option",
-            name: "Command Option",
-            category: "Slash Commands",
+            name: t("bots.slashCommands.createCommandOption.name"),
+            category: t("categories.slashCommands"),
             icon: "tune",
-            description: "Something Add Slash Command asks for. Its name is lowercase",
-            text: "{type} option {name} saying {description}, {required}",
+            description: t("bots.slashCommands.createCommandOption.description"),
+            text: t("bots.slashCommands.createCommandOption.text"),
             inputs: {
-                type: { type: "text", name: "Type", choices: COMMAND_OPTION_TYPES.map((t) => choice(COMMAND_OPTION_TYPE_LABELS[t], t)) },
-                name: { type: "text", name: "Name", maxLength: 32 },
-                description: { type: "text", name: "Description", maxLength: 100 },
-                required: { type: "boolean", name: "Required", choices: [choice("required", true), choice("optional", false)] },
+                type: { type: "text", name: t("names.type"), choices: COMMAND_OPTION_TYPES.map((type) => choice(commandOptionTypeLabel(type), type)) },
+                name: { type: "text", name: t("names.name"), maxLength: 32 },
+                description: { type: "text", name: t("names.description"), maxLength: 100 },
+                required: { type: "boolean", name: t("names.required"), choices: [choice(t("choices.required"), true), choice(t("choices.optional"), false)] },
             },
             type: "command-option",
             read: (i) => ({ name: i.name, description: i.description, type: i.type, required: i.required }),
         },
         {
             id: "bots",
-            name: "Bots",
-            category: "Bots",
+            name: t("bots.bots.bots.name"),
+            category: t("categories.bots"),
             icon: "smart_toy",
-            description: "Every bot in Bot Creator, oldest first",
+            description: t("bots.bots.bots.description"),
             type: "list<bot>",
             changes: true,
             read: () => host.ids(),
         },
         {
             id: "bot",
-            name: "Bot",
-            category: "Bots",
+            name: t("names.bot"),
+            category: t("categories.bots"),
             icon: "smart_toy",
-            text: "Bot {bot}",
-            inputs: { bot: { type: "bot", name: "Bot" } },
+            text: t("bots.bots.bot.text"),
+            inputs: { bot: { type: "bot", name: t("names.bot") } },
             type: "bot",
             read: (i) => idOfBot(i.bot),
         },
         {
             id: "invite-link",
-            name: "Invite Link",
-            category: "Bots",
+            name: t("bots.bots.inviteLink.name"),
+            category: t("categories.bots"),
             icon: "link",
-            description:
-                "Adds a Discord bot to a server, asking for these permissions by Discord's names (SendMessages, ManageRoles...). " +
-                "Left out, it asks for the ones Bot Creator's Invite page starts with",
-            text: "Invite link for {bot} asking for {permissions}",
-            inputs: { bot: botInput, permissions: { type: "list<text>", name: "Permissions", optional: true } },
+            description: t("bots.bots.inviteLink.description"),
+            text: t("bots.bots.inviteLink.text"),
+            inputs: { bot: botInput(), permissions: { type: "list<text>", name: t("bots.bots.inviteLink.inputs.permissions.name"), optional: true } },
             type: "url",
             read: (i) => host.inviteLink(idOfBot(i.bot), i.permissions),
         },
     ];
-    const bot = { type: "bot", name: "Bot" } as const;
+    const bot = { type: "bot", name: t("names.bot") } as const;
     const events: BlockEventDefinition[] = [
-        { id: "bot-added", name: "When a Bot Is Added", category: "Bots", icon: "add", values: { bot } },
-        { id: "bot-online", name: "When a Bot Goes Online", category: "Bots", icon: "wifi", values: { bot } },
+        { id: "bot-added", name: t("bots.bots.botAdded.name"), category: t("categories.bots"), icon: "add", values: { bot } },
+        { id: "bot-online", name: t("bots.bots.botOnline.name"), category: t("categories.bots"), icon: "wifi", values: { bot } },
         {
             id: "bot-offline",
-            name: "When a Bot Goes Offline",
-            category: "Bots",
+            name: t("bots.bots.botOffline.name"),
+            category: t("categories.bots"),
             icon: "wifi_off",
-            values: { bot, error: { type: "text", name: "Why It Went Offline", description: "None when it was turned off", optional: true } },
+            values: { bot, error: { type: "text", name: t("bots.bots.botOffline.values.error.name"), description: t("bots.bots.botOffline.values.error.description"), optional: true } },
         },
         {
             id: "bot-connection-failed",
-            name: "When a Bot's Connection Fails",
-            category: "Bots",
+            name: t("bots.bots.botConnectionFailed.name"),
+            category: t("categories.bots"),
             icon: "error",
-            values: { bot, error: { type: "text", name: "Connection Error" } },
+            values: { bot, error: { type: "text", name: t("names.connectionError") } },
         },
         {
             id: "bot-deleted",
-            name: "When a Bot Is Deleted",
-            category: "Bots",
+            name: t("bots.bots.botDeleted.name"),
+            category: t("categories.bots"),
             icon: "delete",
-            values: { name: { type: "text", name: "Deleted Bot's Name", description: "What the bot was called" } },
+            values: { name: { type: "text", name: t("bots.bots.botDeleted.values.name.name"), description: t("bots.bots.botDeleted.values.name.description") } },
         },
     ];
     return { commands, values, events };
 }
 
 /** The sections the panel's and its bots' blocks sit in; registered with the types, before any bot's blocks. */
-const BLOCK_CATEGORIES = [
-    { name: "Bots", icon: "smart_toy" },
-    { name: "Bot", icon: "settings" },
-    { name: "Server", icon: "dns" },
-    { name: "Channels", icon: "tag" },
-    { name: "Threads", icon: "forum" },
-    { name: "Chats", icon: "chat_bubble" },
-    { name: "Messages", icon: "chat" },
-    { name: "Reactions", icon: "add_reaction" },
-    { name: "Embeds", icon: "featured_play_list" },
-    { name: "Members", icon: "group" },
-    { name: "Roles", icon: "shield_person" },
-    { name: "Slash Commands", icon: "terminal" },
-    { name: "Responses", icon: "reply" },
-    { name: "Buttons & Menus", icon: "smart_button" },
-    { name: "Modals", icon: "dialogs" },
-];
+const BLOCK_CATEGORIES = () => ([
+    { name: t("categories.bots"), icon: "smart_toy" },
+    { name: t("categories.bot"), icon: "settings" },
+    { name: t("categories.server"), icon: "dns" },
+    { name: t("categories.channels"), icon: "tag" },
+    { name: t("categories.threads"), icon: "forum" },
+    { name: t("categories.chats"), icon: "chat_bubble" },
+    { name: t("categories.messages"), icon: "chat" },
+    { name: t("categories.reactions"), icon: "add_reaction" },
+    { name: t("categories.embeds"), icon: "featured_play_list" },
+    { name: t("categories.members"), icon: "group" },
+    { name: t("categories.roles"), icon: "shield_person" },
+    { name: t("categories.slashCommands"), icon: "terminal" },
+    { name: t("categories.responses"), icon: "reply" },
+    { name: t("categories.buttonsMenus"), icon: "smart_button" },
+    { name: t("categories.modals"), icon: "dialogs" },
+]);
 
 /** Bot Creator's panel-wide blocks: every platform's types, and the bots themselves. */
 export function panelBlocks(clients: ConnectedClients, bots: BotsBlocksHost, platformTypes: BlockTypeDefinition[]): BlockSet {
     const own = botsBlocks(bots);
-    return { categories: BLOCK_CATEGORIES, types: [...blockTypes(clients), ...platformTypes, ...botTypes(bots)], commands: own.commands, values: own.values, events: own.events };
+    return { categories: BLOCK_CATEGORIES(), types: [...blockTypes(clients), ...platformTypes, ...botTypes(bots)], commands: own.commands, values: own.values, events: own.events };
 }

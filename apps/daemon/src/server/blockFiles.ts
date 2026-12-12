@@ -36,6 +36,7 @@ import { Refusal } from "../rpc/errors";
 import type { PaperCraneAuth } from "../security/auth";
 import { pinnedTlsOptions } from "../security/pinnedTls";
 import { replyText as reply, sendFileStream } from "./dav";
+import { t } from "../lang";
 
 /** how long a file nobody let go of is kept after it was last used */
 export const BLOCK_FILE_KEEP_MS = 24 * 60 * 60_000;
@@ -56,10 +57,10 @@ interface Kept {
     usedAt: number;
 }
 
-const noRoom = (name: string) => new Refusal(`There isn't room on this computer for ${name}: free up space and try again`, ErrorCode.UNAVAILABLE);
+const noRoom = (name: string) => new Refusal(t("blockFiles.noRoom", { name }), ErrorCode.UNAVAILABLE);
 
 const gone = (name?: string) =>
-    new Refusal(`${name ?? "That file"} is no longer kept. A file a block gives lasts until its flow ends, or a day`, ErrorCode.NOT_FOUND);
+    new Refusal(name === undefined ? t("blockFiles.goneUnnamed") : t("blockFiles.gone", { name }), ErrorCode.NOT_FOUND);
 
 export class BlockFiles {
     private kept = new Map<string, Kept>();
@@ -170,7 +171,7 @@ export class BlockFiles {
 
     /** The bytes of a file `as` may read, as the answer to a request. */
     serve(computer: string, ref: string, as: FileReader, res: http.ServerResponse): void {
-        if (computer !== this.ownId()) throw new Refusal("That file is kept by another computer. Hand it to a block there", ErrorCode.NOT_FOUND);
+        if (computer !== this.ownId()) throw new Refusal(t("blockFiles.elsewhere"), ErrorCode.NOT_FOUND);
         const kept = this.readable(ref, as);
         const body = fs.createReadStream(this.pathOf(ref));
         body.once("open", () => {
@@ -205,7 +206,7 @@ export class BlockFiles {
         let released = deleting.length;
         const there = await Promise.all(
             [...elsewhere].map(async ([computer, theirs]) => {
-                if (!this.peers) throw new Refusal("Files kept by another computer can't be let go of: this one has none paired", ErrorCode.NOT_FOUND);
+                if (!this.peers) throw new Refusal(t("blockFiles.noPeers"), ErrorCode.NOT_FOUND);
                 const { answer } = await this.peers.askComputer(computer, "blocks:file-release", { files: theirs, ...(as === null ? {} : { as }) });
                 return (answer as { released: number }).released;
             }),
@@ -267,13 +268,13 @@ export class BlockFiles {
     /** A file another computer keeps, copied here for a call; `caller` must be able to read it there. */
     private async bring(file: BlockFile, caller: FileReader, signal?: AbortSignal): Promise<BlockFile> {
         signal?.throwIfAborted();
-        if (!this.peers) throw new Refusal(`${file.name} is kept by another computer, and this one has none paired`, ErrorCode.NOT_FOUND);
+        if (!this.peers) throw new Refusal(t("blockFiles.noPeersToBring", { name: file.name }), ErrorCode.NOT_FOUND);
         let asked: Awaited<ReturnType<Peers["askComputer"]>>;
         try {
             asked = await this.peers.askComputer(file.computer, "blocks:file-lend", { ref: file.ref, panelId: caller });
         } catch (err) {
-            if (err instanceof PeerRefusal || err instanceof Refusal) throw new Refusal(`${file.name}: ${err.message}`, ErrorCode.NOT_FOUND);
-            throw new Refusal(`${file.name} is kept by a computer that can't be reached. Make sure it's on and connected`, ErrorCode.UNAVAILABLE);
+            if (err instanceof PeerRefusal || err instanceof Refusal) throw new Refusal(t("blockFiles.said", { name: file.name, reason: err.message }), ErrorCode.NOT_FOUND);
+            throw new Refusal(t("blockFiles.unreachable", { name: file.name }), ErrorCode.UNAVAILABLE);
         }
         const { name, type, size } = asked.answer as { name: string; type: string; size: number };
         if (size > (await this.room())) throw noRoom(name);
@@ -284,7 +285,7 @@ export class BlockFiles {
         } catch (err) {
             await fs.promises.rm(this.pathOf(ref), { force: true });
             if (signal?.aborted) throw signal.reason;
-            throw new Refusal(`${file.name} didn't come from the computer that keeps it: ${errorMessage(err)}`, ErrorCode.UNAVAILABLE);
+            throw new Refusal(t("blockFiles.notBrought", { name: file.name, reason: errorMessage(err) }), ErrorCode.UNAVAILABLE);
         }
         const kept: Kept = { name, type, size, readers: new Set(caller === null ? [] : [caller]), usedAt: this.now() };
         this.kept.set(ref, kept);

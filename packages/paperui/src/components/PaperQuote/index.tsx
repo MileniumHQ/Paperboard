@@ -6,6 +6,7 @@ import { PaperButton } from "../PaperButton";
 import { roleVars, isPaperRole } from "../../utils/colors";
 import type { PaperRole } from "../../types";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export type PaperQuoteVariant = "monochrome" | PaperRole;
 
@@ -70,8 +71,8 @@ export function PaperQuote(props: ParentProps<PaperQuoteProps>) {
                         variant="text"
                         icon
                         class={styles.dismiss}
-                        aria-label="Dismiss"
-                        title="Dismiss"
+                        aria-label={t("quote.dismiss")}
+                        title={t("quote.dismiss")}
                         onClick={() => dismiss()()}
                     >
                         <PaperIcon>close</PaperIcon>

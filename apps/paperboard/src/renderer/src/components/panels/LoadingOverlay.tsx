@@ -2,6 +2,7 @@ import { type Component, type JSX, onMount, Show } from "solid-js";
 import { flyFrom, PaperError, PaperProgress, PaperText } from "@mileniumhq/paperui";
 import motion from "../../motion/opening.module.css";
 import styles from "./frame.module.css";
+import { t } from "../../../../shared/lang";
 
 export interface LoadingOverlayProps {
     /** the icon of what is loading, in the middle */
@@ -44,7 +45,7 @@ const LoadingOverlay: Component<LoadingOverlayProps> = (props) => {
                         when={props.error}
                         fallback={
                             <>
-                                <PaperProgress aria-label={props.label ?? "Loading"} class={`${styles.overlayProgress} ${motion.progress}`} />
+                                <PaperProgress aria-label={props.label ?? t("loadingOverlay.loading")} class={`${styles.overlayProgress} ${motion.progress}`} />
                                 <Show when={props.note}>
                                     {(note) => <PaperText preset="hint" role="status">{note()}</PaperText>}
                                 </Show>
@@ -56,9 +57,9 @@ const LoadingOverlay: Component<LoadingOverlayProps> = (props) => {
                                 <PaperError
                                     fill
                                     alert
-                                    title={props.errorTitle ?? "Couldn't load"}
+                                    title={props.errorTitle ?? t("loadingOverlay.loadFailed")}
                                     error={error()}
-                                    action={props.onRetry ? { label: props.retryLabel ?? "Reload", onClick: props.onRetry } : undefined}
+                                    action={props.onRetry ? { label: props.retryLabel ?? t("loadingOverlay.reload"), onClick: props.onRetry } : undefined}
                                 />
                             </div>
                         )}

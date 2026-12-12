@@ -4,6 +4,7 @@
 
 import fs from "node:fs";
 import zlib from "node:zlib";
+import { t } from "../lang";
 
 const MAX32 = 0xffffffff;
 /** how many bytes of headers wait to be written together */
@@ -122,7 +123,7 @@ export class ZipWriter {
             deflate.end();
             await packing;
             const end = this.at;
-            if (!big && (entry.size > MAX32 || entry.packed > MAX32)) throw new Error(`“${name}” grew while it was being packed.`);
+            if (!big && (entry.size > MAX32 || entry.packed > MAX32)) throw new Error(t("errors.grewWhilePacked", { name }));
             this.at = entry.offset;
             await this.write(localHeader(entry, big));
             this.at = end;

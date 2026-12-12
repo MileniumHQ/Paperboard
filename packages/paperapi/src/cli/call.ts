@@ -149,10 +149,11 @@ export async function runRestart(panelArg: string | undefined, output: Output): 
             answer = await connection.call("panel:restartService", { panelId: panel }, 60_000);
         } catch (err) {
             if (!(err instanceof DaemonError)) throw err;
-            const reason = err.message.replace(/^Restart failed: /, "");
+            // the daemon says what failed ("Restart failed: …") in the language Paperboard shows,
+            // so which failure it is comes from the code
             throw new CliError(
-                `${panel}'s service did not restart: ${reason}`,
-                /is not installed/.test(reason) ? "Link it first: paperapi link" : `Watch it start: paperapi monitor --panel ${panel}`,
+                err.message,
+                err.code === "NOT_FOUND" ? "Link it first: paperapi link" : `Watch it start: paperapi monitor --panel ${panel}`,
             );
         }
         if (!answer.restarted) {

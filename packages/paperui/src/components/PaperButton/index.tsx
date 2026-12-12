@@ -9,6 +9,7 @@ import hidden from "../shared/visuallyHidden.module.css";
 import type { PaperButtonVariant } from "../../types";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export type PaperButtonSize = "tiny" | "small" | "medium" | "large";
 
@@ -36,7 +37,7 @@ export interface PaperButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonEle
      * createAction's `done` is this.
      */
     done?: boolean;
-    /** what a screen reader hears when `done` shows, such as "Saved" (default "Done") */
+    /** what a screen reader hears when `done` shows, such as "Saved" (default "Done", in the person's language) */
     doneLabel?: string;
 }
 
@@ -203,7 +204,7 @@ export function PaperButton(props: PaperButtonProps) {
                 )}
             </Show>
             <span class={hidden.visuallyHidden} aria-live="polite">
-                {flashing() ? (local.doneLabel ?? "Done") : ""}
+                {flashing() ? (local.doneLabel ?? t("button.done")) : ""}
             </span>
         </Dynamic>
     );

@@ -19,6 +19,7 @@ import "./widget.css";
 import { terminalContract, type CommandRun } from "./lib/contract";
 import { describeRun, runErrorStands, type RunTone } from "./lib/runStatus";
 import { createAgoClock } from "./lib/clock";
+import { t } from "./lang";
 
 const TONE_ROLE: Record<RunTone, PaperRole | undefined> = {
     idle: undefined,
@@ -78,7 +79,7 @@ function PinnedCommand(props: { widget: WidgetContext }) {
 
     // every state that isn't the command itself: same header, a message in the body
     const notice = (title: string, description: string, tone: PaperRole | undefined, action?: () => void, actionLabel?: string) => (
-        <PaperWidget title="Pinned command" icon="terminal">
+        <PaperWidget title={t("widget.title")} icon="terminal">
             {/* the tile has room for a title and one action; the reason is the tooltip */}
             <PaperWidgetMessage title={title} tone={tone} hint={description}>
                 {action ? (
@@ -94,14 +95,14 @@ function PinnedCommand(props: { widget: WidgetContext }) {
         <Switch>
             {/* unavailable is not "no such command"; Retry shows the read going out */}
             <Match when={!read.loading() && read.error()}>
-                {(why) => notice("Terminal not answering", why(), "danger", () => void read.reload(), "Retry")}
+                {(why) => notice(t("widget.notAnswering"), why(), "danger", () => void read.reload(), t("widget.retry"))}
             </Match>
-            <Match when={!state()}>{notice("Loading…", "", undefined)}</Match>
+            <Match when={!state()}>{notice(t("widget.loading"), "", undefined)}</Match>
             <Match when={state()?.savedCommandsError}>
-                {(why) => notice("Saved commands unreadable", why(), "danger", () => props.widget.openPanel(), "Open")}
+                {(why) => notice(t("widget.unreadable"), why(), "danger", () => props.widget.openPanel(), t("widget.open"))}
             </Match>
             <Match when={!command()}>
-                {notice("Command removed", "It is no longer saved in Terminal; open the panel to pin another", "warning", () => props.widget.openPanel(), "Open")}
+                {notice(t("widget.removed"), t("widget.removedDescription"), "warning", () => props.widget.openPanel(), t("widget.open"))}
             </Match>
             <Match when={command()}>
                 {(saved) => (
@@ -114,8 +115,8 @@ function PinnedCommand(props: { widget: WidgetContext }) {
                                 size="tiny"
                                 icon
                                 disabled={running() || starting()}
-                                aria-label={`Run ${saved().label}`}
-                                title={running() ? "Running" : `Run ${saved().command}`}
+                                aria-label={t("common.runCommand", { command: saved().label })}
+                                title={running() ? t("widget.running") : t("common.runCommand", { command: saved().command })}
                                 onClick={() => void start()}
                             >
                                 <PaperIcon>play_arrow</PaperIcon>
@@ -134,7 +135,7 @@ function PinnedCommand(props: { widget: WidgetContext }) {
                                 />
                             }
                         >
-                            <PaperWidgetStat value="Not started" caption={runError()} tone="danger" title={runError()} role="alert" />
+                            <PaperWidgetStat value={t("widget.notStarted")} caption={runError()} tone="danger" title={runError()} role="alert" />
                         </Show>
                     </PaperWidget>
                 )}

@@ -6,6 +6,7 @@ import { FRAME_LOOK_MESSAGE, MOBILE_MODE_MESSAGE, frameLook, mobileMode, require
 import type { LoadQueue } from "../../lib/loadQueue";
 import type { Handoff, HandoffAnswer } from "../../lib/panelHandoffs";
 import styles from "./Home.module.css";
+import { t } from "../../../../shared/lang";
 
 // A widget that never answers the readiness challenge is a failure the
 // user can see and retry, the same budget a panel frame gets.
@@ -80,7 +81,7 @@ const PanelWidgetFrame: Component<PanelWidgetFrameProps> = (props) => {
         const receive = (event: MessageEvent) => {
             if (mine.cancelled || event.source !== frame?.contentWindow || event.data?.generation !== mine.generation) return;
             if (event.data.type === "paperboard:ready" && event.data.panelId === props.panelId) settle();
-            else if (event.data.type === "paperboard:failed") settle(String(event.data.message || "The widget failed to start"));
+            else if (event.data.type === "paperboard:failed") settle(String(event.data.message || t("widgetTile.failedToStart")));
             else if (event.data.type === "paperboard:widget-open-panel") {
                 const requestId: unknown = event.data.requestId;
                 // the answer goes to this document, not one loaded after it
@@ -90,7 +91,7 @@ const PanelWidgetFrame: Component<PanelWidgetFrameProps> = (props) => {
                               if (attempt === mine) post({ type: WIDGET_HANDOFF_RESULT_MESSAGE, requestId, ...result });
                           }
                         : undefined;
-                if (!props.onOpenPanel) answer?.({ taken: false, error: "Put the widget on Home first." });
+                if (!props.onOpenPanel) answer?.({ taken: false, error: t("widgetTile.notOnHome") });
                 else props.onOpenPanel(answer && typeof requestId === "string" ? { requestId, handoff: event.data.handoff, answer } : undefined);
             }
             // frames can't vibrate; the shell plays it, if it is a kind it knows
@@ -100,7 +101,7 @@ const PanelWidgetFrame: Component<PanelWidgetFrameProps> = (props) => {
         void slot.granted.then(() => {
             // released while waiting its turn: this frame is gone or replaced
             if (mine.cancelled || !frame) return;
-            timer = setTimeout(() => settle("The widget did not finish connecting to its panel's service."), READY_TIMEOUT_MS);
+            timer = setTimeout(() => settle(t("widgetTile.didNotConnect")), READY_TIMEOUT_MS);
             frame.src = panelUrl(props.computerId, props.panelId, `widget.html?generation=${mine.generation}`);
         });
     };
@@ -132,7 +133,7 @@ const PanelWidgetFrame: Component<PanelWidgetFrameProps> = (props) => {
                 ref={frame}
                 class={styles.frame}
                 title={props.label}
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                sandbox="allow-scripts allow-same-origin allow-forms allow-popups" /* strings: iframe permissions */
                 classList={{ [styles.unpainted]: !ready() || Boolean(failure()) }}
                 onLoad={() => {
                     // a load of an earlier attempt's document, before this one's src is set
@@ -158,7 +159,7 @@ const PanelWidgetFrame: Component<PanelWidgetFrameProps> = (props) => {
             <Show when={failure()}>
                 <div class={styles.tileStatus} role="alert">
                     <PaperText preset="hint">{failure()}</PaperText>
-                    <PaperButton size="tiny" variant="text" onClick={start}>Reload widget</PaperButton>
+                    <PaperButton size="tiny" variant="text" onClick={start}>{t("widgetTile.reload")}</PaperButton>
                 </div>
             </Show>
         </>

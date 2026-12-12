@@ -63,6 +63,7 @@ import { INSTALL_OWNED_CONFIG_KEYS } from "../../software/installRecord";
 import { providerFor } from "./providers";
 import { isSupportedMcVersion, MIN_SUPPORTED_MC_VERSION, versionSupports } from "../../lib/versionProfile";
 import { gamerulesFor } from "../../core/gamerules";
+import { t } from "../../lang";
 
 const loaderDeps = (ctx: Server) => ({ serverDir: () => ctx.root() });
 
@@ -75,7 +76,7 @@ const bedrockNaming = (ctx: Server) =>
 // "Banned pxlkt: reason" and "Unbanned pxlkt" (1.12 adds "player")
 async function banCommand(ctx: Server, verb: "ban" | "pardon", name: string, command: string): Promise<void> {
     const done = new RegExp(`\\b${verb === "ban" ? "Banned" : "Unbanned"} (player )?${nameInAnswer(name)}\\b`, "i");
-    await answeredCommand(ctx, command, done, verb === "ban" ? `the ban of ${name}` : `the pardon of ${name}`, { list: "banned", name, on: verb === "ban" });
+    await answeredCommand(ctx, command, done, verb === "ban" ? t("games.minecraft.calls.banOf", { name }) : t("games.minecraft.calls.pardonOf", { name }), { list: "banned", name, on: verb === "ban" });
 }
 
 /** Kicks or bans a player, with the reason they see when one is given, once the server has; a ban once it has recorded it. */
@@ -85,14 +86,14 @@ export async function punishPlayer(ctx: Server, verb: "kick" | "ban", player: un
     const command = why ? `${verb} ${name} ${why}` : `${verb} ${name}`;
     if (verb === "ban") await banCommand(ctx, "ban", name, command);
     // "Kicked pxlkt: reason"; 1.12 says "Kicked pxlkt from the game"
-    else await answeredCommand(ctx, command, new RegExp(`\\bKicked ${nameInAnswer(name)}\\b`, "i"), `the kick of ${name}`);
+    else await answeredCommand(ctx, command, new RegExp(`\\bKicked ${nameInAnswer(name)}\\b`, "i"), t("games.minecraft.calls.kickOf", { name }));
 }
 
 /** Pardons or kills a player, once the server has; a pardon once it has recorded it. */
 export async function playerCommand(ctx: Server, verb: "pardon" | "kill", player: unknown): Promise<void> {
     const name = assertPlayerName(player);
     if (verb === "pardon") await banCommand(ctx, "pardon", name, `pardon ${name}`);
-    else await answeredCommand(ctx, `kill ${name}`, new RegExp(`\\bKilled ${nameInAnswer(name)}\\b`, "i"), `the kill of ${name}`);
+    else await answeredCommand(ctx, `kill ${name}`, new RegExp(`\\bKilled ${nameInAnswer(name)}\\b`, "i"), t("games.minecraft.calls.killOf", { name }));
 }
 
 /** Makes a player an operator or whitelisted, or takes it back; edits the lists' files while offline. */
@@ -102,20 +103,20 @@ export async function flagPlayer(ctx: Server, flag: PlayerFlag, player: unknown,
 
 /** Makes a world the one the server starts with; a new name is made on the next start. */
 export async function activateWorld(ctx: Server, levelName: unknown, seed?: string, createOnly = false): Promise<SetActiveWorldResult> {
-    if (!levelName || typeof levelName !== "string") throw new Error("World name is required");
+    if (!levelName || typeof levelName !== "string") throw new Error(t("games.minecraft.calls.worldNameRequired"));
     const result = await setActiveWorld(ctx, levelName, seed, createOnly);
     return result;
 }
 
 /** Moves a world's folders to the trash. */
 export async function removeWorld(ctx: Server, levelName: unknown): Promise<void> {
-    if (!levelName || typeof levelName !== "string") throw new Error("World name is required");
+    if (!levelName || typeof levelName !== "string") throw new Error(t("games.minecraft.calls.worldNameRequired"));
     await deleteActiveWorldDirs(ctx, levelName);
 }
 
 /** Moves one plugin's jar to the trash. */
 export async function removePlugin(ctx: Server, filename: unknown): Promise<void> {
-    if (!filename || typeof filename !== "string") throw new Error("Filename is required");
+    if (!filename || typeof filename !== "string") throw new Error(t("games.minecraft.calls.filenameRequired"));
     await deletePlugin(ctx, filename);
 }
 
@@ -128,11 +129,11 @@ export async function removePlugin(ctx: Server, filename: unknown): Promise<void
  * turning it back on keeps them.
  */
 export async function setCrossplay(ctx: Server, on: unknown): Promise<CrossplayView> {
-    if (typeof on !== "boolean") throw new Error("Say whether crossplay is on or off");
-    if (isInstallRunning(ctx)) throw new Error(`A server install is running; turn crossplay ${on ? "on" : "off"} once it finishes.`);
+    if (typeof on !== "boolean") throw new Error(t("games.minecraft.calls.crossplayOnOrOff"));
+    if (isInstallRunning(ctx)) throw new Error(on ? t("games.minecraft.calls.crossplayInstallRunningOn") : t("games.minecraft.calls.crossplayInstallRunningOff"));
     const software = minecraftSoftware(ctx.state.serverSoftware);
     const platform = CROSSPLAY[software];
-    if (!platform) throw new Error(`Crossplay needs Paper, Fabric or NeoForge, not ${SOFTWARE[software].name}.`);
+    if (!platform) throw new Error(t("games.minecraft.calls.crossplayNeeds", { software: SOFTWARE[software].name }));
     const jars = await findCrossplayJars(software, loaderDeps(ctx));
     if (!on) {
         if (jars.geyser) await deletePlugin(ctx, jars.geyser);
@@ -160,17 +161,17 @@ export async function setCrossplay(ctx: Server, on: unknown): Promise<CrossplayV
 /** Installs a server software for a Minecraft version over the stopped server; a `signal` that aborts stops its download. */
 export async function installVersion(ctx: Server, rawSoftware: unknown, rawVersion: unknown, signal?: AbortSignal) {
     if (!isServerSoftware(rawSoftware)) {
-        throw new Error(`Unknown server software: ${JSON.stringify(rawSoftware)}`);
+        throw new Error(t("games.minecraft.calls.unknownSoftware", { software: JSON.stringify(rawSoftware) }));
     }
     const version = assertSingleLine(rawVersion, "version", 64);
     if (!isSupportedMcVersion(version)) {
         throw new Error(
-            `Minecraft ${version} is below Paperboard's minimum supported version (${MIN_SUPPORTED_MC_VERSION}).`,
+            t("games.minecraft.launch.belowMinimum", { version, minimum: MIN_SUPPORTED_MC_VERSION }),
         );
     }
     // the owner enforces offline, not just the button
     if (ctx.state.serverStatus !== "offline") {
-        throw new Error("Stop the server before switching versions");
+        throw new Error(t("games.minecraft.calls.stopBeforeSwitching"));
     }
     const outcome = await installServerSoftware(ctx, rawSoftware, version, liveInstallDeps(ctx, signal));
     return outcome;
@@ -178,9 +179,9 @@ export async function installVersion(ctx: Server, rawSoftware: unknown, rawVersi
 
 /** The name the server's player files give a UUID. */
 export async function playerForUuid(ctx: Server, uuid: unknown): Promise<string> {
-    if (!uuid || typeof uuid !== "string") throw new Error("UUID is required");
+    if (!uuid || typeof uuid !== "string") throw new Error(t("games.minecraft.calls.uuidRequired"));
     const name = await usernameFromUuid(ctx, uuid);
-    if (!name) throw new Error(`No username on file for UUID ${uuid}`);
+    if (!name) throw new Error(t("games.minecraft.calls.noUsername", { uuid }));
     return name;
 }
 
@@ -195,7 +196,7 @@ export const minecraftCalls: ServerCalls = {
     setActiveWorld: (ctx: Server, inputs: { levelName: string; seed?: string; createOnly?: boolean }) =>
         activateWorld(ctx, inputs?.levelName, inputs?.seed, inputs?.createOnly === true),
     setGamerule: (ctx: Server, inputs: { name?: string; value?: string }) => {
-        if (!inputs?.name || !inputs?.value) throw new Error("Game rule name and value are required");
+        if (!inputs?.name || !inputs?.value) throw new Error(t("games.minecraft.calls.gameruleRequired"));
         return setGamerule(ctx, inputs.name, inputs.value);
     },
     deleteWorld: async (ctx: Server, inputs: { levelName: string }) => {
@@ -268,9 +269,9 @@ export const minecraftCalls: ServerCalls = {
         return true;
     },
     retryRecovery: async (ctx: Server) => {
-        if (isInstallRunning(ctx)) throw new Error("An install is running; retry when it finishes.");
+        if (isInstallRunning(ctx)) throw new Error(t("games.minecraft.calls.installRunningRetry"));
         const settled = await settleInterruptedWork(ctx);
-        if (!settled) throw new Error(ctx.state.recoveryBlock ?? "The interrupted work could not be cleaned up.");
+        if (!settled) throw new Error(ctx.state.recoveryBlock ?? t("games.minecraft.calls.cleanupFailed"));
         return true;
     },
     writeServerProperties: async (ctx: Server, inputs: { values: Record<string, string> }) => {
@@ -287,7 +288,7 @@ export const minecraftCalls: ServerCalls = {
         // panel launch and later delete files it never installed
         for (const key of INSTALL_OWNED_CONFIG_KEYS) {
             if (Object.prototype.hasOwnProperty.call(patch, key)) {
-                throw new Error(`"${key}" is set by installing a server version, not by a config patch`);
+                throw new Error(t("games.minecraft.calls.setByInstall", { key }));
             }
         }
         await updatePanelConfig(ctx, patch);
@@ -317,7 +318,7 @@ export const minecraftCalls: ServerCalls = {
     listSoftwareVersions: async (ctx: Server, inputs: { software?: string }) => {
         const software = inputs?.software;
         if (!isServerSoftware(software)) {
-            throw new Error(`Unknown server software: ${JSON.stringify(software)}`);
+            throw new Error(t("games.minecraft.calls.unknownSoftware", { software: JSON.stringify(software) }));
         }
         return providerFor(software).listVersions();
     },
@@ -325,7 +326,7 @@ export const minecraftCalls: ServerCalls = {
         readLoaderSettings(minecraftSoftware(ctx.state.serverSoftware), loaderDeps(ctx)),
     writeLoaderSetting: async (ctx: Server, inputs: { id?: string; value?: string }) => {
         if (isInstallRunning(ctx)) {
-            throw new Error("A server install is running; change loader settings once it finishes.");
+            throw new Error(t("games.minecraft.calls.installRunningLoader"));
         }
         return writeLoaderSetting(minecraftSoftware(ctx.state.serverSoftware), inputs?.id, inputs?.value, loaderDeps(ctx));
     },
@@ -340,7 +341,7 @@ export const minecraftCalls: ServerCalls = {
     },
     writeCrossplaySetting: async (ctx: Server, inputs: { id?: string; value?: string }) => {
         if (isInstallRunning(ctx)) {
-            throw new Error("A server install is running; change crossplay settings once it finishes.");
+            throw new Error(t("games.minecraft.calls.installRunningCrossplay"));
         }
         return writeCrossplaySetting(minecraftSoftware(ctx.state.serverSoftware), inputs?.id, inputs?.value, loaderDeps(ctx));
     },
@@ -387,7 +388,7 @@ export const minecraftCalls: ServerCalls = {
         listDatapackVersions(inputs?.projectId, ctx.state.serverVersion, liveDatapackDeps(ctx)),
     installDatapack: async (ctx: Server, inputs: { projectId?: string; versionId?: string }) => {
         if (!versionSupports(ctx.state.serverVersion, "datapacks")) {
-            throw new Error("Datapacks need Minecraft 1.13 or newer.");
+            throw new Error(t("games.minecraft.calls.datapacksNeed"));
         }
         return installDatapack(
             { projectId: inputs?.projectId, versionId: inputs?.versionId },
@@ -407,7 +408,7 @@ export const minecraftCalls: ServerCalls = {
         inputs: { projectId?: string; versionId?: string; url?: string },
     ) => {
         const deps = liveResourcePackDeps(ctx);
-        if (inputs?.projectId && inputs?.url) throw new Error("Choose a Modrinth pack or a URL, not both");
+        if (inputs?.projectId && inputs?.url) throw new Error(t("games.minecraft.calls.packOrUrl"));
         if (inputs?.url) return selectCustomResourcePack({ url: inputs.url }, deps);
         return selectModrinthResourcePack(
             { projectId: inputs?.projectId, versionId: inputs?.versionId },
@@ -424,13 +425,13 @@ export const minecraftCalls: ServerCalls = {
     installModpack: async (ctx, { projectId, versionId }) => {
         // checked and claimed with no await between: a start cannot slip in
         if (ctx.state.serverStatus !== "offline") {
-            throw new Error("Stop the server before installing a modpack");
+            throw new Error(t("games.minecraft.calls.stopBeforeInstallingPack"));
         }
         return withInstallLock(ctx, () => installModpack({ projectId, versionId }, minecraftSoftware(ctx.state.serverSoftware), liveModpackDeps(ctx)));
     },
     removeModpack: async (ctx) => {
         if (ctx.state.serverStatus !== "offline") {
-            throw new Error("Stop the server before removing the modpack");
+            throw new Error(t("games.minecraft.calls.stopBeforeRemovingPack"));
         }
         return withInstallLock(ctx, () => removeModpack(liveModpackDeps(ctx)));
     },
@@ -438,13 +439,13 @@ export const minecraftCalls: ServerCalls = {
         withInstallLock(ctx, () => uploadPlugins(inputs?.stage, minecraftSoftware(ctx.state.serverSoftware), liveUploadDeps(ctx))),
     uploadDatapacks: async (ctx: Server, inputs: { stage?: string }) => {
         if (!versionSupports(ctx.state.serverVersion, "datapacks")) {
-            throw new Error("Datapacks need Minecraft 1.13 or newer.");
+            throw new Error(t("games.minecraft.calls.datapacksNeed"));
         }
         return withInstallLock(ctx, () => uploadDatapacks(inputs?.stage, liveUploadDeps(ctx)));
     },
     uploadModpack: async (ctx: Server, inputs: { stage?: string }) => {
         if (ctx.state.serverStatus !== "offline") {
-            throw new Error("Stop the server before installing a modpack");
+            throw new Error(t("games.minecraft.calls.stopBeforeInstallingPack"));
         }
         const outcome = await withInstallLock(ctx, () => uploadModpack(inputs?.stage, minecraftSoftware(ctx.state.serverSoftware), liveModpackDeps(ctx)));
         return outcome;

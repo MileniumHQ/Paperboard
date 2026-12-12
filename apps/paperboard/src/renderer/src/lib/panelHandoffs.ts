@@ -3,6 +3,7 @@
 // says it takes handoffs. Each is answered once: taken, or why not, and
 // not taken within HANDOFF_WAIT_MS is an answer too.
 import { HANDOFF_WAIT_MS } from "@mileniumhq/paperapi";
+import { t } from "../../../shared/lang";
 
 export type HandoffAnswer = { taken: true } | { taken: false; error: string };
 
@@ -30,7 +31,7 @@ export function handOff(panelKey: string, { requestId, handoff, answer }: Handof
         answer(result);
     };
     const entry: Handoff = { requestId, handoff, answer: once };
-    const late = setTimeout(() => once({ taken: false, error: "The panel didn't open in time. Open it, then try again." }), HANDOFF_WAIT_MS);
+    const late = setTimeout(() => once({ taken: false, error: t("panelHandoffs.late") }), HANDOFF_WAIT_MS);
     queued.set(panelKey, [...(queued.get(panelKey) ?? []), entry]);
     for (const listener of [...(listeners.get(panelKey) ?? [])]) listener();
 }

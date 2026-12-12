@@ -3,6 +3,7 @@ import { PaperButton, PaperIcon, PaperPreviewModal, prefersReducedMotion, usePap
 import type { StoreScreenshot } from "@mileniumhq/paperapi/internal";
 import { shotPicture } from "./library";
 import styles from "./Library.module.css";
+import { t } from "../../../../shared/lang";
 
 /**
  * A panel's screenshots in one row, moved by the arrows or a swipe. The arrows
@@ -11,7 +12,7 @@ import styles from "./Library.module.css";
 const LibraryGallery: Component<{ panelName: string; shots: StoreScreenshot[] }> = (props) => {
     const paper = usePaper();
     const picture = (shot: StoreScreenshot) => shotPicture(shot, paper?.resolvedTheme() === "dark");
-    const alt = (shot: StoreScreenshot, index: number) => shot.alt ?? `${props.panelName} screenshot ${index + 1}`;
+    const alt = (shot: StoreScreenshot, index: number) => shot.alt ?? t("library.screenshot", { name: props.panelName, number: index + 1 });
     const [preview, setPreview] = createSignal<number | null>(null);
     const previewed = () => (preview() === null ? undefined : props.shots[preview()!]);
 
@@ -35,8 +36,8 @@ const LibraryGallery: Component<{ panelName: string; shots: StoreScreenshot[] }>
     });
 
     return (
-        <section class={styles.gallery} aria-label="Screenshots">
-            <PaperButton class={styles.arrow} icon variant="text" aria-label="Previous screenshot" disabled={atStart()} onClick={() => step(-1)}>
+        <section class={styles.gallery} aria-label={t("library.screenshots")}>
+            <PaperButton class={styles.arrow} icon variant="text" aria-label={t("library.previousScreenshot")} disabled={atStart()} onClick={() => step(-1)}>
                 <PaperIcon aria-hidden="true">chevron_left</PaperIcon>
             </PaperButton>
             <div class={styles.shots} ref={track} onScroll={sync}>
@@ -48,7 +49,7 @@ const LibraryGallery: Component<{ panelName: string; shots: StoreScreenshot[] }>
                     )}
                 </For>
             </div>
-            <PaperButton class={styles.arrow} icon variant="text" aria-label="Next screenshot" disabled={atEnd()} onClick={() => step(1)}>
+            <PaperButton class={styles.arrow} icon variant="text" aria-label={t("library.nextScreenshot")} disabled={atEnd()} onClick={() => step(1)}>
                 <PaperIcon aria-hidden="true">chevron_right</PaperIcon>
             </PaperButton>
             <PaperPreviewModal

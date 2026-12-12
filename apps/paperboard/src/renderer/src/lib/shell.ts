@@ -18,6 +18,7 @@ import type {
     ShellWire,
 } from "../../../shared/shellContract";
 import type { PanelPermission, PermissionAnswer } from "../../../shared/panelPermissions";
+import { t } from "../../../shared/lang";
 
 export type { ComputerInfo, ComputerListResult, ComputerProbeResult, ComputerSetupState, DiscoveredComputer, SetupStep } from "../../../shared/shellContract";
 
@@ -113,9 +114,9 @@ export function computerAddress(
     computer: Pick<ComputerInfo, "host" | "port" | "via" | "networkAddress" | "isLocal">,
     options: { inSentence?: boolean } = {},
 ): string {
-    if (computer.via) return `${options.inSentence ? "through" : "Through"} ${computer.via}`;
+    if (computer.via) return options.inSentence ? t("computerAddress.throughInSentence", { via: computer.via }) : t("computerAddress.through", { via: computer.via });
     const address = computer.isLocal ? computer.networkAddress || computer.host : `${computer.host}:${computer.port}`;
-    return options.inSentence ? `at ${address}` : address;
+    return options.inSentence ? t("computerAddress.at", { address }) : address;
 }
 
 /** One file of an installed panel's manifest or store listing, as bytes. */
@@ -169,6 +170,7 @@ export const shellApi = {
     openPanelFolder: (computerId: string, panelId?: string) => shellIpc().invoke("open-panel-folder", { computerId, panelId }),
     getAppVersion: () => shellIpc().invoke("app-version"),
     getLaunchOptions: () => shellIpc().invoke("launch-options"),
+    getLanguage: () => shellIpc().invoke("language"),
     /** whether Paperboard is drawn on a GPU, and again whenever that changes */
     getGraphics: () => shellIpc().invoke("graphics"),
     onGraphicsChanged: (cb: (graphics: PushPayload<"graphics-changed">) => void) => shellIpc().on("graphics-changed", cb),
@@ -177,7 +179,7 @@ export const shellApi = {
  * the signed-out page. Rejects with why when the host refused. */
 export async function signOutOfBrowser(): Promise<void> {
     const res = await fetch("/_shell/sign-out", { method: "POST", headers: { "Content-Type": "application/json" } });
-    if (!res.ok && res.status !== 401) throw new Error(`Paperboard couldn't sign this browser out: HTTP ${res.status} ${await res.text()}`);
+    if (!res.ok && res.status !== 401) throw new Error(t("shell.signOutFailed", { status: res.status, body: await res.text() }));
     forgetBridgeKey();
     location.assign("/signed-out.html");
 }

@@ -2,6 +2,7 @@ import { isSupportedMcVersion } from "../../../lib/versionProfile";
 import { endpoint } from "../../../lib/endpoints";
 import { fetchJson } from "../../../software/http";
 import type { SoftwareProvider, VersionItem } from "../../../software/types";
+import { t } from "../../../lang";
 
 interface PistonManifest {
     versions?: { id: string; type: string; url: string; releaseTime?: string }[];
@@ -25,20 +26,20 @@ export const vanillaProvider: SoftwareProvider = {
     },
 
     async resolveBuild(mcVersion, pinned) {
-        if (pinned !== undefined) throw new Error("Vanilla has no builds to pin");
+        if (pinned !== undefined) throw new Error(t("games.minecraft.providers.vanillaNoPin"));
         const data = await getPistonManifest();
         const version = (data.versions || []).find((v) => v.id === mcVersion);
-        if (!version) throw new Error(`Version ${mcVersion} not found`);
+        if (!version) throw new Error(t("games.minecraft.providers.vanillaNotFound", { version: mcVersion }));
 
         const versionData = await fetchJson<{
             downloads?: { server?: { url?: string; sha1?: string } };
         }>(version.url);
         const server = versionData.downloads?.server;
-        if (!server?.url) throw new Error(`No server jar for ${mcVersion}`);
+        if (!server?.url) throw new Error(t("games.minecraft.providers.vanillaNoJar", { version: mcVersion }));
         // no checksum from the manifest means no install — never proceed with
         // an undefined sha1 (same rule as the registry and Modrinth paths)
         if (typeof server.sha1 !== "string" || !server.sha1) {
-            throw new Error(`Mojang published no sha1 for ${mcVersion}; refusing to download unverified`);
+            throw new Error(t("games.minecraft.providers.vanillaNoHash", { version: mcVersion }));
         }
         return { build: null, artifact: { url: server.url, sha1: server.sha1 } };
     },

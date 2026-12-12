@@ -5,13 +5,13 @@
 // reading outside the buffer.
 
 import { InputEnd, type Sink } from "./sink";
+import { damaged } from "./errors";
 
 const PROB_INIT = 1024;
 const MODEL_BITS = 11;
 const MOVE_BITS = 5;
 const TOP = 0x1000000;
 
-const damaged = (why: string) => new Error(`is damaged: ${why}`);
 
 export class RangeDecoder {
     range = 0xffffffff;

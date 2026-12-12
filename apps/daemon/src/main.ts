@@ -12,7 +12,10 @@ import { CliHandledExit, CliUsageError, EXIT, parseCli } from "./cli/cli";
 import * as fs from "fs";
 import * as path from "path";
 import { setSupervisorBinary } from "./workloads/supervisorBinary";
-import { getPaperboardDir } from "./core/paths";
+import { getLocalDir, getPaperboardDir } from "./core/paths";
+import { keptLanguage, systemLanguages } from "./core/language";
+import { languageFor, setLanguage, type Language } from "@mileniumhq/paperapi/strings";
+import { logger } from "./core/logger";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { isRecord } from "./core/storage";
 
@@ -65,6 +68,17 @@ async function readSupervisor(): Promise<Uint8Array> {
     }
 }
 
+/** The language the app last said here (core/language.ts); the system's when what it kept can't be read, which the log says. */
+function startLanguage(): Language {
+    try {
+        return keptLanguage(getLocalDir());
+    } catch (err) {
+        // quiet: the next app to connect says its language again, and that write replaces the file
+        logger.error("[language] the kept language can't be read; the system's shows:", err);
+        return languageFor(systemLanguages());
+    }
+}
+
 async function main(): Promise<void> {
     setSupervisorBinary(readSupervisor);
     // a wrong command line was printed with its usage; nothing starts
@@ -75,6 +89,8 @@ async function main(): Promise<void> {
         if (err instanceof CliHandledExit || err instanceof CliUsageError) process.exit(err.exitCode);
         throw err;
     }
+    // a panel's service is started with its language (PAPERBOARD_LANGUAGE)
+    if (command.kind !== "panel-service") setLanguage(startLanguage());
     switch (command.kind) {
         // Compiled-binary service mode: the daemon re-invokes itself to run
         // an installed panel's service module in its own process, so a

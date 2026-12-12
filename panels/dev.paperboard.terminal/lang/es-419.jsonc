@@ -1,0 +1,496 @@
+{
+    "common": {
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "copy": "Copiar",
+        "paste": "Pegar",
+        "tryAgain": "Intentar de nuevo",
+        "newTab": "Nueva pestaña",
+        "renameTab": "Renombrar pestaña",
+        "closeTab": "Cerrar pestaña",
+        "closeSplit": "Cerrar división",
+        "savedCommands": "Comandos guardados",
+        "runCommand": "Ejecutar {command}"
+    },
+    "start": {
+        "failed": "No se pudo iniciar la terminal",
+        "reload": "Recargar"
+    },
+    "tabs": {
+        "named": "{name} — {program}",
+        "onComputer": "{computer}: {title}",
+        "secondShell": "{tab}, segundo shell",
+        "defaultName": "Pestaña {number}"
+    },
+    "toolbar": {
+        "newTabOnComputer": "Nueva pestaña en otra computadora",
+        "newTabWithShell": "Nueva pestaña con otro shell",
+        "split": "Dividir",
+        "tabsAlongTop": "Pestañas arriba",
+        "tabsDownSide": "Pestañas al costado"
+    },
+    "menus": {
+        "splitRight": "Dividir a la derecha",
+        "splitDown": "Dividir hacia abajo",
+        "copyLastOutput": "Copiar última salida",
+        "find": "Buscar…",
+        "previousPrompt": "Prompt anterior",
+        "nextPrompt": "Prompt siguiente",
+        "newTabOn": "Nueva pestaña en",
+        "onComputerWith": "En {computer} con",
+        "newTabWith": "Nueva pestaña con",
+        "defaultShell": "Predeterminado"
+    },
+    "computerStatus": {
+        "connecting": "Conectando…",
+        "off": "Apagada",
+        "outdated": "Necesita una actualización",
+        "missing": "Aún sin Terminal",
+        "disabled": "Terminal está desactivado allí"
+    },
+    "shortcuts": {
+        "ctrlShift": "Ctrl+Shift+{key}"
+    },
+    "find": {
+        "placeholder": "Buscar",
+        "label": "Buscar en esta terminal",
+        "noMatches": "Sin resultados",
+        "previous": "Resultado anterior",
+        "next": "Resultado siguiente",
+        "close": "Cerrar búsqueda"
+    },
+    "notices": {
+        "tabsUnreadableOn": "No se pudieron leer las pestañas de {computer}",
+        "away": "{title}. {message}",
+        "stillConnecting": "{computer} sigue conectándose."
+    },
+    "sessionErrors": {
+        "start": "Shell sin iniciar",
+        "scrollback": "Salida sin guardar",
+        "folder": "Carpeta sin guardar",
+        "size": "Tamaño de pantalla sin enviar"
+    },
+    "empty": {
+        "tabsUnreadable": "No se pudieron leer tus pestañas",
+        "notAnswering": "El servicio de terminal no responde",
+        "noTerminals": "No hay terminales abiertas",
+        "noTerminalsDescription": "Abre una pestaña nueva para iniciar un shell."
+    },
+    "errors": {
+        "listShells": "No se pudieron listar los shells",
+        "listShellsOn": "No se pudieron listar los shells de {computer}",
+        "listShellsDetail": "{error}. Las pestañas nuevas usan el shell predeterminado.",
+        "closeTab": "No se pudo cerrar la pestaña",
+        "openTab": "No se pudo abrir una pestaña",
+        "openTabOn": "No se pudo abrir una pestaña en {computer}",
+        "rememberTab": "No se pudo recordar la pestaña",
+        "rememberTabDetail": "{error}. La próxima ventana podría abrirse en otra pestaña.",
+        "saveOrder": "No se pudo guardar el orden de las pestañas",
+        "saveOrderDetail": "{error}. Las pestañas volvieron a su orden guardado.",
+        "readOrder": "No se pudo leer el orden de las pestañas",
+        "split": "No se pudo dividir la pestaña",
+        "closeSplit": "No se pudo cerrar la división",
+        "saveLayout": "No se pudo guardar la disposición",
+        "renameTab": "No se pudo renombrar la pestaña",
+        "copy": "No se pudo copiar",
+        "paste": "No se pudo pegar",
+        "copyLastOutput": "No se pudo copiar la última salida",
+        "noLastOutput": "Aún no ha terminado ningún comando en este shell. bash, zsh, fish y PowerShell marcan sus comandos; sh y cmd no.",
+        "clipboardRefusedOutput": "El portapapeles rechazó la salida."
+    },
+    "copied": {
+        "selection": "Selección copiada",
+        "lastOutput": "Última salida copiada"
+    },
+    "screen": {
+        "nothingSelected": "No hay nada seleccionado. Selecciona texto en la pantalla y luego copia.",
+        "clipboardRefusedSelection": "El portapapeles rechazó la selección.",
+        "clipboardUnreadable": "No se pudo leer el portapapeles aquí. Pega con {shortcut} en su lugar.",
+        "notOpen": "Esta terminal no está abierta.",
+        "openLink": "No se pudo abrir el enlace",
+        "notWebAddress": "{link} no es una dirección web. Los enlaces se abren cuando empiezan con https://, o con http:// en esta computadora.",
+        "sendSize": "No se pudo enviar el tamaño de la pantalla",
+        "sizeRefused": "El shell no aceptó el tamaño de esta pantalla, así que las líneas largas podrían ajustarse mal: {error}",
+        "codeFont": "No se pudo cargar la fuente de código",
+        "exited": "Este shell terminó.",
+        "exitedWithCode": "Este shell terminó con el código {code}.",
+        "startNew": "Presiona cualquier tecla para iniciar uno nuevo.",
+        "openFailed": "No se pudo abrir esta terminal: {error}",
+        "pressToRetry": "Presiona cualquier tecla para intentar de nuevo.",
+        "lost": "Se perdió esta terminal: {error}",
+        "pasteTooBig": "Este pegado es de {size} MB, y una terminal acepta como máximo {max} MB a la vez. No se envió nada."
+    },
+    "softKeys": {
+        "label": "Teclas",
+        "hideKeyboard": "Ocultar teclado",
+        "esc": "Esc",
+        "escName": "Escape",
+        "tab": "Tab",
+        "ctrl": "Ctrl",
+        "ctrlName": "Control",
+        "left": "Izquierda",
+        "down": "Abajo",
+        "up": "Arriba",
+        "right": "Derecha",
+        "copyName": "Copiar la selección o la salida del último comando",
+        "alt": "Alt",
+        "pipe": "Barra vertical",
+        "tilde": "Tilde",
+        "slash": "Barra",
+        "dash": "Guion",
+        "home": "Inicio",
+        "end": "Fin",
+        "pageUp": "RePág",
+        "pageUpName": "Retroceder página",
+        "pageDown": "AvPág",
+        "pageDownName": "Avanzar página"
+    },
+    "pasteConfirm": {
+        "title": {
+            "one": "¿Pegar {count} línea?",
+            "other": "¿Pegar {count} líneas?",
+            "many": "¿Pegar {count} de líneas?"
+        },
+        "body": {
+            "one": "Se ejecuta como comando en cuanto se pega.",
+            "other": "Cada línea se ejecuta como comando en cuanto se pega.",
+            "many": "Cada línea se ejecuta como comando en cuanto se pega."
+        }
+    },
+    "closeConfirm": {
+        "stopCommand": "¿Detener {command}?",
+        "stopCommands": {
+            "other": "¿Detener {count} comandos?",
+            "one": "¿Detener {count} comando?",
+            "many": "¿Detener {count} de comandos?"
+        },
+        "stillRunning": {
+            "one": "Sigue en ejecución.",
+            "other": "Siguen en ejecución.",
+            "many": "Siguen en ejecución."
+        },
+        "closesSplit": "Al cerrar la división, se detiene su shell.",
+        "closesTab": "Al cerrar la pestaña, se detienen todos sus shells."
+    },
+    "rename": {
+        "tabName": "Nombre de la pestaña",
+        "saving": "Guardando…"
+    },
+    "savedCommands": {
+        "runOn": "Ejecutar en {computer}",
+        "unreadable": "No se pudieron leer los comandos guardados",
+        "none": "Sin comandos guardados",
+        "manage": "Administrar comandos guardados…",
+        "name": "Nombre (opcional)",
+        "command": "Comando",
+        "full": "Terminal guarda {max} comandos como máximo. Quita uno para guardar otro.",
+        "introOn": "Se guardan en todas tus computadoras. Se ejecutan en {computer}, donde estás ahora.",
+        "intro": "Ejecútalos desde aquí o fija uno en Inicio con el widget Comando fijado.",
+        "readFailed": "No se pudieron leer los comandos guardados",
+        "noneDescription": "Guarda uno abajo.",
+        "remove": "Quitar {command}",
+        "startFailed": "No se pudo iniciar el comando",
+        "saveFailed": "No se pudo guardar el comando",
+        "removeFailed": "No se pudo quitar el comando"
+    },
+    "runStatus": {
+        "justNow": "ahora mismo",
+        "secondsAgo": "hace {seconds} s",
+        "minutesAgo": "hace {minutes} min",
+        "hoursAgo": "hace {hours} h",
+        "daysAgo": "hace {days} d",
+        "notRunYet": "Sin ejecutar",
+        "pressRun": "Presiona Ejecutar para iniciarlo",
+        "notRunYetDetail": "Este comando aún no se ha ejecutado",
+        "running": "Ejecutando…",
+        "startedCaption": "iniciado {ago}",
+        "startedDetail": "Iniciado {ago}",
+        "exit": "Salida {code}",
+        "exitLine": "Salida {code} · {ago}",
+        "exitDetail": "Terminó con el código {code}, {ago}",
+        "timedOut": "Tiempo agotado",
+        "timedOutLine": "Tiempo agotado · {ago}",
+        "timedOutDetail": "Se detuvo tras ejecutarse demasiado tiempo, {ago}",
+        "stopped": "Detenido",
+        "stoppedLine": "Detenido · {ago}",
+        "stoppedDetail": "Se detuvo antes de terminar, {ago}",
+        "failed": "Falló",
+        "failedLine": "Falló · {ago}"
+    },
+    "widget": {
+        "title": "Comando fijado",
+        "notAnswering": "Terminal no responde",
+        "retry": "Reintentar",
+        "loading": "Cargando…",
+        "unreadable": "No se pueden leer los comandos guardados",
+        "open": "Abrir",
+        "removed": "Comando quitado",
+        "removedDescription": "Ya no está guardado en Terminal; abre el panel para fijar otro",
+        "running": "En ejecución",
+        "notStarted": "Sin iniciar"
+    },
+    "service": {
+        "stillStarting": "El servicio de terminal sigue iniciándose",
+        "tabIdRequired": "Se requiere el id de la pestaña de terminal",
+        "unknownTab": "Pestaña de terminal desconocida: {tab}",
+        "unknownTabQuoted": "Pestaña de terminal desconocida “{tab}”",
+        "noTabOpen": "No hay ninguna pestaña de terminal abierta",
+        "notAFolder": "{folder} no es una carpeta de esta computadora",
+        "splitDirection": "Una pestaña se divide a la derecha o hacia abajo",
+        "alreadySplit": "{tab} ya está dividida",
+        "notSplit": "{tab} no está dividida",
+        "labelRequired": "La etiqueta es obligatoria",
+        "positionWhole": "La posición debe ser un número entero de al menos 1",
+        "positionPast": {
+            "one": "La posición {position} está después de la última pestaña; hay {count} pestaña",
+            "other": "La posición {position} está después de la última pestaña; hay {count} pestañas",
+            "many": "La posición {position} está después de la última pestaña; hay {count} de pestañas"
+        },
+        "tabsNotSaved": "No se pudieron guardar tus pestañas: {error}",
+        "tabsUnreadable": "No se pudo leer {file} ({error}), así que Terminal no abrirá una pestaña encima. Repara o mueve ese archivo y reinicia Paperboard.",
+        "tabsFileUnknown": "{file} (en la carpeta de Terminal dentro de los datos de Paperboard; no se pudo encontrar su ruta completa: {error})",
+        "sessionNotCreated": "No se pudo crear la sesión de Terminal “{tab}”; no se enviaron las teclas: {error}",
+        "daemonDidNotStart": "el daemon no inició el proceso",
+        "notSavedScreen": "no es una pantalla guardada",
+        "folderGone": "{folder} ya no existe, así que este shell se inicia en la carpeta personal.",
+        "shellNotStarted": "Este shell no se inició; al abrir su pestaña se intenta de nuevo: {error}",
+        "scrollbackNotSaved": "Lo que imprime este shell no se está guardando, así que no volverá tras un reinicio: {error}",
+        "scrollbackUnreadable": "No se pudo leer la salida anterior de este shell, así que no se muestra, y lo que imprime ahora no se guarda encima: {error}",
+        "folderNotSaved": "{folder} no se guardó como la carpeta de este shell, así que su próximo shell podría iniciarse en otro lugar: {error}",
+        "sizeNotSent": "El tamaño de esta pantalla no llegó al shell, así que las líneas largas podrían ajustarse mal: {error}",
+        "problemOf": "{id}: {error}",
+        "lastTabNotRemembered": "No se recordó la última pestaña",
+        "lastTabNotRememberedDetail": "La próxima ventana podría abrirse en otra pestaña: {error}",
+        "shellStillRunning": "Un shell que no se pudo guardar sigue en ejecución",
+        "closedTabInOrder": "Una pestaña cerrada sigue en el orden de pestañas",
+        "closedTabInOrderDetail": "Mover una pestaña a una posición con un bloque podría quedar desfasado por uno: {error}",
+        "blocksMissedChange": "Bloques no recibió el cambio a {value}",
+        "blocksMissedEvent": "Bloques no recibió {event}"
+    },
+    "savedCommandErrors": {
+        "commandRequired": "Se requiere un comando",
+        "commandTooLong": "Un comando guardado puede tener {max} caracteres como máximo",
+        "commandNul": "Un comando guardado no puede contener un carácter NUL",
+        "nameNul": "Un nombre no puede contener un carácter NUL",
+        "nameControl": "Un nombre no puede contener caracteres de control",
+        "fallbackName": "Comando",
+        "nameTooLong": "Un nombre puede tener {max} caracteres como máximo",
+        "fileNotObject": "el archivo de comandos guardados no es un objeto",
+        "fileVersion": "el archivo de comandos guardados tiene la versión {version}, se esperaba {expected}",
+        "fileNoList": "el archivo de comandos guardados no tiene lista de comandos",
+        "fileBadId": "el archivo de comandos guardados tiene una entrada sin un id válido",
+        "fileBadRunList": "el archivo de comandos guardados tiene una lista de ejecuciones mal formada",
+        "fileBadRun": "el archivo de comandos guardados tiene un registro de ejecución mal formado",
+        "copiedFileBad": "el archivo de comandos copiado no es una lista de ids",
+        "unreadable": "No se pudieron leer los comandos guardados: {error}",
+        "notLoaded": "Los comandos guardados aún no se han cargado",
+        "tooMany": "Puedes guardar {max} comandos como máximo; quita uno primero",
+        "noId": "No se pudo asignar un id de comando; intenta de nuevo",
+        "notSaved": "No se guardó el comando: {error}",
+        "notRemoved": "No se quitó el comando: {error}",
+        "idRequired": "Se requiere el id de un comando guardado",
+        "notFound": "No hay un comando guardado “{id}”; puede que se haya quitado",
+        "alreadyRunning": "“{command}” ya se está ejecutando",
+        "tooManyRuns": "Pueden ejecutarse {max} comandos guardados a la vez como máximo",
+        "couldNotStart": "“{command}” no pudo iniciarse: {error}",
+        "stoppedUnrecorded": "“{command}” se detuvo: no se pudo registrar su ejecución ({error})",
+        "runningUnrecorded": "“{command}” se está ejecutando sin registro: no se pudo registrar su ejecución ({error}) ni detenerlo ({stopError})",
+        "notRunning": "“{command}” no se está ejecutando",
+        "stillStarting": "“{command}” sigue iniciándose; deténlo cuando haya iniciado",
+        "couldNotStop": "“{command}” no pudo detenerse: {error}",
+        "noExitAfterStop": "Se detuvo y no se informó ninguna salida tras detenerlo",
+        "noExitAfterTimeout": "Se agotó el tiempo y no se informó ninguna salida tras detenerlo",
+        "stoppedWithService": "Se detuvo cuando se detuvo el servicio",
+        "noExitCode": "El proceso terminó sin código de salida",
+        "restartedUnseen": "El servicio se reinició y no vio cómo terminó esta ejecución",
+        "removedRunNotStopped": "No se pudo detener una ejecución de un comando quitado",
+        "secondRunNotStopped": "No se pudo detener una segunda ejecución de un comando",
+        "runsNotRecorded": "No se pudieron registrar las ejecuciones recuperadas tras un reinicio",
+        "lastRunNotSaved": "No se pudo guardar la última ejecución de un comando",
+        "fileNotWritten": "No se pudieron escribir los comandos guardados en el archivo de esta computadora"
+    },
+    "shellCommand": {
+        "required": "Se requiere un comando",
+        "timedOut": "“{command}” seguía ejecutándose tras {seconds} segundos, así que se detuvo",
+        "couldNotRun": "“{command}” no pudo ejecutarse: {error}",
+        "failedWithOutput": "“{command}” falló con el código de salida {code}:\n{output}",
+        "failedSilently": "“{command}” falló con el código de salida {code} y no imprimió nada"
+    },
+    "blocks": {
+        "categories": {
+            "tabs": "Pestañas",
+            "shell": "Shell",
+            "saved": "Comandos guardados"
+        },
+        "inputs": {
+            "tab": "Pestaña",
+            "name": "Nombre",
+            "folder": "Carpeta",
+            "lines": "Líneas",
+            "direction": "Dirección",
+            "newName": "Nombre nuevo",
+            "position": "Posición",
+            "command": "Comando",
+            "text": "Texto",
+            "savedCommand": "Comando guardado"
+        },
+        "directions": {
+            "right": "a la derecha",
+            "down": "hacia abajo"
+        },
+        "tab": {
+            "name": "Pestaña",
+            "description": "Una pestaña de terminal y el shell que se ejecuta en ella",
+            "program": "Programa en ejecución",
+            "programDescription": "Lo que se ejecuta delante del shell de la pestaña, como vim, o el propio shell en su prompt; vacío mientras no se ejecuta ningún shell",
+            "folderDescription": "La carpeta en la que está el shell de la pestaña; vacío hasta que el shell la informe (sh y cmd nunca la informan)",
+            "split": "Está dividida",
+            "splitDescription": "Contiene un segundo shell junto al primero"
+        },
+        "savedCommand": {
+            "name": "Comando guardado",
+            "description": "Un comando guardado en el panel Terminal",
+            "running": "Se está ejecutando",
+            "lastResult": "Último resultado",
+            "lastResultDescription": "Cómo salió su última ejecución: Running, Exit 0, Stopped, Timed out, el motivo del fallo o Not run yet",
+            "lastExitCode": "Último código de salida",
+            "lastExitCodeDescription": "Ninguno mientras se ejecuta, antes de ejecutarse o cuando su última ejecución terminó sin código"
+        },
+        "tabs": {
+            "name": "Pestañas",
+            "description": "Las pestañas de terminal abiertas, en el orden de la barra de pestañas"
+        },
+        "activeTab": {
+            "name": "Pestaña activa",
+            "description": "La última pestaña de esta computadora que se mostró en el panel Terminal"
+        },
+        "output": {
+            "name": "Salida de la pestaña",
+            "description": "Las últimas líneas que imprimió el shell de una pestaña",
+            "text": "Últimas {lines} líneas de la pestaña {tab}"
+        },
+        "savedCommands": {
+            "name": "Comandos guardados",
+            "description": "Los comandos guardados en el panel Terminal"
+        },
+        "newTab": {
+            "name": "Nueva pestaña",
+            "description": "Abre una pestaña de terminal con un shell propio, en la carpeta indicada o en la carpeta personal",
+            "text": "Abrir una pestaña nueva llamada {name} en la carpeta {folder}"
+        },
+        "splitTab": {
+            "name": "Dividir pestaña",
+            "description": "Abre un segundo shell junto al de la pestaña, en la carpeta del primero",
+            "text": "Dividir la pestaña {tab} {direction}"
+        },
+        "unsplitTab": {
+            "name": "Cerrar división",
+            "description": "Termina el segundo shell de una pestaña dividida",
+            "text": "Cerrar la división de la pestaña {tab}"
+        },
+        "renameTab": {
+            "name": "Renombrar pestaña",
+            "text": "Renombrar la pestaña {tab} como {name}"
+        },
+        "showTab": {
+            "name": "Mostrar pestaña",
+            "description": "Cambia las ventanas de Terminal abiertas a la pestaña y la convierte en la pestaña activa",
+            "text": "Cambiar a la pestaña {tab}"
+        },
+        "moveTab": {
+            "name": "Mover pestaña",
+            "description": "Mueve la pestaña a un lugar de la barra de pestañas; 1 es el primero",
+            "text": "Mover la pestaña {tab} a la posición {position}"
+        },
+        "closeTab": {
+            "name": "Cerrar pestaña",
+            "description": "Termina el shell de la pestaña y borra lo que imprimió",
+            "text": "Cerrar la pestaña {tab}"
+        },
+        "runInTab": {
+            "name": "Ejecutar en pestaña",
+            "description": "Escribe un comando en el shell de la pestaña y presiona Enter",
+            "text": "Ejecutar {command} en la pestaña {tab}"
+        },
+        "typeInTab": {
+            "name": "Escribir en pestaña",
+            "description": "Envía teclas al shell de la pestaña, sin presionar Enter",
+            "text": "Escribir {text} en la pestaña {tab}"
+        },
+        "runShellCommand": {
+            "name": "Ejecutar comando de shell",
+            "description": "Ejecuta un comando en un shell propio, espera a que termine y devuelve su salida estándar; falla si termina con un error",
+            "text": "Ejecutar {command} en un shell",
+            "output": "Salida del shell"
+        },
+        "saveCommand": {
+            "name": "Guardar comando",
+            "description": "Guarda un comando para ejecutarlo luego desde el panel o Inicio",
+            "text": "Guardar el comando {command} como {name}"
+        },
+        "removeSavedCommand": {
+            "name": "Quitar comando guardado",
+            "text": "Quitar el comando guardado {command}"
+        },
+        "runSavedCommand": {
+            "name": "Ejecutar comando guardado",
+            "description": "Inicia un comando guardado sin esperar a que termine; Cuando termina un comando guardado dice cómo acabó",
+            "text": "Ejecutar el comando guardado {command}"
+        },
+        "stopSavedCommand": {
+            "name": "Detener comando guardado",
+            "description": "Detiene un comando guardado que se está ejecutando y espera a que termine",
+            "text": "Detener el comando guardado {command}"
+        },
+        "events": {
+            "succeededDescription": "Terminó con el código 0",
+            "resultDescription": "Cómo terminó, por ejemplo Exit 1"
+        },
+        "tabOpened": {
+            "name": "Cuando se abre una pestaña",
+            "description": "Se activa cuando se abre una pestaña de terminal, desde el panel o desde un bloque",
+            "text": "Cuando se abre una pestaña",
+            "tab": "Pestaña abierta",
+            "tabName": "Nombre de la pestaña abierta"
+        },
+        "tabClosed": {
+            "name": "Cuando se cierra una pestaña",
+            "description": "Se activa cuando se cierra una pestaña de terminal; la pestaña ya no existe, así que aquí se da su Nombre",
+            "text": "Cuando se cierra la pestaña {tab}",
+            "tab": "Pestaña cerrada",
+            "tabName": "Nombre de la pestaña cerrada"
+        },
+        "shellEnded": {
+            "name": "Cuando termina el shell de una pestaña",
+            "description": "Se activa cuando el shell de una pestaña termina",
+            "text": "Cuando termina el shell de la pestaña {tab}",
+            "tab": "Pestaña cuyo shell terminó",
+            "succeeded": "El shell tuvo éxito",
+            "exitCode": "Código de salida del shell",
+            "exitCodeDescription": "Ninguno cuando el shell terminó sin código, como cuando falló",
+            "result": "Cómo terminó el shell"
+        },
+        "commandFinished": {
+            "name": "Cuando termina un comando",
+            "description": "Se activa cuando termina un comando escrito en una pestaña; bash, zsh, fish y PowerShell lo informan, sh y cmd no",
+            "text": "Cuando termina un comando en la pestaña {tab}",
+            "tab": "Pestaña del comando",
+            "command": "Comando terminado",
+            "commandDescription": "La línea de comandos tal como se escribió; vacía cuando el shell no la conservó",
+            "succeeded": "El comando tuvo éxito",
+            "exitCode": "Código de salida del comando",
+            "result": "Cómo terminó el comando"
+        },
+        "savedCommandFinished": {
+            "name": "Cuando termina un comando guardado",
+            "description": "Se activa cuando termina una ejecución de un comando guardado: salió, agotó el tiempo o falló",
+            "text": "Cuando termina el comando guardado {command}",
+            "command": "Comando guardado terminado",
+            "succeeded": "El comando guardado tuvo éxito",
+            "exitCode": "Código de salida del comando guardado",
+            "exitCodeDescription": "Ninguno cuando se detuvo, agotó el tiempo o no pudo iniciarse",
+            "result": "Cómo terminó el comando guardado",
+            "resultDescription": "Cómo terminó: Exit 0, Stopped, Timed out o el motivo del fallo"
+        }
+    }
+}

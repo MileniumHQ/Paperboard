@@ -1,6 +1,7 @@
 import { Index, Show, type Component } from "solid-js";
 import { PaperContextMenu, PaperContextMenuItem, PaperContextMenuSub, useContextMenuState } from "@mileniumhq/paperui";
 import type { PanelPlace } from "./panelDialogs";
+import { t } from "../../../../shared/lang";
 
 interface PanelContextMenuProps {
     menu: ReturnType<typeof useContextMenuState>;
@@ -17,17 +18,17 @@ interface PanelContextMenuProps {
 const PanelContextMenu: Component<PanelContextMenuProps> = (props) => (
     <PaperContextMenu open={props.menu.isOpen()} target={props.menu.target()} placement={props.menu.placement()} onClose={() => props.onClose()}>
         <PaperContextMenuItem icon="refresh" disabled={!props.places[0]?.connected || props.places[0].disabled} onClick={() => props.onRestart()}>
-            Restart Panel
+            {t("panels.restart")}
         </PaperContextMenuItem>
         <Show
             when={props.places.length > 1}
             fallback={
                 <PaperContextMenuItem icon={props.places[0]?.disabled ? "power" : "power_off"} disabled={!props.places[0]?.connected} onClick={() => props.onToggle(props.places[0]!)}>
-                    {props.places[0]?.disabled ? "Enable Panel" : "Disable Panel"}
+                    {props.places[0]?.disabled ? t("panels.enablePanel") : t("panels.disablePanel")}
                 </PaperContextMenuItem>
             }
         >
-            <PaperContextMenuSub icon="power_off" label="Disable On">
+            <PaperContextMenuSub icon="power_off" label={t("panels.disableOn")}>
                 <Index each={props.places}>
                     {(place) => (
                         <PaperContextMenuItem icon={place().icon} checked={place().disabled} disabled={!place().connected} onClick={() => props.onToggle(place())}>
@@ -38,7 +39,7 @@ const PanelContextMenu: Component<PanelContextMenuProps> = (props) => (
             </PaperContextMenuSub>
         </Show>
         <PaperContextMenuItem icon="delete" danger onClick={() => props.onRemove()}>
-            Remove Panel
+            {t("panels.remove")}
         </PaperContextMenuItem>
     </PaperContextMenu>
 );

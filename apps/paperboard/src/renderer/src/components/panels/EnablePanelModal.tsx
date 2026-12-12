@@ -1,6 +1,7 @@
 import { createMemo, type Component } from "solid-js";
 import { createAction, PaperButton, PaperModal, PaperText } from "@mileniumhq/paperui";
 import type { PanelPlace } from "./panelDialogs";
+import { t } from "../../../../shared/lang";
 
 // What opening a disabled panel shows in its place.
 const EnablePanelModal: Component<{
@@ -16,7 +17,7 @@ const EnablePanelModal: Component<{
     const close = () => {
         if (!action.busy()) props.onClose();
     };
-    const enable = () => action.run(`Couldn't enable ${name()}`, async () => {
+    const enable = () => action.run(t("panels.enableFailed", { name: name() }), async () => {
         await props.onEnable(place()!);
         props.onClose();
     });
@@ -24,18 +25,18 @@ const EnablePanelModal: Component<{
         <PaperModal
             open={props.place !== null}
             onClose={close}
-            title={`${name()} is disabled${place()?.where ?? ""}`}
+            title={place()?.on ? t("panels.disabledTitleOn", { name: name(), computer: place()!.on }) : t("panels.disabledTitle", { name: name() })}
             size="small"
             footer={
                 <>
-                    <PaperButton variant="text" onClick={close} disabled={action.busy()}>Cancel</PaperButton>
+                    <PaperButton variant="text" onClick={close} disabled={action.busy()}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant="primary" onClick={() => void enable()} disabled={action.busy()}>
-                        {action.busy() ? "Enabling..." : "Enable"}
+                        {action.busy() ? t("panels.enabling") : t("panels.enable")}
                     </PaperButton>
                 </>
             }
         >
-            <PaperText preset="text">Nothing of it runs{place()?.where ? " there" : ""} until you enable it. Its settings and files are as you left them.</PaperText>
+            <PaperText preset="text">{place()?.on ? t("panels.disabledBodyThere") : t("panels.disabledBody")}</PaperText>
         </PaperModal>
     );
 };

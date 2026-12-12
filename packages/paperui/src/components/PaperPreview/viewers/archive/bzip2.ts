@@ -4,8 +4,8 @@
 // not verified, since a listing only reads names.
 
 import { InputEnd, type Sink } from "./sink";
+import { damaged, unsupported } from "./errors";
 
-const damaged = (why: string) => new Error(`is damaged: ${why}`);
 
 const BLOCK_MAGIC_HIGH = 0x314159;
 const BLOCK_MAGIC_LOW = 0x265359;
@@ -114,7 +114,7 @@ function unpackBlock(bits: Bits, tt: Uint32Array, blockMax: number, sink: Sink):
     // the block's checksum, then whether it is the obsolete randomised kind
     bits.read(24);
     bits.read(8);
-    if (bits.bit()) throw new Error("uses randomised blocks, which a preview can't unpack");
+    if (bits.bit()) throw unsupported("it uses randomised blocks");
     const origPtr = bits.read(24);
     // which byte values the block holds
     const used: number[] = [];

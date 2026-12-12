@@ -9,6 +9,7 @@ import { Transform } from "stream";
 import { errorCode } from "@mileniumhq/paperapi/errors";
 import { readSlice } from "./http";
 import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
+import { t } from "../lang";
 
 const PART = ".part";
 
@@ -117,7 +118,7 @@ export class LocalBackupStore implements BackupStore {
     async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {
         const file = this.at(name);
         const { size } = await fs.promises.stat(file);
-        if (size > maxBytes) throw new Error(`The download is larger than ${maxBytes} bytes`);
+        if (size > maxBytes) throw new Error(t("backups.downloadTooLarge", { max: maxBytes }));
         await copy({ path: file, start: 0, size }, destPath, onProgress);
     }
 

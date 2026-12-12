@@ -14,6 +14,7 @@ import { errorMessage } from "./failure";
 import { useServer, type ServerPage } from "./server";
 import { steamAccount } from "../games/steam/steamAccount";
 import type { PlayerPicture } from "../components/PlayerAvatar";
+import { t } from "../lang";
 
 const AT_ONCE = 8;
 const line = new LimitedQueue(AT_ONCE);
@@ -90,7 +91,7 @@ export function createSteamPictures(): SteamPictures {
             const answer = answers[key];
             if (!answer) return { state: "loading", ask: () => void ask(key, account, wanted) };
             if (answer.state === "picture") return { state: "picture", src: answer.src };
-            if (answer.state === "none") return { state: "none", why: "Steam has no picture for this account" };
+            if (answer.state === "none") return { state: "none", why: t("lib.steamAvatars.none") };
             return { state: "failed", error: answer.error };
         },
         failure: () => {

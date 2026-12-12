@@ -3,6 +3,7 @@ import { addonStageDir } from "../../core/addonUpload";
 import { PANEL_ID } from "../../service/types";
 import type { UploadOutcome } from "../../service/addonUploads";
 import type { AddonUploadSource } from "./kind";
+import { t } from "../../lang";
 
 // Uploading from disk: the page copies what the user picks into a staging
 // folder of the server folder (paperapi's file import), then asks the
@@ -19,10 +20,11 @@ export const discardUpload = (calls: ServerCalls) => async (stage: string) => {
     await calls.discardAddonUpload({ stage });
 };
 
-export const pickFiles = (files: FileApi, label: string, extensions: string[], icon = "upload_file"): AddonUploadSource => ({
+/** `label` is the button's, `kind` what the file dialog's filter calls the files */
+export const pickFiles = (files: FileApi, label: string, kind: string, extensions: string[], icon = "upload_file"): AddonUploadSource => ({
     label,
     icon,
-    pick: (dir) => files.importFiles(dir, PANEL_ID, { filters: [{ name: label.replace(/^Upload /, ""), extensions }] }),
+    pick: (dir) => files.importFiles(dir, PANEL_ID, { filters: [{ name: kind, extensions }] }),
 });
 
 export const pickFolder = (files: FileApi, label: string): AddonUploadSource => ({
@@ -35,7 +37,8 @@ export const pickFolder = (files: FileApi, label: string): AddonUploadSource => 
 export const pickModpackFile = (files: FileApi, label: string): AddonUploadSource => ({
     label,
     icon: "upload_file",
-    pick: (dir) => files.importFile(`${dir}/pack.mrpack`, PANEL_ID, { filters: [{ name: "Modpacks", extensions: ["mrpack"] }] }),
+    pick: (dir) => files.importFile(`${dir}/pack.mrpack`, PANEL_ID, { filters: [{ name: t("lib.addons.upload.modpackFilter"), extensions: ["mrpack"] }] }),
 });
 
-export const listAdded = (names: string[]) => (names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`);
+export const listAdded = (names: string[]) =>
+    names.length <= 3 ? names.join(", ") : t("lib.addons.upload.andMore", { names: names.slice(0, 3).join(", "), count: names.length - 3 });

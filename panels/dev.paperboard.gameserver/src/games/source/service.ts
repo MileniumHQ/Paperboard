@@ -12,7 +12,7 @@ import type { GameService } from "../serviceTypes";
 import { rotatesMaps, type SourceGameSpec } from "./index";
 import { chatText, consoleCommand, cvarValue, mapName } from "./config";
 import { consoleLine, isErrorLine, isShaderNoise, linePlayer, parseLogLine } from "./log";
-import { passwordReadAsTls, SourceRcon, RconError, RconNoAnswer } from "./rcon";
+import { passwordReadAsTls, SourceRcon, RconClosed, RconNoAnswer } from "./rcon";
 import { SourceRoster } from "./roster";
 import { SourceGame } from "./instance";
 import { linkLogs, release, removeSecrets, rewriteConfigs, writeConfigs } from "./files";
@@ -20,6 +20,7 @@ import { mapAvailable, mapCalls } from "./rotation";
 import { modCalls, modsOn } from "./modLinks";
 import { playerBlocks, playerCalls, readStatus } from "./people";
 import { DEFAULT_CLIENT_PORT, prepareLaunch } from "./launch";
+import { t } from "../../lang";
 
 /** the colours some servers (Garry's Mod's) write into their console lines */
 const ANSI = /\x1b\[[0-9;]*m/g;
@@ -51,12 +52,12 @@ export function sourceService(spec: SourceGameSpec, definition: GameDefinition):
                 readGameOptions: async (ctx) => { await game.loadOptions(); return ctx.state.gameSettings; },
                 writeGameOptions: async (ctx, { patch }) => {
                     game.refuseWhileBusy();
-                    if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error("Options patch is required");
+                    if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error(t("games.shared.optionsPatchRequired"));
                     const next = validateOptions(options, spec.name, patch, ctx.settings);
                     // the starting map is chosen from the installed ones; the Overview offers only those
-                    if (Object.hasOwn(patch, "map") && !(await mapAvailable(game, mapName(patch.map)))) throw new Error(`${patch.map} is not installed`);
+                    if (Object.hasOwn(patch, "map") && !(await mapAvailable(game, mapName(patch.map)))) throw new Error(t("games.source.mapCycle.notInstalled", { map: String(patch.map) }));
                     if (spec.rconReadsTls && typeof patch.rconPassword === "string" && passwordReadAsTls(patch.rconPassword))
-                        throw new Error(`${spec.name}'s server takes an RCON password of exactly ${Buffer.byteLength(patch.rconPassword, "utf8")} characters for a web request and drops it. Make it longer or shorter.`);
+                        throw new Error(t("games.source.service.rconLength", { game: spec.name, length: Buffer.byteLength(patch.rconPassword, "utf8") }));
                     // refuse what a console line can't hold before anything is saved
                     for (const option of options) if (Object.hasOwn(patch, option.id) && (option.cvar || option.kind === "secret") && patch[option.id] !== "") cvarValue(patch[option.id], option.label);
                     const live: string[] = [];
@@ -87,15 +88,15 @@ export function sourceService(spec: SourceGameSpec, definition: GameDefinition):
                     // reattaching to a running server: talk to it with the password it started with
                     const saved = ctx.settings;
                     const password = await game.rconPassword.value();
-                    if (!password) throw new Error(`${spec.name} is running without the RCON password Paperboard set; stop it from the computer and start it again here`);
+                    if (!password) throw new Error(t("games.source.service.noRconPassword", { game: spec.name }));
                     game.connection = new SourceRcon(ctx.runPort("game", Number(saved.port ?? spec.defaultPort)), password, spec.name);
                     game.secrets = [password, await game.joinPassword.value(), await game.loginToken.value()].filter(Boolean);
                     // the links are what the server started with: placeMods makes them only at a start
                     game.modsActive = (await modsOn(game)) && (await isLinked(path.join(await game.gameDir(), "addons")));
-                    await readStatus(game).catch((err) => report(ctx, `Could not read who is on ${spec.name}`, err));
-                } else await releaseFiles().catch((err) => report(ctx, `Could not put ${spec.name}'s files back after its last run`, err));
+                    await readStatus(game).catch((err) => report(ctx, "status", t("games.source.service.readStatusFailed", { game: spec.name }), err));
+                } else await releaseFiles().catch((err) => report(ctx, "release-files", t("games.source.service.releaseFailed", { game: spec.name }), err));
             },
-            async beforeRemove() { if (game.busy) throw new Error(`Wait for ${spec.name}'s current operation`); },
+            async beforeRemove() { if (game.busy) throw new Error(t("games.source.service.waitForOperation", { game: spec.name })); },
             async dispose() {
                 game.players.dispose();
                 game.connection?.close();
@@ -116,15 +117,15 @@ export function sourceService(spec: SourceGameSpec, definition: GameDefinition):
                 await removeSecrets(game);
                 return true;
             } },
-            async saveWorld() { throw new Error(`${spec.name} keeps no world to save`); },
+            async saveWorld() { throw new Error(t("games.source.service.noWorld", { game: spec.name })); },
             stopTimeoutMs: 30_000, stopEntry: "quit",
             async stop() {
                 // the server logs no one leaving as it quits
-                await game.players.saveStats().catch((err) => report(ctx, "Could not save players' stats", err));
+                await game.players.saveStats().catch((err) => report(ctx, "players-stats", t("games.shared.players.saveStatsFailed"), err));
                 try { await game.rcon().exec("quit"); }
                 catch (err) {
                     // the server closes the connection as it quits
-                    if (!(err instanceof RconError && /closed the RCON connection/.test(err.message))) throw err;
+                    if (!(err instanceof RconClosed)) throw err;
                 }
             },
             commandLine: consoleCommand,
@@ -148,9 +149,9 @@ export function sourceService(spec: SourceGameSpec, definition: GameDefinition):
                 ctx.console.push(shown, isErrorLine(shown));
             },
             async assertFileAccess(file, write) {
-                if (typeof file !== "string") throw new Error("Choose a file");
-                if (file.endsWith("paperboard_secrets.cfg")) throw new Error(`That file holds ${spec.name}'s passwords while it starts`);
-                if (write && (file === "install" || file.startsWith("install/"))) throw new Error(`Installed ${spec.name} files are managed by Updates. Put your own settings in server.cfg in the server folder.`);
+                if (typeof file !== "string") throw new Error(t("games.shared.chooseFile"));
+                if (file.endsWith("paperboard_secrets.cfg")) throw new Error(t("games.source.service.passwordsFile", { game: spec.name }));
+                if (write && (file === "install" || file.startsWith("install/"))) throw new Error(t("games.source.service.installManaged", { game: spec.name }));
                 if (write) game.refuseWhileBusy();
             },
             // short: the registry prefixes them with the server id and caps them at 32 characters
@@ -158,7 +159,7 @@ export function sourceService(spec: SourceGameSpec, definition: GameDefinition):
             async *ports() {
                 const saved = ctx.settings;
                 yield settingPort({ name: "game", label: spec.name, protocol: "tcp+udp", key: "port", fallback: spec.defaultPort }, saved);
-                yield settingPort({ name: "client", label: `${spec.name} client`, protocol: "udp", key: "clientPort", fallback: DEFAULT_CLIENT_PORT }, saved);
+                yield settingPort({ name: "client", label: t("games.source.service.clientPort", { game: spec.name }), protocol: "udp", key: "clientPort", fallback: DEFAULT_CLIENT_PORT }, saved);
             },
             backup: spec.offlineBackups
                 ? offlineBackup(ctx, {

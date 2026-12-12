@@ -1,6 +1,7 @@
 import { onCleanup, Show, type JSX } from "solid-js";
 import { PaperCenteredInterface, PaperError, PaperFlex, useWizard } from "@mileniumhq/paperui";
 import InstallLoaders, { type InstallLoaderItem } from "./InstallLoaders";
+import { t } from "../lang";
 
 /**
  * Runs a setup wizard's install: Back and Next are hidden while it runs, and
@@ -45,7 +46,7 @@ export default function InstallStepView(props: {
                 <Show when={props.error}>
                     {(err) => (
                         <>
-                            <PaperError title="Couldn't set up the server" error={err()} action={{ label: "Retry setup", onClick: props.onRetry }} />
+                            <PaperError title={t("installStepView.failed")} error={err()} action={{ label: t("installStepView.retry"), onClick: props.onRetry }} />
                             {props.actions}
                         </>
                     )}

@@ -2,9 +2,11 @@ import { createComputed, createMemo, createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { createRead, showError } from "@mileniumhq/paperui";
 import { panelsApi, registryUrl } from "@mileniumhq/paperapi";
-import { mergeRegistryWithInstalled, type PanelItem, type RegistryPanelRecord, type StoreListing, type StoreScreenshot } from "@mileniumhq/paperapi/internal";
+import { mergeRegistryWithInstalled, storeListingIn, type PanelItem, type RegistryPanelRecord, type StoreListing, type StoreScreenshot } from "@mileniumhq/paperapi/internal";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { panelUrl } from "../../lib/shell";
 import { launcherPanels, type LauncherComputer } from "../launcher/launcherPanels";
+import { t } from "../../../../shared/lang";
 
 // an icon slower than this arrives after the list instead of holding it back
 const ICON_WAIT_MS = 3_000;
@@ -14,13 +16,15 @@ function registryImage(url: string | undefined, registry: string): string | unde
     return url?.startsWith(`${new URL(registry).origin}/`) ? url : undefined;
 }
 
+/** A published listing in the language on screen, showing only the pictures the registry hosts. */
 function registryListing(store: StoreListing, registry: string): StoreListing {
-    const screenshots = store.screenshots.flatMap((shot): StoreScreenshot[] => {
+    const listing = storeListingIn(store, currentLanguage());
+    const screenshots = listing.screenshots.flatMap((shot): StoreScreenshot[] => {
         const light = registryImage(shot.light, registry);
         if (!light) return [];
         return [{ light, dark: registryImage(shot.dark, registry), alt: shot.alt }];
     });
-    return { ...store, screenshots };
+    return { ...listing, screenshots };
 }
 
 export interface LibraryPanel extends PanelItem {
@@ -34,7 +38,7 @@ export interface LibraryPanel extends PanelItem {
 
 /** Publisher and source are independent facts: an unknown publisher never borrows the registry's name. */
 export function publisherLabel(panel: PanelItem): string {
-    return panel.publisher || "Publisher not provided";
+    return panel.publisher || t("library.noPublisher");
 }
 
 /** a screenshot as the theme on screen shows it: one with no dark picture shows its light one */
@@ -139,7 +143,7 @@ export function createLibrary(options: LibraryOptions) {
             });
             await options.refreshPanels(computerId);
         } catch (err) {
-            showError(`Couldn't add ${panel.name}`, err);
+            showError(t("library.addFailed", { name: panel.name }), err);
         } finally {
             setInstalls(panel.id, undefined);
         }

@@ -9,6 +9,7 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import { MAX_DETAILS_LENGTH } from "issues/shared";
+import { t } from "../shared/lang";
 
 /** Log entries read from the end of the log, at most. */
 const LOG_READ_BYTES = 1024 * 1024;
@@ -203,7 +204,7 @@ export function buildDetails(input: DetailsInput, who: Scrubber): string {
         const details = `${headText}${renderLog(lists, cut)}`;
         if (details.length <= MAX_DETAILS_LENGTH) return details;
         const longer = lists.problems.join("\n").length >= lists.recent.join("\n").length ? lists.problems : lists.recent;
-        if (!longer.length) throw new Error("The diagnostics are over the issues service's limit even without log lines.");
+        if (!longer.length) throw new Error(t("issueSend.overLimitWithoutLog"));
         longer.shift();
         cut = true;
     }

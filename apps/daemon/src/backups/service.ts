@@ -38,6 +38,7 @@ import { problemsFor } from "../rpc/problems";
 import type { Peers } from "../peers/peers";
 import { devices, type DeviceWatch } from "../system/devices";
 import type { BackupFolder, BackupLocation, BackupsAtLocation } from "@mileniumhq/paperapi/backups";
+import { t } from "../lang";
 
 /** byte counts reach listeners at most this often; a new step at once */
 export const PROGRESS_INTERVAL_MS = 250;
@@ -76,7 +77,21 @@ export function backupContents(answer: unknown): ArchiveContents & { root: strin
     return { paths: named, exclude: left, skip: skip as string[], data, name, root: root === null ? null : path.normalize(root) };
 }
 
-const DOING: Record<BackupProgress["kind"], string> = { create: "A backup is being made", restore: "A backup is being restored", copy: "A backup's files are being copied" };
+/** what a location's device is held for while a backup runs: said when someone tries to eject it */
+const doing = (kind: BackupProgress["kind"]): string =>
+    ({ create: t("backups.doing.create"), restore: t("backups.doing.restore"), copy: t("backups.doing.copy") })[kind];
+
+/** why another backup can't start while one runs for the panel, or the target */
+const busy = (kind: BackupProgress["kind"], forPanel: boolean): string =>
+    forPanel
+        ? { create: t("backups.busy.createPanel"), restore: t("backups.busy.restorePanel"), copy: t("backups.busy.copyPanel") }[kind]
+        : { create: t("backups.busy.createTarget"), restore: t("backups.busy.restoreTarget"), copy: t("backups.busy.copyTarget") }[kind];
+
+/** why a backup can't be deleted while one runs for the panel, or the target */
+const busyDeleting = (kind: BackupProgress["kind"], forPanel: boolean): string =>
+    forPanel
+        ? { create: t("backups.busyDeleting.createPanel"), restore: t("backups.busyDeleting.restorePanel"), copy: t("backups.busyDeleting.copyPanel") }[kind]
+        : { create: t("backups.busyDeleting.createTarget"), restore: t("backups.busyDeleting.restoreTarget"), copy: t("backups.busyDeleting.copyTarget") }[kind];
 
 type Report = (step: BackupStep, done?: number | null, total?: number | null) => void;
 
@@ -191,7 +206,7 @@ export class BackupService {
     private async job<T>(panelId: string, target: string | null, kind: BackupProgress["kind"], first: BackupStep, shelf: Shelf, run: (report: Report) => Promise<T>): Promise<T> {
         const id = key(panelId, target);
         const current = this.running.get(id);
-        if (current) throw conflict(`${DOING[current.kind]} for this ${target === null ? "panel" : "target"}`);
+        if (current) throw conflict(busy(current.kind, target === null));
         const report: Report = (step, done = null, total = null) => {
             const previous = this.running.get(id);
             const now = Date.now();
@@ -203,7 +218,7 @@ export class BackupService {
         };
         report(first);
         // a drive isn't ejected from under it
-        const release = shelf.store.hold?.(DOING[kind]);
+        const release = shelf.store.hold?.(doing(kind));
         try {
             fs.mkdirSync(this.workDir, { recursive: true });
             return await run(report);
@@ -226,7 +241,7 @@ export class BackupService {
             throw invalidParams(`label must be at most ${BACKUP_LABEL_MAX} characters`);
         }
         const hooks = this.engine.backupHooks(panelId);
-        if (!hooks?.has("before-backup")) throw conflict(hooks ? "This panel's service has no beforeBackup, so it can't be backed up" : "The panel's service is not running, so it can't be backed up");
+        if (!hooks?.has("before-backup")) throw conflict(hooks ? t("backups.noBeforeBackup") : t("backups.notRunningBackup"));
         const shelf = await this.locations.shelfFor(panelId, target);
         const computer = this.identify();
         return this.job(panelId, target, "create", "preparing", shelf, async (report) => {
@@ -260,7 +275,7 @@ export class BackupService {
                         try {
                             await this.engine.askBackupHook(panelId, "after-backup", { copied: ended });
                         } catch (err) {
-                            throw new Error(`${failure === null ? "The files were copied" : `The copy failed (${errorMessage(failure)})`}, but the panel could not carry on: ${errorMessage(err)}`, { cause: err });
+                            throw new Error(failure === null ? t("backups.copiedButStuck", { reason: errorMessage(err) }) : t("backups.copyFailedAndStuck", { failure: errorMessage(failure), reason: errorMessage(err) }), { cause: err });
                         }
                     }
                     if (failure !== null) throw failure;
@@ -301,9 +316,9 @@ export class BackupService {
     /** the folder a backup's paths are in */
     private folderOf(panelId: string, root: string | null): string {
         if (root === null) return this.engine.resolveAppFilesDir(panelId);
-        if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`There is no folder at ${root}`);
+        if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(t("backups.noFolder", { folder: root }));
         const own = path.relative(fs.realpathSync(root), fs.realpathSync(path.dirname(this.workDir)));
-        if (own === "" || (!own.startsWith("..") && !path.isAbsolute(own))) throw new Error(`Paperboard keeps its own backups in ${root}, so it can't be backed up whole`);
+        if (own === "" || (!own.startsWith("..") && !path.isAbsolute(own))) throw new Error(t("backups.ownFolder", { folder: root }));
         return root;
     }
 
@@ -339,7 +354,7 @@ export class BackupService {
     private async find(shelf: Shelf, panelId: string, target: string | null, backupId: string): Promise<BackupRecord> {
         if (typeof backupId !== "string" || !BACKUP_ID_RE.test(backupId)) throw invalidParams("backupId is not a backup id");
         const record = (await listBackups(shelf, panelId, target)).find((r) => r.id === backupId);
-        if (!record) throw notFound(`Backup ${backupId} is not at its backup location`);
+        if (!record) throw notFound(t("backups.notAtLocation", { backup: backupId }));
         return record;
     }
 
@@ -392,7 +407,7 @@ export class BackupService {
             return this.withStaging(async (staging) => {
                 const { filesDir, data } = await stageBackup(shelf, record, staging, report, options.paths);
                 const chosen = options.paths?.filter((chosenPath) => chosenPath !== "") ?? [];
-                for (const relative of chosen) if (!fs.existsSync(path.join(filesDir, ...relative.split("/")))) throw notFound(`The backup holds no ${relative}`);
+                for (const relative of chosen) if (!fs.existsSync(path.join(filesDir, ...relative.split("/")))) throw notFound(t("backups.holdsNo", { path: relative }));
                 if (options.as === "archive") {
                     report("packing");
                     const archive = path.join(staging, "whole");
@@ -426,14 +441,14 @@ export class BackupService {
      */
     async restore(panelId: string, target: string | null, backupId: string, from: { target: string | null; locationId: string } | null = null): Promise<BackupRecord> {
         const hooks = this.engine.backupHooks(panelId);
-        if (!hooks?.has("after-restore")) throw conflict(hooks ? "This panel's service has no afterRestore, so it can't restore its backups" : "The panel's service is not running, so it can't restore its backups");
+        if (!hooks?.has("after-restore")) throw conflict(hooks ? t("backups.noAfterRestore") : t("backups.notRunningRestore"));
         const shelf = await this.shelf(panelId, target, from?.locationId ?? null);
         return this.job(panelId, target, "restore", "downloading", shelf, async (report) => {
             const record = await this.find(shelf, panelId, from ? from.target : target, backupId);
-            if (record.root !== null) throw conflict("This backup is of a folder outside the panel's storage, so its files are copied where they are wanted instead");
+            if (record.root !== null) throw conflict(t("backups.folderBackup"));
             const installed = this.engine.installedPanelVersion(panelId);
             if (isNewerVersion(record.panelVersion, installed)) {
-                throw conflict(`This backup was made by version ${record.panelVersion} of the panel; ${installed} is installed. Update the panel first`);
+                throw conflict(t("backups.newerPanel", { made: String(record.panelVersion), installed: String(installed) }));
             }
             return this.withStaging(async (staging) => {
                 const { filesDir, data } = await stageBackup(shelf, record, staging, report);
@@ -448,7 +463,7 @@ export class BackupService {
                         try {
                             await this.engine.askBackupHook(panelId, "after-restore", { ended: { target, backup: record, ok: false, error: errorMessage(err) } });
                         } catch (tellErr) {
-                            throw new Error(`${errorMessage(err)}; then the panel could not carry on: ${errorMessage(tellErr)}`, { cause: err });
+                            throw new Error(t("backups.restoreFailedAndStuck", { failure: errorMessage(err), reason: errorMessage(tellErr) }), { cause: err });
                         }
                         throw err;
                     };
@@ -463,11 +478,11 @@ export class BackupService {
                     try {
                         await this.engine.askBackupHook(panelId, "after-restore", { ended: { target, backup: record, ok: true, data } });
                     } catch (err) {
-                        const why = new Error(`The panel could not pick up from the restored files, so they were put back: ${errorMessage(err)}`, { cause: err });
+                        const why = new Error(t("backups.putBack", { reason: errorMessage(err) }), { cause: err });
                         try {
                             swap.rollback();
                         } catch (rollbackErr) {
-                            throw new Error(`${why.message}; ${errorMessage(rollbackErr)}`, { cause: err });
+                            throw new Error(t("backups.joined", { first: why.message, second: errorMessage(rollbackErr) }), { cause: err });
                         }
                         return failed(why);
                     }
@@ -479,8 +494,8 @@ export class BackupService {
                         logger.error(`[backups] ${panelId}'s restore went through, but couldn't be marked finished:`, err);
                         problemsFor(this.engine).report(panelId, {
                             key: "paperboard:unfinished-restore",
-                            title: "A restore couldn't be marked finished",
-                            message: clipProblemReport({ title: "", message: `The backup's files are in place, but ${errorMessage(err)}. Delete it before Paperboard starts again, or that start puts back the files from before the restore.` }).message,
+                            title: t("restore.unfinishedTitle"),
+                            message: clipProblemReport({ title: "", message: t("restore.unfinishedMessage", { reason: errorMessage(err) }) }).message,
                         });
                         return;
                     }
@@ -494,14 +509,14 @@ export class BackupService {
     remove({ panelId, target, backupId, locationId }: WhichBackup): Promise<void> {
         const idle = () => {
             const running = this.running.get(key(panelId, target));
-            if (running) throw conflict(`${DOING[running.kind]} for this ${target === null ? "panel" : "target"}. Delete this one once it is done`);
+            if (running) throw conflict(busyDeleting(running.kind, target === null));
         };
         idle();
         // one after another: each has to see what the last one left
         return this.removals.run(async () => {
             idle();
             const shelf = await this.shelf(panelId, target, locationId);
-            const release = shelf.store.hold?.("A backup is being deleted from it");
+            const release = shelf.store.hold?.(t("backups.doing.delete"));
             try {
                 await removeBackup(shelf, await this.find(shelf, panelId, target, backupId));
             } finally {

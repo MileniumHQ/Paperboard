@@ -5,10 +5,11 @@ import path from "node:path";
 import { packages as packageApi } from "../../service/api";
 import type { Server } from "../../service/server";
 import type { SourceGameSpec } from "./index";
+import { t } from "../../lang";
 
 function linuxBinary(spec: SourceGameSpec) {
     const binary = spec.binaries.linux;
-    if (!binary) throw new Error(`${spec.name} has no Linux server`);
+    if (!binary) throw new Error(t("games.source.libraries.noLinuxServer", { game: spec.name }));
     return binary;
 }
 /** System libraries the server needs that these folders and the computer lack. */
@@ -18,7 +19,7 @@ async function missingLibraries(server: Server, spec: SourceGameSpec, install: s
     const targets = [path.join(install, binary.executable), ...(await fs.readdir(libraries)).filter((f) => f.endsWith(".so")).map((f) => path.join(libraries, f))];
     let output = "";
     const result = await server.process.run({ command: "ldd", args: targets, env: { LD_LIBRARY_PATH: folders.join(":") }, onStdout: (data) => { output += data; } });
-    if (result.exitCode !== 0 && !output) throw new Error(`Could not check ${spec.name}'s libraries: ldd exited with ${result.exitCode}`);
+    if (result.exitCode !== 0 && !output) throw new Error(t("games.source.libraries.lddFailed", { game: spec.name, code: String(result.exitCode) }));
     const missing = new Set<string>();
     for (const line of output.split("\n")) {
         const name = /^\s*(\S+) => not found/.exec(line)?.[1];
@@ -27,7 +28,7 @@ async function missingLibraries(server: Server, spec: SourceGameSpec, install: s
     return [...missing].sort();
 }
 function checked(spec: SourceGameSpec, missing: string[], folders: string[]): string[] {
-    if (missing.length > 0) throw new Error(`${spec.name}'s server needs ${missing.join(", ")}, which the server's computer doesn't have. Install ${missing.length === 1 ? "it" : "them"} with your system's package manager, then start again.`);
+    if (missing.length > 0) throw new Error(t("games.source.libraries.missing", { count: missing.length, game: spec.name, libraries: missing.join(", ") }));
     return folders;
 }
 /** The folders the server loads libraries from: its own, then Origami's for what the computer lacks. */

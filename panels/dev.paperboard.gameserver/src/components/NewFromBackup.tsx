@@ -25,8 +25,10 @@ import { PANEL_ID, SERVER_NAME_MAX, createServerId } from "../servers";
 import { panelOn } from "../lib/api";
 import { errorMessage } from "../lib/failure";
 import type { ServerRef, Servers } from "../lib/servers";
+import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
-const dateText = (iso: string) => new Date(iso).toLocaleString();
+const dateText = (iso: string) => new Date(iso).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" });
 const named = ({ record }: KeptBackup) => (record.label && !backupMaker(record.label) ? record.label : null);
 const labelOf = (kept: KeptBackup) => named(kept) ?? dateText(kept.record.createdAt);
 const detailOf = (kept: KeptBackup) => [named(kept) ? dateText(kept.record.createdAt) : null, formatBytes(kept.record.size), kept.location.label].filter(Boolean).join(" · ");
@@ -99,13 +101,13 @@ export default function NewFromBackup(props: { open: boolean; /** the key of the
             try {
                 await panel.calls.addServerFromBackup({ id, name: called, backupId: from.record.id, target: from.record.target!, locationId: from.location.id });
             } catch (err) {
-                showError(`Couldn't restore ${called}`, errorMessage(err));
+                showError(t("newFromBackup.restoreFailedTitle", { name: called }), errorMessage(err));
                 return;
             } finally {
                 setRestoring(null);
             }
             if (!props.open) {
-                showToast({ variant: "success", icon: "check", title: `${called} was restored`, message: "It's in the list of servers." });
+                showToast({ variant: "success", icon: "check", title: t("newFromBackup.restoredTitle", { name: called }), message: t("newFromBackup.restoredMessage") });
                 return;
             }
             try {
@@ -113,7 +115,7 @@ export default function NewFromBackup(props: { open: boolean; /** the key of the
                 await panel.state.refresh();
                 props.onOpen({ server: id, computer });
             } catch (err) {
-                showError("The server was restored, but couldn't be opened", errorMessage(err));
+                showError(t("newFromBackup.openFailedTitle"), errorMessage(err));
             } finally {
                 props.onClose();
             }
@@ -126,12 +128,12 @@ export default function NewFromBackup(props: { open: boolean; /** the key of the
         <PaperModal
             open={props.open}
             onClose={props.onClose}
-            title="New server from a backup"
+            title={t("newFromBackup.title")}
             footer={
                 <>
-                    <PaperButton variant="text" onClick={() => props.onClose()}>{restoring() ? "Close" : "Cancel"}</PaperButton>
+                    <PaperButton variant="text" onClick={() => props.onClose()}>{restoring() ? t("common.close") : t("common.cancel")}</PaperButton>
                     <PaperButton disabled={!ready()} onClick={() => void restore()}>
-                        {progress() ? backupProgressText(progress()!) : restoring() ? "Restoring..." : "Restore"}
+                        {progress() ? backupProgressText(progress()!) : restoring() ? t("newFromBackup.restoring") : t("newFromBackup.restore")}
                     </PaperButton>
                 </>
             }
@@ -139,7 +141,7 @@ export default function NewFromBackup(props: { open: boolean; /** the key of the
             <PaperFlex direction="column" gap="full" fullWidth>
                 <PaperComputerSelect
                     fullWidth
-                    label="Runs on"
+                    label={t("newFromBackup.runsOn")}
                     disabled={restoring() !== null}
                     computers={props.servers.computers()}
                     value={chosen() ?? undefined}
@@ -149,32 +151,32 @@ export default function NewFromBackup(props: { open: boolean; /** the key of the
                     }}
                 />
                 <Show when={read.error()}>
-                    {(err) => <PaperError title="Couldn't look for backups" error={err()} action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload() }} />}
+                    {(err) => <PaperError title={t("newFromBackup.lookFailedTitle")} error={err()} action={{ label: t("newFromBackup.tryAgain"), disabled: read.loading(), onClick: () => void read.reload() }} />}
                 </Show>
                 <For each={failed()}>
-                    {({ location, error }) => <PaperError title={`Couldn't read ${location.label}`} error={error} action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload() }} />}
+                    {({ location, error }) => <PaperError title={t("newFromBackup.readFailedTitle", { location: location.label })} error={error} action={{ label: t("newFromBackup.tryAgain"), disabled: read.loading(), onClick: () => void read.reload() }} />}
                 </For>
                 <For each={away()}>
                     {({ location }) => (
-                        <PaperQuote variant="monochrome" icon="cloud_off" title={`${location.label} can't be reached`}>
-                            Backups kept only there can be restored once it's back.
+                        <PaperQuote variant="monochrome" icon="cloud_off" title={t("newFromBackup.unreachableTitle", { location: location.label })}>
+                            {t("newFromBackup.unreachableBody")}
                         </PaperQuote>
                     )}
                 </For>
-                <Show when={found()} fallback={<Show when={read.error() === null}><PaperText size={2} color="text-subtle">Looking for backups…</PaperText></Show>}>
+                <Show when={found()} fallback={<Show when={read.error() === null}><PaperText size={2} color="text-subtle">{t("newFromBackup.looking")}</PaperText></Show>}>
                     {(all) => (
                         <Show
                             when={all().servers.length > 0}
                             fallback={
                                 <Show when={all().unread.length === 0}>
-                                    <PaperEmptyState icon="backup" title="No backups yet" description="Back up a server from its Backups tab. It can then be restored here, even if its computer is gone." />
+                                    <PaperEmptyState icon="backup" title={t("newFromBackup.emptyTitle")} description={t("newFromBackup.emptyDescription")} />
                                 </Show>
                             }
                         >
                             <PaperList standalone name="backedUpServer" value={picked() ?? ""} onValueChange={(key) => { if (!restoring()) setPicked(String(key)); }}>
                                 <For each={all().servers}>
                                     {(each) => (
-                                        <PaperListItem value={each.key} icon="dns" description={`${each.computer.name} · ${dateText(each.backups[0]!.record.createdAt)}`}>
+                                        <PaperListItem value={each.key} icon="dns" description={t("newFromBackup.serverDescription", { computer: each.computer.name, date: dateText(each.backups[0]!.record.createdAt) })}>
                                             {each.name}
                                         </PaperListItem>
                                     )}
@@ -186,14 +188,14 @@ export default function NewFromBackup(props: { open: boolean; /** the key of the
                 <Show when={server()}>
                     {(of) => (
                         <>
-                            <PaperSelectMenu name="backup" label="Backup" fullWidth disabled={restoring() !== null} value={backupId() ?? ""} onValueChange={(id) => setBackupId(String(id))}>
+                            <PaperSelectMenu name="backup" label={t("newFromBackup.backup")} fullWidth disabled={restoring() !== null} value={backupId() ?? ""} onValueChange={(id) => setBackupId(String(id))}>
                                 <For each={of().backups}>
                                     {(each) => <PaperSelectMenuItem value={each.record.id} description={detailOf(each)}>{labelOf(each)}</PaperSelectMenuItem>}
                                 </For>
                             </PaperSelectMenu>
-                            <PaperInput fullWidth label="Server name" maxLength={SERVER_NAME_MAX} disabled={restoring() !== null} value={name()} onInput={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") void restore(); }} />
+                            <PaperInput fullWidth label={t("newFromBackup.serverName")} maxLength={SERVER_NAME_MAX} disabled={restoring() !== null} value={name()} onInput={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") void restore(); }} />
                             <PaperText size={2} color="text-subtle">
-                                Its files and settings come back. Passwords aren't in backups, so set those again.
+                                {t("newFromBackup.restoredNote")}
                             </PaperText>
                         </>
                     )}

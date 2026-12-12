@@ -5,6 +5,7 @@ import { PaperProgress } from "../../components/PaperProgress";
 import type { PaperRole } from "../../types";
 import { isPaperRole, roleVars } from "../../utils/colors";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 // a role colors through --role-base; "none" and no tone fall back to text
 const toneStyle = (tone: PaperRole | "none" | undefined): JSX.CSSProperties | undefined =>
@@ -317,7 +318,7 @@ export function PaperWidgetRows(props: PaperWidgetRowsProps) {
                 }}
             </For>
             <Show when={leftOut() > 0}>
-                <li class={styles.more}>+{leftOut()} more</li>
+                <li class={styles.more}>{t("widget.leftOut", { count: leftOut() })}</li>
             </Show>
         </ul>
     );

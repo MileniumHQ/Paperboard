@@ -9,13 +9,17 @@ import { keyOf, type BotRef, type BotsState } from "../state";
 import { credentialId, isSlackBotToken, PLATFORM_INFO, slackAppId, slackCredential, type Platform } from "../platforms";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { createHasBlocks } from "../blocksPresence";
+import { t } from "../lang";
 
 /** What a platform's token looks like, said when what was typed isn't one. */
-const NOT_A_TOKEN: Record<Exclude<Platform, "slack">, string> = {
-    discord:
-        "That isn't a bot token. A Discord bot token is a long line of three parts joined by dots. Copy all of it from the Bot tab of your application in the Developer Portal; Reset Token shows it again.",
-    telegram: "That isn't a bot token. BotFather's tokens are the bot's number, a colon, then a long code, like 123456789:AA…",
-};
+function notAToken(platform: Exclude<Platform, "slack">): string {
+    switch (platform) {
+        case "discord":
+            return t("credentials.notToken.discord");
+        case "telegram":
+            return t("credentials.notToken.telegram");
+    }
+}
 
 /**
  * A bot's credential as it is typed in: one token, or Slack's two. `value`
@@ -52,18 +56,18 @@ export function CredentialFields(props: {
     const c = () => props.credential;
     const otherBot = () => {
         const id = c().id();
-        return id && props.expectedId && props.expectedId !== id ? `This token is for another bot (${id}), not this one (${props.expectedId}). Add it as a new bot instead.` : null;
+        return id && props.expectedId && props.expectedId !== id ? t("credentials.otherBot", { id, expected: props.expectedId }) : null;
     };
     const tokenProblem = () => {
         const typed = c().token().trim();
-        if (!typed) return props.asked ? "Paste the bot token to go on." : null;
-        if (props.platform === "slack") return isSlackBotToken(typed) ? null : "That isn't a bot token. Slack's bot token starts with xoxb-.";
-        return c().id() ? null : NOT_A_TOKEN[props.platform];
+        if (!typed) return props.asked ? t("credentials.pasteBotToken") : null;
+        if (props.platform === "slack") return isSlackBotToken(typed) ? null : t("credentials.notSlackBotToken");
+        return c().id() ? null : notAToken(props.platform);
     };
     const appTokenProblem = () => {
         const typed = c().appToken().trim();
-        if (!typed) return props.asked ? "Paste the app-level token to go on." : null;
-        return slackAppId(typed) ? null : "That isn't an app-level token. It starts with xapp-.";
+        if (!typed) return props.asked ? t("credentials.pasteAppToken") : null;
+        return slackAppId(typed) ? null : t("credentials.notAppToken");
     };
     const type = (set: (value: string) => void) => (e: { currentTarget: HTMLInputElement }) => {
         set(e.currentTarget.value);
@@ -72,14 +76,14 @@ export function CredentialFields(props: {
     return (
         <PaperFlex direction="column" gap="half">
             <Show when={props.platform === "slack" && props.only !== "bot"}>
-                <PaperInput fullWidth autofocus type="password" label="App-level token" value={c().appToken()} error={appTokenProblem() ?? undefined} onInput={type(c().setAppToken)} />
+                <PaperInput fullWidth autofocus type="password" label={t("credentials.appToken")} value={c().appToken()} error={appTokenProblem() ?? undefined} onInput={type(c().setAppToken)} />
             </Show>
             <Show when={props.only !== "app"}>
                 <PaperInput
                     fullWidth
                     autofocus={props.platform !== "slack" || props.only === "bot"}
                     type="password"
-                    label="Bot token"
+                    label={t("credentials.botToken")}
                     value={c().token()}
                     error={(tokenProblem() ?? otherBot() ?? props.error) || undefined}
                     onInput={type(c().setToken)}
@@ -118,7 +122,7 @@ export function createAddBot(platform: () => Platform, onAdd: (platform: Platfor
 
 /** Adds a bot on the computer chosen for it. */
 export async function addOn(bots: BotsState, platform: Platform, credential: string, computer: string | undefined): Promise<BotRef> {
-    if (computer === undefined) throw new Error("No computer can run the bot right now");
+    if (computer === undefined) throw new Error(t("credentials.noComputer"));
     return bots.add(platform, credential, computer);
 }
 
@@ -164,27 +168,32 @@ export function ReplaceTokenModal(props: {
             setBusy(false);
         }
     };
-    const where: Record<Platform, string> = {
-        discord: "After you reset its token in the Developer Portal, paste the new one here.",
-        telegram: "After you revoke its token with BotFather's /revoke, paste the new one here.",
-        slack: "After you regenerate its tokens in the app's settings, paste the new ones here.",
+    const where = (): string => {
+        switch (platform()) {
+            case "discord":
+                return t("replaceToken.discord");
+            case "telegram":
+                return t("replaceToken.telegram");
+            case "slack":
+                return t("replaceToken.slack");
+        }
     };
     return (
         <PaperModal
             open={Boolean(props.bot)}
             onClose={close}
-            title={platform() === "slack" ? "Replace tokens" : "Replace token"}
+            title={platform() === "slack" ? t("replaceToken.titleMany") : t("replaceToken.titleOne")}
             size="small"
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
-                    <PaperButton variant="text" disabled={busy()} onClick={close}>Cancel</PaperButton>
-                    <PaperButton variant="primary" disabled={busy()} onClick={() => void submit()}>Replace</PaperButton>
+                    <PaperButton variant="text" disabled={busy()} onClick={close}>{t("common.cancel")}</PaperButton>
+                    <PaperButton variant="primary" disabled={busy()} onClick={() => void submit()}>{t("common.replace")}</PaperButton>
                 </PaperFlex>
             }
         >
             <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
                 <PaperFlex direction="column" gap="half">
-                    <PaperText preset="text">{where[platform()]} Its commands and flows stay as they are.</PaperText>
+                    <PaperText preset="text">{t("replaceToken.intro", { where: where() })}</PaperText>
                     <CredentialFields platform={platform()} credential={credential} expectedId={props.bot?.applicationId || undefined} error={error()} asked={asked()} onInput={() => setError(null)} />
                 </PaperFlex>
             </form>
@@ -220,7 +229,7 @@ export function DeleteBotModal(props: {
             if ("refused" in result) setRefused(true);
             else props.onClose();
         } catch (err) {
-            showError(`Couldn't delete ${bot.name}`, err);
+            showError(t("deleteBot.failed", { name: bot.name }), err);
         } finally {
             setBusy(false);
         }
@@ -233,13 +242,13 @@ export function DeleteBotModal(props: {
         <PaperModal
             open={Boolean(props.bot)}
             onClose={close}
-            title="Delete bot?"
+            title={t("deleteBot.title")}
             size="small"
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
-                    <PaperButton variant="text" disabled={busy()} onClick={close}>Cancel</PaperButton>
+                    <PaperButton variant="text" disabled={busy()} onClick={close}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant="danger" disabled={busy()} onClick={() => void confirm()}>
-                        {refused() ? "Delete anyway" : "Delete"}
+                        {refused() ? t("deleteBot.anyway") : t("common.delete")}
                     </PaperButton>
                 </PaperFlex>
             }
@@ -247,13 +256,13 @@ export function DeleteBotModal(props: {
             <PaperFlex direction="column" gap="half">
                 <PaperText preset="text">
                     {clearsCommands()
-                        ? `${props.bot?.name} goes offline, its commands are removed from ${platformName()}, and its token is deleted.`
-                        : `${props.bot?.name} goes offline and its token is deleted.`}
-                    {hasBlocks() ? " Flows in Blocks that use its blocks stop working." : ""}
+                        ? t("deleteBot.withCommands", { name: props.bot?.name ?? "", platform: platformName() })
+                        : t("deleteBot.plain", { name: props.bot?.name ?? "" })}
+                    {hasBlocks() ? ` ${t("deleteBot.blocksStop")}` : ""}
                 </PaperText>
                 <Show when={refused()}>
-                    <PaperQuote variant="warning" icon="cloud_off" title={`${platformName()} kept its commands`} role="alert">
-                        Delete anyway removes the bot here. Its commands stay on {platformName()}.
+                    <PaperQuote variant="warning" icon="cloud_off" title={t("deleteBot.keptTitle", { platform: platformName() })} role="alert">
+                        {t("deleteBot.keptBody", { platform: platformName() })}
                     </PaperQuote>
                 </Show>
             </PaperFlex>

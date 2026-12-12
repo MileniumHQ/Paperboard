@@ -1,184 +1,48 @@
 // The Discord permissions the Invite page offers, by Discord's names, and
 // the ones it starts with (Invite Link in Blocks asks for those too).
-interface PermissionDefinition {
+import { t } from "./lang";
+
+export interface PermissionDefinition {
     id: string;
     name: string;
-    description: string;
     category: "general" | "text" | "voice";
 }
 
-export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
-    {
-        id: "Administrator",
-        name: "Administrator",
-        description: "Grants all permissions and bypasses channel permission overwrites.",
-        category: "general",
-    },
-    {
-        id: "ViewChannel",
-        name: "View Channels",
-        description: "Allows the bot to view channels (excluding private channels).",
-        category: "general",
-    },
-    {
-        id: "ManageChannels",
-        name: "Manage Channels",
-        description: "Allows creation, editing, and deletion of channels.",
-        category: "general",
-    },
-    {
-        id: "ManageRoles",
-        name: "Manage Roles",
-        description: "Allows creation and editing of roles lower than the bot's role.",
-        category: "general",
-    },
-    {
-        id: "ManageGuild",
-        name: "Manage Server",
-        description: "Allows editing server name, region, and verification level.",
-        category: "general",
-    },
-    {
-        id: "ViewAuditLog",
-        name: "View Audit Log",
-        description: "Allows viewing the server audit log.",
-        category: "general",
-    },
-    {
-        id: "ChangeNickname",
-        name: "Change Nickname",
-        description: "Allows the bot to change its own server nickname.",
-        category: "general",
-    },
-    {
-        id: "ManageNicknames",
-        name: "Manage Nicknames",
-        description: "Allows changing other server members' nicknames.",
-        category: "general",
-    },
-    {
-        id: "KickMembers",
-        name: "Kick Members",
-        description: "Allows kicking members from the server.",
-        category: "general",
-    },
-    {
-        id: "BanMembers",
-        name: "Ban Members",
-        description: "Allows banning members from the server.",
-        category: "general",
-    },
+/** The permissions in the order the page lists them; `name` is what the page calls each one. */
+export function permissionDefinitions(): PermissionDefinition[] {
+    return [
+        { id: "Administrator", name: t("invite.permissions.administrator"), category: "general" },
+        { id: "ViewChannel", name: t("invite.permissions.viewChannel"), category: "general" },
+        { id: "ManageChannels", name: t("invite.permissions.manageChannels"), category: "general" },
+        { id: "ManageRoles", name: t("invite.permissions.manageRoles"), category: "general" },
+        { id: "ManageGuild", name: t("invite.permissions.manageGuild"), category: "general" },
+        { id: "ViewAuditLog", name: t("invite.permissions.viewAuditLog"), category: "general" },
+        { id: "ChangeNickname", name: t("invite.permissions.changeNickname"), category: "general" },
+        { id: "ManageNicknames", name: t("invite.permissions.manageNicknames"), category: "general" },
+        { id: "KickMembers", name: t("invite.permissions.kickMembers"), category: "general" },
+        { id: "BanMembers", name: t("invite.permissions.banMembers"), category: "general" },
 
-    {
-        id: "SendMessages",
-        name: "Send Messages",
-        description: "Allows sending messages in text channels.",
-        category: "text",
-    },
-    {
-        id: "SendMessagesInThreads",
-        name: "Send Messages in Threads",
-        description: "Allows sending messages in public and private threads.",
-        category: "text",
-    },
-    {
-        id: "CreatePublicThreads",
-        name: "Create Public Threads",
-        description: "Allows creating public threads.",
-        category: "text",
-    },
-    {
-        id: "CreatePrivateThreads",
-        name: "Create Private Threads",
-        description: "Allows creating private threads.",
-        category: "text",
-    },
-    {
-        id: "EmbedLinks",
-        name: "Embed Links",
-        description: "Allows rich link previews and embeds in messages.",
-        category: "text",
-    },
-    {
-        id: "AttachFiles",
-        name: "Attach Files",
-        description: "Allows uploading attachments and images.",
-        category: "text",
-    },
-    {
-        id: "ReadMessageHistory",
-        name: "Read Message History",
-        description: "Allows reading past messages in channels.",
-        category: "text",
-    },
-    {
-        id: "MentionEveryone",
-        name: "Mention @everyone",
-        description: "Allows using @everyone and @here notifications.",
-        category: "text",
-    },
-    {
-        id: "UseExternalEmojis",
-        name: "Use External Emojis",
-        description: "Allows emojis from other servers.",
-        category: "text",
-    },
-    {
-        id: "AddReactions",
-        name: "Add Reactions",
-        description: "Allows adding new reactions to messages.",
-        category: "text",
-    },
-    {
-        id: "ManageMessages",
-        name: "Manage Messages",
-        description: "Allows deleting and pinning messages from others.",
-        category: "text",
-    },
+        { id: "SendMessages", name: t("invite.permissions.sendMessages"), category: "text" },
+        { id: "SendMessagesInThreads", name: t("invite.permissions.sendMessagesInThreads"), category: "text" },
+        { id: "CreatePublicThreads", name: t("invite.permissions.createPublicThreads"), category: "text" },
+        { id: "CreatePrivateThreads", name: t("invite.permissions.createPrivateThreads"), category: "text" },
+        { id: "EmbedLinks", name: t("invite.permissions.embedLinks"), category: "text" },
+        { id: "AttachFiles", name: t("invite.permissions.attachFiles"), category: "text" },
+        { id: "ReadMessageHistory", name: t("invite.permissions.readMessageHistory"), category: "text" },
+        { id: "MentionEveryone", name: t("invite.permissions.mentionEveryone"), category: "text" },
+        { id: "UseExternalEmojis", name: t("invite.permissions.useExternalEmojis"), category: "text" },
+        { id: "AddReactions", name: t("invite.permissions.addReactions"), category: "text" },
+        { id: "ManageMessages", name: t("invite.permissions.manageMessages"), category: "text" },
 
-    {
-        id: "Connect",
-        name: "Connect",
-        description: "Allows joining voice channels.",
-        category: "voice",
-    },
-    {
-        id: "Speak",
-        name: "Speak",
-        description: "Allows speaking in voice channels.",
-        category: "voice",
-    },
-    {
-        id: "Stream",
-        name: "Video / Stream",
-        description: "Allows sharing screen and video.",
-        category: "voice",
-    },
-    {
-        id: "MuteMembers",
-        name: "Mute Members",
-        description: "Allows muting other members in voice channels.",
-        category: "voice",
-    },
-    {
-        id: "DeafenMembers",
-        name: "Deafen Members",
-        description: "Allows deafening other members in voice channels.",
-        category: "voice",
-    },
-    {
-        id: "MoveMembers",
-        name: "Move Members",
-        description: "Allows moving members between voice channels.",
-        category: "voice",
-    },
-    {
-        id: "PrioritySpeaker",
-        name: "Priority Speaker",
-        description: "Allows being heard more clearly when speaking.",
-        category: "voice",
-    },
-];
+        { id: "Connect", name: t("invite.permissions.connect"), category: "voice" },
+        { id: "Speak", name: t("invite.permissions.speak"), category: "voice" },
+        { id: "Stream", name: t("invite.permissions.stream"), category: "voice" },
+        { id: "MuteMembers", name: t("invite.permissions.muteMembers"), category: "voice" },
+        { id: "DeafenMembers", name: t("invite.permissions.deafenMembers"), category: "voice" },
+        { id: "MoveMembers", name: t("invite.permissions.moveMembers"), category: "voice" },
+        { id: "PrioritySpeaker", name: t("invite.permissions.prioritySpeaker"), category: "voice" },
+    ];
+}
 
 export const DEFAULT_SELECTED_PERMISSIONS = [
     "ViewChannel",

@@ -23,6 +23,7 @@ import SoftwareIcon from "./SoftwareIcon";
 import VersionPicker from "./VersionPicker";
 import { useServer } from "../lib/server";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
 
 interface VersionStepProps {
     software: ServerSoftwareType;
@@ -35,9 +36,9 @@ function VersionStep(props: VersionStepProps) {
         <PaperCenteredInterface size="large" height="100%">
             <PaperFlex direction="column" gap="full" fullWidth fullHeight>
                 <PaperFlex direction="column" gap="half">
-                    <PaperText preset="title">Choose Version</PaperText>
+                    <PaperText preset="title">{t("setup.chooseVersion")}</PaperText>
                     <PaperText preset="body">
-                        Select a Minecraft version for your {SOFTWARE_NAMES[props.software]} server.
+                        {t("setup.versionBody", { software: SOFTWARE_NAMES[props.software] })}
                     </PaperText>
                 </PaperFlex>
                 <VersionPicker
@@ -109,7 +110,7 @@ function InstallStep(props: InstallStepProps) {
             rows={install.rows(props.software)}
             error={error()}
             onRetry={() => void startInstallation()}
-            actions={<PaperButton onClick={() => { started = false; setError(""); wizard?.setCurrentStep(0); }}>Change software or version</PaperButton>}
+            actions={<PaperButton onClick={() => { started = false; setError(""); wizard?.setCurrentStep(0); }}>{t("setup.changeSoftware")}</PaperButton>}
         />
     );
 }
@@ -129,7 +130,7 @@ export default function Setup(props: SetupProps) {
     const finishing = createAction({ message: errorMessage });
     const handleFinishSetup = async () => {
         if (finishing.busy()) return;
-        await finishing.run("Couldn't finish setup", async () => {
+        await finishing.run(t("setup.finishFailedTitle"), async () => {
             // the install step already recorded software and version; this
             // marks onboarding done, through the service so panel state is live
             await updatePanelConfig({ configured: true });
@@ -141,16 +142,16 @@ export default function Setup(props: SetupProps) {
         <PaperWizard
             showProgress={false}
             hideBack={true}
-            finishLabel="Finish Setup"
+            finishLabel={t("setup.finish")}
             finishVariant="success"
             onComplete={handleFinishSetup}
         >
-            <PaperWizardStep name="Server Software" index={0}>
+            <PaperWizardStep name={t("setup.stepSoftware")} index={0}>
                 <PaperCenteredInterface size="large" height="auto">
                     <PaperFlex direction="column" gap="half">
-                        <PaperText preset="title">Server Software</PaperText>
+                        <PaperText preset="title">{t("setup.softwareTitle")}</PaperText>
                         <PaperText preset="body">
-                            Pick a server software depending on your needs. You can change this later.
+                            {t("setup.softwareBody")}
                         </PaperText>
                         <PaperSelector
                             name="serverSoftware"
@@ -168,7 +169,10 @@ export default function Setup(props: SetupProps) {
                                         description={
                                             SOFTWARE[id].recommended ? (
                                                 <>
-                                                    <strong>Recommended.</strong> {SOFTWARE[id].description}
+                                                    {t.parts("setup.recommended", {
+                                                        label: <strong>{t("setup.recommendedLabel")}</strong>,
+                                                        description: SOFTWARE[id].description,
+                                                    })}
                                                 </>
                                             ) : (
                                                 SOFTWARE[id].description
@@ -184,7 +188,7 @@ export default function Setup(props: SetupProps) {
                 </PaperCenteredInterface>
             </PaperWizardStep>
 
-            <PaperWizardStep name="Choose Version" index={1} canProceed={Boolean(serverVersion())}>
+            <PaperWizardStep name={t("setup.stepVersion")} index={1} canProceed={Boolean(serverVersion())}>
                 <VersionStep
                     software={serverSoftware()}
                     selectedVersion={serverVersion()}
@@ -192,7 +196,7 @@ export default function Setup(props: SetupProps) {
                 />
             </PaperWizardStep>
 
-            <PaperWizardStep name="Install" index={2}>
+            <PaperWizardStep name={t("setup.stepInstall")} index={2}>
                 <InstallStep software={serverSoftware()} version={serverVersion()} />
             </PaperWizardStep>
         </PaperWizard>

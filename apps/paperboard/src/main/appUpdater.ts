@@ -22,6 +22,7 @@ import { agreeToQuit, confirmQuit } from "./quitGate";
 import { getLogger, logger } from "daemon/core/logger";
 import type { AppUpdateState } from "../shared/appUpdate";
 import type { UpdateItem } from "../shared/updateQueue";
+import { t } from "../shared/lang";
 
 const appUpdaterLog = getLogger("electron-updater");
 
@@ -126,7 +127,7 @@ let installing = false;
  * open; throws when there is no update to install.
  */
 export async function restartToUpdate(): Promise<boolean> {
-    if (getAppUpdateState().status !== "ready") throw new Error("No app update has been downloaded");
+    if (getAppUpdateState().status !== "ready") throw new Error(t("appUpdater.notDownloaded"));
     if (installing) return true;
     if (!(await confirmQuit())) return false;
     if (packageUpdater) {
@@ -173,6 +174,6 @@ function appUpdateItem(state: AppUpdateState): UpdateItem {
         percent: state.status === "downloading" ? state.percent : null,
         bytesLoaded: null,
         bytesTotal: null,
-        error: state.status === "failed" ? state.error ?? "The update could not finish" : null,
+        error: state.status === "failed" ? state.error ?? t("appUpdater.couldNotFinish") : null,
     };
 }

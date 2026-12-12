@@ -9,7 +9,7 @@ import { batch, createMemo, createSignal, onCleanup } from "solid-js";
 import * as Blockly from "blockly";
 import { panelAssetUrl, type BlockProjectInfo } from "@mileniumhq/paperapi";
 import { CORE_BLOCKS_PANEL } from "@mileniumhq/paperapi/blocksSchema";
-import { BUILTIN_SECTIONS, PROPERTIES_CATEGORY, type Definitions } from "./lib/blockDefs";
+import { BUILTIN_SECTIONS, builtinSectionName, propertiesCategory, type Definitions } from "./lib/blockDefs";
 import { NO_PANEL_ICON, NO_PROJECT_ICON, type BlockIcon } from "./lib/blockStyles";
 import { HEADING_KIND, type HeadingInfo } from "./lib/libraryHeading";
 import { uiGap } from "./lib/libraryFlyout";
@@ -26,11 +26,11 @@ const SEARCH_PAUSE_MS = 250;
 const CATEGORY_SYMBOL = "category";
 const PROPERTIES_SYMBOL = "tune";
 
-const builtinId = (name: string) => `builtin:${name}`;
+const builtinId = (id: string) => `builtin:${id}`;
 const panelCategoryId = (id: string) => `panel:${id}`;
 const coreCategoryId = (name: string) => `core:${name}`;
 /** Paperboard's own blocks, by whose name the search heads them */
-const CORE_NAME = "Paperboard";
+const CORE_NAME = "Paperboard"; // strings: brand name
 const isCore = (panelId: string) => splitPanel(panelId).panelId === CORE_BLOCKS_PANEL;
 
 /** A run of the list under one heading. */
@@ -79,7 +79,7 @@ export function createLibraryModel(options: {
     const [registry, setRegistry] = createSignal<Registry>({ panels: [], projects: [], sections: [] });
     // bumped each time the blocks are (re)defined, so the list draws them anew
     const [definitions, setDefinitions] = createSignal(0);
-    const [chosen, setSelected] = createSignal(builtinId(BUILTIN_SECTIONS[0]!.name));
+    const [chosen, setSelected] = createSignal(builtinId(BUILTIN_SECTIONS[0]!.id));
     const [shownComputer, setShownComputer] = createSignal(options.computer);
     /** whether a panel (as the blocks name it) is on the computer the Library shows */
     const shownHere = (panelId: string) => (splitPanel(panelId).computer ?? options.computer) === shownComputer();
@@ -130,7 +130,7 @@ export function createLibraryModel(options: {
     };
     const projectOf = (panel: string, project: string) => registry().projects.find((p) => p.panelId === panel && p.id === project);
 
-    const builtins: LibraryCategory[] = BUILTIN_SECTIONS.map((s) => ({ id: builtinId(s.name), name: s.name, icon: s.icon }));
+    const builtins: LibraryCategory[] = BUILTIN_SECTIONS.map((s) => ({ id: builtinId(s.id), name: builtinSectionName(s.id), icon: s.icon }));
     const rail = createMemo(() => railCategories(registry().sections, shownHere, (id) => pictured({ id: panelCategoryId(id), name: panelName(id) }, panelIcon(id))));
     const panels = createMemo<LibraryCategory[]>((previous) => kept(previous, rail().panels), []);
     const core = createMemo<LibraryCategory[]>((previous) => kept(previous, rail().core), []);
@@ -144,7 +144,7 @@ export function createLibraryModel(options: {
         return id;
     });
     const category = createMemo(() => [...builtins, ...panels(), ...core()].find((c) => c.id === selected()));
-    const builtin = createMemo(() => BUILTIN_SECTIONS.find((s) => builtinId(s.name) === selected()));
+    const builtin = createMemo(() => BUILTIN_SECTIONS.find((s) => builtinId(s.id) === selected()));
 
     const shownPanel = createMemo(() => (selected().startsWith("panel:") ? selected().slice("panel:".length) : null));
     const projectsOf = (id: string) => registry().projects.filter((p) => p.panelId === id && registry().sections.some((s) => s.panelId === id && s.project === p.id));
@@ -165,14 +165,14 @@ export function createLibraryModel(options: {
 
     /** A panel's blocks under their categories: its own, then the chosen project's, then every property. */
     const panelGroups = (id: string, project: string | null): Group[] => {
-        const rank = (s: Definitions["sections"][number]) => (s.category === PROPERTIES_CATEGORY ? 2 : s.project ? 1 : 0);
+        const rank = (s: Definitions["sections"][number]) => (s.category === propertiesCategory() ? 2 : s.project ? 1 : 0);
         const groups: Group[] = [];
         for (const s of registry()
             .sections.filter((s) => s.panelId === id && (!s.project || s.project === project))
             .sort((a, b) => rank(a) - rank(b))) {
             // the panel's and the project's categories of one name read as one
             const same = groups.find((g) => g.label === s.category);
-            const symbol = s.category === PROPERTIES_CATEGORY ? PROPERTIES_SYMBOL : (s.categoryIcon ?? CATEGORY_SYMBOL);
+            const symbol = s.category === propertiesCategory() ? PROPERTIES_SYMBOL : (s.categoryIcon ?? CATEGORY_SYMBOL);
             if (same) {
                 same.blocks = [...same.blocks, ...s.contents];
                 // a project's section may know the symbol its panel's section of that name lacked
@@ -200,7 +200,7 @@ export function createLibraryModel(options: {
         const words = query().trim().toLowerCase();
         if (words) {
             const all: Group[] = [
-                ...BUILTIN_SECTIONS.filter((s) => !s.custom).map((s) => ({ label: s.name, icon: { symbol: s.icon }, blocks: s.contents })),
+                ...BUILTIN_SECTIONS.filter((s) => !s.custom).map((s) => ({ label: builtinSectionName(s.id), icon: { symbol: s.icon }, blocks: s.contents })),
                 // of a panel's projects, only the one picked in its section (or its first): ten bots aren't ten copies of every block
                 ...registry().sections.filter((s) => shownHere(s.panelId) && (!s.project || s.project === projectFor(s.panelId))).map((s) => {
                     const project = s.project ? projectOf(s.panelId, s.project) : undefined;

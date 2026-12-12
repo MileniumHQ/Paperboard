@@ -16,6 +16,7 @@ import { uuidForPlayerName } from "./playerStats";
 import { fetchMojang, formatUuid, profileForName, profileUrl } from "./mojang";
 import { errorMessage, LimitedQueue } from "@mileniumhq/paperapi";
 import { skinUrlForXuid, xuidForGamertag } from "./xbox";
+import { t } from "../lang";
 
 const MAX_CONCURRENT = 4;
 const MAX_SKIN_BYTES = 1_024 * 1_024;
@@ -57,7 +58,7 @@ async function uuidFromName(ctx: Server, name: string, naming: () => Promise<Bed
 async function mojangSkinUrl(uuid: string): Promise<string | null> {
     const res = await fetchMojang(`${await profileUrl()}${uuid.replace(/-/g, "")}`);
     if (res.status === 204 || res.status === 404) return null;
-    if (!res.ok) throw new Error(`Mojang's profile for ${uuid} answered ${res.status}`);
+    if (!res.ok) throw new Error(t("service.skins.profileAnswered", { uuid, status: String(res.status) }));
     const body = (await res.json()) as {
         properties?: Array<{ name?: unknown; value?: unknown }>;
     };
@@ -67,12 +68,12 @@ async function mojangSkinUrl(uuid: string): Promise<string | null> {
     try {
         decoded = JSON.parse(Buffer.from(String(encoded), "base64").toString("utf8"));
     } catch (err) {
-        throw new Error(`Mojang's skin record for ${uuid} could not be read: ${errorMessage(err)}`);
+        throw new Error(t("service.skins.recordUnreadable", { uuid, error: errorMessage(err) }));
     }
     // an account on the default skin has none of its own
     const url = decoded?.textures?.SKIN?.url;
     if (url === undefined) return null;
-    if (typeof url !== "string" || !url.startsWith("http")) throw new Error(`Mojang's skin record for ${uuid} has no skin address`);
+    if (typeof url !== "string" || !url.startsWith("http")) throw new Error(t("service.skins.noAddress", { uuid }));
     // Mojang still hands back http://; the CDN serves it over https
     return url.replace(/^http:\/\//, "https://");
 }
@@ -84,11 +85,11 @@ function skinUrlForUuid(uuid: string): Promise<string | null> {
 
 async function fetchSkinBytes(url: string): Promise<Uint8Array> {
     const res = await fetchMojang(url);
-    if (!res.ok) throw new Error(`The skin download answered ${res.status}`);
+    if (!res.ok) throw new Error(t("service.skins.downloadAnswered", { status: String(res.status) }));
     const declared = Number(res.headers.get("content-length") ?? "0");
-    if (Number.isFinite(declared) && declared > MAX_SKIN_BYTES) throw new Error(`The skin is ${declared} bytes, more than the ${MAX_SKIN_BYTES} a skin can be`);
+    if (Number.isFinite(declared) && declared > MAX_SKIN_BYTES) throw new Error(t("service.skins.tooLarge", { bytes: String(declared), max: String(MAX_SKIN_BYTES) }));
     const buffer = new Uint8Array(await res.arrayBuffer());
-    if (buffer.byteLength > MAX_SKIN_BYTES) throw new Error(`The skin is ${buffer.byteLength} bytes, more than the ${MAX_SKIN_BYTES} a skin can be`);
+    if (buffer.byteLength > MAX_SKIN_BYTES) throw new Error(t("service.skins.tooLarge", { bytes: String(buffer.byteLength), max: String(MAX_SKIN_BYTES) }));
     return buffer;
 }
 
@@ -119,7 +120,7 @@ async function resolveHead(
     const kept = heads.get(headKey);
     if (kept) return kept;
     const head = await composeHeadFromSkin(await fetchSkinBytes(skin.url), size);
-    if (!head) throw new Error("The skin is not a Minecraft skin picture");
+    if (!head) throw new Error(t("service.skins.notASkin"));
     const dataUrl = `data:image/png;base64,${Buffer.from(head).toString("base64")}`;
     keep(heads, headKey, dataUrl);
     return dataUrl;

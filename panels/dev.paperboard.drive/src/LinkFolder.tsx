@@ -19,6 +19,7 @@ import {
 } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
 import { isGoUp } from "./keys";
+import { t } from "./lang";
 import styles from "./LinkFolder.module.css";
 import { shortName, type HostFolder, type Place } from "./lib/contract";
 import type { Places } from "./places";
@@ -74,7 +75,7 @@ export default function LinkFolder(props: LinkFolderProps) {
             try {
                 linked.push(await driveOn(on).calls.link({ folder: folder.path }));
             } catch (err) {
-                showError(`Couldn't link “${shortName(folder.name)}”`, err);
+                showError(t("linkFolder.failed", { name: shortName(folder.name) }), err);
             }
         }
         setBusy(false);
@@ -85,16 +86,16 @@ export default function LinkFolder(props: LinkFolderProps) {
         <PaperModal
             open={props.open}
             onClose={props.onClose}
-            title="Link a folder"
+            title={t("sidebar.linkFolder")}
             size="large"
             noPadding
             footer={
                 <>
                     <PaperButton variant="text" onClick={props.onClose}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant="primary" disabled={!linkable() || busy()} onClick={() => void link()}>
-                        {!linkable() ? "Link" : picks().length === 1 ? `Link “${shortName(picks()[0].name, 32)}”` : `Link ${picks().length} folders`}
+                        {!linkable() ? t("linkFolder.link") : picks().length === 1 ? t("linkFolder.linkNamed", { name: shortName(picks()[0].name, 32) }) : t("linkFolder.linkCount", { count: picks().length })}
                     </PaperButton>
                 </>
             }
@@ -109,7 +110,7 @@ export default function LinkFolder(props: LinkFolderProps) {
                 </Show>
                 <PaperFlex direction="column" fullWidth class={styles.note}>
                     <PaperText preset="body" color="text-muted" role="status">
-                        {id() === null ? "Open a computer to choose its folders." : (refusal() ?? `${picks().length > 1 ? "Their" : "Its"} files show in Drive where they are. Nothing is copied or moved.`)}
+                        {id() === null ? t("linkFolder.openComputer") : (refusal() ?? t("linkFolder.note", { count: Math.max(picks().length, 1) }))}
                     </PaperText>
                 </PaperFlex>
             </PaperFlex>
@@ -174,7 +175,7 @@ function Folders(props: { computer: string; name: string; onPick: (picks: readon
             {/* with several computers, they are the trail's first step: "Computers › Mac › Users" */}
             <PaperPageBar
                 dense
-                title={props.onComputers ? "Computers" : props.name}
+                title={props.onComputers ? t("linkFolder.computers") : props.name}
                 crumbs={[...(props.onComputers ? [props.name] : []), ...trail().slice(1).map(({ name }) => name)]}
                 onSelectCrumb={(index) => {
                     const step = props.onComputers ? index - 1 : index;
@@ -182,7 +183,7 @@ function Folders(props: { computer: string; name: string; onPick: (picks: readon
                     else go(trail().slice(0, step + 2));
                 }}
             >
-                <PaperButton icon size="tiny" variant="text" title="Home folder" aria-label="Home folder" onClick={goHome}>
+                <PaperButton icon size="tiny" variant="text" title={t("linkFolder.home")} aria-label={t("linkFolder.home")} onClick={goHome}>
                     home
                 </PaperButton>
             </PaperPageBar>
@@ -198,7 +199,7 @@ function Folders(props: { computer: string; name: string; onPick: (picks: readon
                 }}
             >
                 <PaperFileView
-                    aria-label={trail().length > 0 ? `Folders in ${trail().at(-1)!.name}` : "Folders"}
+                    aria-label={trail().length > 0 ? t("picker.foldersIn", { name: trail().at(-1)!.name }) : t("sidebar.folders")}
                     folder={folder()}
                     list={list}
                     flat
@@ -206,7 +207,7 @@ function Folders(props: { computer: string; name: string; onPick: (picks: readon
                     onSelectionChange={setSelection}
                     // the view shows the folder that opened last until the next one has
                     onOpen={({ name, path }) => opened() && go([...opened()!.at.parents, opened()!.at, { name, path }])}
-                    empty={<PaperEmptyState icon="folder_open" title="No folders in here" description={at()?.cannotLink ? undefined : "You can still link this one."} />}
+                    empty={<PaperEmptyState icon="folder_open" title={t("picker.noFolders")} description={at()?.cannotLink ? undefined : t("linkFolder.noFoldersNote")} />}
                     ref={(v) => (view = v)}
                 />
             </PaperFlex>
@@ -220,17 +221,17 @@ function Computers(props: { places: Places; onOpen: (computer: string) => void }
     const [selection, setSelection] = createSignal<string[]>([]);
     return (
         <>
-            <PaperPageBar dense title="Computers" />
+            <PaperPageBar dense title={t("linkFolder.computers")} />
             <PaperFlex direction="column" flex fullWidth minHeight={0}>
                 <PaperFileView
-                    aria-label="Computers"
+                    aria-label={t("linkFolder.computers")}
                     folder=""
                     list={async () => shown().map(({ id, name, icon }) => ({ name, path: id, kind: "folder" as const, icon }))}
                     flat
                     selection={selection()}
                     onSelectionChange={setSelection}
                     onOpen={({ path }) => props.onOpen(path)}
-                    empty={<PaperEmptyState icon="cloud_off" title="No computer can be asked now" description="The computers with Drive aren't connected." />}
+                    empty={<PaperEmptyState icon="cloud_off" title={t("linkFolder.noComputers")} description={t("picker.notConnected")} />}
                 />
             </PaperFlex>
         </>

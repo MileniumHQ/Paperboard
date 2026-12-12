@@ -1,5 +1,6 @@
 import * as nodeFs from "node:fs/promises";
 import { inflateRawSync } from "node:zlib";
+import { t } from "../lang";
 
 // Reads a zip's file list, or a few small named files out of a jar, without
 // unpacking it: the zip's central directory is read from the end of the
@@ -17,7 +18,7 @@ export const MAX_JAR_ENTRY_BYTES = 1024 * 1024;
 async function readAt(handle: nodeFs.FileHandle, position: number, length: number, what: string): Promise<Buffer> {
     const buffer = Buffer.alloc(length);
     const { bytesRead } = await handle.read(buffer, 0, length, position);
-    if (bytesRead !== length) throw new Error(`${what} ends early; it may be damaged.`);
+    if (bytesRead !== length) throw new Error(t("service.jarEntries.endsEarly", { what }));
     return buffer;
 }
 
@@ -36,7 +37,7 @@ interface ZipEntry {
  */
 async function zipDirectory(handle: nodeFs.FileHandle, what: string): Promise<ZipEntry[]> {
     const { size } = await handle.stat();
-    if (size < EOCD_MIN) throw new Error(`${what} is too small to be a zip.`);
+    if (size < EOCD_MIN) throw new Error(t("service.jarEntries.tooSmall", { what }));
     const tailLength = Math.min(size, EOCD_MIN + MAX_COMMENT);
     const tail = await readAt(handle, size - tailLength, tailLength, what);
     let eocd = -1;
@@ -46,20 +47,20 @@ async function zipDirectory(handle: nodeFs.FileHandle, what: string): Promise<Zi
             break;
         }
     }
-    if (eocd < 0) throw new Error(`${what} has no zip directory; it may be damaged.`);
+    if (eocd < 0) throw new Error(t("service.jarEntries.noDirectory", { what }));
     const centralSize = tail.readUInt32LE(eocd + 12);
     const centralOffset = tail.readUInt32LE(eocd + 16);
     if (centralOffset === 0xffffffff || centralSize === 0xffffffff) {
-        throw new Error(`${what} uses a zip format Paperboard does not read (zip64).`);
+        throw new Error(t("service.jarEntries.zip64", { what }));
     }
-    if (centralSize > MAX_CENTRAL_DIRECTORY_BYTES) throw new Error(`${what}'s file list is too large to read.`);
-    if (centralOffset + centralSize > size) throw new Error(`${what}'s zip directory points past its end.`);
+    if (centralSize > MAX_CENTRAL_DIRECTORY_BYTES) throw new Error(t("service.jarEntries.listTooLarge", { what }));
+    if (centralOffset + centralSize > size) throw new Error(t("service.jarEntries.pointsPastEnd", { what }));
     const central = await readAt(handle, centralOffset, centralSize, what);
 
     const entries: ZipEntry[] = [];
     let at = 0;
     while (at + 46 <= central.length) {
-        if (central.readUInt32LE(at) !== CENTRAL_SIGNATURE) throw new Error(`${what}'s zip directory is damaged.`);
+        if (central.readUInt32LE(at) !== CENTRAL_SIGNATURE) throw new Error(t("service.jarEntries.directoryDamaged", { what }));
         const nameLength = central.readUInt16LE(at + 28);
         const extraLength = central.readUInt16LE(at + 30);
         const commentLength = central.readUInt16LE(at + 32);
@@ -93,24 +94,24 @@ export async function readZipNames(zipPath: string, what: string): Promise<strin
 export async function readJarEntries(jarPath: string, names: readonly string[]): Promise<Map<string, string>> {
     const wanted = new Set(names);
     const found = new Map<string, string>();
-    const what = "The jar";
+    const what = t("service.jarEntries.theJar");
     const handle = await nodeFs.open(jarPath, "r");
     try {
         for (const { name, method, compressed, uncompressed, localOffset } of await zipDirectory(handle, what)) {
             if (found.size === wanted.size) break;
             if (!wanted.has(name) || found.has(name)) continue;
             if (compressed > MAX_JAR_ENTRY_BYTES || uncompressed > MAX_JAR_ENTRY_BYTES) {
-                throw new Error(`${name} inside the jar is too large to read.`);
+                throw new Error(t("service.jarEntries.entryTooLarge", { name }));
             }
 
             const local = await readAt(handle, localOffset, 30, what);
-            if (local.readUInt32LE(0) !== LOCAL_SIGNATURE) throw new Error("The jar's zip entries are damaged.");
+            if (local.readUInt32LE(0) !== LOCAL_SIGNATURE) throw new Error(t("service.jarEntries.entriesDamaged"));
             const dataOffset = localOffset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
             const data = await readAt(handle, dataOffset, compressed, what);
             let bytes: Buffer;
             if (method === 0) bytes = data;
             else if (method === 8) bytes = inflateRawSync(data, { maxOutputLength: MAX_JAR_ENTRY_BYTES });
-            else throw new Error(`${name} inside the jar uses a compression Paperboard does not read.`);
+            else throw new Error(t("service.jarEntries.unsupportedCompression", { name }));
             found.set(name, bytes.toString("utf8"));
         }
         return found;
@@ -130,7 +131,7 @@ const CLASSES_READ = 16;
  * Java 8 libraries carry built for Java 9 and Java 8 ignores.
  */
 export async function readJarClassVersion(jarPath: string): Promise<number | null> {
-    const what = "The jar";
+    const what = t("service.jarEntries.theJar");
     const handle = await nodeFs.open(jarPath, "r");
     try {
         const classes = (await zipDirectory(handle, what))
@@ -140,13 +141,13 @@ export async function readJarClassVersion(jarPath: string): Promise<number | nul
         for (const { name, method, compressed, uncompressed, localOffset } of classes) {
             if (compressed > MAX_JAR_ENTRY_BYTES || uncompressed > MAX_JAR_ENTRY_BYTES) continue;
             const local = await readAt(handle, localOffset, 30, what);
-            if (local.readUInt32LE(0) !== LOCAL_SIGNATURE) throw new Error("The jar's zip entries are damaged.");
+            if (local.readUInt32LE(0) !== LOCAL_SIGNATURE) throw new Error(t("service.jarEntries.entriesDamaged"));
             const data = await readAt(handle, localOffset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28), compressed, what);
             let bytes: Buffer;
             if (method === 0) bytes = data;
             else if (method === 8) bytes = inflateRawSync(data, { maxOutputLength: MAX_JAR_ENTRY_BYTES });
-            else throw new Error(`${name} inside the jar uses a compression Paperboard does not read.`);
-            if (bytes.length < 8 || bytes.readUInt32BE(0) !== 0xcafebabe) throw new Error(`${name} inside the jar is not a Java class.`);
+            else throw new Error(t("service.jarEntries.unsupportedCompression", { name }));
+            if (bytes.length < 8 || bytes.readUInt32BE(0) !== 0xcafebabe) throw new Error(t("service.jarEntries.notAClass", { name }));
             const major = bytes.readUInt16BE(6);
             newest = newest === null ? major : Math.max(newest, major);
         }

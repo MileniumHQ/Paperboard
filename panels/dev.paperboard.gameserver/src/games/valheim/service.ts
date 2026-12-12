@@ -13,6 +13,7 @@ import { KEYS, MODIFIERS, options, valheim, VALHEIM_APP_ID, VALHEIM_CLIENT_APP_I
 import { ValheimLog } from "./log";
 import { isList, listEntry, ValheimLists, type ValheimList } from "./lists";
 import { entryIs, isPlatformId, platformId } from "./ids";
+import { t } from "../../lang";
 
 const GAME = "valheim";
 const PROC = "valheim-server";
@@ -30,12 +31,12 @@ const optionValue = (option: ValheimOption, saved: Record<string, unknown>) => (
 
 /** A world name as the server and its save folder take it. */
 export function worldName(value: unknown): string {
-    if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$/.test(value) || value.trim() !== value) throw new Error("World must be 1 to 40 letters, digits, spaces, - and _, starting with a letter or digit");
+    if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$/.test(value) || value.trim() !== value) throw new Error(t("games.valheim.service.worldRule"));
     return value;
 }
 /** A server name: one line that the server's argument parsing takes whole. */
 export function serverName(value: unknown): string {
-    if (typeof value !== "string" || !value.trim() || /[\r\n\0"]/.test(value)) throw new Error("Server name must be one line with no quotes");
+    if (typeof value !== "string" || !value.trim() || /[\r\n\0"]/.test(value)) throw new Error(t("games.valheim.service.nameRule"));
     return value;
 }
 /**
@@ -45,15 +46,15 @@ export function serverName(value: unknown): string {
  * and quits with "Error bad password" when it fails, which the start reports.
  */
 export function passwordProblem(password: string, world: string, isPublic: boolean): string | null {
-    if (!password) return isPublic ? "A public Valheim server needs a join password; set one in Options or turn Public off" : null;
-    if (password.length < VALHEIM_PASSWORD_MIN) return `The join password must be at least ${VALHEIM_PASSWORD_MIN} characters`;
-    if (world.includes(password)) return "The join password can't be part of the world's name";
+    if (!password) return isPublic ? t("games.valheim.service.publicNeedsPassword") : null;
+    if (password.length < VALHEIM_PASSWORD_MIN) return t("games.valheim.service.passwordMin", { min: VALHEIM_PASSWORD_MIN });
+    if (world.includes(password)) return t("games.valheim.service.passwordInWorld");
     return null;
 }
 
 /** The server's arguments for its saved options, in the order the server reads them: the preset before the modifiers it changes. */
 export function launchArgs(saved: Record<string, unknown>, run: { port: number; saveDir: string; password: string }): string[] {
-    const value = (id: string) => optionValue(options.find((o) => o.id === id)!, saved);
+    const value = (id: string) => optionValue(options().find((o) => o.id === id)!, saved);
     const args = [
         "-nographics", "-batchmode",
         "-name", serverName(value("name")),
@@ -114,9 +115,9 @@ export function valheimService(ctx: Server): GameService {
     const installDir = async () => path.join(await ctx.root(), "install");
     const saveDir = async () => path.join(await ctx.root(), SAVE_DIR);
     const joinPassword = serverSecret(ctx, GAME, "join-password");
-    const lists = () => { const l = local.lists; if (!l) throw new Error("Valheim's lists are not ready"); return l; };
+    const lists = () => { const l = local.lists; if (!l) throw new Error(t("games.valheim.service.listsNotReady")); return l; };
     const saved = () => ctx.settings;
-    const setting = (id: string) => optionValue(options.find((o) => o.id === id)!, saved());
+    const setting = (id: string) => optionValue(options().find((o) => o.id === id)!, saved());
 
     // who is on and the relay's session are the run's: a stop, a crash or a kill ends them
     ctx.onRunEnd(() => {
@@ -128,17 +129,17 @@ export function valheimService(ctx: Server): GameService {
     /** The run a server found running was started with, from the record its start left. */
     async function readRun(): Promise<RunRecord> {
         const text = await unlessMissing(fs.readFile(await runFile(), "utf8"), null);
-        if (text === null) throw new Error(`Valheim is running without ${RUN_FILE}, which Paperboard writes as it starts it; stop it from the computer and start it again here`);
+        if (text === null) throw new Error(t("games.valheim.service.noRunFile", { file: RUN_FILE }));
         const { run, launch } = JSON.parse(text) as { run?: Partial<Run>; launch?: unknown };
-        if (!run || typeof run.world !== "string" || typeof run.listed !== "boolean" || typeof run.crossplay !== "boolean" || typeof launch !== "string") throw new Error(`${RUN_FILE} is not a record of how Valheim was started`);
+        if (!run || typeof run.world !== "string" || typeof run.listed !== "boolean" || typeof run.crossplay !== "boolean" || typeof launch !== "string") throw new Error(t("games.valheim.service.badRunFile", { file: RUN_FILE }));
         return { run: { world: run.world, listed: run.listed, crossplay: run.crossplay }, launch };
     }
 
-    const displayVersion = (s: Record<string, unknown>) => (s.version ? String(s.version) : s.build ? `Build ${s.build}` : "");
+    const displayVersion = (s: Record<string, unknown>) => (s.version ? String(s.version) : s.build ? t("games.source.instance.build", { build: String(s.build) }) : "");
 
     async function loadOptions() {
         const values: Record<string, unknown> = {};
-        for (const option of options) if (option.kind !== "secret") values[option.id] = optionValue(option, saved());
+        for (const option of options()) if (option.kind !== "secret") values[option.id] = optionValue(option, saved());
         values.password = await joinPassword.found();
         ctx.setState({ serverSoftware: "valheim", serverVersion: displayVersion(saved()), serverPort: String(setting("port")), maxPlayers: VALHEIM_MAX_PLAYERS, gameSettings: values });
     }
@@ -163,14 +164,14 @@ export function valheimService(ctx: Server): GameService {
                 case "joined":
                     publishOnline();
                     if (replay) break;
-                    pushChat(ctx, { event: "join", sender: event.player.name, text: `${event.player.name} joined the game` });
+                    pushChat(ctx, { event: "join", sender: event.player.name, text: t("games.shared.players.joined", { player: event.player.name }) });
                     ctx.trigger(TRIGGER_IDS.playerJoined, event.player.name);
-                    lists().remember(event.player).catch((err) => report(ctx, "Could not record Valheim's players", err));
+                    lists().remember(event.player).catch((err) => report(ctx, "players-record", t("games.valheim.service.recordPlayersFailed"), err));
                     break;
                 case "left":
                     publishOnline();
                     if (replay) break;
-                    pushChat(ctx, { event: "leave", sender: event.player.name, text: `${event.player.name} left the game` });
+                    pushChat(ctx, { event: "leave", sender: event.player.name, text: t("games.shared.players.left", { player: event.player.name }) });
                     ctx.trigger(TRIGGER_IDS.playerLeft, event.player.name);
                     break;
                 case "version":
@@ -178,7 +179,7 @@ export function valheimService(ctx: Server): GameService {
                     void (async () => {
                         if (ctx.settings.version !== event.version) await ctx.updateSettings({ version: event.version });
                         ctx.setState({ serverVersion: event.version });
-                    })().catch((err) => report(ctx, "Could not record Valheim's version", err));
+                    })().catch((err) => report(ctx, "version", t("games.valheim.service.versionRecordFailed"), err));
                     break;
                 case "join-code":
                     local.session = { joinCode: event.code, address: event.address ?? local.session.address };
@@ -203,7 +204,7 @@ export function valheimService(ctx: Server): GameService {
         const online = local.log.online().filter((p) => p.name === name);
         const seen = (await lists().seen()).filter((p) => p.name === name);
         const ids = [...new Set([...online, ...seen].map((p) => p.id))];
-        if (ids.length > 1) throw new Error(`${ids.length} players are named ${name}; use the Players tab to pick one`);
+        if (ids.length > 1) throw new Error(t("games.valheim.service.nameShared", { count: ids.length, name }));
         if (ids.length === 1) return { name, id: ids[0] };
         // a platform id given as the name, or a name only a ban list holds
         return isPlatformId(name) ? { id: name } : { name };
@@ -217,7 +218,7 @@ export function valheimService(ctx: Server): GameService {
 
     /** Puts a player on a list or takes them off, by their id or (bans only) their name. */
     async function setList(list: ValheimList, player: { name?: string; id?: string | null }, on: boolean) {
-        if (local.busy) throw new Error("Wait for the Valheim operation to finish");
+        if (local.busy) throw new Error(t("games.valheim.service.waitForOperation"));
         await lists().set(list, player, on);
     }
 
@@ -226,7 +227,7 @@ export function valheimService(ctx: Server): GameService {
         installDir, flag: () => local, loadOptions,
         async afterInstall() {
             const binary = path.join(await installDir(), "valheim_server.x86_64");
-            if (!(await exists(binary))) throw new Error("SteamCMD finished, but the install has no valheim_server.x86_64");
+            if (!(await exists(binary))) throw new Error(t("games.valheim.service.noBinary"));
             await fs.mkdir(await saveDir(), { recursive: true });
         },
     };
@@ -240,7 +241,7 @@ export function valheimService(ctx: Server): GameService {
         initialState: () => ({ ...initialServerState(), serverSoftware: "valheim", serverPort: String(DEFAULT_PORT), serverMotd: "", maxPlayers: VALHEIM_MAX_PLAYERS }),
         blocks: async () => {
             const { mergeBlocks, playerEvents, rosterBlocks, runGameCall } = await import("../../service/blocks");
-            const player = { type: "player", name: "Player" } as const;
+            const player = { type: "player", name: t("games.valheim.blocks.playerInput") } as const;
             const listCommand = (id: string, name: string, icon: string, description: string, text: string, list: ValheimList, on: boolean) => ({
                 id, name, category: "Players", icon, description, text, inputs: { player },
                 run: async ({ player: named }: { player: string }) => {
@@ -257,18 +258,18 @@ export function valheimService(ctx: Server): GameService {
                 banned: () => listNames("banned"),
             }), {
                 commands: [
-                    listCommand("make-admin", "Make Admin", "shield_person", "Lets a player use Valheim's admin console: kick, ban and the rest", "Make {player} an admin", "admin", true),
-                    listCommand("remove-admin", "Remove Admin", "remove_moderator", "Takes a player's admin console away", "Remove {player} as an admin", "admin", false),
-                    listCommand("permit-player", "Permit Player", "how_to_reg", "Adds a player to the permitted list. Once the list has anyone on it, only they can join", "Permit player {player}", "permitted", true),
-                    listCommand("unpermit-player", "Stop Permitting Player", "person_off", "Takes a player off the permitted list; with nobody left on it, anyone can join", "Stop permitting player {player}", "permitted", false),
+                    listCommand("make-admin", t("games.valheim.blocks.makeAdmin.name"), "shield_person", t("games.valheim.blocks.makeAdmin.description"), t("games.valheim.blocks.makeAdmin.text"), "admin", true),
+                    listCommand("remove-admin", t("games.valheim.blocks.removeAdmin.name"), "remove_moderator", t("games.valheim.blocks.removeAdmin.description"), t("games.valheim.blocks.removeAdmin.text"), "admin", false),
+                    listCommand("permit-player", t("games.valheim.blocks.permitPlayer.name"), "how_to_reg", t("games.valheim.blocks.permitPlayer.description"), t("games.valheim.blocks.permitPlayer.text"), "permitted", true),
+                    listCommand("unpermit-player", t("games.valheim.blocks.unpermitPlayer.name"), "person_off", t("games.valheim.blocks.unpermitPlayer.description"), t("games.valheim.blocks.unpermitPlayer.text"), "permitted", false),
                 ],
                 values: [
                     {
                         id: "join-code",
-                        name: "Join Code",
-                        category: "Server",
+                        name: t("games.valheim.blocks.joinCode.name"),
+                        category: t("blocks.categories.server"),
                         icon: "key",
-                        description: "The code players join the running server with, while crossplay is on; none while it's offline, before Valheim gives it one, or with crossplay off",
+                        description: t("games.valheim.blocks.joinCode.description"),
                         type: "text",
                         optional: true,
                         read: async () => {
@@ -276,19 +277,19 @@ export function valheimService(ctx: Server): GameService {
                             return session?.crossplay ? session.joinCode || null : null;
                         },
                     },
-                    listValue("admins", "Admins", "shield_person", "The players on Valheim's admin list", "admin"),
-                    listValue("permitted-players", "Permitted Players", "how_to_reg", "The players on Valheim's permitted list; when it has anyone, only they can join", "permitted"),
+                    listValue("admins", t("games.valheim.blocks.admins.name"), "shield_person", t("games.valheim.blocks.admins.description"), "admin"),
+                    listValue("permitted-players", t("games.valheim.blocks.permittedPlayers.name"), "how_to_reg", t("games.valheim.blocks.permittedPlayers.description"), "permitted"),
                 ],
             });
         },
         calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,
             readGameOptions: async (ctx) => { await loadOptions(); return ctx.state.gameSettings; },
             writeGameOptions: async (ctx, { patch }) => {
-                if (local.busy) throw new Error("Wait for the Valheim operation to finish");
-                if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error("Options patch is required");
+                if (local.busy) throw new Error(t("games.valheim.service.waitForOperation"));
+                if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error(t("games.shared.optionsPatchRequired"));
                 const current: Record<string, unknown> = {};
-                for (const option of options) if (option.kind !== "secret") current[option.id] = optionValue(option, saved());
-                const next = validateOptions(options, "Valheim", patch, current);
+                for (const option of options()) if (option.kind !== "secret") current[option.id] = optionValue(option, saved());
+                const next = validateOptions(options(), "Valheim", patch, current);
                 serverName(next.name);
                 worldName(next.world);
                 const password = Object.hasOwn(patch, "password") ? String(patch.password) : await joinPassword.value();
@@ -296,7 +297,7 @@ export function valheimService(ctx: Server): GameService {
                 if (problem) throw new Error(problem);
                 if (Object.hasOwn(patch, "password")) await joinPassword.set(password);
                 const panel: Record<string, unknown> = {};
-                for (const option of options) if (option.kind !== "secret" && Object.hasOwn(patch, option.id)) panel[option.id] = next[option.id];
+                for (const option of options()) if (option.kind !== "secret" && Object.hasOwn(patch, option.id)) panel[option.id] = next[option.id];
                 if (Object.keys(panel).length > 0) await ctx.updateSettings(panel);
                 await loadOptions();
                 return ctx.state.gameSettings;
@@ -315,9 +316,9 @@ export function valheimService(ctx: Server): GameService {
                 permitted: await lists().read("permitted"),
             }),
             valheimList: async (ctx, { list, id, name, on }) => {
-                if (!isList(list)) throw new Error("Choose the admin, banned or permitted list");
-                if (typeof on !== "boolean") throw new Error("Say whether the player goes on the list or off it");
-                if (id === null && name === null) throw new Error("Choose a player");
+                if (!isList(list)) throw new Error(t("games.valheim.service.chooseList"));
+                if (typeof on !== "boolean") throw new Error(t("games.valheim.service.onOrOffList"));
+                if (id === null && name === null) throw new Error(t("games.valheim.service.choosePlayer"));
                 // the server reads its lists again as it runs, so they change whether it runs or not
                 const player = { id: id === null ? null : platformId(id), name: name === null ? undefined : listEntry(name) };
                 await setList(list, player, on);
@@ -335,12 +336,12 @@ export function valheimService(ctx: Server): GameService {
                 for (const line of runLines(ctx.state.serverEntries, launch)) readLine(line, true);
             } else await fs.rm(await runFile(), { force: true });
         },
-        async beforeRemove() { if (local.busy) throw new Error("Wait for Valheim's current operation"); },
+        async beforeRemove() { if (local.busy) throw new Error(t("games.valheim.service.waitForCurrent")); },
         async dispose() {},
         async prepareLaunch() {
             assertHost(valheim);
             const install = await installDir();
-            if (!(await installedBuild(VALHEIM_APP_ID, install))) throw new Error("Install Valheim in Updates first");
+            if (!(await installedBuild(VALHEIM_APP_ID, install))) throw new Error(t("games.valheim.service.installFirst"));
             const executable = path.join(install, "valheim_server.x86_64");
             await fs.access(executable, fs.constants.X_OK);
             const world = worldName(setting("world"));
@@ -352,7 +353,7 @@ export function valheimService(ctx: Server): GameService {
             freshRun();
             local.start.newWorld = !(await worldExists(world));
             local.run = { world, listed: setting("public") === true, crossplay: setting("crossplay") === true };
-            const message = `Starting Valheim${saved().version ? ` ${saved().version}` : ""} with ${world}…`;
+            const message = saved().version ? t("games.valheim.service.startingVersionWorld", { version: String(saved().version), world }) : t("games.valheim.service.startingWorld", { world });
             await fs.writeFile(await runFile(), JSON.stringify({ run: local.run, launch: message } satisfies RunRecord));
             local.secrets = [password].filter(Boolean);
             const home = path.join(await ctx.root(), "profile");
@@ -376,28 +377,28 @@ export function valheimService(ctx: Server): GameService {
         // A password the server refuses makes it quit, and the start says why.
         readiness: { timeoutMs: 15 * 60_000, async probe() {
             const start = local.start;
-            if (start.refused !== null) throw new Error(`Valheim refused its join password: ${start.refused}`);
+            if (start.refused !== null) throw new Error(t("games.valheim.service.refusedPassword", { reason: start.refused }));
             if (!start.connected || start.generating) return false;
             return !start.newWorld || start.generated;
         } },
-        async saveWorld() { throw new Error("Valheim saves its world on its own, every few minutes and as it stops; it can't be asked to save while it runs"); },
+        async saveWorld() { throw new Error(t("games.valheim.service.noSave")); },
         // a world of years takes a while to write
-        stopTimeoutMs: 120_000, stopEntry: "Stopping: Valheim saves its world as it quits",
+        stopTimeoutMs: 120_000, stopEntry: t("games.valheim.service.stopEntry"),
         // Ctrl+C, as the server's manual says to stop it; it saves the world before it exits
         stop: () => ctx.process.kill(PROC, "SIGINT"),
-        commandLine() { throw new Error("Valheim's server reads no console commands; manage admins and bans in Players"); },
+        commandLine() { throw new Error(t("games.valheim.service.noConsole")); },
         observeLine(raw) {
             const line = redact(raw.replace(/\r/g, ""), local.secrets);
             if (!line.trim()) return;
-            try { readLine(line); } catch (err) { report(ctx, "Could not read a Valheim log line", err); }
+            try { readLine(line); } catch (err) { report(ctx, "log-line", t("games.valheim.service.logLineFailed"), err); }
             ctx.console.push(line, isError(line));
         },
         async assertFileAccess(file, write) {
-            if (typeof file !== "string") throw new Error("Choose a file");
-            if (write && (file === "install" || file.startsWith("install/"))) throw new Error("Installed Valheim files are managed by Updates");
+            if (typeof file !== "string") throw new Error(t("games.shared.chooseFile"));
+            if (write && (file === "install" || file.startsWith("install/"))) throw new Error(t("games.valheim.service.installManaged"));
             // the lists can change while it runs, as the server reads them again; its world can't
             const listFile = /^save\/(adminlist|bannedlist|permittedlist)\.txt$/.test(file);
-            if (write && !listFile && (local.busy || ctx.state.serverStatus !== "offline")) throw new Error("Stop Valheim before editing its files");
+            if (write && !listFile && (local.busy || ctx.state.serverStatus !== "offline")) throw new Error(t("games.valheim.service.stopBeforeEditing"));
         },
         portNames: [GAME],
         async *ports() {

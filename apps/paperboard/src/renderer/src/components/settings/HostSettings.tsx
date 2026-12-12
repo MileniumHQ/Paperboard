@@ -1,5 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { PaperButton, PaperIcon, PaperSectionHeader, PaperSettingItem, PaperSettingList, showError } from "@mileniumhq/paperui";
+import { t } from "../../../../shared/lang";
 
 /** A group a host adds to the top of Settings, such as the account
  * it is signed in to. Each item is a line with one action. */
@@ -25,7 +26,7 @@ function HostItem(props: { item: HostSettingsItem }) {
         try {
             await props.item.action.onClick();
         } catch (err) {
-            showError(`Couldn't ${props.item.action.label.toLowerCase()}`, err);
+            showError(t("hostSettings.actionFailed", { action: props.item.action.label.toLowerCase() }), err);
         } finally {
             setBusy(false);
         }

@@ -18,6 +18,8 @@ import { type SourceGameSpec } from "./index";
 import { noStats, type SourceBan, type SourceSeen, type SourceStats } from "./roster";
 import type { SourceOnline } from "./people";
 import { useServer } from "../../lib/server";
+import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 interface Player extends RosterPlayer {
     /** what tells two players apart, even when they share a name */
@@ -69,8 +71,8 @@ export default function SourcePlayers(props: { spec: SourceGameSpec }) {
             searchTerms={(player) => [player.steamId]}
             avatar={(player, size) => <PlayerAvatar name={player.name} size={size} bot={player.bot} picture={pictures.of(player.bot ? undefined : player.steamId, size)} />}
             notice={<PlayerPicturesFailure pictures={pictures} />}
-            playing={(player) => [player.team, player.role, player.bot ? "Bot" : `Playing for ${duration(player.since)}`].filter(Boolean).join(" · ")}
-            pickHint="Players appear here once they join. Pick one to see their stats, or to kick or ban them."
+            playing={(player) => [player.team, player.role, player.bot ? t("games.source.players.bot") : t("games.source.players.playingFor", { duration: duration(player.since) })].filter(Boolean).join(" · ")}
+            pickHint={t("games.source.players.pickHint")}
             badges={(player) => (
                 <>
                     <Show when={player().team}>
@@ -80,38 +82,38 @@ export default function SourcePlayers(props: { spec: SourceGameSpec }) {
                         <PaperBadge>{player().role}</PaperBadge>
                     </Show>
                     <Show when={player().bot}>
-                        <PaperBadge>Bot</PaperBadge>
+                        <PaperBadge>{t("games.source.players.bot")}</PaperBadge>
                     </Show>
                 </>
             )}
             rowBadges={(player) => (
                 <Show when={isAdmin(player)}>
-                    <PaperBadge variant="primary">Admin</PaperBadge>
+                    <PaperBadge variant="primary">{t("games.source.players.admin")}</PaperBadge>
                 </Show>
             )}
             moderation={{
                 kick: (player) => {
                     // only a player on the server has a user id to kick by
-                    if (player.userId === undefined) throw new Error("That player is not online");
+                    if (player.userId === undefined) throw new Error(t("games.shared.playerNotOnline"));
                     return calls.sourceKick({ userId: player.userId });
                 },
                 ban: (player) => calls.sourceBan({ steamId: player.steamId }),
                 unban: (player) => calls.sourceUnban({ steamId: player.steamId }),
-                banNote: "The ban is on their Steam account, wherever they join from.",
+                banNote: t("games.source.players.banNote"),
                 canBan: (player) => !player.bot,
             }}
             sections={(player) => (
                 <>
                     <PaperSeparator />
 
-                    <PaperText size={2} weight={700} color="text-subtle">{player().bot ? "Since joining" : "Stats"}</PaperText>
+                    <PaperText size={2} weight={700} color="text-subtle">{player().bot ? t("games.source.players.sinceJoining") : t("games.source.players.stats")}</PaperText>
                     <PaperGrid min="field">
-                        <PaperStatTile icon="swords" label="Kills" value={player().stats.kills.toLocaleString()} tone="success" />
-                        <PaperStatTile icon="skull" label="Deaths" value={player().stats.deaths.toLocaleString()} tone="danger" />
-                        <PaperStatTile icon="handshake" label="Assists" value={player().stats.assists.toLocaleString()} />
-                        <PaperStatTile icon="military_tech" label="Dominations" value={player().stats.dominations.toLocaleString()} tone="warning" />
+                        <PaperStatTile icon="swords" label={t("games.source.players.kills")} value={player().stats.kills.toLocaleString(currentLanguage())} tone="success" />
+                        <PaperStatTile icon="skull" label={t("games.source.players.deaths")} value={player().stats.deaths.toLocaleString(currentLanguage())} tone="danger" />
+                        <PaperStatTile icon="handshake" label={t("games.source.players.assists")} value={player().stats.assists.toLocaleString(currentLanguage())} />
+                        <PaperStatTile icon="military_tech" label={t("games.source.players.dominations")} value={player().stats.dominations.toLocaleString(currentLanguage())} tone="warning" />
                         <Show when={!player().bot}>
-                            <PaperStatTile icon="schedule" label="Total playtime" value={playtime(player().stats.playtime)} />
+                            <PaperStatTile icon="schedule" label={t("games.source.players.totalPlaytime")} value={playtime(player().stats.playtime)} />
                         </Show>
                     </PaperGrid>
 
@@ -120,7 +122,7 @@ export default function SourcePlayers(props: { spec: SourceGameSpec }) {
                             // the open player's switch: it flips at once and saves in turn
                             const admin = state.setting(
                                 `admin:${player().steamId}`,
-                                (value) => `${player().name} was not ${value ? "made" : "removed as"} an admin`,
+                                (value) => value ? t("games.source.players.adminNotMade", { player: player().name }) : t("games.source.players.adminNotRemoved", { player: player().name }),
                                 () => list().includes(player().steamId),
                                 (value) => calls.sourceAdmin({ steamId: player().steamId, admin: value }),
                             );
@@ -128,9 +130,9 @@ export default function SourcePlayers(props: { spec: SourceGameSpec }) {
                                 <>
                                     <PaperSeparator />
 
-                                    <PaperText size={2} weight={700} color="text-subtle">Permissions</PaperText>
+                                    <PaperText size={2} weight={700} color="text-subtle">{t("games.source.players.permissions")}</PaperText>
                                     <PaperSettingList autoHeight>
-                                        <PaperSettingItem title="SourceMod admin" description="Every SourceMod admin command, in chat or the console, and immunity from other admins.">
+                                        <PaperSettingItem title={t("games.source.players.adminTitle")} description={t("games.source.players.adminDescription")}>
                                             <PaperToggle checked={admin.value()} onChange={admin.set} />
                                         </PaperSettingItem>
                                     </PaperSettingList>
@@ -141,7 +143,7 @@ export default function SourcePlayers(props: { spec: SourceGameSpec }) {
                 </>
             )}
             hasDetails={(player) => !player.bot}
-            details={(player) => <CopyRow label="Steam id" value={player().steamId} />}
+            details={(player) => <CopyRow label={t("games.source.players.steamId")} value={player().steamId} />}
         />
     );
 }
@@ -153,9 +155,9 @@ function roleName(spec: SourceGameSpec, role: string | undefined): string | unde
 }
 function playtime(ms: number): string {
     const minutes = Math.floor(ms / 60_000);
-    return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+    return minutes < 60 ? t("games.shared.duration.minutes", { minutes: String(minutes) }) : t("games.shared.duration.hoursMinutes", { hours: String(Math.floor(minutes / 60)), minutes: String(minutes % 60) });
 }
 function duration(since: number | undefined): string {
     const minutes = since ? Math.max(0, Math.floor((Date.now() - since) / 60_000)) : 0;
-    return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+    return minutes < 60 ? t("games.shared.duration.minutes", { minutes: String(minutes) }) : t("games.shared.duration.hoursMinutes", { hours: String(Math.floor(minutes / 60)), minutes: String(minutes % 60) });
 }

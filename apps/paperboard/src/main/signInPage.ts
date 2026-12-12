@@ -7,6 +7,8 @@ import tokens from "@mileniumhq/paperui/tokens.css?raw";
 import nunitoSans from "@mileniumhq/paperui/fonts/NunitoSans.woff2?inline";
 
 import { signInReasonHtml } from "./signInReason";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
+import { t } from "../shared/lang";
 
 export type SignInPageOutcome = "connected" | "not-connected";
 type PageTone = SignInPageOutcome | "returning";
@@ -20,20 +22,20 @@ const ICONS: Record<PageTone, string> = {
 /** reason: why the sign-in was not connected, shown under the title */
 export function signInPage(service: string, outcome: SignInPageOutcome, dark: boolean, reason?: string): string {
     const text = outcome === "connected"
-        ? { title: `${service} is connected`, description: "You can close this tab and go back to Paperboard." }
-        : { title: `${service} wasn't connected`, description: "You can close this tab and try again in Paperboard." };
+        ? { title: t("signInPage.connected", { service }), description: t("signInPage.connectedBody") }
+        : { title: t("signInPage.notConnected", { service }), description: t("signInPage.notConnectedBody") };
     return statePage(outcome, text, dark, reason);
 }
 
 /** the tab a panel's sign-in redirect lands on once Paperboard caught it */
 export function loopbackRedirectPage(dark: boolean): string {
-    return statePage("returning", { title: "Almost signed in", description: "Return to Paperboard to finish signing in. You can close this tab." }, dark);
+    return statePage("returning", { title: t("signInPage.almost"), description: t("signInPage.almostBody") }, dark);
 }
 
 function statePage(tone: PageTone, text: { title: string; description: string }, dark: boolean, reason?: string): string {
     const theme = dark ? "dark" : "light";
     return `<!doctype html>
-<html lang="en" data-theme="${theme}">
+<html lang="${currentLanguage()}" data-theme="${theme}">
 <head>
 <meta charset="utf-8">
 <meta name="color-scheme" content="${theme}">

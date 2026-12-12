@@ -1,6 +1,7 @@
 // The bots the service runs, and what every window is told of them. Each
 // entry pairs a saved bot with its live session; the rest of the service
 // (persistence, Blocks, commands, the bot flows, the calls) works on these.
+import { t } from "./lang";
 import type { BlocksProjectHandle, ContractContext } from "@mileniumhq/paperapi";
 import type { botCreatorContract } from "./contract";
 import { isBotId, PANEL_ID, type BotSummary, type BotsServiceState, type StoredBot } from "./bots";
@@ -72,12 +73,12 @@ export function publish(): void {
 }
 
 export function requireReadable(): void {
-    if (panel.botsError) throw new Error(`Bot Creator couldn't read its saved bots, so nothing is changed: ${panel.botsError}`);
+    if (panel.botsError) throw new Error(t("registry.unreadable", { error: panel.botsError }));
 }
 
 export function requireBot(id: unknown): BotEntry {
     const entry = typeof id === "string" ? bots.get(id) : undefined;
-    if (!entry) throw new Error(isBotId(id) ? "This bot was deleted from Bot Creator." : "A bot id is required.");
+    if (!entry) throw new Error(isBotId(id) ? t("registry.botDeleted") : t("registry.botIdRequired"));
     return entry;
 }
 
@@ -91,9 +92,12 @@ export function logFailure(what: string) {
     return (err: unknown) => console.error(`[BotCreator] ${what}:`, errorMessage(err));
 }
 
-/** A failure no button waits for, told to the person as the panel's problem: `what` is a sentence such as "Saving the bots failed". */
-export function reportFailure(what: string) {
-    return (err: unknown) => problemsApi.report(PANEL_ID, { key: what, title: what, message: errorMessage(err) });
+/**
+ * A failure no button waits for, told to the person as the panel's problem:
+ * `id` names it and never changes, `what` is a sentence such as "Saving the bots failed".
+ */
+export function reportFailure(id: string, what: string) {
+    return (err: unknown) => problemsApi.report(PANEL_ID, { key: id, title: what, message: errorMessage(err) });
 }
 
 /** Something that went wrong with a bot, no button waiting: a sentence about it, under its name. */

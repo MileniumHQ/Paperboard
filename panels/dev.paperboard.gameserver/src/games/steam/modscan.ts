@@ -1,5 +1,6 @@
 import { errorMessage } from "@mileniumhq/paperapi";
 import { endpoint } from "../../lib/endpoints";
+import { t } from "../../lang";
 // Steam Workshop metadata through Paperboard's modscan service
 // (services/panelapis). The Steam Web API key stays in that Worker; the panel
 // sends only a game slug and a query. Metadata only: mod files come from
@@ -43,7 +44,7 @@ export interface WorkshopPage {
 const ID = /^[1-9]\d{0,19}$/;
 
 function fail(message: string): never {
-    throw new Error(`Steam Workshop answered with data Paperboard can't read: ${message}`);
+    throw new Error(t("games.steam.workshop.unreadable", { detail: message }));
 }
 const str = (v: unknown, what: string): string => (typeof v === "string" ? v : fail(`${what} is not text`));
 const count = (v: unknown, what: string): number | null =>
@@ -75,14 +76,14 @@ async function call(path: string, signal?: AbortSignal): Promise<WorkshopPage> {
         response = await fetch(`${base}${path}`, { signal: signal ?? AbortSignal.timeout(20_000), headers: { Accept: "application/json" } });
     } catch (err) {
         if (signal?.aborted) throw err;
-        throw new Error(`Couldn't reach Steam Workshop search: ${errorMessage(err)}`);
+        throw new Error(t("games.steam.workshop.unreachable", { error: errorMessage(err) }));
     }
     const text = await response.text();
     let body: any;
-    try { body = JSON.parse(text); } catch { throw new Error(`Steam Workshop search answered HTTP ${response.status} without JSON`); }
+    try { body = JSON.parse(text); } catch { throw new Error(t("games.steam.workshop.noJson", { status: String(response.status) })); }
     if (!response.ok) {
-        const message = typeof body?.error?.message === "string" ? body.error.message : `HTTP ${response.status}`;
-        throw new Error(`Steam Workshop search failed: ${message}`);
+        const message = typeof body?.error?.message === "string" ? body.error.message : t("games.steam.workshop.httpStatus", { status: String(response.status) });
+        throw new Error(t("games.steam.workshop.searchFailed", { reason: message }));
     }
     if (!body || !Array.isArray(body.items)) fail("no item list");
     const meta = body.meta ?? fail("no attribution");
@@ -101,8 +102,8 @@ export function searchWorkshop(game: ModscanGame, query: string, options: { page
 /** At most 20 per request, as modscan takes them; more are asked in turns. */
 export async function workshopItems(game: ModscanGame, ids: readonly string[]): Promise<WorkshopPage> {
     const unique = [...new Set(ids)];
-    for (const id of unique) if (!ID.test(id)) throw new Error(`Not a Workshop item id: ${id}`);
-    if (unique.length === 0) throw new Error("Choose Workshop items to look up");
+    for (const id of unique) if (!ID.test(id)) throw new Error(t("games.steam.workshop.notItemId", { id }));
+    if (unique.length === 0) throw new Error(t("games.steam.workshop.chooseItems"));
     const pages: WorkshopPage[] = [];
     for (let i = 0; i < unique.length; i += 20) pages.push(await call(`/${game}/items?ids=${unique.slice(i, i + 20).join(",")}`));
     return { items: pages.flatMap(p => p.items), total: null, meta: pages[0]!.meta };

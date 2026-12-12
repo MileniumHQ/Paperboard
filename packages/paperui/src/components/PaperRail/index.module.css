@@ -12,10 +12,12 @@
     background: var(--paper-surface-raised);
 }
 
+/* as wide as its longest word, so a label wraps between words and never
+   inside one in any language; every item takes that width */
 .PaperRail.withLabels {
-    width: fit-content;
+    width: min-content;
     padding: var(--paper-uigap-half);
-    align-items: center;
+    align-items: stretch;
 }
 
 .PaperRailItem {
@@ -36,7 +38,7 @@
 }
 
 .PaperRailItem.hasLabel {
-    width: var(--paper-control-size-large);
+    width: auto;
     min-width: var(--paper-control-size-large);
     flex-shrink: 0;
     min-height: var(--paper-rail-item-height);

@@ -20,6 +20,7 @@ import { errorMessage } from "../lib/failure";
 import { createHeads, createTileStore, tileKey, type PictureReport } from "./map/tiles";
 import { paintMap } from "./map/paint";
 import { attachGestures, clampScale } from "./map/gestures";
+import { t } from "../lang";
 
 // how much of the map the terrain fills when it opens
 const TERRAIN_FILL = 0.8;
@@ -123,7 +124,7 @@ export default function MapView() {
             paintMap(canvas, { ...sizeOf(), scale: scale(), offsetX: offsetX(), offsetY: offsetY(), dimension: dimension() }, store.tiles, playerPositions(), head);
             report.succeeded("draw");
         } catch (err) {
-            report.failed("draw", "Couldn't draw the map", errorMessage(err));
+            report.failed("draw", t("map.drawFailedTitle"), errorMessage(err));
         }
     };
 
@@ -216,7 +217,7 @@ export default function MapView() {
     const askPositions = () =>
         calls.queryPlayerPositions().then(
             () => report.succeeded("positions"),
-            (err) => report.failed("positions", "Couldn't read the player positions", errorMessage(err)),
+            (err) => report.failed("positions", t("map.positionsFailedTitle"), errorMessage(err)),
         );
 
     onMount(() => {
@@ -263,13 +264,13 @@ export default function MapView() {
         // in region units, like the tiles themselves
         const centerX = (width / 2 - offsetX()) / scale() / REGION_BLOCKS - 0.5;
         const centerZ = (height / 2 - offsetY()) / scale() / REGION_BLOCKS - 0.5;
-        const fromCenter = (t: { rx: number; rz: number }) => (t.rx - centerX) ** 2 + (t.rz - centerZ) ** 2;
+        const fromCenter = (tile: { rx: number; rz: number }) => (tile.rx - centerX) ** 2 + (tile.rz - centerZ) ** 2;
         store.want(
             visibleTiles()
                 // a drawn tile is asked about again once per refresh
-                .filter((t) => store.stale(tileKey(dim, t.rx, t.rz), refresh))
+                .filter((tile) => store.stale(tileKey(dim, tile.rx, tile.rz), refresh))
                 .sort((a, b) => fromCenter(a) - fromCenter(b))
-                .map((t) => ({ dim, rx: t.rx, rz: t.rz })),
+                .map((tile) => ({ dim, rx: tile.rx, rz: tile.rz })),
             refresh,
         );
     }));
@@ -335,10 +336,10 @@ export default function MapView() {
                     </Show>
                     <PaperFlex flex minWidth={0}>
                         <PaperInput
-                            placeholder="X"
+                            placeholder={t("map.xPlaceholder")}
                             fullWidth
                             value={coordX()}
-                            error={coordX().trim() !== "" && coordinate(coordX()) === null ? "Numbers only" : undefined}
+                            error={coordX().trim() !== "" && coordinate(coordX()) === null ? t("map.numbersOnly") : undefined}
                             onInput={(e) => setCoordX(e.currentTarget.value)}
                             onKeyDown={(e) => {
                                 if (e.key === "Enter") goToCoords();
@@ -347,10 +348,10 @@ export default function MapView() {
                     </PaperFlex>
                     <PaperFlex flex minWidth={0}>
                         <PaperInput
-                            placeholder="Z"
+                            placeholder={t("map.zPlaceholder")}
                             fullWidth
                             value={coordZ()}
-                            error={coordZ().trim() !== "" && coordinate(coordZ()) === null ? "Numbers only" : undefined}
+                            error={coordZ().trim() !== "" && coordinate(coordZ()) === null ? t("map.numbersOnly") : undefined}
                             onInput={(e) => setCoordZ(e.currentTarget.value)}
                             onKeyDown={(e) => {
                                 if (e.key === "Enter") goToCoords();
@@ -358,7 +359,7 @@ export default function MapView() {
                         />
                     </PaperFlex>
                     <PaperButton size="tiny" onClick={goToCoords}>
-                        Go
+                        {t("map.go")}
                     </PaperButton>
                 </div>
             </div>
@@ -370,15 +371,15 @@ export default function MapView() {
                         {(err) => (
                             <PaperError
                                 class={styles.overMap}
-                                title="Couldn't read the world's region files"
+                                title={t("map.regionsFailedTitle")}
                                 error={err()}
-                                action={{ label: "Try again", onClick: () => void loadRegions() }}
+                                action={{ label: t("map.tryAgain"), onClick: () => void loadRegions() }}
                             />
                         )}
                     </Show>
                     <Show when={unexplored()}>
-                        <PaperQuote variant="primary" icon="explore" title="Only the land around spawn so far" onDismiss={() => setExplained(true)}>
-                            Nobody has played on this world yet, so the server has saved only the area where players start. The map fills in as players explore, each time the server saves the world.
+                        <PaperQuote variant="primary" icon="explore" title={t("map.unexploredTitle")} onDismiss={() => setExplained(true)}>
+                            {t("map.unexploredBody")}
                         </PaperQuote>
                     </Show>
                 </PaperFlex>
@@ -389,9 +390,9 @@ export default function MapView() {
                     <div class={styles.empty}>
                         <PaperError
                             fill
-                            title="Couldn't read the world's region files"
+                            title={t("map.regionsFailedTitle")}
                             error={err()}
-                            action={{ label: "Try again", onClick: () => void loadRegions() }}
+                            action={{ label: t("map.tryAgain"), onClick: () => void loadRegions() }}
                         />
                     </div>
                 )}
@@ -406,7 +407,7 @@ export default function MapView() {
             >
                 <div class={styles.empty}>
                     <PaperText size={3} color="text-subtle">
-                        No generated terrain to map yet. Start the server once.
+                        {t("map.noTerrain")}
                     </PaperText>
                 </div>
             </Show>

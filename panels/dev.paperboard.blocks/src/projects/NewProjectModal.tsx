@@ -5,8 +5,9 @@
 import { createEffect, createMemo, createSignal, Index, on, Show } from "solid-js";
 import { PaperButton, PaperComputerSelect, PaperError, PaperFlex, PaperModal, PaperSelector, PaperSelectorItem, createRead, showError } from "@mileniumhq/paperui";
 import { onComputer, panelsApi } from "@mileniumhq/paperapi";
-import { OWN_TEMPLATES, readChoices, registeredTemplate, type Template } from "../templates";
+import { ownTemplates, readChoices, registeredTemplate, type Template } from "../templates";
 import type { SavedFlows } from "../panel";
+import { t } from "../lang";
 import type { createRunsOn, ProjectsState } from "./state";
 
 const EMPTY = "empty";
@@ -34,7 +35,7 @@ export function NewProjectModal(props: {
     );
     const templates = createMemo((): Template[] => {
         const answer = registry.value();
-        return [...OWN_TEMPLATES, ...(answer?.templates.map((info) => registeredTemplate(info, answer)) ?? [])];
+        return [...ownTemplates(), ...(answer?.templates.map((info) => registeredTemplate(info, answer)) ?? [])];
     });
     createEffect(on(() => props.open, (open) => {
         if (!open) return;
@@ -53,18 +54,18 @@ export function NewProjectModal(props: {
         try {
             const id = chosen();
             const computer = props.runsOn.runsOn();
-            if (computer === undefined) throw new Error("No computer can run the project right now");
+            if (computer === undefined) throw new Error(t("newProject.noComputer"));
             if (id === EMPTY) await props.onCreate(computer, {});
             else {
-                const template = templates().find((t) => t.key === id);
-                if (!template) throw new Error("That template isn't offered anymore");
+                const template = templates().find((template) => template.key === id);
+                if (!template) throw new Error(t("newProject.templateGone"));
                 const made = template.build();
                 if ("unavailable" in made) throw new Error(made.unavailable);
                 await props.onCreate(computer, { name: template.name, flows: made.flows });
             }
             props.onClose();
         } catch (err) {
-            showError("Couldn't make the project", err);
+            showError(t("newProject.failed"), err);
         } finally {
             setBusy(false);
         }
@@ -74,19 +75,19 @@ export function NewProjectModal(props: {
         <PaperModal
             open={props.open}
             onClose={props.onClose}
-            title="New project"
+            title={t("newProject.title")}
             size="medium"
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
-                    <PaperButton variant="text" onClick={props.onClose}>Cancel</PaperButton>
-                    <PaperButton variant="success" disabled={busy() || props.runsOn.runsOn() === undefined} onClick={() => void submit()}>Create</PaperButton>
+                    <PaperButton variant="text" onClick={props.onClose}>{t("common.cancel")}</PaperButton>
+                    <PaperButton variant="success" disabled={busy() || props.runsOn.runsOn() === undefined} onClick={() => void submit()}>{t("newProject.create")}</PaperButton>
                 </PaperFlex>
             }
         >
             <PaperFlex direction="column" gap="full">
-                <PaperComputerSelect fullWidth label="Runs on" computers={props.projects.computers()} value={props.runsOn.runsOn()} disabled={busy()} onValueChange={props.runsOn.choose} />
+                <PaperComputerSelect fullWidth label={t("newProject.runsOn")} computers={props.projects.computers()} value={props.runsOn.runsOn()} disabled={busy()} onValueChange={props.runsOn.choose} />
                 <PaperSelector name="blocks-new-project" value={chosen()} onValueChange={(value) => setChosen(String(value))}>
-                    <PaperSelectorItem value={EMPTY} icon="extension" description="An empty canvas to build on">Empty project</PaperSelectorItem>
+                    <PaperSelectorItem value={EMPTY} icon="extension" description={t("newProject.emptyDescription")}>{t("newProject.empty")}</PaperSelectorItem>
                     <Index each={templates()}>
                         {(template) => {
                             // built once per answer of the registry, not once per read of it
@@ -105,9 +106,9 @@ export function NewProjectModal(props: {
                 <Show when={registry.error()}>
                     {(err) => (
                         <PaperError
-                            title="Couldn't look for panels' templates"
+                            title={t("newProject.templatesFailed")}
                             error={err()}
-                            action={{ label: "Try again", disabled: registry.loading(), onClick: () => void registry.reload() }}
+                            action={{ label: t("common.tryAgain"), disabled: registry.loading(), onClick: () => void registry.reload() }}
                         />
                     )}
                 </Show>

@@ -1,4 +1,5 @@
 import { createMemo, createUniqueId, For, Show } from "solid-js";
+import { t } from "../../lang";
 import { PaperSelectMenu, PaperSelectMenuItem } from "../../components/PaperSelectMenu";
 
 /** A paired computer as a panel knows it (PaperAPI's everywhere()). */
@@ -16,19 +17,20 @@ export interface PaperComputerSelectProps {
     /** the chosen computer's id */
     value: string | undefined;
     onValueChange: (id: string) => void;
-    /** @default "Computer" */
+    /** "Computer", in the person's language, by default */
     label?: string;
     disabled?: boolean;
     fullWidth?: boolean;
 }
 
-const WHY_NOT: Record<Exclude<PaperComputerOption["status"], "connected">, string> = {
-    connecting: "Connecting…",
-    off: "Off",
-    outdated: "Needs an update",
-    missing: "Doesn't have this panel yet",
-    disabled: "This panel is disabled there",
-};
+const whyNot = (status: Exclude<PaperComputerOption["status"], "connected">): string =>
+    ({
+        connecting: t("computerSelect.connecting"),
+        off: t("computerSelect.off"),
+        outdated: t("computerSelect.outdated"),
+        missing: t("computerSelect.missing"),
+        disabled: t("computerSelect.disabled"),
+    })[status];
 
 /**
  * Chooses a computer: the one something new runs on, below the new thing's
@@ -45,8 +47,8 @@ export function PaperComputerSelect(props: PaperComputerSelectProps) {
         <Show when={ids().length > 1}>
             <PaperSelectMenu
                 name={name}
-                label={props.label ?? "Computer"}
-                placeholder="Choose a computer"
+                label={props.label ?? t("computerSelect.label")}
+                placeholder={t("computerSelect.placeholder")}
                 fullWidth={props.fullWidth}
                 disabled={props.disabled}
                 value={props.value ?? ""}
@@ -61,7 +63,7 @@ export function PaperComputerSelect(props: PaperComputerSelectProps) {
                                 value={id}
                                 icon={computer().icon}
                                 disabled={status() !== "connected"}
-                                description={status() === "connected" ? undefined : WHY_NOT[status() as keyof typeof WHY_NOT]}
+                                description={status() === "connected" ? undefined : whyNot(status() as Exclude<PaperComputerOption["status"], "connected">)}
                             >
                                 {computer().name}
                             </PaperSelectMenuItem>

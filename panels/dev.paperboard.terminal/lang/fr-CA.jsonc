@@ -1,0 +1,496 @@
+{
+    "common": {
+        "cancel": "Annuler",
+        "save": "Enregistrer",
+        "copy": "Copier",
+        "paste": "Coller",
+        "tryAgain": "Réessayer",
+        "newTab": "Nouvel onglet",
+        "renameTab": "Renommer l’onglet",
+        "closeTab": "Fermer l’onglet",
+        "closeSplit": "Fermer la division",
+        "savedCommands": "Commandes enregistrées",
+        "runCommand": "Exécuter {command}"
+    },
+    "start": {
+        "failed": "Impossible de démarrer le terminal",
+        "reload": "Recharger"
+    },
+    "tabs": {
+        "named": "{name} — {program}",
+        "onComputer": "{computer} : {title}",
+        "secondShell": "{tab}, deuxième shell",
+        "defaultName": "Onglet {number}"
+    },
+    "toolbar": {
+        "newTabOnComputer": "Nouvel onglet sur un autre ordinateur",
+        "newTabWithShell": "Nouvel onglet avec un autre shell",
+        "split": "Diviser",
+        "tabsAlongTop": "Onglets en haut",
+        "tabsDownSide": "Onglets sur le côté"
+    },
+    "menus": {
+        "splitRight": "Diviser à droite",
+        "splitDown": "Diviser vers le bas",
+        "copyLastOutput": "Copier la dernière sortie",
+        "find": "Rechercher…",
+        "previousPrompt": "Invite précédente",
+        "nextPrompt": "Invite suivante",
+        "newTabOn": "Nouvel onglet sur",
+        "onComputerWith": "Sur {computer} avec",
+        "newTabWith": "Nouvel onglet avec",
+        "defaultShell": "Par défaut"
+    },
+    "computerStatus": {
+        "connecting": "Connexion…",
+        "off": "Éteint",
+        "outdated": "Doit être mis à jour",
+        "missing": "Pas encore de Terminal",
+        "disabled": "Terminal y est désactivé"
+    },
+    "shortcuts": {
+        "ctrlShift": "Ctrl+Shift+{key}"
+    },
+    "find": {
+        "placeholder": "Rechercher",
+        "label": "Rechercher dans ce terminal",
+        "noMatches": "Aucun résultat",
+        "previous": "Résultat précédent",
+        "next": "Résultat suivant",
+        "close": "Fermer la recherche"
+    },
+    "notices": {
+        "tabsUnreadableOn": "Impossible de lire les onglets de {computer}",
+        "away": "{title}. {message}",
+        "stillConnecting": "{computer} est toujours en cours de connexion."
+    },
+    "sessionErrors": {
+        "start": "Shell non démarré",
+        "scrollback": "Sortie non enregistrée",
+        "folder": "Dossier non enregistré",
+        "size": "Taille d’écran non envoyée"
+    },
+    "empty": {
+        "tabsUnreadable": "Impossible de lire vos onglets",
+        "notAnswering": "Le service de terminal ne répond pas",
+        "noTerminals": "Aucun terminal ouvert",
+        "noTerminalsDescription": "Ouvrez un nouvel onglet pour démarrer un shell."
+    },
+    "errors": {
+        "listShells": "Impossible de lister les shells",
+        "listShellsOn": "Impossible de lister les shells de {computer}",
+        "listShellsDetail": "{error}. Les nouveaux onglets utilisent le shell par défaut.",
+        "closeTab": "Impossible de fermer l’onglet",
+        "openTab": "Impossible d’ouvrir un onglet",
+        "openTabOn": "Impossible d’ouvrir un onglet sur {computer}",
+        "rememberTab": "Impossible de mémoriser l’onglet",
+        "rememberTabDetail": "{error}. La prochaine fenêtre pourrait s’ouvrir sur un autre onglet.",
+        "saveOrder": "Impossible d’enregistrer l’ordre des onglets",
+        "saveOrderDetail": "{error}. Les onglets ont retrouvé leur ordre enregistré.",
+        "readOrder": "Impossible de lire l’ordre des onglets",
+        "split": "Impossible de diviser l’onglet",
+        "closeSplit": "Impossible de fermer la division",
+        "saveLayout": "Impossible d’enregistrer la disposition",
+        "renameTab": "Impossible de renommer l’onglet",
+        "copy": "Impossible de copier",
+        "paste": "Impossible de coller",
+        "copyLastOutput": "Impossible de copier la dernière sortie",
+        "noLastOutput": "Aucune commande n’est encore terminée dans ce shell. bash, zsh, fish et PowerShell marquent leurs commandes; sh et cmd ne le font pas.",
+        "clipboardRefusedOutput": "Le presse-papiers a refusé la sortie."
+    },
+    "copied": {
+        "selection": "Sélection copiée",
+        "lastOutput": "Dernière sortie copiée"
+    },
+    "screen": {
+        "nothingSelected": "Rien n’est sélectionné. Sélectionnez du texte à l’écran, puis copiez.",
+        "clipboardRefusedSelection": "Le presse-papiers a refusé la sélection.",
+        "clipboardUnreadable": "Impossible de lire le presse-papiers ici. Collez plutôt avec {shortcut}.",
+        "notOpen": "Ce terminal n’est pas ouvert.",
+        "openLink": "Impossible d’ouvrir le lien",
+        "notWebAddress": "{link} n’est pas une adresse web. Les liens s’ouvrent s’ils commencent par https://, ou par http:// sur cet ordinateur.",
+        "sendSize": "Impossible d’envoyer la taille de l’écran",
+        "sizeRefused": "Le shell n’a pas pris en compte la taille de cet écran; les longues lignes pourraient donc se couper mal : {error}",
+        "codeFont": "Impossible de charger la police de code",
+        "exited": "Ce shell s’est terminé.",
+        "exitedWithCode": "Ce shell s’est terminé avec le code {code}.",
+        "startNew": "Appuyez sur une touche pour en démarrer un nouveau.",
+        "openFailed": "Impossible d’ouvrir ce terminal : {error}",
+        "pressToRetry": "Appuyez sur une touche pour réessayer.",
+        "lost": "Ce terminal a été perdu : {error}",
+        "pasteTooBig": "Ce contenu à coller fait {size} Mo, et un terminal accepte au plus {max} Mo à la fois. Rien n’a été envoyé."
+    },
+    "softKeys": {
+        "label": "Touches",
+        "hideKeyboard": "Masquer le clavier",
+        "esc": "Esc",
+        "escName": "Échap",
+        "tab": "Tab",
+        "ctrl": "Ctrl",
+        "ctrlName": "Contrôle",
+        "left": "Gauche",
+        "down": "Bas",
+        "up": "Haut",
+        "right": "Droite",
+        "copyName": "Copier la sélection ou la sortie de la dernière commande",
+        "alt": "Alt",
+        "pipe": "Barre verticale",
+        "tilde": "Tilde",
+        "slash": "Barre oblique",
+        "dash": "Trait d’union",
+        "home": "Début",
+        "end": "Fin",
+        "pageUp": "Pg préc.",
+        "pageUpName": "Page précédente",
+        "pageDown": "Pg suiv.",
+        "pageDownName": "Page suivante"
+    },
+    "pasteConfirm": {
+        "title": {
+            "one": "Coller {count} ligne?",
+            "other": "Coller {count} lignes?",
+            "many": "Coller {count} de lignes?"
+        },
+        "body": {
+            "one": "Elle s’exécute comme une commande dès qu’elle est collée.",
+            "other": "Chaque ligne s’exécute comme une commande dès qu’elle est collée.",
+            "many": "Chaque ligne s’exécute comme une commande dès qu’elle est collée."
+        }
+    },
+    "closeConfirm": {
+        "stopCommand": "Arrêter {command}?",
+        "stopCommands": {
+            "other": "Arrêter {count} commandes?",
+            "one": "Arrêter {count} commande?",
+            "many": "Arrêter {count} de commandes?"
+        },
+        "stillRunning": {
+            "one": "Elle est toujours en cours d’exécution.",
+            "other": "Elles sont toujours en cours d’exécution.",
+            "many": "Elles sont toujours en cours d’exécution."
+        },
+        "closesSplit": "Fermer la division arrête son shell.",
+        "closesTab": "Fermer l’onglet arrête tous ses shells."
+    },
+    "rename": {
+        "tabName": "Nom de l’onglet",
+        "saving": "Enregistrement…"
+    },
+    "savedCommands": {
+        "runOn": "Exécuter sur {computer}",
+        "unreadable": "Impossible de lire les commandes enregistrées",
+        "none": "Aucune commande enregistrée",
+        "manage": "Gérer les commandes enregistrées…",
+        "name": "Nom (facultatif)",
+        "command": "Commande",
+        "full": "Terminal conserve {max} commandes enregistrées au plus. Retirez-en une pour en enregistrer une autre.",
+        "introOn": "Enregistrées sur tous vos ordinateurs. Elles s’exécutent sur {computer}, où vous êtes en ce moment.",
+        "intro": "Exécutez-les d’ici, ou épinglez-en une à l’Accueil avec le widget Commande épinglée.",
+        "readFailed": "Impossible de lire les commandes enregistrées",
+        "noneDescription": "Enregistrez-en une ci-dessous.",
+        "remove": "Retirer {command}",
+        "startFailed": "Impossible de démarrer la commande",
+        "saveFailed": "Impossible d’enregistrer la commande",
+        "removeFailed": "Impossible de retirer la commande"
+    },
+    "runStatus": {
+        "justNow": "à l’instant",
+        "secondsAgo": "il y a {seconds} s",
+        "minutesAgo": "il y a {minutes} min",
+        "hoursAgo": "il y a {hours} h",
+        "daysAgo": "il y a {days} j",
+        "notRunYet": "Pas encore exécutée",
+        "pressRun": "Appuyez sur Exécuter pour la démarrer",
+        "notRunYetDetail": "Cette commande n’a pas encore été exécutée",
+        "running": "En cours…",
+        "startedCaption": "démarrée {ago}",
+        "startedDetail": "Démarrée {ago}",
+        "exit": "Sortie {code}",
+        "exitLine": "Sortie {code} · {ago}",
+        "exitDetail": "Terminée avec le code {code}, {ago}",
+        "timedOut": "Délai dépassé",
+        "timedOutLine": "Délai dépassé · {ago}",
+        "timedOutDetail": "Arrêtée après une exécution trop longue, {ago}",
+        "stopped": "Arrêtée",
+        "stoppedLine": "Arrêtée · {ago}",
+        "stoppedDetail": "Arrêtée avant la fin, {ago}",
+        "failed": "Échec",
+        "failedLine": "Échec · {ago}"
+    },
+    "widget": {
+        "title": "Commande épinglée",
+        "notAnswering": "Terminal ne répond pas",
+        "retry": "Réessayer",
+        "loading": "Chargement…",
+        "unreadable": "Commandes enregistrées illisibles",
+        "open": "Ouvrir",
+        "removed": "Commande retirée",
+        "removedDescription": "Elle n’est plus enregistrée dans Terminal; ouvrez le panneau pour en épingler une autre",
+        "running": "En cours",
+        "notStarted": "Non démarrée"
+    },
+    "service": {
+        "stillStarting": "Le service de terminal démarre encore",
+        "tabIdRequired": "L’id de l’onglet de terminal est obligatoire",
+        "unknownTab": "Onglet de terminal inconnu : {tab}",
+        "unknownTabQuoted": "Onglet de terminal inconnu « {tab} »",
+        "noTabOpen": "Aucun onglet de terminal n’est ouvert",
+        "notAFolder": "{folder} n’est pas un dossier de cet ordinateur",
+        "splitDirection": "Un onglet se divise à droite ou vers le bas",
+        "alreadySplit": "{tab} est déjà divisé",
+        "notSplit": "{tab} n’est pas divisé",
+        "labelRequired": "Le libellé est obligatoire",
+        "positionWhole": "La position doit être un nombre entier d’au moins 1",
+        "positionPast": {
+            "one": "La position {position} dépasse le dernier onglet; il y a {count} onglet",
+            "other": "La position {position} dépasse le dernier onglet; il y a {count} onglets",
+            "many": "La position {position} dépasse le dernier onglet; il y a {count} d’onglets"
+        },
+        "tabsNotSaved": "Impossible d’enregistrer vos onglets : {error}",
+        "tabsUnreadable": "Impossible de lire {file} ({error}); Terminal n’ouvrira donc pas d’onglet par-dessus. Réparez ou déplacez ce fichier, puis redémarrez Paperboard.",
+        "tabsFileUnknown": "{file} (dans le dossier de Terminal parmi les données de Paperboard; son chemin complet est introuvable : {error})",
+        "sessionNotCreated": "Impossible de créer la session Terminal « {tab} »; les frappes n’ont pas été envoyées : {error}",
+        "daemonDidNotStart": "le daemon n’a pas démarré le processus",
+        "notSavedScreen": "ce n’est pas un écran enregistré",
+        "folderGone": "{folder} n’existe plus; ce shell démarre donc dans le dossier personnel.",
+        "shellNotStarted": "Ce shell n’a pas démarré; l’ouverture de son onglet réessaie : {error}",
+        "scrollbackNotSaved": "Ce qu’affiche ce shell n’est pas enregistré et ne reviendra donc pas après un redémarrage : {error}",
+        "scrollbackUnreadable": "Impossible de lire la sortie précédente de ce shell; elle n’est donc pas affichée, et ce qu’il affiche maintenant n’est pas enregistré par-dessus : {error}",
+        "folderNotSaved": "{folder} n’a pas été enregistré comme dossier de ce shell; son prochain shell pourrait donc démarrer ailleurs : {error}",
+        "sizeNotSent": "La taille de cet écran n’est pas parvenue au shell; les longues lignes pourraient donc se couper mal : {error}",
+        "problemOf": "{id} : {error}",
+        "lastTabNotRemembered": "Le dernier onglet n’a pas été mémorisé",
+        "lastTabNotRememberedDetail": "La prochaine fenêtre pourrait s’ouvrir sur un autre onglet : {error}",
+        "shellStillRunning": "Un shell qui n’a pas pu être enregistré est toujours en cours d’exécution",
+        "closedTabInOrder": "Un onglet fermé figure toujours dans l’ordre des onglets",
+        "closedTabInOrderDetail": "Déplacer un onglet vers une position avec un bloc pourrait être décalé d’un cran : {error}",
+        "blocksMissedChange": "Blocs n’a pas reçu le changement vers {value}",
+        "blocksMissedEvent": "Blocs n’a pas reçu {event}"
+    },
+    "savedCommandErrors": {
+        "commandRequired": "Une commande est obligatoire",
+        "commandTooLong": "Une commande enregistrée peut contenir {max} caractères au plus",
+        "commandNul": "Une commande enregistrée ne peut pas contenir de caractère NUL",
+        "nameNul": "Un nom ne peut pas contenir de caractère NUL",
+        "nameControl": "Un nom ne peut pas contenir de caractères de contrôle",
+        "fallbackName": "Commande",
+        "nameTooLong": "Un nom peut contenir {max} caractères au plus",
+        "fileNotObject": "le fichier des commandes enregistrées n’est pas un objet",
+        "fileVersion": "le fichier des commandes enregistrées est à la version {version}, alors que {expected} était attendue",
+        "fileNoList": "le fichier des commandes enregistrées n’a pas de liste de commandes",
+        "fileBadId": "le fichier des commandes enregistrées contient une entrée sans id valide",
+        "fileBadRunList": "le fichier des commandes enregistrées contient une liste d’exécutions mal formée",
+        "fileBadRun": "le fichier des commandes enregistrées contient un enregistrement d’exécution mal formé",
+        "copiedFileBad": "le fichier de commandes copié n’est pas une liste d’ids",
+        "unreadable": "Impossible de lire les commandes enregistrées : {error}",
+        "notLoaded": "Les commandes enregistrées ne sont pas encore chargées",
+        "tooMany": "Vous pouvez enregistrer {max} commandes au plus; retirez-en une d’abord",
+        "noId": "Impossible d’attribuer un id de commande; réessayez",
+        "notSaved": "La commande n’a pas été enregistrée : {error}",
+        "notRemoved": "La commande n’a pas été retirée : {error}",
+        "idRequired": "L’id d’une commande enregistrée est obligatoire",
+        "notFound": "Aucune commande enregistrée « {id} »; elle a peut-être été retirée",
+        "alreadyRunning": "« {command} » est déjà en cours d’exécution",
+        "tooManyRuns": "{max} commandes enregistrées au plus peuvent s’exécuter en même temps",
+        "couldNotStart": "« {command} » n’a pas pu démarrer : {error}",
+        "stoppedUnrecorded": "« {command} » a été arrêtée : son exécution n’a pas pu être consignée ({error})",
+        "runningUnrecorded": "« {command} » s’exécute sans être consignée : son exécution n’a pas pu être consignée ({error}) et elle n’a pas pu être arrêtée ({stopError})",
+        "notRunning": "« {command} » n’est pas en cours d’exécution",
+        "stillStarting": "« {command} » démarre encore; arrêtez-la une fois démarrée",
+        "couldNotStop": "« {command} » n’a pas pu être arrêtée : {error}",
+        "noExitAfterStop": "Arrêtée, et aucune sortie n’a été signalée après l’arrêt",
+        "noExitAfterTimeout": "Délai dépassé, et aucune sortie n’a été signalée après l’arrêt",
+        "stoppedWithService": "Arrêtée à l’arrêt du service",
+        "noExitCode": "Le processus s’est terminé sans code de sortie",
+        "restartedUnseen": "Le service a redémarré et n’a pas vu comment cette exécution s’est terminée",
+        "removedRunNotStopped": "Impossible d’arrêter une exécution d’une commande retirée",
+        "secondRunNotStopped": "Impossible d’arrêter une deuxième exécution d’une commande",
+        "runsNotRecorded": "Impossible de consigner les exécutions reprises après un redémarrage",
+        "lastRunNotSaved": "Impossible d’enregistrer la dernière exécution d’une commande",
+        "fileNotWritten": "Impossible d’écrire les commandes enregistrées dans le fichier de cet ordinateur"
+    },
+    "shellCommand": {
+        "required": "Une commande est obligatoire",
+        "timedOut": "« {command} » était toujours en cours après {seconds} secondes; elle a donc été arrêtée",
+        "couldNotRun": "« {command} » n’a pas pu s’exécuter : {error}",
+        "failedWithOutput": "« {command} » a échoué avec le code de sortie {code} :\n{output}",
+        "failedSilently": "« {command} » a échoué avec le code de sortie {code} et n’a rien affiché"
+    },
+    "blocks": {
+        "categories": {
+            "tabs": "Onglets",
+            "shell": "Shell",
+            "saved": "Commandes enregistrées"
+        },
+        "inputs": {
+            "tab": "Onglet",
+            "name": "Nom",
+            "folder": "Dossier",
+            "lines": "Lignes",
+            "direction": "Direction",
+            "newName": "Nouveau nom",
+            "position": "Position",
+            "command": "Commande",
+            "text": "Texte",
+            "savedCommand": "Commande enregistrée"
+        },
+        "directions": {
+            "right": "à droite",
+            "down": "vers le bas"
+        },
+        "tab": {
+            "name": "Onglet",
+            "description": "Un onglet de terminal et le shell qui y tourne",
+            "program": "Programme en cours",
+            "programDescription": "Ce qui s’exécute devant le shell de l’onglet, comme vim, ou le shell lui-même à son invite; vide tant qu’aucun shell ne tourne",
+            "folderDescription": "Le dossier où se trouve le shell de l’onglet; vide tant que le shell ne l’a pas indiqué (sh et cmd ne l’indiquent jamais)",
+            "split": "Est divisé",
+            "splitDescription": "Il contient un deuxième shell à côté du premier"
+        },
+        "savedCommand": {
+            "name": "Commande enregistrée",
+            "description": "Une commande enregistrée dans le panneau Terminal",
+            "running": "Est en cours",
+            "lastResult": "Dernier résultat",
+            "lastResultDescription": "Comment sa dernière exécution s’est passée : Running, Exit 0, Stopped, Timed out, la raison de l’échec ou Not run yet",
+            "lastExitCode": "Dernier code de sortie",
+            "lastExitCodeDescription": "Aucun pendant l’exécution, avant la première exécution, ou si sa dernière exécution s’est terminée sans code"
+        },
+        "tabs": {
+            "name": "Onglets",
+            "description": "Les onglets de terminal ouverts, dans l’ordre de la barre d’onglets"
+        },
+        "activeTab": {
+            "name": "Onglet actif",
+            "description": "Le dernier onglet de cet ordinateur affiché dans le panneau Terminal"
+        },
+        "output": {
+            "name": "Sortie de l’onglet",
+            "description": "Les dernières lignes affichées par le shell d’un onglet",
+            "text": "{lines} dernières lignes de l’onglet {tab}"
+        },
+        "savedCommands": {
+            "name": "Commandes enregistrées",
+            "description": "Les commandes enregistrées dans le panneau Terminal"
+        },
+        "newTab": {
+            "name": "Nouvel onglet",
+            "description": "Ouvre un onglet de terminal avec son propre shell, dans le dossier donné ou le dossier personnel",
+            "text": "Ouvrir un nouvel onglet nommé {name} dans le dossier {folder}"
+        },
+        "splitTab": {
+            "name": "Diviser l’onglet",
+            "description": "Ouvre un deuxième shell à côté de celui de l’onglet, dans le dossier du premier",
+            "text": "Diviser l’onglet {tab} {direction}"
+        },
+        "unsplitTab": {
+            "name": "Fermer la division",
+            "description": "Termine le deuxième shell d’un onglet divisé",
+            "text": "Fermer la division de l’onglet {tab}"
+        },
+        "renameTab": {
+            "name": "Renommer l’onglet",
+            "text": "Renommer l’onglet {tab} en {name}"
+        },
+        "showTab": {
+            "name": "Afficher l’onglet",
+            "description": "Fait passer les fenêtres Terminal ouvertes à l’onglet et en fait l’onglet actif",
+            "text": "Passer à l’onglet {tab}"
+        },
+        "moveTab": {
+            "name": "Déplacer l’onglet",
+            "description": "Déplace l’onglet à un emplacement de la barre d’onglets; 1 est le premier",
+            "text": "Déplacer l’onglet {tab} à la position {position}"
+        },
+        "closeTab": {
+            "name": "Fermer l’onglet",
+            "description": "Termine le shell de l’onglet et supprime ce qu’il a affiché",
+            "text": "Fermer l’onglet {tab}"
+        },
+        "runInTab": {
+            "name": "Exécuter dans l’onglet",
+            "description": "Saisit une commande dans le shell de l’onglet et appuie sur Entrée",
+            "text": "Exécuter {command} dans l’onglet {tab}"
+        },
+        "typeInTab": {
+            "name": "Saisir dans l’onglet",
+            "description": "Envoie des frappes au shell de l’onglet, sans appuyer sur Entrée",
+            "text": "Saisir {text} dans l’onglet {tab}"
+        },
+        "runShellCommand": {
+            "name": "Exécuter une commande shell",
+            "description": "Exécute une commande dans son propre shell, attend la fin et renvoie sa sortie standard; échoue si elle se termine par une erreur",
+            "text": "Exécuter {command} dans un shell",
+            "output": "Sortie du shell"
+        },
+        "saveCommand": {
+            "name": "Enregistrer la commande",
+            "description": "Enregistre une commande à exécuter plus tard depuis le panneau ou l’Accueil",
+            "text": "Enregistrer la commande {command} sous {name}"
+        },
+        "removeSavedCommand": {
+            "name": "Retirer la commande enregistrée",
+            "text": "Retirer la commande enregistrée {command}"
+        },
+        "runSavedCommand": {
+            "name": "Exécuter la commande enregistrée",
+            "description": "Démarre une commande enregistrée sans attendre la fin; Quand une commande enregistrée se termine indique comment elle s’est terminée",
+            "text": "Exécuter la commande enregistrée {command}"
+        },
+        "stopSavedCommand": {
+            "name": "Arrêter la commande enregistrée",
+            "description": "Arrête une commande enregistrée en cours d’exécution et attend qu’elle se termine",
+            "text": "Arrêter la commande enregistrée {command}"
+        },
+        "events": {
+            "succeededDescription": "Elle s’est terminée avec le code 0",
+            "resultDescription": "Comment elle s’est terminée, par exemple Exit 1"
+        },
+        "tabOpened": {
+            "name": "Quand un onglet s’ouvre",
+            "description": "Se déclenche quand un onglet de terminal est ouvert, depuis le panneau ou un bloc",
+            "text": "Quand un onglet s’ouvre",
+            "tab": "Onglet ouvert",
+            "tabName": "Nom de l’onglet ouvert"
+        },
+        "tabClosed": {
+            "name": "Quand un onglet se ferme",
+            "description": "Se déclenche quand un onglet de terminal est fermé; l’onglet n’existe plus, son Nom est donc fourni ici",
+            "text": "Quand l’onglet {tab} se ferme",
+            "tab": "Onglet fermé",
+            "tabName": "Nom de l’onglet fermé"
+        },
+        "shellEnded": {
+            "name": "Quand le shell d’un onglet se termine",
+            "description": "Se déclenche quand le shell d’un onglet se termine",
+            "text": "Quand le shell de l’onglet {tab} se termine",
+            "tab": "Onglet dont le shell s’est terminé",
+            "succeeded": "Le shell a réussi",
+            "exitCode": "Code de sortie du shell",
+            "exitCodeDescription": "Aucun si le shell s’est terminé sans code, par exemple après un plantage",
+            "result": "Comment le shell s’est terminé"
+        },
+        "commandFinished": {
+            "name": "Quand une commande se termine",
+            "description": "Se déclenche quand une commande saisie dans un onglet se termine; bash, zsh, fish et PowerShell l’indiquent, sh et cmd non",
+            "text": "Quand une commande se termine dans l’onglet {tab}",
+            "tab": "Onglet de la commande",
+            "command": "Commande terminée",
+            "commandDescription": "La ligne de commande telle que saisie; vide si le shell ne l’a pas conservée",
+            "succeeded": "La commande a réussi",
+            "exitCode": "Code de sortie de la commande",
+            "result": "Comment la commande s’est terminée"
+        },
+        "savedCommandFinished": {
+            "name": "Quand une commande enregistrée se termine",
+            "description": "Se déclenche quand une exécution d’une commande enregistrée se termine : elle s’est terminée, a dépassé le délai ou a échoué",
+            "text": "Quand la commande enregistrée {command} se termine",
+            "command": "Commande enregistrée terminée",
+            "succeeded": "La commande enregistrée a réussi",
+            "exitCode": "Code de sortie de la commande enregistrée",
+            "exitCodeDescription": "Aucun si elle a été arrêtée, a dépassé le délai ou n’a pas pu démarrer",
+            "result": "Comment la commande enregistrée s’est terminée",
+            "resultDescription": "Comment elle s’est terminée : Exit 0, Stopped, Timed out ou la raison de l’échec"
+        }
+    }
+}

@@ -5,6 +5,7 @@ import { assertSecureUrl, expectOk, httpRequest, type HttpRequestInit, type Http
 import { accessToken, patiently } from "./cloudToken";
 import { isRecord } from "../core/storage";
 import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
+import { t } from "../lang";
 
 export interface OneDriveEndpoints {
     tokenUrl: string;
@@ -43,7 +44,7 @@ export class OneDriveBackupStore implements BackupStore {
         private readonly endpoints: OneDriveEndpoints = MICROSOFT_ENDPOINTS,
         private readonly pieceBytes = PIECE_BYTES,
     ) {
-        for (const url of [endpoints.tokenUrl, endpoints.apiBase]) assertSecureUrl(url, "A Microsoft endpoint");
+        for (const url of [endpoints.tokenUrl, endpoints.apiBase]) assertSecureUrl(url, t("backups.addresses.microsoftEndpoint"));
     }
 
     private async api(path: string, init: HttpRequestInit = {}): Promise<HttpResult> {
@@ -63,21 +64,21 @@ export class OneDriveBackupStore implements BackupStore {
 
     /** the drive Paperboard's folder is in */
     async driveId(): Promise<string> {
-        const body = await this.json(ROOT, "Reaching the OneDrive folder");
+        const body = await this.json(ROOT, t("backups.steps.reachOnedriveFolder"));
         const id = isRecord(body) && isRecord(body.parentReference) ? body.parentReference.driveId : undefined;
-        if (typeof id !== "string" || !id) throw new Error("OneDrive didn't say whose folder it is");
+        if (typeof id !== "string" || !id) throw new Error(t("backups.cloud.onedriveNoAccount"));
         return id;
     }
 
     async check(): Promise<void> {
-        if ((await this.driveId()) !== this.settings.driveId) throw new Error("That is another Microsoft account. Sign in with the one this location was added with");
+        if ((await this.driveId()) !== this.settings.driveId) throw new Error(t("backups.cloud.onedriveOtherAccount"));
     }
 
     async available(): Promise<number | null> {
         const res = await this.api("/me/drive?$select=quota");
         // an account that keeps its space to itself has its folder anyway
         if (res.status === 403) return null;
-        const left = JSON.parse(expectOk(res, "Reading OneDrive storage").body.toString("utf8")).quota?.remaining;
+        const left = JSON.parse(expectOk(res, t("backups.steps.readOnedriveStorage")).body.toString("utf8")).quota?.remaining;
         return typeof left === "number" ? left : null;
     }
 
@@ -86,13 +87,13 @@ export class OneDriveBackupStore implements BackupStore {
         let next: string | null = `${at(folder)}/children?$select=name,size,folder&$top=999`;
         for (let page = 0; next; page++) {
             // pruning and usage from part of a listing would be wrong, so none is used
-            if (page === PAGES_MAX) throw new Error(`The OneDrive folder lists more than ${PAGES_MAX} pages; Paperboard stops there rather than work from part of it`);
+            if (page === PAGES_MAX) throw new Error(t("backups.cloud.onedriveTooLong", { max: PAGES_MAX }));
             const res = await this.api(next);
             if (res.status === 404) return out;
-            const body = JSON.parse(expectOk(res, "Listing OneDrive").body.toString("utf8"));
+            const body = JSON.parse(expectOk(res, t("backups.steps.listOnedrive")).body.toString("utf8"));
             for (const item of Array.isArray(body.value) ? body.value : []) out.push({ name: String(item.name), size: Number(item.size) || 0, folder: item.folder !== undefined });
             next = typeof body["@odata.nextLink"] === "string" ? body["@odata.nextLink"] : null;
-            if (next && !next.startsWith(this.endpoints.apiBase)) throw new Error("OneDrive's listing goes on somewhere else");
+            if (next && !next.startsWith(this.endpoints.apiBase)) throw new Error(t("backups.cloud.onedriveElsewhere"));
         }
         return out;
     }
@@ -114,7 +115,7 @@ export class OneDriveBackupStore implements BackupStore {
     async put(name: string, from: FileSlice, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
         // an upload session can't be of nothing
         if (from.size === 0) {
-            expectOk(await this.api(`${at(name)}/content`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: "" }), "Uploading to OneDrive");
+            expectOk(await this.api(`${at(name)}/content`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: "" }), t("backups.steps.uploadOnedrive"));
             return;
         }
         const session = expectOk(
@@ -123,11 +124,11 @@ export class OneDriveBackupStore implements BackupStore {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ item: { "@microsoft.graph.conflictBehavior": "replace" } }),
             }),
-            "Starting the OneDrive upload",
+            t("backups.steps.startOnedriveUpload"),
         );
         const uploadUrl = JSON.parse(session.body.toString("utf8")).uploadUrl;
-        if (typeof uploadUrl !== "string") throw new Error("OneDrive did not start an upload session");
-        assertSecureUrl(uploadUrl, "The OneDrive upload address");
+        if (typeof uploadUrl !== "string") throw new Error(t("backups.cloud.onedriveNoSession"));
+        assertSecureUrl(uploadUrl, t("backups.addresses.onedriveUpload"));
         try {
             for (let sent = 0; sent < from.size; sent += this.pieceBytes) {
                 const size = Math.min(this.pieceBytes, from.size - sent);
@@ -141,7 +142,7 @@ export class OneDriveBackupStore implements BackupStore {
                         onProgress: onProgress && ((done) => onProgress(sent + done)),
                         signal,
                     }),
-                    "Uploading to OneDrive",
+                    t("backups.steps.uploadOnedrive"),
                 );
             }
         } catch (err) {
@@ -154,18 +155,18 @@ export class OneDriveBackupStore implements BackupStore {
     async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {
         const init = { toFile: destPath, maxFileBytes: maxBytes, timeoutMs: 120_000, onProgress };
         const res = await this.api(`${at(name)}/content`, init);
-        if (res.status === 404) throw new Error(`${name} is not in OneDrive`);
+        if (res.status === 404) throw new Error(t("backups.cloud.notInOnedrive", { name }));
         const there = res.headers.location;
         if (res.status !== 302 || typeof there !== "string") {
-            expectOk(res, "Downloading from OneDrive");
+            expectOk(res, t("backups.steps.downloadOnedrive"));
             return;
         }
-        assertSecureUrl(there, "The OneDrive download address");
-        expectOk(await patiently(there, init), "Downloading from OneDrive");
+        assertSecureUrl(there, t("backups.addresses.onedriveDownload"));
+        expectOk(await patiently(there, init), t("backups.steps.downloadOnedrive"));
     }
 
     async remove(name: string): Promise<void> {
         const res = await this.api(at(name).slice(0, -1), { method: "DELETE" });
-        if (res.status !== 404) expectOk(res, "Deleting from OneDrive");
+        if (res.status !== 404) expectOk(res, t("backups.steps.deleteOnedrive"));
     }
 }

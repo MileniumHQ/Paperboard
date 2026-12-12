@@ -11,6 +11,7 @@ import { answerActionCall } from "./transport/actionCalls";
 import { errorMessage } from "./errors";
 import type { BlockSchema, BlockTemplateSchema } from "./blocksSchema";
 import { isRecord } from "./records";
+import { t } from "./lang";
 
 export { craneEndpoint, type CraneCredentials } from "./transport/credentials";
 
@@ -482,7 +483,7 @@ export class CraneTransport {
         try {
             await new Promise<void>((resolve, reject) => {
                 if (!this.ws) {
-                    reject(new Error("This computer's Paperboard Server isn't connected"));
+                    reject(new Error(t("connection.serverOff")));
                     return;
                 }
                 // every way it ends lets go of the handshake listener and its
@@ -699,7 +700,7 @@ export class CraneTransport {
                           signal?.removeEventListener("abort", stop);
                           // it may be on its way still: the call is let go, not taken back
                           debug(`target=${this.computerId} '${action}' timed out`);
-                          reject(new Error(`${this.computerId === "local" ? "Paperboard Server" : "The other computer"} didn't answer in time. What was asked may still happen`));
+                          reject(new Error(this.computerId === "local" ? t("connection.serverSlow") : t("connection.otherSlow")));
                       }, timeoutMs);
             // the caller stopped waiting: the daemon is told, and its answer, whenever it comes, is let go
             const stop = () => {

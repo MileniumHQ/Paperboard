@@ -23,6 +23,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import type { Device } from "@mileniumhq/paperapi";
 import { logger } from "../core/logger";
+import { t } from "../lang";
 
 const run = promisify(execFile);
 
@@ -268,8 +269,8 @@ async function ejectDisk(mount: string): Promise<void> {
     try {
         if (process.platform === "linux") {
             const disk = linuxDisks(parseMountInfo(await fs.promises.readFile("/proc/self/mountinfo", "utf8"))).find((d) => d.mount === mount);
-            if (!disk) throw new Error("It isn't plugged in.");
-            if (!disk.source.startsWith("/dev/")) throw new Error("It isn't a disk this computer can eject.");
+            if (!disk) throw new Error(t("devices.notPluggedIn"));
+            if (!disk.source.startsWith("/dev/")) throw new Error(t("devices.cantEject"));
             await run("udisksctl", ["unmount", "--no-user-interaction", "-b", disk.source], { timeout: 60_000 });
             // a disk with nothing mounted can be powered off; some (an SD card in a built-in reader) can't, and that's fine
             await run("udisksctl", ["power-off", "--no-user-interaction", "-b", disk.source], { timeout: 60_000 }).catch((err: unknown) => {
@@ -291,14 +292,14 @@ async function ejectDisk(mount: string): Promise<void> {
                 if (!fs.existsSync(mount)) return;
                 await new Promise((r) => setTimeout(r, 500));
             }
-            throw new Error("Windows didn't let it go. Close anything using its files, then try again.");
+            throw new Error(t("devices.windowsHeld"));
         }
-        throw new Error("This system can't eject disks from Paperboard.");
+        throw new Error(t("devices.unsupported"));
     } catch (err) {
         const failure = err as { code?: string; stderr?: string; message?: string };
-        if (failure.code === "ENOENT") throw new Error("This computer has no tool to eject disks with.");
+        if (failure.code === "ENOENT") throw new Error(t("devices.noTool"));
         const said = failure.stderr?.trim().split("\n").at(-1);
-        if (/busy/i.test(said ?? "")) throw new Error("Something is still using its files. Close it, then try again.");
+        if (/busy/i.test(said ?? "")) throw new Error(t("devices.busy"));
         throw said ? new Error(said) : err;
     }
 }
@@ -363,9 +364,9 @@ export class DeviceWatch {
     /** Lets a device go so it can be pulled out; its leaving is said as any other change. */
     async eject(id: string): Promise<void> {
         const device = (await this.read()).find((d) => d.id === id);
-        if (!device) throw new Error("That device isn't plugged in.");
+        if (!device) throw new Error(t("devices.gone"));
         const doing = this.holds.get(device.mount)?.[0];
-        if (doing) throw new Error(`${doing}. Eject it once that's done.`);
+        if (doing) throw new Error(t("devices.heldBy", { doing }));
         await ejectDisk(device.mount);
         await this.read();
     }

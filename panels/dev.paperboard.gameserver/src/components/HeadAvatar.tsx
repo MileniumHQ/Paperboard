@@ -2,6 +2,7 @@ import { createEffect, createMemo, createResource, on } from "solid-js";
 import { PaperAvatar, type PaperAvatarSize } from "@mileniumhq/paperui";
 import type { HeadFetch } from "../lib/skins";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
 
 // the last head drawn for each player, so a row or an inspector paints it
 // at once instead of the fallback. It is only a first frame: every head asks
@@ -43,7 +44,7 @@ export default function HeadAvatar(props: {
             return { key: k, src, failed: null };
         } catch (err) {
             // a head that could not be looked up says why on the head itself
-            return { key: k, src: null, failed: `${props.name}'s head could not be loaded: ${errorMessage(err)}` };
+            return { key: k, src: null, failed: t("headAvatar.loadFailed", { player: props.name, reason: errorMessage(err) }) };
         }
     });
     // a resource keeps its last value while the next loads: that value is

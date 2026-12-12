@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { isListableDirArg, isValidEntryName } from "../core/dirs";
 import { serializedFileTask } from "./fileWrites";
 import { isWriteFileAtomicTemp, writeFileAtomic } from "@mileniumhq/paperapi/fs";
+import { t } from "../lang";
 
 // The Files tab's owner: lists, reads and saves files under the server
 // folder. Every path is checked here, at the boundary: "/"-joined safe
@@ -72,10 +73,10 @@ async function resolveInside(root: string, relative: string) {
         try {
             stat = await nodeFs.lstat(absolute);
         } catch (err) {
-            if (errorCode(err) === "ENOENT") throw new ServerFileMissingError(`${relative} does not exist any more.`);
+            if (errorCode(err) === "ENOENT") throw new ServerFileMissingError(t("service.serverFiles.missing", { path: relative }));
             throw err;
         }
-        if (stat.isSymbolicLink()) throw new Error(`${relative} goes through a link, which the Files tab does not follow.`);
+        if (stat.isSymbolicLink()) throw new Error(t("service.serverFiles.link", { path: relative }));
     }
     return { absolute, stat };
 }
@@ -83,7 +84,7 @@ async function resolveInside(root: string, relative: string) {
 export async function listServerFiles(dir: unknown, deps: ServerFilesDeps): Promise<ServerFileListing> {
     const relative = assertPath(dir, "folder");
     const { absolute, stat } = await resolveInside(await deps.serverDir(), relative);
-    if (!stat.isDirectory()) throw new Error(`${relative || "The server folder"} is not a folder.`);
+    if (!stat.isDirectory()) throw new Error(t("service.serverFiles.notFolder", { path: relative || t("service.serverFiles.serverFolder") }));
 
     const entries: ServerFileEntry[] = [];
     let hidden = 0;
@@ -107,9 +108,9 @@ export async function listServerFiles(dir: unknown, deps: ServerFilesDeps): Prom
     );
 
     const notes: string[] = [];
-    if (total > entries.length) notes.push(`Showing ${entries.length} of ${total} items.`);
+    if (total > entries.length) notes.push(t("service.serverFiles.showing", { shown: entries.length, total }));
     if (hidden > 0) {
-        notes.push(`${hidden} ${hidden === 1 ? "item is" : "items are"} not shown (links, hidden files, or names Paperboard cannot open).`);
+        notes.push(t("service.serverFiles.hidden", { count: hidden }));
     }
     return notes.length > 0 ? { entries, note: notes.join(" ") } : { entries };
 }
@@ -144,7 +145,7 @@ function encodeText(text: string, shape: { bom: boolean; crlf: boolean }): strin
 
 async function readRegularFile(root: string, relative: string) {
     const { absolute, stat } = await resolveInside(root, relative);
-    if (!stat.isFile()) throw new Error(`${relative} is not a file.`);
+    if (!stat.isFile()) throw new Error(t("service.serverFiles.notFile", { path: relative }));
     return { absolute, stat };
 }
 
@@ -180,25 +181,25 @@ export async function writeServerFile(
     deps: ServerFilesDeps,
 ): Promise<ServerFileSaved> {
     const relative = assertPath(path, "file");
-    if (typeof text !== "string") throw new Error("The file's contents must be text.");
+    if (typeof text !== "string") throw new Error(t("service.serverFiles.mustBeText"));
     if (typeof expectedVersion !== "string" || !/^[0-9a-f]{64}$/.test(expectedVersion)) {
-        throw new Error("Open the file again before saving it.");
+        throw new Error(t("service.serverFiles.openAgain"));
     }
     if (Buffer.byteLength(text, "utf8") > MAX_EDITABLE_BYTES) {
-        throw new Error("The file would be larger than 2 MB, which is too big to save here.");
+        throw new Error(t("service.serverFiles.wouldBeTooLarge"));
     }
     const root = await deps.serverDir();
     // Queue before the asynchronous file checks: two reads can finish in
     // reverse order and otherwise let the later save overtake the first.
     return serializedFileTask(nodePath.resolve(root, relative), async () => {
         const { absolute, stat } = await readRegularFile(root, relative);
-        if (stat.size > MAX_EDITABLE_BYTES) throw new Error("The file on disk is larger than 2 MB.");
+        if (stat.size > MAX_EDITABLE_BYTES) throw new Error(t("service.serverFiles.tooLargeOnDisk"));
         const current = await nodeFs.readFile(absolute);
         if (versionOf(current) !== expectedVersion) {
-            throw new Error("This file changed on disk since you opened it. Reload it to see the new version.");
+            throw new Error(t("service.serverFiles.changed"));
         }
         const shape = decodeText(current);
-        if (!shape) throw new Error("The file on disk is not text, so it cannot be saved from here.");
+        if (!shape) throw new Error(t("service.serverFiles.notText"));
         const bytes = Buffer.from(encodeText(text, shape), "utf8");
         await writeFileAtomic(absolute, bytes, { mode: stat.mode });
         return {

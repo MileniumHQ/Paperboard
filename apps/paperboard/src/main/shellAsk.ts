@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import type { WebContents } from "electron";
 import type { PushPayload } from "../shared/shellContract";
 import { pushToWindow } from "./communication/shellPush";
+import { t } from "../shared/lang";
 
 type AskChannel = "quit-ask" | "question-ask" | "panel-permission-ask" | "panel-screen-pick";
 
@@ -14,7 +15,7 @@ const pending = new Map<string, { wc: WebContents; channel: AskChannel; settle: 
 /** Ask the shell in `wc` on `channel` what `ask` says under its id; null when the window goes away, or loads again, before it answers.
  * With `takeMs`, also null when it doesn't take the question (takeShellAsk) in that time. */
 export function askShell<K extends AskChannel>(wc: WebContents | null, channel: K, ask: (askId: string) => PushPayload<K>, takeMs?: number): Promise<unknown> {
-    if (!wc || wc.isDestroyed()) return Promise.reject(new Error("there's no window to ask in"));
+    if (!wc || wc.isDestroyed()) return Promise.reject(new Error(t("ask.noWindow")));
     const askId = randomUUID();
     return new Promise((resolve) => {
         const gone = () => settle(null);
@@ -43,7 +44,7 @@ export function takeShellAsk(sender: WebContents, askId: string): boolean {
 /** The shell's answer to an ask made on one of `channels`. */
 export function answerShellAsk(sender: WebContents, channels: readonly AskChannel[], answer: { askId: string; answer: unknown }): void {
     const ask = pending.get(answer.askId);
-    if (!ask || !channels.includes(ask.channel)) throw new Error("That question was already answered, or never asked");
-    if (ask.wc !== sender) throw new Error("Only the window that was asked can answer");
+    if (!ask || !channels.includes(ask.channel)) throw new Error(t("ask.answered"));
+    if (ask.wc !== sender) throw new Error(t("ask.otherWindow"));
     ask.settle(answer.answer);
 }

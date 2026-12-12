@@ -1,4 +1,4 @@
-// The app's own screens: Home and Settings. See packages/shotkit/README.md.
+// The app's own screens: Home, Settings and the Panel Library. See packages/shotkit/README.md.
 // Settings' Updates and Permissions are the desktop app's alone, and the
 // stage is the app in a browser, so they have no scene.
 import { defineShots, type Scene } from "shotkit/scenes";
@@ -19,5 +19,12 @@ export default defineShots({
         "settings-backups": settings("backups", "Settings, Backups"),
         "settings-endpoints": settings("endpoints", "Settings, Endpoints"),
         "settings-help": settings("help", "Settings, Help"),
+        // an installed panel's own listing: the stage reaches no registry
+        "library-listing": {
+            about: "The Panel Library, on Game Server's page",
+            async go({ openLibrary }) {
+                await openLibrary("dev.paperboard.gameserver");
+            },
+        },
     },
 });

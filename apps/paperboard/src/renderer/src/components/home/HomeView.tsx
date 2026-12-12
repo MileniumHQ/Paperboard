@@ -42,6 +42,7 @@ import { createPhonePages } from "./homePages";
 import { createHomeWidgets, type WidgetRef } from "./homeWidgets";
 import type { Handoff } from "../../lib/panelHandoffs";
 import styles from "./Home.module.css";
+import { t } from "../../../../shared/lang";
 
 // Loading more than this many frames at once stalled the shell's own
 // frames in measurement; four was smooth and finished sooner.
@@ -264,8 +265,10 @@ const HomeView: Component<HomeViewProps> = (props) => {
             haptic("warning");
             showToast({
                 variant: "warning",
-                title: `No room for ${entry.widget.name} at ${sizeLabel(entry.size)}`,
-                message: `${phone() ? "Every page is full. Remove a widget" : "Remove or move a widget"}${smaller ? ", or pick a smaller size" : ""}.`,
+                title: t("home.noRoom", { name: entry.widget.name, size: sizeLabel(entry.size) }),
+                message: phone()
+                    ? (smaller ? t("home.noRoomPhoneSmaller") : t("home.noRoomPhone"))
+                    : (smaller ? t("home.noRoomSmaller") : t("home.noRoomMove")),
             });
             return false;
         }
@@ -489,11 +492,11 @@ const HomeView: Component<HomeViewProps> = (props) => {
                             </For>
                         </Show>
                         <Show when={carrying.target()}>
-                            {(t) => (
+                            {(target) => (
                                 <div
                                     class={styles.dropOutline}
-                                    classList={{ [styles.dropInvalid]: !t().valid }}
-                                    style={px(rectOf(t().placement))}
+                                    classList={{ [styles.dropInvalid]: !target().valid }}
+                                    style={px(rectOf(target().placement))}
                                     aria-hidden="true"
                                 />
                             )}
@@ -506,16 +509,16 @@ const HomeView: Component<HomeViewProps> = (props) => {
                     <div class={styles.centerState}>
                         <PaperEmptyState
                             icon="widgets"
-                            title="Welcome home"
-                            description="Widgets from your panels, on every computer, in one place."
+                            title={t("home.welcome")}
+                            description={t("home.welcomeDescription")}
                         >
-                            <PaperButton ref={emptyAddButton} variant="primary" onClick={startEditing}>Add widgets</PaperButton>
+                            <PaperButton ref={emptyAddButton} variant="primary" onClick={startEditing}>{t("home.addWidgets")}</PaperButton>
                         </PaperEmptyState>
                     </div>
                 </Show>
                 <Show when={loadState() === "loading"}>
                     <div class={styles.centerState} role="status">
-                        <PaperEmptyState description="Loading Home…" />
+                        <PaperEmptyState description={t("home.loading")} />
                     </div>
                 </Show>
                 <Show when={typeof loadState() === "object" ? (loadState() as { error: string }) : null}>
@@ -524,11 +527,11 @@ const HomeView: Component<HomeViewProps> = (props) => {
                             <PaperFlex direction="column" align="center" gap="half">
                                 <PaperError
                                     fill
-                                    title="Couldn't load Home"
+                                    title={t("home.loadFailed")}
                                     error={failed().error}
-                                    action={{ label: "Try again", onClick: () => void layout.load() }}
+                                    action={{ label: t("common.tryAgain"), onClick: () => void layout.load() }}
                                 />
-                                <PaperButton variant="danger" onClick={() => void layout.startOver()}>Start over with an empty Home</PaperButton>
+                                <PaperButton variant="danger" onClick={() => void layout.startOver()}>{t("home.startOver")}</PaperButton>
                             </PaperFlex>
                         </div>
                     )}
@@ -536,27 +539,27 @@ const HomeView: Component<HomeViewProps> = (props) => {
 
                 <Show when={loadState() === "ready" && !editing() && items().length > 0}>
                     <div class={styles.toolbar}>
-                        <PaperButton ref={editButton} size="tiny" variant="text" aria-label="Edit Home" onClick={startEditing}>
+                        <PaperButton ref={editButton} size="tiny" variant="text" aria-label={t("home.edit")} onClick={startEditing}>
                             <PaperIcon>edit</PaperIcon>
-                            Edit
+                            {t("common.edit")}
                         </PaperButton>
                     </div>
                 </Show>
                 {/* a phone's gallery is a sheet, so arranging needs its own way back to it and out */}
                 <Show when={phone() && galleryOpen()}>
                     <div class={styles.toolbar}>
-                        <PaperButton ref={phonePages.addButtonRef} size="small" onClick={phonePages.openSheet}>Add widgets</PaperButton>
-                        <PaperButton size="small" variant="primary" onClick={finishEditing}>Done</PaperButton>
+                        <PaperButton ref={phonePages.addButtonRef} size="small" onClick={phonePages.openSheet}>{t("home.addWidgets")}</PaperButton>
+                        <PaperButton size="small" variant="primary" onClick={finishEditing}>{t("common.done")}</PaperButton>
                     </div>
                 </Show>
                 <Show when={phone() && pages() > 1}>
-                    <div class={styles.pageIndicator} role="group" aria-label="Pages">
+                    <div class={styles.pageIndicator} role="group" aria-label={t("home.pages")}>
                         <For each={Array.from({ length: pages() }, (_, i) => i)}>
                             {(index) => (
                                 <button
                                     type="button"
                                     class={styles.pageDot}
-                                    aria-label={`Page ${index + 1} of ${pages()}`}
+                                    aria-label={t("home.page", { page: index + 1, pages: pages() })}
                                     aria-current={page() === index ? "page" : undefined}
                                     onClick={() => showPage(index)}
                                 />
@@ -569,9 +572,9 @@ const HomeView: Component<HomeViewProps> = (props) => {
                         <div class={styles.banner}>
                             <PaperError
                                 alert
-                                title="Couldn't save Home"
-                                error={`Changes to Home aren't saved: ${why()}`}
-                                action={{ label: "Try again", onClick: () => layout.retrySave() }}
+                                title={t("home.saveFailed")}
+                                error={t("home.saveFailedWhy", { reason: why() })}
+                                action={{ label: t("common.tryAgain"), onClick: () => layout.retrySave() }}
                             />
                         </div>
                     )}
@@ -586,7 +589,7 @@ const HomeView: Component<HomeViewProps> = (props) => {
                 size="full"
                 noHeader
                 noPadding
-                aria-label="Add widgets"
+                aria-label={t("home.addWidgets")}
             >
                 {/* the phone's gallery; a desktop's slides in beside Home */}
                 <Show when={phone()}>

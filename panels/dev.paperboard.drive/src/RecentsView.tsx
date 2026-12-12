@@ -5,6 +5,7 @@ import { driveOn } from "./client";
 import type { Found } from "./FoundView";
 import FoundPage, { type FoundPageProps } from "./FoundPage";
 import type { Places } from "./places";
+import { t } from "./lang";
 import { placeKey } from "./places";
 import { createReadEverywhere } from "./trash";
 
@@ -27,13 +28,13 @@ export default function RecentsView(props: Pick<FoundPageProps, "downloads" | "c
     return (
         <FoundPage
             {...props}
-            label="Recents"
+            label={t("sidebar.recents")}
             found={found()}
             sort={{ key: "modified", dir: -1 }}
-            dateLabel="Last opened"
+            dateLabel={t("recents.date")}
             failed={recents.failed()}
-            failedTitle="Some recent files can't be shown"
-            empty={<Show when={!recents.loading()}><PaperEmptyState icon="schedule" title="No recent files" description="Files you open or add show here." /></Show>}
+            failedTitle={t("recents.failed")}
+            empty={<Show when={!recents.loading()}><PaperEmptyState icon="schedule" title={t("recents.empty")} description={t("recents.emptyNote")} /></Show>}
         />
     );
 }

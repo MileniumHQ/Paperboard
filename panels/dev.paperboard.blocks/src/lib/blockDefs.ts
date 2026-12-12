@@ -5,11 +5,12 @@ import type { BlockInfo, BlockInputSchema, BlockProjectInfo, BlockSchema } from 
 import { blockEntry, parseTypeRef } from "@mileniumhq/paperapi";
 import { CHOICES_FIELD, choiceValue, type ChoicesSource, type EmptyChoice } from "./choicesField";
 import { panelStyle, type BlockStyleName } from "./blockStyles";
-import { TEXT_BLOCK } from "./textField";
-import { SECRET_BLOCK } from "./secretField";
+import { textBlock } from "./textField";
+import { secretBlock } from "./secretField";
 import { RESULT_SOURCE, RESULTS_GEAR } from "./results";
 import { BUILTIN, choiceBlockType, panelOn, parseEntry, propertyBlockType, registryBlockType, splitTypeRef, typeRefOn } from "./names";
 import { NEXT_RUN_FIELD, NEXT_RUN_ROW, SCHEDULE_EXTENSION } from "./scheduleFields";
+import { t } from "../lang";
 
 type Json = Record<string, unknown>;
 type Schema<K extends BlockSchema["kind"]> = Extract<BlockSchema, { kind: K }>;
@@ -25,16 +26,16 @@ export type TypeBases = Map<string, "text" | "number" | "boolean" | "object">;
  */
 export function checksFor(typeRef: string, bases: TypeBases): string[] | null {
     // a type of another computer's panel is a kind of its own, as it's named
-    const t = parseTypeRef(splitTypeRef(typeRef).typeRef);
-    if (t.kind === "list") return ["Array"];
-    if (t.kind === "core") {
-        if (t.name === "any") return null;
-        if (t.name === "number" || t.name === "timestamp" || t.name === "duration") return ["Number"];
-        if (t.name === "boolean") return ["Boolean"];
+    const ref = parseTypeRef(splitTypeRef(typeRef).typeRef);
+    if (ref.kind === "list") return ["Array"];
+    if (ref.kind === "core") {
+        if (ref.name === "any") return null;
+        if (ref.name === "number" || ref.name === "timestamp" || ref.name === "duration") return ["Number"];
+        if (ref.name === "boolean") return ["Boolean"];
         // an image is a file, and a file may be an image: the panel that takes one checks which
-        if (t.name === "file" || t.name === "image") return ["File"];
+        if (ref.name === "file" || ref.name === "image") return ["File"];
         // a secret gives its text where text goes; its own socket takes only a secret (socketChecksFor)
-        if (t.name === "secret") return ["Secret", "String"];
+        if (ref.name === "secret") return ["Secret", "String"];
         return ["String"];
     }
     const base = bases.get(typeRef);
@@ -115,11 +116,6 @@ export function fromComputer(entries: BlockInfo[], projects: BlockProjectInfo[],
     return { entries: offered, projects: projects.map((p) => ({ ...p, panelId: panelOn(p.panelId, computer) })) };
 }
 
-/** What a tooltip adds for a value that may be nothing. */
-const MAY_BE_NOTHING = '; it may have none (check with "has a value")';
-/** What a tooltip adds for a command its panel marked dangerous. */
-const DANGEROUS = ". This is a dangerous command";
-
 /** More sockets than this and a block lists them a row each, so it stays narrow enough to read. */
 const MOST_INLINE_SOCKETS = 3;
 
@@ -176,7 +172,7 @@ function inputChoiceBlocks(inputs: Inputs, bases: TypeBases, owner: { panelId: s
                 args0: [field],
                 output: checksFor(input.type, bases),
                 style,
-                tooltip: `${input.name}; a variable or any block can take its place`,
+                tooltip: t("registry.choiceTooltip", { name: input.name }),
             };
         });
 }
@@ -195,7 +191,7 @@ function hat(type: string, title: ReturnType<typeof message>, tooltip: string, s
 }
 
 /** The heading over a panel's property blocks. */
-export const PROPERTIES_CATEGORY = "Properties";
+export const propertiesCategory = () => t("registry.properties");
 
 /** Where a type's schema is kept with the flows, so a result block's fields outlive its panel being away. */
 export function typeSchemaKey(typeRef: string): string {
@@ -264,7 +260,7 @@ function defineType(c: EntryContext, schema: Schema<"type">): void {
                 args0: [{ type: CHOICES_FIELD, name: "VALUE", typeRef, ...(empty ? { empty } : {}) }],
                 output: checksFor(typeRef, bases),
                 style: panelStyle(panelId),
-                tooltip: `A ${schema.name}; a block can take its place`,
+                tooltip: t("registry.typeTooltip", { name: schema.name }),
             });
         }
     }
@@ -277,14 +273,14 @@ function defineType(c: EntryContext, schema: Schema<"type">): void {
     out.blocks.push({
         type,
         // the type named, so two types' "Name of" read apart
-        message0: `%1 of ${schema.name} %2`,
+        message0: t("registry.propertyMessage", { type: schema.name }),
         args0: [
             { type: "field_dropdown", name: "FIELD", options: fields.map(([key, f]) => [f.name, key]) },
             { type: "input_value", name: "VALUE", check: checksFor(typeRef, bases) },
         ],
         output: null,
         style: panelStyle(panelId),
-        tooltip: `A field of a ${schema.name}`,
+        tooltip: t("registry.propertyTooltip", { type: schema.name }),
     });
     contents.push({ kind: "block", type });
 }
@@ -301,7 +297,7 @@ function defineCommand(c: EntryContext, s: Schema<"command">): void {
         nextStatement: null,
         ...(s.output ? { extensions: [RESULTS_GEAR] } : {}),
         style: panelStyle(panelId),
-        tooltip: `${s.description ?? s.name}${s.dangerous ? DANGEROUS : ""}`,
+        tooltip: s.dangerous ? t("registry.dangerous", { description: s.description ?? s.name }) : (s.description ?? s.name),
     });
     contents.push(c.toolboxBlock(type, s.inputs as Inputs));
     c.choiceBlocks(type, s.inputs as Inputs);
@@ -320,7 +316,7 @@ function defineCommand(c: EntryContext, s: Schema<"command">): void {
             output: checksFor(s.output, bases),
             mutator: RESULT_SOURCE,
             style: panelStyle(panelId),
-            tooltip: `What "${s.name}" gave back, the last time it ran${s.outputOptional ? MAY_BE_NOTHING : ""}`,
+            tooltip: s.outputOptional ? t("registry.resultMaybeNone", { name: s.name }) : t("registry.result", { name: s.name }),
         });
         const tray = [whole];
         // a field read per project is offered when the command is in one of its type's panel's projects, and read in it
@@ -331,11 +327,11 @@ function defineCommand(c: EntryContext, s: Schema<"command">): void {
             out.uses[one] = [type, ...needs];
             out.blocks.push({
                 type: one,
-                message0: `${called} ${inText(f.name)}`,
+                message0: t("registry.resultField", { result: called, field: inText(f.name) }),
                 output: checksFor(f.type, bases),
                 mutator: RESULT_SOURCE,
                 style: panelStyle(panelId),
-                tooltip: `${f.name} of what "${s.name}" gave back, the last time it ran`,
+                tooltip: t("registry.resultFieldTooltip", { field: f.name, name: s.name }),
             });
             tray.push(one);
         }
@@ -352,14 +348,14 @@ function defineValue(c: EntryContext, s: Schema<"value">): void {
         ...message(s.name, s.text, (s.inputs ?? {}) as Inputs, bases),
         output: checksFor(s.type, bases),
         style: panelStyle(panelId),
-        tooltip: `${s.description ?? s.name}${s.optional ? MAY_BE_NOTHING : ""}`,
+        tooltip: s.optional ? t("registry.maybeNone", { description: s.description ?? s.name }) : (s.description ?? s.name),
     });
     contents.push(c.toolboxBlock(type, s.inputs as Inputs));
     c.choiceBlocks(type, s.inputs as Inputs);
     if (s.changes) {
         const changes = registryBlockType({ kind: "changes", panelId, entry });
         record(changes);
-        out.blocks.push(hat(changes, { message0: `When ${s.name} changes`, args0: [] }, `Runs each time ${s.name} changes`, panelStyle(panelId)));
+        out.blocks.push(hat(changes, { message0: t("registry.changes", { name: s.name }), args0: [] }, t("registry.changesTooltip", { name: s.name }), panelStyle(panelId)));
         c.hats.push({ kind: "block", type: changes });
     }
 }
@@ -378,12 +374,13 @@ function defineEvent(c: EntryContext, s: Schema<"event">): void {
     for (const [key, v] of values) {
         const valueType = registryBlockType({ kind: "event-value", panelId, entry, key });
         record(valueType);
+        const said = v.description ?? t("registry.eventValue", { name: v.name, event: s.name });
         out.blocks.push({
             type: valueType,
             message0: v.name,
             output: checksFor(v.type, bases),
             style: panelStyle(panelId),
-            tooltip: `${v.description ?? `${v.name}, inside "${s.name}"`}${v.optional ? MAY_BE_NOTHING : ""}`,
+            tooltip: v.optional ? t("registry.maybeNone", { description: said }) : said,
         });
         tray.push(valueType);
     }
@@ -436,7 +433,7 @@ export function registryDefinitions(listed: BlockInfo[], projects: BlockProjectI
             entry,
             project,
             // a type's property block sits under Properties, after the panel's own categories, unless the type names its category
-            ...section(panelId, project, schema.kind === "type" ? (schema.category ?? PROPERTIES_CATEGORY) : schema.category, schema.categoryIcon),
+            ...section(panelId, project, schema.kind === "type" ? (schema.category ?? propertiesCategory()) : schema.category, schema.categoryIcon),
             record: (type) => {
                 out.schemas[type] = { panelId, entry, schema };
             },
@@ -508,106 +505,292 @@ const scheduleHat = (type: string, message0: string, args0: Json[], tooltip: str
 
 
 /** This panel's own blocks, beside Blockly's. */
-export const BUILTIN_BLOCKS: Json[] = [
-    TEXT_BLOCK,
-    SECRET_BLOCK,
-    hat(BUILTIN.onRun, { message0: "When Run is clicked", args0: [] }, "Runs when you click Run", "event_blocks"),
+export const builtinBlocks = (): Json[] => [
+    textBlock(),
+    secretBlock(),
+    hat(BUILTIN.onRun, { message0: t("builtins.onRun.message"), args0: [] }, t("builtins.onRun.tooltip"), "event_blocks"),
     scheduleHat(
         BUILTIN.every,
-        "Every %1 %2",
-        [{ type: "field_number", name: "EVERY", value: 5, min: 1, precision: 1 }, dropdown("UNIT", [["minutes", "MINUTES"], ["hours", "HOURS"], ["seconds", "SECONDS"]])],
-        "Runs again and again, this long apart, while the project's Auto-start is on. A run still going when the next is due skips that one",
+        t("builtins.every.message"),
+        [
+            { type: "field_number", name: "EVERY", value: 5, min: 1, precision: 1 },
+            dropdown("UNIT", [
+                [t("builtins.every.minutes"), "MINUTES"],
+                [t("builtins.every.hours"), "HOURS"],
+                [t("builtins.every.seconds"), "SECONDS"],
+            ]),
+        ],
+        t("builtins.every.tooltip"),
     ),
-    scheduleHat(BUILTIN.everyDay, "Every day at %1", [timeField], "Runs each day at this time on this computer's clock (24-hour, as 04:00), while the project's Auto-start is on"),
+    scheduleHat(BUILTIN.everyDay, t("builtins.everyDay.message"), [timeField], t("builtins.everyDay.tooltip")),
     scheduleHat(
         BUILTIN.onDays,
-        "On %1 at %2",
+        t("builtins.onDays.message"),
         [
-            dropdown("DAYS", [["weekdays", "WEEKDAYS"], ["weekends", "WEEKENDS"], ["Mondays", "MON"], ["Tuesdays", "TUE"], ["Wednesdays", "WED"], ["Thursdays", "THU"], ["Fridays", "FRI"], ["Saturdays", "SAT"], ["Sundays", "SUN"]]),
+            dropdown("DAYS", [
+                [t("builtins.onDays.weekdays"), "WEEKDAYS"],
+                [t("builtins.onDays.weekends"), "WEEKENDS"],
+                [t("builtins.onDays.mondays"), "MON"],
+                [t("builtins.onDays.tuesdays"), "TUE"],
+                [t("builtins.onDays.wednesdays"), "WED"],
+                [t("builtins.onDays.thursdays"), "THU"],
+                [t("builtins.onDays.fridays"), "FRI"],
+                [t("builtins.onDays.saturdays"), "SAT"],
+                [t("builtins.onDays.sundays"), "SUN"],
+            ]),
             timeField,
         ],
-        "Runs on those days at this time on this computer's clock (24-hour, as 04:00), while the project's Auto-start is on",
+        t("builtins.onDays.tooltip"),
     ),
     {
         type: BUILTIN.forEachAt,
-        message0: "For each %1 at %2 in list %3",
-        args0: [{ type: "field_variable", name: "ITEM", variable: "item" }, { type: "field_variable", name: "AT", variable: "position" }, socket("LIST", "Array")],
+        message0: t("builtins.forEachAt.message"),
+        args0: [
+            { type: "field_variable", name: "ITEM", variable: t("builtins.forEachAt.item") },
+            { type: "field_variable", name: "AT", variable: t("builtins.forEachAt.position") },
+            socket("LIST", "Array"),
+        ],
         message1: "%1",
         args1: [{ type: "input_statement", name: "DO" }],
         previousStatement: null,
         nextStatement: null,
         style: "loop_blocks",
-        tooltip: "Runs the steps once for each item in the list, with the item and its position (the first is 1)",
+        tooltip: t("builtins.forEachAt.tooltip"),
     },
-    statement(BUILTIN.wait, "Wait %1 seconds", [socket("SECONDS", "Number")], "Waits before the next step"),
-    statement(BUILTIN.waitUntil, "Wait until %1", [socket("BOOL", "Boolean")], "Waits until the condition is true, checking twice a second"),
-    statement(BUILTIN.log, "Log %1", [socket("TEXT")], "Writes to the run log"),
-    statement(BUILTIN.stop, "Stop this flow", [], "Ends this run here, without an error"),
-    statement(BUILTIN.fail, "Fail with %1", [socket("MESSAGE", "String")], "Ends this run with an error, unless an \"if it fails\" catches it"),
+    statement(BUILTIN.wait, t("builtins.wait.message"), [socket("SECONDS", "Number")], t("builtins.wait.tooltip")),
+    statement(BUILTIN.waitUntil, t("builtins.waitUntil.message"), [socket("BOOL", "Boolean")], t("builtins.waitUntil.tooltip")),
+    statement(BUILTIN.log, t("builtins.log.message"), [socket("TEXT")], t("builtins.log.tooltip")),
+    statement(BUILTIN.stop, t("builtins.stop.message"), [], t("builtins.stop.tooltip")),
+    statement(BUILTIN.fail, t("builtins.fail.message"), [socket("MESSAGE", "String")], t("builtins.fail.tooltip")),
     {
         type: BUILTIN.attempt,
-        message0: "Try %1",
+        message0: t("builtins.attempt.try"),
         args0: [{ type: "input_dummy" }],
         message1: "%1",
         args1: [{ type: "input_statement", name: "DO" }],
-        message2: "If it fails %1",
+        message2: t("builtins.attempt.ifFails"),
         args2: [{ type: "input_dummy" }],
         message3: "%1",
         args3: [{ type: "input_statement", name: "CATCH" }],
         previousStatement: null,
         nextStatement: null,
         style: "loop_blocks",
-        tooltip: "Runs the first steps; if one fails, runs the second ones instead of ending the flow",
+        tooltip: t("builtins.attempt.tooltip"),
     },
-    reporter(BUILTIN.errorMessage, "error message", [], "String", "What went wrong, inside \"If it fails\"", "loop_blocks"),
-    reporter(BUILTIN.hasValue, "%1 has a value", [socket("VALUE")], "Boolean", "False when a value is missing, like an optional input nobody filled in", "logic_blocks"),
-    reporter(BUILTIN.textTest, "%1 %2 %3", [socket("TEXT", "String"), dropdown("OP", [["contains", "CONTAINS"], ["starts with", "STARTS"], ["ends with", "ENDS"]]), socket("PART", "String")], "Boolean", "Checks for a piece of text", "text_blocks"),
-    reporter(BUILTIN.regexTest, "%1 matches pattern %2", [socket("TEXT", "String"), socket("PATTERN", "String")], "Boolean", "Checks text against a regular expression", "text_blocks"),
-    reporter(BUILTIN.regexFind, "find pattern %1 in %2", [socket("PATTERN", "String"), socket("TEXT", "String")], "String", "The first match (or its first group); empty text when nothing matches", "text_blocks"),
-    reporter(BUILTIN.toNumber, "number from %1", [socket("TEXT", "String")], "Number", "Reads text as a number", "text_blocks"),
-    reporter(BUILTIN.base64, "%1 %2 as base64", [dropdown("MODE", [["encode", "ENCODE"], ["decode", "DECODE"]]), socket("TEXT", "String")], "String", "Base64 encoding", "text_blocks"),
-    reporter(BUILTIN.randomId, "random ID", [], "String", "A new random unique ID", "math_blocks"),
-    reporter(BUILTIN.jsonParse, "read JSON %1", [socket("TEXT", "String")], null, "Turns JSON text into a value", "web_blocks"),
-    reporter(BUILTIN.jsonText, "%1 as JSON", [socket("VALUE")], "String", "Turns a value into JSON text", "web_blocks"),
-    reporter(BUILTIN.getKey, "%1 of object %2", [socket("KEY", "String"), socket("OBJECT")], null, "One key of an object, like a web answer's", "web_blocks"),
-    reporter(BUILTIN.now, "now", [], "Number", "This moment, as a timestamp", "time_blocks"),
-    reporter(BUILTIN.timeFormat, "%1 as %2", [socket("TIME", "Number"), dropdown("FORMAT", [["date and time", "DATETIME"], ["date", "DATE"], ["time", "TIME"], ["weekday", "WEEKDAY"], ["ISO text", "ISO"]])], "String", "A timestamp as text, in this computer's time zone", "time_blocks"),
-    reporter(BUILTIN.timePart, "%1 of %2", [dropdown("PART", [["year", "YEAR"], ["month", "MONTH"], ["day", "DAY"], ["hour", "HOUR"], ["minute", "MINUTE"], ["second", "SECOND"]]), socket("TIME", "Number")], "Number", "One part of a timestamp, in this computer's time zone", "time_blocks"),
-    reporter(BUILTIN.timeAdd, "%1 %2 after %3", [socket("AMOUNT", "Number"), dropdown("UNIT", [["seconds", "SECONDS"], ["minutes", "MINUTES"], ["hours", "HOURS"], ["days", "DAYS"]]), socket("TIME", "Number")], "Number", "A later timestamp; a negative amount goes back", "time_blocks"),
-    reporter(BUILTIN.webGet, "get %1 as %2", [socket("URL", "String"), dropdown("AS", [["text", "TEXT"], ["JSON", "JSON"], ["a file", "FILE"]])], null, "Fetches a web address (https, or http on this computer): its text, its JSON, or the file it gives", "web_blocks"),
-    reporter(BUILTIN.webPost, "post %1 to %2 and read %3", [socket("BODY"), socket("URL", "String"), dropdown("AS", [["JSON", "JSON"], ["text", "TEXT"]])], null, "Sends a value as JSON to a web address (https, or http on this computer)", "web_blocks"),
-    reporter(BUILTIN.textPad, "pad %1 to %2 characters at the %3 with %4", [socket("TEXT", "String"), socket("LENGTH", "Number"), dropdown("SIDE", [["start", "START"], ["end", "END"]]), socket("WITH", "String")], "String", "Adds characters to one end until the text is that long, as 7 to 007; with nothing, it adds spaces", "text_blocks"),
+    reporter(BUILTIN.errorMessage, t("builtins.errorMessage.message"), [], "String", t("builtins.errorMessage.tooltip"), "loop_blocks"),
+    reporter(BUILTIN.hasValue, t("builtins.hasValue.message"), [socket("VALUE")], "Boolean", t("builtins.hasValue.tooltip"), "logic_blocks"),
     reporter(
-        BUILTIN.numberFormat,
-        "%1 with %2 decimals %3",
-        [socket("NUMBER", "Number"), socket("DECIMALS", "Number"), dropdown("GROUPING", [["and separators", "GROUPED"], ["and no separators", "PLAIN"]])],
-        "String",
-        "A number as text, rounded to that many decimals, with or without thousands separators, as this computer writes numbers",
+        BUILTIN.textTest,
+        t("builtins.textTest.message"),
+        [
+            socket("TEXT", "String"),
+            dropdown("OP", [
+                [t("builtins.textTest.contains"), "CONTAINS"],
+                [t("builtins.textTest.startsWith"), "STARTS"],
+                [t("builtins.textTest.endsWith"), "ENDS"],
+            ]),
+            socket("PART", "String"),
+        ],
+        "Boolean",
+        t("builtins.textTest.tooltip"),
         "text_blocks",
     ),
-    { ...statement(BUILTIN.dataSet, "Save data %1 as %2", [socket("KEY", "String"), socket("VALUE")], "Keeps a value under a key in this project. It stays through restarts and backups, until it's deleted", "data_blocks"), inputsInline: true },
-    reporter(BUILTIN.dataGet, "data %1 or %2", [socket("KEY", "String"), socket("DEFAULT")], null, "The value saved under a key, or the second one when nothing is", "data_blocks"),
-    { ...statement(BUILTIN.dataChange, "Change data %1 by %2", [socket("KEY", "String"), socket("BY", "Number")], "Adds to the number saved under a key, which starts at 0. Flows counting at the same time never lose a count", "data_blocks"), inputsInline: true },
-    reporter(BUILTIN.dataHas, "data %1 exists", [socket("KEY", "String")], "Boolean", "True when a value is saved under the key", "data_blocks"),
-    statement(BUILTIN.dataDelete, "Delete data %1", [socket("KEY", "String")], "Forgets the value saved under a key, if there is one", "data_blocks"),
-    reporter(BUILTIN.dataKeys, "data keys", [], "Array", "Every key this project has saved data under, in order", "data_blocks"),
+    reporter(BUILTIN.regexTest, t("builtins.regexTest.message"), [socket("TEXT", "String"), socket("PATTERN", "String")], "Boolean", t("builtins.regexTest.tooltip"), "text_blocks"),
+    reporter(BUILTIN.regexFind, t("builtins.regexFind.message"), [socket("PATTERN", "String"), socket("TEXT", "String")], "String", t("builtins.regexFind.tooltip"), "text_blocks"),
+    reporter(BUILTIN.toNumber, t("builtins.toNumber.message"), [socket("TEXT", "String")], "Number", t("builtins.toNumber.tooltip"), "text_blocks"),
+    reporter(
+        BUILTIN.base64,
+        t("builtins.base64.message"),
+        [
+            dropdown("MODE", [
+                [t("builtins.base64.encode"), "ENCODE"],
+                [t("builtins.base64.decode"), "DECODE"],
+            ]),
+            socket("TEXT", "String"),
+        ],
+        "String",
+        t("builtins.base64.tooltip"),
+        "text_blocks",
+    ),
+    reporter(BUILTIN.randomId, t("builtins.randomId.message"), [], "String", t("builtins.randomId.tooltip"), "math_blocks"),
+    reporter(BUILTIN.jsonParse, t("builtins.jsonParse.message"), [socket("TEXT", "String")], null, t("builtins.jsonParse.tooltip"), "web_blocks"),
+    reporter(BUILTIN.jsonText, t("builtins.jsonText.message"), [socket("VALUE")], "String", t("builtins.jsonText.tooltip"), "web_blocks"),
+    reporter(BUILTIN.getKey, t("builtins.getKey.message"), [socket("KEY", "String"), socket("OBJECT")], null, t("builtins.getKey.tooltip"), "web_blocks"),
+    reporter(BUILTIN.now, t("builtins.now.message"), [], "Number", t("builtins.now.tooltip"), "time_blocks"),
+    reporter(
+        BUILTIN.timeFormat,
+        t("builtins.timeFormat.message"),
+        [
+            socket("TIME", "Number"),
+            dropdown("FORMAT", [
+                [t("builtins.timeFormat.dateTime"), "DATETIME"],
+                [t("builtins.timeFormat.date"), "DATE"],
+                [t("builtins.timeFormat.time"), "TIME"],
+                [t("builtins.timeFormat.weekday"), "WEEKDAY"],
+                [t("builtins.timeFormat.iso"), "ISO"],
+            ]),
+        ],
+        "String",
+        t("builtins.timeFormat.tooltip"),
+        "time_blocks",
+    ),
+    reporter(
+        BUILTIN.timePart,
+        t("builtins.timePart.message"),
+        [
+            dropdown("PART", [
+                [t("builtins.timePart.year"), "YEAR"],
+                [t("builtins.timePart.month"), "MONTH"],
+                [t("builtins.timePart.day"), "DAY"],
+                [t("builtins.timePart.hour"), "HOUR"],
+                [t("builtins.timePart.minute"), "MINUTE"],
+                [t("builtins.timePart.second"), "SECOND"],
+            ]),
+            socket("TIME", "Number"),
+        ],
+        "Number",
+        t("builtins.timePart.tooltip"),
+        "time_blocks",
+    ),
+    reporter(
+        BUILTIN.timeAdd,
+        t("builtins.timeAdd.message"),
+        [
+            socket("AMOUNT", "Number"),
+            dropdown("UNIT", [
+                [t("builtins.timeAdd.seconds"), "SECONDS"],
+                [t("builtins.timeAdd.minutes"), "MINUTES"],
+                [t("builtins.timeAdd.hours"), "HOURS"],
+                [t("builtins.timeAdd.days"), "DAYS"],
+            ]),
+            socket("TIME", "Number"),
+        ],
+        "Number",
+        t("builtins.timeAdd.tooltip"),
+        "time_blocks",
+    ),
+    reporter(
+        BUILTIN.webGet,
+        t("builtins.webGet.message"),
+        [
+            socket("URL", "String"),
+            dropdown("AS", [
+                [t("builtins.webGet.text"), "TEXT"],
+                [t("builtins.webGet.json"), "JSON"],
+                [t("builtins.webGet.file"), "FILE"],
+            ]),
+        ],
+        null,
+        t("builtins.webGet.tooltip"),
+        "web_blocks",
+    ),
+    reporter(
+        BUILTIN.webPost,
+        t("builtins.webPost.message"),
+        [
+            socket("BODY"),
+            socket("URL", "String"),
+            dropdown("AS", [
+                [t("builtins.webPost.json"), "JSON"],
+                [t("builtins.webPost.text"), "TEXT"],
+            ]),
+        ],
+        null,
+        t("builtins.webPost.tooltip"),
+        "web_blocks",
+    ),
+    reporter(
+        BUILTIN.textPad,
+        t("builtins.textPad.message"),
+        [
+            socket("TEXT", "String"),
+            socket("LENGTH", "Number"),
+            dropdown("SIDE", [
+                [t("builtins.textPad.start"), "START"],
+                [t("builtins.textPad.end"), "END"],
+            ]),
+            socket("WITH", "String"),
+        ],
+        "String",
+        t("builtins.textPad.tooltip"),
+        "text_blocks",
+    ),
+    reporter(
+        BUILTIN.numberFormat,
+        t("builtins.numberFormat.message"),
+        [
+            socket("NUMBER", "Number"),
+            socket("DECIMALS", "Number"),
+            dropdown("GROUPING", [
+                [t("builtins.numberFormat.grouped"), "GROUPED"],
+                [t("builtins.numberFormat.plain"), "PLAIN"],
+            ]),
+        ],
+        "String",
+        t("builtins.numberFormat.tooltip"),
+        "text_blocks",
+    ),
+    { ...statement(BUILTIN.dataSet, t("builtins.dataSet.message"), [socket("KEY", "String"), socket("VALUE")], t("builtins.dataSet.tooltip"), "data_blocks"), inputsInline: true },
+    reporter(BUILTIN.dataGet, t("builtins.dataGet.message"), [socket("KEY", "String"), socket("DEFAULT")], null, t("builtins.dataGet.tooltip"), "data_blocks"),
+    { ...statement(BUILTIN.dataChange, t("builtins.dataChange.message"), [socket("KEY", "String"), socket("BY", "Number")], t("builtins.dataChange.tooltip"), "data_blocks"), inputsInline: true },
+    reporter(BUILTIN.dataHas, t("builtins.dataHas.message"), [socket("KEY", "String")], "Boolean", t("builtins.dataHas.tooltip"), "data_blocks"),
+    statement(BUILTIN.dataDelete, t("builtins.dataDelete.message"), [socket("KEY", "String")], t("builtins.dataDelete.tooltip"), "data_blocks"),
+    reporter(BUILTIN.dataKeys, t("builtins.dataKeys.message"), [], "Array", t("builtins.dataKeys.tooltip"), "data_blocks"),
 ];
 
 /** What an empty text socket of a built-in block says goes in it: its type. */
-const BUILTIN_PLACEHOLDERS: Record<string, string> = { URL: "URL", PATTERN: "Pattern", KEY: "Key", DELIM: "Separator" };
-
 export function builtinPlaceholder(input: string | null): string {
-    return (input && BUILTIN_PLACEHOLDERS[input]) || "Text";
+    switch (input) {
+        case "URL":
+            return t("builtins.placeholders.url");
+        case "PATTERN":
+            return t("builtins.placeholders.pattern");
+        case "KEY":
+            return t("builtins.placeholders.key");
+        case "DELIM":
+            return t("builtins.placeholders.separator");
+        default:
+            return t("builtins.placeholders.text");
+    }
 }
 
 const num = (n: number) => ({ shadow: { type: "math_number", fields: { NUM: n } } });
-const txt = (t: string) => ({ shadow: { type: "text", fields: { TEXT: t } } });
+const txt = (words: string) => ({ shadow: { type: "text", fields: { TEXT: words } } });
 const b = (type: string, inputs?: Json, extra: Json = {}): Json => ({ kind: "block", type, ...(inputs ? { inputs } : {}), ...extra });
 
+/** The Library's built-in sections, by the name the block styles know them by (blockStyles.ts). */
+export type BuiltinSection = "Flow" | "Logic" | "Math" | "Text" | "Lists" | "Data" | "Time" | "Web" | "Variables" | "Functions";
+
+/** What a built-in section is called in the Library. */
+export function builtinSectionName(id: BuiltinSection): string {
+    switch (id) {
+        case "Flow":
+            return t("builtins.sections.flow");
+        case "Logic":
+            return t("builtins.sections.logic");
+        case "Math":
+            return t("builtins.sections.math");
+        case "Text":
+            return t("builtins.sections.text");
+        case "Lists":
+            return t("builtins.sections.lists");
+        case "Data":
+            return t("builtins.sections.data");
+        case "Time":
+            return t("builtins.sections.time");
+        case "Web":
+            return t("builtins.sections.web");
+        case "Variables":
+            return t("builtins.sections.variables");
+        case "Functions":
+            return t("builtins.sections.functions");
+    }
+}
+
 /** The built-in blocks the interpreter runs, by section. */
-export const BUILTIN_SECTIONS: { name: string; icon: string; contents: Json[]; custom?: string }[] = [
+export const BUILTIN_SECTIONS: { id: BuiltinSection; icon: string; contents: Json[]; custom?: string }[] = [
     {
-        name: "Flow",
+        id: "Flow",
         icon: "alt_route",
         contents: [
             b(BUILTIN.onRun),
@@ -627,12 +810,12 @@ export const BUILTIN_SECTIONS: { name: string; icon: string; contents: Json[]; c
         ],
     },
     {
-        name: "Logic",
+        id: "Logic",
         icon: "rule",
         contents: [...["logic_compare", "logic_operation", "logic_negate", "logic_boolean", "logic_ternary"].map((type) => b(type)), b(BUILTIN.hasValue)],
     },
     {
-        name: "Math",
+        id: "Math",
         icon: "calculate",
         contents: [
             b("math_number", undefined, { fields: { NUM: 0 } }),
@@ -649,7 +832,7 @@ export const BUILTIN_SECTIONS: { name: string; icon: string; contents: Json[]; c
         ],
     },
     {
-        name: "Text",
+        id: "Text",
         icon: "format_quote",
         contents: [
             b("text"),
@@ -675,7 +858,7 @@ export const BUILTIN_SECTIONS: { name: string; icon: string; contents: Json[]; c
         ],
     },
     {
-        name: "Lists",
+        id: "Lists",
         icon: "format_list_bulleted",
         contents: [
             b("lists_create_empty"),
@@ -693,7 +876,7 @@ export const BUILTIN_SECTIONS: { name: string; icon: string; contents: Json[]; c
         ],
     },
     {
-        name: "Data",
+        id: "Data",
         icon: "database",
         contents: [
             b(BUILTIN.dataSet, { KEY: txt(""), VALUE: txt("") }),
@@ -705,7 +888,7 @@ export const BUILTIN_SECTIONS: { name: string; icon: string; contents: Json[]; c
         ],
     },
     {
-        name: "Time",
+        id: "Time",
         icon: "schedule",
         contents: [
             b(BUILTIN.every),
@@ -718,7 +901,7 @@ export const BUILTIN_SECTIONS: { name: string; icon: string; contents: Json[]; c
         ],
     },
     {
-        name: "Web",
+        id: "Web",
         icon: "language",
         contents: [
             b(BUILTIN.webGet, { URL: txt("") }),
@@ -728,6 +911,6 @@ export const BUILTIN_SECTIONS: { name: string; icon: string; contents: Json[]; c
             b(BUILTIN.getKey, { KEY: txt("") }),
         ],
     },
-    { name: "Variables", icon: "data_object", contents: [], custom: "VARIABLE" },
-    { name: "Functions", icon: "function", contents: [], custom: "PROCEDURE" },
+    { id: "Variables", icon: "data_object", contents: [], custom: "VARIABLE" },
+    { id: "Functions", icon: "function", contents: [], custom: "PROCEDURE" },
 ];

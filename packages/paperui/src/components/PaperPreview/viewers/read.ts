@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import { PAPER_PREVIEW_TEXT_BYTES } from "../kinds";
 import { errorMessage } from "../../../utils/errorMessage";
+import { t } from "../../../lang";
 
 export interface ReadText {
     text: string;
@@ -15,7 +16,7 @@ export interface ReadText {
  */
 export async function readTextStart(src: string, signal: AbortSignal, cap = PAPER_PREVIEW_TEXT_BYTES): Promise<ReadText> {
     const response = await fetch(src, { signal });
-    if (!response.ok) throw new Error(`couldn't be read (${response.status})`);
+    if (!response.ok) throw new Error(t("preview.errors.readStatus", { status: response.status }));
     if (!response.body) {
         const blob = await response.blob();
         return { text: await blob.slice(0, cap).text(), cut: blob.size > cap };

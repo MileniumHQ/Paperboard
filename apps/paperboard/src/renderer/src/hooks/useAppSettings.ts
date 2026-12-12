@@ -5,8 +5,7 @@ import { logToMain, notifyAppSettingsChanged, shellApi } from "../lib/shell";
 import { withAppSettingsDefaults } from "../../../shared/appSettingsDefaults";
 import { effectiveLook, type Graphics } from "../../../shared/graphics";
 import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_ID, type AppSettingsData } from "../lib/appSettings";
-
-const APPLY_FAILED = "Couldn't apply Run on startup";
+import { t } from "../../../shared/lang";
 
 // App-wide settings: load, mirror reduced motion and blur onto the document, persist
 // before notifying main. Settings that didn't load are said as a toast when
@@ -33,7 +32,7 @@ export function useAppSettings(systemMotion: () => boolean = () => false) {
     }, (err) => {
         if (pushed) return;
         logToMain("error", "Couldn't tell whether Paperboard is drawn on a GPU:", err);
-        showError("Graphics card not checked", `Animations and blur stay on unless you turn them off, even if this computer has no graphics card: ${errorMessage(err)}`);
+        showError(t("appSettings.graphicsUnchecked"), t("appSettings.graphicsUncheckedBody", { reason: errorMessage(err) }));
     });
 
     // what the window and its panels show: under the system's motion
@@ -81,7 +80,7 @@ export function useAppSettings(systemMotion: () => boolean = () => false) {
             unread = true;
             setLoadError(errorMessage(err));
             // said as it happens, wherever the person is; Settings holds it, with Try again, until a load works
-            showError("Couldn't load your settings", `Paperboard is showing the defaults, and changes aren't saved: ${errorMessage(err)}`, {
+            showError(t("appSettings.loadFailed"), t("appSettings.loadFailedBody", { reason: errorMessage(err) }), {
                 retry: () => void loadAppSettings(),
             });
             return false;
@@ -98,8 +97,8 @@ export function useAppSettings(systemMotion: () => boolean = () => false) {
     const handleAppSettingsChange = (next: AppSettingsData): Promise<void> => {
         if (unread) {
             showError(
-                "Couldn't save the change",
-                "Your settings didn't load, and saving now would replace them with the defaults. Fix or remove app-settings.json, then load them again from Settings.",
+                t("appSettings.saveBlocked"),
+                t("appSettings.saveBlockedBody"),
             );
             return Promise.resolve();
         }
@@ -121,13 +120,13 @@ export function useAppSettings(systemMotion: () => boolean = () => false) {
             // a newer change is already waiting and carries this one in it:
             // its save tries again, and clears this failure if it lands
             if (superseded()) {
-                showError("Couldn't save your settings", err);
+                showError(t("appSettings.saveFailed"), err);
                 return;
             }
             // Nothing newer: the UI falls back to the persisted truth, and
             // the save's failure is what to show, even if the re-read fails too
-            if (await loadAppSettings()) showError("Couldn't save your settings", err);
-            else showError("Couldn't save your settings", `${errorMessage(err)}. The saved settings couldn't be read back either.`);
+            if (await loadAppSettings()) showError(t("appSettings.saveFailed"), err);
+            else showError(t("appSettings.saveFailed"), t("appSettings.saveFailedUnread", { reason: errorMessage(err) }));
             return;
         }
         await applyAppSettings();
@@ -138,10 +137,10 @@ export function useAppSettings(systemMotion: () => boolean = () => false) {
     const applyAppSettings = async (): Promise<void> => {
         try {
             const refused = await notifyAppSettingsChanged();
-            if (refused) showError(APPLY_FAILED, refused);
+            if (refused) showError(t("appSettings.applyFailed"), refused);
         } catch (err) {
             logToMain("error", "Failed to apply app settings:", err);
-            showError(APPLY_FAILED, err);
+            showError(t("appSettings.applyFailed"), err);
         }
     };
 

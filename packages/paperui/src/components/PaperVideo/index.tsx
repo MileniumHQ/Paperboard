@@ -11,10 +11,11 @@ import {
     MediaTime,
 } from "../shared/media";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export interface PaperVideoProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onError"> {
     src: string;
-    /** Accessible name for the player group. Defaults to "Video". */
+    /** Accessible name for the player group. Defaults to "Video", in the person's language. */
     label?: string;
     /** A picture shown before playback starts. */
     poster?: string;
@@ -59,7 +60,7 @@ export function PaperVideo(props: PaperVideoProps) {
 
     let root: HTMLDivElement | undefined;
     let video: WebKitVideo | undefined;
-    const player = createMediaPlayer({ noun: "video", onError: (message) => local.onError?.(message) });
+    const player = createMediaPlayer({ kind: "video", onError: (message) => local.onError?.(message) });
     const [fullscreen, setFullscreen] = createSignal(false);
     const [canFullscreen, setCanFullscreen] = createSignal(false);
 
@@ -132,7 +133,7 @@ export function PaperVideo(props: PaperVideoProps) {
     return (
         <div
             role="group"
-            aria-label={local.label ?? "Video"}
+            aria-label={local.label ?? t("video.label")}
             {...rest}
             ref={root}
             class={cx(styles.PaperVideo, fullscreen() ? styles.fullscreen : "", local.class)}
@@ -172,13 +173,13 @@ export function PaperVideo(props: PaperVideoProps) {
                     </Show>
                 </div>
                 <MediaTime player={player} />
-                <MediaActions player={player} label="Video options">
+                <MediaActions player={player} label={t("video.options")}>
                     <Show when={canFullscreen()}>
                         <PaperButton
                             icon
                             size="small"
                             variant="text"
-                            aria-label={fullscreen() ? "Exit full screen" : "Full screen"}
+                            aria-label={fullscreen() ? t("video.exitFullScreen") : t("video.fullScreen")}
                             onClick={() => void toggleFullscreen()}
                         >
                             {fullscreen() ? "fullscreen_exit" : "fullscreen"}

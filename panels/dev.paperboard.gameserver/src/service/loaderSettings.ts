@@ -24,6 +24,7 @@ import { parseProperties } from "../core/properties";
 import { isListableDirArg } from "../core/dirs";
 import { serializedFileTask } from "./fileWrites";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
+import { t } from "../lang";
 
 // The Loader tab's owner: finds the config file each setting lives in,
 // reads current values, and writes one validated value at a time. Every
@@ -83,7 +84,7 @@ function fsOf(deps: LoaderDeps): LoaderFs {
 
 async function readCapped(fs: LoaderFs, absolute: string): Promise<string> {
     const { size } = await fs.stat(absolute);
-    if (size > MAX_CONFIG_BYTES) throw new Error("The file is larger than a config file should be");
+    if (size > MAX_CONFIG_BYTES) throw new Error(t("service.loaderSettings.tooLarge"));
     return fs.readFile(absolute, "utf8");
 }
 
@@ -92,7 +93,7 @@ async function activeWorld(fs: LoaderFs, root: string): Promise<string> {
     const text = await unlessMissing(readCapped(fs, nodePath.join(root, "server.properties")), null);
     if (text === null) return "world";
     const name = parseProperties(text)["level-name"]?.trim() || "world";
-    if (!isListableDirArg(name)) throw new Error(`level-name ${JSON.stringify(name)} is not a folder Paperboard can use`);
+    if (!isListableDirArg(name)) throw new Error(t("service.loaderSettings.badLevelName", { name: JSON.stringify(name) }));
     return name;
 }
 
@@ -117,7 +118,7 @@ async function readValue(file: LoaderFile, text: string, setting: LoaderSetting)
 
 async function writeValue(file: LoaderFile, text: string, setting: LoaderSetting, value: string): Promise<string> {
     if (file.seeded) {
-        if (file.format !== "yaml") throw new Error(`${file.label}: only YAML files can be seeded`);
+        if (file.format !== "yaml") throw new Error(t("service.loaderSettings.yamlOnly", { file: file.label }));
         const type = setting.control === "toggle" ? "boolean" : setting.control === "number" ? "number" : "string";
         return upsertYamlValue(text, setting.path, value, type);
     }
@@ -216,7 +217,7 @@ export async function writeSchemaSetting(
     const root = await deps.serverDir();
     const world = await activeWorld(fs, root);
     const found = await locate(fs, root, file, world);
-    if (!found && !file.seeded) throw new Error(`${file.label} does not exist yet. Start the server once so it creates it.`);
+    if (!found && !file.seeded) throw new Error(t("service.loaderSettings.notYet", { file: file.label }));
     const relative = found ?? file.locations(world)[0]!;
     const absolute = nodePath.join(root, ...relative.split("/"));
 

@@ -4,6 +4,7 @@
 // (components/PaperToast) draws them.
 import { createStore } from "solid-js/store";
 import { errorMessage } from "./errorMessage";
+import { t } from "../lang";
 
 export type PaperToastVariant = "danger" | "warning" | "success" | "info";
 
@@ -157,7 +158,7 @@ export function showError(title: string, err: unknown, options: ShowErrorOptions
         message: words.message,
         details: options.details ?? words.details,
         key: options.key ?? title,
-        action: options.retry ? { label: "Try again", onClick: options.retry } : undefined,
+        action: options.retry ? { label: t("common.tryAgain"), onClick: options.retry } : undefined,
     });
 }
 

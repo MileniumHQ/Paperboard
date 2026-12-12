@@ -5,6 +5,7 @@ import type { BlockSet, BlockTypeDefinition } from "@mileniumhq/paperapi";
 import type { Server } from "./server";
 import type { GameEula } from "../games/types";
 import { PANEL_ID } from "./contract";
+import { t } from "../lang";
 
 /** The agreement as a page and a block show it. */
 export interface EulaView {
@@ -32,16 +33,14 @@ export async function readEula(ctx: Server): Promise<EulaView | null> {
 /** Agrees to the server's agreement, in the game's own file. */
 export async function acceptEula(ctx: Server): Promise<void> {
     const eula = eulaOf(ctx);
-    if (!eula) throw new Error(`A ${ctx.definition.name} server has no agreement to accept`);
+    if (!eula) throw new Error(t("eula.errors.none", { game: ctx.definition.name }));
     // an install or a restore puts the server's files in place, and would put back the old answer
-    if (ctx.game.isMutating()) throw new Error("A server install is running; accept the agreement once it finishes");
-    if (ctx.backupHold === "restore") throw new Error("A backup is being restored; accept the agreement once it is in place");
+    if (ctx.game.isMutating()) throw new Error(t("eula.errors.installRunning"));
+    if (ctx.backupHold === "restore") throw new Error(t("eula.errors.restoreRunning"));
     const text = await ctx.files.read(eula.file, PANEL_ID);
     if (eula.accepted(text)) return;
     await ctx.files.write(eula.file, eula.accept(text), PANEL_ID);
 }
-
-const ACCEPT_BLOCK_NAME = "Accept the EULA";
 
 /**
  * Refuses a start until the server's agreement is agreed to. A start from
@@ -51,23 +50,25 @@ export async function assertEulaAccepted(ctx: Server, from: "panel" | "blocks" =
     const eula = eulaOf(ctx);
     if (!eula || (await isAccepted(ctx, eula))) return;
     throw new Error(from === "blocks"
-        ? `${ctx.name} can't start until the ${eula.name} is accepted: run its "${ACCEPT_BLOCK_NAME}" block first`
-        : `${ctx.name} can't start until the ${eula.name} is accepted: press Start on its Overview to read and accept it`);
+        ? t("eula.errors.notAcceptedBlocks", { server: ctx.name, agreement: eula.name, block: t("eula.acceptBlockName") })
+        : t("eula.errors.notAcceptedPanel", { server: ctx.name, agreement: eula.name }));
 }
 
-export const EULA_TYPE: BlockTypeDefinition = {
-    id: "eula",
-    name: "EULA",
-    icon: "gavel",
-    description: "The agreement a game's maker requires before its server runs",
-    base: "object",
-    fields: {
-        name: { type: "text", name: "Name" },
-        holder: { type: "text", name: "Holder", description: "Who it is with" },
-        address: { type: "text", name: "Address", description: "Where its text is" },
-        accepted: { type: "boolean", name: "Is Accepted" },
-    },
-};
+export function eulaType(): BlockTypeDefinition {
+    return {
+        id: "eula",
+        name: t("eula.type.name"),
+        icon: "gavel",
+        description: t("eula.type.description"),
+        base: "object",
+        fields: {
+            name: { type: "text", name: t("common.name") },
+            holder: { type: "text", name: t("eula.type.holder"), description: t("eula.type.holderDescription") },
+            address: { type: "text", name: t("eula.type.address"), description: t("eula.type.addressDescription") },
+            accepted: { type: "boolean", name: t("eula.type.accepted") },
+        },
+    };
+}
 
 /** The agreement's blocks, for a game that has one. */
 export function eulaBlocks(ctx: Server): BlockSet {
@@ -77,10 +78,10 @@ export function eulaBlocks(ctx: Server): BlockSet {
         values: [
             {
                 id: "eula",
-                name: "EULA",
-                category: "Server",
+                name: t("eula.type.name"),
+                category: t("blocks.categories.server"),
                 icon: "gavel",
-                description: `The ${eula.name}, and whether it is accepted; the server starts only once it is`,
+                description: t("eula.value.description", { agreement: eula.name }),
                 type: "eula",
                 read: async () => ({ name: eula.name, holder: eula.holder, address: eula.url, accepted: await isAccepted(ctx, eula) }),
             },
@@ -88,10 +89,10 @@ export function eulaBlocks(ctx: Server): BlockSet {
         commands: [
             {
                 id: "accept-eula",
-                name: ACCEPT_BLOCK_NAME,
-                category: "Server",
+                name: t("eula.acceptBlockName"),
+                category: t("blocks.categories.server"),
                 icon: "gavel",
-                description: `Agrees to the ${eula.name} (${eula.url}) for this server. Running it is agreeing to ${eula.holder}'s terms`,
+                description: t("eula.accept.description", { agreement: eula.name, url: eula.url, holder: eula.holder }),
                 run: () => acceptEula(ctx),
             },
         ],

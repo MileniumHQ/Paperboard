@@ -10,6 +10,7 @@ import { playModes } from "./modes";
 import { canonicalMap, findWorkshopMaps, readWorkshopMaps, workshopId, workshopMapToAdd, workshopName, type SourceWorkshopMap } from "./workshop";
 import { rewriteConfigs, userMapCycleFile } from "./files";
 import type { SourceGame } from "./instance";
+import { t } from "../../lang";
 
 /** The Steam Workshop maps added to this server. */
 async function workshopLibrary(game: SourceGame): Promise<SourceWorkshopMap[]> {
@@ -23,9 +24,9 @@ async function availableMaps(game: SourceGame): Promise<string[]> {
 function workshopHeldBy(game: SourceGame, saved: Record<string, unknown>, map: SourceWorkshopMap): string | null {
     const name = workshopName(map.id);
     const state = game.server.state;
-    if (saved.map === name) return "The server starts on it. Choose another map on the Overview first.";
-    if (Array.isArray(saved.mapCycle) && saved.mapCycle.includes(name)) return "It is in the map rotation. Remove it there first.";
-    if (state.serverStatus !== "offline" && state.serverLevel && canonicalMap(state.serverLevel) === name) return "The server is playing it now. Change the map first.";
+    if (saved.map === name) return t("games.source.rotation.heldStart");
+    if (Array.isArray(saved.mapCycle) && saved.mapCycle.includes(name)) return t("games.source.rotation.heldRotation");
+    if (state.serverStatus !== "offline" && state.serverLevel && canonicalMap(state.serverLevel) === name) return t("games.source.rotation.heldPlaying");
     return null;
 }
 async function mapCycleView(game: SourceGame): Promise<SourceMapCycle> {
@@ -49,12 +50,12 @@ export async function mapAvailable(game: SourceGame, map: string): Promise<boole
 /** Refuses a rotation set here while the user's own server.cfg picks the map cycle file, which the server follows over it. */
 async function refuseOverriddenCycle(game: SourceGame) {
     const overriddenBy = await userMapCycleFile(game);
-    if (overriddenBy) throw new Error(`server.cfg in the server folder sets mapcyclefile to ${overriddenBy}, which the server follows over this page. Remove that line to set the rotation here.`);
+    if (overriddenBy) throw new Error(t("games.source.rotation.overridden", { file: overriddenBy }));
 }
 /** Saves the rotation (null: the game's own map cycle) with anything saved beside it, and gives it to a running server. Refused when it was made from a rotation (`from`) that is no longer the saved one. */
 async function setRotation(game: SourceGame, rotation: string[] | null, also: Record<string, unknown> = {}, from?: string[] | null) {
     await game.server.updateSettings((current) => {
-        if (from !== undefined && JSON.stringify(current.mapCycle ?? null) !== JSON.stringify(from)) throw new Error("The rotation was changed in another window. Look it over and try again.");
+        if (from !== undefined && JSON.stringify(current.mapCycle ?? null) !== JSON.stringify(from)) throw new Error(t("games.source.rotation.changedElsewhere"));
         return { ...current, ...also, mapCycle: rotation };
     });
     await rewriteConfigs(game);
@@ -68,7 +69,7 @@ export function mapCalls(game: SourceGame): ServerCalls {
     return {
         [ids.maps]: async () => installedMaps(await game.gameDir()),
         [ids.mapPictures]: async () => {
-            if (!spec.mapPictures) throw new Error(`${spec.name} has no source of map pictures`);
+            if (!spec.mapPictures) throw new Error(t("games.source.rotation.noPictureSource", { game: spec.name }));
             return mapPictures(spec.mapPictures);
         },
         ...(spec.mapPictures || spec.installPictures ? {
@@ -78,12 +79,12 @@ export function mapCalls(game: SourceGame): ServerCalls {
         } : {}),
         [ids.workshopMaps]: () => workshopLibrary(game),
         [ids.workshopFind]: async (_ctx, { query }) => {
-            if (typeof query !== "string") throw new Error("Type what to search the Steam Workshop for");
+            if (typeof query !== "string") throw new Error(t("games.source.rotation.typeSearch"));
             return findWorkshopMaps(spec, query, new Set((await workshopLibrary(game)).map((m) => m.id)));
         },
         [ids.workshopAdd]: async (ctx, { id }) => {
             game.refuseWhileBusy();
-            if (typeof id !== "string" || !/^[1-9]\d{0,19}$/.test(id)) throw new Error("Choose a Steam Workshop item by its id");
+            if (typeof id !== "string" || !/^[1-9]\d{0,19}$/.test(id)) throw new Error(t("games.source.rotation.chooseItem"));
             // checked before it can be named: the server leaves a bad item as "will not sync" and plays on
             const map = await workshopMapToAdd(spec, id);
             await ctx.updateSettings((current) => ({ ...current, workshopMaps: [...readWorkshopMaps(current.workshopMaps).filter((m) => m.id !== id), map] }));
@@ -91,13 +92,13 @@ export function mapCalls(game: SourceGame): ServerCalls {
         },
         [ids.workshopRemove]: async (ctx, { id }) => {
             game.refuseWhileBusy();
-            if (typeof id !== "string") throw new Error("Choose a Steam Workshop item by its id");
+            if (typeof id !== "string") throw new Error(t("games.source.rotation.chooseItem"));
             const have = await workshopLibrary(game);
             const found = have.find((m) => m.id === id);
-            if (!found) throw new Error(`${spec.name} has no Steam Workshop map ${id} added`);
+            if (!found) throw new Error(t("games.source.rotation.noWorkshopMap", { game: spec.name, id }));
             await ctx.updateSettings((current) => {
                 const held = workshopHeldBy(game, current, found);
-                if (held) throw new Error(`${found.title} was not removed. ${held}`);
+                if (held) throw new Error(t("games.source.rotation.notRemoved", { title: found.title, reason: held }));
                 return { ...current, workshopMaps: readWorkshopMaps(current.workshopMaps).filter((m) => m.id !== id) };
             });
             return workshopLibrary(game);
@@ -116,12 +117,12 @@ export function mapCalls(game: SourceGame): ServerCalls {
             game.refuseWhileBusy();
             const installed = await installedMaps(await game.gameDir());
             const map = mapName(raw);
-            if (!(await mapAvailable(game, map))) throw new Error(`${map} is not installed`);
+            if (!(await mapAvailable(game, map))) throw new Error(t("games.source.mapCycle.notInstalled", { map }));
             let rotation: string[] | null = null;
             if (mode !== null) {
                 const chosen = playModes(spec, installed).find((m) => m.prefix === mode);
-                if (!chosen) throw new Error(`${spec.name} has no installed maps for that mode`);
-                if (!chosen.maps.includes(map)) throw new Error(`${map} is not a ${chosen.name} map`);
+                if (!chosen) throw new Error(t("games.source.rotation.noModeMaps", { game: spec.name }));
+                if (!chosen.maps.includes(map)) throw new Error(t("games.source.rotation.notModeMap", { map, mode: chosen.name }));
                 rotation = checkRotation([map, ...chosen.maps.filter((m) => m !== map)], installed);
             }
             if (rotation) await refuseOverriddenCycle(game);
@@ -131,7 +132,7 @@ export function mapCalls(game: SourceGame): ServerCalls {
         },
         [ids.changeMap]: async (ctx, { map: raw }) => {
             const map = mapName(raw);
-            if (!(await mapAvailable(game, map))) throw new Error(`${map} is not installed`);
+            if (!(await mapAvailable(game, map))) throw new Error(t("games.source.mapCycle.notInstalled", { map }));
             const running = game.online();
             // choosing the map it starts on is what Setup's last step does: a server installed from Blocks is set up by it
             await ctx.updateSettings({ map, configured: true });

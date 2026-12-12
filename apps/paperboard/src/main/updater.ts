@@ -20,6 +20,7 @@ import { PING_TIMEOUT_MS, taskJob } from "./updateTasks";
 import type { AppUpdateState } from "../shared/appUpdate";
 import type { UpdateCheckOutcome } from "../shared/updateQueue";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../shared/lang";
 
 // the registry under the policy shared with the daemon: Settings' endpoint, or
 // ORIGAMI_REGISTRY_URL outside production (dev/preview here) or with
@@ -45,7 +46,7 @@ export function shouldSkipUpdate(argv: string[]): boolean {
         // an unreadable state file is not "no backoff": don't run the
         // updater on bookkeeping we cannot trust, and say so on the updates button
         logger.warn("[Updater] update state unreadable; skipping this run:", err);
-        updateQueue.setChecking(false, `Paperboard didn't look for updates: ${errorMessage(err)}`);
+        updateQueue.setChecking(false, t("updater.didNotLook", { reason: errorMessage(err) }));
         return true;
     }
 }
@@ -87,13 +88,13 @@ async function runOrchestrator(): Promise<UpdateCheckOutcome> {
         outcome = await runOrchestratorInner();
     } catch (err) {
         logger.error("[Updater] update check failed:", err);
-        outcome = { ...outcome, failed: outcome.failed + 1, problem: `Paperboard could not check for updates: ${errorMessage(err)}` };
+        outcome = { ...outcome, failed: outcome.failed + 1, problem: t("updater.checkFailed", { reason: errorMessage(err) }) };
         updateQueue.setChecking(false, outcome.problem);
     }
     try {
         const state = appRun ? await appRun : getAppUpdateState();
         if (state.status === "failed") {
-            outcome = { ...outcome, failed: outcome.failed + 1, problem: outcome.problem ?? `Paperboard itself didn't update: ${state.error ?? "the update failed"}` };
+            outcome = { ...outcome, failed: outcome.failed + 1, problem: outcome.problem ?? t("updater.appFailed", { reason: state.error ?? t("updater.updateFailed") }) };
         }
         if (state.status === "downloading" || state.status === "ready") outcome = { ...outcome, updated: outcome.updated + 1 };
         recordUpdateRun(RUN_FILE, outcome.failed);
@@ -101,8 +102,8 @@ async function runOrchestrator(): Promise<UpdateCheckOutcome> {
         // the failure streak wasn't saved: the update list says so
         logger.error("[Updater] could not record the update check:", err);
         const earlier = updateQueue.snapshot().checkError;
-        const said = `Paperboard could not record this update check: ${errorMessage(err)}`;
-        updateQueue.setChecking(false, earlier ? `${earlier} ${said}` : said);
+        const said = t("updater.recordFailed", { reason: errorMessage(err) });
+        updateQueue.setChecking(false, earlier ? [earlier, said].join(t("common.sentenceSeparator")) : said);
         outcome = { ...outcome, problem: outcome.problem ?? said };
     } finally {
         // staged runtime updates may now wait for panels to stop
@@ -201,11 +202,11 @@ async function runOrchestratorInner(): Promise<UpdateCheckOutcome> {
 
     for (const reason of refused) logger.warn(`[Updater] refused an update: ${reason}`);
     const checkError = unavailable
-        ? `Paperboard could not reach ${unavailable === 1 ? "1 computer" : `${unavailable} computers`} to check for updates.`
+        ? t("updater.unreachable", { count: unavailable })
         : installed.failures
-          ? `Paperboard could not check ${installed.failures === 1 ? "1 panel" : `${installed.failures} panels`} for updates (${installed.reasons[0]}).`
+          ? t("updater.panelsUnchecked", { count: installed.failures, reason: installed.reasons[0] ?? "" })
           : refused.length
-            ? `Paperboard refused ${refused.length === 1 ? "1 update" : `${refused.length} updates`} it could not verify (${refused[0]}).`
+            ? t("updater.refused", { count: refused.length, reason: refused[0] ?? "" })
             : null;
     updateQueue.setChecking(false, checkError);
 
@@ -225,7 +226,7 @@ async function runOrchestratorInner(): Promise<UpdateCheckOutcome> {
         else if (item.status === "awaiting-restart") outcome.awaitingRestart++;
         else if (item.status === "failed") {
             outcome.failed++;
-            outcome.problem ??= `${item.name} didn't update: ${item.error ?? "the update failed"}`;
+            outcome.problem ??= t("updater.itemFailed", { name: item.name, reason: item.error ?? t("updater.updateFailed") });
             logger.warn(`[Updater] Failed: ${item.kind} ${item.name} on ${item.computerId}: ${item.error}`);
         }
     }

@@ -50,6 +50,7 @@
         "test": "bash scripts/check-styling.sh && vitest run"
     },
     "devDependencies": {
+        "@mileniumhq/paperapi": "workspace:*",
         "@solidjs/testing-library": "^0.8.10",
         "@types/node": "^24.19.2",
         "@types/prismjs": "^1.26.6",

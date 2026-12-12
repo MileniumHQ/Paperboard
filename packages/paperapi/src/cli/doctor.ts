@@ -5,6 +5,7 @@ import fs from "fs";
 import path from "path";
 import { requirePanelId } from "../panelIdentity";
 import { validateWidgetDeclarations, WIDGET_ENTRY } from "../widgetManifest";
+import { validatePanelLanguages } from "../panelLanguages";
 import { minPaperboardProblem } from "../minPaperboard";
 import { DaemonError, HostConnection } from "./daemon";
 import { STATE_VALUE } from "../serviceCalls";
@@ -85,7 +86,12 @@ function checkManifest(dir: string, checks: Check[]): Record<string, any> | null
         if (problem) problems.push(problem);
     }
     try {
-        validateWidgetDeclarations(manifest.widgets);
+        const widgets = validateWidgetDeclarations(manifest.widgets);
+        try {
+            validatePanelLanguages(manifest.languages, widgets);
+        } catch (err) {
+            problems.push(`"languages": ${(err as Error).message}`);
+        }
     } catch (err) {
         problems.push(`"widgets": ${(err as Error).message}`);
     }

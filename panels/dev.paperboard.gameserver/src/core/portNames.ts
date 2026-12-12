@@ -1,5 +1,6 @@
 import type { GameServerState } from "../service/types";
 import type { PortMove } from "../service/ports";
+import { t } from "../lang";
 
 // The server's names for its ports in Paperboard's port registry.
 export const JAVA_PORT_NAME = "java";
@@ -31,7 +32,7 @@ export function portSpan(move: PortMove, from: number): string {
  */
 export function portMoveText(move: PortMove, named: boolean): string {
     const many = (move.count ?? 1) > 1;
-    const noun = many ? "ports" : "port";
-    const what = named ? `${move.label} ${noun}` : `${noun[0]!.toUpperCase()}${noun.slice(1)}`;
-    return `${what} ${portSpan(move, move.from)} ${many ? "were" : "was"} taken, so this run uses ${portSpan(move, move.to)}`;
+    const values = { label: move.label, from: portSpan(move, move.from), to: portSpan(move, move.to) };
+    if (named) return many ? t("core.portNames.movedNamedMany", values) : t("core.portNames.movedNamed", values);
+    return many ? t("core.portNames.movedMany", values) : t("core.portNames.moved", values);
 }

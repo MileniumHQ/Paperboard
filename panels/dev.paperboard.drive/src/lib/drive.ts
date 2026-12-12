@@ -23,6 +23,8 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { baseOf, CHUNK_BYTES, joinPath, outermost, parentOf, type DriveEntry, type DrivePart } from "./contract";
 import { CannotTrash, eachInTurn, Trash, TRASH_NAME } from "./trash";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
+import { t } from "../lang";
 
 /** A name's most bytes, as most filesystems allow. */
 export const NAME_BYTES = 255;
@@ -32,7 +34,6 @@ export const NAME_BYTES = 255;
  * a slow connection. With no page left, uploads end at once (endUploads).
  */
 export const UPLOAD_IDLE_MS = 10 * 60_000;
-const PAPERBOARD_DATA = "Paperboard's data folder can't be opened or changed in Drive.";
 /** The most uploads under way at once. */
 export const UPLOADS_AT_ONCE = 32;
 /** The most text a block reads from a file. */
@@ -76,13 +77,13 @@ export interface Arrival {
 
 /** Why a name can't be used, or null when it can. */
 export function nameProblem(name: unknown): string | null {
-    if (typeof name !== "string" || name.trim() === "") return "A name can't be empty.";
-    if (name === "." || name === "..") return `“${name}” can't be a name.`;
-    if (name.includes("/") || name.includes("\\")) return "A name can't have “/” or “\\” in it.";
-    if (name.includes("\0")) return "A name can't have a null character in it.";
-    if (/[\x00-\x1f\x7f]/.test(name)) return "A name can't have control characters in it.";
-    if (name === TRASH_NAME) return `“${name}” can't be a name: it's what Drive calls its trash.`;
-    if (Buffer.byteLength(name, "utf8") > NAME_BYTES) return `A name can be at most ${NAME_BYTES} bytes long.`;
+    if (typeof name !== "string" || name.trim() === "") return t("names.empty");
+    if (name === "." || name === "..") return t("names.dots", { name });
+    if (name.includes("/") || name.includes("\\")) return t("names.slashes");
+    if (name.includes("\0")) return t("names.nullCharacter");
+    if (/[\x00-\x1f\x7f]/.test(name)) return t("names.controlCharacters");
+    if (name === TRASH_NAME) return t("names.trash", { name });
+    if (Buffer.byteLength(name, "utf8") > NAME_BYTES) return t("names.tooLong", { bytes: NAME_BYTES });
     return null;
 }
 
@@ -96,13 +97,13 @@ function checkName(name: unknown): string {
 export function pathParts(rel: unknown): string[] {
     if (typeof rel !== "string") throw new Error("A path is text.");
     if (rel === "") return [];
-    if (rel.includes("\0")) throw new Error("A path can't have a null character in it.");
-    if (rel.startsWith("/") || rel.startsWith("\\") || /^[a-zA-Z]:/.test(rel)) throw new Error(`“${rel}” isn't a path in the drive.`);
+    if (rel.includes("\0")) throw new Error(t("errors.pathNullCharacter"));
+    if (rel.startsWith("/") || rel.startsWith("\\") || /^[a-zA-Z]:/.test(rel)) throw new Error(t("errors.notPath", { path: rel }));
     const parts = rel.split("/");
     for (const part of parts) {
-        if (part === "" || part === "." || part === "..") throw new Error(`“${rel}” isn't a path in the drive.`);
+        if (part === "" || part === "." || part === "..") throw new Error(t("errors.notPath", { path: rel }));
         const problem = nameProblem(part);
-        if (problem) throw new Error(`“${rel}” isn't a path in the drive: ${problem}`);
+        if (problem) throw new Error(t("errors.notPathBecause", { path: rel, problem }));
     }
     return parts;
 }
@@ -126,27 +127,27 @@ export function numberedName(name: string, n: number): string {
 
 /** A size as PaperUI's formatBytes says it, which a service can't load. */
 export function sizeText(bytes: number): string {
-    if (bytes < 1024) return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
-    const units = ["KB", "MB", "GB", "TB"];
+    if (bytes < 1024) return t("sizes.bytes", { count: bytes });
+    const units = [t("sizes.kb"), t("sizes.mb"), t("sizes.gb"), t("sizes.tb")];
     let value = bytes / 1024;
     while (units.length > 1 && Math.round(value) >= 1024) {
         units.shift();
         value /= 1024;
     }
-    return `${value < 10 ? value.toFixed(1).replace(/\.0$/, "") : Math.round(value)} ${units[0]}`;
+    return t("sizes.size", { amount: new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: value < 10 ? 1 : 0, useGrouping: false }).format(value), unit: units[0]! });
 }
 
 /** Refuses what wouldn't fit on the disk `dir` is on, before any of it is written. */
 export async function needRoom(dir: string, bytes: number): Promise<void> {
     const space = await fs.promises.statfs(dir);
     const room = space.bavail * space.bsize;
-    if (bytes > room) throw new Error(`There isn't room: it needs ${sizeText(bytes)}, and the disk has ${sizeText(room)} free.`);
+    if (bytes > room) throw new Error(t("errors.noRoom", { needs: sizeText(bytes), free: sizeText(room) }));
 }
 
 /** A piece of a file of this computer, up to CHUNK_BYTES from `offset`. */
 export async function readPiece(full: string, offset: unknown): Promise<{ data: Buffer; size: number; modified: number }> {
     const st = await fs.promises.stat(full);
-    if (!st.isFile()) throw new Error(`“${path.basename(full)}” isn't a file.`);
+    if (!st.isFile()) throw new Error(t("errors.notFile", { name: path.basename(full) }));
     if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset > st.size) throw new Error("That's not a place in the file.");
     const handle = await fs.promises.open(full, "r");
     try {
@@ -176,10 +177,10 @@ const isHidden = (name: string) => isPart(name) || name === TRASH_NAME;
 /** Why an upload's file couldn't be written, for people: never the system's code or the hidden part's name. The page says which file. */
 function uploadError(err: unknown): unknown {
     const code = (err as NodeJS.ErrnoException)?.code;
-    if (code === "EACCES" || code === "EPERM") return new Error("Paperboard isn't allowed to save files in this folder.", { cause: err });
-    if (code === "EROFS") return new Error("This folder can only be read.", { cause: err });
-    if (code === "ENOSPC" || code === "EDQUOT") return new Error("There isn't enough free space left on this disk.", { cause: err });
-    if (err instanceof Error && err.message.includes(PART_PREFIX)) return new Error("The file couldn't be written in this folder.", { cause: err });
+    if (code === "EACCES" || code === "EPERM") return new Error(t("errors.notAllowedSave"), { cause: err });
+    if (code === "EROFS") return new Error(t("errors.readOnly"), { cause: err });
+    if (code === "ENOSPC" || code === "EDQUOT") return new Error(t("errors.diskFull"), { cause: err });
+    if (err instanceof Error && err.message.includes(PART_PREFIX)) return new Error(t("errors.notWritten"), { cause: err });
     return err;
 }
 
@@ -202,10 +203,10 @@ export class Drive {
     /** Opens the root, which must be a folder that's there. */
     async open(): Promise<void> {
         const st = await fs.promises.stat(this.root).catch((err: unknown) => {
-            if (isMissing(err)) throw new Error(`“${this.root}” isn't there.`);
+            if (isMissing(err)) throw new Error(t("errors.notThere", { name: this.root }));
             throw err;
         });
-        if (!st.isDirectory()) throw new Error(`“${this.root}” isn't a folder.`);
+        if (!st.isDirectory()) throw new Error(t("errors.notFolder", { name: this.root }));
         this.realRoot = await fs.promises.realpath(this.root);
         const data = this.paperboardDir === undefined ? null : await fs.promises.realpath(this.paperboardDir).catch((err: unknown) => {
             // one that isn't there has nothing to keep out
@@ -254,24 +255,24 @@ export class Drive {
             real = await fs.promises.realpath(full);
         } catch (err) {
             // a file where a folder was has nothing in it either
-            if (isMissing(err) || (err as NodeJS.ErrnoException)?.code === "ENOTDIR") throw new NotThere(`“${rel === "" ? "Drive" : rel}” isn't in the drive.`);
+            if (isMissing(err) || (err as NodeJS.ErrnoException)?.code === "ENOTDIR") throw new NotThere(t("errors.notInDrive", { path: rel === "" ? "Drive" : String(rel) }));
             throw err;
         }
-        if (!this.inside(real)) throw new Error(`“${rel}” leads outside the drive.`);
-        if (this.realPaperboard !== null && within(real, this.realPaperboard)) throw new Error(PAPERBOARD_DATA);
+        if (!this.inside(real)) throw new Error(t("errors.outside", { path: String(rel) }));
+        if (this.realPaperboard !== null && within(real, this.realPaperboard)) throw new Error(t("errors.paperboardData"));
         return full;
     }
 
     /** A folder in the drive, checked. */
     private async folder(rel: unknown): Promise<string> {
         const full = await this.existing(rel);
-        if (!(await fs.promises.stat(full)).isDirectory()) throw new NotThere(`“${rel}” isn't a folder.`);
+        if (!(await fs.promises.stat(full)).isDirectory()) throw new NotThere(t("errors.notFolder", { name: String(rel) }));
         return full;
     }
 
     /** A file or folder that may be changed: in the drive, and not the drive itself. */
     private async item(rel: unknown): Promise<{ rel: string; full: string }> {
-        if (rel === "") throw new Error("That's the whole drive.");
+        if (rel === "") throw new Error(t("errors.wholeDrive"));
         const full = await this.existing(rel);
         return { rel: rel as string, full };
     }
@@ -302,7 +303,7 @@ export class Drive {
         let n = 1;
         while (this.taken(folderFull, numberedName(wanted, n))) n++;
         const name = numberedName(wanted, n);
-        if (Buffer.byteLength(name, "utf8") > NAME_BYTES) throw new Error(`There's no free name for “${wanted}” here.`);
+        if (Buffer.byteLength(name, "utf8") > NAME_BYTES) throw new Error(t("errors.noFreeName", { name: wanted }));
         return name;
     }
 
@@ -453,10 +454,10 @@ export class Drive {
     async readText(rel: unknown): Promise<string> {
         const { full } = await this.item(rel);
         const st = await fs.promises.stat(full);
-        if (!st.isFile()) throw new Error(`“${rel}” isn't a file.`);
-        if (st.size > TEXT_READ_BYTES) throw new Error(`“${rel}” is over ${TEXT_READ_BYTES / 1024 / 1024} MB, more text than a block reads.`);
+        if (!st.isFile()) throw new Error(t("errors.notFile", { name: String(rel) }));
+        if (st.size > TEXT_READ_BYTES) throw new Error(t("errors.tooMuchText", { name: String(rel), size: TEXT_READ_BYTES / 1024 / 1024 }));
         const data = await fs.promises.readFile(full);
-        if (data.includes(0) || !Buffer.from(data.toString("utf8"), "utf8").equals(data)) throw new Error(`“${rel}” isn't a text file.`);
+        if (data.includes(0) || !Buffer.from(data.toString("utf8"), "utf8").equals(data)) throw new Error(t("errors.notText", { name: String(rel) }));
         return data.toString("utf8");
     }
 
@@ -477,7 +478,7 @@ export class Drive {
     async part(rel: unknown): Promise<DrivePart> {
         const { full } = await this.item(rel);
         const part = await this.partOf(full, await fs.promises.stat(full));
-        if (!part) throw new Error(`“${rel}” isn't a file or a folder.`);
+        if (!part) throw new Error(t("errors.notFileOrFolder", { name: String(rel) }));
         return part;
     }
 
@@ -533,7 +534,7 @@ export class Drive {
                 // from here to the rename nothing awaits: the name that was free still is
                 if (replaces()) {
                     // only a folder can hold what comes in; a link, to something or nothing, is replaced itself
-                    if (fs.lstatSync(target).isDirectory() && within(fs.realpathSync(path.dirname(from)), fs.realpathSync(target))) throw new Error(`“${wanted}” is in the folder it would replace.`);
+                    if (fs.lstatSync(target).isDirectory() && within(fs.realpathSync(path.dirname(from)), fs.realpathSync(target))) throw new Error(t("errors.inReplaced", { name: wanted }));
                     aside = path.join(dir, REPLACED, String(++replaced), wanted);
                     fs.mkdirSync(path.dirname(aside), { recursive: true });
                     fs.renameSync(target, aside);
@@ -563,7 +564,7 @@ export class Drive {
     async createFolder(folder: unknown, name: unknown): Promise<DriveEntry> {
         const parent = await this.folder(folder);
         const clean = checkName(name);
-        if (this.taken(parent, clean)) throw new Error(`There's already something called “${clean}” here.`);
+        if (this.taken(parent, clean)) throw new Error(t("errors.takenHere", { name: clean }));
         const full = path.join(parent, clean);
         await fs.promises.mkdir(full);
         return this.entry(joinPath(folder as string, clean), full);
@@ -580,7 +581,7 @@ export class Drive {
         const there = fs.lstatSync(target, { throwIfNoEntry: false });
         if (there) {
             const self = fs.lstatSync(full);
-            if (there.dev !== self.dev || there.ino !== self.ino) throw new Error(`There's already something called “${clean}” here.`);
+            if (there.dev !== self.dev || there.ino !== self.ino) throw new Error(t("errors.takenHere", { name: clean }));
         }
         fs.renameSync(full, target);
         return this.entry(joinPath(parentOf(rel as string), clean), target);
@@ -588,7 +589,7 @@ export class Drive {
 
     /** Moves each into `folder`; a folder can't go into itself, and a name already there is refused before anything moves. */
     async move(paths: unknown, folder: unknown): Promise<DriveEntry[]> {
-        if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to move.");
+        if (!Array.isArray(paths) || paths.length === 0) throw new Error(t("errors.nothingToMove"));
         const into = await this.folder(folder);
         const items = await Promise.all(paths.map((p) => this.item(p)));
         for (const item of items) await this.leavesDataWhereItIs(item.full);
@@ -597,9 +598,9 @@ export class Drive {
         const names = new Set<string>();
         for (const item of items) {
             const name = baseOf(item.rel);
-            if (folder === item.rel || (folder as string).startsWith(`${item.rel}/`)) throw new Error(`“${name}” can't go inside itself.`);
-            if (parentOf(item.rel) === folder) throw new Error(`“${name}” is already there.`);
-            if (names.has(name) || this.taken(into, name)) throw new Error(`There's already something called “${name}” there.`);
+            if (folder === item.rel || (folder as string).startsWith(`${item.rel}/`)) throw new Error(t("errors.insideItself", { name }));
+            if (parentOf(item.rel) === folder) throw new Error(t("errors.alreadyThere", { name }));
+            if (names.has(name) || this.taken(into, name)) throw new Error(t("errors.takenThere", { name }));
             names.add(name);
         }
         const targets: { rel: string; full: string; target: string }[] = [];
@@ -607,7 +608,7 @@ export class Drive {
             for (const item of items) {
                 const name = baseOf(item.rel);
                 // a disk that ignores case takes two names that differ only by it as one
-                if (this.taken(into, name)) throw new Error(`There's already something called “${name}” there.`);
+                if (this.taken(into, name)) throw new Error(t("errors.takenThere", { name }));
                 const target = path.join(into, name);
                 fs.renameSync(item.full, target);
                 targets.push({ rel: joinPath(folder as string, name), full: item.full, target });
@@ -616,12 +617,12 @@ export class Drive {
             for (const moved of targets.reverse()) fs.renameSync(moved.target, moved.full);
             throw err;
         }
-        return Promise.all(targets.map((t) => this.entry(t.rel, t.target)));
+        return Promise.all(targets.map((moved) => this.entry(moved.rel, moved.target)));
     }
 
     /** Puts each in the trash; their ids there, in order. All of them go, or none. */
     async toTrash(paths: unknown): Promise<string[]> {
-        if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to delete.");
+        if (!Array.isArray(paths) || paths.length === 0) throw new Error(t("errors.nothingToDelete"));
         const items = await Promise.all(outermost(paths).map((p) => this.item(p)));
         for (const { full } of items) {
             await this.leavesDataWhereItIs(full);
@@ -650,7 +651,7 @@ export class Drive {
 
     /** Puts items of the trash back where they were, making the folders again and never replacing anything; where each is now. A failure after some were put back is a PartlyDone with where those are. */
     async putBack(ids: unknown): Promise<string[]> {
-        if (!Array.isArray(ids) || ids.length === 0) throw new Error("Nothing to put back.");
+        if (!Array.isArray(ids) || ids.length === 0) throw new Error(t("errors.nothingToPutBack"));
         return eachInTurn(ids as string[], async (id) => {
             const item = this.trash.find(id);
             const folder = await this.makeFolders(parentOf(pathParts(item.path).join("/")));
@@ -672,7 +673,7 @@ export class Drive {
         const made: string[] = [];
         for (const rel of paths) {
             const [top, ...rest] = pathParts(rel);
-            if (top === undefined) throw new Error("A folder needs a name.");
+            if (top === undefined) throw new Error(t("errors.folderName"));
             let name = tops.get(top);
             if (name === undefined) {
                 name = this.freeName(into, top);
@@ -697,7 +698,7 @@ export class Drive {
 
     /** Deletes each for good; a folder goes with all it holds, a link goes as a link. */
     async delete(paths: unknown): Promise<void> {
-        if (!Array.isArray(paths) || paths.length === 0) throw new Error("Nothing to delete.");
+        if (!Array.isArray(paths) || paths.length === 0) throw new Error(t("errors.nothingToDelete"));
         const items = await Promise.all(paths.map((p) => this.item(p)));
         for (const item of items) {
             await this.leavesDataWhereItIs(item.full);
@@ -713,7 +714,7 @@ export class Drive {
      */
     private async leavesDataWhereItIs(full: string): Promise<void> {
         if (this.realPaperboard === null || !(await fs.promises.lstat(full)).isDirectory()) return;
-        if (within(this.realPaperboard, await fs.promises.realpath(full))) throw new Error(`“${path.basename(full)}” holds Paperboard's data folder.`);
+        if (within(this.realPaperboard, await fs.promises.realpath(full))) throw new Error(t("errors.holdsData", { name: path.basename(full) }));
     }
 
     /** Refuses to move, by name, what holds Paperboard's data folder. */
@@ -736,8 +737,8 @@ export class Drive {
         }
         for (const entry of entries) {
             if (!entry.isDirectory()) continue;
-            if (entry.name === TRASH_NAME) throw new Error(`“${path.basename(full)}” has a trash of its own. Empty it first.`);
-            if (building.has(path.join(real, entry.name))) throw new Error(`Something is still on its way into “${path.basename(full)}”.`);
+            if (entry.name === TRASH_NAME) throw new Error(t("errors.ownTrash", { name: path.basename(full) }));
+            if (building.has(path.join(real, entry.name))) throw new Error(t("errors.onItsWay", { name: path.basename(full) }));
             await this.holdsNothingHidden(path.join(full, entry.name));
         }
     }
@@ -745,20 +746,20 @@ export class Drive {
     /** Where a file of the drive is on this computer, for a block to hand it on. */
     async fileAt(rel: unknown): Promise<string> {
         const { full } = await this.item(rel);
-        if (!(await fs.promises.stat(full)).isFile()) throw new Error(`“${rel}” isn't a file.`);
+        if (!(await fs.promises.stat(full)).isFile()) throw new Error(t("errors.notFile", { name: String(rel) }));
         return full;
     }
 
     /** Where a file written to `rel` goes, its folders made: never a folder, or out of the drive. */
     private async writable(rel: unknown): Promise<{ parent: string; full: string }> {
         const parts = pathParts(rel);
-        if (parts.length === 0) throw new Error("A file needs a name.");
+        if (parts.length === 0) throw new Error(t("errors.fileName"));
         const parent = await this.folder(await this.makeFolders(parts.slice(0, -1).join("/")));
         const full = path.join(parent, parts.at(-1)!);
         if (this.taken(parent, parts.at(-1)!)) {
             const real = await fs.promises.realpath(full);
-            if (!this.inside(real)) throw new Error(`“${rel}” leads outside the drive.`);
-            if ((await fs.promises.stat(full)).isDirectory()) throw new Error(`“${rel}” is a folder.`);
+            if (!this.inside(real)) throw new Error(t("errors.outside", { path: String(rel) }));
+            if ((await fs.promises.stat(full)).isDirectory()) throw new Error(t("errors.isFolder", { name: String(rel) }));
         }
         return { parent, full };
     }
@@ -787,7 +788,7 @@ export class Drive {
         try {
             await pipeline(Readable.fromWeb((await open()) as unknown as NodeReadableStream<Uint8Array>), fs.createWriteStream(part, { flags: "wx" }));
             const written = (await fs.promises.stat(part)).size;
-            if (written !== size) throw new Error(`“${rel}” got ${sizeText(written)} of its ${sizeText(size)}.`);
+            if (written !== size) throw new Error(t("errors.partlyWritten", { name: String(rel), written: sizeText(written), size: sizeText(size) }));
             await fs.promises.rename(part, full);
             return await this.entry(rel as string, full);
         } catch (err) {
@@ -803,7 +804,7 @@ export class Drive {
     async uploadBegin(folder: unknown, name: unknown, size: unknown): Promise<{ id: string }> {
         const clean = checkName(name);
         if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) throw new Error("That's not a file's size.");
-        if (this.uploads.size >= UPLOADS_AT_ONCE) throw new Error("That's a lot of files at once: wait for these to finish.");
+        if (this.uploads.size >= UPLOADS_AT_ONCE) throw new Error(t("errors.tooManyUploads"));
         const into = await this.folder(folder);
         await needRoom(into, size);
         const id = randomBytes(PART_ID_BYTES).toString("hex");
@@ -826,7 +827,7 @@ export class Drive {
     async uploadPut(id: unknown, offset: unknown, data: Buffer): Promise<void> {
         const upload = this.upload(id);
         const write = upload.busy.then(async () => {
-            if (this.uploads.get(id as string) !== upload) throw new Error("That upload was canceled.");
+            if (this.uploads.get(id as string) !== upload) throw new Error(t("errors.uploadCanceled"));
             if (offset !== upload.written) throw new Error(`Expected the piece at ${upload.written}, got one at ${String(offset)}.`);
             if (data.length === 0 || data.length > CHUNK_BYTES) throw new Error(`A piece is 1 to ${CHUNK_BYTES} bytes.`);
             if (upload.written + data.length > upload.size) throw new Error("That's more than the file's size.");

@@ -4,6 +4,7 @@ import type { InstallLoaderItem } from "../../components/InstallLoaders";
 import { useServer } from "../../lib/server";
 import { createInstallFlow } from "../installFlow";
 import type { SteamUpdateStatus } from "./installAction";
+import { t } from "../../lang";
 export type { SteamUpdateStatus };
 
 /** What a Steam game's install action reports; the setup and Versions screens read it. */
@@ -63,9 +64,9 @@ export function createSteamInstall() {
     const bytes = (step: number) => () => (live(step)?.stage === "preparing" ? undefined : live(step)?.bytes);
 
     const rows = (name: string): InstallLoaderItem[] => [
-        { label: `Downloading ${name}`, done: `Downloaded ${name}`, bytes: bytes(0), percent: percent(0), status: status(0) },
-        { label: "Checking the downloaded files", done: "Checked the downloaded files", bytes: bytes(1), percent: percent(1), status: status(1) },
-        { label: "Setting up the server", done: "Set up the server", percent: percent(2), status: status(2) },
+        { label: t("games.steam.install.downloading", { name }), done: t("games.steam.install.downloaded", { name }), bytes: bytes(0), percent: percent(0), status: status(0) },
+        { label: t("games.steam.install.checking"), done: t("games.steam.install.checked"), bytes: bytes(1), percent: percent(1), status: status(1) },
+        { label: t("games.download.install.settingUp"), done: t("games.download.install.setUp"), percent: percent(2), status: status(2) },
     ];
 
     return { error, installed, running, run, rows, reset: flow.reset, finished: flow.finished };

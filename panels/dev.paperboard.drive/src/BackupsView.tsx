@@ -30,13 +30,15 @@ import {
 } from "@mileniumhq/paperui";
 import type { BackedUpPanel, Backups } from "./backups";
 import { driveOn } from "./client";
+import { t } from "./lang";
 import { backupRef, locationAsSeen, type KeptBackup } from "./lib/backupFiles";
 import { PANEL_ID, shortName } from "./lib/contract";
 import type { Places } from "./places";
 import ViewBar, { type ViewMode } from "./ViewBar";
 import styles from "./Browser.module.css";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (iso: string) => new Date(iso).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" });
 
 export default function BackupsView(props: { panel: BackedUpPanel; backups: Backups; places: Places; mode: ViewMode; onMode: (mode: ViewMode) => void }) {
     let view: PaperFileViewRef | undefined;
@@ -90,13 +92,13 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
         const asked = props.backups.asked();
         if (!asked) return;
         const { calls } = driveOn(asked);
-        const getting = showToast({ title: `Getting “${shortName(backup.name)}” ready`, icon: "hourglass_top" });
+        const getting = showToast({ title: t("backups.getting", { name: shortName(backup.name) }), icon: "hourglass_top" });
         try {
             const packed = await calls.packBackup({ backup: backupRef(backup, asked, asked) }).finally(() => dismissToast(getting));
             const result = await onComputer(asked).files.exportFile(packed.path, PANEL_ID, { suggestedName: backup.name });
-            if (result.status === "exported") showToast({ title: `Saved “${shortName(backup.name)}”`, icon: "download", variant: "success" });
+            if (result.status === "exported") showToast({ title: t("backups.saved", { name: shortName(backup.name) }), icon: "download", variant: "success" });
         } catch (err) {
-            showError(`Couldn't save a copy of “${shortName(backup.name)}”`, err);
+            showError(t("backups.saveFailed", { name: shortName(backup.name) }), err);
         }
     }
 
@@ -111,14 +113,14 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
         const on = madeOn(backup);
         const { target, id, computer } = backup.record;
         try {
-            if (!asked || !on || !props.places.on().includes(on)) throw new Error(`${computer?.name ?? "The computer it was made on"} can't be reached. Its files are restored there, or you can save a copy.`);
-            const going = showToast({ title: `Restoring “${shortName(backup.name)}”`, icon: "settings_backup_restore" });
+            if (!asked || !on || !props.places.on().includes(on)) throw new Error(computer ? t("backups.unreachableNamed", { computer: computer.name }) : t("backups.unreachable"));
+            const going = showToast({ title: t("backups.restoring", { name: shortName(backup.name) }), icon: "settings_backup_restore" });
             await onComputer(on)
                 .backups.restore(props.panel.panelId, id, { ...(target === null ? {} : { target }), from: { ...(target === null ? {} : { target }), locationId: locationAsSeen(backup.location, asked, on) } })
                 .finally(() => dismissToast(going));
-            showToast({ title: `Restored “${shortName(backup.name)}”`, icon: "settings_backup_restore", variant: "success" });
+            showToast({ title: t("files.restored", { what: t("files.named", { name: shortName(backup.name) }) }), icon: "settings_backup_restore", variant: "success" });
         } catch (err) {
-            showError(`Couldn't restore “${shortName(backup.name)}”`, err);
+            showError(t("files.restoreFailed", { what: t("files.named", { name: shortName(backup.name) }) }), err);
         }
     }
 
@@ -134,7 +136,7 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
             try {
                 await onComputer(asked).backups.delete(record.panelId, record.id, { ...(record.target === null ? {} : { target: record.target }), locationId: location.id });
             } catch (err) {
-                showError(`Couldn't remove “${shortName(name)}”`, err);
+                showError(t("backups.removeFailed", { name: shortName(name) }), err);
             }
         }
         setSelection([]);
@@ -151,7 +153,7 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
     const menuTitle = () => {
         const folders = props.panel.items.filter((item) => item.folder !== "" && menuPaths().includes(item.folder));
         if (menuPaths().length === 1) return one()?.name ?? folders[0]?.name ?? "";
-        return menuOn().length === 1 ? "1 backup" : `${menuOn().length} backups`;
+        return t("backups.count", { count: menuOn().length });
     };
 
     // a removal in two counts: what it says stays while its window leaves
@@ -174,14 +176,14 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
             />
             <Show when={props.backups.unread().length > 0}>
                 <PaperFlex padding="half" fullWidth>
-                    <PaperQuote variant="warning" icon="cloud_off" title="Some backups can't be shown">
+                    <PaperQuote variant="warning" icon="cloud_off" title={t("backups.failed")}>
                         <For each={props.backups.unread()}>{({ why }) => <PaperText preset="body">{why}</PaperText>}</For>
                     </PaperQuote>
                 </PaperFlex>
             </Show>
             <PaperFlex direction="column" flex minHeight={0}>
                 <PaperFileView
-                    aria-label={folder() === "" ? `${props.panel.name} backups` : folderName(folder())}
+                    aria-label={folder() === "" ? t("backups.label", { panel: props.panel.name }) : folderName(folder())}
                     folder={folder()}
                     list={async (f) => entries(f)}
                     mode={props.mode}
@@ -199,7 +201,7 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
                     }}
                     sort={sort()}
                     onSortChange={setSort}
-                    empty={<PaperEmptyState icon="settings_backup_restore" title="No backups here" />}
+                    empty={<PaperEmptyState icon="settings_backup_restore" title={t("backups.empty")} />}
                     ref={(v) => (view = v)}
                 />
             </PaperFlex>
@@ -209,22 +211,22 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
                 <Show when={one()}>
                     {(backup) => (
                         <>
-                            <PaperContextMenuItem icon="info" keybind="Enter" onClick={() => setShown(backup())}>
-                                Details
+                            <PaperContextMenuItem icon="info" keybind="Enter" /* strings: key name */ onClick={() => setShown(backup())}>
+                                {t("backups.details")}
                             </PaperContextMenuItem>
                             <PaperContextMenuItem icon="download" onClick={() => void save(backup())}>
-                                Save a Copy…
+                                {t("backups.saveCopy")}
                             </PaperContextMenuItem>
                             <Show when={canRestore(backup())}>
                                 <PaperContextMenuItem icon="settings_backup_restore" onClick={() => setRestoring(backup())}>
-                                    Restore…
+                                    {t("backups.restoreMenu")}
                                 </PaperContextMenuItem>
                             </Show>
                         </>
                     )}
                 </Show>
                 <PaperContextMenuItem icon="delete" danger onClick={() => askRemove(menuOn())}>
-                    Remove…
+                    {t("backups.removeMenu")}
                 </PaperContextMenuItem>
             </PaperContextMenu>
 
@@ -235,15 +237,15 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
                 footer={
                     <>
                         <PaperButton variant="text" onClick={() => shown() && askRemove([shown()!])}>
-                            Remove…
+                            {t("backups.removeMenu")}
                         </PaperButton>
                         <PaperButton variant="outline" onClick={() => shown() && void save(shown()!)}>
                             <PaperIcon zeroHeight>download</PaperIcon>
-                            Save a Copy…
+                            {t("backups.saveCopy")}
                         </PaperButton>
                         <Show when={lastShown() && canRestore(lastShown()!)}>
                             <PaperButton variant="primary" onClick={() => shown() && setRestoring(shown())}>
-                                Restore…
+                                {t("backups.restoreMenu")}
                             </PaperButton>
                         </Show>
                     </>
@@ -252,11 +254,11 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
                 <Show when={lastShown()}>
                     {(backup) => (
                         <PaperKeyValueList>
-                            <PaperKeyValue label="Made">{when(backup().record.createdAt)}</PaperKeyValue>
-                            <Show when={backup().record.label}>{(label) => <PaperKeyValue label="Note">{label()}</PaperKeyValue>}</Show>
-                            <PaperKeyValue label="Size">{formatBytes(backup().record.size)}</PaperKeyValue>
-                            <PaperKeyValue label="Kept in">{backup().location.label}</PaperKeyValue>
-                            <Show when={backup().record.computer}>{(computer) => <PaperKeyValue label="Made on">{computer().name}</PaperKeyValue>}</Show>
+                            <PaperKeyValue label={t("backups.made")}>{when(backup().record.createdAt)}</PaperKeyValue>
+                            <Show when={backup().record.label}>{(label) => <PaperKeyValue label={t("backups.note")}>{label()}</PaperKeyValue>}</Show>
+                            <PaperKeyValue label={t("backups.size")}>{formatBytes(backup().record.size)}</PaperKeyValue>
+                            <PaperKeyValue label={t("protect.keptIn")}>{backup().location.label}</PaperKeyValue>
+                            <Show when={backup().record.computer}>{(computer) => <PaperKeyValue label={t("backups.madeOn")}>{computer().name}</PaperKeyValue>}</Show>
                         </PaperKeyValueList>
                     )}
                 </Show>
@@ -265,42 +267,42 @@ export default function BackupsView(props: { panel: BackedUpPanel; backups: Back
             <PaperModal
                 open={restoring() !== null}
                 onClose={() => setRestoring(null)}
-                title="Restore this backup?"
+                title={t("backups.restoreTitle")}
                 size="small"
                 footer={
                     <>
                         <PaperButton variant="text" onClick={() => setRestoring(null)}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton variant="danger" onClick={() => restoring() && void restore(restoring()!)}>
-                            Restore
+                            {t("backups.restore")}
                         </PaperButton>
                     </>
                 }
             >
                 <PaperText preset="body">
-                    {`${props.panel.name} goes back to how “${restoringShown()?.name ?? ""}” has it. What changed since is lost, unless another backup has it.`}
+                    {t("backups.restoreBody", { panel: props.panel.name, name: restoringShown()?.name ?? "" })}
                 </PaperText>
             </PaperModal>
 
             <PaperModal
                 open={removing().length > 0}
                 onClose={() => setRemoving([])}
-                title={removingShown().length === 1 ? "Remove this backup?" : `Remove ${removingShown().length} backups?`}
+                title={t("backups.removeTitle", { count: removingShown().length })}
                 size="small"
                 footer={
                     <>
                         <PaperButton variant="text" onClick={() => setRemoving([])}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton variant="danger" autofocus onClick={() => void remove()}>
-                            Remove
+                            {t("backups.remove")}
                         </PaperButton>
                     </>
                 }
             >
                 <PaperText preset="body">
-                    {removingShown().length === 1 ? `“${removingShown()[0].name}” is removed from ${removingShown()[0].location.label} for good. This can't be undone.` : "They are removed from where they are kept for good. This can't be undone."}
+                    {removingShown().length === 1 ? t("backups.removeOneBody", { name: removingShown()[0].name, location: removingShown()[0].location.label }) : t("backups.removeManyBody")}
                 </PaperText>
             </PaperModal>
         </PaperFlex>

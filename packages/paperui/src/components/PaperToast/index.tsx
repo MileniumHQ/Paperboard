@@ -7,6 +7,7 @@ import { PaperCollapsible } from "../PaperCollapsible";
 import { PaperIcon } from "../PaperIcon";
 import { PaperText } from "../PaperText";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 import { dismissToast, pauseToast, resumeToast, shownToasts, stopToastTimers, type PaperToastVariant, type ToastEntry } from "../../utils/toasts";
 
 export {
@@ -41,7 +42,7 @@ export function PaperToastRegion(props: JSX.HTMLAttributes<HTMLDivElement>) {
     return (
         <Show when={shownToasts().length > 0}>
             <Portal>
-                <div {...props} class={cx(styles.region, props.class)} role="region" aria-label="Notifications" data-paper-toasts>
+                <div {...props} class={cx(styles.region, props.class)} role="region" aria-label={t("toast.notifications")} data-paper-toasts>
                     <For each={shownToasts()}>{(toast) => <Toast toast={toast} />}</For>
                 </div>
             </Portal>
@@ -94,7 +95,7 @@ function Toast(props: { toast: ToastEntry }) {
                 </Show>
                 <Show when={props.toast.details}>
                     {(details) => (
-                        <PaperCollapsible title="Details">
+                        <PaperCollapsible title={t("common.details")}>
                             <div class={styles.details}>
                                 <PaperCode block wrap language="text">{details()}</PaperCode>
                             </div>
@@ -117,7 +118,7 @@ function Toast(props: { toast: ToastEntry }) {
                     )}
                 </Show>
             </div>
-            <PaperButton size="tiny" variant="text" icon aria-label="Close" title="Close" onClick={() => dismissToast(props.toast.id)}>
+            <PaperButton size="tiny" variant="text" icon aria-label={t("common.close")} title={t("common.close")} onClick={() => dismissToast(props.toast.id)}>
                 <PaperIcon>close</PaperIcon>
             </PaperButton>
             <div ref={line} class={styles.time} aria-hidden="true" data-paper-toast-time />

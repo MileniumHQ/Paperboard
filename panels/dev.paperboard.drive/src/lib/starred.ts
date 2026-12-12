@@ -6,6 +6,7 @@
 import type { Starred } from "./contract";
 import type { Drive } from "./drive";
 import { KeptList, present, type Kept } from "./kept";
+import { t } from "../lang";
 
 interface Star extends Kept {
     /** in the trash: the id of what went there, and where that was */
@@ -27,7 +28,8 @@ export class Stars {
 
     /** `onUnread` hears that the file can't be read (with why), or can again (null). */
     constructor(file: string, onUnread?: (error: Error | null) => void) {
-        this.kept = new KeptList({ file, what: "starred files", isKept: isStar, same: (a, b) => a.place === b.place && a.path === b.path && a.trash?.id === b.trash?.id, onUnread });
+        this.kept = new KeptList({ file, cannotRead: (file, error) => t("errors.starredCannotRead", { file, error }), unreadIn: (file, error) => t("errors.starredUnreadIn", { file, error }),
+ isKept: isStar, same: (a, b) => a.place === b.place && a.path === b.path && a.trash?.id === b.trash?.id, onUnread });
     }
 
     /** Reads the stars; throws why they can't be read, and refuses changes until they can. */

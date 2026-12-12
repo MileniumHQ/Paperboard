@@ -6,6 +6,7 @@ import { resourcePanelId } from "../security/principal";
 import { PanelProblems } from "../panels/problems";
 import { problemKey, readProblemReport } from "@mileniumhq/paperapi/problemShape";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../lang";
 
 // one list per engine; it lives as long as the engine does
 const lists = new WeakMap<PaperCraneEngine, PanelProblems>();
@@ -44,4 +45,4 @@ export const problemsRpc = rpcModule({
     },
     "problems:list": ({ panelId }, ctx) => ({ problems: problemsFor(ctx.engine).list(problemsOf(panelId, ctx)) }),
     "problems:every": (_, ctx) => ({ panels: problemsFor(ctx.engine).every() }),
-}, "Problem operation failed");
+}, () => t("rpc.problemFailed"));

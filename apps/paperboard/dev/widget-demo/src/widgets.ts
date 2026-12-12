@@ -4,6 +4,7 @@ import "@mileniumhq/paperui/style.css";
 import "./style.css";
 import { defineWidgets, serviceClient, type WidgetContext } from "@mileniumhq/paperapi";
 import { demoContract } from "./contract";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 function el(root: HTMLElement, html: string, className: string): void {
     root.className = `demo-widget ${className}`;
@@ -38,8 +39,8 @@ defineWidgets({
         const stop = every(widget, 1000, () => {
             const now = new Date();
             const tall = root.classList.contains("tall");
-            time.textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-            sub.textContent = now.toLocaleDateString([], tall
+            time.textContent = now.toLocaleTimeString(currentLanguage(), { hour: "2-digit", minute: "2-digit" });
+            sub.textContent = now.toLocaleDateString(currentLanguage(), tall
                 ? { weekday: "long", month: "long", day: "numeric" }
                 : { weekday: "short", month: "short", day: "numeric" });
         });

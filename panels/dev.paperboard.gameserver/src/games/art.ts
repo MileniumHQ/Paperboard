@@ -1,14 +1,18 @@
 import type { GameArt } from "./types";
-const taglines: Readonly<Record<string, string>> = {
-    minecraft: "Create! Explore! Survive!",
-    terraria: "Dig, fight, explore, build!",
-    "counter-strike-2": "An elite competitive experience.",
-    "team-fortress-2": "The most fun you can have online.",
-    "garrys-mod": "We give you the tools and leave you to play.",
-    palworld: "Don't worry; there are no labor laws for Pals.",
-    rust: "Do whatever it takes to last another night.",
-    valheim: "Battle, build, and conquer your way to a saga worthy of Odin's patronage!",
-    factorio: "Use your imagination to design your factory.",
+import { t } from "../lang";
+const tagline = (id: string): string => {
+    switch (id) {
+        case "minecraft": return t("games.shared.taglines.minecraft");
+        case "terraria": return t("games.shared.taglines.terraria");
+        case "counter-strike-2": return t("games.shared.taglines.counterStrike2");
+        case "team-fortress-2": return t("games.shared.taglines.teamFortress2");
+        case "garrys-mod": return t("games.shared.taglines.garrysMod");
+        case "palworld": return t("games.shared.taglines.palworld");
+        case "rust": return t("games.shared.taglines.rust");
+        case "valheim": return t("games.shared.taglines.valheim");
+        case "factorio": return t("games.shared.taglines.factorio");
+        default: throw new Error(`No tagline for game "${id}"`);
+    }
 };
 /**
  * Where scripts/fetch-game-art.ts puts a game's art; the panel never fetches art at runtime.
@@ -16,7 +20,7 @@ const taglines: Readonly<Record<string, string>> = {
  * /_panel/<computer>/<panel>/, where a leading slash would land on the shell's own files.
  */
 export const gameArt = (id: string): GameArt => ({
-    tagline: taglines[id] ?? (() => { throw new Error(`No tagline for game "${id}"`); })(),
+    get tagline() { return tagline(id); },
     banner: `assets/games/${id}/banner.webp`,
     icon: `assets/games/${id}/icon.webp`,
 });

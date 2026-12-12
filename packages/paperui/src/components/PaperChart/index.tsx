@@ -3,6 +3,7 @@ import { children, createMemo, splitProps, Index, Show, type JSX } from "solid-j
 import { resolveColor } from "../../utils/theme";
 import type { PaperColor } from "../../types";
 import { cx } from "../../utils/cx";
+import { formatPercent } from "@mileniumhq/paperapi/strings";
 
 export interface PaperChartSegment {
     label: string;
@@ -79,11 +80,6 @@ interface Part {
     detail: string;
 }
 
-function percent(fraction: number): string {
-    const value = fraction * 100;
-    return value > 0 && value < 1 ? "<1%" : `${Math.round(value)}%`;
-}
-
 function partsOf(segments: PaperChartSegment[], total: number | undefined): Part[] {
     const values = segments.map((s) => (Number.isFinite(s.value) && s.value > 0 ? s.value : 0));
     const sum = values.reduce((a, b) => a + b, 0);
@@ -95,7 +91,7 @@ function partsOf(segments: PaperChartSegment[], total: number | undefined): Part
             segment,
             color: resolveColor(segment.color ?? PALETTE[index % PALETTE.length]) as string,
             fraction,
-            detail: segment.detail ?? percent(fraction),
+            detail: segment.detail ?? formatPercent(fraction),
         };
     });
 }

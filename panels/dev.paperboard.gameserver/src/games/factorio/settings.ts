@@ -1,4 +1,5 @@
 import { options, type FactorioOption } from "./index";
+import { t } from "../../lang";
 
 // What Paperboard writes for the server at each start: server-settings.json
 // from the options (the keys of data/server-settings.example.json in the
@@ -6,12 +7,12 @@ import { options, type FactorioOption } from "./index";
 
 export const optionValue = (option: FactorioOption, saved: Record<string, unknown>) =>
     Object.hasOwn(saved, option.id) ? saved[option.id] : "default" in option ? option.default : undefined;
-export const setting = (id: string, saved: Record<string, unknown>) => optionValue(options.find((o) => o.id === id)!, saved);
+export const setting = (id: string, saved: Record<string, unknown>) => optionValue(options().find((o) => o.id === id)!, saved);
 
 /** Why the public list can't take the server, or null when it can: it signs in to factorio.com with the person's own account. */
 export function publicProblem(saved: Record<string, unknown>, token: string): string | null {
     if (setting("public", saved) !== true) return null;
-    if (!String(setting("username", saved)).trim() || !token) return "Listing the server publicly needs a factorio.com username and token. Add them in Options, or turn List publicly off";
+    if (!String(setting("username", saved)).trim() || !token) return t("games.factorio.settings.publicNeedsAccount");
     return null;
 }
 
@@ -21,7 +22,7 @@ export function publicProblem(saved: Record<string, unknown>, token: string): st
  */
 export function serverSettings(saved: Record<string, unknown>, secrets: { password: string; token: string }): Record<string, unknown> {
     const out: Record<string, unknown> = {};
-    for (const option of options) {
+    for (const option of options()) {
         if (!option.setting) continue;
         const value = optionValue(option, saved);
         // the game reads allow_commands as true, false or "admins-only"
@@ -46,7 +47,7 @@ export function serverSettings(saved: Record<string, unknown>, secrets: { passwo
 export function seedValue(value: unknown): number | null {
     const text = String(value ?? "").trim();
     if (text === "") return null;
-    if (!/^\d{1,10}$/.test(text) || Number(text) > 0xffffffff) throw new Error("Seed must be a whole number from 0 to 4294967295, or empty for a random map");
+    if (!/^\d{1,10}$/.test(text) || Number(text) > 0xffffffff) throw new Error(t("games.factorio.settings.seedRule"));
     return Number(text);
 }
 
@@ -56,7 +57,7 @@ export function seedValue(value: unknown): number | null {
  */
 export const SAVE_NAME = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,59}$/;
 export function saveName(value: unknown): string {
-    if (typeof value !== "string" || !SAVE_NAME.test(value) || value.trim() !== value || value.toLowerCase().endsWith(".zip")) throw new Error("A world's name is 1 to 60 letters, digits, spaces, _, . and -, starting with a letter or digit");
+    if (typeof value !== "string" || !SAVE_NAME.test(value) || value.trim() !== value || value.toLowerCase().endsWith(".zip")) throw new Error(t("games.factorio.settings.worldNameRule"));
     return value;
 }
 
@@ -68,7 +69,7 @@ interface ModEntry { name: string; enabled: boolean; [key: string]: unknown }
 function modEntries(text: string | null): ModEntry[] {
     if (text === null) return [];
     const parsed = JSON.parse(text) as { mods?: unknown };
-    if (!parsed || !Array.isArray(parsed.mods) || !parsed.mods.every((m) => m && typeof m.name === "string")) throw new Error("mod-list.json in the mods folder is damaged");
+    if (!parsed || !Array.isArray(parsed.mods) || !parsed.mods.every((m) => m && typeof m.name === "string")) throw new Error(t("games.factorio.settings.modListDamaged"));
     return parsed.mods as ModEntry[];
 }
 

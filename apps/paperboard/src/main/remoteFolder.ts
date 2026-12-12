@@ -17,6 +17,7 @@ import {
 import { startDavRelay, relayFolderUrl, type DavRelay } from "./davRelay";
 import { pinnedRequest } from "daemon/security/pinnedTls";
 import { bracketHost } from "./communication/papercrane/probeTarget";
+import { t } from "../shared/lang";
 
 // remote data dir over WebDAV with ephemeral session; teardown on explorer
 // close. The OS mounts a loopback relay that makes the pinned TLS hop.
@@ -211,9 +212,9 @@ async function makeSubDir(origin: string, cert: string, user: string, pass: stri
                 timeoutMs: 10_000,
             }));
         } catch (err: any) {
-            return `The panel's folder couldn't be made on that computer: ${err?.message ?? String(err)}`;
+            return t("remoteFolder.mkdirFailed", { reason: err?.message ?? String(err) });
         }
-        if (status !== 201 && status !== 405) return `The panel's folder couldn't be made on that computer (HTTP ${status}).`;
+        if (status !== 201 && status !== 405) return t("remoteFolder.mkdirRefused", { status });
     }
     return null;
 }
@@ -223,7 +224,7 @@ async function makeSubDir(origin: string, cert: string, user: string, pass: stri
 async function showFolder(rec: ActiveSession, subDir: string): Promise<string | null> {
     if (process.platform === "linux") {
         const opened = await openWithDesktop(relayFolderUrl(process.env.XDG_CURRENT_DESKTOP, rec.relay!.port, subDir));
-        return opened ? null : "No file manager opened the folder.";
+        return opened ? null : t("remoteFolder.noFileManager");
     }
     const windows = process.platform === "win32";
     const target = windows
@@ -234,13 +235,14 @@ async function showFolder(rec: ActiveSession, subDir: string): Promise<string | 
     // drive is served by the relay in this very process, and a sync check
     // would block the loop that has to answer it.
     if (!(await fs.promises.access(target).then(() => true, () => false))) {
-        return `${windows ? "Windows" : "macOS"} mounted the folder, but ${target} isn't in it.`;
+        return windows ? t("remoteFolder.missingWindows", { path: target }) : t("remoteFolder.missingMac", { path: target });
     }
     try {
         if (windows) await launch("explorer", [target]);
         else await execAsync("open", [target], 20_000);
     } catch (err: any) {
-        return `${windows ? "Explorer" : "Finder"} couldn't open ${target}: ${err?.stderr?.trim() || err?.message || err}`;
+        const reason = String(err?.stderr?.trim() || err?.message || err);
+        return windows ? t("remoteFolder.explorerFailed", { path: target, reason }) : t("remoteFolder.finderFailed", { path: target, reason });
     }
     return null;
 }
@@ -255,16 +257,16 @@ export function openRemoteFolder(computerId: string, panelId?: string): Promise<
 
 async function openNow(computerId: string, panelId?: string): Promise<{ ok: boolean; error?: string }> {
     // checked before a DAV session is minted: nothing to mount it with
-    if (!remoteFolderSupported(process.platform)) return { ok: false, error: "This system can't open another computer's files as a folder." };
+    if (!remoteFolderSupported(process.platform)) return { ok: false, error: t("remoteFolder.unsupported") };
     const client = connectionPool.getClient(computerId);
     const status = client.getStatus();
-    if (!status.isRemote) return { ok: false, error: "This computer isn't connected as a remote computer." };
+    if (!status.isRemote) return { ok: false, error: t("remoteFolder.notRemote") };
     const mainToken = client.getToken();
-    if (!mainToken) return { ok: false, error: "This computer isn't paired. Pair it again from its settings." };
+    if (!mainToken) return { ok: false, error: t("remoteFolder.notPaired") };
     const host = client.getHost();
     const port = client.getPort();
     const cert = client.getCert();
-    if (!cert) return { ok: false, error: "This computer isn't paired. Pair it again from its settings." };
+    if (!cert) return { ok: false, error: t("remoteFolder.notPaired") };
     const origin = `https://${bracketHost(host)}:${port}`;
     // subdir ensured server-side so explorer lands somewhere real
     const subDir = panelId ? `files/${panelFilesDirName(panelId)}` : "";
@@ -287,11 +289,11 @@ async function openNow(computerId: string, panelId?: string): Promise<{ ok: bool
             body: JSON.stringify({ idleMs: IDLE_MS }),
             timeoutMs: 20_000,
         });
-        if (!res.ok) return { ok: false, error: `The computer refused a file session (HTTP ${res.status}).` };
+        if (!res.ok) return { ok: false, error: t("remoteFolder.sessionRefused", { status: res.status }) };
         session = JSON.parse(res.body.toString("utf8")) as { user: string; pass: string };
-        if (!session?.user || !session?.pass) return { ok: false, error: "The computer answered with an unreadable file session." };
+        if (!session?.user || !session?.pass) return { ok: false, error: t("remoteFolder.sessionUnreadable") };
     } catch (err: any) {
-        return { ok: false, error: `The computer can't be reached: ${err?.message ?? err}` };
+        return { ok: false, error: t("remoteFolder.unreachable", { reason: String(err?.message ?? err) }) };
     }
 
     const rec: ActiveSession = {
@@ -341,12 +343,12 @@ async function openNow(computerId: string, panelId?: string): Promise<{ ok: bool
                 out = await execAsync("powershell.exe", plan.args, 60_000, undefined, plan.env);
             } catch (err: any) {
                 const said = powershellErrorLine(err?.stderr ?? "") || (err?.message ?? String(err));
-                return await fail(`Windows couldn't map the folder as a drive: ${said}`);
+                return await fail(t("remoteFolder.mapFailed", { reason: said }));
             }
             const drive = /([A-Z]:)/i.exec(out.stdout)?.[1]?.toUpperCase();
             if (!drive) {
                 logger.warn("[RemoteFolder] mount output:", out.stdout);
-                return await fail("Windows mounted the folder but didn't say which drive it used.");
+                return await fail(t("remoteFolder.noDrive"));
             }
             rec.mount = drive;
         } else if (process.platform === "darwin") {
@@ -372,6 +374,6 @@ async function openNow(computerId: string, panelId?: string): Promise<{ ok: bool
         return { ok: true };
     } catch (err: any) {
         logger.warn("[RemoteFolder] open failed:", err?.message ?? err);
-        return await fail(`The folder couldn't be mounted: ${err?.message ?? err}`);
+        return await fail(t("remoteFolder.mountFailed", { reason: String(err?.message ?? err) }));
     }
 }

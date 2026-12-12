@@ -8,6 +8,7 @@ import { errorMessage } from "@mileniumhq/paperapi/errors";
 import type { DiscoveredComputer } from "../../shared/shellContract";
 import { computerIcon } from "@mileniumhq/paperapi/protocol";
 import type { ComputerIcon } from "@mileniumhq/paperapi";
+import { t } from "../../shared/lang";
 
 // a server from before it said what kind of computer it is: its system's own
 const OS_ICONS: Record<string, ComputerIcon> = { darwin: "desktop_mac", win32: "desktop_windows", linux: "computer" };
@@ -210,7 +211,7 @@ export class DiscoveryService extends EventEmitter {
         }
         const why = this.failure;
         this.failure = null;
-        if (why) throw new Error(`Paperboard can't look for computers on this network: ${why}`);
+        if (why) throw new Error(t("discovery.failed", { reason: why }));
         return this.list();
     }
 

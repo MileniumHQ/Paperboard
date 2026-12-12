@@ -16,6 +16,7 @@ import { logger } from "../core/logger";
 import { cut, pack, scan, under, unpack, extractOldArchive, type ArchiveContents, type ArchivePart } from "./archive";
 import { LIST_MAX_BYTES, makeFolders, readList, unchanged, type BackupContentsList, type BackupList, type ListedArchive } from "./list";
 import { BackupListingError, backupPathsProblem, newestFirst, parseBackupRecord, targetFolder, type BackupRecord, type BackupStore, type BytesProgress, type StoredFile } from "./types";
+import { t } from "../lang";
 
 /** an archive is cut into parts this large, so one that fails costs little, one file needs little, and every location takes it */
 export const PART_BYTES = 64 * 1024 * 1024;
@@ -233,7 +234,7 @@ export async function putBackup(shelf: Shelf, record: BackupRecord, copied: Copi
         const { records, files } = await readAll(shelf, `${folder}/`);
         const held = new Set([record.id, ...records.flatMap((other) => [other.id, ...other.needs])]);
         const gone = copied.list.archives.find((archive) => !held.has(archive.id) || !isWhole(archive, folder, files));
-        if (gone) throw new Error(gone.id === record.id ? "The location didn't keep the whole backup" : "A backup this one was based on was removed meanwhile. Try again");
+        if (gone) throw new Error(gone.id === record.id ? t("backups.notKept") : t("backups.baseRemoved"));
         await scratch(shelf.workDir, async (file) => {
             await fs.promises.writeFile(file, text);
             await send(`${folder}/${record.id}.json`, { path: file, start: 0, size: Buffer.byteLength(text) });
@@ -310,7 +311,7 @@ export async function removeStrays(shelf: Shelf, panelId: string, target: string
 
 async function fetchFile(shelf: Shelf, name: string, dest: string, size: number, sha256: string, onProgress?: BytesProgress): Promise<void> {
     await shelf.store.get(name, dest, size, onProgress);
-    if ((await fs.promises.stat(dest)).size !== size || (await hashFile(dest, "sha256")) !== sha256) throw new Error("What was downloaded is not the backup that was saved, so nothing was restored");
+    if ((await fs.promises.stat(dest)).size !== size || (await hashFile(dest, "sha256")) !== sha256) throw new Error(t("backups.downloadMismatch"));
 }
 
 /** an archive's parts, and where each starts in it */

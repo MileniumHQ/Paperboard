@@ -7,6 +7,7 @@ import PlayerPicturesFailure from "../../components/PlayerPicturesFailure";
 import { createSteamPictures } from "../../lib/steamAvatars";
 import { useServer } from "../../lib/server";
 import { entryIs, isPlatformId } from "./ids";
+import { t } from "../../lang";
 
 interface Player extends RosterPlayer {
     /** the platform id ("Steam_7656…"); null for a name only the ban list holds */
@@ -57,47 +58,47 @@ export default function ValheimPlayers() {
             searchTerms={(player) => (player.id ? [player.id] : [])}
             avatar={(player, size) => <PlayerAvatar name={player.name} size={size} picture={player.id ? pictures.of(player.id, size) : undefined} />}
             notice={<PlayerPicturesFailure pictures={pictures} />}
-            playing={() => "Playing"}
-            pickHint="Players appear here once they join, with everyone on the server's admin, banned and permitted lists. Pick one to ban them or make them an admin."
+            playing={() => t("games.valheim.players.playing")}
+            pickHint={t("games.valheim.players.pickHint")}
             rowBadges={(player) => (
                 <Show when={player.admin}>
-                    <PaperBadge>Admin</PaperBadge>
+                    <PaperBadge>{t("games.valheim.players.admin")}</PaperBadge>
                 </Show>
             )}
             moderation={{
                 ban: (player) => calls.valheimList({ list: "banned", ...list(player), on: true }),
                 unban: (player) => calls.valheimList({ list: "banned", ...list(player), on: false }),
-                banNote: "Valheim bans the player's account, wherever they join from.",
+                banNote: t("games.valheim.players.banNote"),
                 // the server reads its lists again within ten seconds, and checks for banned players every five
-                removal: "An online player is removed within about 15 seconds.",
+                removal: t("games.valheim.players.removal"),
             }}
             sections={(player) => (
                 <>
                     <PaperSeparator />
-                    <PaperText size={2} weight={700} color="text-subtle">Permissions</PaperText>
+                    <PaperText size={2} weight={700} color="text-subtle">{t("games.valheim.players.permissions")}</PaperText>
                     <Show
                         when={player().id}
-                        fallback={<PaperText size={2} color="text-subtle">Valheim lists admins and permitted players by their platform id, which this ban holds only the name of.</PaperText>}
+                        fallback={<PaperText size={2} color="text-subtle">{t("games.valheim.players.noPlatformId")}</PaperText>}
                     >
                         {(id) => {
                             const admin = state.setting(
                                 `admin:${id()}`,
-                                (value) => `${player().name} was not ${value ? "made" : "removed as"} an admin`,
+                                (value) => (value ? t("games.valheim.players.adminNotMade", { player: player().name }) : t("games.valheim.players.adminNotRemoved", { player: player().name })),
                                 () => player().admin,
                                 (value) => calls.valheimList({ list: "admin", id: id(), name: null, on: value }),
                             );
                             const permitted = state.setting(
                                 `permitted:${id()}`,
-                                (value) => `${player().name} was not ${value ? "permitted" : "taken off the permitted list"}`,
+                                (value) => (value ? t("games.valheim.players.notPermitted", { player: player().name }) : t("games.valheim.players.notUnpermitted", { player: player().name })),
                                 () => player().permitted,
                                 (value) => calls.valheimList({ list: "permitted", id: id(), name: null, on: value }),
                             );
                             return (
                                 <PaperSettingList autoHeight>
-                                    <PaperSettingItem title="Admin" description="Valheim's admin console in the game: kick, ban, and the rest of its commands.">
+                                    <PaperSettingItem title={t("games.valheim.players.adminTitle")} description={t("games.valheim.players.adminDescription")}>
                                         <PaperToggle checked={admin.value()} onChange={admin.set} />
                                     </PaperSettingItem>
-                                    <PaperSettingItem title="Permitted" description="Once anyone is permitted, only permitted players can join.">
+                                    <PaperSettingItem title={t("games.valheim.players.permittedTitle")} description={t("games.valheim.players.permittedDescription")}>
                                         <PaperToggle checked={permitted.value()} onChange={permitted.set} />
                                     </PaperSettingItem>
                                 </PaperSettingList>
@@ -107,7 +108,7 @@ export default function ValheimPlayers() {
                 </>
             )}
             hasDetails={(player) => player.id !== null}
-            details={(player) => <CopyRow label="Platform id" value={player().id!} />}
+            details={(player) => <CopyRow label={t("games.valheim.players.platformId")} value={player().id!} />}
         />
     );
 }

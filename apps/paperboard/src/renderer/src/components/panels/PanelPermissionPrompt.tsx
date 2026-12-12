@@ -2,29 +2,35 @@ import { createEffect, createSignal, For, on, onCleanup, onMount, type Component
 import { PaperButton, PaperFlex, PaperGrid, PaperMediaCard, PaperModal, PaperText, showError } from "@mileniumhq/paperui";
 import { panelPermissionsApi } from "../../lib/shell";
 import type { PanelPermission, PermissionAsk, ScreenPick, SystemBlock } from "../../../../shared/panelPermissions";
+import { t } from "../../../../shared/lang";
 
-const NOUNS: Record<PanelPermission, string> = {
-    microphone: "microphone",
-    camera: "camera",
-    screen: "screen",
-};
+const noun = (permission: PanelPermission): string =>
+    ({
+        microphone: t("permissions.microphone"),
+        camera: t("permissions.camera"),
+        screen: t("permissions.screen"),
+    })[permission];
 
 /** "microphone", "microphone and camera" */
 export function permissionsText(permissions: PanelPermission[]): string {
-    const nouns = permissions.map((p) => NOUNS[p]);
-    return nouns.length <= 1 ? (nouns[0] ?? "") : `${nouns.slice(0, -1).join(", ")} and ${nouns[nouns.length - 1]}`;
+    const nouns = permissions.map(noun);
+    return nouns.length <= 1 ? (nouns[0] ?? "") : t("common.listAnd", { items: nouns.slice(0, -1).join(t("common.listSeparator")), last: nouns[nouns.length - 1]! });
 }
 
-const SYSTEM_PATHS: Record<SystemBlock["platform"], { name: string; settings: (what: string) => string }> = {
-    darwin: { name: "macOS", settings: (what) => `System Settings → Privacy & Security → ${what}` },
-    win32: { name: "Windows", settings: (what) => `Settings → Privacy & security → ${what}` },
-};
+const systemPath = (platform: SystemBlock["platform"]): { name: string; settings: (what: string) => string } =>
+    ({
+        // strings: brand name
+        darwin: { name: "macOS", settings: (what: string) => t("permissions.macSettings", { section: what }) },
+        // strings: brand name
+        win32: { name: "Windows", settings: (what: string) => t("permissions.windowsSettings", { section: what }) },
+    })[platform];
 
-const SYSTEM_SECTIONS: Record<PanelPermission, string> = {
-    microphone: "Microphone",
-    camera: "Camera",
-    screen: "Screen & System Audio Recording",
-};
+const systemSection = (permission: PanelPermission): string =>
+    ({
+        microphone: t("permissions.sectionMicrophone"),
+        camera: t("permissions.sectionCamera"),
+        screen: t("permissions.sectionScreen"),
+    })[permission];
 
 type Question = { kind: "ask"; ask: PermissionAsk } | { kind: "pick"; pick: ScreenPick } | { kind: "system"; block: SystemBlock };
 
@@ -47,8 +53,8 @@ const PanelPermissionPrompt: Component<{ panelName: (computerId: string, panelId
             panelPermissionsApi.onSystemBlock((block) => push({ kind: "system", block })),
             panelPermissionsApi.onFailure((failure) =>
                 showError(
-                    `${name(failure)} can't use your ${permissionsText(failure.permissions)}`,
-                    `Paperboard couldn't decide, so it said no: ${failure.message}`,
+                    t("permissions.failedTitle", { name: name(failure), what: permissionsText(failure.permissions) }),
+                    t("permissions.failedMessage", { reason: failure.message }),
                 ),
             ),
         ];
@@ -69,7 +75,7 @@ const PanelPermissionPrompt: Component<{ panelName: (computerId: string, panelId
             await panelPermissionsApi.answer(askId, value);
             settle(askId);
         } catch (err) {
-            showError("Your answer didn't go through", err);
+            showError(t("permissions.answerFailed"), err);
         } finally {
             setBusy(false);
         }
@@ -84,7 +90,7 @@ const PanelPermissionPrompt: Component<{ panelName: (computerId: string, panelId
         try {
             await panelPermissionsApi.answer(askId, null);
         } catch (err) {
-            showError("Couldn't tell Paperboard you closed the question", err);
+            showError(t("permissions.closeFailed"), err);
         }
     };
 
@@ -93,7 +99,7 @@ const PanelPermissionPrompt: Component<{ panelName: (computerId: string, panelId
             await panelPermissionsApi.openSystemSettings(permission);
             next();
         } catch (err) {
-            showError("Couldn't open the system settings", err);
+            showError(t("permissions.settingsFailed"), err);
         }
     };
 
@@ -119,45 +125,45 @@ const PanelPermissionPrompt: Component<{ panelName: (computerId: string, panelId
     createEffect(on(asking, (q) => q && setAsk(q)));
     createEffect(on(picking, (q) => q && setPick(q)));
     createEffect(on(blocked, (q) => q && setBlock(q)));
-    const system = () => SYSTEM_PATHS[block()?.platform ?? "darwin"];
-    const blockedNoun = () => NOUNS[block()?.permission ?? "microphone"];
+    const system = () => systemPath(block()?.platform ?? "darwin");
+    const blockedNoun = () => noun(block()?.permission ?? "microphone");
 
     return (
         <>
             <PaperModal
                 open={asking() !== null}
                 size="small"
-                title={`Let ${name(ask())} use your ${permissionsText(ask()?.permissions ?? [])}?`}
+                title={t("permissions.askTitle", { name: name(ask()), what: permissionsText(ask()?.permissions ?? []) })}
                 onClose={() => void close(ask()!.askId)}
                 footer={
                     <>
                         <PaperButton variant="text" disabled={busy()} onClick={() => void answer(ask()!.askId, "denied")}>
-                            Don't allow
+                            {t("permissions.dontAllow")}
                         </PaperButton>
                         <PaperButton disabled={busy()} onClick={() => void answer(ask()!.askId, "allowed")}>
-                            Allow
+                            {t("permissions.allow")}
                         </PaperButton>
                     </>
                 }
             >
-                <PaperText preset="text">Paperboard remembers your answer for {name(ask())}. You can change it in Settings.</PaperText>
+                <PaperText preset="text">{t("permissions.remembers", { name: name(ask()) })}</PaperText>
             </PaperModal>
 
             <PaperModal
                 open={picking() !== null}
                 size="large"
-                title={`Share with ${name(pick())}`}
+                title={t("permissions.shareTitle", { name: name(pick()) })}
                 onClose={() => void close(pick()!.askId)}
                 footer={
                     <>
                         <PaperButton variant="text" onClick={() => void close(pick()!.askId)}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                     </>
                 }
             >
                 <PaperFlex direction="column" gap="full">
-                    <PaperText preset="text">Choose a screen or window. {name(pick())} sees it until it stops sharing.</PaperText>
+                    <PaperText preset="text">{t("permissions.shareHint", { name: name(pick()) })}</PaperText>
                     <PaperGrid>
                         <For each={pick()?.sources ?? []}>
                             {(source) => (
@@ -178,20 +184,24 @@ const PanelPermissionPrompt: Component<{ panelName: (computerId: string, panelId
             <PaperModal
                 open={blocked() !== null}
                 size="small"
-                title={`${system().name} is blocking the ${blockedNoun()}`}
+                title={t("permissions.blockedTitle", { system: system().name, what: blockedNoun() })}
                 onClose={next}
                 footer={
                     <>
                         <PaperButton variant="text" onClick={next}>
-                            Close
+                            {t("common.close")}
                         </PaperButton>
-                        <PaperButton onClick={() => void openSettings(block()!.permission)}>Open settings</PaperButton>
+                        <PaperButton onClick={() => void openSettings(block()!.permission)}>{t("permissions.openSettings")}</PaperButton>
                     </>
                 }
             >
                 <PaperText preset="text">
-                    {name(block())} asked for your {blockedNoun()}, but {system().name} isn't letting Paperboard use it. Turn on Paperboard in{" "}
-                    {system().settings(SYSTEM_SECTIONS[block()?.permission ?? "microphone"])}, then try again.
+                    {t("permissions.blockedMessage", {
+                        name: name(block()),
+                        what: blockedNoun(),
+                        system: system().name,
+                        settings: system().settings(systemSection(block()?.permission ?? "microphone")),
+                    })}
                 </PaperText>
             </PaperModal>
         </>

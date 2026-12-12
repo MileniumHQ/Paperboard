@@ -7,6 +7,7 @@ import { createUptime, overviewStats } from "../../components/overviewStats";
 import { terraria } from "./index";
 import { terrariaMotd } from "./motd";
 import { softwareName, terrariaSoftware } from "./catalog";
+import { t } from "../../lang";
 
 export default function TerrariaOverview() {
     const { calls, gameSettings, serverMotd, serverSoftware } = useServer();
@@ -20,10 +21,11 @@ export default function TerrariaOverview() {
 
     return (
         <ServerOverview
+            // strings: brand name
             avatar={<PaperAvatar size="xlarge" shape="square" src={terraria.art.icon} alt="Terraria" fallbackIcon="landscape" />}
             detail={
-                <EditableDetail edit="Edit message of the day" onEdit={() => setMotdOpen(true)}>
-                    <Show when={serverMotd()} fallback={<PaperText color="text-subtle">No message of the day</PaperText>}>
+                <EditableDetail edit={t("games.terraria.overview.editMotd")} onEdit={() => setMotdOpen(true)}>
+                    <Show when={serverMotd()} fallback={<PaperText color="text-subtle">{t("games.terraria.overview.noMotd")}</PaperText>}>
                         <MotdPreview motd={serverMotd()} dialect={terrariaMotd} />
                     </Show>
                 </EditableDetail>
@@ -31,13 +33,13 @@ export default function TerrariaOverview() {
             software={softwareName(terrariaSoftware(serverSoftware()))}
             stats={overviewStats(
                 uptime(),
-                { icon: "public", label: "Active world", value: String(gameSettings().world ?? "World") },
-                { icon: gameSettings().password ? "lock" : "lock_open", label: "Join password", value: gameSettings().password ? "On" : "Off" },
+                { icon: "public", label: t("games.terraria.overview.activeWorld"), value: String(gameSettings().world ?? "World") },
+                { icon: gameSettings().password ? "lock" : "lock_open", label: t("games.terraria.overview.joinPassword"), value: gameSettings().password ? t("games.terraria.overview.passwordOn") : t("games.terraria.overview.passwordOff") },
             )}
         >
             <Show when={motdPending()}>
-                <PaperQuote variant="warning" icon="info" title="Message cleared" onDismiss={() => setMotdPending(false)}>
-                    Players keep seeing the old message until the server restarts.
+                <PaperQuote variant="warning" icon="info" title={t("games.terraria.overview.motdCleared")} onDismiss={() => setMotdPending(false)}>
+                    {t("games.terraria.overview.motdClearedBody")}
                 </PaperQuote>
             </Show>
 
@@ -45,8 +47,8 @@ export default function TerrariaOverview() {
                 open={motdOpen()}
                 onClose={() => setMotdOpen(false)}
                 dialect={terrariaMotd}
-                title="Message of the day"
-                source="the server's options"
+                title={t("games.terraria.overview.motdTitle")}
+                source={t("games.terraria.overview.motdSource")}
                 load={async () => String((await calls.readGameOptions()).motd ?? "")}
                 save={saveMotd}
             />

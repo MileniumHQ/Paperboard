@@ -6,6 +6,7 @@ import { unlessMissing } from "../../service/failures";
 import { SeenPlayers } from "../../service/seenPlayers";
 import type { ValheimPlayer } from "./log";
 import { entryIs } from "./ids";
+import { t } from "../../lang";
 
 /**
  * Valheim's three lists in its save folder, one entry a line, `//` lines
@@ -25,7 +26,7 @@ export const isList = (value: unknown): value is ValheimList => typeof value ===
 
 /** What a list entry can be: an id, or for a ban a player's name, one line with no comment. */
 export function listEntry(value: unknown): string {
-    if (typeof value !== "string" || !value.trim() || /[\r\n\0]/.test(value) || value.trim().startsWith("//") || value.length > 80) throw new Error("A list entry is one player's id or name");
+    if (typeof value !== "string" || !value.trim() || /[\r\n\0]/.test(value) || value.trim().startsWith("//") || value.length > 80) throw new Error(t("games.valheim.lists.entryRule"));
     return value.trim();
 }
 
@@ -62,7 +63,7 @@ export class ValheimLists {
             const kept = lines.filter((line) => line.trim().startsWith("//") || !line.trim() || !entryIs(line.trim(), player, list === "banned"));
             if (on) {
                 const entry = player.id ?? (list === "banned" ? player.name : undefined);
-                if (!entry) throw new Error("Valheim lists admins and permitted players by their platform id, which this player's connection never named");
+                if (!entry) throw new Error(t("games.valheim.lists.noPlatformId"));
                 kept.push(entry);
             }
             await fs.mkdir(this.saveDir, { recursive: true });

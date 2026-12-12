@@ -3,6 +3,7 @@ import { PaperModal, PaperFlex, PaperText, PaperButton, PaperError, showError } 
 import type { AppUpdateState } from "../../../../shared/appUpdate";
 import { shellIpc } from "../../lib/shell";
 import { checkForUpdates } from "../../hooks/useAppUpdate";
+import { t } from "../../../../shared/lang";
 
 export default function AppUpdateModal(props: { state: AppUpdateState; open: boolean; onClose(): void }) {
     const failed = () => props.state.status === "failed";
@@ -10,54 +11,54 @@ export default function AppUpdateModal(props: { state: AppUpdateState; open: boo
     const packageManaged = () => props.state.installMode !== "automatic";
     const packageDownload = () => props.state.installMode === "package-download";
     const packageMessage = () => {
-        const lead = props.state.status === "manual" ? `Paperboard ${props.state.version} is available.` : "Paperboard could not check for updates.";
+        const lead = props.state.status === "manual" ? t("appUpdate.versionAvailable", { version: props.state.version ?? "" }) : t("appUpdate.couldntCheck");
         const how = packageDownload()
-            ? "Download the new package and install it over this one, the same way you installed Paperboard."
+            ? t("appUpdate.howDownload")
             : props.state.installMode === "administrator"
-              ? "Your administrator installs updates to this copy of Paperboard."
-              : "Update Paperboard with the package manager you used to install it.";
-        return `${lead} ${how} You can keep using this version in the meantime.`;
+              ? t("appUpdate.howAdministrator")
+              : t("appUpdate.howPackageManager");
+        return t("appUpdate.packageMessage", { lead, how });
     };
     const openDownload = () =>
-        shellIpc().invoke("open-update-download").catch((err) => showError("Couldn't open downloads", err));
+        shellIpc().invoke("open-update-download").catch((err) => showError(t("appUpdate.openDownloadsFailed"), err));
     // the dialog closes first: a page with unsaved work asks in its own
     const restart = () => {
         props.onClose();
         shellIpc().invoke("quit-and-install").catch((err) =>
-            showError("Paperboard couldn't restart to update", err));
+            showError(t("appUpdate.restartFailed"), err));
     };
     return <PaperModal
         open={props.open}
         onClose={props.onClose}
-        title={failed() ? "Paperboard update failed" : ready() ? "Paperboard update ready" : "Paperboard update available"}
+        title={failed() ? t("appUpdate.titleFailed") : ready() ? t("appUpdate.titleReady") : t("appUpdate.titleAvailable")}
         size="medium"
         footer={<>
-            <PaperButton variant="text" onClick={props.onClose}>Later</PaperButton>
+            <PaperButton variant="text" onClick={props.onClose}>{t("appUpdate.later")}</PaperButton>
             <Show when={props.state.status === "manual" && packageDownload()}>
-                <PaperButton onClick={openDownload}>Download update</PaperButton>
+                <PaperButton onClick={openDownload}>{t("appUpdate.download")}</PaperButton>
             </Show>
             <Show when={failed()}>
-                <Show when={!packageManaged() || packageDownload()}><PaperButton variant="text" onClick={openDownload}>Download manually</PaperButton></Show>
+                <Show when={!packageManaged() || packageDownload()}><PaperButton variant="text" onClick={openDownload}>{t("appUpdate.downloadManually")}</PaperButton></Show>
                 <PaperButton onClick={() => {
                     props.onClose();
                     // what it finds shows here again, and the updates button lists the rest
-                    checkForUpdates().catch((err) => showError("Couldn't check for updates", err));
-                }}>{packageManaged() ? "Retry check" : "Retry update"}</PaperButton>
+                    checkForUpdates().catch((err) => showError(t("updates.checkFailed"), err));
+                }}>{packageManaged() ? t("appUpdate.retryCheck") : t("appUpdate.retryUpdate")}</PaperButton>
             </Show>
             <Show when={ready()}>
-                <PaperButton onClick={restart}>Restart to update</PaperButton>
+                <PaperButton onClick={restart}>{t("appUpdate.restartToUpdate")}</PaperButton>
             </Show>
         </>}
     >
         <PaperFlex direction="column" gap="full">
             <PaperText preset="text">
                 {packageManaged() ? packageMessage()
-                    : failed() ? `${props.state.version ? `Version ${props.state.version} is available, but the update could not finish.` : "Paperboard could not check for or install an update."} You can keep using Paperboard and retry, or download the latest installer.`
-                    : `Version ${props.state.version} is downloaded. Restart Paperboard to apply it.`}
+                    : failed() ? t("appUpdate.failedMessage", { lead: props.state.version ? t("appUpdate.failedVersion", { version: props.state.version }) : t("appUpdate.failedUnknown") })
+                    : t("appUpdate.downloaded", { version: props.state.version ?? "" })}
             </PaperText>
             {/* why it failed, above the retry the footer offers */}
             <Show when={failed() && props.state.error}>
-                {(why) => <PaperError title="Paperboard couldn't update" error={why()} />}
+                {(why) => <PaperError title={t("appUpdate.couldntUpdate")} error={why()} />}
             </Show>
         </PaperFlex>
     </PaperModal>;

@@ -3,6 +3,7 @@
 import { errorMessage, type BlockSet, type BlocksHandle, type TerminalCommand } from "@mileniumhq/paperapi";
 import type { CommandRun, SavedCommand, SplitDirection } from "./lib/contract";
 import { MAX_COMMAND_LENGTH, MAX_LABEL_LENGTH } from "./lib/savedCommands";
+import { t } from "./lang";
 
 /** What the blocks do, as the service does it. */
 export interface TerminalBlocksHost {
@@ -47,9 +48,8 @@ export interface TerminalBlocksHost {
     stopSavedCommand(id: string): Promise<void>;
 }
 
-const CATEGORY = { tabs: "Tabs", shell: "Shell", saved: "Saved Commands" };
-
 export function terminalBlocks(host: TerminalBlocksHost): BlockSet {
+    const CATEGORY = { tabs: t("blocks.categories.tabs"), shell: t("blocks.categories.shell"), saved: t("blocks.categories.saved") };
     return {
         categories: [
             { name: CATEGORY.tabs, icon: "tab" },
@@ -59,49 +59,49 @@ export function terminalBlocks(host: TerminalBlocksHost): BlockSet {
         types: [
             {
                 id: "tab",
-                name: "Tab",
+                name: t("blocks.tab.name"),
                 icon: "terminal",
-                description: "A terminal tab, and the shell running in it",
+                description: t("blocks.tab.description"),
                 base: "text",
                 choices: () => host.tabs().map((id) => ({ label: host.tabLabel(id), value: id })),
                 fields: {
-                    name: { type: "text", name: "Name", resolve: (id: string) => host.tabLabel(id) },
+                    name: { type: "text", name: t("blocks.inputs.name"), resolve: (id: string) => host.tabLabel(id) },
                     program: {
                         type: "text",
-                        name: "Running Program",
-                        description: "What runs in front of the tab's shell, such as vim, or the shell itself at its prompt; empty while no shell runs",
+                        name: t("blocks.tab.program"),
+                        description: t("blocks.tab.programDescription"),
                         resolve: (id: string) => host.tabProgram(id),
                     },
                     folder: {
                         type: "text",
-                        name: "Folder",
-                        description: "The folder the tab's shell is in; empty until the shell has said (sh and cmd never say)",
+                        name: t("blocks.inputs.folder"),
+                        description: t("blocks.tab.folderDescription"),
                         resolve: (id: string) => host.tabFolder(id),
                     },
-                    split: { type: "boolean", name: "Is Split", description: "It holds a second shell beside the first", resolve: (id: string) => host.tabSplit(id) },
+                    split: { type: "boolean", name: t("blocks.tab.split"), description: t("blocks.tab.splitDescription"), resolve: (id: string) => host.tabSplit(id) },
                 },
             },
             {
                 id: "saved-command",
-                name: "Saved Command",
+                name: t("blocks.savedCommand.name"),
                 icon: "bookmark",
-                description: "A command saved in the Terminal panel",
+                description: t("blocks.savedCommand.description"),
                 base: "text",
                 choices: () => host.savedCommands().map((id) => ({ label: host.savedCommand(id).label, value: id })),
                 fields: {
-                    name: { type: "text", name: "Name", resolve: (id: string) => host.savedCommand(id).label },
-                    command: { type: "text", name: "Command", resolve: (id: string) => host.savedCommand(id).command },
-                    running: { type: "boolean", name: "Is Running", resolve: (id: string) => host.savedCommandRunning(id) },
+                    name: { type: "text", name: t("blocks.inputs.name"), resolve: (id: string) => host.savedCommand(id).label },
+                    command: { type: "text", name: t("blocks.inputs.command"), resolve: (id: string) => host.savedCommand(id).command },
+                    running: { type: "boolean", name: t("blocks.savedCommand.running"), resolve: (id: string) => host.savedCommandRunning(id) },
                     "last-result": {
                         type: "text",
-                        name: "Last Result",
-                        description: "How its last run went: Running, Exit 0, Stopped, Timed out, why it failed, or Not run yet",
+                        name: t("blocks.savedCommand.lastResult"),
+                        description: t("blocks.savedCommand.lastResultDescription"),
                         resolve: (id: string) => lastResult(host.savedCommandRun(id)),
                     },
                     "last-exit-code": {
                         type: "number",
-                        name: "Last Exit Code",
-                        description: "None while it runs, before it has run, or when its last run ended without one",
+                        name: t("blocks.savedCommand.lastExitCode"),
+                        description: t("blocks.savedCommand.lastExitCodeDescription"),
                         optional: true,
                         resolve: (id: string) => {
                             const run = host.savedCommandRun(id);
@@ -114,44 +114,44 @@ export function terminalBlocks(host: TerminalBlocksHost): BlockSet {
         values: [
             {
                 id: "tabs",
-                name: "Tabs",
+                name: t("blocks.tabs.name"),
                 category: CATEGORY.tabs,
                 icon: "tab",
-                description: "The open terminal tabs, in tab-bar order",
+                description: t("blocks.tabs.description"),
                 type: "list<tab>",
                 changes: true,
                 read: () => host.tabs(),
             },
             {
                 id: "active-tab",
-                name: "Active Tab",
+                name: t("blocks.activeTab.name"),
                 category: CATEGORY.tabs,
                 icon: "tab",
-                description: "This computer's tab last shown in the Terminal panel",
+                description: t("blocks.activeTab.description"),
                 type: "tab",
                 changes: true,
                 read: () => host.activeTab(),
             },
             {
                 id: "output",
-                name: "Tab Output",
+                name: t("blocks.output.name"),
                 category: CATEGORY.tabs,
                 icon: "article",
-                description: "The last lines a tab's shell printed",
-                text: "Last {lines} lines of tab {tab}",
+                description: t("blocks.output.description"),
+                text: t("blocks.output.text"),
                 inputs: {
-                    lines: { type: "number", name: "Lines", integer: true, min: 1, max: 1000 },
-                    tab: { type: "tab", name: "Tab" },
+                    lines: { type: "number", name: t("blocks.inputs.lines"), integer: true, min: 1, max: 1000 },
+                    tab: { type: "tab", name: t("blocks.inputs.tab") },
                 },
                 type: "text",
                 read: ({ tab, lines }: { tab: string; lines: number }) => host.readOutput(tab, lines),
             },
             {
                 id: "saved-commands",
-                name: "Saved Commands",
+                name: t("blocks.savedCommands.name"),
                 category: CATEGORY.saved,
                 icon: "bookmarks",
-                description: "The commands saved in the Terminal panel",
+                description: t("blocks.savedCommands.description"),
                 type: "list<saved-command>",
                 changes: true,
                 read: () => host.savedCommands(),
@@ -160,249 +160,252 @@ export function terminalBlocks(host: TerminalBlocksHost): BlockSet {
         commands: [
             {
                 id: "new-tab",
-                name: "New Tab",
+                name: t("blocks.newTab.name"),
                 category: CATEGORY.tabs,
                 icon: "add",
-                description: "Opens a terminal tab with a shell of its own, in the folder given or the home folder",
-                text: "Open a new tab named {name} in folder {folder}",
+                description: t("blocks.newTab.description"),
+                text: t("blocks.newTab.text"),
                 inputs: {
-                    name: { type: "text", name: "Name", optional: true },
-                    folder: { type: "text", name: "Folder", optional: true },
+                    name: { type: "text", name: t("blocks.inputs.name"), optional: true },
+                    folder: { type: "text", name: t("blocks.inputs.folder"), optional: true },
                 },
                 output: "tab",
                 run: ({ name, folder }: { name?: string; folder?: string }) => host.createTab(name, folder),
             },
             {
                 id: "split-tab",
-                name: "Split Tab",
+                name: t("blocks.splitTab.name"),
                 category: CATEGORY.tabs,
                 icon: "vertical_split",
-                description: "Opens a second shell beside the tab's, in the folder the first is in",
-                text: "Split tab {tab} {direction}",
+                description: t("blocks.splitTab.description"),
+                text: t("blocks.splitTab.text"),
                 inputs: {
-                    tab: { type: "tab", name: "Tab" },
-                    direction: { type: "text", name: "Direction", choices: [{ label: "right", value: "right" }, { label: "down", value: "down" }] },
+                    tab: { type: "tab", name: t("blocks.inputs.tab") },
+                    direction: { type: "text", name: t("blocks.inputs.direction"), choices: [{ label: t("blocks.directions.right"), value: "right" }, { label: t("blocks.directions.down"), value: "down" }] },
                 },
                 run: ({ tab, direction }: { tab: string; direction: SplitDirection }) => host.splitTab(tab, direction),
             },
             {
                 id: "unsplit-tab",
-                name: "Close Split",
+                name: t("blocks.unsplitTab.name"),
                 category: CATEGORY.tabs,
                 icon: "close_fullscreen",
-                description: "Ends the second shell of a split tab",
-                text: "Close the split in tab {tab}",
-                inputs: { tab: { type: "tab", name: "Tab" } },
+                description: t("blocks.unsplitTab.description"),
+                text: t("blocks.unsplitTab.text"),
+                inputs: { tab: { type: "tab", name: t("blocks.inputs.tab") } },
                 run: ({ tab }: { tab: string }) => host.unsplitTab(tab),
             },
             {
                 id: "rename-tab",
-                name: "Rename Tab",
+                name: t("blocks.renameTab.name"),
                 category: CATEGORY.tabs,
                 icon: "edit",
-                text: "Rename tab {tab} to {name}",
+                text: t("blocks.renameTab.text"),
                 inputs: {
-                    tab: { type: "tab", name: "Tab" },
-                    name: { type: "text", name: "New Name" },
+                    tab: { type: "tab", name: t("blocks.inputs.tab") },
+                    name: { type: "text", name: t("blocks.inputs.newName") },
                 },
                 run: ({ tab, name }: { tab: string; name: string }) => host.renameTab(tab, name),
             },
             {
                 id: "show-tab",
-                name: "Show Tab",
+                name: t("blocks.showTab.name"),
                 category: CATEGORY.tabs,
                 icon: "visibility",
-                description: "Switches the open Terminal windows to the tab, and makes it the Active Tab",
-                text: "Switch to tab {tab}",
-                inputs: { tab: { type: "tab", name: "Tab" } },
+                description: t("blocks.showTab.description"),
+                text: t("blocks.showTab.text"),
+                inputs: { tab: { type: "tab", name: t("blocks.inputs.tab") } },
                 run: ({ tab }: { tab: string }) => host.showTab(tab),
             },
             {
                 id: "move-tab",
-                name: "Move Tab",
+                name: t("blocks.moveTab.name"),
                 category: CATEGORY.tabs,
                 icon: "swap_horiz",
-                description: "Moves the tab to a place in the tab bar; 1 is the first",
-                text: "Move tab {tab} to position {position}",
+                description: t("blocks.moveTab.description"),
+                text: t("blocks.moveTab.text"),
                 inputs: {
-                    tab: { type: "tab", name: "Tab" },
-                    position: { type: "number", name: "Position", integer: true, min: 1 },
+                    tab: { type: "tab", name: t("blocks.inputs.tab") },
+                    position: { type: "number", name: t("blocks.inputs.position"), integer: true, min: 1 },
                 },
                 run: ({ tab, position }: { tab: string; position: number }) => host.moveTab(tab, position),
             },
             {
                 id: "close-tab",
-                name: "Close Tab",
+                name: t("blocks.closeTab.name"),
                 category: CATEGORY.tabs,
                 icon: "close",
-                description: "Ends the tab's shell and deletes what it printed",
-                text: "Close tab {tab}",
-                inputs: { tab: { type: "tab", name: "Tab" } },
+                description: t("blocks.closeTab.description"),
+                text: t("blocks.closeTab.text"),
+                inputs: { tab: { type: "tab", name: t("blocks.inputs.tab") } },
                 run: ({ tab }: { tab: string }) => host.closeTab(tab),
             },
             {
                 id: "run-in-tab",
-                name: "Run in Tab",
+                name: t("blocks.runInTab.name"),
                 category: CATEGORY.tabs,
                 icon: "keyboard_return",
-                description: "Types a command into the tab's shell and presses Enter",
-                text: "Run {command} in tab {tab}",
+                description: t("blocks.runInTab.description"),
+                text: t("blocks.runInTab.text"),
                 dangerous: true,
                 inputs: {
-                    command: { type: "text", name: "Command" },
-                    tab: { type: "tab", name: "Tab" },
+                    command: { type: "text", name: t("blocks.inputs.command") },
+                    tab: { type: "tab", name: t("blocks.inputs.tab") },
                 },
                 run: async ({ command, tab }: { command: string; tab: string }) => void (await host.write(tab, `${command}\r`)),
             },
             {
                 id: "type-in-tab",
-                name: "Type in Tab",
+                name: t("blocks.typeInTab.name"),
                 category: CATEGORY.tabs,
                 icon: "keyboard",
-                description: "Sends keystrokes to the tab's shell, without pressing Enter",
-                text: "Type {text} into tab {tab}",
+                description: t("blocks.typeInTab.description"),
+                text: t("blocks.typeInTab.text"),
                 inputs: {
-                    text: { type: "text", name: "Text" },
-                    tab: { type: "tab", name: "Tab" },
+                    text: { type: "text", name: t("blocks.inputs.text") },
+                    tab: { type: "tab", name: t("blocks.inputs.tab") },
                 },
                 run: async ({ text, tab }: { text: string; tab: string }) => void (await host.write(tab, text)),
             },
             {
                 id: "run-shell-command",
-                name: "Run Shell Command",
+                name: t("blocks.runShellCommand.name"),
                 category: CATEGORY.shell,
                 icon: "terminal",
-                description: "Runs a command in a shell of its own, waits for it, and gives back its standard output; fails if it exits with an error",
-                text: "Run {command} in a shell",
+                description: t("blocks.runShellCommand.description"),
+                text: t("blocks.runShellCommand.text"),
                 dangerous: true,
-                inputs: { command: { type: "text", name: "Command" } },
+                inputs: { command: { type: "text", name: t("blocks.inputs.command") } },
                 output: "text",
-                outputName: "Shell Output",
+                outputName: t("blocks.runShellCommand.output"),
                 run: ({ command }: { command: string }) => host.runShellCommand(command),
             },
             {
                 id: "save-command",
-                name: "Save Command",
+                name: t("blocks.saveCommand.name"),
                 category: CATEGORY.saved,
                 icon: "bookmark_add",
-                description: "Saves a command to run later from the panel or Home",
-                text: "Save command {command} as {name}",
+                description: t("blocks.saveCommand.description"),
+                text: t("blocks.saveCommand.text"),
                 inputs: {
-                    command: { type: "text", name: "Command", maxLength: MAX_COMMAND_LENGTH },
-                    name: { type: "text", name: "Name", optional: true, maxLength: MAX_LABEL_LENGTH },
+                    command: { type: "text", name: t("blocks.inputs.command"), maxLength: MAX_COMMAND_LENGTH },
+                    name: { type: "text", name: t("blocks.inputs.name"), optional: true, maxLength: MAX_LABEL_LENGTH },
                 },
                 output: "saved-command",
                 run: ({ command, name }: { command: string; name?: string }) => host.saveCommand(name, command),
             },
             {
                 id: "remove-saved-command",
-                name: "Remove Saved Command",
+                name: t("blocks.removeSavedCommand.name"),
                 category: CATEGORY.saved,
                 icon: "bookmark_remove",
-                text: "Remove saved command {command}",
-                inputs: { command: { type: "saved-command", name: "Saved Command" } },
+                text: t("blocks.removeSavedCommand.text"),
+                inputs: { command: { type: "saved-command", name: t("blocks.inputs.savedCommand") } },
                 run: ({ command }: { command: string }) => host.removeSavedCommand(command),
             },
             {
                 id: "run-saved-command",
-                name: "Run Saved Command",
+                name: t("blocks.runSavedCommand.name"),
                 category: CATEGORY.saved,
                 icon: "play_arrow",
-                description: "Starts a saved command without waiting for it; When a Saved Command Finishes says how it ended",
-                text: "Run saved command {command}",
-                inputs: { command: { type: "saved-command", name: "Saved Command" } },
+                description: t("blocks.runSavedCommand.description"),
+                text: t("blocks.runSavedCommand.text"),
+                inputs: { command: { type: "saved-command", name: t("blocks.inputs.savedCommand") } },
                 run: ({ command }: { command: string }) => host.runSavedCommand(command),
             },
             {
                 id: "stop-saved-command",
-                name: "Stop Saved Command",
+                name: t("blocks.stopSavedCommand.name"),
                 category: CATEGORY.saved,
                 icon: "stop",
-                description: "Stops a saved command that is running, and waits for it to end",
-                text: "Stop saved command {command}",
-                inputs: { command: { type: "saved-command", name: "Saved Command" } },
+                description: t("blocks.stopSavedCommand.description"),
+                text: t("blocks.stopSavedCommand.text"),
+                inputs: { command: { type: "saved-command", name: t("blocks.inputs.savedCommand") } },
                 run: ({ command }: { command: string }) => host.stopSavedCommand(command),
             },
         ],
         events: [
             {
                 id: "tab-opened",
-                name: "When a Tab Opens",
+                name: t("blocks.tabOpened.name"),
                 category: CATEGORY.tabs,
                 icon: "add",
-                description: "Fires when a terminal tab is opened, from the panel or a block",
-                text: "When a tab opens",
+                description: t("blocks.tabOpened.description"),
+                text: t("blocks.tabOpened.text"),
                 values: {
-                    tab: { type: "tab", name: "Opened Tab" },
-                    name: { type: "text", name: "Opened Tab's Name" },
+                    tab: { type: "tab", name: t("blocks.tabOpened.tab") },
+                    name: { type: "text", name: t("blocks.tabOpened.tabName") },
                 },
             },
             {
                 id: "tab-closed",
-                name: "When a Tab Closes",
+                name: t("blocks.tabClosed.name"),
                 category: CATEGORY.tabs,
                 icon: "close",
-                description: "Fires when a terminal tab is closed; the tab is gone, so its Name is given here",
-                text: "When tab {tab} closes",
-                inputs: { tab: { type: "tab", name: "Tab", optional: true } },
+                description: t("blocks.tabClosed.description"),
+                text: t("blocks.tabClosed.text"),
+                inputs: { tab: { type: "tab", name: t("blocks.inputs.tab"), optional: true } },
                 filters: { tab: "tab" },
                 values: {
-                    tab: { type: "tab", name: "Closed Tab" },
-                    name: { type: "text", name: "Closed Tab's Name" },
+                    tab: { type: "tab", name: t("blocks.tabClosed.tab") },
+                    name: { type: "text", name: t("blocks.tabClosed.tabName") },
                 },
             },
             {
                 id: "terminal-exit",
-                name: "When a Tab's Shell Ends",
+                name: t("blocks.shellEnded.name"),
                 category: CATEGORY.tabs,
                 icon: "logout",
-                description: "Fires when the shell in a tab exits",
-                text: "When the shell in tab {tab} ends",
-                inputs: { tab: { type: "tab", name: "Tab", optional: true } },
+                description: t("blocks.shellEnded.description"),
+                text: t("blocks.shellEnded.text"),
+                inputs: { tab: { type: "tab", name: t("blocks.inputs.tab"), optional: true } },
                 filters: { tab: "tab" },
                 values: {
-                    tab: { type: "tab", name: "Tab Whose Shell Ended" },
-                    succeeded: { type: "boolean", name: "Shell Succeeded", description: "It exited with code 0" },
-                    "exit-code": { type: "number", name: "Shell Exit Code", description: "None when the shell ended without one, as when it crashed", optional: true },
-                    result: { type: "text", name: "How the Shell Ended", description: "How it ended, such as Exit 1" },
+                    tab: { type: "tab", name: t("blocks.shellEnded.tab") },
+                    succeeded: { type: "boolean", name: t("blocks.shellEnded.succeeded"), description: t("blocks.events.succeededDescription") },
+                    "exit-code": { type: "number", name: t("blocks.shellEnded.exitCode"), description: t("blocks.shellEnded.exitCodeDescription"), optional: true },
+                    result: { type: "text", name: t("blocks.shellEnded.result"), description: t("blocks.events.resultDescription") },
                 },
             },
             {
                 id: "command-finished",
-                name: "When a Command Finishes",
+                name: t("blocks.commandFinished.name"),
                 category: CATEGORY.tabs,
                 icon: "keyboard_return",
-                description: "Fires when a command typed into a tab ends; bash, zsh, fish and PowerShell say so, sh and cmd don't",
-                text: "When a command finishes in tab {tab}",
-                inputs: { tab: { type: "tab", name: "Tab", optional: true } },
+                description: t("blocks.commandFinished.description"),
+                text: t("blocks.commandFinished.text"),
+                inputs: { tab: { type: "tab", name: t("blocks.inputs.tab"), optional: true } },
                 filters: { tab: "tab" },
                 values: {
-                    tab: { type: "tab", name: "Command's Tab" },
-                    command: { type: "text", name: "Finished Command", description: "The command line as typed; empty when the shell didn't keep it" },
-                    succeeded: { type: "boolean", name: "Command Succeeded", description: "It exited with code 0" },
-                    "exit-code": { type: "number", name: "Command Exit Code" },
-                    result: { type: "text", name: "How the Command Ended", description: "How it ended, such as Exit 1" },
+                    tab: { type: "tab", name: t("blocks.commandFinished.tab") },
+                    command: { type: "text", name: t("blocks.commandFinished.command"), description: t("blocks.commandFinished.commandDescription") },
+                    succeeded: { type: "boolean", name: t("blocks.commandFinished.succeeded"), description: t("blocks.events.succeededDescription") },
+                    "exit-code": { type: "number", name: t("blocks.commandFinished.exitCode") },
+                    result: { type: "text", name: t("blocks.commandFinished.result"), description: t("blocks.events.resultDescription") },
                 },
             },
             {
                 id: "saved-command-finished",
-                name: "When a Saved Command Finishes",
+                name: t("blocks.savedCommandFinished.name"),
                 category: CATEGORY.saved,
                 icon: "flag",
-                description: "Fires when a run of a saved command ends: it exited, timed out or failed",
-                text: "When saved command {command} finishes",
-                inputs: { command: { type: "saved-command", name: "Saved Command", optional: true } },
+                description: t("blocks.savedCommandFinished.description"),
+                text: t("blocks.savedCommandFinished.text"),
+                inputs: { command: { type: "saved-command", name: t("blocks.inputs.savedCommand"), optional: true } },
                 filters: { command: "command" },
                 values: {
-                    command: { type: "saved-command", name: "Finished Saved Command" },
-                    succeeded: { type: "boolean", name: "Saved Command Succeeded", description: "It exited with code 0" },
-                    "exit-code": { type: "number", name: "Saved Command Exit Code", description: "None when it was stopped, timed out or failed to start", optional: true },
-                    result: { type: "text", name: "How the Saved Command Ended", description: "How it ended: Exit 0, Stopped, Timed out, or why it failed" },
+                    command: { type: "saved-command", name: t("blocks.savedCommandFinished.command") },
+                    succeeded: { type: "boolean", name: t("blocks.savedCommandFinished.succeeded"), description: t("blocks.events.succeededDescription") },
+                    "exit-code": { type: "number", name: t("blocks.savedCommandFinished.exitCode"), description: t("blocks.savedCommandFinished.exitCodeDescription"), optional: true },
+                    result: { type: "text", name: t("blocks.savedCommandFinished.result"), description: t("blocks.savedCommandFinished.resultDescription") },
                 },
             },
         ],
     };
 }
+
+// A run's result is a value flows compare ("Exit 0", "Stopped"), so it is
+// the same in every language; the blocks' names and descriptions are what's translated.
 
 /** How a shell that exited reads in its event. */
 export function exitPayload(tab: string, exitCode: number | undefined) {
@@ -472,10 +475,11 @@ export class BlocksAnnouncer {
     constructor(
         private readonly handle: BlocksHandle,
         /** an event that didn't reach Blocks, with no user action waiting on it, told to the person */
-        private readonly problem: (title: string, message: string) => void,
+        private readonly problem: (key: string, title: string, message: string) => void,
     ) {}
 
-    async register(set: BlockSet, lists: Record<string, string[]>): Promise<void> {
+    /** `set` builds the blocks, again when the language changes */
+    async register(set: () => BlockSet, lists: Record<string, string[]>): Promise<void> {
         await this.handle.register(set);
         for (const [value, ids] of Object.entries(lists)) this.last.set(value, JSON.stringify(ids));
         this.registered = true;
@@ -486,11 +490,11 @@ export class BlocksAnnouncer {
         const key = JSON.stringify(ids);
         if (this.last.get(value) === key) return;
         this.last.set(value, key);
-        this.handle.changed(value).catch((err) => this.problem(`Blocks didn't hear the change to ${value}`, errorMessage(err)));
+        this.handle.changed(value).catch((err) => this.problem(`blocks-change:${value}`, t("service.blocksMissedChange", { value }), errorMessage(err)));
     }
 
     fire(event: string, payload: Record<string, unknown>): void {
         if (!this.registered) return;
-        this.handle.fire(event, payload).catch((err) => this.problem(`Blocks didn't hear ${event}`, errorMessage(err)));
+        this.handle.fire(event, payload).catch((err) => this.problem(`blocks-event:${event}`, t("service.blocksMissedEvent", { event }), errorMessage(err)));
     }
 }

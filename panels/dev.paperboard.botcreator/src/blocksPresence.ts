@@ -4,6 +4,7 @@
 import { createEffect, createSignal, on, onCleanup } from "solid-js";
 import { panelsApi } from "@mileniumhq/paperapi";
 import { showError } from "@mileniumhq/paperui";
+import { t } from "./lang";
 
 export const BLOCKS_PANEL_ID = "dev.paperboard.blocks";
 
@@ -19,7 +20,7 @@ export function createHasBlocks(computer: () => string | undefined): () => boole
             const mine = ++asked;
             panelsApi.list(id).then(
                 (panels) => { if (mine === asked) setHas(panels.some((panel) => panel.id === BLOCKS_PANEL_ID)); },
-                (err) => { if (mine === asked) showError("Couldn't check whether this computer has Blocks", err); },
+                (err) => { if (mine === asked) showError(t("blocksPresence.checkFailed"), err); },
             );
         };
         read();

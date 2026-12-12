@@ -85,9 +85,10 @@ await server.changed("player-count");`}
 blocksApi.defineProject(project: BlockProjectDefinition, panelId?: string): Promise<BlocksProjectHandle>;
 
 interface BlocksHandle {
-    register(set: BlockSet): Promise<void>;
+    /** a function that builds the set is called again when the language changes */
+    register(set: BlockSet | (() => BlockSet | Promise<BlockSet>)): Promise<void>;
     /** the set is everything the handle offers: what it registered before and leaves out goes */
-    replace(set: BlockSet): Promise<void>;
+    replace(set: BlockSet | (() => BlockSet | Promise<BlockSet>)): Promise<void>;
     unregister(kind: "type" | "command" | "value" | "event" | "template", id: string): Promise<void>;
     fire(event: string, payload: Record<string, unknown>): Promise<void>;
     changed(value: string): Promise<void>;
@@ -116,6 +117,9 @@ interface BlockSet {
     templates?: BlockTemplateDefinition[];
 }`}
             </PaperCode>
+            <PaperText preset="body" as="p">
+                When a set's names come from <PaperCode>t()</PaperCode>, register the function that builds it: <PaperCode>{"register(() => ({ commands }))"}</PaperCode>. Paperboard calls it again when the person picks another language, so the blocks are named in that one; blocks unregistered since stay gone.
+            </PaperText>
             <PaperTextList>
                 <li><PaperCode>register</PaperCode> checks the whole set first, and a broken definition registers nothing. The error says what to fix: <PaperCode>Command "kick" text names {"{who}"}, which is not one of its inputs</PaperCode>.</li>
                 <li>A block that can't work where it is isn't offered there. When what a project can do changes, such as the software a server runs, register what it can do now with <PaperCode>replace</PaperCode>: what the handle registered before and the new set leaves out is unregistered. Don't register a block that only refuses when it runs.</li>

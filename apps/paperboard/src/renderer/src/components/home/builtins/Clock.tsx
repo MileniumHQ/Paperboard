@@ -1,6 +1,8 @@
 import { type Component, createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import type { BuiltinWidgetProps } from "./types";
 import styles from "./Builtins.module.css";
+import { t } from "../../../../../shared/lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 // The time. 2×1 and 4×1 are digital; 2×2 is a clock face. It ticks only
 // while it is on screen.
@@ -19,10 +21,10 @@ const Clock: Component<BuiltinWidgetProps> = (props) => {
         onCleanup(() => clearTimeout(timer));
     }));
 
-    const time = () => now().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    const weekday = () => now().toLocaleDateString([], { weekday: "long" });
-    const day = () => now().toLocaleDateString([], { month: "long", day: "numeric" });
-    const shortDate = () => now().toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+    const time = () => now().toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
+    const weekday = () => now().toLocaleDateString(currentLanguage(), { weekday: "long" });
+    const day = () => now().toLocaleDateString(currentLanguage(), { month: "long", day: "numeric" });
+    const shortDate = () => now().toLocaleDateString(currentLanguage(), { weekday: "short", month: "short", day: "numeric" });
 
     return (
         <Show
@@ -39,7 +41,7 @@ const Clock: Component<BuiltinWidgetProps> = (props) => {
                 </div>
             }
         >
-            <ClockFace now={now()} label={`${time()}, ${weekday()}, ${day()}`} />
+            <ClockFace now={now()} label={t("widgets.clock.label", { time: time(), weekday: weekday(), day: day() })} />
         </Show>
     );
 };
@@ -50,7 +52,7 @@ const ClockFace: Component<{ now: Date; label: string }> = (props) => {
     const seconds = () => props.now.getSeconds();
     const minutes = () => props.now.getMinutes() + seconds() / 60;
     const hours = () => (props.now.getHours() % 12) + minutes() / 60;
-    const day = () => props.now.toLocaleDateString([], { weekday: "short" }).toUpperCase();
+    const day = () => props.now.toLocaleDateString(currentLanguage(), { weekday: "short" }).toLocaleUpperCase(currentLanguage());
     return (
         <div class={styles.clockFace}>
             <svg viewBox="0 0 100 100" role="img" aria-label={props.label}>

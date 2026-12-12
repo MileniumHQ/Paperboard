@@ -5,6 +5,7 @@
 
 import { safePackPath } from "./modpack";
 import { WORLD_NAME_PATTERN } from "./worlds";
+import { t } from "../lang";
 
 /** what an uploaded world may unpack to, and how many files it may hold */
 export const MAX_WORLD_IMPORT_BYTES = 16 * 1024 * 1024 * 1024;
@@ -35,15 +36,15 @@ export interface WorldImportPlan {
 }
 
 function fail(reason: string): never {
-    throw new Error(`This zip cannot be added as a world: ${reason}`);
+    throw new Error(t("core.worldArchive.cannotAdd", { reason }));
 }
 
 const ignored = (name: string) => name.startsWith("__MACOSX/") || name.split("/").pop() === ".DS_Store";
 
 /** where the zip's world is, and where each of its files goes for `name` */
 export function planWorldImport(entryNames: readonly string[], name: string): WorldImportPlan {
-    if (!WORLD_NAME_PATTERN.test(name)) fail(`"${name}" is not a usable world name`);
-    if (entryNames.length > MAX_WORLD_IMPORT_ENTRIES) fail(`it holds over ${MAX_WORLD_IMPORT_ENTRIES} files`);
+    if (!WORLD_NAME_PATTERN.test(name)) fail(t("core.worldArchive.badName", { name }));
+    if (entryNames.length > MAX_WORLD_IMPORT_ENTRIES) fail(t("core.worldArchive.tooMany", { max: String(MAX_WORLD_IMPORT_ENTRIES) }));
     const files = entryNames.filter((entry) => !entry.endsWith("/") && !ignored(entry));
 
     // the world is the shallowest level.dat that is not a nether or end folder
@@ -51,11 +52,11 @@ export function planWorldImport(entryNames: readonly string[], name: string): Wo
         .filter((entry) => entry === "level.dat" || entry.endsWith("/level.dat"))
         .map((entry) => entry.slice(0, -"level.dat".length))
         .filter((dir) => !/(_nether|_the_end)\/$/.test(dir));
-    if (levels.length === 0) fail("it has no level.dat, so it is not a Minecraft world");
+    if (levels.length === 0) fail(t("core.worldArchive.noLevel"));
     const depth = (dir: string) => dir.split("/").length;
     const shallowest = Math.min(...levels.map(depth));
     const roots = levels.filter((dir) => depth(dir) === shallowest);
-    if (roots.length > 1) fail("it holds more than one world; add them one at a time");
+    if (roots.length > 1) fail(t("core.worldArchive.manyWorlds"));
     const root = roots[0]!;
 
     // a world folder's nether and end sit beside it, named after it
@@ -72,21 +73,21 @@ export function planWorldImport(entryNames: readonly string[], name: string): Wo
         const match = prefixes.find(([prefix]) => entry.startsWith(prefix));
         if (!match) continue;
         const rest = safePackPath(entry.slice(match[0].length));
-        if (!rest) fail(`it holds an unsafe file path ${JSON.stringify(entry)}`);
+        if (!rest) fail(t("core.worldArchive.unsafePath", { path: JSON.stringify(entry) }));
         const target = `${match[1]}/${rest}`;
         const key = target.toLowerCase();
-        if (seen.has(key)) fail(`it holds ${target} twice`);
+        if (seen.has(key)) fail(t("core.worldArchive.twice", { path: target }));
         seen.add(key);
         targets.set(entry, target);
     }
-    const folders = prefixes.map(([, folder]) => folder).filter((folder) => [...targets.values()].some((t) => t.startsWith(`${folder}/`)));
+    const folders = prefixes.map(([, folder]) => folder).filter((folder) => [...targets.values()].some((target) => target.startsWith(`${folder}/`)));
     return { targets, folders };
 }
 
 /** a free world name from an uploaded file's name: "My World (2).zip" → "My_World_2" */
 export function worldNameFromFile(fileName: string, taken: readonly string[]): string {
     const stem = fileName.replace(/\.zip$/i, "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|_+$/g, "").slice(0, 48) || "world";
-    const lower = new Set(taken.map((t) => t.toLowerCase()));
+    const lower = new Set(taken.map((name) => name.toLowerCase()));
     const free = (candidate: string) => DIMENSION_SUFFIXES.every((suffix) => !lower.has(`${candidate}${suffix}`.toLowerCase()));
     if (free(stem)) return stem;
     for (let n = 2; ; n++) if (free(`${stem}_${n}`)) return `${stem}_${n}`;

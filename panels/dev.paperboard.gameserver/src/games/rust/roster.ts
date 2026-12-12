@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { RustPlayer } from "./webrcon";
 import { SeenPlayers } from "../../service/seenPlayers";
+import { t } from "../../lang";
 
 /** A player Paperboard has seen on the server, keyed by Steam id. */
 export interface RustSeen {
@@ -18,7 +19,7 @@ export interface RustBan {
 
 /** Steam ids as Rust takes them: the 17-digit number. */
 export function steamId(value: unknown): string {
-    if (typeof value !== "string" || !/^7656119\d{10}$/.test(value)) throw new Error("Choose a player by their Steam id");
+    if (typeof value !== "string" || !/^7656119\d{10}$/.test(value)) throw new Error(t("games.rust.roster.chooseSteamId"));
     return value;
 }
 

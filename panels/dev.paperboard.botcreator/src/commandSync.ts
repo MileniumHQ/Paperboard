@@ -1,5 +1,6 @@
 // A bot's slash commands as Discord holds them: each scope is set to
 // exactly the stored list, or cleared when the bot is deleted.
+import { t } from "./lang";
 import type { Client, ApplicationCommandOptionData, ChatInputApplicationCommandData, REST } from "discord.js";
 import { discord, loadDiscord } from "./discord";
 import { GLOBAL_SCOPE, type SlashCommandDefinition, type SlashCommandOption } from "./types";
@@ -72,9 +73,7 @@ export async function syncSlashCommands(
     await loadDiscord();
     const application = bot.application;
     if (!application) {
-        throw new Error(
-            "Discord application is not available on this client; commands were not registered.",
-        );
+        throw new Error(t("sync.noApplication"));
     }
 
     const errors: string[] = [];
@@ -90,7 +89,7 @@ export async function syncSlashCommands(
             (byScope.get(GLOBAL_SCOPE) ?? []).map(commandPayload),
         );
     } catch (err) {
-        errors.push(`Global commands: ${errorMessage(err)}`);
+        errors.push(t("sync.globalFailed", { error: errorMessage(err) }));
     }
 
     for (const scope of new Set([...byScope.keys(), ...scopesToClear])) {
@@ -98,15 +97,13 @@ export async function syncSlashCommands(
         const definitions = byScope.get(scope) ?? [];
         const guild = bot.guilds.cache.get(scope);
         if (!guild) {
-            errors.push(
-                `Guild ${scope} is not in this bot's server list; its commands were not registered.`,
-            );
+            errors.push(t("sync.notInServers", { scope }));
             continue;
         }
         try {
             await guild.commands.set(definitions.map(commandPayload));
         } catch (err) {
-            errors.push(`Guild ${guild.name}: ${errorMessage(err)}`);
+            errors.push(t("sync.guildFailed", { guild: guild.name, error: errorMessage(err) }));
         }
     }
 
@@ -125,7 +122,7 @@ export async function clearSlashCommands(
     guildName: (id: string) => string,
 ): Promise<string[]> {
     const applicationId = discordApplicationId(token);
-    if (!applicationId) throw new Error("The saved token doesn't name a Discord application, so its commands can't be cleared.");
+    if (!applicationId) throw new Error(t("sync.noApplicationId"));
     const { Routes } = await loadDiscord();
     const errors: string[] = [];
     for (const scope of scopes) {
@@ -133,7 +130,7 @@ export async function clearSlashCommands(
         try {
             await rest.put(global ? Routes.applicationCommands(applicationId) : Routes.applicationGuildCommands(applicationId, scope), { body: [] });
         } catch (err) {
-            errors.push(`${global ? "Global commands" : `Guild ${guildName(scope)}`}: ${errorMessage(err)}`);
+            errors.push(global ? t("sync.globalFailed", { error: errorMessage(err) }) : t("sync.guildFailed", { guild: guildName(scope), error: errorMessage(err) }));
         }
     }
     return errors;

@@ -43,6 +43,7 @@ import { MICROSOFT_ENDPOINTS, OneDriveBackupStore, type OneDriveEndpoints } from
 import { PeerBackupStore } from "./peerStore";
 import { normalizeS3Prefix, S3BackupStore } from "./s3Store";
 import type { BackupStore, BackupUsage } from "./types";
+import { t } from "../lang";
 
 const ASK_AGAIN_MS = 60_000;
 
@@ -75,14 +76,14 @@ function field(input: unknown, name: string, max: number, label: string, optiona
     const value = isRecord(input) ? input[name] : undefined;
     if (value === undefined && optional) return "";
     if (typeof value !== "string") {
-        throw invalidParams(`${label} is invalid.`);
+        throw invalidParams(t("backups.fields.invalid", { field: label }));
     }
     const trimmed = value.trim();
     if (!optional && !trimmed) {
-        throw invalidParams(`${label} is required.`);
+        throw invalidParams(t("backups.fields.required", { field: label }));
     }
     if (value.length > max) {
-        throw invalidParams(`${label} must be at most ${max} characters.`);
+        throw invalidParams(t("backups.fields.tooLong", { field: label, max }));
     }
     return trimmed;
 }
@@ -144,7 +145,7 @@ export class BackupLocations {
     }
 
     private shared(): LocationPeers {
-        if (!this.peers) throw conflict("The Paperboard Server is still starting. Try again in a moment");
+        if (!this.peers) throw conflict(t("backups.starting"));
         return this.peers;
     }
 
@@ -251,7 +252,7 @@ export class BackupLocations {
     secretsFor(locationId: string): { rev: string; secrets: Record<string, string> } {
         const location = this.shared().locations().find((l) => l.id === locationId);
         const rev = this.config().held[locationId];
-        if (!location || location.kind === "device" || rev === undefined) throw notFound("This computer doesn't have that backup location's sign-in");
+        if (!location || location.kind === "device" || rev === undefined) throw notFound(t("backups.noSignIn"));
         return { rev, secrets: Object.fromEntries(SECRETS[location.kind].map((name) => [name, this.secret(location, name)])) };
     }
 
@@ -266,19 +267,19 @@ export class BackupLocations {
 
     private find(id: string): Location {
         const found = this.all().find((l) => l.id === id);
-        if (!found) throw notFound(isComputerLocationId(id) ? "The computer these backups go to isn't paired anymore. Choose another location" : "That backup location was removed. Choose another one");
+        if (!found) throw notFound(isComputerLocationId(id) ? t("backups.computerUnpaired") : t("backups.locationRemovedChoose"));
         return found;
     }
 
     private added(id: string): StoredLocation {
         const found = this.shared().locations().find((l) => l.id === id);
-        if (!found) throw notFound("That backup location was removed");
+        if (!found) throw notFound(t("backups.locationRemoved"));
         return found;
     }
 
     private secret(location: SignedInLocation, name: string): string {
         const { found, value } = this.engine.getSecret(`${location.id}.${name}`, BACKUP_VAULT_OWNER);
-        if (!found || !value) throw new Error(`This computer is missing what signs in to ${location.label}. Remove the location and add it again`);
+        if (!found || !value) throw new Error(t("backups.signInMissing", { location: location.label }));
         return value;
     }
 
@@ -288,7 +289,7 @@ export class BackupLocations {
         if (location.kind === "device") return this.deviceStore(location);
         if (this.config().held[location.id] !== location.rev) {
             await this.catchUp();
-            if (this.config().held[location.id] !== location.rev) throw new Error(`This computer hasn't been given what signs in to ${location.label}. Turn on the computer it was added on`);
+            if (this.config().held[location.id] !== location.rev) throw new Error(t("backups.signInNotGiven", { location: location.label }));
         }
         return this.open(location);
     }
@@ -306,8 +307,8 @@ export class BackupLocations {
     private elsewhere(location: DeviceLocation): RpcError {
         const computer = this.shared().group().find((c) => c.id === location.device.computer);
         return conflict(computer
-            ? `${location.label} is ${computer.name}'s, so only ${computer.name} backs up to it`
-            : `${location.label} was added on a removed computer. Plug it into one of yours and select Use Here in Settings › Backups`);
+            ? t("backups.deviceElsewhere", { location: location.label, computer: computer.name })
+            : t("backups.deviceOnRemovedComputer", { location: location.label }));
     }
 
     /** the drive's store, where it's plugged in now */
@@ -346,19 +347,20 @@ export class BackupLocations {
             case "local":
                 return { id, kind, label: location.label, icon: location.icon, detail: path.join(this.root, "panels"), removable: false, usable: true };
             case "computer":
-                return { id, kind, label: location.label, icon: location.icon, detail: "Its own backups folder", removable: false, usable: true };
+                return { id, kind, label: location.label, icon: location.icon, detail: t("backups.location.computer"), removable: false, usable: true };
             case "device": {
-                const computer = this.isHere(location) ? "This computer" : (this.shared().group().find((c) => c.id === location.device.computer)?.name ?? "A removed computer");
-                return { id, kind, label: location.label, detail: `${computer}'s storage device`, removable: true, usable: this.isHere(location) };
+                const computer = this.shared().group().find((c) => c.id === location.device.computer)?.name;
+                const detail = this.isHere(location) ? t("backups.location.deviceHere") : computer === undefined ? t("backups.location.deviceRemoved") : t("backups.location.deviceOn", { computer });
+                return { id, kind, label: location.label, detail, removable: true, usable: this.isHere(location) };
             }
             case "s3":
-                return { id, kind, label: location.label, detail: `${location.s3.bucket}${location.s3.prefix ? `/${location.s3.prefix.replace(/\/$/, "")}` : ""} at ${new URL(location.s3.endpoint).host}`, removable: true, usable: true };
+                return { id, kind, label: location.label, detail: t("backups.location.bucket", { bucket: `${location.s3.bucket}${location.s3.prefix ? `/${location.s3.prefix.replace(/\/$/, "")}` : ""}`, host: new URL(location.s3.endpoint).host }), removable: true, usable: true };
             case "gdrive":
-                return { id, kind, label: location.label, detail: "Google Drive, Paperboard Backups folder", removable: true, usable: true };
+                return { id, kind, label: location.label, detail: t("backups.location.gdrive"), removable: true, usable: true };
             case "onedrive":
-                return { id, kind, label: location.label, detail: "OneDrive, Apps › Paperboard folder", removable: true, usable: true };
+                return { id, kind, label: location.label, detail: t("backups.location.onedrive"), removable: true, usable: true };
             case "dropbox":
-                return { id, kind, label: location.label, detail: "Dropbox, Paperboard Backups folder", removable: true, usable: true };
+                return { id, kind, label: location.label, detail: t("backups.location.dropbox"), removable: true, usable: true };
         }
     }
 
@@ -389,29 +391,29 @@ export class BackupLocations {
                 ...common,
                 kind: "s3",
                 s3: {
-                    endpoint: field(input, "endpoint", 512, "S3 endpoint"),
-                    region: field(input, "region", 64, "Region"),
-                    bucket: field(input, "bucket", 63, "Bucket name"),
-                    prefix: normalizeS3Prefix(field(input, "prefix", 256, "Folder prefix", true)),
-                    accessKeyId: field(input, "accessKeyId", 256, "Access key ID"),
+                    endpoint: field(input, "endpoint", 512, t("backups.fields.endpoint")),
+                    region: field(input, "region", 64, t("backups.fields.region")),
+                    bucket: field(input, "bucket", 63, t("backups.fields.bucket")),
+                    prefix: normalizeS3Prefix(field(input, "prefix", 256, t("backups.fields.prefix"), true)),
+                    accessKeyId: field(input, "accessKeyId", 256, t("backups.fields.accessKeyId")),
                     pathStyle: input.pathStyle === true,
                 },
             };
-            secrets.push(["secret-key", field(input, "secretAccessKey", 1024, "Secret access key")]);
+            secrets.push(["secret-key", field(input, "secretAccessKey", 1024, t("backups.fields.secretAccessKey"))]);
         } else if (input?.kind === "gdrive") {
-            location = { ...common, kind: "gdrive", drive: { clientId: field(input, "clientId", 512, "Client ID"), folderId: "" } };
-            secrets.push(["client-secret", field(input, "clientSecret", 1024, "Client secret")], ["refresh-token", field(input, "refreshToken", 2048, "Refresh token")]);
+            location = { ...common, kind: "gdrive", drive: { clientId: field(input, "clientId", 512, t("backups.fields.clientId")), folderId: "" } };
+            secrets.push(["client-secret", field(input, "clientSecret", 1024, t("backups.fields.clientSecret"))], ["refresh-token", field(input, "refreshToken", 2048, t("backups.fields.refreshToken"))]);
         } else if (input?.kind === "onedrive") {
-            location = { ...common, kind: "onedrive", oneDrive: { clientId: field(input, "clientId", 512, "Client ID"), driveId: "" } };
-            secrets.push(["refresh-token", field(input, "refreshToken", 8192, "Refresh token")]);
+            location = { ...common, kind: "onedrive", oneDrive: { clientId: field(input, "clientId", 512, t("backups.fields.clientId")), driveId: "" } };
+            secrets.push(["refresh-token", field(input, "refreshToken", 8192, t("backups.fields.refreshToken"))]);
         } else if (input?.kind === "dropbox") {
-            location = { ...common, kind: "dropbox", dropbox: { clientId: field(input, "clientId", 512, "Client ID"), accountId: "" } };
-            secrets.push(["refresh-token", field(input, "refreshToken", 8192, "Refresh token")]);
+            location = { ...common, kind: "dropbox", dropbox: { clientId: field(input, "clientId", 512, t("backups.fields.clientId")), accountId: "" } };
+            secrets.push(["refresh-token", field(input, "refreshToken", 8192, t("backups.fields.refreshToken"))]);
         } else {
-            throw invalidParams("Unsupported backup location type.");
+            throw invalidParams(t("backups.unsupportedKind"));
         }
         const room = () => {
-            if (this.shared().locations().length >= MAX_LOCATIONS) throw conflict(`Paperboard keeps at most ${MAX_LOCATIONS} backup locations`);
+            if (this.shared().locations().length >= MAX_LOCATIONS) throw conflict(t("backups.tooManyLocations", { max: MAX_LOCATIONS }));
         };
         room();
         this.saveSecrets(location.id, secrets);
@@ -422,7 +424,7 @@ export class BackupLocations {
             else if (location.kind === "dropbox") location.dropbox.accountId = await (store as DropboxBackupStore).accountId();
             await this.open(location).check();
             const made = parseLocation(location);
-            if (!made) throw invalidParams("The location has a setting that is too long");
+            if (!made) throw invalidParams(t("backups.settingTooLong"));
             room();
             // held before it is shared, so nobody is asked for what is here
             await this.mutate((config) => { config.held[made.id] = made.rev; });
@@ -437,13 +439,13 @@ export class BackupLocations {
     /** a storage device of this computer: it's given an id, kept on it, by which it's known from then on */
     private async addDrive(common: { id: string; label: string; rev: string }, deviceId: string): Promise<BackupLocation> {
         const device = (await this.watch.present()).find((d) => d.id === deviceId);
-        if (!device) throw notFound("That device isn't plugged in anymore");
+        if (!device) throw notFound(t("backups.deviceGone"));
         const driveId = await markDrive(device.mount);
         const added = () => {
             const locations = this.shared().locations();
-            if (locations.length >= MAX_LOCATIONS) throw conflict(`Paperboard keeps at most ${MAX_LOCATIONS} backup locations`);
+            if (locations.length >= MAX_LOCATIONS) throw conflict(t("backups.tooManyLocations", { max: MAX_LOCATIONS }));
             const same = locations.find((l) => l.kind === "device" && l.device.driveId === driveId);
-            if (same) throw conflict(`${device.name} is a backup location already, as ${same.label}`);
+            if (same) throw conflict(t("backups.deviceAlreadyAdded", { device: device.name, location: same.label }));
         };
         added();
         const location: DeviceLocation = { ...common, kind: "device", device: { computer: this.ownId(), driveId } };
@@ -483,13 +485,13 @@ export class BackupLocations {
     /** A drive another computer used, plugged in here now: this computer uses it from now on, as the same location with the same backups. */
     async useHere(locationId: string): Promise<BackupLocation> {
         const location = this.added(locationId);
-        if (location.kind !== "device") throw invalidParams("Only a storage device can be used on another computer");
+        if (location.kind !== "device") throw invalidParams(t("backups.onlyDeviceMoves"));
         if (this.isHere(location)) return this.summary(location);
         const mount = await findDrive(this.watch, location.device.driveId);
-        if (!mount) throw notFound(`${location.label} isn't plugged into this computer`);
+        if (!mount) throw notFound(t("backups.deviceNotHere", { location: location.label }));
         await new DeviceBackupStore(this.watch, location.label, location.device.driveId, mount).check();
         const now = this.added(locationId);
-        if (now.kind !== "device" || now.device.driveId !== location.device.driveId) throw conflict("That location changed meanwhile");
+        if (now.kind !== "device" || now.device.driveId !== location.device.driveId) throw conflict(t("backups.locationChanged"));
         const moved: DeviceLocation = { ...now, rev: newRev(), device: { ...now.device, computer: this.ownId() } };
         this.shared().putLocation(moved);
         return this.summary(moved);
@@ -504,11 +506,11 @@ export class BackupLocations {
      */
     async reconnect(locationId: string, input: unknown): Promise<BackupLocation> {
         const location = this.added(locationId);
-        if (location.kind === "s3") throw invalidParams("A bucket has no sign-in. Remove it and add it again with its new key");
-        if (location.kind === "device") throw invalidParams("A storage device has no sign-in");
-        const clientId = field(input, "clientId", 512, "Client ID");
-        const secrets: Record<string, string> = { "refresh-token": field(input, "refreshToken", 8192, "Refresh token") };
-        if (location.kind === "gdrive") secrets["client-secret"] = field(input, "clientSecret", 1024, "Client secret");
+        if (location.kind === "s3") throw invalidParams(t("backups.bucketNoSignIn"));
+        if (location.kind === "device") throw invalidParams(t("backups.deviceNoSignIn"));
+        const clientId = field(input, "clientId", 512, t("backups.fields.clientId"));
+        const secrets: Record<string, string> = { "refresh-token": field(input, "refreshToken", 8192, t("backups.fields.refreshToken")) };
+        if (location.kind === "gdrive") secrets["client-secret"] = field(input, "clientSecret", 1024, t("backups.fields.clientSecret"));
         const signedIn = (was: SignedInLocation): SignedInLocation => {
             switch (was.kind) {
                 case "s3": return was;
@@ -531,7 +533,7 @@ export class BackupLocations {
         try {
             await this.mutate((config) => { config.held[location.id] = rev; });
             const now = this.added(locationId);
-            if (now.kind === "device") throw conflict("That location changed meanwhile");
+            if (now.kind === "device") throw conflict(t("backups.locationChanged"));
             this.shared().putLocation({ ...signedIn(now), rev });
         } catch (err) {
             // the vault goes back to what it held: the old value, or nothing
@@ -558,8 +560,8 @@ export class BackupLocations {
 
     /** takes a location off every computer's list; backups already there stay where they are */
     async remove(locationId: string): Promise<void> {
-        if (locationId === LOCAL_LOCATION_ID) throw invalidParams("The computer's own folder is built in and cannot be removed");
-        if (isComputerLocationId(locationId)) throw invalidParams("A computer is a location as long as it is paired. Remove the computer instead");
+        if (locationId === LOCAL_LOCATION_ID) throw invalidParams(t("backups.localBuiltIn"));
+        if (isComputerLocationId(locationId)) throw invalidParams(t("backups.computerBuiltIn"));
         this.added(locationId);
         this.shared().removeLocation(locationId);
         // what signed in to it, and the choices of it, go with it
@@ -604,7 +606,7 @@ export class BackupLocations {
     /** where the target's backups go, as the catalog works with it */
     async shelfFor(panelId: string, target: string | null): Promise<Shelf> {
         const location = this.chosen(panelId, target);
-        if (!location) throw conflict("No backup location chosen for this panel");
+        if (!location) throw conflict(t("backups.noLocationChosen"));
         return this.shelf(location);
     }
 

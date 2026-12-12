@@ -9,7 +9,7 @@ import { createSignal } from "solid-js";
 import * as Blockly from "blockly";
 import { createLatest, dismissToast, showError } from "@mileniumhq/paperui";
 import { onComputer, panelsApi, type BlockInfo, type BlockProjectInfo, type PanelItem, errorMessage } from "@mileniumhq/paperapi";
-import { BUILTIN_BLOCKS, choicesSources, fromComputer, registryDefinitions, type Definitions } from "./lib/blockDefs";
+import { builtinBlocks, choicesSources, fromComputer, registryDefinitions, type Definitions } from "./lib/blockDefs";
 import { refreshChoices } from "./lib/choicesField";
 import { assignPanelStyles, blockFill } from "./lib/blockStyles";
 import { setResultBlocks, sourceOf } from "./lib/results";
@@ -19,12 +19,11 @@ import { uiGap } from "./lib/libraryFlyout";
 import type { SavedWorkspace } from "./lib/interpreter";
 import { MAX_PREVIEW_BLOCKS, MAX_PREVIEW_PATH, type CanvasPreview, type SavedFlows } from "./panel";
 import type { blocksOn, Notice } from "./bridge";
+import { t } from "./lang";
 
 type Json = Record<string, unknown>;
 type Schemas = SavedFlows["schemas"];
 
-/** the toast a failed save leaves, closed by the next save that works */
-export const NOT_SAVED = "Couldn't save your changes";
 const SAVE_DELAY_MS = 400;
 
 /** What the registry offers, as the Library shows it. */
@@ -110,7 +109,7 @@ export function createEditorFlows(options: {
     const ownFlows = (flows: SavedFlows): SavedFlows => onItsComputer(flows, options.computer);
     const canvas = () => {
         const workspace = options.workspace();
-        if (!workspace) throw new Error("The canvas isn't drawn yet");
+        if (!workspace) throw new Error(t("flows.notDrawn"));
         return workspace;
     };
     // the schemas of the blocks on the canvas, as last seen: saved with the flows
@@ -175,7 +174,7 @@ export function createEditorFlows(options: {
             others.set(computer, now);
             // the Library's computer couldn't be read: it says so once, and shows the built-ins meanwhile
             if ("failed" in now && !(before && "failed" in before) && computer === options.shownComputer()) {
-                options.onNotice({ kind: "failed", title: `Couldn't load the blocks of ${options.computerName(computer)}`, text: now.failed });
+                options.onNotice({ kind: "failed", title: t("flows.computerBlocksFailed", { computer: options.computerName(computer) }), text: now.failed });
             }
             registryChanged();
         };
@@ -243,7 +242,7 @@ export function createEditorFlows(options: {
                 refreshChoices(source).catch((err: unknown) => {
                     const panelId = "typeRef" in source ? source.typeRef.slice(0, source.typeRef.indexOf(":")) : source.panelId;
                     if (!onCanvas.has("typeRef" in source ? panelId : `${source.panelId}\u0000${source.entry}`)) return;
-                    fail(`Couldn't load ${panelList.find((p) => p.id === panelId)?.name ?? panelId}'s choices`)(err);
+                    fail(t("flows.panelChoicesFailed", { panel: panelList.find((p) => p.id === panelId)?.name ?? panelId }))(err);
                 }),
             ),
         );
@@ -257,7 +256,7 @@ export function createEditorFlows(options: {
             .filter(([type]) => !live.has(type))
             .map(([, s]) => ({ panelId: s.panelId, entry: s.entry, schema: s.schema }));
         const awayDefs = registryDefinitions(away);
-        define([...BUILTIN_BLOCKS, ...awayDefs.blocks, ...liveDefs.blocks]);
+        define([...builtinBlocks(), ...awayDefs.blocks, ...liveDefs.blocks]);
         schemas = { ...awayDefs.schemas, ...liveDefs.schemas };
         uses = { ...awayDefs.uses, ...liveDefs.uses };
         setResultBlocks({ ...awayDefs.results, ...liveDefs.results });
@@ -299,7 +298,7 @@ export function createEditorFlows(options: {
             // (an undo can bring it back), so blocks only browsed in the Library don't stay defined as away ones
             const kept = new Set([...placed].flatMap((type) => [type, ...(uses[type] ?? [])]));
             return { ...Object.fromEntries(Object.entries(schemas).filter(([type, s]) => splitPanel(s.panelId).computer === undefined || kept.has(type))), ...canvasSchemas() };
-        }, canvasSchemas).then(markAway, fail("The blocks couldn't be updated"));
+        }, canvasSchemas).then(markAway, fail(t("flows.updateFailed")));
     }
 
     /** Marks the blocks whose panel isn't offering them right now, or whose computer can't be reached. */
@@ -316,19 +315,19 @@ export function createEditorFlows(options: {
 
     /** Why a block isn't available, or null while its computer is still being read for the first time. */
     function awayText(name: string, computer: string | undefined): string | null {
-        if (!computer) return `${name} isn't available: its panel isn't running`;
+        if (!computer) return t("flows.awayPanel", { name });
         const now = others.get(computer);
         if (!now) return null;
-        if ("unpaired" in now) return `${name} isn't available: its computer isn't paired with this one anymore`;
-        if ("failed" in now) return `${name} isn't available: ${options.computerName(computer)} can't be reached (${now.failed})`;
-        return `${name} isn't available: its panel isn't running on ${options.computerName(computer)}`;
+        if ("unpaired" in now) return t("flows.awayUnpaired", { name });
+        if ("failed" in now) return t("flows.awayUnreachable", { name, computer: options.computerName(computer), reason: now.failed });
+        return t("flows.awayPanelOn", { name, computer: options.computerName(computer) });
     }
 
     /** Marks the result blocks whose block is gone, so they'd have nothing to read. */
     function markResults(): void {
         for (const block of options.workspace()?.getAllBlocks(false) ?? []) {
             if (parseRegistryBlockType(block.type)?.kind !== "result" || block.isInFlyout) continue;
-            block.setWarningText(sourceOf(block) ? null : "The block this reads is gone. Drag a new one out of its gear", "result");
+            block.setWarningText(sourceOf(block) ? null : t("flows.resultGone"), "result");
         }
     }
 
@@ -411,7 +410,7 @@ export function createEditorFlows(options: {
             }
         } catch (err) {
             // the next save made elsewhere, or the computer coming back, tries again
-            if (!closed) fail("Couldn't show the changes made in another window")(err);
+            if (!closed) fail(t("flows.elsewhereFailed"))(err);
         } finally {
             following = false;
         }
@@ -461,7 +460,7 @@ export function createEditorFlows(options: {
     // a save that failed is a toast, which stays once the editor has closed
     // and goes once a save goes through
     let notSavedToast: string | undefined;
-    const notSaved = (err: unknown) => void (notSavedToast = showError(NOT_SAVED, err));
+    const notSaved = (err: unknown) => void (notSavedToast = showError(t("flows.notSaved"), err));
     function saved(): void {
         if (notSavedToast) dismissToast(notSavedToast);
         notSavedToast = undefined;
@@ -552,7 +551,7 @@ export function createEditorFlows(options: {
     async function addFlows(file: SavedFlows): Promise<void> {
         const workspace = canvas();
         const flows = ownFlows(file);
-        if (!loaded()) throw new Error("The canvas has not loaded yet, so nothing can be added to it.");
+        if (!loaded()) throw new Error(t("file.notLoaded"));
         // the file's blocks take their shape from its schemas where their panel is away
         await refreshBlocks(
             () => ({ ...flows.schemas, ...schemas }),

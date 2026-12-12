@@ -4,6 +4,7 @@ import { SerialQueue } from "@mileniumhq/paperapi";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import { unlessMissing } from "../../service/failures";
 import { SeenPlayers } from "../../service/seenPlayers";
+import { t } from "../../lang";
 
 // The server's three lists, JSON files beside its saves (given to it with
 // --server-adminlist, --server-banlist and --server-whitelist). A running
@@ -21,7 +22,7 @@ export type FactorioList = keyof typeof LIST_FILES;
 
 /** A factorio.com username, as the game allows them; nothing else can reach a console command. */
 export function playerName(value: unknown): string {
-    if (typeof value !== "string" || !/^[A-Za-z0-9_.-]{1,60}$/.test(value)) throw new Error("Choose a player by their Factorio username: letters, digits, _, . and -");
+    if (typeof value !== "string" || !/^[A-Za-z0-9_.-]{1,60}$/.test(value)) throw new Error(t("games.factorio.lists.chooseUsername"));
     return value;
 }
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -35,7 +36,7 @@ function banOf(entry: unknown): FactorioBan {
         const { username, reason } = entry as { username: string; reason?: unknown };
         return { name: username, reason: typeof reason === "string" ? reason : "" };
     }
-    throw new Error(`${LIST_FILES.bans} holds an entry that is not a player`);
+    throw new Error(t("games.factorio.lists.notAPlayer", { file: LIST_FILES.bans }));
 }
 
 /** A player Paperboard has seen on the server. */
@@ -56,13 +57,13 @@ export class FactorioLists {
         const text = await unlessMissing(fs.readFile(this.file(list), "utf8"), null);
         if (text === null || !text.trim()) return [];
         const parsed = JSON.parse(text) as unknown;
-        if (!Array.isArray(parsed)) throw new Error(`${LIST_FILES[list]} is not a list`);
+        if (!Array.isArray(parsed)) throw new Error(t("games.factorio.lists.notAList", { file: LIST_FILES[list] }));
         return parsed;
     }
 
     async names(list: Exclude<FactorioList, "bans">): Promise<string[]> {
         const entries = await this.entries(list);
-        if (!entries.every((e) => typeof e === "string")) throw new Error(`${LIST_FILES[list]} holds an entry that is not a player`);
+        if (!entries.every((e) => typeof e === "string")) throw new Error(t("games.factorio.lists.notAPlayer", { file: LIST_FILES[list] }));
         return entries as string[];
     }
     async bans(): Promise<FactorioBan[]> {
@@ -93,6 +94,6 @@ export class FactorioLists {
 /** The names in `/players online`'s answer: "Online players (2):" then a line for each, "  alice (online)". */
 export function parseOnline(reply: string): string[] {
     const lines = reply.split(/\r?\n/);
-    if (!/^Online players \(\d+\):$/.test(lines[0]?.trim() ?? "")) throw new Error(`Factorio answered /players online with something else: ${reply.trim().slice(0, 200)}`);
+    if (!/^Online players \(\d+\):$/.test(lines[0]?.trim() ?? "")) throw new Error(t("games.factorio.lists.unexpectedAnswer", { reply: reply.trim().slice(0, 200) }));
     return lines.slice(1).map((line) => /^\s+(\S+)(?: \(online\))?\s*$/.exec(line)?.[1]).filter((name): name is string => Boolean(name));
 }

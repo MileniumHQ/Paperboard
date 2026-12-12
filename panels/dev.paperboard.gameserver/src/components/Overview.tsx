@@ -24,6 +24,7 @@ import { DEFAULT_MOTD, minecraftMotd } from "../core/motd";
 import { countJsonEntries, joinRestriction, type JoinRestriction } from "../core/whitelist";
 import { setServerIconFromFile } from "../lib/serverIcon";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
 
 export default function Overview(props: {
     /** true while this tab is shown: the whitelist check re-runs then */
@@ -69,7 +70,7 @@ export default function Overview(props: {
         try {
             iconRead.set(await setServerIconFromFile(calls, file));
         } catch (err) {
-            showError("Couldn't change the server icon", errorMessage(err));
+            showError(t("overview.iconChangeFailedTitle"), errorMessage(err));
         }
     };
 
@@ -80,7 +81,7 @@ export default function Overview(props: {
             await calls.removeServerIcon();
             iconRead.set(null);
         } catch (err) {
-            showError("Couldn't remove the server icon", errorMessage(err));
+            showError(t("overview.iconRemoveFailedTitle"), errorMessage(err));
         }
     };
 
@@ -88,8 +89,8 @@ export default function Overview(props: {
         <ServerOverview
             stats={overviewStats(
                 uptime(),
-                { icon: "public", label: "World", value: world() },
-                { icon: "memory", label: "Memory limit", value: `${ramAllocation()} GB` },
+                { icon: "public", label: t("overview.world"), value: world() },
+                { icon: "memory", label: t("overview.memoryLimit"), value: t("overview.memoryValue", { gb: ramAllocation() }) },
             )}
             avatar={
                 <>
@@ -97,9 +98,9 @@ export default function Overview(props: {
                         size="xlarge"
                         shape="square"
                         src={icon() ?? undefined}
-                        alt="Server icon"
+                        alt={t("overview.serverIcon")}
                         fallbackIcon="image"
-                        editLabel="Change server icon"
+                        editLabel={t("overview.changeIcon")}
                         onEdit={() => iconPicker.click()}
                         onContextMenu={iconMenu.openAtCursor}
                     />
@@ -111,10 +112,10 @@ export default function Overview(props: {
                                 iconPicker.click();
                             }}
                         >
-                            Change
+                            {t("overview.changeIconItem")}
                         </PaperContextMenuItem>
                         <PaperContextMenuItem icon="delete" danger disabled={icon() === null} onClick={() => void removeIcon()}>
-                            Remove
+                            {t("overview.removeIconItem")}
                         </PaperContextMenuItem>
                     </PaperContextMenu>
                     <input
@@ -135,8 +136,8 @@ export default function Overview(props: {
                     <PaperButton size="tiny"
                         icon
                         onClick={() => setMotdOpen(true)}
-                        title="Edit server list message"
-                        aria-label="Edit server list message">
+                        title={t("overview.editMotd")}
+                        aria-label={t("overview.editMotd")}>
                         edit
                     </PaperButton>
                 </PaperFlex>
@@ -144,19 +145,19 @@ export default function Overview(props: {
             software={SOFTWARE_NAMES[minecraftSoftware(serverSoftware())] || minecraftSoftware(serverSoftware())}
         >
             <Show when={restriction()}>
-                <PaperQuote variant="warning" icon="lock" title="Whitelist is on">
+                <PaperQuote variant="warning" icon="lock" title={t("overview.whitelistOnTitle")}>
                     <PaperFlex direction="column" gap="half">
                         <span>
                             {restriction() === "operators-only"
-                                ? "Nobody is on the whitelist, so only operators can join."
-                                : "Nobody is on the whitelist, so no one can join."}{" "}
-                            Add players to the whitelist, or turn it off in Options.
+                                ? t("overview.whitelistOperatorsOnly")
+                                : t("overview.whitelistNobody")}{" "}
+                            {t("overview.whitelistAdvice")}
                         </span>
                         <PaperFlex direction="row" gap="half">
                             <Show when={props.hasPlayersTab}>
-                                <PaperButton onClick={() => props.onOpenTab("players")}>Add players</PaperButton>
+                                <PaperButton onClick={() => props.onOpenTab("players")}>{t("overview.addPlayers")}</PaperButton>
                             </Show>
-                            <PaperButton onClick={() => props.onOpenTab("options")}>Open Options</PaperButton>
+                            <PaperButton onClick={() => props.onOpenTab("options")}>{t("overview.openOptions")}</PaperButton>
                         </PaperFlex>
                     </PaperFlex>
                 </PaperQuote>
@@ -165,18 +166,18 @@ export default function Overview(props: {
             <Show when={whitelist.error()}>
                 {(err) => (
                     <PaperError
-                        title="Couldn't check the whitelist"
+                        title={t("overview.whitelistFailedTitle")}
                         error={err()}
-                        action={{ label: "Try again", disabled: whitelist.loading(), onClick: () => void whitelist.reload() }}
+                        action={{ label: t("overview.tryAgain"), disabled: whitelist.loading(), onClick: () => void whitelist.reload() }}
                     />
                 )}
             </Show>
             <Show when={iconRead.error()}>
                 {(err) => (
                     <PaperError
-                        title="Couldn't read the server icon"
+                        title={t("overview.iconReadFailedTitle")}
                         error={err()}
-                        action={{ label: "Try again", disabled: iconRead.loading(), onClick: () => void iconRead.reload() }}
+                        action={{ label: t("overview.tryAgain"), disabled: iconRead.loading(), onClick: () => void iconRead.reload() }}
                     />
                 )}
             </Show>
@@ -185,7 +186,7 @@ export default function Overview(props: {
                 open={motdOpen()}
                 onClose={() => setMotdOpen(false)}
                 dialect={minecraftMotd}
-                title="Server list message"
+                title={t("overview.motdTitle")}
                 source="server.properties"
                 load={async () => (await readServerPropertiesStrict(files)).motd ?? DEFAULT_MOTD}
                 save={async (motd) => {

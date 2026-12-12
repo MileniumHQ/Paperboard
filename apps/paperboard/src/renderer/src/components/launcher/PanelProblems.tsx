@@ -3,8 +3,10 @@ import { PaperBadge, PaperButton, PaperFlex, PaperPopover, PaperText } from "@mi
 import type { PanelProblem } from "@mileniumhq/paperapi";
 import { systemErrorWords } from "../../lib/systemErrorWords";
 import styles from "./PanelProblems.module.css";
+import { t } from "../../../../shared/lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
-const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const time = (at: number) => new Date(at).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
 
 /** One of a panel's problems, and the computer it has it on. */
 export interface PlacedProblem extends PanelProblem {
@@ -28,7 +30,7 @@ const PanelProblems: Component<{
     let button: HTMLButtonElement | undefined;
     const [open, setOpen] = createSignal(false);
     const count = () => props.problems.length;
-    const label = () => `${props.panelName}: ${count() === 1 ? "1 problem" : `${count()} problems`}`;
+    const label = () => t("launcher.problems", { name: props.panelName, count: count() });
     // the last one dismissed (or cleared) leaves nothing to show
     createEffect(on(count, (n) => {
         if (n === 0) setOpen(false);
@@ -60,7 +62,7 @@ const PanelProblems: Component<{
                                 <PaperText preset="label" breakWord>{problem().title}</PaperText>
                                 <PaperText preset="hint" breakWord>{[props.several ? problem().computerName : null, time(problem().at), systemErrorWords(problem().message)].filter(Boolean).join(" · ")}</PaperText>
                             </PaperFlex>
-                            <PaperButton size="tiny" icon aria-label={`Dismiss: ${problem().title}`} onClick={() => props.onDismiss(problem())}>
+                            <PaperButton size="tiny" icon aria-label={t("launcher.dismissProblem", { title: problem().title })} onClick={() => props.onDismiss(problem())}>
                                 close
                             </PaperButton>
                         </PaperFlex>

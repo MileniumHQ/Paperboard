@@ -28,7 +28,7 @@ import {
     createHostBars,
     createPlace,
 } from "@mileniumhq/paperui";
-import { BUILTIN_BLOCKS, builtinPlaceholder } from "./lib/blockDefs";
+import { builtinBlocks, builtinPlaceholder } from "./lib/blockDefs";
 import { followInputs, registerChoicesField, setChoicesProject } from "./lib/choicesField";
 import { setLibraryTop, uiGap, type LibraryFlyout } from "./lib/libraryFlyout";
 import { tokenPixels } from "./lib/tokens";
@@ -41,12 +41,12 @@ import { createCanvas, resizeCanvas, type Canvas } from "./lib/canvas";
 import "./lib/undrawnFields";
 import { BUILTIN, parseEntry, parseRegistryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { isScheduleHat } from "./lib/schedule";
-import { SCHEDULE_OFF, nextRunText, showNextRun } from "./lib/scheduleFields";
+import { scheduleOff, nextRunText, showNextRun } from "./lib/scheduleFields";
 import { showProgress } from "./lib/progress";
 import { Console } from "./Console";
 import { blocksOn, type Notice } from "./bridge";
 import { PANEL_ID, PANEL_NAME, blocksContract, type SavedFlows } from "./panel";
-import { AUTO_START, createRunsOn, switchFailed, type PlacedProject, type ProjectsState } from "./projects/state";
+import { autoStart, createRunsOn, switchFailed, type PlacedProject, type ProjectsState } from "./projects/state";
 import { DeleteProjectModal, ProjectNameField, RenameProjectModal } from "./projects/ProjectDialogs";
 import { NewProjectModal } from "./projects/NewProjectModal";
 import { createFileActions } from "./FileActions";
@@ -56,10 +56,9 @@ import { newSecretName } from "./lib/secretNames";
 import { LibraryHeader, LibraryRail } from "./Library";
 import { createLibraryModel } from "./libraryModel";
 import { createEditorFlows, define } from "./editorFlows";
+import { t } from "./lang";
 import styles from "./Editor.module.css";
 
-const RUN_FAILED = "Couldn't run the flows";
-const LOAD_FAILED = "Couldn't load your flows";
 const HEADING_CLASSES: HeadingInfo["classes"] = { heading: styles.heading!, icon: styles.headingIcon!, badge: styles.headingBadge!, badgeText: styles.headingBadgeText! };
 
 export default function Editor(props: {
@@ -142,7 +141,7 @@ export default function Editor(props: {
         for (const block of workspace.getTopBlocks(false)) {
             if (!isScheduleHat(block.type)) continue;
             const at = next[block.id];
-            showNextRun(block, !block.isEnabled() ? null : !enabled ? SCHEDULE_OFF : at === undefined ? null : nextRunText(at, now));
+            showNextRun(block, !block.isEnabled() ? null : !enabled ? scheduleOff() : at === undefined ? null : nextRunText(at, now));
         }
     }
     const nextRuns = createMemo(() => state().nextRuns[projectId]);
@@ -165,7 +164,7 @@ export default function Editor(props: {
     onCleanup(service.keyed.progress.follow(projectId)((now) => setProgress(now ?? {})));
     service.keyed.progress.read(projectId).then(
         (now) => setProgress(now ?? {}),
-        (err: unknown) => showError("Couldn't show how far the running blocks are", err),
+        (err: unknown) => showError(t("editor.progressFailed"), err),
     );
     // the blocks filled now, so one that's done is emptied
     let filled = new Set<string>();
@@ -220,13 +219,13 @@ export default function Editor(props: {
         try {
             const flyout = workspace?.getFlyout();
             const list = flyout?.getWorkspace();
-            if (!flyout || !list?.scrollbar) throw new Error("The Library's list isn't drawn yet");
+            if (!flyout || !list?.scrollbar) throw new Error(t("editor.listNotDrawn"));
             const heading = flyout.getContents().filter((item) => item.getType() === HEADING_KIND)[library.sectionNames().indexOf(section)];
-            if (!heading) throw new Error(`The Library has no section "${section}"`);
+            if (!heading) throw new Error(t("editor.noSection", { section }));
             list.scrollbar.setY(heading.getElement().getBoundingRectangle().top * list.scale);
         } catch (err) {
             setJumpedTo(before);
-            showError("Couldn't jump to that section", err);
+            showError(t("editor.jumpFailed"), err);
         }
     }
 
@@ -241,7 +240,7 @@ export default function Editor(props: {
                 const { typeRef, computer: on } = splitTypeRef(s.typeRef);
                 return registryOf(on).typeChoices(typeRef, s.project ? { project: s.project } : {});
             },
-            report: (text) => showError("Couldn't load the choices", text),
+            report: (text) => showError(t("editor.choicesFailed"), text),
             prompt: askNamed,
         });
         // a type's values are listed in the project of the block they're in, when it's one of the type's own panel's
@@ -250,7 +249,7 @@ export default function Editor(props: {
             if (!name || name.panelId !== typeRef.slice(0, typeRef.indexOf(":"))) return undefined;
             return parseEntry(name.entry).project;
         });
-        define(BUILTIN_BLOCKS);
+        define(builtinBlocks());
         setPanelIcons(library.blockIcon);
         // a block of another computer shows which, by its name and symbol as they are now
         setComputerLooks((id) => {
@@ -279,7 +278,7 @@ export default function Editor(props: {
                 try {
                     answer = await askSecret(placeholder, set);
                 } catch (err) {
-                    showError("Couldn't ask for the secret", err);
+                    showError(t("editor.secretAskFailed"), err);
                     return null;
                 }
                 if (answer === null) return null;
@@ -289,7 +288,7 @@ export default function Editor(props: {
                 try {
                     await vault.set(name, answer.value, PANEL_ID);
                 } catch (err) {
-                    showError("Couldn't keep the secret", err);
+                    showError(t("editor.secretKeepFailed"), err);
                     return null;
                 }
                 vaulted = new Set([...vaulted, name]);
@@ -301,7 +300,7 @@ export default function Editor(props: {
                 vaulted = new Set(names);
                 showSecrets();
             },
-            (err) => showError("Couldn't read which secrets are set", err),
+            (err) => showError(t("editor.secretsReadFailed"), err),
         );
         let closed = false;
         let canvas: Canvas | undefined;
@@ -314,7 +313,7 @@ export default function Editor(props: {
                 trash: trashTile,
                 onTrash: setTrash,
                 resultsTrayClass: styles.resultsTray!,
-                onThemeFailed: (err) => showError("The blocks couldn't follow the theme", err),
+                onThemeFailed: (err) => showError(t("editor.themeFailed"), err),
                 onChange: (event) => {
                     if (event.type === Blockly.Events.VAR_CREATE || event.type === Blockly.Events.VAR_DELETE || event.type === Blockly.Events.VAR_RENAME) {
                         library.variablesChanged();
@@ -333,11 +332,11 @@ export default function Editor(props: {
             });
             workspace = canvas.workspace;
             offRegistry = blocks.onRegistryChange(flows.registryChanged);
-            flows.load().catch((err) => showError(LOAD_FAILED, err));
+            flows.load().catch((err) => showError(t("editor.loadFailed"), err));
             setReady(true);
         };
         // Blockly measures text as it draws, so it waits for the font
-        loadBlockFonts().then(start, (err) => showError("The blocks couldn't be drawn", err));
+        loadBlockFonts().then(start, (err) => showError(t("editor.drawFailed"), err));
 
         onCleanup(() => {
             closed = true;
@@ -445,7 +444,7 @@ export default function Editor(props: {
         for (const block of workspace?.getAllBlocks(false) ?? []) block.setWarningText(null, "run");
         clearedLogId = shownLogId;
         // Run starts what is saved, so the latest edits go first
-        void runs.run(RUN_FAILED, async () => {
+        void runs.run(t("editor.runFailed"), async () => {
             await flows.saveNow();
             await service.calls.runFlows({ project: projectId });
         });
@@ -460,9 +459,9 @@ export default function Editor(props: {
     // the latest edits are saved before the canvas goes, before a copy is made
     // of what was saved, and before anything new is made, so a save that fails
     // leaves nothing made behind
-    const saveFirst = async (missing = "") => {
+    const saveFirst = async (forCopy = false) => {
         const saved = await flows.flush();
-        if (!saved.ok) throw new Error(`Your latest changes are not saved${missing}: ${saved.message}`);
+        if (!saved.ok) throw new Error(forCopy ? t("editor.unsavedForCopy", { reason: saved.message }) : t("editor.unsaved", { reason: saved.message }));
     };
     // New project asks what to start with; this one's edits are saved first, so a save that fails leaves nothing made
     const [creating, setCreating] = createSignal(false);
@@ -473,13 +472,13 @@ export default function Editor(props: {
         props.onOpen(made);
     };
     const copyProject = () =>
-        change("Project not copied", async () => {
-            await saveFirst(", so the copy would miss them");
+        change(t("editor.copyFailed"), async () => {
+            await saveFirst(true);
             const copy = await props.projects.duplicate(props.project());
             props.onOpen(copy);
         });
     const goHome = () =>
-        change("Project not closed", async () => {
+        change(t("editor.closeFailed"), async () => {
             await saveFirst();
             props.onHome();
         });
@@ -508,7 +507,7 @@ export default function Editor(props: {
     const leaveAway = () => {
         const away = flows.unsaved() && computerAway(place(), PANEL_NAME);
         if (!away) return props.onHome();
-        void askLeave(`${away.title}.`).then((leave) => {
+        void askLeave(t("editor.awayTitle", { title: away.title })).then((leave) => {
             if (!leave) return;
             flows.discard();
             props.onHome();
@@ -548,7 +547,7 @@ export default function Editor(props: {
             <div class={styles.topbar}>
                 <PaperFlex direction="row" align="center" gap="half" padding="half" background="surface" fullWidth>
                     <Show when={!hostBars()}>
-                        <PaperButton icon variant="text" title="All projects" aria-label="All projects" disabled={working()} onClick={() => void goHome()}>
+                        <PaperButton icon variant="text" title={t("common.allProjects")} aria-label={t("common.allProjects")} disabled={working()} onClick={() => void goHome()}>
                             <PaperIcon>arrow_back</PaperIcon>
                         </PaperButton>
                     </Show>
@@ -557,46 +556,46 @@ export default function Editor(props: {
                             <ProjectNameField
                                 name={props.project().name}
                                 onRename={(name) => props.projects.rename(props.project(), name)}
-                                onFailed={(err) => showError("Couldn't rename the project", err)}
+                                onFailed={(err) => showError(t("projectDialogs.renameFailed"), err)}
                             />
                             {/* where it runs, as its card says: with one computer there's nowhere else */}
                             <Show when={props.projects.several()}>
-                                <PaperFlex direction="row" align="center" gap="onefourth" title={`Runs on ${props.project().computerName}`}>
+                                <PaperFlex direction="row" align="center" gap="onefourth" title={t("editor.runsOn", { computer: props.project().computerName })}>
                                     <PaperIcon>{props.project().computerIcon}</PaperIcon>
                                     <PaperText preset="section">{props.project().computerName}</PaperText>
                                 </PaperFlex>
                             </Show>
                         </PaperFlex>
                         <PaperMenuBar aria-label={props.project().name}>
-                            <PaperMenuBarMenu label="Project" size="tiny">
+                            <PaperMenuBarMenu label={t("editor.projectMenu")} size="tiny">
                                 <PaperContextMenuItem icon="add" disabled={working()} onClick={() => setCreating(true)}>
-                                    New project
+                                    {t("home.newProject")}
                                 </PaperContextMenuItem>
                                 <PaperContextMenuItem icon="file_copy" disabled={working() || !ready()} onClick={() => void copyProject()}>
-                                    Make a copy
+                                    {t("common.makeCopy")}
                                 </PaperContextMenuItem>
                                 <PaperContextMenuItem icon="edit" onClick={() => setRenaming(true)}>
-                                    Rename
+                                    {t("common.rename")}
                                 </PaperContextMenuItem>
                                 <PaperSeparator role="separator" />
                                 <PaperContextMenuItem icon="delete" danger onClick={() => setDeleting(true)}>
-                                    Delete
+                                    {t("common.delete")}
                                 </PaperContextMenuItem>
                             </PaperMenuBarMenu>
-                            <PaperMenuBarMenu label="File" size="tiny">
+                            <PaperMenuBarMenu label={t("editor.fileMenu")} size="tiny">
                                 <PaperContextMenuItem icon="file_export" disabled={file.busy() || !flows.loaded()} onClick={() => void file.exportFlows()}>
-                                    Export
+                                    {t("editor.export")}
                                 </PaperContextMenuItem>
                                 <PaperContextMenuItem icon="file_open" disabled={file.busy() || !flows.loaded()} onClick={() => void file.importFlows()}>
-                                    Import
+                                    {t("editor.import")}
                                 </PaperContextMenuItem>
                             </PaperMenuBarMenu>
-                            <PaperMenuBarMenu label="Backup" size="tiny">
+                            <PaperMenuBarMenu label={t("editor.backupMenu")} size="tiny">
                                 <PaperContextMenuItem icon="backup" disabled={file.busy()} onClick={() => void file.createBackup()}>
-                                    Create backup
+                                    {t("editor.createBackup")}
                                 </PaperContextMenuItem>
                                 <PaperContextMenuItem icon="settings_backup_restore" disabled={file.busy()} onClick={() => void file.openLoad()}>
-                                    Load backup
+                                    {t("editor.loadBackup")}
                                 </PaperContextMenuItem>
                             </PaperMenuBarMenu>
                         </PaperMenuBar>
@@ -606,11 +605,11 @@ export default function Editor(props: {
                             <PaperFlex direction="row" align="center" gap="half">
                                 <PaperToggle
                                     checked={props.project().enabled}
-                                    aria-label={AUTO_START}
-                                    title="When off, this project's flows don't start on their events"
+                                    aria-label={autoStart()}
+                                    title={t("editor.autoStartHint")}
                                     onChange={setEnabled}
                                 />
-                                <PaperText preset="hint">{AUTO_START}</PaperText>
+                                <PaperText preset="hint">{autoStart()}</PaperText>
                             </PaperFlex>
                         </label>
                         <PaperFlex direction="row" align="center" gap="half">
@@ -619,15 +618,15 @@ export default function Editor(props: {
                                     variant="danger"
                                     icon
                                     disabled={running() === 0}
-                                    onClick={() => service.calls.stopFlows({ project: projectId }).catch((err) => showError("Couldn't stop the flows", err))}
-                                    title={running() === 1 ? "Stop the flow running now" : `Stop the ${running()} flows running now`}
-                                    aria-label="Stop"
+                                    onClick={() => service.calls.stopFlows({ project: projectId }).catch((err) => showError(t("editor.stopFailed"), err))}
+                                    title={t("editor.stop", { count: running() })}
+                                    aria-label={t("editor.stopLabel")}
                                 >
                                     <PaperIcon>stop</PaperIcon>
                                 </PaperButton>
                             </PaperEffect>
                             <PaperEffect variant="success">
-                                <PaperButton variant="success" icon disabled={!ready()} onClick={run} title="Run the flows that start when Run is clicked, or with none, the schedules once" aria-label="Run">
+                                <PaperButton variant="success" icon disabled={!ready()} onClick={run} title={t("editor.runHint")} aria-label={t("editor.run")}>
                                     <PaperIcon>play_arrow</PaperIcon>
                                 </PaperButton>
                             </PaperEffect>
@@ -638,19 +637,19 @@ export default function Editor(props: {
             <file.LoadBackupModal />
             <PaperModal
                 open={leaving() !== null}
-                title="Your latest changes aren't saved"
+                title={t("editor.leaveTitle")}
                 size="small"
                 onClose={() => answerLeave(false)}
                 footer={
                     <>
-                        <PaperButton variant="text" onClick={() => answerLeave(false)}>Stay</PaperButton>
-                        <PaperButton variant="danger" onClick={() => answerLeave(true)}>Leave without them</PaperButton>
+                        <PaperButton variant="text" onClick={() => answerLeave(false)}>{t("editor.stay")}</PaperButton>
+                        <PaperButton variant="danger" onClick={() => answerLeave(true)}>{t("editor.leave")}</PaperButton>
                     </>
                 }
             >
                 <PaperFlex direction="column" gap="half">
                     <PaperText preset="text">{leaving()?.why}</PaperText>
-                    <PaperText preset="hint">Stay to keep them on the canvas, or leave without them.</PaperText>
+                    <PaperText preset="hint">{t("editor.leaveHint")}</PaperText>
                 </PaperFlex>
             </PaperModal>
             <NewProjectModal open={creating()} projects={props.projects} runsOn={runsOn} onCreate={newProject} onClose={() => setCreating(false)} />
@@ -683,9 +682,9 @@ export default function Editor(props: {
                                 <div class={styles.cover}>
                                     <PaperError
                                         fill
-                                        title={LOAD_FAILED}
+                                        title={t("editor.loadFailed")}
                                         error={why()}
-                                        action={{ label: "Try again", disabled: loadingAgain(), onClick: loadAgain }}
+                                        action={{ label: t("common.tryAgain"), disabled: loadingAgain(), onClick: loadAgain }}
                                     />
                                 </div>
                             )}
@@ -693,9 +692,9 @@ export default function Editor(props: {
                         <Show when={!flows.loadError()}>
                             <Show when={collapsed()}>
                                 <div ref={expandButton} class={styles.expand}>
-                                    <PaperButton size="tiny" onClick={() => setCollapsed(false)} title="Open the Library">
+                                    <PaperButton size="tiny" onClick={() => setCollapsed(false)} title={t("editor.openLibrary")}>
                                         <PaperIcon>menu_open</PaperIcon>
-                                        Library
+                                        {t("editor.library")}
                                     </PaperButton>
                                 </div>
                             </Show>
@@ -723,13 +722,13 @@ export default function Editor(props: {
                         </Show>
                         <div class={styles.bottomRight}>
                             <PaperFlex direction="column" gap="half">
-                                <PaperButton variant="primary" icon onClick={() => zoom(1)} title="Zoom in" aria-label="Zoom in">
+                                <PaperButton variant="primary" icon onClick={() => zoom(1)} title={t("editor.zoomIn")} aria-label={t("editor.zoomIn")}>
                                     <PaperIcon>add</PaperIcon>
                                 </PaperButton>
-                                <PaperButton variant="primary" icon onClick={() => zoom(-1)} title="Zoom out" aria-label="Zoom out">
+                                <PaperButton variant="primary" icon onClick={() => zoom(-1)} title={t("editor.zoomOut")} aria-label={t("editor.zoomOut")}>
                                     <PaperIcon>remove</PaperIcon>
                                 </PaperButton>
-                                <PaperButton variant="primary" icon onClick={resetView} title="Reset the view" aria-label="Reset the view">
+                                <PaperButton variant="primary" icon onClick={resetView} title={t("editor.resetView")} aria-label={t("editor.resetView")}>
                                     <PaperIcon>center_focus_strong</PaperIcon>
                                 </PaperButton>
                             </PaperFlex>
@@ -737,7 +736,7 @@ export default function Editor(props: {
                                 ref={trashTile}
                                 class={styles.trash}
                                 classList={{ [styles.trashDragging!]: trash().dragging, [styles.trashOver!]: trash().over }}
-                                title="Drop a block here to delete it"
+                                title={t("editor.trash")}
                             >
                                 <PaperIcon>{trash().over ? "delete_forever" : "delete"}</PaperIcon>
                             </div>
@@ -745,7 +744,7 @@ export default function Editor(props: {
                     </div>
                     <Show when={log().length > 0}>
                         <div class={styles.dock}>
-                            <Console entries={log()} onClear={() => service.calls.clearLog({ project: projectId }).catch((err) => showError("Couldn't clear the log", err))} />
+                            <Console entries={log()} onClear={() => service.calls.clearLog({ project: projectId }).catch((err) => showError(t("editor.clearLogFailed"), err))} />
                         </div>
                     </Show>
                 </div>

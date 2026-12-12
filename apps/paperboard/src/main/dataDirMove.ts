@@ -25,6 +25,7 @@ import * as path from "path";
 import { defaultDataDir, isAbsoluteDir, locationFile, parseLocation, type DataLocation } from "@mileniumhq/paperapi/dataDir";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { writeFileAtomicSync } from "@mileniumhq/paperapi/fs";
+import { t } from "../shared/lang";
 
 /** Whose data: a home folder, and the environment that says where its app data is. */
 export interface Account {
@@ -83,16 +84,16 @@ function plainly(err: unknown): string {
     const file = (err as NodeJS.ErrnoException | undefined)?.path;
     switch (errorCode(err)) {
         case "ENOSPC":
-            return "The disk is full.";
+            return t("dataDirMove.diskFull");
         case "EACCES":
         case "EPERM":
-            return "You can't write in that folder.";
+            return t("dataDirMove.notWritable");
         case "EROFS":
-            return "That disk is read-only.";
+            return t("dataDirMove.readOnly");
         case "ENOENT":
-            return file ? `${file} isn't there.` : `${errorMessage(err)}.`;
+            return file ? t("dataDirMove.missing", { path: file }) : t("dataDirMove.reason", { reason: errorMessage(err) });
         default:
-            return `${errorMessage(err)}.`;
+            return t("dataDirMove.reason", { reason: errorMessage(err) });
     }
 }
 
@@ -142,54 +143,52 @@ function contains(outer: string, inner: string): boolean {
 
 /** Why `to` can't hold the data in `from` because one is inside the other, or null. */
 function overlap(from: string, to: string): string | null {
-    if (same(path.resolve(from), path.resolve(to))) return "That's the folder Paperboard uses now.";
-    if (contains(from, to)) return contains(to, from) ? "That's the folder Paperboard uses now." : "That folder is inside the one Paperboard uses now.";
-    if (contains(to, from)) return "The folder Paperboard uses now is inside that one.";
+    if (same(path.resolve(from), path.resolve(to))) return t("dataDirMove.sameFolder");
+    if (contains(from, to)) return contains(to, from) ? t("dataDirMove.sameFolder") : t("dataDirMove.insideCurrent");
+    if (contains(to, from)) return t("dataDirMove.currentInside");
     return null;
 }
 
 const isPaperboardFolder = (dir: string) => fs.existsSync(path.join(dir, "local")) || fs.existsSync(path.join(dir, "panels"));
 
-const UNREADABLE = "That folder can't be read.";
-
 /** Why the data can't go to `to`, or null when it can. */
 export function refusalFor(current: string, to: string, migrate: boolean): string | null {
-    if (!isAbsoluteDir(to)) return "Choose a full folder path.";
+    if (!isAbsoluteDir(to)) return t("dataDirMove.fullPath");
     const target = path.resolve(to);
     let overlapping: string | null;
     try {
         overlapping = overlap(current, target);
     } catch { // quiet: the refusal is shown on the folder field
-        return UNREADABLE;
+        return t("dataDirMove.unreadable");
     }
     if (overlapping) return overlapping;
     let stat: fs.Stats | undefined;
     try {
         stat = fs.statSync(target);
     } catch (err) {
-        if (errorCode(err) !== "ENOENT") return UNREADABLE;
+        if (errorCode(err) !== "ENOENT") return t("dataDirMove.unreadable");
     }
-    if (stat && !stat.isDirectory()) return "That's a file, not a folder.";
+    if (stat && !stat.isDirectory()) return t("dataDirMove.isFile");
     let inside: string[];
     try {
         inside = stat ? contents(target) : [];
     } catch { // quiet: the refusal is shown on the folder field
-        return UNREADABLE;
+        return t("dataDirMove.unreadable");
     }
-    if (migrate && inside.length > 0) return "Choose an empty folder to move into.";
-    if (!migrate && inside.length > 0 && !isPaperboardFolder(target)) return "That folder holds other files. Choose an empty folder, or one Paperboard used before.";
+    if (migrate && inside.length > 0) return t("dataDirMove.notEmpty");
+    if (!migrate && inside.length > 0 && !isPaperboardFolder(target)) return t("dataDirMove.otherFiles");
     // the nearest folder that exists is where the new one is made
     let up = target;
     while (!fs.existsSync(up)) {
         const parent = path.dirname(up);
         // a drive or share that isn't there
-        if (parent === up) return `${up} isn't there.`;
+        if (parent === up) return t("dataDirMove.missing", { path: up });
         up = parent;
     }
     try {
         fs.accessSync(up, fs.constants.W_OK);
     } catch { // quiet: the refusal is shown on the folder field
-        return `You can't write in ${up}.`;
+        return t("dataDirMove.cannotWrite", { path: up });
     }
     return null;
 }
@@ -270,11 +269,11 @@ function switchData(from: string, to: string, account: Account): Error | null {
         inside = contents(to);
     } catch (err) {
         writeLocation(account, { dir: from });
-        return new Error(`${plainly(err)} Your data is still where it was.`);
+        return new Error(t("dataDirMove.stillThere", { reason: plainly(err) }));
     }
     if (inside.length > 0 && !isPaperboardFolder(to)) {
         writeLocation(account, { dir: from });
-        return new Error(`${to} has other files in it now. Your data is still where it was.`);
+        return new Error(t("dataDirMove.stillThere", { reason: t("dataDirMove.otherFilesNow", { path: to }) }));
     }
     writeLocation(account, { dir: to });
     return null;
@@ -307,17 +306,16 @@ async function moveData(from: string, to: string, account: Account, onProgress: 
     const giveUp = (why: string) => {
         // first, so the next start opens on the data whatever happens below
         writeLocation(account, { dir: from });
-        let left = "";
         // `to` was empty when the move began: what is in it now, this start put there
         if (filling) {
             try {
                 clearFolder(to);
                 if (madeTo) fs.rmSync(to, { recursive: true, force: true });
             } catch (err) {
-                left = ` What was copied to ${to} couldn't be removed: ${plainly(err)} You can delete it yourself.`;
+                return new Error(t("dataDirMove.stillThereLeft", { reason: why, path: to, cleanup: plainly(err) }));
             }
         }
-        return new Error(`${why} Your data is still where it was.${left}`);
+        return new Error(t("dataDirMove.stillThere", { reason: why }));
     };
     if (!fs.existsSync(from)) {
         // a rename that was done when the last start stopped
@@ -326,7 +324,7 @@ async function moveData(from: string, to: string, account: Account, onProgress: 
             return null;
         }
         // a drive that isn't plugged in yet: the data is somewhere, not here
-        return giveUp(`${from} isn't there.`);
+        return giveUp(t("dataDirMove.missing", { path: from }));
     }
     try {
         // checked again here: the folders may have changed since the move was chosen
@@ -335,7 +333,7 @@ async function moveData(from: string, to: string, account: Account, onProgress: 
         // a move into `to` that stopped part way left its staging folder, and
         // everything else in `to` came from it: it is redone from the start
         if (fs.existsSync(staging)) clearFolder(to);
-        if (contents(to).length > 0) return giveUp(`${to} isn't empty anymore.`);
+        if (contents(to).length > 0) return giveUp(t("dataDirMove.notEmptyAnymore", { path: to }));
         // one disk: one rename
         try {
             fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -373,7 +371,7 @@ async function moveData(from: string, to: string, account: Account, onProgress: 
     try {
         clearFolder(from);
     } catch (err) {
-        return new MovedWithLeftovers(`Some files were left in ${from}. ${plainly(err)} You can delete them yourself.`);
+        return new MovedWithLeftovers(t("dataDirMove.leftovers", { path: from, reason: plainly(err) }));
     }
     try {
         fs.rmdirSync(from);

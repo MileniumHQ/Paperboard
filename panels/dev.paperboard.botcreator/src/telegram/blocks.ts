@@ -1,6 +1,7 @@
 // One Telegram bot's commands and values, bound to its live session, and
 // the builders (buttons) only its flows use. Each block is one Bot API call;
 // this file says what it takes and gives.
+import { t } from "../lang";
 import type { Api } from "grammy";
 import type { InlineKeyboardButton, InlineKeyboardMarkup } from "grammy/types";
 import type { BlockCommandDefinition, BlockInputDefinition, BlockSet, BlockValueDefinition, BlocksProjectHandle } from "@mileniumhq/paperapi";
@@ -69,51 +70,51 @@ const ALL_PERMISSIONS = {
 };
 const NO_PERMISSIONS = Object.fromEntries(Object.keys(ALL_PERMISSIONS).map((key) => [key, false]));
 
-const chat = { type: "telegram-chat", name: "Chat" } as const;
-const user = { type: "telegram-user", name: "User" } as const;
-const message = { type: "telegram-message", name: "Message" } as const;
-const text = { type: "text", name: "Text", maxLength: TEXT_MAX } as const;
-const format: BlockInputDefinition = {
+const chat = () => ({ type: "telegram-chat", name: t("names.chat") } as const);
+const user = () => ({ type: "telegram-user", name: t("names.user") } as const);
+const message = () => ({ type: "telegram-message", name: t("names.message") } as const);
+const text = () => ({ type: "text", name: t("names.text"), maxLength: TEXT_MAX } as const);
+const format = (): BlockInputDefinition => ({
     type: "text",
-    name: "Format",
-    choices: [choice("as plain text", "plain"), choice("as Markdown", "Markdown"), choice("as HTML", "HTML")],
-};
-const buttons = { type: "list<telegram-button>", name: "Buttons", optional: true } as const;
+    name: t("telegram.shared.format.name"),
+    choices: [choice(t("telegram.shared.format.choices.plain"), "plain"), choice(t("telegram.shared.format.choices.markdown"), "Markdown"), choice(t("telegram.shared.format.choices.html"), "HTML")],
+});
+const buttons = () => ({ type: "list<telegram-button>", name: t("names.buttons"), optional: true } as const);
 // Telegram tells a bot who answered only a poll that isn't anonymous
-const anonymous: BlockInputDefinition = { type: "boolean", name: "Anonymous", choices: [choice("anonymous", true), choice("showing who answered", false)] };
-const topic = { type: "number", name: "Topic", description: "A forum topic's ID; none for the chat itself", optional: true, integer: true, min: 0 } as const;
+const anonymous = (): BlockInputDefinition => ({ type: "boolean", name: t("telegram.shared.anonymous.name"), choices: [choice(t("telegram.shared.anonymous.choices.anonymous"), true), choice(t("telegram.shared.anonymous.choices.showingWhoAnswered"), false)] });
+const topic = () => ({ type: "number", name: t("names.topic"), description: t("telegram.shared.topic.description"), optional: true, integer: true, min: 0 } as const);
 
 function parseMode(value: unknown): { parse_mode?: "Markdown" | "HTML" } {
     if (value === "Markdown" || value === "HTML") return { parse_mode: value };
     if (value === undefined || value === "plain") return {};
-    throw new Error(`"${String(value)}" isn't a format: plain, Markdown or HTML`);
+    throw new Error(t("telegram.errors.isntAFormatPlainMarkdown", { value: String(value) }));
 }
 
 /** Buttons under a message: a Button Row is one row, any other button a row of its own. */
 export function inlineKeyboard(items: unknown): { reply_markup?: InlineKeyboardMarkup } {
     if (items === undefined || items === null) return {};
-    if (!Array.isArray(items)) throw new Error("Buttons must be a list");
+    if (!Array.isArray(items)) throw new Error(t("slack.errors.buttonsMustBeAList"));
     const rows = (items as TelegramButton[]).map((item) => {
         if (item?.kind === "row" && Array.isArray(item.buttons)) return item.buttons;
         if (item?.kind === "button" && item.button) return [item.button];
-        throw new Error("Buttons only takes Telegram's Button and Button Row");
+        throw new Error(t("telegram.errors.buttonsOnlyTakesTelegramsButton"));
     });
-    if (rows.flat().length > 100) throw new Error("A message has at most 100 buttons");
+    if (rows.flat().length > 100) throw new Error(t("telegram.errors.aMessageHasAtMost"));
     return rows.length ? { reply_markup: { inline_keyboard: rows } } : {};
 }
 
 function buildButton(label: unknown, buttonId: unknown, url: unknown): InlineKeyboardButton {
     const shown = typeof label === "string" ? label.trim() : "";
-    if (!shown) throw new Error("A button needs a label");
+    if (!shown) throw new Error(t("slack.errors.aButtonNeedsALabel"));
     const id = typeof buttonId === "string" ? buttonId : "";
     const link = typeof url === "string" ? url.trim() : "";
-    if (id && link) throw new Error(`The button "${shown}" has a Button ID and a link. A button does one: starts a flow, or opens a link`);
+    if (id && link) throw new Error(t("telegram.errors.theButtonHasAButton", { shown }));
     if (link) {
-        if (!/^(https?|tg):\/\//i.test(link)) throw new Error(`"${link}" isn't a link a Telegram button can open: it starts with https://, http:// or tg://`);
+        if (!/^(https?|tg):\/\//i.test(link)) throw new Error(t("telegram.errors.isntALinkATelegram", { link }));
         return { text: shown, url: link };
     }
-    if (!id) throw new Error(`The button "${shown}" needs a Button ID, or a link`);
-    if (new TextEncoder().encode(id).length > 64) throw new Error(`The Button ID "${id}" is longer than Telegram's 64 bytes`);
+    if (!id) throw new Error(t("telegram.errors.theButtonNeedsAButton", { shown }));
+    if (new TextEncoder().encode(id).length > 64) throw new Error(t("telegram.errors.theButtonIdIsLonger", { id }));
     return { text: shown, callback_data: id };
 }
 
@@ -128,21 +129,21 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         // messages
         {
             id: "send-message",
-            name: "Send Message",
-            category: "Messages",
+            name: t("telegram.messages.sendMessage.name"),
+            category: t("categories.messages"),
             icon: "send",
-            text: "Send {text} to {chat} {format} with {buttons} in topic {topic}",
-            inputs: { text, chat, format, buttons, topic },
+            text: t("telegram.messages.sendMessage.text"),
+            inputs: { text: text(), chat: chat(), format: format(), buttons: buttons(), topic: topic() },
             output: "telegram-message",
             run: async (i) => ref(await call((a) => a.sendMessage(chatId(i.chat), i.text, { ...parseMode(i.format), ...inlineKeyboard(i.buttons), ...inTopic(i.topic) }))),
         },
         {
             id: "reply-to-message",
-            name: "Reply to Message",
-            category: "Messages",
+            name: t("telegram.messages.replyToMessage.name"),
+            category: t("categories.messages"),
             icon: "reply",
-            text: "Reply to {message} with {text} {format} and {buttons}",
-            inputs: { message, text, format, buttons },
+            text: t("telegram.messages.replyToMessage.text"),
+            inputs: { message: message(), text: text(), format: format(), buttons: buttons() },
             output: "telegram-message",
             run: async (i) => {
                 const at = messageRef(i.message);
@@ -151,12 +152,12 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         },
         {
             id: "edit-message",
-            name: "Edit Message",
-            category: "Messages",
+            name: t("telegram.messages.editMessage.name"),
+            category: t("categories.messages"),
             icon: "edit",
-            description: "Edits a message the bot sent. Without buttons, its buttons go",
-            text: "Edit {message} to say {text} {format} with {buttons}",
-            inputs: { message, text, format, buttons },
+            description: t("descriptions.editsAMessageTheBot"),
+            text: t("telegram.messages.editMessage.text"),
+            inputs: { message: message(), text: text(), format: format(), buttons: buttons() },
             run: async (i) => {
                 const at = messageRef(i.message);
                 await call((a) => a.editMessageText(at.chat, at.id, i.text, { ...parseMode(i.format), ...inlineKeyboard(i.buttons) }));
@@ -164,12 +165,12 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         },
         {
             id: "delete-message",
-            name: "Delete Message",
-            category: "Messages",
+            name: t("telegram.messages.deleteMessage.name"),
+            category: t("categories.messages"),
             icon: "delete",
-            description: "The bot's own messages, or anyone's where it's an admin. Telegram only deletes messages under two days old",
-            text: "Delete {message}",
-            inputs: { message },
+            description: t("telegram.messages.deleteMessage.description"),
+            text: t("telegram.messages.deleteMessage.text"),
+            inputs: { message: message() },
             run: async (i) => {
                 const at = messageRef(i.message);
                 await call((a) => a.deleteMessage(at.chat, at.id));
@@ -177,11 +178,11 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         },
         {
             id: "forward-message",
-            name: "Forward Message",
-            category: "Messages",
+            name: t("telegram.messages.forwardMessage.name"),
+            category: t("categories.messages"),
             icon: "forward",
-            text: "Forward {message} to {chat}",
-            inputs: { message, chat },
+            text: t("telegram.messages.forwardMessage.text"),
+            inputs: { message: message(), chat: chat() },
             output: "telegram-message",
             run: async (i) => {
                 const at = messageRef(i.message);
@@ -190,12 +191,12 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         },
         {
             id: "pin-message",
-            name: "Pin Message",
-            category: "Messages",
+            name: t("telegram.messages.pinMessage.name"),
+            category: t("categories.messages"),
             icon: "push_pin",
-            description: "In a group the bot must be an admin that can pin",
-            text: "Pin {message}, {notify}",
-            inputs: { message, notify: { type: "boolean", name: "Notify", choices: [choice("telling everyone", true), choice("quietly", false)] } },
+            description: t("telegram.messages.pinMessage.description"),
+            text: t("telegram.messages.pinMessage.text"),
+            inputs: { message: message(), notify: { type: "boolean", name: t("telegram.messages.pinMessage.inputs.notify.name"), choices: [choice(t("telegram.messages.pinMessage.inputs.notify.choices.tellingEveryone"), true), choice(t("telegram.messages.pinMessage.inputs.notify.choices.quietly"), false)] } },
             run: async (i) => {
                 const at = messageRef(i.message);
                 await call((a) => a.pinChatMessage(at.chat, at.id, { disable_notification: !i.notify }));
@@ -203,11 +204,11 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         },
         {
             id: "unpin-message",
-            name: "Unpin Message",
-            category: "Messages",
+            name: t("telegram.messages.unpinMessage.name"),
+            category: t("categories.messages"),
             icon: "keep_off",
-            text: "Unpin {message}",
-            inputs: { message },
+            text: t("telegram.messages.unpinMessage.text"),
+            inputs: { message: message() },
             run: async (i) => {
                 const at = messageRef(i.message);
                 await call((a) => a.unpinChatMessage(at.chat, at.id));
@@ -215,76 +216,76 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         },
         {
             id: "send-photo",
-            name: "Send Photo",
-            category: "Messages",
+            name: t("telegram.messages.sendPhoto.name"),
+            category: t("categories.messages"),
             icon: "image",
-            description: "Telegram downloads the photo from its web address itself: at most 5 MB, on the public internet",
-            text: "Send the photo at {url} to {chat} with caption {caption}",
-            inputs: { url: { type: "url", name: "Link" }, chat, caption: { type: "text", name: "Caption", optional: true, maxLength: CAPTION_MAX } },
+            description: t("telegram.messages.sendPhoto.description"),
+            text: t("telegram.messages.sendPhoto.text"),
+            inputs: { url: { type: "url", name: t("names.link") }, chat: chat(), caption: { type: "text", name: t("names.caption"), optional: true, maxLength: CAPTION_MAX } },
             output: "telegram-message",
             run: async (i) => ref(await call((a) => a.sendPhoto(chatId(i.chat), i.url, { ...(optionalText(i.caption) ? { caption: i.caption } : {}) }))),
         },
         {
             id: "send-file",
-            name: "Send File",
-            category: "Messages",
+            name: t("telegram.messages.sendFile.name"),
+            category: t("categories.messages"),
             icon: "attach_file",
-            description: "Telegram downloads the file from its web address itself: at most 20 MB, on the public internet",
-            text: "Send the file at {url} to {chat} with caption {caption}",
-            inputs: { url: { type: "url", name: "Link" }, chat, caption: { type: "text", name: "Caption", optional: true, maxLength: CAPTION_MAX } },
+            description: t("telegram.messages.sendFile.description"),
+            text: t("telegram.messages.sendFile.text"),
+            inputs: { url: { type: "url", name: t("names.link") }, chat: chat(), caption: { type: "text", name: t("names.caption"), optional: true, maxLength: CAPTION_MAX } },
             output: "telegram-message",
             run: async (i) => ref(await call((a) => a.sendDocument(chatId(i.chat), i.url, { ...(optionalText(i.caption) ? { caption: i.caption } : {}) }))),
         },
         {
             id: "send-location",
-            name: "Send Location",
-            category: "Messages",
+            name: t("telegram.messages.sendLocation.name"),
+            category: t("categories.messages"),
             icon: "location_on",
-            text: "Send the location {latitude}, {longitude} to {chat}",
+            text: t("telegram.messages.sendLocation.text"),
             inputs: {
-                latitude: { type: "number", name: "Latitude", min: -90, max: 90 },
-                longitude: { type: "number", name: "Longitude", min: -180, max: 180 },
-                chat,
+                latitude: { type: "number", name: t("telegram.messages.sendLocation.inputs.latitude.name"), min: -90, max: 90 },
+                longitude: { type: "number", name: t("telegram.messages.sendLocation.inputs.longitude.name"), min: -180, max: 180 },
+                chat: chat(),
             },
             output: "telegram-message",
             run: async (i) => ref(await call((a) => a.sendLocation(chatId(i.chat), i.latitude, i.longitude))),
         },
         {
             id: "send-dice",
-            name: "Roll Dice",
-            category: "Messages",
+            name: t("telegram.messages.sendDice.name"),
+            category: t("categories.messages"),
             icon: "casino",
-            description: "Telegram rolls it, animated, and gives what it landed on: 1 to 6, or 1 to 64 for the slot machine",
-            text: "Roll {emoji} in {chat}",
-            inputs: { emoji: { type: "text", name: "Dice", choices: DICE.map((d) => choice(d, d)) }, chat },
+            description: t("telegram.messages.sendDice.description"),
+            text: t("telegram.messages.sendDice.text"),
+            inputs: { emoji: { type: "text", name: t("telegram.messages.sendDice.inputs.emoji.name"), choices: DICE.map((d) => choice(d, d)) }, chat: chat() },
             output: "number",
-            outputName: "Result",
+            outputName: t("telegram.messages.sendDice.output"),
             run: async (i) => (await call((a) => a.sendDice(chatId(i.chat), i.emoji))).dice.value,
         },
         {
             id: "show-typing",
-            name: "Show Typing",
-            category: "Messages",
+            name: t("telegram.messages.showTyping.name"),
+            category: t("categories.messages"),
             icon: "more_horiz",
-            description: "For about five seconds, or until the bot sends a message",
-            text: "Show typing in {chat}",
-            inputs: { chat },
+            description: t("telegram.messages.showTyping.description"),
+            text: t("telegram.messages.showTyping.text"),
+            inputs: { chat: chat() },
             run: async (i) => {
                 await call((a) => a.sendChatAction(chatId(i.chat), "typing"));
             },
         },
         {
             id: "send-poll",
-            name: "Send Poll",
-            category: "Messages",
+            name: t("telegram.messages.sendPoll.name"),
+            category: t("categories.messages"),
             icon: "ballot",
-            text: "Send poll {question} to {chat} with {answers}, {anonymous}, {multiple}",
+            text: t("telegram.messages.sendPoll.text"),
             inputs: {
-                question: { type: "text", name: "Question", maxLength: 300 },
-                chat,
-                answers: { type: "list<text>", name: "Answers", description: "2 to 10" },
-                anonymous,
-                multiple: { type: "boolean", name: "Answers Each", choices: [choice("one answer each", false), choice("several answers each", true)] },
+                question: { type: "text", name: t("names.question"), maxLength: 300 },
+                chat: chat(),
+                answers: { type: "list<text>", name: t("names.answers"), description: t("descriptions.2To10") },
+                anonymous: anonymous(),
+                multiple: { type: "boolean", name: t("names.answersEach"), choices: [choice(t("choices.oneAnswerEach"), false), choice(t("choices.severalAnswersEach"), true)] },
             },
             output: "telegram-message",
             run: async (i) => {
@@ -296,23 +297,23 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         },
         {
             id: "send-quiz",
-            name: "Send Quiz",
-            category: "Messages",
+            name: t("telegram.messages.sendQuiz.name"),
+            category: t("categories.messages"),
             icon: "quiz",
-            description: "A poll with one right answer, counted from 1. The explanation shows to whoever picks a wrong one",
-            text: "Send quiz {question} to {chat} with {answers}, the right one {correct}, explaining {explanation}, {anonymous}",
+            description: t("telegram.messages.sendQuiz.description"),
+            text: t("telegram.messages.sendQuiz.text"),
             inputs: {
-                question: { type: "text", name: "Question", maxLength: 300 },
-                chat,
-                answers: { type: "list<text>", name: "Answers", description: "2 to 10" },
-                correct: { type: "number", name: "Right Answer", integer: true, min: 1, max: 10 },
-                explanation: { type: "text", name: "Explanation", optional: true, maxLength: 200 },
-                anonymous,
+                question: { type: "text", name: t("names.question"), maxLength: 300 },
+                chat: chat(),
+                answers: { type: "list<text>", name: t("names.answers"), description: t("descriptions.2To10") },
+                correct: { type: "number", name: t("telegram.messages.sendQuiz.inputs.correct.name"), integer: true, min: 1, max: 10 },
+                explanation: { type: "text", name: t("telegram.messages.sendQuiz.inputs.explanation.name"), optional: true, maxLength: 200 },
+                anonymous: anonymous(),
             },
             output: "telegram-message",
             run: async (i) => {
                 const answers = pollAnswers(i.answers);
-                if (i.correct > answers.length) throw new Error(`The right answer is ${i.correct}, but the quiz has ${answers.length} answers`);
+                if (i.correct > answers.length) throw new Error(t("telegram.errors.theRightAnswerIsBut", { correct: i.correct, length: answers.length }));
                 const sent = await call((a) =>
                     a.sendPoll(chatId(i.chat), i.question, answers, { type: "quiz", is_anonymous: i.anonymous, correct_option_ids: [i.correct - 1], ...(optionalText(i.explanation) ? { explanation: i.explanation } : {}) }),
                 );
@@ -323,110 +324,110 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         // reactions
         {
             id: "add-reaction",
-            name: "React to Message",
-            category: "Reactions",
+            name: t("telegram.reactions.addReaction.name"),
+            category: t("categories.reactions"),
             icon: "add_reaction",
-            description: "One of the emoji Telegram allows as a reaction. It replaces the bot's earlier reaction",
-            text: "React to {message} with {emoji}",
-            inputs: { message, emoji: { type: "text", name: "Emoji" } },
+            description: t("telegram.reactions.addReaction.description"),
+            text: t("telegram.reactions.addReaction.text"),
+            inputs: { message: message(), emoji: { type: "text", name: t("names.emoji") } },
             run: async (i) => {
                 const at = messageRef(i.message);
                 await call((a) => a.setMessageReaction(at.chat, at.id, [{ type: "emoji", emoji: i.emoji }])).catch((err: unknown) => {
-                    throw new Error(/^Reaction invalid$/.test(errorMessage(err)) ? `${i.emoji} isn't one of the reactions Telegram allows, or this chat turned it off` : errorMessage(err));
+                    throw new Error(/^Reaction invalid$/.test(errorMessage(err)) ? t("telegram.errors.reactionNotAllowed", { emoji: String(i.emoji) }) : errorMessage(err));
                 });
             },
         },
         // buttons and keyboards
         {
             id: "answer-button-press",
-            name: "Answer Button Press",
-            category: "Buttons & Menus",
+            name: t("telegram.buttonsMenus.answerButtonPress.name"),
+            category: t("categories.buttonsMenus"),
             icon: "reply",
-            description: "Shows a short note, or an alert they close, to whoever pressed. A press no flow answers in 2.5 seconds is answered for it",
-            text: "Answer {press} with {text}, {alert}",
+            description: t("telegram.buttonsMenus.answerButtonPress.description"),
+            text: t("telegram.buttonsMenus.answerButtonPress.text"),
             inputs: {
-                press: { type: "telegram-press", name: "Press" },
-                text: { type: "text", name: "Text", optional: true, maxLength: 200 },
-                alert: { type: "boolean", name: "Shown As", choices: [choice("as a note", false), choice("as an alert", true)] },
+                press: { type: "telegram-press", name: t("telegram.buttonsMenus.answerButtonPress.inputs.press.name") },
+                text: { type: "text", name: t("names.text"), optional: true, maxLength: 200 },
+                alert: { type: "boolean", name: t("telegram.buttonsMenus.answerButtonPress.inputs.alert.name"), choices: [choice(t("telegram.buttonsMenus.answerButtonPress.inputs.alert.choices.asANote"), false), choice(t("telegram.buttonsMenus.answerButtonPress.inputs.alert.choices.asAnAlert"), true)] },
             },
             run: (i) => bot.answerPress(String(i.press), optionalText(i.text), i.alert),
         },
         {
             id: "ask-for-reply",
-            name: "Ask for a Reply",
-            category: "Buttons & Menus",
+            name: t("telegram.buttonsMenus.askForReply.name"),
+            category: t("categories.buttonsMenus"),
             icon: "quickreply",
-            description: "Opens a reply to this message on their keyboard; their answer arrives as a message replying to it",
-            text: "Ask {text} in {chat}, hinting {hint}",
-            inputs: { text, chat, hint: { type: "text", name: "Hint", optional: true, maxLength: 64 } },
+            description: t("telegram.buttonsMenus.askForReply.description"),
+            text: t("telegram.buttonsMenus.askForReply.text"),
+            inputs: { text: text(), chat: chat(), hint: { type: "text", name: t("names.hint"), optional: true, maxLength: 64 } },
             output: "telegram-message",
             run: async (i) =>
                 ref(await call((a) => a.sendMessage(chatId(i.chat), i.text, { reply_markup: { force_reply: true, ...(optionalText(i.hint) ? { input_field_placeholder: i.hint } : {}) } }))),
         },
         {
             id: "show-reply-keyboard",
-            name: "Show Reply Keyboard",
-            category: "Buttons & Menus",
+            name: t("telegram.buttonsMenus.showReplyKeyboard.name"),
+            category: t("categories.buttonsMenus"),
             icon: "keyboard",
-            description: "Buttons in place of their keyboard, one per row; pressing one sends its text as a message",
-            text: "Send {text} to {chat} with keyboard {keys}, {one-time}",
+            description: t("telegram.buttonsMenus.showReplyKeyboard.description"),
+            text: t("telegram.buttonsMenus.showReplyKeyboard.text"),
             inputs: {
-                text,
-                chat,
-                keys: { type: "list<text>", name: "Keys" },
-                "one-time": { type: "boolean", name: "Hides", choices: [choice("hidden once used", true), choice("kept until hidden", false)] },
+                text: text(),
+                chat: chat(),
+                keys: { type: "list<text>", name: t("telegram.buttonsMenus.showReplyKeyboard.inputs.keys.name") },
+                "one-time": { type: "boolean", name: t("telegram.buttonsMenus.showReplyKeyboard.inputs.oneTime.name"), choices: [choice(t("telegram.buttonsMenus.showReplyKeyboard.inputs.oneTime.choices.hiddenOnceUsed"), true), choice(t("telegram.buttonsMenus.showReplyKeyboard.inputs.oneTime.choices.keptUntilHidden"), false)] },
             },
             output: "telegram-message",
             run: async (i) => {
                 const keys = (Array.isArray(i.keys) ? i.keys : []).map(String).filter((k: string) => k.trim());
-                if (!keys.length) throw new Error("A reply keyboard needs at least one key");
+                if (!keys.length) throw new Error(t("telegram.errors.aReplyKeyboardNeedsAt"));
                 return ref(await call((a) => a.sendMessage(chatId(i.chat), i.text, { reply_markup: { keyboard: keys.map((k: string) => [{ text: k }]), one_time_keyboard: i["one-time"], resize_keyboard: true } })));
             },
         },
         {
             id: "hide-reply-keyboard",
-            name: "Hide Reply Keyboard",
-            category: "Buttons & Menus",
+            name: t("telegram.buttonsMenus.hideReplyKeyboard.name"),
+            category: t("categories.buttonsMenus"),
             icon: "keyboard_hide",
-            description: "Telegram hides it with a message",
-            text: "Send {text} to {chat} and hide the keyboard",
-            inputs: { text, chat },
+            description: t("telegram.buttonsMenus.hideReplyKeyboard.description"),
+            text: t("telegram.buttonsMenus.hideReplyKeyboard.text"),
+            inputs: { text: text(), chat: chat() },
             output: "telegram-message",
             run: async (i) => ref(await call((a) => a.sendMessage(chatId(i.chat), i.text, { reply_markup: { remove_keyboard: true } }))),
         },
         // members
         {
             id: "ban-user",
-            name: "Ban User",
-            category: "Members",
+            name: t("telegram.members.banUser.name"),
+            category: t("categories.members"),
             icon: "block",
-            description: "They leave the group and can't come back until they're unbanned. The bot must be an admin",
-            text: "Ban {user} from {chat}",
-            inputs: { user, chat },
+            description: t("telegram.members.banUser.description"),
+            text: t("telegram.members.banUser.text"),
+            inputs: { user: user(), chat: chat() },
             run: async (i) => {
                 await call((a) => a.banChatMember(chatId(i.chat), userId(i.user)));
             },
         },
         {
             id: "unban-user",
-            name: "Unban User",
-            category: "Members",
+            name: t("telegram.members.unbanUser.name"),
+            category: t("categories.members"),
             icon: "lock_open",
-            description: "They can join again by a link; they aren't added back",
-            text: "Unban {user} in {chat}",
-            inputs: { user, chat },
+            description: t("telegram.members.unbanUser.description"),
+            text: t("telegram.members.unbanUser.text"),
+            inputs: { user: user(), chat: chat() },
             run: async (i) => {
                 await call((a) => a.unbanChatMember(chatId(i.chat), userId(i.user), { only_if_banned: true }));
             },
         },
         {
             id: "restrict-user",
-            name: "Mute User",
-            category: "Members",
+            name: t("telegram.members.restrictUser.name"),
+            category: t("categories.members"),
             icon: "timer",
-            description: "They can read but not send anything, for at most a year (525600 minutes). Only in supergroups",
-            text: "Mute {user} in {chat} for {minutes} minutes",
-            inputs: { user, chat, minutes: { type: "number", name: "Minutes", integer: true, min: 1, max: 525_600 } },
+            description: t("telegram.members.restrictUser.description"),
+            text: t("telegram.members.restrictUser.text"),
+            inputs: { user: user(), chat: chat(), minutes: { type: "number", name: t("names.minutes"), integer: true, min: 1, max: 525_600 } },
             run: async (i) => {
                 const until = Math.floor(Date.now() / 1000) + i.minutes * 60;
                 await call((a) => a.restrictChatMember(chatId(i.chat), userId(i.user), NO_PERMISSIONS, { until_date: until }));
@@ -434,24 +435,24 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         },
         {
             id: "unrestrict-user",
-            name: "Let User Talk Again",
-            category: "Members",
+            name: t("telegram.members.unrestrictUser.name"),
+            category: t("categories.members"),
             icon: "timer_off",
-            description: "Lifts every restriction on them; the group's own rules still apply",
-            text: "Let {user} talk again in {chat}",
-            inputs: { user, chat },
+            description: t("telegram.members.unrestrictUser.description"),
+            text: t("telegram.members.unrestrictUser.text"),
+            inputs: { user: user(), chat: chat() },
             run: async (i) => {
                 await call((a) => a.restrictChatMember(chatId(i.chat), userId(i.user), ALL_PERMISSIONS));
             },
         },
         {
             id: "promote-user",
-            name: "Make Admin",
-            category: "Members",
+            name: t("telegram.members.promoteUser.name"),
+            category: t("categories.members"),
             icon: "shield_person",
-            description: "They can manage the chat, delete messages, restrict members, invite, pin and manage topics, but not change the chat's info or make admins. A title shows only in supergroups",
-            text: "Make {user} an admin of {chat} titled {title}",
-            inputs: { user, chat, title: { type: "text", name: "Title", optional: true, maxLength: 16 } },
+            description: t("telegram.members.promoteUser.description"),
+            text: t("telegram.members.promoteUser.text"),
+            inputs: { user: user(), chat: chat(), title: { type: "text", name: t("names.title"), optional: true, maxLength: 16 } },
             run: async (i) => {
                 const where = chatId(i.chat);
                 const who = userId(i.user);
@@ -461,22 +462,22 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         },
         {
             id: "approve-join-request",
-            name: "Approve Join Request",
-            category: "Members",
+            name: t("telegram.members.approveJoinRequest.name"),
+            category: t("categories.members"),
             icon: "how_to_reg",
-            text: "Let {user} join {chat}",
-            inputs: { user, chat },
+            text: t("telegram.members.approveJoinRequest.text"),
+            inputs: { user: user(), chat: chat() },
             run: async (i) => {
                 await call((a) => a.approveChatJoinRequest(chatId(i.chat), userId(i.user)));
             },
         },
         {
             id: "decline-join-request",
-            name: "Decline Join Request",
-            category: "Members",
+            name: t("telegram.members.declineJoinRequest.name"),
+            category: t("categories.members"),
             icon: "person_off",
-            text: "Turn down {user} joining {chat}",
-            inputs: { user, chat },
+            text: t("telegram.members.declineJoinRequest.text"),
+            inputs: { user: user(), chat: chat() },
             run: async (i) => {
                 await call((a) => a.declineChatJoinRequest(chatId(i.chat), userId(i.user)));
             },
@@ -484,42 +485,42 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         // chats
         {
             id: "set-chat-title",
-            name: "Rename Chat",
-            category: "Chats",
+            name: t("telegram.chats.setChatTitle.name"),
+            category: t("categories.chats"),
             icon: "edit",
-            text: "Rename {chat} to {title}",
-            inputs: { chat, title: { type: "text", name: "Title", maxLength: 128 } },
+            text: t("telegram.chats.setChatTitle.text"),
+            inputs: { chat: chat(), title: { type: "text", name: t("names.title"), maxLength: 128 } },
             run: async (i) => {
                 await call((a) => a.setChatTitle(chatId(i.chat), i.title));
             },
         },
         {
             id: "set-chat-description",
-            name: "Set Chat Description",
-            category: "Chats",
+            name: t("telegram.chats.setChatDescription.name"),
+            category: t("categories.chats"),
             icon: "subject",
-            description: "An empty description clears it",
-            text: "Set the description of {chat} to {description}",
-            inputs: { chat, description: { type: "text", name: "Description", optional: true, maxLength: 255 } },
+            description: t("telegram.chats.setChatDescription.description"),
+            text: t("telegram.chats.setChatDescription.text"),
+            inputs: { chat: chat(), description: { type: "text", name: t("names.description"), optional: true, maxLength: 255 } },
             run: async (i) => {
                 await call((a) => a.setChatDescription(chatId(i.chat), i.description ?? ""));
             },
         },
         {
             id: "create-invite-link",
-            name: "Create Invite Link",
-            category: "Chats",
+            name: t("telegram.chats.createInviteLink.name"),
+            category: t("categories.chats"),
             icon: "link",
-            description: "A limit of 0 is no limit, and 0 hours never expires. The bot must be an admin that can invite",
-            text: "Create invite link {name} to {chat} for {limit} people, expiring in {hours} hours",
+            description: t("telegram.chats.createInviteLink.description"),
+            text: t("telegram.chats.createInviteLink.text"),
             inputs: {
-                name: { type: "text", name: "Name", optional: true, maxLength: 32 },
-                chat,
-                limit: { type: "number", name: "Limit", integer: true, min: 0, max: 99_999 },
-                hours: { type: "number", name: "Hours", integer: true, min: 0, max: 8_760 },
+                name: { type: "text", name: t("names.name"), optional: true, maxLength: 32 },
+                chat: chat(),
+                limit: { type: "number", name: t("telegram.chats.createInviteLink.inputs.limit.name"), integer: true, min: 0, max: 99_999 },
+                hours: { type: "number", name: t("names.hours"), integer: true, min: 0, max: 8_760 },
             },
             output: "url",
-            outputName: "Invite Link",
+            outputName: t("telegram.chats.createInviteLink.output"),
             run: async (i) =>
                 (
                     await call((a) =>
@@ -533,46 +534,46 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
         },
         {
             id: "leave-chat",
-            name: "Leave Chat",
-            category: "Chats",
+            name: t("telegram.chats.leaveChat.name"),
+            category: t("categories.chats"),
             icon: "logout",
-            text: "Leave {chat}",
+            text: t("telegram.chats.leaveChat.text"),
             dangerous: true,
-            inputs: { chat },
+            inputs: { chat: chat() },
             run: async (i) => {
                 await call((a) => a.leaveChat(chatId(i.chat)));
             },
         },
         {
             id: "create-topic",
-            name: "Create Topic",
-            category: "Chats",
+            name: t("telegram.chats.createTopic.name"),
+            category: t("categories.chats"),
             icon: "add_comment",
-            description: "In a forum supergroup, where the bot is an admin that can manage topics. Gives the topic's ID",
-            text: "Create topic {name} in {chat}",
-            inputs: { name: { type: "text", name: "Name", maxLength: 128 }, chat },
+            description: t("telegram.chats.createTopic.description"),
+            text: t("telegram.chats.createTopic.text"),
+            inputs: { name: { type: "text", name: t("names.name"), maxLength: 128 }, chat: chat() },
             output: "number",
-            outputName: "Topic",
+            outputName: t("telegram.chats.createTopic.output"),
             run: async (i) => (await call((a) => a.createForumTopic(chatId(i.chat), i.name))).message_thread_id,
         },
         {
             id: "close-topic",
-            name: "Close Topic",
-            category: "Chats",
+            name: t("telegram.chats.closeTopic.name"),
+            category: t("categories.chats"),
             icon: "lock",
-            text: "Close topic {topic} in {chat}",
-            inputs: { topic: { type: "number", name: "Topic", integer: true, min: 1 }, chat },
+            text: t("telegram.chats.closeTopic.text"),
+            inputs: { topic: { type: "number", name: t("names.topic"), integer: true, min: 1 }, chat: chat() },
             run: async (i) => {
                 await call((a) => a.closeForumTopic(chatId(i.chat), i.topic));
             },
         },
         {
             id: "rename-topic",
-            name: "Rename Topic",
-            category: "Chats",
+            name: t("telegram.chats.renameTopic.name"),
+            category: t("categories.chats"),
             icon: "edit",
-            text: "Rename topic {topic} in {chat} to {name}",
-            inputs: { topic: { type: "number", name: "Topic", integer: true, min: 1 }, chat, name: { type: "text", name: "Name", maxLength: 128 } },
+            text: t("telegram.chats.renameTopic.text"),
+            inputs: { topic: { type: "number", name: t("names.topic"), integer: true, min: 1 }, chat: chat(), name: { type: "text", name: t("names.name"), maxLength: 128 } },
             run: async (i) => {
                 await call((a) => a.editForumTopic(chatId(i.chat), i.topic, { name: i.name }));
             },
@@ -582,128 +583,128 @@ export function telegramBlocks(bot: TelegramBlocksHost): BlockSet {
     // by its event's id: like the event, it names the same command after it's made again
     const commandInput = {
         type: "text",
-        name: "Command",
+        name: t("names.command"),
         choices: () => bot.commands().map((command) => choice(`/${command.name}`, commandEventId(command))),
     } as const;
     const commandOf = (value: unknown): SlashCommandDefinition => {
         const found = bot.commands().find((command) => commandEventId(command) === value);
-        if (!found) throw new Error("The bot has no such command any more. Pick one again");
+        if (!found) throw new Error(t("slack.errors.theBotHasNoSuch"));
         return found;
     };
     const values: BlockValueDefinition<Inputs>[] = [
-        { id: "username", name: "Bot Username", category: "Bot", icon: "alternate_email", description: "Without the @", type: "text", read: () => bot.username() },
+        { id: "username", name: t("names.botUsername"), category: t("categories.bot"), icon: "alternate_email", description: t("telegram.bot.username.description"), type: "text", read: () => bot.username() },
         {
             id: "start-link",
-            name: "Start Link",
-            category: "Bot",
+            name: t("telegram.bot.startLink.name"),
+            category: t("categories.bot"),
             icon: "link",
-            description: "Opens a chat with the bot and starts it with the payload: When Someone Starts the Bot gets it. 1 to 64 letters, digits, _ and -",
-            text: "Start link with payload {payload}",
-            inputs: { payload: { type: "text", name: "Payload", maxLength: 64 } },
+            description: t("telegram.bot.startLink.description"),
+            text: t("telegram.bot.startLink.text"),
+            inputs: { payload: { type: "text", name: t("telegram.bot.startLink.inputs.payload.name"), maxLength: 64 } },
             type: "url",
             read: (i) => {
                 const payload = String(i.payload ?? "");
-                if (!START_PAYLOAD.test(payload)) throw new Error(`"${payload}" can't be a start link's payload: 1 to 64 letters, digits, _ and -`);
+                if (!START_PAYLOAD.test(payload)) throw new Error(t("telegram.errors.cantBeAStartLinks", { payload }));
                 return `https://t.me/${bot.username()}?start=${payload}`;
             },
         },
         {
             id: "add-to-group-link",
-            name: "Add to Group Link",
-            category: "Bot",
+            name: t("telegram.bot.addToGroupLink.name"),
+            category: t("categories.bot"),
             icon: "group_add",
-            description: "Opens Telegram's group picker to add the bot",
+            description: t("telegram.bot.addToGroupLink.description"),
             type: "url",
             read: () => `https://t.me/${bot.username()}?startgroup=true`,
         },
         {
             id: "chat-member-count",
-            name: "Chat Member Count",
-            category: "Chats",
+            name: t("telegram.chats.chatMemberCount.name"),
+            category: t("categories.chats"),
             icon: "group",
-            text: "Members of {chat}",
-            inputs: { chat },
+            text: t("telegram.chats.chatMemberCount.text"),
+            inputs: { chat: chat() },
             type: "number",
             read: (i) => call((a) => a.getChatMemberCount(chatId(i.chat))),
         },
-        { id: "status", name: "Status", category: "Bot", icon: "radio_button_checked", description: "online, connecting, offline or turned off", type: "text", changes: true, read: () => bot.status() },
-        { id: "uptime", name: "Uptime", category: "Bot", icon: "timer", description: "How long the bot has been online; 0 while it's offline", type: "duration", read: () => bot.uptime() },
+        { id: "status", name: t("names.status"), category: t("categories.bot"), icon: "radio_button_checked", description: t("descriptions.onlineConnectingOfflineOrTurned"), type: "text", changes: true, read: () => bot.status() },
+        { id: "uptime", name: t("names.uptime"), category: t("categories.bot"), icon: "timer", description: t("descriptions.howLongTheBotHas"), type: "duration", read: () => bot.uptime() },
         {
             id: "commands-last-day",
-            name: "Commands Used Today",
-            category: "Slash Commands",
+            name: t("telegram.slashCommands.commandsLastDay.name"),
+            category: t("categories.slashCommands"),
             icon: "bar_chart",
-            description: "Commands used in the last 24 hours. Counted since Bot Creator started, so it starts again from 0 after a restart",
+            description: t("telegram.slashCommands.commandsLastDay.description"),
             type: "number",
             read: () => bot.activity().total,
         },
         {
             id: "command-uses",
-            name: "Times a Command Was Used",
-            category: "Slash Commands",
+            name: t("telegram.slashCommands.commandUses.name"),
+            category: t("categories.slashCommands"),
             icon: "tag",
-            description: "Counted since Bot Creator started",
-            text: "Times {command} was used",
+            description: t("descriptions.countedSinceBotCreatorStarted"),
+            text: t("telegram.slashCommands.commandUses.text"),
             inputs: { command: commandInput },
             type: "number",
             read: (i) => bot.commandUses(commandOf(i.command))?.count ?? 0,
         },
         {
             id: "command-last-used",
-            name: "When a Command Was Last Used",
-            category: "Slash Commands",
+            name: t("telegram.slashCommands.commandLastUsed.name"),
+            category: t("categories.slashCommands"),
             icon: "history",
-            description: "Since Bot Creator started",
-            text: "When {command} was last used",
+            description: t("descriptions.sinceBotCreatorStarted"),
+            text: t("telegram.slashCommands.commandLastUsed.text"),
             inputs: { command: commandInput },
             type: "timestamp",
             read: (i) => {
                 const command = commandOf(i.command);
                 const uses = bot.commandUses(command);
-                if (!uses) throw new Error(`/${command.name} hasn't been used since Bot Creator started`);
+                if (!uses) throw new Error(t("discord.errors.hasntBeenUsedSinceBot", { name: command.name }));
                 return uses.last;
             },
         },
         // builders: they never reach Telegram until a message carries them
         {
             id: "create-button",
-            name: "Button",
-            category: "Buttons & Menus",
+            name: t("names.button"),
+            category: t("categories.buttonsMenus"),
             icon: "smart_button",
-            description: "A button under a message. A press starts When a Button Is Pressed with its Button ID; a link button opens its link instead",
-            text: "Button {label} with ID {button-id} or link {url}",
+            description: t("telegram.buttonsMenus.createButton.description"),
+            text: t("telegram.buttonsMenus.createButton.text"),
             inputs: {
-                label: { type: "text", name: "Label", maxLength: 64 },
-                "button-id": { type: "text", name: "Button ID", optional: true, maxLength: 64 },
-                url: { type: "url", name: "Link", optional: true },
+                label: { type: "text", name: t("names.label"), maxLength: 64 },
+                "button-id": { type: "text", name: t("names.buttonID"), optional: true, maxLength: 64 },
+                url: { type: "url", name: t("names.link"), optional: true },
             },
             type: "telegram-button",
             read: (i): TelegramButton => ({ kind: "button", button: buildButton(i.label, i["button-id"], i.url) }),
         },
         {
             id: "create-button-row",
-            name: "Button Row",
-            category: "Buttons & Menus",
+            name: t("telegram.buttonsMenus.createButtonRow.name"),
+            category: t("categories.buttonsMenus"),
             icon: "view_week",
-            description: "Buttons side by side on one row. Any other button goes on a row of its own",
-            text: "Row of {buttons}",
-            inputs: { buttons: { type: "list<telegram-button>", name: "Buttons" } },
+            description: t("telegram.buttonsMenus.createButtonRow.description"),
+            text: t("telegram.buttonsMenus.createButtonRow.text"),
+            inputs: { buttons: { type: "list<telegram-button>", name: t("names.buttons") } },
             type: "telegram-button",
             read: (i): TelegramButton => {
                 const items = (Array.isArray(i.buttons) ? i.buttons : []) as TelegramButton[];
-                if (!items.length) throw new Error("A button row needs at least one button");
-                if (items.some((item) => item?.kind !== "button")) throw new Error("A button row holds buttons, not other rows");
-                if (items.length > 8) throw new Error("A row has at most 8 buttons");
+                if (!items.length) throw new Error(t("telegram.errors.aButtonRowNeedsAt"));
+                if (items.some((item) => item?.kind !== "button")) throw new Error(t("telegram.errors.aButtonRowHoldsButtons"));
+                if (items.length > 8) throw new Error(t("telegram.errors.aRowHasAtMost"));
                 return { kind: "row", buttons: items.map((item) => (item as { button: InlineKeyboardButton }).button) };
             },
         },
     ];
-    return { commands, values, events: staticEvents };
+    return { commands, values, events: staticEvents() };
 }
 
 function pollAnswers(raw: unknown): string[] {
     const answers = (Array.isArray(raw) ? raw : []).map((a) => String(a).trim()).filter(Boolean);
-    if (answers.length < 2 || answers.length > 10) throw new Error(`A poll has 2 to 10 answers, not ${answers.length}`);
+    if (answers.length < 2 || answers.length > 10) throw new Error(t("telegram.errors.aPollHas2To", { length: answers.length }));
     return answers;
 }
 
@@ -714,6 +715,6 @@ export function telegramValueChanges(blocks: BlocksProjectHandle, bot: TelegramB
         const next = bot.status();
         if (next === last) return;
         last = next;
-        blocks.changed("status").catch((err) => noteProblem(`The change to status did not reach Blocks: ${errorMessage(err)}`));
+        blocks.changed("status").catch((err) => noteProblem(t("slack.errors.theChangeToStatusDid", { error: errorMessage(err) })));
     };
 }

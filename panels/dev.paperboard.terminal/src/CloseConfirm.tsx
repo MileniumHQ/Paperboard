@@ -3,6 +3,7 @@
 import { createSignal, For } from "solid-js";
 import { PaperButton, PaperCode, PaperFlex, PaperModal, PaperText } from "@mileniumhq/paperui";
 import { shortTitle } from "./lib/tabs";
+import { t } from "./lang";
 
 interface CloseAsk {
     /** "tab" closes the tab and every shell in it; "split" closes its second shell */
@@ -15,7 +16,7 @@ interface CloseAsk {
 export function createCloseConfirm() {
     const [ask, setAsk] = createSignal<CloseAsk | null>(null);
     const commands = () => ask()?.commands ?? [];
-    const closeLabel = () => (ask()?.what === "split" ? "Close Split" : "Close Tab");
+    const closeLabel = () => (ask()?.what === "split" ? t("common.closeSplit") : t("common.closeTab"));
 
     /** resolves true to close; a newer ask answers the one before it with no */
     const confirm = (what: CloseAsk["what"], running: string[]) =>
@@ -35,19 +36,19 @@ export function createCloseConfirm() {
         <PaperModal
             open={ask() !== null}
             onClose={() => ask()?.answer(false)}
-            title={commands().length === 1 ? `Stop ${shortTitle(commands()[0])}?` : `Stop ${commands().length} commands?`}
+            title={commands().length === 1 ? t("closeConfirm.stopCommand", { command: shortTitle(commands()[0]) }) : t("closeConfirm.stopCommands", { count: commands().length })}
             size="small"
             footer={
                 <>
-                    <PaperButton variant="text" onClick={() => ask()?.answer(false)}>Cancel</PaperButton>
+                    <PaperButton variant="text" onClick={() => ask()?.answer(false)}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant="danger" onClick={() => ask()?.answer(true)} autofocus>{closeLabel()}</PaperButton>
                 </>
             }
         >
             <PaperFlex direction="column" gap="half">
                 <PaperText preset="body">
-                    {commands().length === 1 ? "It's still running." : "They're still running."}{" "}
-                    {ask()?.what === "split" ? "Closing the split stops its shell." : "Closing the tab stops every shell in it."}
+                    {t("closeConfirm.stillRunning", { count: commands().length })}{" "}
+                    {ask()?.what === "split" ? t("closeConfirm.closesSplit") : t("closeConfirm.closesTab")}
                 </PaperText>
                 <For each={commands()}>{(command) => <PaperCode block>{command}</PaperCode>}</For>
             </PaperFlex>

@@ -7,6 +7,7 @@
 // loads under a panel's `worker-src 'self'`
 import workerUrl from "./pdf.worker.ts?worker&url";
 import { getDocument, PDFWorker, VerbosityLevel, type PDFDocumentLoadingTask } from "pdfjs-dist";
+import { t } from "../../lang";
 
 type DataKind = "cMapUrl" | "standardFontDataUrl" | "wasmUrl";
 
@@ -219,16 +220,16 @@ export function describePdfError(err: unknown): PdfFailure {
     const name = err instanceof Error || (typeof err === "object" && err !== null) ? (err as { name?: unknown }).name : undefined;
     switch (name) {
         case "PasswordException":
-            return { message: "This PDF is password-protected", retryable: false };
+            return { message: t("pdf.locked"), retryable: false };
         case "InvalidPDFException":
         case "FormatError":
-            return { message: "This PDF is damaged", retryable: false };
+            return { message: t("pdf.damaged"), retryable: false };
         case "ResponseException":
         case "UnexpectedResponseException":
         case "MissingPDFException":
-            return { message: "Can't load PDF", retryable: true };
+            return { message: t("pdf.cantLoad"), retryable: true };
         default:
-            return { message: "PDF unavailable", retryable: true };
+            return { message: t("pdf.unavailable"), retryable: true };
     }
 }
 

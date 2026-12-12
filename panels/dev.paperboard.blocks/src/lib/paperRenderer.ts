@@ -12,6 +12,7 @@ import { PaperTextField, PLACEHOLDER_CLASS } from "./textField";
 import { PaperSecretField } from "./secretField";
 import { RESULTS_ICON } from "./results";
 import { PROGRESS_CSS, drawProgress } from "./progress";
+import { t } from "../lang";
 
 export const PAPER_RENDERER = "paper";
 const ICON_FIELD = "PAPER_ICON";
@@ -140,7 +141,7 @@ function tellWhere(block: Blockly.BlockSvg): void {
     const own = block.tooltip;
     block.setTooltip(() => {
         const said = typeof own === "function" ? own.call(block) : own;
-        const where = `Runs on ${blockComputer(block)!.name}`;
+        const where = t("canvas.runsOn", { computer: blockComputer(block)!.name });
         return said ? `${said}\n${where}` : where;
     });
 }

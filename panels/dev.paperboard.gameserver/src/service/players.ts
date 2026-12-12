@@ -25,6 +25,7 @@ import { makeTrashRemoveDeps } from "./trashDeps";
 import { PANEL_ID } from "./types";
 import { TRIGGER_IDS } from "./contract";
 import { send } from "../games/minecraft/saving";
+import { t } from "../lang";
 
 export { usernameFromUuid } from "./playerStats";
 
@@ -226,7 +227,7 @@ export async function deletePlayerData(
         const resolved = await uuidForPlayerName(ctx, safeName);
         if (!resolved) {
             throw new Error(
-                `No UUID on file for "${safeName}" — the player must have joined this server once.`,
+                t("service.players.noUuid", { name: safeName }),
             );
         }
         safeUuid = resolved;
@@ -265,13 +266,13 @@ async function disconnectBeforeDelete(ctx: Server, name: string): Promise<void> 
     const status = ctx.state.serverStatus;
     if (status === "offline") return;
     if (status !== "online") {
-        throw new Error("Wait until the server has finished starting or stopping, then delete the player's data");
+        throw new Error(t("service.players.waitToDelete"));
     }
     const key = normalizePlayerKey(name);
     if (!ctx.state.onlinePlayers.includes(key)) return;
     const leftLine = new RegExp(`\\b${name}\\s+left the game`, "i");
-    await send(ctx, `kick ${name} Your player data was deleted`, (line) => leftLine.test(line), DISCONNECT_TIMEOUT_MS, `that ${name} left`);
-    await send(ctx, "save-all", (line) => /Saved the (game|world)/i.test(line), DISCONNECT_TIMEOUT_MS, "that the world is saved");
+    await send(ctx, `kick ${name} Your player data was deleted`, (line) => leftLine.test(line), DISCONNECT_TIMEOUT_MS, t("service.players.thatLeft", { name }));
+    await send(ctx, "save-all", (line) => /Saved the (game|world)/i.test(line), DISCONNECT_TIMEOUT_MS, t("service.players.thatSaved"));
 }
 
 // usercache.json remembers the player's name; it goes with their data. A

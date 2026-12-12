@@ -27,11 +27,14 @@ import AddonBrowser from "./addons/AddonBrowser";
 import type { DetailExtras } from "./addons/AddonDetail";
 import type { InstallExtrasProps } from "./addons/AddonModals";
 import { createAddonBrowser } from "./addons/state";
+import { t } from "../lang";
 
 const versionNote = (dep: { file?: unknown; versionNumber: string; gameVersions: string[]; unresolvableReason?: string }) =>
     dep.file
-        ? `v${dep.versionNumber || "?"}${dep.gameVersions.length > 0 ? ` · ${dep.gameVersions.join(", ")}` : ""}`
-        : (dep.unresolvableReason ?? "Could not resolve");
+        ? dep.gameVersions.length > 0
+            ? t("plugins.versionWithGames", { version: dep.versionNumber || t("plugins.unknownVersion"), games: dep.gameVersions.join(", ") })
+            : t("plugins.version", { version: dep.versionNumber || t("plugins.unknownVersion") })
+        : (dep.unresolvableReason ?? t("plugins.couldNotResolve"));
 
 // What installing a build also installs: its required dependencies, the
 // optional ones to tick, and what clashes. Nothing installs until it resolves.
@@ -80,34 +83,34 @@ function DependencyPreview(props: InstallExtrasProps) {
         <>
             <Show when={loading()}>
                 <PaperText size={2} color="text-subtle">
-                    Resolving dependencies...
+                    {t("plugins.resolving")}
                 </PaperText>
             </Show>
             <Show when={error()}>
-                {(err) => <PaperError title="Couldn't resolve its dependencies" error={err()} action={{ label: "Try again", onClick: () => setAttempt((n) => n + 1) }} />}
+                {(err) => <PaperError title={t("plugins.resolveFailedTitle")} error={err()} action={{ label: t("plugins.tryAgain"), onClick: () => setAttempt((n) => n + 1) }} />}
             </Show>
             <Show when={!loading() && preview()}>
                 {(plan) => (
                     <>
                         <Show when={!plan().mainFile}>
-                            <PaperQuote variant="warning" icon="warning" title="Nothing to install">
-                                This version has no file Paperboard can verify, so it is not installed.
+                            <PaperQuote variant="warning" icon="warning" title={t("plugins.nothingTitle")}>
+                                {t("plugins.nothingBody")}
                             </PaperQuote>
                         </Show>
                         <Show when={plan().failures.length > 0}>
-                            <PaperQuote variant="warning" icon="warning" title="Can't install this version">
+                            <PaperQuote variant="warning" icon="warning" title={t("plugins.cantInstallTitle")}>
                                 {plan().failures.join(" ")}
                             </PaperQuote>
                         </Show>
                         <Show when={!plan().matchesServer}>
-                            <PaperQuote variant="warning" icon="warning" title="Different Minecraft version">
+                            <PaperQuote variant="warning" icon="warning" title={t("plugins.differentVersionTitle")}>
                                 {pluginVersionWarning(plan().gameVersions, serverVersion())}
                             </PaperQuote>
                         </Show>
 
                         <Show when={plan().required.length > 0}>
                             <PaperText size={3} weight={700}>
-                                Also installs (required)
+                                {t("plugins.alsoInstalls")}
                             </PaperText>
                             <For each={plan().required}>
                                 {(dep) => (
@@ -123,7 +126,7 @@ function DependencyPreview(props: InstallExtrasProps) {
 
                         <Show when={plan().optional.length > 0}>
                             <PaperText size={3} weight={700}>
-                                Optional
+                                {t("plugins.optional")}
                             </PaperText>
                             <For each={plan().optional}>
                                 {(dep) => (
@@ -142,19 +145,19 @@ function DependencyPreview(props: InstallExtrasProps) {
 
                         <Show when={plan().transitive.length > 0}>
                             <PaperText size={2} color="text-subtle">
-                                Also pulls in: {plan().transitive.map((dep) => dep.name).join(", ")}
+                                {t("plugins.alsoPullsIn", { names: plan().transitive.map((dep) => dep.name).join(", ") })}
                             </PaperText>
                         </Show>
 
                         <Show when={plan().incompatible.length > 0}>
-                            <PaperQuote variant="warning" icon="warning" title="Incompatible with this version">
-                                Do not install alongside: {plan().incompatible.map((dep) => dep.name).join(", ")}
+                            <PaperQuote variant="warning" icon="warning" title={t("plugins.incompatibleTitle")}>
+                                {t("plugins.incompatibleBody", { names: plan().incompatible.map((dep) => dep.name).join(", ") })}
                             </PaperQuote>
                         </Show>
 
                         <Show when={plan().embedded.length > 0}>
                             <PaperText size={2} color="text-subtle">
-                                Bundled: {plan().embedded.map((dep) => dep.name).join(", ")}
+                                {t("plugins.bundled", { names: plan().embedded.map((dep) => dep.name).join(", ") })}
                             </PaperText>
                         </Show>
                     </>
@@ -179,6 +182,7 @@ export default function Plugins(props: {
     const kind = pluginsKind(server);
     const browser = createAddonBrowser({ kind });
     const unit = () => kind.noun;
+    const units = () => kind.nouns;
 
     const [updating, setUpdating] = createSignal(false);
     const [failures, setFailures] = createSignal<PluginUpdateCheck[] | null>(null);
@@ -208,12 +212,12 @@ export default function Plugins(props: {
                 setFailures(failed);
             } else {
                 const count = available.length;
-                if (checks.length === 0) setUpdated({ title: "Nothing to update", message: `No ${unit()}s are installed.` });
-                else if (count === 0) setUpdated({ title: "Up to date", message: `Every ${unit()} is on its latest build.` });
-                else setUpdated({ title: "Updated", message: `${count} ${count === 1 ? unit() : `${unit()}s`} updated.` });
+                if (checks.length === 0) setUpdated({ title: t("plugins.nothingToUpdateTitle"), message: t("plugins.nothingToUpdateBody", { units: units() }) });
+                else if (count === 0) setUpdated({ title: t("plugins.upToDateTitle"), message: t("plugins.upToDateBody", { unit: unit() }) });
+                else setUpdated({ title: t("plugins.updatedTitle"), message: t("plugins.updatedBody", { count, unit: unit(), units: units() }) });
             }
         } catch (err) {
-            showError(`Couldn't update the ${unit()}s`, errorMessage(err));
+            showError(t("plugins.updateFailedTitle", { units: units() }), errorMessage(err));
         } finally {
             setUpdating(false);
         }
@@ -228,7 +232,7 @@ export default function Plugins(props: {
             await browser.reload();
         } catch (err) {
             // the result's dialog stays open: the toast shows over it
-            showError(`Couldn't uninstall the ${unit()}`, errorMessage(err));
+            showError(t("plugins.uninstallFailedTitle", { unit: unit() }), errorMessage(err));
         } finally {
             setUninstallingFailure(null);
         }
@@ -239,9 +243,8 @@ export default function Plugins(props: {
     const notUpdated = () => withStatus("error");
     const unchecked = () => withStatus("unchecked");
     const resultTitle = () => {
-        if (incompatible().length > 0 || notUpdated().length > 0) return `Couldn't update every ${unit()}`;
-        const count = unchecked().length;
-        return count === 1 ? `1 ${unit()} wasn't checked` : `${count} ${unit()}s weren't checked`;
+        if (incompatible().length > 0 || notUpdated().length > 0) return t("plugins.resultFailedTitle", { unit: unit() });
+        return t("plugins.notChecked", { count: unchecked().length, unit: unit(), units: units() });
     };
 
     // only what is known to have no build for this server is offered to be removed
@@ -266,11 +269,11 @@ export default function Plugins(props: {
             setConfiguring(true);
             try {
                 const location = await server.calls.locateAddonConfig({ filename: entry.id });
-                if (!location.reveal) throw new Error(location.message ?? "Paperboard could not find where this keeps its settings.");
+                if (!location.reveal) throw new Error(location.message ?? t("plugins.settingsNotFound"));
                 close();
                 props.onConfigure?.(location.reveal);
             } catch (err) {
-                showError("Couldn't open its settings", errorMessage(err));
+                showError(t("plugins.settingsFailedTitle"), errorMessage(err));
             } finally {
                 setConfiguring(false);
             }
@@ -279,7 +282,7 @@ export default function Plugins(props: {
             actions: (
                 <PaperButton disabled={browser.busy() || configuring()} onClick={() => void open()}>
                     <PaperIcon>{configuring() ? "hourglass_top" : "settings"}</PaperIcon>
-                    Configure
+                    {t("plugins.configure")}
                 </PaperButton>
             ),
             notice: null,
@@ -295,7 +298,7 @@ export default function Plugins(props: {
                 <PaperEffect variant="primary">
                     <PaperButton busy={updating()} onClick={() => void runUpdateCheck()}>
                         <PaperIcon>sync</PaperIcon>
-                        Update {unit()}s
+                        {t("plugins.updateButton", { units: units() })}
                     </PaperButton>
                 </PaperEffect>
             }
@@ -318,20 +321,19 @@ export default function Plugins(props: {
                     <>
                         <Show when={incompatible().length > 1}>
                             <PaperButton variant="danger" disabled={uninstallingFailure() !== null} onClick={() => void uninstallIncompatible()}>
-                                Uninstall incompatible
+                                {t("plugins.uninstallIncompatible")}
                             </PaperButton>
                         </Show>
-                        <PaperButton onClick={() => setFailures(null)}>Close</PaperButton>
+                        <PaperButton onClick={() => setFailures(null)}>{t("common.close")}</PaperButton>
                     </>
                 }
             >
                 <PaperFlex direction="column" gap="full">
                     <Show when={incompatible().length > 0}>
                         <PaperFlex direction="column" gap="half">
-                            <PaperText preset="heading">No compatible build</PaperText>
+                            <PaperText preset="heading">{t("plugins.noBuildTitle")}</PaperText>
                             <PaperText preset="body">
-                                These {unit()}s have no build for your server's software and Minecraft version. They may crash the server on startup.
-                                Uninstall the ones you no longer need.
+                                {t("plugins.noBuildBody", { units: units() })}
                             </PaperText>
                             <For each={incompatible()}>
                                 {(failure) => (
@@ -341,7 +343,7 @@ export default function Plugins(props: {
                                                 {failure.title}
                                             </PaperText>
                                             <PaperText size={2} color="text-subtle">
-                                                Latest targets {failure.latest?.gameVersions.join(", ") || "another version"}
+                                                {t("plugins.latestTargets", { versions: failure.latest?.gameVersions.join(", ") || t("plugins.anotherVersion") })}
                                             </PaperText>
                                         </PaperFlex>
                                         <PaperButton
@@ -350,7 +352,7 @@ export default function Plugins(props: {
                                             onClick={() => void uninstallFailure(failure.filename)}
                                         >
                                             <PaperIcon>delete</PaperIcon>
-                                            Uninstall
+                                            {t("common.uninstall")}
                                         </PaperButton>
                                     </PaperFlex>
                                 )}
@@ -359,7 +361,7 @@ export default function Plugins(props: {
                     </Show>
                     <Show when={notUpdated().length > 0}>
                         <PaperFlex direction="column" gap="half">
-                            <PaperText preset="heading">Not updated</PaperText>
+                            <PaperText preset="heading">{t("plugins.notUpdatedTitle")}</PaperText>
                             <For each={notUpdated()}>
                                 {(failure) => (
                                     <PaperFlex direction="column" gap="onefourth" minWidth={0}>
@@ -367,7 +369,7 @@ export default function Plugins(props: {
                                             {failure.title}
                                         </PaperText>
                                         <PaperText preset="body" color="text-subtle" breakWord>
-                                            {failure.error ?? "The update failed without saying why."}
+                                            {failure.error ?? t("plugins.updateFailedWithoutWhy")}
                                         </PaperText>
                                     </PaperFlex>
                                 )}
@@ -376,10 +378,9 @@ export default function Plugins(props: {
                     </Show>
                     <Show when={unchecked().length > 0}>
                         <PaperFlex direction="column" gap="half">
-                            <PaperText preset="heading">Not checked</PaperText>
+                            <PaperText preset="heading">{t("plugins.notCheckedTitle")}</PaperText>
                             <PaperText preset="body">
-                                Paperboard looks for updates on Modrinth, and these {unit()}s weren't installed from there, so it can't tell if
-                                a newer build exists. They stay as they are.
+                                {t("plugins.notCheckedBody", { units: units() })}
                             </PaperText>
                             <For each={unchecked()}>
                                 {(failure) => (

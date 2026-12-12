@@ -11,28 +11,34 @@ import { DeleteBotModal, ReplaceTokenModal } from "./BotDialogs";
 import type { DeleteBotResult } from "../bots";
 import type { BotRef, PlacedBot } from "../state";
 import { PLATFORM_INFO, type Platform } from "../platforms";
+import { t } from "../lang";
 
 /** Where each platform keeps a bot's settings, and what it calls the id Bot Creator shows. */
-const PLATFORM_SETTINGS: Record<Platform, { idName: string; where: string; url: (id: string) => string; replace: string }> = {
-    discord: {
-        idName: "Application ID",
-        where: "Its name, picture and intents are in the Discord Developer Portal",
-        url: (id) => `https://discord.com/developers/applications/${id}`,
-        replace: "Replace it after resetting it in the Developer Portal",
-    },
-    telegram: {
-        idName: "Bot ID",
-        where: "Its name, picture and privacy are changed by messaging BotFather",
-        url: () => "https://t.me/BotFather",
-        replace: "Replace it after revoking it with BotFather's /revoke",
-    },
-    slack: {
-        idName: "App ID",
-        where: "Its name, picture, scopes and slash commands are in the app's settings",
-        url: (id) => `https://api.slack.com/apps/${id}`,
-        replace: "Replace them after regenerating them in the app's settings",
-    },
-};
+function platformSettings(platform: Platform): { idName: string; where: string; url: (id: string) => string; replace: string } {
+    switch (platform) {
+        case "discord":
+            return {
+                idName: t("configuration.discord.idName"),
+                where: t("configuration.discord.where"),
+                url: (id) => `https://discord.com/developers/applications/${id}`,
+                replace: t("configuration.discord.replace"),
+            };
+        case "telegram":
+            return {
+                idName: t("configuration.telegram.idName"),
+                where: t("configuration.telegram.where"),
+                url: () => "https://t.me/BotFather",
+                replace: t("configuration.telegram.replace"),
+            };
+        case "slack":
+            return {
+                idName: t("configuration.slack.idName"),
+                where: t("configuration.slack.where"),
+                url: (id) => `https://api.slack.com/apps/${id}`,
+                replace: t("configuration.slack.replace"),
+            };
+    }
+}
 
 interface ConfigurationProps {
     bot: () => PlacedBot;
@@ -42,7 +48,7 @@ interface ConfigurationProps {
 
 export default function Configuration(props: ConfigurationProps) {
     const [replacing, setReplacing] = createSignal(false);
-    const settings = () => PLATFORM_SETTINGS[props.bot().platform];
+    const settings = () => platformSettings(props.bot().platform);
     const platformName = () => PLATFORM_INFO[props.bot().platform].name;
     const [deleting, setDeleting] = createSignal(false);
 
@@ -50,39 +56,39 @@ export default function Configuration(props: ConfigurationProps) {
         <>
             <PaperPageHeader
                 icon="settings"
-                title="Configuration"
-                subtitle="Credentials and removal"
+                title={t("configuration.header.title")}
+                subtitle={t("configuration.header.subtitle")}
             />
 
             <PaperSettingList autoHeight>
-                <PaperSettingItem title={settings().idName} description={`What ${platformName()} knows this bot by`}>
+                <PaperSettingItem title={settings().idName} description={t("configuration.id.description", { platform: platformName() })}>
                     <PaperText preset="hint">
-                        {props.bot().applicationId || "Unknown"}
+                        {props.bot().applicationId || t("configuration.id.unknown")}
                     </PaperText>
                 </PaperSettingItem>
 
-                <PaperSettingItem title={`On ${platformName()}`} description={settings().where}>
+                <PaperSettingItem title={t("configuration.platform.title", { platform: platformName() })} description={settings().where}>
                     <PaperButton href={settings().url(props.bot().applicationId)} target="_blank" rel="noreferrer">
                         <PaperIcon>open_in_new</PaperIcon>
-                        Open
+                        {t("common.open")}
                     </PaperButton>
                 </PaperSettingItem>
 
                 <PaperSettingItem
-                    title={props.bot().platform === "slack" ? "Tokens" : "Token"}
+                    title={props.bot().platform === "slack" ? t("configuration.token.titleMany") : t("configuration.token.titleOne")}
                     description={props.bot().hasToken
-                        ? `Kept in Paperboard's secret store. ${settings().replace}`
-                        : "No token is saved, so the bot can't connect"}
+                        ? t("configuration.token.kept", { replace: settings().replace })
+                        : t("configuration.token.missing")}
                 >
-                    <PaperButton onClick={() => setReplacing(true)}>Replace</PaperButton>
+                    <PaperButton onClick={() => setReplacing(true)}>{t("common.replace")}</PaperButton>
                 </PaperSettingItem>
 
                 <PaperSettingItem
-                    title="Delete Bot"
-                    description={props.bot().platform === "slack" ? "Take it offline and delete its tokens" : `Remove its commands from ${platformName()}, take it offline and delete its token`}
+                    title={t("configuration.delete.title")}
+                    description={props.bot().platform === "slack" ? t("configuration.delete.descriptionSlack") : t("configuration.delete.description", { platform: platformName() })}
                 >
                     <PaperButton variant="danger" onClick={() => setDeleting(true)}>
-                        Delete
+                        {t("common.delete")}
                     </PaperButton>
                 </PaperSettingItem>
             </PaperSettingList>

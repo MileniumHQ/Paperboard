@@ -18,11 +18,12 @@ describe("the shell's stylesheet", () => {
         try {
             const { build } = await import("vite");
             const solidPlugin = (await import("vite-plugin-solid")).default;
+            const { paperStrings } = await import("@mileniumhq/paperapi/vite");
             await build({
                 root: join(appDir, "src", "renderer"),
                 configFile: false,
                 logLevel: "error",
-                plugins: [solidPlugin()],
+                plugins: [solidPlugin(), paperStrings()],
                 resolve: {
                     alias: { "@renderer": join(appDir, "src", "renderer", "src") },
                     dedupe: ["solid-js", "solid-js/web", "solid-js/store"],

@@ -19,6 +19,7 @@ import {
     type RawModrinthVersion,
 } from "../core/modrinth";
 import { endpoint } from "../lib/endpoints";
+import { t } from "../lang";
 
 // The Resource Pack tab's owner: lists a Modrinth resource pack's builds,
 // points server.properties at one (URL and sha1 from Modrinth's own record)
@@ -60,7 +61,7 @@ export async function listResourcePackVersions(
     deps: Pick<ResourcePackDeps, "fetchJson">,
 ): Promise<ModrinthVersion[]> {
     const id = assertModrinthId(projectId, "Project");
-    if (!mcVersion) throw new Error("Choose a server version before picking a resource pack.");
+    if (!mcVersion) throw new Error(t("service.resourcepack.chooseVersion"));
     // no loader filter: resource packs list "minecraft" (and "iris"/"optifine"
     // for shader-aware builds), all of which the vanilla client loads
     const query = new URLSearchParams({
@@ -70,7 +71,7 @@ export async function listResourcePackVersions(
     const raw = await deps.fetchJson<RawModrinthVersion[]>(
         `${await endpoint("modrinth")}/project/${encodeURIComponent(id)}/version?${query}`,
     );
-    if (!Array.isArray(raw)) throw new Error("Modrinth returned no version list");
+    if (!Array.isArray(raw)) throw new Error(t("service.resourcepack.noVersionList"));
     return raw.map(parseModrinthVersion).filter((v): v is ModrinthVersion => v !== null);
 }
 
@@ -93,13 +94,13 @@ export async function selectModrinthResourcePack(
         input.versionId === undefined || input.versionId === "" ? undefined : assertModrinthId(input.versionId, "Version");
     const versions = await listResourcePackVersions(projectId, mcVersion, deps);
     const { version, file } = pickResourcePackBuild(versions, mcVersion, versionId);
-    if (version.projectId !== projectId) throw new Error("Modrinth answered with a different project's version");
+    if (version.projectId !== projectId) throw new Error(t("service.resourcepack.differentVersion"));
     const project = parseModrinthProject(
         await deps.fetchJson<RawModrinthProject>(`${await endpoint("modrinth")}/project/${encodeURIComponent(projectId)}`),
     );
-    if (project.projectId !== projectId) throw new Error("Modrinth answered with a different project");
+    if (project.projectId !== projectId) throw new Error(t("service.resourcepack.differentProject"));
     if (project.projectType !== RESOURCEPACK_PROJECT_TYPE) {
-        throw new Error(`${project.title} is a Modrinth ${project.projectType || "project"}, not a resource pack`);
+        throw new Error(t("service.resourcepack.wrongType", { title: project.title, type: project.projectType || t("service.resourcepack.project") }));
     }
     const selection: ResourcePackSelection = {
         source: "modrinth",
@@ -127,14 +128,14 @@ export async function hashResourcePack(url: string, deps: Pick<ResourcePackDeps,
     const cancel = () => res.body?.cancel().catch((err) => console.debug("[Service:ResourcePack] body cancel failed:", String(err)));
     if (!res.ok) {
         cancel();
-        throw new Error(`${new URL(url).host} answered HTTP ${res.status} for the resource pack`);
+        throw new Error(t("service.resourcepack.httpError", { host: new URL(url).host, status: String(res.status) }));
     }
     const declared = Number(res.headers.get("content-length"));
     if (Number.isFinite(declared) && declared > RESOURCEPACK_MAX_BYTES) {
         cancel();
-        throw new Error(`The resource pack is ${declared} bytes; servers accept at most ${RESOURCEPACK_MAX_BYTES}`);
+        throw new Error(t("service.resourcepack.tooLarge", { bytes: String(declared), max: String(RESOURCEPACK_MAX_BYTES) }));
     }
-    if (!res.body) throw new Error("The resource pack download had no body");
+    if (!res.body) throw new Error(t("service.resourcepack.noBody"));
     const hash = createHash("sha1");
     const reader = res.body.getReader();
     const head: number[] = [];
@@ -145,13 +146,13 @@ export async function hashResourcePack(url: string, deps: Pick<ResourcePackDeps,
         size += value.byteLength;
         if (size > RESOURCEPACK_MAX_BYTES) {
             await reader.cancel();
-            throw new Error(`The resource pack is over ${RESOURCEPACK_MAX_BYTES} bytes; servers accept at most that`);
+            throw new Error(t("service.resourcepack.overLimit", { max: String(RESOURCEPACK_MAX_BYTES) }));
         }
         for (let i = 0; head.length < ZIP_MAGIC.length && i < value.byteLength; i++) head.push(value[i]);
         hash.update(value);
     }
     if (head.length < ZIP_MAGIC.length || ZIP_MAGIC.some((byte, i) => head[i] !== byte)) {
-        throw new Error("That URL did not return a zip file. Use the pack's direct download link.");
+        throw new Error(t("service.resourcepack.notZip"));
     }
     return { sha1: hash.digest("hex"), size };
 }

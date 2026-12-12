@@ -6,6 +6,7 @@ import { createAction, PaperButton, PaperFlex, PaperInput, PaperModal, PaperSele
 import { JAVA_NAME_PATTERN, PLAYER_NAME_PATTERN } from "../../core/players";
 import { bedrockPlayerName, type BedrockNaming } from "../../core/bedrock";
 import { errorMessage } from "../../lib/failure";
+import { t } from "../../lang";
 
 /**
  * Whitelists a name that may not be on the roster yet. A gamertag becomes
@@ -43,17 +44,17 @@ export function WhitelistDialog(props: {
             const gamertag = entered.startsWith(naming.prefix) ? entered.slice(naming.prefix.length) : entered;
             name = bedrockPlayerName(gamertag, naming);
             if (!gamertag || !PLAYER_NAME_PATTERN.test(name)) {
-                setError("Gamertags are letters, numbers and spaces.");
+                setError(t("players.dialogs.gamertagInvalid"));
                 return;
             }
         } else if (!JAVA_NAME_PATTERN.test(name)) {
-            setError("Usernames are 1–16 letters, numbers or underscores.");
+            setError(t("players.dialogs.usernameInvalid"));
             return;
         }
         try {
             await props.onAdd(name);
         } catch (err) {
-            showError("Couldn't add to the whitelist", errorMessage(err));
+            showError(t("players.dialogs.whitelistFailedTitle"), errorMessage(err));
             return;
         }
         props.onClose();
@@ -63,15 +64,15 @@ export function WhitelistDialog(props: {
         <PaperModal
             open={props.open}
             onClose={props.onClose}
-            title="Add to whitelist"
+            title={t("players.dialogs.whitelistTitle")}
             size="small"
             footer={
                 <>
                     <PaperButton variant="text" onClick={props.onClose}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant="primary" disabled={props.disabled || !typed().trim()} onClick={() => void add()}>
-                        Add
+                        {t("players.dialogs.add")}
                     </PaperButton>
                 </>
             }
@@ -87,7 +88,9 @@ export function WhitelistDialog(props: {
                         }}
                         horizontal
                     >
+                        {/* strings: brand name */}
                         <PaperSelectorItem value="java" icon="computer">Java</PaperSelectorItem>
+                        {/* strings: brand name */}
                         <PaperSelectorItem value="bedrock" icon="sports_esports">Bedrock</PaperSelectorItem>
                     </PaperSelector>
                 </Show>
@@ -96,7 +99,7 @@ export function WhitelistDialog(props: {
                         fullWidth
                         autofocus
                         icon="person"
-                        label={edition() === "bedrock" ? "Gamertag" : "Username"}
+                        label={edition() === "bedrock" ? t("players.dialogs.gamertag") : t("players.dialogs.username")}
                         error={error() || undefined}
                         value={typed()}
                         onInput={(e) => {
@@ -110,8 +113,8 @@ export function WhitelistDialog(props: {
                     />
                     <PaperText size={2} color="text-subtle">
                         {edition() === "bedrock"
-                            ? "Works once they have joined any Geyser server."
-                            : "Their Minecraft account's name. They don't need to have joined before."}
+                            ? t("players.dialogs.gamertagHint")
+                            : t("players.dialogs.usernameHint")}
                     </PaperText>
                 </PaperFlex>
             </PaperFlex>
@@ -124,24 +127,21 @@ export function DeleteDataDialog(props: { open: boolean; player: string | undefi
         <PaperModal
             open={props.open}
             onClose={props.onClose}
-            title={`Delete ${props.player ?? "player"}'s data`}
+            title={t("players.dialogs.deleteTitle", { player: props.player ?? t("players.dialogs.playerFallback") })}
             size="small"
             footer={
                 <>
                     <PaperButton variant="text" onClick={props.onClose}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant="danger" onClick={props.onDelete}>
-                        Delete Data
+                        {t("players.dialogs.deleteData")}
                     </PaperButton>
                 </>
             }
         >
             <PaperText preset="body">
-                This moves this player's inventory, position, and progress to a
-                .trash folder inside the server folder. They will join as a fresh
-                player. If they are online, they are kicked first. Whitelist,
-                operator and ban settings stay.
+                {t("players.dialogs.deleteBody")}
             </PaperText>
         </PaperModal>
     );
@@ -175,7 +175,7 @@ export function ReasonActionDialog(props: {
             footer={
                 <>
                     <PaperButton variant="text" onClick={props.onClose}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant="danger" disabled={send.busy()} onClick={() => void submit()}>
                         {props.confirmLabel}
@@ -187,7 +187,7 @@ export function ReasonActionDialog(props: {
                 <PaperInput
                     fullWidth
                     autofocus
-                    label="Reason (optional)"
+                    label={t("players.dialogs.reason")}
                     value={reason()}
                     onInput={(e) => setReason(e.currentTarget.value)}
                     onKeyDown={(e) => {

@@ -1,6 +1,7 @@
 import { paperFileViewParent } from "../../../PaperFileView/files";
 import type { PaperFileViewEntry } from "../../../PaperFileView/types";
 import type { ArchiveListing } from "./types";
+import { t } from "../../../../lang";
 
 /**
  * A listing as folders of entries for PaperFileView, keyed by the folder's
@@ -38,9 +39,9 @@ export function archiveFolders(listing: ArchiveListing): Map<string, PaperFileVi
             size: entry.size,
             modified,
             badge: entry.encrypted
-                ? { icon: "lock", label: "Encrypted", tone: "warning" }
+                ? { icon: "lock", label: t("preview.archive.encrypted"), tone: "warning" }
                 : entry.link !== undefined
-                  ? { icon: "link", label: `Link to ${entry.link}`, tone: "success" }
+                  ? { icon: "link", label: t("preview.archive.link", { target: entry.link }), tone: "success" }
                   : undefined,
         });
     }

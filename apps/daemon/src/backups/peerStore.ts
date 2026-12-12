@@ -9,6 +9,7 @@ import { Refusal } from "../rpc/errors";
 import { pinnedTlsOptions } from "../security/pinnedTls";
 import { expectOk, httpRequest, type HttpRequestInit } from "./http";
 import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
+import { t } from "../lang";
 
 /** what a computer answers of its own folder */
 export interface StoredAnswer {
@@ -28,8 +29,8 @@ export class PeerBackupStore implements BackupStore {
             return await this.peers.askComputer(this.computerId, action, params);
         } catch (err) {
             // it answered, and said why not
-            if (err instanceof PeerRefusal || err instanceof Refusal) throw new Error(`${this.name}: ${err.message}`, { cause: err });
-            throw new Error(`${this.name} can't be reached. Make sure it's on and connected.`, { cause: err });
+            if (err instanceof PeerRefusal || err instanceof Refusal) throw new Error(t("backups.peer.said", { computer: this.name, reason: err.message }), { cause: err });
+            throw new Error(t("backups.peer.unreachable", { computer: this.name }), { cause: err });
         }
     }
 
@@ -61,12 +62,12 @@ export class PeerBackupStore implements BackupStore {
 
     async put(name: string, from: FileSlice, onProgress?: BytesProgress, signal?: AbortSignal): Promise<void> {
         const where = await this.ask("backup:stored-folder", { name });
-        expectOk(await this.transfer(where, name, { method: "PUT", bodyFile: from, onProgress, signal }), `Sending the backup to ${this.name}`);
+        expectOk(await this.transfer(where, name, { method: "PUT", bodyFile: from, onProgress, signal }), t("backups.steps.sendPeer", { computer: this.name }));
     }
 
     async get(name: string, destPath: string, maxBytes: number, onProgress?: BytesProgress): Promise<void> {
         const where = await this.ask("backup:stored-folder", { name });
-        expectOk(await this.transfer(where, name, { toFile: destPath, maxFileBytes: maxBytes, onProgress }), `Getting the backup from ${this.name}`);
+        expectOk(await this.transfer(where, name, { toFile: destPath, maxFileBytes: maxBytes, onProgress }), t("backups.steps.getPeer", { computer: this.name }));
     }
 
     async remove(name: string): Promise<void> {

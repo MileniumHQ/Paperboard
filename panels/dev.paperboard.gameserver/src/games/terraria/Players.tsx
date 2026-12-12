@@ -4,6 +4,7 @@ import { byName } from "../rosterNames";
 import PlayerAvatar from "../../components/PlayerAvatar";
 import { useServer } from "../../lib/server";
 import type { BanEntry, SeenPlayer } from "./roster";
+import { t } from "../../lang";
 
 interface Player extends RosterPlayer {
     address?: string;
@@ -33,17 +34,17 @@ export default function TerrariaPlayers() {
             state={state}
             players={players()}
             avatar={(player, size) => <PlayerAvatar name={player.name} size={size} />}
-            playing={() => "Playing"}
-            pickHint="Players appear here once they join. Pick one to see when they played and to kick or ban them."
+            playing={() => t("games.terraria.players.playing")}
+            pickHint={t("games.terraria.players.pickHint")}
             moderation={{
                 kick: (player) => calls.terrariaKick({ name: player.name }),
                 ban: (player) => calls.terrariaBan({ name: player.name }),
                 unban: (player) => calls.terrariaUnban({ name: player.name }),
-                banNote: "Terraria bans the address a player joins from, so anyone else joining from it is turned away too.",
+                banNote: t("games.terraria.players.banNote"),
             }}
             details={(player) => (
-                <Show when={player().address} fallback={<tr><th>Address</th><td>Not seen yet</td></tr>}>
-                    {(address) => <CopyRow label="Address" value={address()} />}
+                <Show when={player().address} fallback={<tr><th>{t("games.terraria.players.address")}</th><td>{t("games.terraria.players.notSeen")}</td></tr>}>
+                    {(address) => <CopyRow label={t("games.terraria.players.address")} value={address()} />}
                 </Show>
             )}
         />

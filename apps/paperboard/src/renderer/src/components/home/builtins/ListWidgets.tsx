@@ -3,13 +3,15 @@ import { type Component, createMemo, Show } from "solid-js";
 import type { BuiltinWidgetProps } from "./types";
 import { type PanelRunState, panelRunState, widgetTitle } from "./systemFigures";
 import { useUsage } from "./usageStore";
+import { t } from "../../../../../shared/lang";
 
-const RUN_LABEL: Record<PanelRunState, string> = {
-    running: "Running",
-    stopped: "Stopped",
-    "no-service": "No service",
-    unknown: "",
-};
+const runLabel = (state: PanelRunState): string =>
+    ({
+        running: t("widgets.panelRunning"),
+        stopped: t("widgets.panelStopped"),
+        "no-service": t("widgets.panelNoService"),
+        unknown: "",
+    })[state];
 
 // a running service is green; a stopped one is hollow; a panel with no
 // service, or a state not known yet, has no dot to show
@@ -43,27 +45,27 @@ export const Panels: Component<BuiltinWidgetProps> = (props) => {
             return {
                 id: panel.id,
                 label: panel.name,
-                detail: RUN_LABEL[state] || undefined,
+                detail: runLabel(state) || undefined,
                 tone: RUN_TONE[state],
-                ariaLabel: `${panel.name}${RUN_LABEL[state] ? `, ${RUN_LABEL[state].toLowerCase()}` : ""}. Open`,
+                ariaLabel: runLabel(state) ? t("widgets.openRowState", { name: panel.name, state: runLabel(state).toLowerCase() }) : t("widgets.openRow", { name: panel.name }),
                 onClick: open ? () => open(panel.id) : undefined,
             };
         }),
     );
     return (
-        <PaperWidget title={widgetTitle("Panels", props)} icon="dashboard" detail={props.panels ? String(props.panels.length) : undefined} aria-busy={!props.panels && !props.panelsFailed}>
+        <PaperWidget title={widgetTitle(t("widgets.panels.name"), props)} icon="dashboard" detail={props.panels ? String(props.panels.length) : undefined} aria-busy={!props.panels && !props.panelsFailed}>
             <Show
                 when={props.panels}
                 fallback={
                     <Show when={props.panelsFailed}>
-                        <PaperWidgetMessage title="Couldn't list panels" description={`${props.computerName} didn't answer.`} tone="danger">
-                            <PaperButton size="tiny" onClick={props.onRetryPanels}>Retry</PaperButton>
+                        <PaperWidgetMessage title={t("widgets.panelsFailed")} description={t("widgets.didntAnswer", { name: props.computerName })} tone="danger">
+                            <PaperButton size="tiny" onClick={props.onRetryPanels}>{t("common.retry")}</PaperButton>
                         </PaperWidgetMessage>
                     </Show>
                 }
             >
                 {(panels) => (
-                    <Show when={panels().length > 0} fallback={<PaperWidgetMessage title="No panels yet" description={`Install one on ${props.computerName} from the library.`} />}>
+                    <Show when={panels().length > 0} fallback={<PaperWidgetMessage title={t("widgets.noPanels")} description={t("widgets.noPanelsHint", { name: props.computerName })} />}>
                         <PaperWidgetRows rows={rows()} />
                     </Show>
                 )}
@@ -85,18 +87,18 @@ export const Computers: Component<BuiltinWidgetProps> = (props) => {
             return {
                 id: computer.id,
                 label: computer.name,
-                detail: up ? "Online" : "Offline",
+                detail: up ? t("widgets.online") : t("widgets.offline"),
                 tone: up ? "success" : "none",
-                ariaLabel: `${computer.name}, ${up ? "online" : "offline"}. Open`,
+                ariaLabel: t("widgets.openRowState", { name: computer.name, state: up ? t("widgets.onlineState") : t("widgets.offlineState") }),
                 onClick: open ? () => open(computer.id) : undefined,
             };
         }),
     );
     return (
         <PaperWidget
-            title="Computers"
+            title={t("widgets.computers.name")}
             icon="computer"
-            detail={`${props.computers.filter((c) => online(c.id)).length}/${props.computers.length} online`}
+            detail={t("widgets.computersOnline", { online: props.computers.filter((c) => online(c.id)).length, total: props.computers.length })}
         >
             <PaperWidgetRows rows={rows()} />
         </PaperWidget>

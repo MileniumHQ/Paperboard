@@ -27,6 +27,7 @@ import {
 import { isServerSoftware } from "../software/catalog";
 import VersionPicker from "./VersionPicker";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
 
 // Versions: swap the server software for a different software/version. This is a
 // destructive boundary (world format and plugin compatibility can change),
@@ -70,7 +71,7 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
             });
         }),
     );
-    createEffect(on(saved.error, (err) => { if (err !== null) showError("Couldn't read the installed version", err); }));
+    createEffect(on(saved.error, (err) => { if (err !== null) showError(t("versions.readFailedTitle"), err); }));
 
     // the version picked is the one installed: there is nothing to switch to
     const isInstalled = () => installedVersion() !== "" && software() === installedSoftware() && selectedVersion() === installedVersion();
@@ -78,11 +79,11 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
 
     const switchVersion = async () => {
         if (online()) {
-            showError("Couldn't switch versions", "Stop the server before switching versions.");
+            showError(t("versions.switchFailedTitle"), t("versions.stopFirst"));
             return;
         }
         if (!getRequiredJavaVersion(selectedVersion())) {
-            showError("Couldn't switch versions", `Could not determine the Java runtime for ${selectedVersion()}.`);
+            showError(t("versions.switchFailedTitle"), t("versions.noJava", { version: selectedVersion() }));
             return;
         }
         setInstallFailure("");
@@ -94,7 +95,7 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
             // nothing has changed yet when this fails, so the switch stops here
             const previousCount = await calls.listInstalledPlugins()
                 .then((r) => r.plugins.length)
-                .catch((err) => { throw new Error(`The installed add-ons could not be counted before switching: ${errorMessage(err)}`); });
+                .catch((err) => { throw new Error(t("versions.countFailed", { error: errorMessage(err) })); });
 
             const outcome = await install.run(software(), selectedVersion());
 
@@ -119,7 +120,7 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
             setPostSwitchCount(0);
             setPostSwitchOpen(false);
         } catch (err) {
-            showError("Couldn't uninstall the add-ons", errorMessage(err));
+            showError(t("versions.uninstallFailedTitle"), errorMessage(err));
         } finally {
             setUninstallingAll(false);
         }
@@ -127,14 +128,14 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
 
     return (
         <>
-                    <PaperPageHeader icon="deployed_code" title="Versions" />
+                    <PaperPageHeader icon="deployed_code" title={t("versions.title")} />
 
                     <RecoveryNotice />
 
                     <PaperCard>
                         <PaperFlex direction="column" gap="half" padding="full">
                             <PaperText size={3} weight={700}>
-                                Server software
+                                {t("versions.serverSoftware")}
                             </PaperText>
                             <PaperSelector
                                 horizontal
@@ -167,13 +168,14 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
                                 fullWidth
                             >
                                 <PaperText size={3} weight={700}>
-                                    Minecraft version
+                                    {t("versions.minecraftVersion")}
                                 </PaperText>
                                 <PaperText size={2} color="text-subtle">
-                                    Installed:{" "}
-                                    {installedVersion()
-                                        ? `${SOFTWARE_NAMES[installedSoftware()]} ${installedVersion()}`
-                                        : "none"}
+                                    {t("versions.installedLabel", {
+                                        value: installedVersion()
+                                            ? t("versions.installedValue", { software: SOFTWARE_NAMES[installedSoftware()], version: installedVersion() })
+                                            : t("versions.none"),
+                                    })}
                                 </PaperText>
                             </PaperFlex>
                             <VersionPicker
@@ -191,22 +193,22 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
                             onClick={() => setConfirmSwitchOpen(true)}>
                             <PaperIcon>{isInstalled() && !switching() ? "check" : "swap_vert"}</PaperIcon>
                             {switching()
-                                ? "Switching…"
+                                ? t("versions.switching")
                                 : isInstalled()
-                                  ? "Installed"
-                                  : `Switch to ${SOFTWARE_NAMES[software()]} ${selectedVersion() || ""}`}
+                                  ? t("versions.installed")
+                                  : t("versions.switchTo", { software: SOFTWARE_NAMES[software()], version: selectedVersion() || "" })}
                         </PaperButton>
                     </PaperFlex>
 
             <PaperModal
                 open={confirmSwitchOpen()}
                 onClose={() => setConfirmSwitchOpen(false)}
-                title="Switch version?"
+                title={t("versions.confirmTitle")}
                 size="small"
                 footer={
                     <>
                         <PaperButton onClick={() => setConfirmSwitchOpen(false)}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton
                             variant="danger"
@@ -214,21 +216,17 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
                                 setConfirmSwitchOpen(false);
                                 void switchVersion();
                             }}>
-                            Switch anyway
+                            {t("versions.switchAnyway")}
                         </PaperButton>
                     </>
                 }
             >
                 <PaperFlex direction="column" gap="half">
                     <PaperText preset="body">
-                        This replaces the installed server software with{" "}
-                        {SOFTWARE_NAMES[software()]} {selectedVersion()}. If the
-                        install fails, the current server is kept as it was.
+                        {t("versions.confirmBody", { software: SOFTWARE_NAMES[software()], version: selectedVersion() })}
                     </PaperText>
-                    <PaperQuote variant="warning" icon="warning" title="Back up first">
-                        Worlds and plugins may not survive every update. Success
-                        varies by version, and there is no undo. Back up your world
-                        first.
+                    <PaperQuote variant="warning" icon="warning" title={t("versions.backUpTitle")}>
+                        {t("versions.backUpBody")}
                     </PaperQuote>
                 </PaperFlex>
             </PaperModal>
@@ -236,7 +234,7 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
             <InstallProgressModal
                 open={installOpen()}
                 rows={install.rows(software())}
-                failure={installFailure() ? { title: "Couldn't switch versions", message: installFailure() } : undefined}
+                failure={installFailure() ? { title: t("versions.switchFailedTitle"), message: installFailure() } : undefined}
                 onDismiss={() => {
                     setInstallOpen(false);
                     setInstallFailure("");
@@ -246,7 +244,7 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
             <PaperModal
                 open={postSwitchOpen()}
                 onClose={() => setPostSwitchOpen(false)}
-                title="Version switched"
+                title={t("versions.switchedTitle")}
                 size="small"
                 footer={
                     <>
@@ -256,7 +254,7 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
                                     setPostSwitchOpen(false);
                                     props.onRequestPluginUpdate?.();
                                 }}>
-                                Update {SOFTWARE[software()].addons?.kind === "mod" ? "mods" : "plugins"}
+                                {SOFTWARE[software()].addons?.kind === "mod" ? t("versions.updateMods") : t("versions.updatePlugins")}
                             </PaperButton>
                         </Show>
                         <Show when={postSwitchCount() > 0}>
@@ -264,11 +262,11 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
                                 variant="danger"
                                 disabled={uninstallingAll()}
                                 onClick={() => void uninstallAll()}>
-                                {uninstallingAll() ? "Removing…" : "Uninstall all"}
+                                {uninstallingAll() ? t("versions.removing") : t("versions.uninstallAll")}
                             </PaperButton>
                         </Show>
                         <PaperButton onClick={() => setPostSwitchOpen(false)}>
-                            Done
+                            {t("versions.done")}
                         </PaperButton>
                     </>
                 }
@@ -276,19 +274,17 @@ export default function Versions(props: { onRequestPluginUpdate?: () => void }) 
                 <PaperFlex direction="column" gap="half">
                     <PaperText preset="body">
                         {SOFTWARE[software()].addons
-                            ? `${SOFTWARE_NAMES[software()]} ${selectedVersion()} is installed.`
-                            : `${SOFTWARE_NAMES[software()]} has no plugin or mod system. Existing plugins and mods stay on disk unused.`}
+                            ? t("versions.installedBody", { software: SOFTWARE_NAMES[software()], version: selectedVersion() })
+                            : t("versions.noAddonSystem", { software: SOFTWARE_NAMES[software()] })}
                     </PaperText>
                     <Show when={postSwitchWarning()}>
-                        <PaperQuote variant="warning" icon="warning" title="Cleanup incomplete">
+                        <PaperQuote variant="warning" icon="warning" title={t("versions.cleanupTitle")}>
                             {postSwitchWarning()}
                         </PaperQuote>
                     </Show>
                     <Show when={postSwitchCount() > 0}>
-                        <PaperQuote variant="warning" icon="warning" title="Existing jars">
-                            {postSwitchCount()} plugin/mod jar
-                            {postSwitchCount() === 1 ? "" : "s"} from the previous
-                            software won't load here. Uninstall them?
+                        <PaperQuote variant="warning" icon="warning" title={t("versions.existingJarsTitle")}>
+                            {t("versions.existingJars", { count: postSwitchCount() })}
                         </PaperQuote>
                     </Show>
                 </PaperFlex>

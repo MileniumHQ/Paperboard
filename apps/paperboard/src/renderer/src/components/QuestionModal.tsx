@@ -2,6 +2,7 @@ import { createSignal, onCleanup, type Component } from "solid-js";
 import { PaperButton, PaperModal, PaperText, showError } from "@mileniumhq/paperui";
 import type { Question } from "../../../shared/question";
 import { questionsApi } from "../lib/shell";
+import { t } from "../../../shared/lang";
 
 /** The yes-or-no questions main asks in this window. */
 const QuestionModal: Component = () => {
@@ -13,7 +14,7 @@ const QuestionModal: Component = () => {
         taking = true;
         // main asks elsewhere when this window takes too long to
         const taken = await questionsApi.take(ask.askId).catch((err) => {
-            showError("Paperboard couldn't ask you something", err);
+            showError(t("question.askFailed"), err);
             return false;
         });
         taking = false;
@@ -23,7 +24,7 @@ const QuestionModal: Component = () => {
         const ask = asked();
         if (!ask) return;
         setAsked(null);
-        questionsApi.answer(ask.askId, yes).catch((err) => showError("Paperboard didn't get your answer", err));
+        questionsApi.answer(ask.askId, yes).catch((err) => showError(t("question.answerFailed"), err));
     };
     return (
         <PaperModal
@@ -33,7 +34,7 @@ const QuestionModal: Component = () => {
             size="small"
             footer={
                 <>
-                    <PaperButton variant="text" onClick={() => answer(false)}>Cancel</PaperButton>
+                    <PaperButton variant="text" onClick={() => answer(false)}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant={asked()?.question.danger ? "danger" : "primary"} onClick={() => answer(true)}>{asked()?.question.confirm}</PaperButton>
                 </>
             }

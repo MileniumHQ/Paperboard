@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import * as nodeFs from "node:fs/promises";
 import * as path from "node:path";
+import { setLanguage } from "@mileniumhq/paperapi/strings";
 import { startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { minecraftServer } from "./helpers/minecraft";
 import { testServer } from "./helpers/scope";
@@ -70,6 +71,29 @@ describe("world deletion", () => {
         expect(trashed(root)).toEqual(["world/level.dat"]);
         expect(fs.readFileSync(path.join(root, "world_nether", "level.dat"), "utf8")).toBe("n");
         expect(fs.readFileSync(path.join(root, "world_the_end", "level.dat"), "utf8")).toBe("e");
+    });
+
+    test("in Spanish, an in-use file stops the removal the same way and says so in Spanish", async () => {
+        setLanguage("es-419");
+        try {
+            const root = tempDir();
+            writeTree(root, { "world/level.dat": "w", "world_nether/level.dat": "n" });
+            const busy: TrashFs = {
+                mkdir: (p, o) => nodeFs.mkdir(p, o),
+                lstat: (p) => nodeFs.lstat(p),
+                rename: async (from, to) => {
+                    if (from.endsWith("world_nether")) throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+                    await nodeFs.rename(from, to);
+                },
+            };
+            await expect(trashRemovePathsWith({ getServerDir: async () => root, fs: busy }, ["world", "world_nether"])).rejects.toThrow(
+                /“world_nether” está en uso o no se puede escribir; detén el servidor e inténtalo de nuevo\. Los elementos que ya se quitaron se conservan en “\.trash-\d+-[0-9a-f]+”/,
+            );
+            expect(trashed(root)).toEqual(["world/level.dat"]);
+            expect(fs.readFileSync(path.join(root, "world_nether", "level.dat"), "utf8")).toBe("n");
+        } finally {
+            setLanguage("en");
+        }
     });
 
     test("deleting the active world moves it and its Paper dimensions to the trash; a running server refuses", async () => {

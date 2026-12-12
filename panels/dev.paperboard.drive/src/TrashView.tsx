@@ -21,7 +21,9 @@ import {
     type PaperFileViewSort,
 } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
+import { what } from "./drops";
 import { isMac } from "./keys";
+import { t } from "./lang";
 import { parentOf, shortName } from "./lib/contract";
 import type { Places } from "./places";
 import { placeKey, whereOf } from "./places";
@@ -53,13 +55,13 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
     const at = (keys: readonly string[]) => keys.flatMap((key) => items().find((item) => item.key === key) ?? []);
 
     /** each place is asked for its own, and one that fails doesn't hold back the rest */
-    async function each(chosen: readonly TrashedHere[], failed: string, act: (computer: string, place: string, ids: string[]) => Promise<unknown>) {
+    async function each(chosen: readonly TrashedHere[], failed: (what: string) => string, act: (computer: string, place: string, ids: string[]) => Promise<unknown>) {
         const byPlace = Map.groupBy(chosen, (item) => placeKey(item.computer, item.place));
         for (const some of byPlace.values()) {
             try {
                 await act(some[0].computer, some[0].place, some.map(({ id }) => id));
             } catch (err) {
-                showError(`Couldn't ${failed} ${some.length === 1 ? `“${shortName(some[0].name)}”` : `${some.length} items`}`, err);
+                showError(failed(what(some.map(({ name }) => name))), err);
             }
         }
         await props.trash.reload();
@@ -67,10 +69,10 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
     }
     async function putBack(chosen: readonly TrashedHere[]) {
         let back = 0;
-        await each(chosen, "put back", async (computer, place, ids) => {
+        await each(chosen, (items) => t("trash.putBackFailed", { what: items }), async (computer, place, ids) => {
             back += (await driveOn(computer).calls.putBack({ place, ids })).paths.length;
         });
-        if (back > 0) showToast({ title: back === 1 && chosen.length === 1 ? `Put “${shortName(chosen[0].name)}” back` : `Put ${back} items back`, icon: "undo", variant: "success" });
+        if (back > 0) showToast({ title: back === 1 && chosen.length === 1 ? t("trash.putBackNamed", { name: shortName(chosen[0].name) }) : t("trash.putBack", { count: back }), icon: "undo", variant: "success" });
     }
 
     const [removing, setRemoving] = createSignal<TrashedHere[]>([]);
@@ -79,7 +81,7 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
     async function remove() {
         const chosen = removing();
         setRemoving([]);
-        await each(chosen, "delete", (computer, place, ids) => driveOn(computer).calls.trashRemove({ place, ids }));
+        await each(chosen, (items) => t("files.deleteFailed", { what: items }), (computer, place, ids) => driveOn(computer).calls.trashRemove({ place, ids }));
     }
     const isAll = () => removingShown().length > 1 && removingShown().length >= items().length;
 
@@ -88,26 +90,26 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
 
     return (
         <PaperFlex direction="column" fullWidth fullHeight minHeight={0} class={styles.app}>
-            <ViewBar crumbs={[{ path: "", label: "Trash" }]} onGo={() => {}} mode={props.mode} onMode={props.onMode} sort={sort()} onSort={setSort} dateLabel="Deleted">
+            <ViewBar crumbs={[{ path: "", label: t("sidebar.trash") }]} onGo={() => {}} mode={props.mode} onMode={props.onMode} sort={sort()} onSort={setSort} dateLabel={t("trash.date")}>
                 <Show when={items().length > 0}>
                     <PaperText preset="caption" color="text-muted" class={styles.wideOnly}>
-                        {`${items().length === 1 ? "1 item" : `${items().length} items`}, ${formatBytes(total())}`}
+                        {t("trash.summary", { count: items().length, size: formatBytes(total()) })}
                     </PaperText>
                     <PaperButton size="small" onClick={() => askRemove([...items()])}>
-                        Empty
+                        {t("trash.empty")}
                     </PaperButton>
                 </Show>
             </ViewBar>
             <Show when={props.trash.failed().length > 0}>
                 <PaperFlex padding="half" fullWidth>
-                    <PaperQuote variant="warning" icon="cloud_off" title="Some of the trash can't be shown">
+                    <PaperQuote variant="warning" icon="cloud_off" title={t("trash.failed")}>
                         <For each={props.trash.failed()}>{({ why }) => <PaperText preset="body">{why}</PaperText>}</For>
                     </PaperQuote>
                 </PaperFlex>
             </Show>
             <PaperFlex direction="column" flex minHeight={0}>
                 <PaperFileView
-                    aria-label="Trash"
+                    aria-label={t("sidebar.trash")}
                     folder=""
                     flat
                     list={async () => items().map(asEntry)}
@@ -115,7 +117,7 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
                     selection={selection()}
                     onSelectionChange={setSelection}
                     onOpen={(entry) => {
-                        showToast({ title: `“${shortName(entry.name)}” is in the trash`, message: "Put it back to open it.", icon: "delete", action: { label: "Put Back", onClick: () => void putBack(at([entry.path])) } });
+                        showToast({ title: t("trash.openTitle", { name: shortName(entry.name) }), message: t("trash.openNote"), icon: "delete", action: { label: t("trash.putBackAction"), onClick: () => void putBack(at([entry.path])) } });
                     }}
                     onDelete={(entries) => askRemove(at(entries.map(({ path }) => path)))}
                     onContextMenu={(e, entry) => {
@@ -124,10 +126,10 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
                     }}
                     sort={sort()}
                     onSortChange={setSort}
-                    dateLabel="Deleted"
+                    dateLabel={t("trash.date")}
                     empty={
                         <Show when={!props.trash.loading()}>
-                            <PaperEmptyState icon="delete" title="The trash is empty" description="What you delete waits here for 30 days." />
+                            <PaperEmptyState icon="delete" title={t("trash.emptyTitle")} description={t("trash.emptyNote")} />
                         </Show>
                     }
                     ref={(v) => (view = v)}
@@ -139,16 +141,16 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
                     when={menuOn().length > 0}
                     fallback={
                         <PaperContextMenuItem icon="delete_forever" danger disabled={items().length === 0} onClick={() => askRemove([...items()])}>
-                            Empty Trash…
+                            {t("trash.emptyTrash")}
                         </PaperContextMenuItem>
                     }
                 >
-                    <PaperContextMenuHeader>{menuOn().length === 1 ? menuOn()[0].name : `${menuOn().length} items`}</PaperContextMenuHeader>
+                    <PaperContextMenuHeader>{menuOn().length === 1 ? menuOn()[0].name : t("files.items", { count: menuOn().length })}</PaperContextMenuHeader>
                     <PaperContextMenuItem icon="undo" onClick={() => void putBack(menuOn())}>
-                        Put Back
+                        {t("trash.putBackAction")}
                     </PaperContextMenuItem>
-                    <PaperContextMenuItem icon="delete_forever" danger keybind={isMac() ? "⌘⌫" : "Delete"} onClick={() => askRemove(menuOn())}>
-                        Delete Immediately…
+                    <PaperContextMenuItem icon="delete_forever" danger keybind={isMac() ? "⌘⌫" : "Delete"} /* strings: key name */ onClick={() => askRemove(menuOn())}>
+                        {t("trash.deleteNow")}
                     </PaperContextMenuItem>
                 </Show>
             </PaperContextMenu>
@@ -156,21 +158,21 @@ export default function TrashView(props: { places: Places; trash: TrashState; mo
             <PaperModal
                 open={removing().length > 0}
                 onClose={() => setRemoving([])}
-                title={isAll() ? "Empty the trash?" : removingShown().length === 1 ? `Delete “${shortName(removingShown()[0].name)}” for good?` : `Delete ${removingShown().length} items for good?`}
+                title={isAll() ? t("trash.emptyAsk") : t("files.deleteForGoodTitle", { what: what(removingShown().map(({ name }) => name)) })}
                 size="small"
                 footer={
                     <>
                         <PaperButton variant="text" onClick={() => setRemoving([])}>
-                            Cancel
+                            {t("common.cancel")}
                         </PaperButton>
                         <PaperButton variant="danger" autofocus onClick={() => void remove()}>
-                            {isAll() ? "Empty" : "Delete"}
+                            {isAll() ? t("trash.empty") : t("common.delete")}
                         </PaperButton>
                     </>
                 }
             >
                 <PaperText preset="body">
-                    {isAll() ? `The ${removingShown().length} items in it are deleted for good. This can't be undone.` : removingShown().length === 1 ? "This can't be undone." : "They can't be put back after this."}
+                    {isAll() ? t("trash.emptyBody", { count: removingShown().length }) : removingShown().length === 1 ? t("trash.deleteOneBody") : t("trash.deleteManyBody")}
                 </PaperText>
             </PaperModal>
         </PaperFlex>

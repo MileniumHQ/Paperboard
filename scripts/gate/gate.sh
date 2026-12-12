@@ -14,6 +14,9 @@
 #   section names, and the house rules that kept coming back (a catch that
 #   only logs, an effect without on(), <For> fed fresh rows, fixed sleeps in
 #   tests).
+#   The app, the daemon, PaperAPI, PaperUI, the panels and the create-panel template
+#   also run the strings check (scripts/gate/check-strings.ts): their words
+#   live in lang/en.jsonc.
 #   paperboard, library, issues, the panels and the create-panel template run
 #   the styling check (scripts/gate/check-app-styling.sh): literal sizes,
 #   colors, motion, z-index and the like that have a PaperUI token, and
@@ -205,6 +208,7 @@ gstep daemon "daemon lint" run_in "$ROOT/apps/daemon" bunx biome lint
 gstep daemon "supervisor format and vet (linux, macOS, Windows)" supervisor_vet
 gstep daemon "supervisor tests" run_in "$ROOT/apps/daemon/supervisor" go test -count=1 ./...
 gstep daemon "daemon code check" run_in "$ROOT" bun scripts/gate/check-solid.ts apps/daemon/src apps/daemon/test
+gstep daemon "daemon strings" run_in "$ROOT" bun scripts/gate/check-strings.ts apps/daemon
 
 # ── Paperboard app: node + web + tests typechecks, full suite, lint ──
 gstep paperboard "paperboard typecheck:node" run_in "$ROOT/apps/paperboard" bun run typecheck:node
@@ -213,6 +217,7 @@ gstep paperboard "paperboard typecheck:tests" run_in "$ROOT/apps/paperboard" bun
 gstep paperboard "paperboard tests" run_in "$ROOT/apps/paperboard" bun run test
 gstep paperboard "paperboard lint" run_in "$ROOT/apps/paperboard" bunx biome lint
 gstep paperboard "paperboard code check" run_in "$ROOT" bun scripts/gate/check-solid.ts apps/paperboard/src apps/paperboard/tests apps/paperboard/scripts apps/paperboard/shots
+gstep paperboard "paperboard strings" run_in "$ROOT" bun scripts/gate/check-strings.ts apps/paperboard
 gstep paperboard "paperboard styling" bash "$ROOT/scripts/gate/check-app-styling.sh" apps/paperboard
 
 # ── root dev scripts: typecheck, publisher release-math proofs, the browser
@@ -230,12 +235,15 @@ gstep paperdocs "paperdocs code check" run_in "$ROOT" bun scripts/gate/check-sol
 gstep paperapi "paperapi typecheck" run_in "$ROOT/packages/paperapi" bunx tsc --noEmit
 gstep paperapi "paperapi tests" run_in "$ROOT/packages/paperapi" bun run test
 gstep paperapi "paperapi code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/paperapi/src packages/paperapi/test
+gstep paperapi "paperapi strings" run_in "$ROOT" bun scripts/gate/check-strings.ts packages/paperapi
 gstep paperui "paperui tests" run_in "$ROOT/packages/paperui" bun run test
 gstep paperui "paperui styling invariant" bash "$ROOT/scripts/gate/check-paperui-styling.sh"
 gstep paperui "paperui code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/paperui/src
+gstep paperui "paperui strings" run_in "$ROOT" bun scripts/gate/check-strings.ts packages/paperui
 gstep create-panel "create-panel typecheck:tests" run_in "$ROOT/packages/create-panel" bun run typecheck:tests
 gstep create-panel "create-panel tests" run_in "$ROOT/packages/create-panel" bun run test
 gstep create-panel "create-panel code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/create-panel/src packages/create-panel/bin packages/create-panel/test packages/create-panel/template
+gstep create-panel "create-panel template strings" run_in "$ROOT" bun scripts/gate/check-strings.ts packages/create-panel/template
 gstep create-panel "create-panel template styling" bash "$ROOT/scripts/gate/check-app-styling.sh" packages/create-panel/template
 gstep release "release typecheck" run_in "$ROOT/packages/release" bunx tsc --noEmit
 gstep release "release typecheck:tests" run_in "$ROOT/packages/release" bun run typecheck:tests
@@ -291,6 +299,7 @@ for short in blocks botcreator drive gameserver terminal; do
     gstep "$short" "$panel build" run_in "$ROOT/$panel" bun run build
     gstep "$short" "$panel store listing" run_in "$ROOT" bun scripts/gate/check-store-listing.ts "$panel"
     gstep "$short" "$panel code check" run_in "$ROOT" bun scripts/gate/check-solid.ts "$panel"
+    gstep "$short" "$panel strings" run_in "$ROOT" bun scripts/gate/check-strings.ts "$panel"
     gstep "$short" "$panel styling" bash "$ROOT/scripts/gate/check-app-styling.sh" "$panel"
 done
 

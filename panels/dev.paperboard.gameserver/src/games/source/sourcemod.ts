@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { exists } from "../serviceKit";
 import path from "node:path";
 import { unlessMissing } from "../../service/failures";
+import { t } from "../../lang";
 
 // SourceMod on a Source server: Metamod:Source loads it, and it loads the
 // plugins (.smx) in addons/sourcemod/plugins. Paperboard keeps addons/ and
@@ -13,30 +14,30 @@ import { unlessMissing } from "../../service/failures";
 
 /** The plugins SourceMod ships, as its documentation describes them. */
 export const BUNDLED_PLUGINS: Readonly<Record<string, { title: string; description: string }>> = {
-    "admin-flatfile": { title: "Admin File Reader", description: "Reads admins from configs/admins_simple.ini and admins.cfg. Admins made on Players are kept there." },
-    adminhelp: { title: "Admin Help", description: "Lists the admin commands a player may use, with sm_help." },
-    adminmenu: { title: "Admin Menu", description: "The in-game admin menu, opened with sm_admin." },
-    antiflood: { title: "Anti-Flood", description: "Stops players from spamming chat." },
-    basebans: { title: "Basic Ban Commands", description: "sm_ban, sm_unban and sm_addban for admins." },
-    basechat: { title: "Basic Chat", description: "Admin chat and server-wide messages: sm_say, sm_csay, sm_psay." },
-    basecomm: { title: "Basic Comm Control", description: "Mutes and gags players: sm_mute, sm_gag, sm_silence." },
-    basecommands: { title: "Basic Commands", description: "sm_kick, sm_map, sm_rcon, sm_cvar and other core admin commands." },
-    basetriggers: { title: "Basic Info Triggers", description: "Answers chat words like timeleft, nextmap and ff." },
-    basevotes: { title: "Basic Votes", description: "Admin votes on maps, kicks and bans." },
-    clientprefs: { title: "Client Preferences", description: "Lets plugins remember each player's settings." },
-    funcommands: { title: "Fun Commands", description: "Admin commands such as sm_slap, sm_burn and sm_beacon." },
-    funvotes: { title: "Fun Votes", description: "Admin votes for gravity, burning and other fun." },
-    nextmap: { title: "Nextmap", description: "Shows and sets the next map: sm_nextmap." },
-    playercommands: { title: "Player Commands", description: "sm_slay and sm_rename for admins." },
-    reservedslots: { title: "Reserved Slots", description: "Keeps slots free for admins on a full server." },
-    sounds: { title: "Sound Commands", description: "sm_play for admins." },
-    mapchooser: { title: "Map Chooser", description: "Holds a vote for the next map near the end of the current one." },
-    nominations: { title: "Map Nominations", description: "Lets players nominate maps for the map vote. Needs Map Chooser." },
-    randomcycle: { title: "Random Cycle", description: "Picks the next map at random from the map cycle." },
-    rockthevote: { title: "Rock the Vote", description: "Players type rtv to start a vote to change the map. Needs Map Chooser." },
-    "admin-sql-prefetch": { title: "Admin SQL Prefetch", description: "Reads admins from a database when the map starts." },
-    "admin-sql-threaded": { title: "Admin SQL Threaded", description: "Reads admins from a database as they join." },
-    "sql-admin-manager": { title: "SQL Admin Manager", description: "Admin commands for a database of admins." },
+    "admin-flatfile": { title: "Admin File Reader", get description() { return t("games.source.sourcemod.plugins.adminFlatfile"); } },
+    adminhelp: { title: "Admin Help", get description() { return t("games.source.sourcemod.plugins.adminhelp"); } },
+    adminmenu: { title: "Admin Menu", get description() { return t("games.source.sourcemod.plugins.adminmenu"); } },
+    antiflood: { title: "Anti-Flood", get description() { return t("games.source.sourcemod.plugins.antiflood"); } },
+    basebans: { title: "Basic Ban Commands", get description() { return t("games.source.sourcemod.plugins.basebans"); } },
+    basechat: { title: "Basic Chat", get description() { return t("games.source.sourcemod.plugins.basechat"); } },
+    basecomm: { title: "Basic Comm Control", get description() { return t("games.source.sourcemod.plugins.basecomm"); } },
+    basecommands: { title: "Basic Commands", get description() { return t("games.source.sourcemod.plugins.basecommands"); } },
+    basetriggers: { title: "Basic Info Triggers", get description() { return t("games.source.sourcemod.plugins.basetriggers"); } },
+    basevotes: { title: "Basic Votes", get description() { return t("games.source.sourcemod.plugins.basevotes"); } },
+    clientprefs: { title: "Client Preferences", get description() { return t("games.source.sourcemod.plugins.clientprefs"); } },
+    funcommands: { title: "Fun Commands", get description() { return t("games.source.sourcemod.plugins.funcommands"); } },
+    funvotes: { title: "Fun Votes", get description() { return t("games.source.sourcemod.plugins.funvotes"); } },
+    nextmap: { title: "Nextmap", get description() { return t("games.source.sourcemod.plugins.nextmap"); } },
+    playercommands: { title: "Player Commands", get description() { return t("games.source.sourcemod.plugins.playercommands"); } },
+    reservedslots: { title: "Reserved Slots", get description() { return t("games.source.sourcemod.plugins.reservedslots"); } },
+    sounds: { title: "Sound Commands", get description() { return t("games.source.sourcemod.plugins.sounds"); } },
+    mapchooser: { title: "Map Chooser", get description() { return t("games.source.sourcemod.plugins.mapchooser"); } },
+    nominations: { title: "Map Nominations", get description() { return t("games.source.sourcemod.plugins.nominations"); } },
+    randomcycle: { title: "Random Cycle", get description() { return t("games.source.sourcemod.plugins.randomcycle"); } },
+    rockthevote: { title: "Rock the Vote", get description() { return t("games.source.sourcemod.plugins.rockthevote"); } },
+    "admin-sql-prefetch": { title: "Admin SQL Prefetch", get description() { return t("games.source.sourcemod.plugins.adminSqlPrefetch"); } },
+    "admin-sql-threaded": { title: "Admin SQL Threaded", get description() { return t("games.source.sourcemod.plugins.adminSqlThreaded"); } },
+    "sql-admin-manager": { title: "SQL Admin Manager", get description() { return t("games.source.sourcemod.plugins.sqlAdminManager"); } },
 };
 
 export interface SourcePlugin {
@@ -58,10 +59,10 @@ const PAPERBOARD_ADMIN = "99:z";
 const LOADER_32 = "metamod.vdf";
 const LOADER_X64 = "metamod_x64.vdf";
 
-export const SOURCEMOD_MISSING = "SourceMod is on, but its files are missing from the server folder. Turn it off and on again in Mods to reinstall it.";
+export const sourcemodMissing = () => t("games.source.sourcemod.missing");
 
 export function pluginFile(value: unknown): string {
-    if (typeof value !== "string" || !PLUGIN_FILE.test(value)) throw new Error("Choose a plugin by its .smx file name");
+    if (typeof value !== "string" || !PLUGIN_FILE.test(value)) throw new Error(t("games.source.sourcemod.choosePlugin"));
     return value;
 }
 
@@ -95,11 +96,11 @@ export class SourceMod {
     async install(metamod: string, sourcemod: string): Promise<void> {
         const metamodAddons = path.join(metamod, "addons");
         for (const [from, to] of [[metamodAddons, this.addons], [path.join(sourcemod, "addons"), this.addons], [path.join(sourcemod, "cfg", "sourcemod"), this.cfg]] as const) {
-            if (!(await exists(from))) throw new Error(`The package has no ${path.relative(path.dirname(path.dirname(from)), from)} folder`);
+            if (!(await exists(from))) throw new Error(t("games.source.sourcemod.noFolder", { folder: path.relative(path.dirname(path.dirname(from)), from) }));
             await fs.mkdir(to, { recursive: true });
             await fs.cp(from, to, { recursive: true, force: false, errorOnExist: false, filter: (source) => source !== path.join(metamodAddons, LOADER_32) });
         }
-        if (!(await this.installed())) throw new Error("SourceMod did not install completely; install it again");
+        if (!(await this.installed())) throw new Error(t("games.source.sourcemod.incomplete"));
     }
 
     async list(): Promise<SourcePlugin[]> {
@@ -107,7 +108,7 @@ export class SourceMod {
             const names = await unlessMissing(fs.readdir(dir), []);
             return names.filter((n) => n.toLowerCase().endsWith(".smx")).map((file): SourcePlugin => {
                 const known = BUNDLED_PLUGINS[file.slice(0, -4)];
-                return { file, title: known?.title ?? file.slice(0, -4), description: known?.description ?? "Uploaded by you", enabled, bundled: !!known };
+                return { file, title: known?.title ?? file.slice(0, -4), description: known?.description ?? t("games.source.sourcemod.uploadedByYou"), enabled, bundled: !!known };
             });
         };
         const plugins = [...(await read(this.plugins, true)), ...(await read(this.disabled, false))];
@@ -121,7 +122,7 @@ export class SourceMod {
         const off = path.join(this.disabled, file);
         const [from, to] = enabled ? [off, on] : [on, off];
         if (await exists(to)) return false;
-        if (!(await exists(from))) throw new Error(`${file} is not installed`);
+        if (!(await exists(from))) throw new Error(t("games.source.sourcemod.notInstalled", { file }));
         await fs.mkdir(path.dirname(to), { recursive: true });
         await fs.rename(from, to);
         return true;
@@ -130,12 +131,12 @@ export class SourceMod {
     /** Deletes a plugin the user added; SourceMod's own are turned off instead. */
     async remove(raw: unknown): Promise<void> {
         const file = pluginFile(raw);
-        if (BUNDLED_PLUGINS[file.slice(0, -4)]) throw new Error(`${file} comes with SourceMod; turn it off instead`);
+        if (BUNDLED_PLUGINS[file.slice(0, -4)]) throw new Error(t("games.source.sourcemod.comesWith", { file }));
         let removed = false;
         for (const dir of [this.plugins, this.disabled]) {
             if (await exists(path.join(dir, file))) { await fs.rm(path.join(dir, file)); removed = true; }
         }
-        if (!removed) throw new Error(`${file} is not installed`);
+        if (!removed) throw new Error(t("games.source.sourcemod.notInstalled", { file }));
     }
 
     /**
@@ -147,15 +148,15 @@ export class SourceMod {
         let names: string[];
         // sorted, so the first file refused is the same on every filesystem
         try { names = (await fs.readdir(stage)).sort((a, b) => a.localeCompare(b)); }
-        catch (err) { if (errorCode(err) === "ENOENT") throw new Error("Nothing was uploaded. Choose the files again."); throw err; }
-        if (names.length === 0) throw new Error("Nothing was uploaded. Choose the files again.");
+        catch (err) { if (errorCode(err) === "ENOENT") throw new Error(t("games.source.sourcemod.nothingUploaded")); throw err; }
+        if (names.length === 0) throw new Error(t("games.source.sourcemod.nothingUploaded"));
         for (const name of names) {
-            if (!PLUGIN_FILE.test(name)) throw new Error(`${name} is not a SourceMod plugin. Upload the compiled .smx, not the .sp source.`);
-            if (BUNDLED_PLUGINS[name.slice(0, -4)]) throw new Error(`${name} has the name of a plugin SourceMod comes with; rename it`);
+            if (!PLUGIN_FILE.test(name)) throw new Error(t("games.source.sourcemod.notPlugin", { name }));
+            if (BUNDLED_PLUGINS[name.slice(0, -4)]) throw new Error(t("games.source.sourcemod.bundledName", { name }));
             const head = Buffer.alloc(4);
             const handle = await fs.open(path.join(stage, name), "r");
             try { await handle.read(head, 0, 4, 0); } finally { await handle.close(); }
-            if (head.readUInt32LE(0) !== SMX_MAGIC) throw new Error(`${name} is not a compiled SourceMod plugin`);
+            if (head.readUInt32LE(0) !== SMX_MAGIC) throw new Error(t("games.source.sourcemod.notCompiled", { name }));
         }
         await fs.mkdir(this.plugins, { recursive: true });
         for (const name of names) {

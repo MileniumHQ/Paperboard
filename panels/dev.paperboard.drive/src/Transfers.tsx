@@ -5,11 +5,28 @@ import { createMemo, For, Show, type JSX } from "solid-js";
 import { formatByteProgress, PaperButton, PaperFlex, PaperIcon, PaperProgress, PaperText, showError } from "@mileniumhq/paperui";
 import { driveOn } from "./client";
 import { shortName } from "./lib/contract";
+import { t } from "./lang";
 import type { PlacedTransfer } from "./places";
 import type { PlaceView } from "./placeView";
 import styles from "./Browser.module.css";
 
-const items = (transfer: Pick<PlacedTransfer, "name" | "count">) => (transfer.count === 1 ? `“${shortName(transfer.name)}”` : `${transfer.count} items`);
+const items = (transfer: Pick<PlacedTransfer, "name" | "count">) => (transfer.count === 1 ? t("files.named", { name: shortName(transfer.name) }) : t("files.items", { count: transfer.count }));
+
+/** What a transfer is doing, or what it couldn't do. */
+function transferTitle(transfer: PlacedTransfer): string {
+    const what = items(transfer);
+    const failed = transfer.error !== undefined;
+    switch (transfer.effect) {
+        case "copy":
+            return failed ? t("files.copyFailed", { what }) : t("transfers.copying", { what });
+        case "move":
+            return failed ? t("files.moveFailed", { what }) : t("transfers.moving", { what });
+        case "zip":
+            return failed ? t("files.downloadFailed", { what }) : t("transfers.packing", { what });
+        case "restore":
+            return failed ? t("files.restoreFailed", { what }) : t("transfers.restoring", { what });
+    }
+}
 
 function Row(props: { icon: string; failed?: boolean; title: string; note?: string; done?: number; total?: number; action: string; onAction?: () => void }): JSX.Element {
     return (
@@ -37,9 +54,7 @@ function Row(props: { icon: string; failed?: boolean; title: string; note?: stri
     );
 }
 
-export const VERBS = { copy: "Copying", move: "Moving", zip: "Packing", restore: "Restoring" };
 const ICONS = { copy: "content_copy", move: "drive_file_move", zip: "folder_zip", restore: "history" };
-const FAILED = { copy: "copy", move: "move", zip: "download", restore: "restore" };
 
 export default function Transfers(props: { view: PlaceView; transfers: readonly PlacedTransfer[] }) {
     const uploads = createMemo(() => {
@@ -50,7 +65,7 @@ export default function Transfers(props: { view: PlaceView; transfers: readonly 
         try {
             await driveOn(transfer.computer).calls.stopTransfer({ id: transfer.id });
         } catch (err) {
-            showError(`Couldn't stop ${items(transfer)}`, err);
+            showError(t("transfers.stopFailed", { what: items(transfer) }), err);
         }
     }
     return (
@@ -58,10 +73,10 @@ export default function Transfers(props: { view: PlaceView; transfers: readonly 
             <Show when={uploads().count > 0}>
                 <Row
                     icon="upload"
-                    title={uploads().count === 1 ? `Uploading “${shortName(uploads().first)}”` : `Uploading ${uploads().count} files`}
+                    title={uploads().count === 1 ? t("transfers.uploadingNamed", { name: shortName(uploads().first) }) : t("transfers.uploading", { count: uploads().count })}
                     done={uploads().sent}
                     total={uploads().size}
-                    action="Cancel"
+                    action={t("common.cancel")}
                     onAction={() => props.view.uploads.cancel()}
                 />
             </Show>
@@ -70,11 +85,11 @@ export default function Transfers(props: { view: PlaceView; transfers: readonly 
                     <Row
                         icon={transfer.error !== undefined ? "error" : ICONS[transfer.effect]}
                         failed={transfer.error !== undefined}
-                        title={transfer.error !== undefined ? `Couldn't ${FAILED[transfer.effect]} ${items(transfer)}` : `${VERBS[transfer.effect]} ${items(transfer)}`}
+                        title={transferTitle(transfer)}
                         note={transfer.error}
                         done={transfer.done}
                         total={transfer.total}
-                        action={transfer.error !== undefined ? "Dismiss" : "Cancel"}
+                        action={transfer.error !== undefined ? t("transfers.dismiss") : t("common.cancel")}
                         onAction={transfer.error !== undefined || transfer.cancelable ? () => void stop(transfer) : undefined}
                     />
                 )}

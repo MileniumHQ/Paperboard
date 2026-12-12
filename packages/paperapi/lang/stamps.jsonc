@@ -1,0 +1,16 @@
+// Made by bun run strings:stamp; don't edit by hand.
+// What each string was when it was last translated: a fingerprint of it in
+// en, es-419, fr-CA, in that order. A string whose English no
+// longer matches is translated again before the gate passes.
+{
+    "blocks.renameFailed": "a1db0b46 2ad9bb49 2bb3b084",
+    "connection.otherSlow": "210a6b73 46e5dd69 7f658aa9",
+    "connection.serverOff": "e62cfecd ebf6c772 d7798051",
+    "connection.serverSlow": "aeb1b392 1e2d164b 2395d5ac",
+    "picture.notPicture": "8bb0d9c6 9b6d43a4 db632614",
+    "picture.unloaded": "7be5185b b8efaeae f9eae996",
+    "picture.untyped": "f02b6fce f4b238ef 08dc9f2f",
+    "registry.slow": "53c68c53 f8885e7b de128de1",
+    "registry.unreachable": "4ab629c4 7ff5b79a 06a9abf0",
+    "registry.unreadable": "36f7c594 3b1386ef 9f1b4c08"
+}

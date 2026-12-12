@@ -8,6 +8,7 @@ import { defineWidgets, serviceClient, type WidgetContext, errorMessage } from "
 import "@mileniumhq/paperui/style.css";
 import "./widget.css";
 import { panelContract } from "./panel";
+import { t } from "./lang";
 
 function Greetings(props: { widget: WidgetContext }) {
     const service = serviceClient(panelContract);
@@ -31,19 +32,19 @@ function Greetings(props: { widget: WidgetContext }) {
     void load();
 
     return (
-        <PaperWidget title="Greetings" icon="waving_hand" onPress={() => props.widget.openPanel()} pressLabel="Open the panel">
+        <PaperWidget title={t("widget.title")} icon="waving_hand" onPress={() => props.widget.openPanel()} pressLabel={t("widget.pressLabel")}>
             <Show
                 when={!failure()}
                 fallback={
-                    <PaperWidgetMessage title="Service not answering" tone="danger" hint={failure()}>
+                    <PaperWidgetMessage title={t("widget.failed")} tone="danger" hint={failure()}>
                         <PaperButton size="tiny" onClick={() => void load()}>
-                            Retry
+                            {t("widget.retry")}
                         </PaperButton>
                     </PaperWidgetMessage>
                 }
             >
-                <Show when={count() !== null} fallback={<PaperWidgetMessage title="Loading" />}>
-                    <PaperWidgetStat value={count()!} caption="greetings" aria-live="polite" />
+                <Show when={count() !== null} fallback={<PaperWidgetMessage title={t("widget.loading")} />}>
+                    <PaperWidgetStat value={count()!} caption={t("widget.caption")} aria-live="polite" />
                 </Show>
             </Show>
         </PaperWidget>

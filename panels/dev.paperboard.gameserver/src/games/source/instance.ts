@@ -11,6 +11,7 @@ import { isSteamId, steamId as checkedSteamId } from "./log";
 import type { SourceRcon } from "./rcon";
 import type { SourceRoster } from "./roster";
 import { SourcePlayers } from "./people";
+import { t } from "../../lang";
 
 export class SourceGame {
     readonly spec: SourceGameSpec;
@@ -62,12 +63,12 @@ export class SourceGame {
 
     rcon(): SourceRcon {
         const client = this.connection;
-        if (!client) throw new Error(`${this.spec.name} is not running`);
+        if (!client) throw new Error(t("games.source.instance.notRunning", { game: this.spec.name }));
         return client;
     }
     roster(): SourceRoster {
         const roster = this.loadedRoster;
-        if (!roster) throw new Error(`${this.spec.name}'s player list is not ready`);
+        if (!roster) throw new Error(t("games.source.instance.playersNotReady", { game: this.spec.name }));
         return roster;
     }
     /** True when online, false when offline; starting or stopping refuses. */
@@ -81,7 +82,7 @@ export class SourceGame {
         return isSteamId(id, this.spec.steamIds);
     }
     refuseWhileBusy(): void {
-        if (this.busy) throw new Error(`Wait for the ${this.spec.name} operation to finish`);
+        if (this.busy) throw new Error(t("games.shared.offlineBackup.operationRunning", { game: this.spec.name }));
     }
 
     async loadOptions(): Promise<void> {
@@ -93,6 +94,6 @@ export class SourceGame {
             if (value !== undefined) values[option.id] = value;
         }
         for (const [id, secret] of this.vaulted) values[id] = await secret.found();
-        this.server.setState({ serverSoftware: this.spec.id, serverVersion: saved.build ? `Build ${saved.build}` : "", serverPort: String(values.port ?? this.spec.defaultPort), gameSettings: values });
+        this.server.setState({ serverSoftware: this.spec.id, serverVersion: saved.build ? t("games.source.instance.build", { build: String(saved.build) }) : "", serverPort: String(values.port ?? this.spec.defaultPort), gameSettings: values });
     }
 }

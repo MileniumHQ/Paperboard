@@ -1,4 +1,5 @@
 import { errorMessage } from "@mileniumhq/paperapi";
+import { t } from "../../lang";
 // Rust's WebSocket remote console ("WebRCON", `+rcon.web 1`): one socket at
 // ws://<rcon.ip>:<rcon.port>/<rcon.password>. A command is a JSON frame
 // { Identifier, Message, Name }; the server answers with frames
@@ -19,6 +20,8 @@ export class RustRconError extends Error {}
 export class RustRconUnreachable extends RustRconError {}
 /** The server sent nothing back for a command, as it does for one it doesn't know. */
 export class RustRconSilent extends RustRconError {}
+/** The server ended the connection, as it does when it quits. */
+export class RustRconClosed extends RustRconError {}
 
 /** A chat line the server pushes: a player's, or the console's own `say` (UserId "0"). */
 export interface RustChat {
@@ -61,7 +64,7 @@ export class RustRcon {
 
     constructor(private readonly port: number, private readonly password: string, private readonly timeoutMs = TIMEOUT_MS) {
         if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`Rust's RCON port is not a port: ${port}`);
-        if (!password) throw new Error("Rust's remote console needs a password");
+        if (!password) throw new Error(t("games.rust.webrcon.needsPassword"));
     }
 
     private open(): Promise<WebSocket> {
@@ -70,7 +73,7 @@ export class RustRcon {
             // the address holds the password: it is built here and nowhere else
             const socket = new WebSocket(`ws://127.0.0.1:${this.port}/${this.password}`);
             let opened = false;
-            const unreachable = () => new RustRconUnreachable(`Rust's remote console on port ${this.port} took no connection: it is not listening yet, or it refused Paperboard's RCON password`);
+            const unreachable = () => new RustRconUnreachable(t("games.rust.webrcon.unreachable", { port: String(this.port) }));
             const timer = setTimeout(() => { socket.close(); reject(unreachable()); }, this.timeoutMs);
             socket.onopen = () => { opened = true; clearTimeout(timer); this.socket = socket; resolve(socket); };
             socket.onmessage = (event) => this.receive(event.data);
@@ -82,7 +85,7 @@ export class RustRcon {
                 if (this.socket === socket) this.socket = null;
                 const waiting = [...this.waiting.values()];
                 this.waiting.clear();
-                for (const w of waiting) w.fail(new RustRconError("Rust closed its remote console"));
+                for (const w of waiting) w.fail(new RustRconClosed(t("games.rust.webrcon.closed")));
             };
         }).finally(() => { this.opening = null; });
         return this.opening;
@@ -107,13 +110,13 @@ export class RustRcon {
      * joined by line (a save answers with its progress, then that it is done).
      */
     async exec(command: string, options: { until?: (message: string) => boolean; timeoutMs?: number } = {}): Promise<string> {
-        if (/[\r\n\0]/.test(command)) throw new Error("A command must be a single line");
+        if (/[\r\n\0]/.test(command)) throw new Error(t("games.rust.webrcon.singleLine"));
         const socket = await this.open();
         const id = this.id();
         return new Promise<string>((resolve, reject) => {
             const lines: string[] = [];
             const done = (settle: () => void) => { clearTimeout(timer); this.waiting.delete(id); settle(); };
-            const timer = setTimeout(() => done(() => reject(new RustRconSilent(`Rust gave no answer to "${command.trim().split(/\s+/)[0]}"`))), options.timeoutMs ?? this.timeoutMs);
+            const timer = setTimeout(() => done(() => reject(new RustRconSilent(t("games.rust.webrcon.silent", { command: command.trim().split(/\s+/)[0] })))), options.timeoutMs ?? this.timeoutMs);
             this.waiting.set(id, {
                 take: (message) => {
                     lines.push(message);
@@ -160,11 +163,11 @@ export interface RustInfo {
 
 export function parseInfo(reply: string): RustInfo {
     let parsed: unknown;
-    try { parsed = JSON.parse(reply); } catch { throw new Error("Rust's serverinfo answer is not JSON"); }
+    try { parsed = JSON.parse(reply); } catch { throw new Error(t("games.rust.webrcon.infoNotJson")); }
     const info = parsed as Record<string, unknown> | null;
-    if (!info || typeof info !== "object") throw new Error("Rust's serverinfo answer is not an object");
-    for (const key of ["MaxPlayers", "Players", "Queued", "Joining", "EntityCount", "Uptime", "Framerate", "Memory"]) if (typeof info[key] !== "number") throw new Error(`Rust's serverinfo answer has no ${key}`);
-    for (const key of ["Hostname", "Map", "Protocol"]) if (typeof info[key] !== "string") throw new Error(`Rust's serverinfo answer has no ${key}`);
+    if (!info || typeof info !== "object") throw new Error(t("games.rust.webrcon.infoNotObject"));
+    for (const key of ["MaxPlayers", "Players", "Queued", "Joining", "EntityCount", "Uptime", "Framerate", "Memory"]) if (typeof info[key] !== "number") throw new Error(t("games.rust.webrcon.infoMissing", { key }));
+    for (const key of ["Hostname", "Map", "Protocol"]) if (typeof info[key] !== "string") throw new Error(t("games.rust.webrcon.infoMissing", { key }));
     return info as unknown as RustInfo;
 }
 
@@ -181,11 +184,11 @@ export interface RustPlayer {
 
 export function parsePlayers(reply: string): RustPlayer[] {
     let parsed: unknown;
-    try { parsed = JSON.parse(reply); } catch { throw new Error("Rust's player list is not JSON"); }
-    if (!Array.isArray(parsed)) throw new Error("Rust's player list is not a list");
+    try { parsed = JSON.parse(reply); } catch { throw new Error(t("games.rust.webrcon.playersNotJson")); }
+    if (!Array.isArray(parsed)) throw new Error(t("games.rust.webrcon.playersNotList"));
     return parsed.map((raw) => {
         const p = raw as Record<string, unknown> | null;
-        if (!p || typeof p.SteamID !== "string" || typeof p.DisplayName !== "string") throw new Error("Rust listed a player without a Steam id or a name");
+        if (!p || typeof p.SteamID !== "string" || typeof p.DisplayName !== "string") throw new Error(t("games.rust.webrcon.badPlayer"));
         return { steamId: p.SteamID, name: p.DisplayName, ping: Number(p.Ping ?? 0), connected: Number(p.ConnectedSeconds ?? 0), health: Number(p.Health ?? 0) };
     });
 }

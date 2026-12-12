@@ -5,6 +5,7 @@ import { PaperLoader } from "../../PaperLoader";
 import { PaperTable } from "../../PaperTable";
 import { previewExtension } from "../kinds";
 import { createTextRead } from "./read";
+import { t } from "../../../lang";
 import { Cut } from "./TextView";
 
 /** The most rows a table preview draws; the rest are counted, not drawn. */
@@ -77,7 +78,7 @@ export function sniffDelimiter(text: string, name: string, type = ""): string {
 export function TableView(props: { src: string; name: string; type?: string; onError: (message: string) => void }) {
     const read = createTextRead(
         () => props.src,
-        (message) => props.onError(`${props.name} ${message}`),
+        (message) => props.onError(t("preview.failed", { name: props.name, reason: message })),
     );
     const delimiter = () => sniffDelimiter(read.value()?.text ?? "", props.name, props.type);
     const table = createMemo(() => {
@@ -92,23 +93,24 @@ export function TableView(props: { src: string; name: string; type?: string; onE
         return { head: pad(rows[0] ?? []), body: rows.slice(1).map(pad), more, cut: value.cut };
     });
     const note = () => {
-        const t = table()!;
-        if (!t.more && !t.cut) return "";
-        const shown = t.body.length.toLocaleString();
-        return t.cut ? `Showing the first ${shown} rows of a file too long to read whole.` : `Showing ${shown} of ${(t.body.length + t.more).toLocaleString()} rows.`;
+        const shown = table()!;
+        if (!shown.more && !shown.cut) return "";
+        return shown.cut
+            ? t("preview.table.cut", { count: shown.body.length })
+            : t("preview.table.showing", { shown: shown.body.length, total: shown.body.length + shown.more });
     };
     return (
         <Switch>
             <Match when={read.error()}>
-                <Failure title={`${props.name} ${read.error()}`} />
+                <Failure title={t("preview.failed", { name: props.name, reason: read.error()! })} />
             </Match>
             <Match when={!table()}>
-                <PaperLoader class={styles.centered} loaderStatus="indeterminate" delay={150} label={`Loading ${props.name}`} />
+                <PaperLoader class={styles.centered} loaderStatus="indeterminate" delay={150} label={t("preview.loading", { name: props.name })} />
             </Match>
             <Match when={table()!.head.length === 0}>
                 <Failure
                     icon="table_view"
-                    title={table()!.cut ? `${props.name} has a first row too long to show` : `${props.name} is empty`}
+                    title={table()!.cut ? t("preview.table.firstRowTooLong", { name: props.name }) : t("preview.table.empty", { name: props.name })}
                     alert={false}
                 />
             </Match>
@@ -132,7 +134,7 @@ export function TableView(props: { src: string; name: string; type?: string; onE
                             </tbody>
                         </PaperTable>
                     </div>
-                    <Cut shown={!!note()} what="" rows={note()} />
+                    <Cut shown={!!note()} rows={note()} />
                 </div>
             </Match>
         </Switch>

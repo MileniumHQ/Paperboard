@@ -5,6 +5,7 @@
 import { blocksApi, definePanelService, type ContractContext } from "@mileniumhq/paperapi";
 import { buildGreeting } from "./lib/greet";
 import { PANEL_ID, panelContract } from "./panel";
+import { t } from "./lang";
 
 type Ctx = ContractContext<typeof panelContract>;
 
@@ -26,23 +27,23 @@ export default definePanelService({
     },
     async onInit(ctx) {
         // what the Blocks panel and other panels can use
-        await blocksApi.panel(PANEL_ID).register({
-            categories: [{ name: "General", icon: "star" }],
+        await blocksApi.panel(PANEL_ID).register(() => ({
+            categories: [{ name: t("blocks.general"), icon: "star" }],
             commands: [
                 {
                     id: "greet",
-                    name: "Greet",
-                    description: "Greets a person by name",
-                    category: "General",
+                    name: t("blocks.greet.name"),
+                    description: t("blocks.greet.description"),
+                    category: t("blocks.general"),
                     icon: "waving_hand",
-                    text: "Greet {name}",
-                    inputs: { name: { type: "text", name: "Name" } },
+                    text: t("blocks.greet.text"),
+                    inputs: { name: { type: "text", name: t("blocks.greet.nameInput") } },
                     output: "text",
-                    outputName: "Greeting",
+                    outputName: t("blocks.greet.greeting"),
                     run: (inputs: { name: string }) => greet(ctx, inputs.name),
                 },
             ],
-        });
+        }));
         console.log(`[${PANEL_ID}] service ready.`);
     },
 });

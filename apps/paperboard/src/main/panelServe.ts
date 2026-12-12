@@ -2,6 +2,7 @@
 // panel:// protocol handler and the browser-mode HTTP host both answer
 // with servePanelAsset — one implementation of containment, credential
 // injection and CSP, so the two hosts cannot drift apart.
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import * as fs from "fs";
 import * as path from "path";
 import { STATUS_CODES } from "http";
@@ -18,9 +19,10 @@ import {
     buildPanelCsp,
     remotePanelHtmlCsp,
 } from "./panelAssets";
-import { injectCraneBootstrap, injectCspNonce, injectFrameLook, injectUnselectable, refusedPanelDocument } from "../shared/panelDocument";
+import { injectCraneBootstrap, injectCspNonce, injectFrameLook, injectLanguage, injectUnselectable, refusedPanelDocument } from "../shared/panelDocument";
 import { launchOptionsFromArgv } from "../shared/launchOptions";
 import type { FrameLook } from "@mileniumhq/paperapi/frameLook";
+import { t } from "../shared/lang";
 
 export { parsePanelHost } from "./panelAssets";
 
@@ -40,7 +42,7 @@ async function injectCraneCreds(html: string, comp: string, panelId: string): Pr
     const own = comp === "local" || connectionPool.getComputer(comp)?.peer;
     const { token: scoped, computerId } = await client.call("auth:panel-token", own ? { panelId } : { panelId, relayTo: comp });
     const creds = client.getLocalCredentials();
-    if (!creds) throw new Error("Paperboard Server on this computer isn't connected yet");
+    if (!creds) throw new Error(t("panelServe.notConnected"));
     return injectCraneBootstrap(html, buildCraneCredentialPayload(creds, comp, panelId, scoped, computerId));
 }
 
@@ -55,14 +57,17 @@ function credentialedDocument(html: string, headers: Record<string, string>): Re
     return answer;
 }
 
-// a panel document gets its credential, how it looks and the CSP nonce, in
-// that order, from whichever machine served its bytes
+// a panel document gets its credential, how it looks, its language and the
+// CSP nonce, in that order, from whichever machine served its bytes
 async function panelDocument(html: string, comp: string, panelId: string, nonce: string, look: FrameLook | null): Promise<string> {
     return injectCspNonce(
-        injectFrameLook(
-            injectUnselectable(await injectCraneCreds(html, comp, panelId)),
-            launchOptionsFromArgv(process.argv).mobile,
-            look,
+        injectLanguage(
+            injectFrameLook(
+                injectUnselectable(await injectCraneCreds(html, comp, panelId)),
+                launchOptionsFromArgv(process.argv).mobile,
+                look,
+            ),
+            currentLanguage(),
         ),
         nonce,
     );
@@ -165,12 +170,12 @@ async function serve(
             // an unreachable or mis-pinned computer is not a missing file
             const name = connectionPool.getComputer(comp)?.name ?? comp;
             logger.warn(`[PanelProtocol] ${name} did not serve ${cleanPanelId}/${subpath}:`, err);
-            return new Response(`${name} could not be reached: ${classifyProbeError(err)}`, { status: 502 });
+            return new Response(t("panelServe.unreachable", { name, reason: classifyProbeError(err) }), { status: 502 });
         }
         // the daemon's own reason, which the shell shows
         if (!res.ok) {
             const reason = new TextDecoder().decode(res.body).trim().slice(0, 2000) || (STATUS_CODES[res.status] ?? "Error");
-            return new Response(`${connectionPool.getComputer(comp)?.name ?? comp} refused ${cleanPanelId}/${subpath}: ${reason}`, { status: res.status });
+            return new Response(t("panelServe.refused", { name: connectionPool.getComputer(comp)?.name ?? comp, path: `${cleanPanelId}/${subpath}`, reason }), { status: res.status });
         }
         const buffer = new Uint8Array(res.body);
         const ext = path.extname(subpath).toLowerCase();

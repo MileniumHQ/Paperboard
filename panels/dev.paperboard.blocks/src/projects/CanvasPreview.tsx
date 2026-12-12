@@ -26,6 +26,7 @@ export default function CanvasPreview(props: { preview: Preview | null }) {
                     <svg
                         class={styles.preview}
                         viewBox={`${b().x - margin} ${b().y - margin} ${b().w + margin * 2} ${b().h + margin * 2}`}
+                        // strings: an SVG fit mode, not words
                         preserveAspectRatio="xMidYMid meet"
                         aria-hidden="true"
                     >

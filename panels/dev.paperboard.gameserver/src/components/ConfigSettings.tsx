@@ -5,6 +5,7 @@ import { PaperError, PaperFlex, PaperSettingList, PaperText, showError } from "@
 import { FieldItem } from "./PropertyFieldControl";
 import type { LoaderGroupView, LoaderSettingView } from "../service/loaderSettings";
 import type { PropertyField } from "../lib/properties";
+import { t } from "../lang";
 
 const TYPED_SAVE_DEBOUNCE_MS = 500;
 
@@ -23,7 +24,7 @@ export default function ConfigSettings(props: {
     onCleanup(() => (left = true));
     const saves = createSaves({
         failed: (err) => {
-            showError("Couldn't save the setting", errorMessage(err));
+            showError(t("configSettings.saveFailed"), errorMessage(err));
             // a tab still open shows the files as they are now
             if (!left) void props.reload();
         },
@@ -89,7 +90,7 @@ export default function ConfigSettings(props: {
     // a file that can't be read stands, above what was read of it, until the files are read again
     const fileError = (group: LoaderGroupView) => (
         <Show when={group.error}>
-            {(err) => <PaperError title={`Couldn't load ${group.path}`} error={err()} action={{ label: "Try again", onClick: () => void props.reload() }} />}
+            {(err) => <PaperError title={t("configSettings.loadFailed", { path: group.path })} error={err()} action={{ label: t("configSettings.tryAgain"), onClick: () => void props.reload() }} />}
         </Show>
     );
 

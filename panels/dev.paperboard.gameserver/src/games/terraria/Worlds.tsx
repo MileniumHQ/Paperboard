@@ -7,8 +7,10 @@ import { options } from "./index";
 import { gameModeLabel, worldSizeLabel, type TerrariaWorldHeader } from "./worldFile";
 import type { TerrariaWorld } from "./worldStore";
 import { useServer } from "../../lib/server";
+import { t } from "../../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
-const WLD_FILTERS = [{ name: "Terraria worlds", extensions: ["wld"] }];
+const WLD_FILTERS = [{ name: t("games.terraria.worlds.filterName"), extensions: ["wld"] }];
 const UPLOAD_DIR = ".terraria-upload";
 const NAME_PATTERN = /^[\p{L}\p{N} _-]{1,80}$/u;
 
@@ -19,15 +21,15 @@ function seedParts(seed: string): { number: string; flags: string[] } {
 }
 
 function summary(header: TerrariaWorldHeader | null, generated = true): string {
-    if (!generated) return "Not generated yet";
-    return header ? `${worldSizeLabel(header.width)} · ${gameModeLabel(header.gameMode)}` : "Can't be read";
+    if (!generated) return t("games.terraria.worlds.notGenerated");
+    return header ? `${worldSizeLabel(header.width)} · ${gameModeLabel(header.gameMode)}` : t("games.terraria.worlds.cantBeRead");
 }
 
 /** Terraria's worlds: each one .wld file in the server's worlds folder. */
 export default function TerrariaWorlds() {
     const { calls, files } = useServer();
     // made once here: the page reads its game prop again on each use
-    const create = createGenerationForm(options, (name, generation) => calls.terrariaWorld({ name, create: true, generation }), "The world is generated the next time the server starts.");
+    const create = createGenerationForm(options(), (name, generation) => calls.terrariaWorld({ name, create: true, generation }), t("games.terraria.worlds.generatedNextStart"));
 
     return (
         <WorldsPage
@@ -38,7 +40,7 @@ export default function TerrariaWorlds() {
                 details: (world) => (
                     <>
                         <Show when={world().error}>
-                            <PaperQuote variant="warning" icon="warning" title="This world can't be read">
+                            <PaperQuote variant="warning" icon="warning" title={t("games.terraria.worlds.cantBeReadTitle")}>
                                 {world().error}
                             </PaperQuote>
                         </Show>
@@ -48,15 +50,15 @@ export default function TerrariaWorlds() {
                                     {(header) => (
                                         <>
                                             <tr>
-                                                <th>Size</th>
-                                                <td>{worldSizeLabel(header().width)} ({header().width} × {header().height} tiles)</td>
+                                                <th>{t("games.terraria.worlds.size")}</th>
+                                                <td>{t("games.terraria.worlds.sizeTiles", { size: worldSizeLabel(header().width), width: String(header().width), height: String(header().height) })}</td>
                                             </tr>
                                             <tr>
-                                                <th>Difficulty</th>
+                                                <th>{t("games.terraria.worlds.difficulty")}</th>
                                                 <td>{gameModeLabel(header().gameMode)}</td>
                                             </tr>
                                             <tr>
-                                                <th>Seed</th>
+                                                <th>{t("games.terraria.worlds.seed")}</th>
                                                 <td>
                                                     <PaperFlex direction="row" gap="half" align="center">
                                                         {seedParts(header().seed).number}
@@ -66,7 +68,7 @@ export default function TerrariaWorlds() {
                                             </tr>
                                             <Show when={seedParts(header().seed).flags.length > 0}>
                                                 <tr>
-                                                    <th>Special seeds</th>
+                                                    <th>{t("games.terraria.worlds.specialSeeds")}</th>
                                                     <td>{seedParts(header().seed).flags.join(", ")}</td>
                                                 </tr>
                                             </Show>
@@ -77,18 +79,18 @@ export default function TerrariaWorlds() {
                                     when={world().generated}
                                     fallback={
                                         <tr>
-                                            <th>World</th>
-                                            <td>Generated the next time the server starts</td>
+                                            <th>{t("games.terraria.worlds.world")}</th>
+                                            <td>{t("games.terraria.worlds.generatedNextStartCell")}</td>
                                         </tr>
                                     }
                                 >
                                     <tr>
-                                        <th>File</th>
-                                        <td>{world().name}.wld · {formatBytes(world().bytes)}</td>
+                                        <th>{t("games.terraria.worlds.file")}</th>
+                                        <td>{t("games.terraria.worlds.fileAndSize", { file: `${world().name}.wld`, size: formatBytes(world().bytes) })}</td>
                                     </tr>
                                     <tr>
-                                        <th>Last saved</th>
-                                        <td>{new Date(world().modified).toLocaleString()}</td>
+                                        <th>{t("games.terraria.worlds.lastSaved")}</th>
+                                        <td>{new Date(world().modified).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" })}</td>
                                     </tr>
                                 </Show>
                             </tbody>
@@ -100,10 +102,10 @@ export default function TerrariaWorlds() {
                 download: (world) => files.exportFile(`worlds/${world.name}.wld`, PANEL_ID, { suggestedName: `${world.name}.wld`, filters: WLD_FILTERS }),
                 switchTo: (world) => calls.terrariaWorld({ name: world.name, create: false }),
                 remove: (world) => calls.terrariaWorldDelete({ name: world.name }),
-                deleteNote: (world) => `This moves "${world.name}" and its backup to the server folder's trash, with everything built in it.${world.active ? " This is the active world. The server will generate a fresh one on the next start." : ""}`,
+                deleteNote: (world) => world.active ? t("games.terraria.worlds.deleteNoteActive", { world: world.name }) : t("games.terraria.worlds.deleteNote", { world: world.name }),
                 takenNames: (worlds) => worlds.map((w) => w.name),
                 namePattern: NAME_PATTERN,
-                nameHint: "Letters, numbers, spaces, _ and - only.",
+                nameHint: t("games.terraria.worlds.nameHint"),
                 create,
                 // the page brings the .wld in and the service checks it is a world
                 upload: {
@@ -112,11 +114,11 @@ export default function TerrariaWorlds() {
                         const result = await files.importFile(`${UPLOAD_DIR}/${file}`, PANEL_ID, { filters: WLD_FILTERS });
                         if (result.status === "canceled") return null;
                         const { header, suggestedName } = await calls.terrariaWorldInspect({ file });
-                        return { file, name: suggestedName, note: `${header.name}: ${summary(header)}.` };
+                        return { file, name: suggestedName, note: t("games.terraria.worlds.uploadNote", { name: header.name, summary: summary(header) }) };
                     },
                     discard: (file) => calls.terrariaWorldDiscard({ file }),
                     add: (file, name) => calls.terrariaWorldImport({ file, name }),
-                    label: "File name",
+                    label: t("games.terraria.worlds.fileName"),
                 },
             }}
         />

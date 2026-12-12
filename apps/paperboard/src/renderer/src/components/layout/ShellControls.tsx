@@ -5,6 +5,7 @@ import { logToMain, shellApi } from "../../lib/shell";
 import type { AppUpdateState } from "../../../../shared/appUpdate";
 import type { UpdateQueueState } from "../../../../shared/updateQueue";
 import UpdatesButton from "./UpdatesButton";
+import { t } from "../../../../shared/lang";
 
 export interface ShellControlsProps {
     updateState: AppUpdateState;
@@ -31,22 +32,22 @@ const ShellControls: Component<ShellControlsProps> = (props) => {
         const panelId = props.getPanelId();
         const failed = (message: string) => {
             logToMain("error", `Couldn't open the folder on computer "${computerId}":`, message);
-            showError("Folder not opened", message);
+            showError(t("shell.folderNotOpened"), message);
         };
         shellApi.openPanelFolder(computerId, panelId).then(
             (result) => {
-                if (!result.opened) failed(result.error ?? "The folder couldn't be opened.");
+                if (!result.opened) failed(result.error ?? t("shell.folderCouldntOpen"));
             },
             (err) => failed(errorMessage(err)),
         );
     };
 
-    const update = () => (props.updateState.status === "failed" ? "Update failed" : props.updateState.status === "manual" ? "Update available" : "Restart to update");
+    const update = () => (props.updateState.status === "failed" ? t("appUpdate.buttonFailed") : props.updateState.status === "manual" ? t("appUpdate.buttonAvailable") : t("appUpdate.restartToUpdate"));
 
     return (
         <>
             <Show when={props.opensFolders}>
-                <PaperButton size="tiny" variant="text" icon title="Open folder" aria-label="Open folder" onClick={handleFolder}>
+                <PaperButton size="tiny" variant="text" icon title={t("shell.openFolder")} aria-label={t("shell.openFolder")} onClick={handleFolder}>
                     <PaperIcon>folder_open</PaperIcon>
                 </PaperButton>
             </Show>

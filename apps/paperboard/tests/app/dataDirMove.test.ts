@@ -8,6 +8,7 @@ import * as net from "node:net";
 import * as path from "node:path";
 import { tempDir, listTree } from "testkit/fs";
 import { locationFile, paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
+import { setLanguage } from "@mileniumhq/paperapi/strings";
 import { cancelDataDirMove, chooseDataDir, makeDataDirMove, MovedWithLeftovers, pendingMove, refusalFor, type Account } from "../../src/main/dataDirMove";
 
 /** a home folder with Paperboard's data in .paperboard, and its app data in .config */
@@ -104,6 +105,30 @@ describe("moving the data folder", () => {
         expect(tree(data)).toEqual(DATA);
         expect(fs.readdirSync(to)).toEqual([]);
         expect(pendingMove(h)).toBeNull();
+    });
+
+    test("in Spanish, a failed copy keeps the data whole and says so in Spanish, and a move still happens", async () => {
+        setLanguage("es-419");
+        try {
+            const { home: h, data } = home();
+            expect(refusalFor(data, data, true)).toBe("Esa es la carpeta que Paperboard usa ahora.");
+            const to = drive();
+            chooseDataDir(data, to, true, h);
+            let copies = 0;
+            const failing: typeof fs.promises.cp = async (from, into, options) => {
+                if (++copies === 2) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+                await fs.promises.cp(from, into, options);
+            };
+            expect((await nextStart(h, { copy: failing }))?.message).toBe("El disco está lleno. Tus datos siguen donde estaban.");
+            expect(dataDir(h)).toBe(data);
+            expect(tree(data)).toEqual(DATA);
+            chooseDataDir(data, to, true, h);
+            expect(await nextStart(h)).toBeNull();
+            expect(dataDir(h)).toBe(to);
+            expect(tree(to)).toEqual(DATA);
+        } finally {
+            setLanguage("en");
+        }
     });
 
     test("a start that stopped mid copy, or mid way into place, redoes it over what it left", async () => {

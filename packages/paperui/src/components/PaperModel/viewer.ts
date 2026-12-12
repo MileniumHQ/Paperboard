@@ -9,6 +9,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { readMotion, type Motion } from "./motion";
 import { configureRenderer, Stage, type View } from "./stage";
 import type { LoadedModel } from "./load";
+import { t } from "../../lang";
 
 /** How far the entrance turns the model, and how small it starts. */
 const ENTRANCE_TURN = -Math.PI / 2;
@@ -81,7 +82,7 @@ export class Viewer {
         this.controls.cursorStyle = "grab";
         // from the keyboard too: arrows move the model, and with Shift, ⌘ or Ctrl they turn it
         this.canvas.tabIndex = 0;
-        this.canvas.setAttribute("aria-description", "Arrow keys move it; with Shift they turn it");
+        this.canvas.setAttribute("aria-description", t("model.keys"));
         this.controls.listenToKeyEvents(this.canvas);
         this.controls.addEventListener("change", () => this.invalidate());
         this.controls.addEventListener("start", () => {

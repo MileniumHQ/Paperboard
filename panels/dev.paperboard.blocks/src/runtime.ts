@@ -7,12 +7,13 @@ import { blockEntry, releaseBlockFiles, type BackupContents, type BlockSecret, t
 import { BlockError, hatInputs, isHat, runHat, type Host, type SavedBlock } from "./lib/interpreter";
 import { BUILTIN, parseEntry, parseRegistryBlockType, registryBlockType, splitPanel, splitTypeRef } from "./lib/names";
 import { BlocksAnnouncer, FLOW_FAILED_EVENT, blocksPanelBlocks } from "./blocks";
-import { RUN_STOPPED } from "./lib/failure";
+import { runStopped } from "./lib/failure";
 import { isScheduleHat } from "./lib/schedule";
 import { ProjectStore, readPreview, type ProjectStorage } from "./lib/projects";
 import { DataStore } from "./lib/data";
 import { SECRET_NAME_PREFIX } from "./lib/secretNames";
 import { Scheduler, systemClock, type Clock } from "./lib/scheduler";
+import { t } from "./lang";
 import { MAX_LOG, PANEL_ID, blocksContract, type LogEntry, type PanelState, type SavedFlows } from "./panel";
 
 /** The most runs one project has at once, so a flow that starts its own project can't run away. */
@@ -144,7 +145,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
             },
             (err: unknown) => {
                 announceFailed = true;
-                setState({ blocksError: `The other panels weren't told the projects changed: ${errorMessage(err)}` });
+                setState({ blocksError: t("service.notTold", { error: errorMessage(err) }) });
             },
         );
         listen();
@@ -156,9 +157,9 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
      * waiting for it. The other panel still finishes what it started.
      */
     function untilStopped<T>(signal: AbortSignal, call: Promise<T>): Promise<T> {
-        if (signal.aborted) return Promise.reject(new Error(RUN_STOPPED));
+        if (signal.aborted) return Promise.reject(new Error(runStopped()));
         return new Promise<T>((resolve, reject) => {
-            const stopped = () => reject(new Error(RUN_STOPPED));
+            const stopped = () => reject(new Error(runStopped()));
             signal.addEventListener("abort", stopped, { once: true });
             call.then(resolve, reject).finally(() => signal.removeEventListener("abort", stopped));
         });
@@ -188,13 +189,13 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
             // a file or a secret no flow lets go of is forgotten a day after it was last used, so one that wasn't only waits longer
             release: async (files, given) => {
                 await Promise.all([
-                    releaseBlockFiles(files).catch((err: unknown) => log(project, "error", `The files this flow was given are kept a day longer: ${errorMessage(err)}`)),
-                    secrets.release(given).catch((err: unknown) => log(project, "error", `The secrets this flow was given are kept a day longer: ${errorMessage(err)}`)),
+                    releaseBlockFiles(files).catch((err: unknown) => log(project, "error", t("service.filesKept", { error: errorMessage(err) }))),
+                    secrets.release(given).catch((err: unknown) => log(project, "error", t("service.secretsKept", { error: errorMessage(err) }))),
                 ]);
             },
             secret: async (name) => {
                 const text = await secrets.get(name);
-                if (!text) throw new Error("This secret isn't set on this computer. Click it to set it");
+                if (!text) throw new Error(t("service.secretNotSet"));
                 return secrets.keep(text);
             },
             readSecret: (secret) => secrets.read(secret),
@@ -228,14 +229,14 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
                 unusedSince.delete(name);
             }
         } catch (err) {
-            throw new Error(`The secrets no flow uses anymore weren't removed: ${errorMessage(err)}`);
+            throw new Error(t("service.secretsNotRemoved", { error: errorMessage(err) }));
         }
     }
 
     /** A project's Data, as its flows use it; a project deleted while its flow ran has none. */
     function projectData(project: string): Host["data"] {
         const kept = <T>(use: () => Promise<T>): Promise<T> => {
-            if (!store.has(project)) return Promise.reject(new Error("This project was deleted, and its Data with it"));
+            if (!store.has(project)) return Promise.reject(new Error(t("service.projectDeleted")));
             return use();
         };
         return {
@@ -269,7 +270,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
 
     async function start(project: string, flows: SavedFlows, hat: SavedBlock, payload: Record<string, unknown> | null): Promise<void> {
         if (runningCount(project) >= MAX_RUNS_PER_PROJECT) {
-            log(project, "error", `A flow didn't start: ${MAX_RUNS_PER_PROJECT} of this project's flows are already running. Stop them, or check for a flow that starts itself.`, hat.id);
+            log(project, "error", t("service.tooManyRuns", { max: String(MAX_RUNS_PER_PROJECT) }), hat.id);
             return;
         }
         const controller = new AbortController();
@@ -282,7 +283,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
             if (controller.signal.aborted) return log(project, "info", errorMessage(err));
             log(project, "error", errorMessage(err), err instanceof BlockError ? err.blockId : hat.id);
             if (hat.type !== FLOW_FAILED_HAT) {
-                announcer.failed(project, errorMessage(err)).catch((why: unknown) => log(project, "error", `"When a Flow Fails" didn't hear this failure: ${errorMessage(why)}`, hat.id));
+                announcer.failed(project, errorMessage(err)).catch((why: unknown) => log(project, "error", t("service.failureNotHeard", { error: errorMessage(why) }), hat.id));
             }
         } finally {
             runs.delete(controller);
@@ -364,7 +365,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
         const stacks = enabledStacks(flows);
         const onRun = stacks.filter((b) => b.type === BUILTIN.onRun);
         const hats = onRun.length ? onRun : stacks.filter((b) => isScheduleHat(b.type));
-        if (!hats.length) throw new Error('Add a "When Run is clicked" block for Run to start');
+        if (!hats.length) throw new Error(t("service.noRunHat"));
         for (const hat of hats) void start(String(project), flows, hat, null);
         return hats.length;
     }
@@ -377,7 +378,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
     /** A call the panel's own page makes: it waits for the projects to be read, and says so if they couldn't be. */
     const call = <I, O>(run: (input: I) => O | Promise<O>) => async (input: I): Promise<O> => {
         const failure = await read;
-        if (failure) throw new Error(`The projects couldn't be read: ${failure}`);
+        if (failure) throw new Error(t("service.notRead", { reason: failure }));
         return run(input);
     };
 
@@ -403,7 +404,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
         }
         // its Data goes with it; the project is deleted by now, so Data that stays says only that
         await data.remove(project).catch((why: unknown) => {
-            throw new Error(`The project was deleted, but its Data wasn't: ${errorMessage(why)}`);
+            throw new Error(t("service.dataKept", { error: errorMessage(why) }));
         });
         await forgetUnusedSecrets();
     }
@@ -465,7 +466,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
     async function addBlocks(): Promise<void> {
         try {
             await announcer.register(
-                blocksPanelBlocks({
+                () => blocksPanelBlocks({
                     projects: projectIds,
                     project: (id) => store.summaryOf(id),
                     runningCount,
@@ -481,7 +482,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
             );
         } catch (err) {
             // the projects still run; only flows that drive them are missing their blocks
-            setState({ blocksError: `The Projects blocks couldn't be added: ${errorMessage(err)}` });
+            setState({ blocksError: t("service.blocksNotAdded", { error: errorMessage(err) }) });
             console.error(`[${PANEL_ID}] the Projects blocks couldn't be registered:`, err);
         }
         const flows = store.running().reduce((n, p) => n + enabledStacks(p.flows).filter((b) => isHat(b.type)).length, 0);
@@ -492,19 +493,19 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
     // canvas, each project's Data and when the schedules last ran), so a backup is those files,
     // copied while no change is being written.
     const noTarget = (target: string | null) => {
-        if (target !== null) throw new Error(`Blocks backs up as a whole, so it has no "${target}" to back up`);
+        if (target !== null) throw new Error(t("service.wholeBackup", { target }));
     };
 
     const backup = {
         beforeBackup: async (target: string | null): Promise<BackupContents> => {
             noTarget(target);
-            if ((await read) !== null) throw new Error("The projects couldn't be read, so there is nothing to back up");
+            if ((await read) !== null) throw new Error(t("service.nothingToBackUp"));
             await pauseWrites();
             return { paths: [""] };
         },
         beforeRestore: async (target: string | null): Promise<void> => {
             noTarget(target);
-            if ((await read) !== null) throw new Error("The projects couldn't be read, so they can't be replaced by a backup");
+            if ((await read) !== null) throw new Error(t("service.cannotRestore"));
             await pauseWrites();
         },
         paused: () => store.paused,

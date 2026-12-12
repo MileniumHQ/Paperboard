@@ -5,6 +5,7 @@
 // HomeView (with homePersistence and homeDrag) owns the signals, this owns the rules.
 
 import { parseWidgetOptionValues, parseWidgetSize, WIDGET_MAX_WIDTH, isWidgetId, type WidgetOptionValues, type WidgetSize } from "@mileniumhq/paperapi";
+import { t } from "../../../shared/lang";
 
 /** TODO(remove after v0.6): where v0.4 kept Home, in this computer's own settings, before every computer shared it */
 export const OLD_HOME_LAYOUT_IDS = { window: "shell-home-layout", phone: "shell-home-phone-layout" } as const;
@@ -93,13 +94,13 @@ export function placementOf(item: HomeItem): Placement {
  */
 export function parseHomeLayout(raw: unknown): HomeItem[] {
     if (raw === null || raw === undefined) return [];
-    if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("Home layout is not an object");
+    if (typeof raw !== "object" || Array.isArray(raw)) throw new Error(t("homeLayout.notObject"));
     const doc = raw as Record<string, unknown>;
     if (doc.version !== HOME_LAYOUT_VERSION) {
-        throw new Error(`Home layout version ${String(doc.version)} is not one this Paperboard reads`);
+        throw new Error(t("homeLayout.version", { version: String(doc.version) }));
     }
     if (!Array.isArray(doc.items) || doc.items.length > MAX_HOME_ITEMS) {
-        throw new Error("Home layout items are missing or too many");
+        throw new Error(t("homeLayout.items"));
     }
     const items: HomeItem[] = doc.items.map((entry, index) => {
         const item = entry as Record<string, unknown> | null;
@@ -113,7 +114,7 @@ export function parseHomeLayout(raw: unknown): HomeItem[] {
             Number.isInteger(item.x) && Number.isInteger(item.y);
         const options = item ? parseWidgetOptionValues(item.options) : null;
         if (!ok || !options) {
-            throw new Error(`Home layout item ${index} is malformed`);
+            throw new Error(t("homeLayout.malformed", { index }));
         }
         const base = {
             id: item.id as string,
@@ -129,11 +130,11 @@ export function parseHomeLayout(raw: unknown): HomeItem[] {
             : { ...base, source: "panel" as const, panelId: item.panelId as string };
     });
     const ids = new Set(items.map((item) => item.id));
-    if (ids.size !== items.length) throw new Error("Home layout repeats an item id");
+    if (ids.size !== items.length) throw new Error(t("homeLayout.repeats"));
     for (const item of items) {
-        if (!inBounds(placementOf(item))) throw new Error(`Home layout item ${item.id} is off the grid`);
+        if (!inBounds(placementOf(item))) throw new Error(t("homeLayout.offGrid", { id: item.id }));
         // the rule every placement follows, so a stored layout can't break it either
-        if (!canPlace(items, placementOf(item), item.id)) throw new Error(`Home layout item ${item.id} overlaps another widget`);
+        if (!canPlace(items, placementOf(item), item.id)) throw new Error(t("homeLayout.overlaps", { id: item.id }));
     }
     return items;
 }
@@ -289,7 +290,7 @@ export function usedPages(items: HomeItem[]): number {
 export function parsePhoneLayout(raw: unknown): HomeItem[] {
     const items = parseHomeLayout(raw);
     for (const item of items) {
-        if (!onOnePage(placementOf(item))) throw new Error(`Home layout item ${item.id} spans two pages`);
+        if (!onOnePage(placementOf(item))) throw new Error(t("homeLayout.twoPages", { id: item.id }));
     }
     return items;
 }

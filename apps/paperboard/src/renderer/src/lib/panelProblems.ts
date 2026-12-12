@@ -3,6 +3,7 @@ import { createStore, reconcile } from "solid-js/store";
 import { showError } from "@mileniumhq/paperui";
 import { problemsApi, type PanelProblem } from "@mileniumhq/paperapi";
 import { logToMain } from "./shell";
+import { t } from "../../../shared/lang";
 
 /**
  * Every panel's problems on a computer, followed while `listed` holds (its
@@ -17,7 +18,7 @@ export function followPanelProblems(computerId: string, computerName: () => stri
             (byPanel) => setProblems(reconcile(byPanel, { key: "key", merge: true })),
             (err) => {
                 logToMain("error", `Couldn't read the panels' problems on ${computerId}:`, err);
-                showError(`Couldn't read what went wrong with ${computerName()}'s panels`, err);
+                showError(t("panelProblems.readFailed", { computer: computerName() }), err);
             },
             computerId,
         );

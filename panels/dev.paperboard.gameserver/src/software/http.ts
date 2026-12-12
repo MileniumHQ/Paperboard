@@ -1,4 +1,5 @@
 import { apiFetch } from "../lib/userAgent";
+import { t } from "../lang";
 
 // Metadata reads for the software providers. Each one checks the status
 // (an HTML error page must not be parsed as a version list) and caps the
@@ -19,12 +20,12 @@ async function readCapped(url: string, maxBytes: number): Promise<string> {
     const res = await apiFetch(url);
     if (!res.ok) {
         if (res.body) release(() => res.body!.cancel());
-        throw new Error(`${new URL(url).host} answered HTTP ${res.status} for ${url}`);
+        throw new Error(t("software.http.badAnswer", { host: new URL(url).host, status: String(res.status), url }));
     }
     const declared = Number(res.headers.get("content-length"));
     if (Number.isFinite(declared) && declared > maxBytes) {
         if (res.body) release(() => res.body!.cancel());
-        throw new Error(`${url} is ${declared} bytes, over the ${maxBytes}-byte limit`);
+        throw new Error(t("software.http.declaredTooBig", { url, bytes: String(declared), max: String(maxBytes) }));
     }
     if (!res.body) return "";
     const reader = res.body.getReader();
@@ -36,7 +37,7 @@ async function readCapped(url: string, maxBytes: number): Promise<string> {
         total += value.byteLength;
         if (total > maxBytes) {
             release(() => reader.cancel());
-            throw new Error(`${url} exceeded the ${maxBytes}-byte limit`);
+            throw new Error(t("software.http.tooBig", { url, max: String(maxBytes) }));
         }
         chunks.push(value);
     }
@@ -54,7 +55,7 @@ export async function fetchJson<T>(url: string, maxBytes: number = METADATA_MAX_
     try {
         return JSON.parse(text) as T;
     } catch {
-        throw new Error(`${url} did not return JSON`);
+        throw new Error(t("software.http.notJson", { url }));
     }
 }
 
@@ -67,7 +68,7 @@ export async function fetchSha256Sidecar(artifactUrl: string): Promise<string> {
     const text = await readCapped(`${artifactUrl}.sha256`, CHECKSUM_MAX_BYTES);
     const digest = text.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
     if (!/^[0-9a-f]{64}$/.test(digest)) {
-        throw new Error(`No usable sha256 published for ${artifactUrl}; refusing to download unverified`);
+        throw new Error(t("software.http.noChecksum", { url: artifactUrl }));
     }
     return digest;
 }

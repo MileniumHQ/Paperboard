@@ -4,6 +4,7 @@ import { PaperButton } from "../PaperButton";
 import { PaperIcon } from "../PaperIcon";
 import { cx } from "../../utils/cx";
 import styles from "./index.module.css";
+import { t } from "../../lang";
 
 export interface PaperPageBarProps {
     title: JSX.Element;
@@ -44,7 +45,7 @@ export function PaperPageBar(props: PaperPageBarProps) {
         >
             <Show when={props.onBack}>
                 {(onBack) => (
-                    <PaperButton icon variant="text" size={props.dense ? "tiny" : undefined} aria-label="Back" onClick={() => onBack()()}>
+                    <PaperButton icon variant="text" size={props.dense ? "tiny" : undefined} aria-label={t("common.back")} onClick={() => onBack()()}>
                         <PaperIcon>arrow_back</PaperIcon>
                     </PaperButton>
                 )}

@@ -6,6 +6,7 @@ import type { CachedTile } from "../../service/map";
 import type { PendingPositionQuery, PendingStatQuery } from "../../service/players";
 import type { QueryKind } from "./observe";
 import type { Waiter } from "./saving";
+import { t } from "../../lang";
 
 export function minecraftState() {
     return {
@@ -37,6 +38,6 @@ export type MinecraftState = ReturnType<typeof minecraftState>;
 /** The Minecraft state of a server; a server of another game has none. */
 export function minecraftOf(server: Server): MinecraftState {
     const state = (server.game as { minecraft?: MinecraftState }).minecraft;
-    if (!state) throw new Error(`${server.name} is not a Minecraft server`);
+    if (!state) throw new Error(t("games.minecraft.state.notMinecraft", { server: server.name }));
     return state;
 }

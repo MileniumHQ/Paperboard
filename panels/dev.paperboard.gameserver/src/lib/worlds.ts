@@ -2,6 +2,7 @@ import { minecraftSoftware } from "../games/minecraft/index";
 import type { ServerPage } from "./server";
 import { levelTypeOptionsFor } from "./versionProfile";
 import type { PropertyField } from "./properties";
+import { t } from "../lang";
 
 // The New World creator's fields, in display order. These are the
 // generation-time choices; runtime settings (allow-nether,
@@ -11,15 +12,15 @@ import type { PropertyField } from "./properties";
 export const worldCreateFields = (server: ServerPage): PropertyField[] => [
     {
         key: "level-seed",
-        title: "Seed",
-        description: "Seed used for world generation. Empty = random.",
+        title: t("lib.worlds.seed.title"),
+        description: t("lib.worlds.seed.description"),
         control: "text",
         defaultValue: "",
     },
     {
         key: "level-type",
-        title: "World Type",
-        description: "Terrain generator for the new world.",
+        title: t("lib.worlds.worldType.title"),
+        description: t("lib.worlds.worldType.description"),
         control: "select",
         // preset ids differ by era (see versionProfile), so the options resolve per render
         defaultValue: "normal",
@@ -27,29 +28,29 @@ export const worldCreateFields = (server: ServerPage): PropertyField[] => [
     },
     {
         key: "generate-structures",
-        title: "Generate Structures",
-        description: "Villages, temples, strongholds and other generated structures.",
+        title: t("lib.worlds.structures.title"),
+        description: t("lib.worlds.structures.description"),
         control: "toggle",
         defaultValue: "true",
     },
     {
         key: "bonus-chest",
-        title: "Bonus Chest",
-        description: "Place a chest with a few starting items near spawn.",
+        title: t("lib.worlds.bonusChest.title"),
+        description: t("lib.worlds.bonusChest.description"),
         control: "toggle",
         defaultValue: "false",
     },
     {
         key: "hardcore",
-        title: "Hardcore",
-        description: "Hard difficulty, spectator on death. Overrides difficulty.",
+        title: t("lib.worlds.hardcore.title"),
+        description: t("lib.worlds.hardcore.description"),
         control: "toggle",
         defaultValue: "false",
     },
     {
         key: "max-world-size",
-        title: "World Size",
-        description: "World radius limit in blocks.",
+        title: t("lib.worlds.worldSize.title"),
+        description: t("lib.worlds.worldSize.description"),
         control: "number",
         defaultValue: "29999984",
         min: 1,

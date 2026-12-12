@@ -6,6 +6,7 @@ import { unlessMissing } from "../../service/failures";
 import { fileWorldUploads } from "../../service/worldUploads";
 import { freeName } from "../../core/worlds";
 import { saveName } from "./settings";
+import { t } from "../../lang";
 
 // Factorio's maps are its saves: one zip each in the saves folder, holding
 // one folder with the map (level-init.dat from when it was made, level.dat0
@@ -42,21 +43,21 @@ export async function listWorlds(dataDir: string, active: string | null): Promis
 
 /** Whether a zip is a Factorio save: one folder with a map in it. Throws why not. */
 export async function assertSave(file: string): Promise<void> {
-    const names = await readZipNames(file, "The save");
+    const names = await readZipNames(file, t("games.factorio.saves.theSave"));
     const tops = new Set(names.map((n) => n.split("/")[0]));
-    if (tops.size !== 1 || names.some((n) => !n.includes("/"))) throw new Error("This zip isn't a Factorio save: a save holds one folder with its map");
+    if (tops.size !== 1 || names.some((n) => !n.includes("/"))) throw new Error(t("games.factorio.saves.notASave"));
     const top = [...tops][0];
-    if (!names.some((n) => n === `${top}/level-init.dat` || /^level\.dat\d*$/.test(n.slice(`${top}/`.length)))) throw new Error("This zip isn't a Factorio save: it has no map in it");
+    if (!names.some((n) => n === `${top}/level-init.dat` || /^level\.dat\d*$/.test(n.slice(`${top}/`.length)))) throw new Error(t("games.factorio.saves.noMap"));
 }
 
 /** Uploads land here first and become worlds only once they read as a save. */
-export const uploads = fileWorldUploads({ dir: ".factorio-upload", extension: ".zip", what: "a save", check: assertSave });
+export const uploads = fileWorldUploads({ dir: ".factorio-upload", extension: ".zip", what: t("games.factorio.saves.what"), check: assertSave });
 
 /** A free name for an upload, from the folder the save holds. */
 export function inspectUpload(root: string, dataDir: string, file: unknown): Promise<{ suggestedName: string }> {
     return uploads.inspect(root, file, async (source) => {
         await assertSave(source);
-        const top = (await readZipNames(source, "The save"))[0]!.split("/")[0]!;
+        const top = (await readZipNames(source, t("games.factorio.saves.theSave")))[0]!.split("/")[0]!;
         const base = top.replace(/[^A-Za-z0-9 _.-]/g, "").replace(/^[^A-Za-z0-9]+/, "").replace(/\.zip$/i, "").slice(0, 55) || "World";
         return { suggestedName: freeName(base, (await listWorlds(dataDir, null)).map((w) => w.name)) };
     });
@@ -69,7 +70,7 @@ export const importUpload = (root: string, dataDir: string, file: unknown, name:
 /** Moves a save into a `.trash-<ts>-<random>/saves` folder in the server folder: recoverable, never deleted. */
 export async function trashWorld(root: string, dataDir: string, name: unknown): Promise<void> {
     const file = saveFile(dataDir, saveName(name));
-    if (!(await unlessMissing(fs.stat(file), null))) throw new Error(`There is no world named "${String(name)}"`);
+    if (!(await unlessMissing(fs.stat(file), null))) throw new Error(t("games.factorio.saves.noWorld", { name: String(name) }));
     const trash = path.join(root, trashDirName(), "saves");
     await fs.mkdir(trash, { recursive: true });
     await fs.rename(file, path.join(trash, path.basename(file)));

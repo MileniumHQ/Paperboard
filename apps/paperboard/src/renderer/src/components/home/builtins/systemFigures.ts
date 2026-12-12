@@ -6,6 +6,7 @@ import type { UsageReport } from "@mileniumhq/paperapi";
 import { formatBytes } from "@mileniumhq/paperui";
 import type { ComputerInfo } from "../../../lib/shell";
 import type { UsageState } from "./usageStore";
+import { t } from "../../../../../shared/lang";
 
 export type Figure<T> =
     | { kind: "loading" }
@@ -15,7 +16,12 @@ export type Figure<T> =
 
 type Measured = "disk" | "network" | "uptimeSeconds";
 
-const WHAT: Record<Measured, string> = { disk: "its disk space", network: "its network use", uptimeSeconds: "how long it has been running" };
+const couldntReport = (key: Measured, computerName: string): string =>
+    ({
+        disk: t("widgets.couldntReportDisk", { name: computerName }),
+        network: t("widgets.couldntReportNetwork", { name: computerName }),
+        uptimeSeconds: t("widgets.couldntReportUptime", { name: computerName }),
+    })[key];
 
 export function figureOf<K extends Measured>(
     state: UsageState,
@@ -26,15 +32,15 @@ export function figureOf<K extends Measured>(
     if (state.kind === "unavailable") return { kind: "unavailable", message: state.message, retry: true };
     const value = state.report[key];
     if (value === undefined) {
-        return { kind: "unavailable", message: `Update Paperboard Server on ${computerName} to see this.`, retry: false };
+        return { kind: "unavailable", message: t("widgets.updateServer", { name: computerName }), retry: false };
     }
-    if (value === null) return { kind: "unavailable", message: `${computerName} couldn't report ${WHAT[key]}.`, retry: true };
+    if (value === null) return { kind: "unavailable", message: couldntReport(key, computerName), retry: true };
     return { kind: "ready", value: value as NonNullable<UsageReport[K]> };
 }
 
 /** 1.2 MB/s; under a kilobyte a second is shown as such, not as 0 */
 export function formatRate(bytesPerSecond: number): string {
-    return `${formatBytes(Math.max(0, bytesPerSecond))}/s`;
+    return t("widgets.rate", { size: formatBytes(Math.max(0, bytesPerSecond)) });
 }
 
 /** The two largest units that matter: "3 d 4 h", "5 h 12 min", "8 min". */
@@ -43,9 +49,9 @@ export function formatUptime(seconds: number): string {
     const days = Math.floor(minutes / 1440);
     const hours = Math.floor((minutes % 1440) / 60);
     const mins = minutes % 60;
-    if (days > 0) return `${days} d ${hours} h`;
-    if (hours > 0) return `${hours} h ${mins} min`;
-    return `${mins} min`;
+    if (days > 0) return t("widgets.uptimeDays", { days, hours });
+    if (hours > 0) return t("widgets.uptimeHours", { hours, minutes: mins });
+    return t("widgets.uptimeMinutes", { minutes: mins });
 }
 
 export type PanelRunState = "running" | "stopped" | "no-service" | "unknown";
@@ -76,7 +82,7 @@ export function namesComputer(computers: readonly ComputerInfo[], computerId: st
  * the computer under its figure instead (oneCellCaption).
  */
 export function widgetTitle(name: string, props: { showComputer: boolean; computerName: string; size: { w: number } }): string {
-    return props.showComputer && props.size.w > 1 ? `${name} · ${props.computerName}` : name;
+    return props.showComputer && props.size.w > 1 ? t("widgets.titleOn", { name, computer: props.computerName }) : name;
 }
 
 /** What a one-cell tile says under its figure: its computer when it names one (namesComputer), else `own`. */
@@ -89,5 +95,5 @@ export function oneCellCaption(own: string | undefined, props: { showComputer: b
  * its figure can be tried again, the whole tile is the button.
  */
 export function retryTile(oneCell: boolean, canRetry: boolean, retry: () => void): { onPress?: () => void; pressLabel?: string } {
-    return oneCell && canRetry ? { onPress: retry, pressLabel: "Retry" } : {};
+    return oneCell && canRetry ? { onPress: retry, pressLabel: t("common.retry") } : {};
 }

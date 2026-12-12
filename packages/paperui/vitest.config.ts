@@ -1,8 +1,9 @@
 import { defineConfig } from "vitest/config";
 import solidPlugin from "vite-plugin-solid";
+import { paperStrings } from "@mileniumhq/paperapi/vite";
 
 export default defineConfig({
-    plugins: [solidPlugin()],
+    plugins: [solidPlugin(), paperStrings()],
     test: {
         environment: "jsdom",
         globals: true,

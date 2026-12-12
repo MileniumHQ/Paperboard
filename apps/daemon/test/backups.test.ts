@@ -2,6 +2,7 @@ import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from "
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as tarLib from "tar";
+import { setLanguage } from "@mileniumhq/paperapi/strings";
 import { PaperCraneEngine } from "../src/engine/index";
 import { BackupService, backupContents } from "../src/backups/service";
 import { extractOldArchive } from "../src/backups/archive";
@@ -112,6 +113,32 @@ describe("a panel's service runs its own backups", () => {
 		expect(fs.readFileSync(path.join(storage, "world", "level.dat"), "utf8")).toBe("keep me");
 		await panel.close();
 		await host.close();
+	});
+
+	test("in Spanish, a backup and its restore work the same and a refusal says why in Spanish", async () => {
+		const dir = dataDir();
+		const log = path.join(tempDir(), "hooks.log");
+		await installPanelFiles(dir, { id: "test.saver", version: "1.2.3", service: hookedService(log, `{ paths: ["world"] }`) });
+		const daemon = await startDaemon({ dataDir: dir });
+		const host = await daemon.rpc();
+		await host.ok("system:language", { language: "es-419" });
+		try {
+			const panel = await daemon.panelRpc("test.saver");
+			await readyService(host, "test.saver");
+			await panel.ok("file:write", { targetPath: "world/level.dat", content: "original" });
+			const refused = await panel.fail("backup:create", { panelId: "test.saver", target: "w1" });
+			expect(refused).toMatchObject({ code: "CONFLICT", error: expect.stringContaining("No se eligió una ubicación") });
+			await host.ok("backup:panel-location-set", { panelId: "test.saver", locationId: "local" });
+			const record: BackupRecord = await panel.ok("backup:create", { panelId: "test.saver", target: "w1" });
+			await panel.ok("file:write", { targetPath: "world/level.dat", content: "changed" });
+			await panel.ok("backup:restore", { panelId: "test.saver", target: "w1", backupId: record.id });
+			expect(fs.readFileSync(path.join(dir, "files", "test.saver", "world", "level.dat"), "utf8")).toBe("original");
+			expect(lines(log)).toContain("after-restore true");
+			await panel.close();
+		} finally {
+			setLanguage("en");
+			await host.close();
+		}
 	});
 
 	test("a folder outside the storage is backed up, its files are copied back where they were, and it is never restored over", async () => {

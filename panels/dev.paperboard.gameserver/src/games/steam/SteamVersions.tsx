@@ -17,6 +17,7 @@ import InstallProgressModal from "../../components/InstallProgressModal";
 import { useServer } from "../../lib/server";
 import { errorMessage } from "../../lib/failure";
 import { createSteamInstall, type SteamInstallInfo, type SteamUpdateStatus } from "./installRows";
+import { t } from "../../lang";
 
 /**
  * Versions for a Steam dedicated server: Steam serves one current build, so
@@ -43,7 +44,7 @@ export default function SteamVersions(props: { name: string }) {
 
     /** what the install says, once it is read; until then it is being read, or could not be */
     const installed = (fact: (read: SteamInstallInfo) => JSX.Element) => (
-        <Show when={info()} fallback={loadFailed() ? "Not read" : <PaperLoader loaderStatus="indeterminate" size="small" label="Reading the install" />}>
+        <Show when={info()} fallback={loadFailed() ? t("games.steam.versions.notRead") : <PaperLoader loaderStatus="indeterminate" size="small" label={t("games.steam.versions.reading")} />}>
             {(read) => fact(read())}
         </Show>
     );
@@ -61,57 +62,57 @@ export default function SteamVersions(props: { name: string }) {
 
     return (
         <>
-            <PaperPageHeader icon="update" title="Updates" />
+            <PaperPageHeader icon="update" title={t("games.shared.tabs.updates")} />
 
-            <InstallNotices game={props.name} stopFor="update it" host={info()?.host ?? null} />
+            <InstallNotices game={props.name} stopFor={t("games.steam.versions.stopFor")} host={info()?.host ?? null} />
 
             <Show when={read.error()}>
                 {(err) => (
                     <PaperError
-                        title={`Couldn't read the ${props.name} install`}
+                        title={t("games.steam.versions.readFailed", { name: props.name })}
                         error={err()}
-                        action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload() }}
+                        action={{ label: t("games.shared.tryAgain"), disabled: read.loading(), onClick: () => void read.reload() }}
                     />
                 )}
             </Show>
             <Show when={latest.error()}>
-                {(err) => <PaperError title={`Couldn't check ${props.name} for updates`} error={err()} action={{ label: "Try again", disabled: checking(), onClick: () => void check() }} />}
+                {(err) => <PaperError title={t("games.steam.versions.checkFailed", { name: props.name })} error={err()} action={{ label: t("games.shared.tryAgain"), disabled: checking(), onClick: () => void check() }} />}
             </Show>
 
             <PaperCard>
                 <PaperFlex direction="column" gap="half" padding="full">
-                    <PaperText size={3} weight={700}>{props.name} dedicated server</PaperText>
+                    <PaperText size={3} weight={700}>{t("games.steam.versions.serverTitle", { name: props.name })}</PaperText>
                     <PaperText preset="body" color="text-subtle">
-                        Steam serves the newest release. Updating downloads only what changed and keeps your options and saved data.
+                        {t("games.steam.versions.about")}
                     </PaperText>
                     <PaperTable>
                         <tbody>
                             <tr>
-                                <th>Version</th>
-                                <td>{installed((read) => read.version ?? "Shown after the first start")}</td>
+                                <th>{t("games.steam.versions.version")}</th>
+                                <td>{installed((read) => read.version ?? t("games.steam.versions.shownAfterStart"))}</td>
                             </tr>
                             <tr>
-                                <th>Steam build</th>
-                                <td>{installed((read) => read.build ?? "Not installed")}</td>
+                                <th>{t("games.steam.versions.steamBuild")}</th>
+                                <td>{installed((read) => read.build ?? t("games.steam.versions.notInstalled"))}</td>
                             </tr>
                             <tr>
-                                <th>Latest build</th>
+                                <th>{t("games.steam.versions.latestBuild")}</th>
                                 <td>
-                                    <Show when={!checking()} fallback={<PaperLoader loaderStatus="indeterminate" size="small" label="Checking Steam" />}>
-                                        {status()?.latest ?? "Not checked"}
+                                    <Show when={!checking()} fallback={<PaperLoader loaderStatus="indeterminate" size="small" label={t("games.steam.versions.checkingSteam")} />}>
+                                        {status()?.latest ?? t("games.steam.versions.notChecked")}
                                     </Show>
                                 </td>
                             </tr>
                             <tr>
-                                <th>Status</th>
+                                <th>{t("games.steam.versions.status")}</th>
                                 <td>
-                                    <Show when={status() && !checking()} fallback="Not checked">
+                                    <Show when={status() && !checking()} fallback={t("games.steam.versions.notChecked")}>
                                         <Show when={status()!.installed === null} fallback={
-                                            <Show when={status()!.updateAvailable} fallback={<PaperBadge variant="success" icon="check_circle">Up to date</PaperBadge>}>
-                                                <PaperBadge variant="warning" icon="update">Update available</PaperBadge>
+                                            <Show when={status()!.updateAvailable} fallback={<PaperBadge variant="success" icon="check_circle">{t("games.steam.versions.upToDate")}</PaperBadge>}>
+                                                <PaperBadge variant="warning" icon="update">{t("games.steam.versions.updateAvailable")}</PaperBadge>
                                             </Show>
                                         }>
-                                            Not installed
+                                            {t("games.steam.versions.notInstalled")}
                                         </Show>
                                     </Show>
                                 </td>
@@ -124,18 +125,18 @@ export default function SteamVersions(props: { name: string }) {
             <PaperFlex direction="row" justify="flex-end" gap="full" fullWidth>
                 <PaperButton variant="outline" disabled={checking() || install.running()} onClick={() => void check()}>
                     <PaperIcon>refresh</PaperIcon>
-                    {checking() ? "Checking…" : "Check for updates"}
+                    {checking() ? t("games.steam.versions.checking") : t("games.steam.versions.checkForUpdates")}
                 </PaperButton>
                 <PaperButton variant="success" disabled={!canUpdate()} onClick={() => void update()}>
                     <PaperIcon>update</PaperIcon>
-                    Update {props.name}
+                    {t("games.steam.versions.update", { name: props.name })}
                 </PaperButton>
             </PaperFlex>
 
             <InstallProgressModal
                 open={installOpen()}
                 rows={install.rows(props.name)}
-                failure={install.error() ? { title: `Couldn't update ${props.name}`, message: install.error() } : undefined}
+                failure={install.error() ? { title: t("games.steam.versions.updateFailed", { name: props.name }), message: install.error() } : undefined}
                 onDismiss={() => { setInstallOpen(false); install.reset(); }}
             />
         </>

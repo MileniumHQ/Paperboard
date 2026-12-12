@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import { PaperError, PaperProvider } from "@mileniumhq/paperui";
 import App from "./App";
 import { errorMessage } from "./lib/failure";
+import { t } from "./lang";
 
 const root = document.getElementById("app");
 if (!root) throw new Error("The Game Server page has no #app element to render into");
@@ -17,7 +18,7 @@ render(
             <ErrorBoundary
                 fallback={(err, reset) => {
                     console.error("[gameserver] could not start:", err);
-                    return <PaperError fill title="Couldn't start Game Server" error={errorMessage(err)} action={{ label: "Try again", onClick: reset }} />;
+                    return <PaperError fill title={t("app.startFailed")} error={errorMessage(err)} action={{ label: t("app.tryAgain"), onClick: reset }} />;
                 }}
             >
                 <App />

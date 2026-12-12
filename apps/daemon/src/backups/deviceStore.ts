@@ -16,6 +16,7 @@ import type { DeviceWatch } from "../system/devices";
 import { isBackupFileName } from "./catalog";
 import { LocalBackupStore } from "./localStore";
 import type { BackupStore, BytesProgress, FileSlice, StoredFile } from "./types";
+import { t } from "../lang";
 
 const run = promisify(execFile);
 
@@ -27,7 +28,7 @@ const DRIVE_ID_RE = /^[0-9a-f]{32}$/;
 export const isDriveId = (value: unknown): value is string => typeof value === "string" && DRIVE_ID_RE.test(value);
 
 /** a drive that isn't plugged in: not a failure, what used it waits for it */
-export const driveAway = (label: string) => new RpcError(ErrorCode.UNAVAILABLE, `${label} isn't plugged in`);
+export const driveAway = (label: string) => new RpcError(ErrorCode.UNAVAILABLE, t("backups.deviceAway", { location: label }));
 
 /** the id the drive at `mount` was given; null when it has none, or nothing is mounted there */
 export async function driveIdAt(mount: string): Promise<string | null> {

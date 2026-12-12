@@ -7,14 +7,15 @@ import DisablePanelModal, { type DisableTarget } from "./DisablePanelModal";
 import EnablePanelModal from "./EnablePanelModal";
 import PanelContextMenu from "./PanelContextMenu";
 import RemovePanelModal, { type RemoveTarget } from "./RemovePanelModal";
+import { t } from "../../../../shared/lang";
 
 /** A panel's copy on one computer. */
 export interface PanelPlace {
     computerId: string;
     /** the computer's */
     name: string;
-    /** " on Studio", or nothing with one computer */
-    where: string;
+    /** the computer as a sentence names it ("Studio", "this computer"), or nothing with one computer */
+    on: string;
     icon: ComputerIcon;
     connected: boolean;
     disabled: boolean;
@@ -49,8 +50,8 @@ export function createPanelDialogs(options: PanelDialogsOptions) {
                 const panel = options.panelsByComputer()[computer.id]?.find((p) => p.id === panelId);
                 if (!panel) return [];
                 // This Computer, until it is given a name, is this computer
-                const where = several() ? ` on ${computer.name === "This Computer" ? "this computer" : computer.name}` : "";
-                return [{ computerId: computer.id, name: computer.name, where, icon: computer.icon, connected: reached(computer), disabled: panel.disabled === true, panel: { ...panel } }];
+                const on = several() ? (computer.name === "This Computer" ? t("panels.thisComputer") : computer.name) : "";
+                return [{ computerId: computer.id, name: computer.name, on, icon: computer.icon, connected: reached(computer), disabled: panel.disabled === true, panel: { ...panel } }];
             })
             .sort((a, b) => Number(b.computerId === first) - Number(a.computerId === first));
     const places = createMemo<PanelPlace[]>((last) => {
@@ -91,7 +92,12 @@ export function createPanelDialogs(options: PanelDialogsOptions) {
                 if (running > 0) setDisableTarget({ place, running });
             }
         } catch (err) {
-            showError(`Couldn't ${place.disabled ? "enable" : "disable"} ${name}${place.where}`, err);
+            showError(
+                place.disabled
+                    ? (place.on ? t("panels.enableFailedOn", { name, computer: place.on }) : t("panels.enableFailed", { name }))
+                    : (place.on ? t("panels.disableFailedOn", { name, computer: place.on }) : t("panels.disableFailed", { name })),
+                err,
+            );
         }
     };
 

@@ -1,3 +1,4 @@
+import { t } from "../../lang";
 // What PaperFileBrowser shows for a file: its icon and its language. Pure,
 // so the mapping is tested without a DOM.
 
@@ -112,11 +113,11 @@ export function paperFileIcon(name: string, kind: "file" | "folder", expanded = 
     return ICON_BY_EXTENSION[extensionOf(name)] ?? ICONS.file;
 }
 
-const LANGUAGE_BY_EXTENSION: Record<string, PaperFileLanguage> = {
+const languageByExtension = (): Record<string, PaperFileLanguage> => ({
     yml: { id: "yaml", label: "YAML" },
     yaml: { id: "yaml", label: "YAML" },
     toml: { id: "toml", label: "TOML" },
-    properties: { id: "properties", label: "Properties" },
+    properties: { id: "properties", label: t("fileBrowser.languages.properties") },
     ini: { id: "ini", label: "INI" },
     json: { id: "json", label: "JSON" },
     mcmeta: { id: "json", label: "JSON" },
@@ -125,20 +126,20 @@ const LANGUAGE_BY_EXTENSION: Record<string, PaperFileLanguage> = {
     js: { id: "javascript", label: "JavaScript" },
     mjs: { id: "javascript", label: "JavaScript" },
     ts: { id: "typescript", label: "TypeScript" },
-    sh: { id: "bash", label: "Shell" },
+    sh: { id: "bash", label: t("fileBrowser.languages.shell") },
     html: { id: "markup", label: "HTML" },
     xml: { id: "markup", label: "XML" },
     svg: { id: "markup", label: "SVG" },
     css: { id: "css", label: "CSS" },
     // formats PaperUI has no grammar for still get a truthful name
-    conf: { label: "Config" },
-    cfg: { label: "Config" },
+    conf: { label: t("fileBrowser.languages.config") },
+    cfg: { label: t("fileBrowser.languages.config") },
     sk: { label: "Skript" },
-    log: { label: "Log" },
-};
+    log: { label: t("fileBrowser.languages.log") },
+});
 
 export function paperFileLanguage(name: string): PaperFileLanguage {
-    return LANGUAGE_BY_EXTENSION[extensionOf(name)] ?? { label: "Plain text" };
+    return languageByExtension()[extensionOf(name)] ?? { label: t("fileBrowser.languages.plainText") };
 }
 
 /** "a/b/c" → ["a", "a/b", "a/b/c"]; "" → [] */

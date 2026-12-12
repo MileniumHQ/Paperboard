@@ -9,6 +9,7 @@ import { secretsMatch } from "./secretCompare";
 import { requirePanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { sanitizeId, unrefTimer } from "../core/storage";
 import { logger } from "../core/logger";
+import { t } from "../lang";
 
 export interface AuthorizedToken {
     token: string;
@@ -51,7 +52,6 @@ export interface PairingProof {
 /** how long what a code let in lasts, unless it is given back first */
 export const CODE_LETS_IN_MS = 10 * 60_000;
 
-const NOT_PAIRING = "No pairing code is open on the computer you're adding. The code ended or was already used, so show a new one there.";
 const BASE_LOCKOUT_MS = 5_000;
 const ESCALATED_LOCKOUT_MS = 30_000;
 const LOCKOUT_ESCALATION_THRESHOLD = 3;
@@ -260,7 +260,7 @@ export class PaperCraneAuth extends EventEmitter {
 
     /** a computer that lets itself in with a token made for it (pairing both ways) */
     public grant(token: string, clientName: string): void {
-        if (this.pairedClients().length >= MAX_TOKENS) throw new Error(`Token vault is full (${MAX_TOKENS} paired clients). Revoke a device before pairing another.`);
+        if (this.pairedClients().length >= MAX_TOKENS) throw new Error(t("pairing.vaultFull", { max: MAX_TOKENS }));
         const at = new Date().toISOString();
         this.authorizedTokens.set(token, { token, clientName, pairedAt: at, lastSeenAt: at, peer: true });
         this.saveTokens();
@@ -424,17 +424,17 @@ export class PaperCraneAuth extends EventEmitter {
      * guess was.
      */
     public async beginPairing(request: unknown, certificate: string, peerAddress = "unknown"): Promise<PairingProof | { error: string }> {
-        if (!this.pairingActive || !this.pairingCode) return { error: NOT_PAIRING };
+        if (!this.pairingActive || !this.pairingCode) return { error: t("pairing.notPairing") };
         const addressKey = pairingAddressKey(peerAddress);
         const attempt = this.pairingAttempts.get(addressKey) ?? { failures: 0, lockedUntil: 0 };
         if (attempt.failures >= MAX_PAIRING_FAILURES_PER_ADDRESS) {
-            return { error: "Too many wrong pairing codes from this address. Start pairing again on the computer you're adding to retry." };
+            return { error: t("pairing.tooManyFromAddress") };
         }
         const { locked, remainingSeconds } = this.isLocked(peerAddress);
-        if (locked) return { error: `Pairing is locked after a wrong code. Try again in ${remainingSeconds} seconds.` };
+        if (locked) return { error: t("pairing.locked", { seconds: remainingSeconds }) };
         if (this.sessionFailures >= MAX_PAIRING_FAILURES) {
             this.cancelPairing("too-many-failures");
-            return { error: "Too many wrong pairing codes. Pairing has ended; start pairing again on the computer you're adding for a new code." };
+            return { error: t("pairing.tooMany") };
         }
         attempt.failures++;
         this.sessionFailures++;
@@ -450,7 +450,7 @@ export class PaperCraneAuth extends EventEmitter {
             return { response, waitSeconds: Math.round(lockoutMs / 1000), code, proven };
         } catch (err) {
             logger.debug("[auth] a pairing request was no proof:", err);
-            return { error: "The computer pairing sent something Paperboard can't read." };
+            return { error: t("pairing.unreadable") };
         }
     }
 
@@ -465,10 +465,10 @@ export class PaperCraneAuth extends EventEmitter {
     /** The second half: the proof holds, and the computer is let in. */
     public pair(proof: PairingProof, finish: unknown, clientName?: string): { token: string } | { error: string } {
         // another code, or none, shows by now
-        if (!this.pairingActive || this.pairingCode !== proof.code) return { error: NOT_PAIRING };
-        if (!proof.proven(String(finish))) return { error: "That code didn't match." };
+        if (!this.pairingActive || this.pairingCode !== proof.code) return { error: t("pairing.notPairing") };
+        if (!proof.proven(String(finish))) return { error: t("pairing.wrongCode") };
         if (this.pairedClients().length >= MAX_TOKENS) {
-            return { error: `Token vault is full (${MAX_TOKENS} paired clients). Revoke a device before pairing another.` };
+            return { error: t("pairing.vaultFull", { max: MAX_TOKENS }) };
         }
 
         const token = "pc_" + crypto.randomBytes(24).toString("hex");

@@ -7,6 +7,7 @@ import "./calls";
 import { secretsApi } from "@mileniumhq/paperapi";
 import { ago, art, now } from "shotkit/standIn";
 import { DiscordSession } from "../src/discordSession";
+import { t } from "../src/lang";
 import type { BotIdentity, BotSession, RecentMessage } from "../src/session";
 import { SlackSession } from "../src/slack/session";
 import { TelegramSession } from "../src/telegram/session";
@@ -44,10 +45,10 @@ const LIVE: Record<string, Live> = {
         commandsUsed: 1284,
         places: [GUILDS.blockBuilders, GUILDS.tworpHq, GUILDS.gameNight],
         details: [
-            { icon: "speed", label: "Latency", value: "42 ms" },
-            { icon: "dns", label: "Servers", value: "3" },
-            { icon: "group", label: "Users seen", value: "187" },
-            { icon: "pending", label: "Awaiting reply", value: "0" },
+            { icon: "speed", label: t("session.latency"), value: "42 ms" },
+            { icon: "dns", label: t("discord.session.servers"), value: "3" },
+            { icon: "group", label: t("discord.session.usersSeen"), value: "187" },
+            { icon: "pending", label: t("session.awaitingReply"), value: "0" },
         ],
         recent: [
             heard("KatPilot", "anyone up for trivia at 8?"),
@@ -66,10 +67,10 @@ const LIVE: Record<string, Live> = {
         commandsUsed: 362,
         places: [],
         details: [
-            { icon: "speed", label: "Latency", value: "88 ms" },
-            { icon: "forum", label: "Chats", value: "14" },
-            { icon: "inbox", label: "Updates", value: "1,906" },
-            { icon: "pending", label: "Unanswered presses", value: "0" },
+            { icon: "speed", label: t("session.latency"), value: "88 ms" },
+            { icon: "forum", label: t("telegram.session.chats"), value: "14" },
+            { icon: "inbox", label: t("telegram.session.updates"), value: "1906" },
+            { icon: "pending", label: t("telegram.session.unansweredPresses"), value: "0" },
         ],
         recent: [heard("CamMatcha", "/quiz", "-100204817", null), heard("KatPilot", "Paris!", "-100204817", null), heard("_aze0", "/score", "-100204817", null)],
     },
@@ -80,9 +81,9 @@ const LIVE: Record<string, Live> = {
         commandsUsed: 527,
         places: slackChannels(["standup", "design", "launch", "random"], [12, 7, 9, 23]),
         details: [
-            { icon: "workspaces", label: "Workspace", value: "Tworp Studio" },
-            { icon: "tag", label: "Channels", value: "4" },
-            { icon: "pending", label: "Awaiting reply", value: "0" },
+            { icon: "workspaces", label: t("slack.session.workspace"), value: "Tworp Studio" },
+            { icon: "tag", label: t("slack.session.channels"), value: "4" },
+            { icon: "pending", label: t("session.awaitingReply"), value: "0" },
         ],
         recent: [heard("AshSmirks", "/standup", "C08STAN0", null), heard("pxlkt", "shipping the new cards today", "C08STAN0", null)],
     },
@@ -103,9 +104,9 @@ const LIVE: Record<string, Live> = {
         commandsUsed: 96,
         places: slackChannels(["lunch", "random"], [18, 23]),
         details: [
-            { icon: "workspaces", label: "Workspace", value: "Tworp Studio" },
-            { icon: "tag", label: "Channels", value: "2" },
-            { icon: "pending", label: "Awaiting reply", value: "0" },
+            { icon: "workspaces", label: t("slack.session.workspace"), value: "Tworp Studio" },
+            { icon: "tag", label: t("slack.session.channels"), value: "2" },
+            { icon: "pending", label: t("session.awaitingReply"), value: "0" },
         ],
         recent: [],
     },
@@ -115,7 +116,7 @@ const LIVE: Record<string, Live> = {
         since: ago("5h 12m"),
         commandsUsed: 41,
         places: [GUILDS.tworpHq],
-        details: [{ icon: "speed", label: "Latency", value: "47 ms" }],
+        details: [{ icon: "speed", label: t("session.latency"), value: "47 ms" }],
         recent: [],
     },
     "b-pantry61c3b8": {
@@ -124,7 +125,7 @@ const LIVE: Record<string, Live> = {
         since: ago("9h"),
         commandsUsed: 58,
         places: [],
-        details: [{ icon: "speed", label: "Latency", value: "91 ms" }],
+        details: [{ icon: "speed", label: t("session.latency"), value: "91 ms" }],
         recent: [],
     },
     "b-shipit0f4e27": {
@@ -133,7 +134,7 @@ const LIVE: Record<string, Live> = {
         since: ago("3d"),
         commandsUsed: 212,
         places: slackChannels(["launch", "releases", "standup"], [9, 14, 12]),
-        details: [{ icon: "workspaces", label: "Workspace", value: "Tworp Studio" }],
+        details: [{ icon: "workspaces", label: t("slack.session.workspace"), value: "Tworp Studio" }],
         recent: [],
     },
 };

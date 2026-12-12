@@ -7,6 +7,7 @@ import {
 import { PANEL_ID } from "../service/types";
 import { isWindowsTarget } from "../lib/platform";
 import { isValidEntryName, isListableDirArg, windowsDirArgs } from "../core/dirs";
+import { t } from "../lang";
 
 // entry-name + directory-arg validation lives in core/dirs.ts (pure, tested)
 export { isValidEntryName, isListableDirArg } from "../core/dirs";
@@ -83,7 +84,7 @@ export function createDirectoryLister({
             if (typeof exitCode === "number" && exitCode !== 0) {
                 return {
                     entries: [],
-                    error: `Could not list "${dir}/": ${errors.trim() || `the lister exited with code ${exitCode} and said nothing`}`,
+                    error: t("core.directoryListing.couldNotList", { dir, reason: errors.trim() || t("core.directoryListing.exitedSilently", { code: String(exitCode) }) }),
                 };
             }
 
@@ -101,7 +102,7 @@ export function createDirectoryLister({
         } catch (err) {
             return {
                 entries: [],
-                error: `Could not list "${dir}/": ${errorMessage(err)}`,
+                error: t("core.directoryListing.couldNotList", { dir, reason: errorMessage(err) }),
             };
         }
     }

@@ -2,7 +2,7 @@
 // Web requests go to a real server on this machine; nothing leaves it.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as Blockly from "blockly";
-import { BUILTIN_BLOCKS } from "../src/lib/blockDefs";
+import { builtinBlocks } from "../src/lib/blockDefs";
 import { MAX_LOOP_ITERATIONS, runHat, type Host } from "../src/lib/interpreter";
 import { WEB_MAX_CHARS, isPrime, web, webRefusal } from "../src/lib/library";
 import { BUILTIN } from "../src/lib/names";
@@ -11,7 +11,7 @@ import { block, num, saved, steps, text, top, type Json } from "./helpers/worksp
 import { memoryData } from "./helpers/data";
 
 beforeAll(() => {
-    Blockly.common.defineBlocksWithJsonArray(BUILTIN_BLOCKS);
+    Blockly.common.defineBlocksWithJsonArray(builtinBlocks());
 });
 
 function host() {

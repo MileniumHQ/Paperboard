@@ -21,6 +21,7 @@ import { PaperButton } from "../PaperButton";
 import { PaperMarkdown } from "../PaperMarkdown";
 import { parseAnsiToSegments } from "../../utils/ansi";
 import { cx } from "../../utils/cx";
+import { t } from "../../lang";
 
 export type PaperConsoleEntryType =
     | "command"
@@ -554,7 +555,7 @@ export function PaperConsole(props: ParentProps<PaperConsoleProps>) {
                     <Show when={local.onClear}>
                         <PaperButton size="tiny"
                             icon
-                            title="Clear console"
+                            title={t("console.clear")}
                             onClick={() => local.onClear?.()}>
                             <PaperIcon>delete_sweep</PaperIcon>
                         </PaperButton>
@@ -631,7 +632,7 @@ export function PaperConsole(props: ParentProps<PaperConsoleProps>) {
                         size="small"
                         class={styles.consoleInput}
                         icon={local.prompt ?? "chevron_right"}
-                        placeholder={local.placeholder ?? "Enter command..."}
+                        placeholder={local.placeholder ?? t("console.placeholder")}
                         disabled={local.inputDisabled}
                         value={shownInput()}
                         onInput={(e) => {

@@ -13,6 +13,8 @@ import {
     TITLEBAR_OVERLAY_COLORS,
     TITLEBAR_SYMBOL_COLORS,
 } from "daemon/core/themeConstants";
+import { t } from "../shared/lang";
+import { isLanguage, languageFor, setLanguage, type Language } from "@mileniumhq/paperapi/strings";
 
 // the window's theme via nativeTheme; panel frames are told the theme, reduced
 // motion and blur by the shell (PaperAPI's FrameLook), stamped on each panel
@@ -24,6 +26,8 @@ export interface AppSettings {
     /** absent until chosen, the same way */
     disableBlur?: boolean;
     runOnStartup: boolean;
+    /** absent until chosen: the system's, when Paperboard is written in it */
+    language?: Language;
 }
 
 const DEFAULTS: AppSettings = {
@@ -45,12 +49,33 @@ export function readAppSettings(): AppSettings {
         text = fs.readFileSync(appSettingsPath(), "utf8");
     } catch (err: any) {
         if (err?.code === "ENOENT") return { ...DEFAULTS };
-        throw new Error(`Paperboard couldn't read ${appSettingsPath()}: ${err?.message ?? err}`);
+        throw new Error(t("mainWindow.settingsUnreadable", { path: appSettingsPath(), reason: String(err?.message ?? err) }));
     }
     try {
         return withAppSettingsDefaults(DEFAULTS, JSON.parse(text));
     } catch (err: any) {
         throw new Error(`${appSettingsPath()} isn't valid settings: ${err?.message ?? err}`);
+    }
+}
+
+/** The language Paperboard shows: the one chosen, else the system's. */
+export function appLanguage(settings: AppSettings | null): Language {
+    return settings && isLanguage(settings.language) ? settings.language : languageFor(app.getPreferredSystemLanguages());
+}
+
+/** The language main's own words, and every page it serves, are in from now on. */
+export function applyLanguage(settings: AppSettings | null): void {
+    setLanguage(appLanguage(settings));
+}
+
+/** The language chosen, read now; the system's when the settings can't be read, which the shell says. */
+export function readAppLanguage(): Language {
+    try {
+        return appLanguage(readAppSettings());
+    } catch (err) {
+        // quiet: the shell says its settings couldn't load
+        logger.debug("[AppSettings] the system's language shows:", err);
+        return appLanguage(null);
     }
 }
 
@@ -121,9 +146,12 @@ export function initAppSettingsSync(): void {
     // said on screen. Settings that can't be read change nothing; the
     // shell says so when its own read of them fails.
     try {
-        applyNativeTheme(readAppSettings());
+        const settings = readAppSettings();
+        applyNativeTheme(settings);
+        applyLanguage(settings);
     } catch (err: any) {
         logger.error("[AppSettings] settings not applied:", err?.message ?? err);
+        applyLanguage(null);
     }
 
     // fires on OS flips too: under System the title bar follows the OS with the shell

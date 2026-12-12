@@ -2,6 +2,7 @@ import type { Component } from "solid-js";
 import { createAction, PaperButton, PaperModal, PaperText } from "@mileniumhq/paperui";
 import { needsPairing, shortAddress } from "./ComputerState";
 import { logToMain, type ComputerInfo } from "../../lib/shell";
+import { t } from "../../../../shared/lang";
 
 export interface ForgetComputerModalProps {
     /** the computer being forgotten; undefined closes the dialog */
@@ -32,7 +33,7 @@ const ForgetComputerModal: Component<ForgetComputerModalProps> = (props) => {
     const forget = async () => {
         const computer = props.computer;
         if (!computer || forgetting()) return;
-        await action.run("Couldn't remove this computer", async () => {
+        await action.run(t("forgetComputer.failed"), async () => {
             try {
                 await props.onForget(computer.id);
                 props.onClose();
@@ -47,21 +48,23 @@ const ForgetComputerModal: Component<ForgetComputerModalProps> = (props) => {
         <PaperModal
             open={Boolean(props.computer)}
             onClose={close}
-            title={`Remove ${named()}?`}
+            title={t("forgetComputer.title", { name: named() })}
             size="small"
             footer={
                 <>
                     <PaperButton variant="text" onClick={close} disabled={forgetting()}>
-                        Cancel
+                        {t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant="danger" disabled={forgetting()} onClick={() => void forget()}>
-                        {forgetting() ? "Removing..." : "Remove Computer"}
+                        {forgetting() ? t("forgetComputer.removing") : t("computerSettings.remove")}
                     </PaperButton>
                 </>
             }
         >
             <PaperText preset="text">
-                Are you sure you want to remove <strong>{named()}</strong>? {props.computer && needsPairing(props.computer) ? "It can't be used from here anymore." : "It and all of your other computers stop reaching each other."} Its panels keep their data.
+                {props.computer && needsPairing(props.computer)
+                    ? t.parts("forgetComputer.bodyUnpaired", { name: <strong>{named()}</strong> })
+                    : t.parts("forgetComputer.body", { name: <strong>{named()}</strong> })}
             </PaperText>
         </PaperModal>
     );

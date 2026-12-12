@@ -13,11 +13,26 @@
 //     "screenshots": [{ "light": "./store/1-light.png", "dark": "./store/1-dark.png", "alt": "Chat" }],
 //     "services": [{ "name": "Ollama", "detail": "Downloading models" }],
 //     "credits": [{ "name": "Discord.js", "detail": "Providing the backend engine" }],
-//     "requirements": [{ "name": "RAM", "detail": "16 GB" }]
+//     "requirements": [{ "name": "RAM", "detail": "16 GB" }],
+//     "languages": {
+//       "fr-CA": {
+//         "about": "./store/fr-CA/about.md",
+//         "screenshots": [{ "light": "./store/fr-CA/1-light.png", "dark": "./store/fr-CA/1-dark.png", "alt": "Clavardage" }],
+//         "services": [{ "name": "Ollama", "detail": "Téléchargement des modèles" }]
+//       }
+//     }
 //   }
+//
+// A language says the listing again in its own words and pictures: each
+// table and the screenshots have as many entries as English, in the same
+// order. What a language leaves out shows in English. The panel's name and
+// description are translated in the manifest's own languages
+// (panelLanguages.ts).
 //
 // store/ is never packed into the install archive: screenshots are
 // registry media, not something every install should carry.
+
+import { isLanguage, LANGUAGES, type Language } from "./strings";
 
 export const STORE_MAX_SCREENSHOTS = 8;
 export const STORE_MAX_ABOUT_BYTES = 32 * 1024;
@@ -29,6 +44,7 @@ const MAX_URL = 1024;
 
 export const STORE_TABLES = ["services", "credits", "requirements"] as const;
 export type StoreTable = (typeof STORE_TABLES)[number];
+const TRANSLATED: string[] = ["about", "screenshots", ...STORE_TABLES];
 
 export const STORE_IMAGE_TYPES: Record<string, string> = {
     png: "image/png",
@@ -42,10 +58,22 @@ export interface StoreRow {
     detail: string;
 }
 
+/** A language a listing is translated into: every one Paperboard has but English, which the listing itself is in. */
+export type StoreLanguage = Exclude<Language, "en">;
+
 export interface StoreScreenshot {
     light: string;
     dark?: string;
     alt?: string;
+}
+
+/** A listing in another language: what it says differently from English. */
+export interface StoreTranslation {
+    about?: string;
+    screenshots?: StoreScreenshot[];
+    services?: StoreRow[];
+    credits?: StoreRow[];
+    requirements?: StoreRow[];
 }
 
 /** The manifest's `store` block: file paths, validated. */
@@ -55,6 +83,7 @@ export interface StoreManifest {
     services: StoreRow[];
     credits: StoreRow[];
     requirements: StoreRow[];
+    languages: Partial<Record<StoreLanguage, StoreTranslation>>;
 }
 
 /** What the registry publishes: markdown text and hosted image URLs. */
@@ -64,6 +93,11 @@ export interface StoreListing {
     services: StoreRow[];
     credits: StoreRow[];
     requirements: StoreRow[];
+    languages?: Partial<Record<StoreLanguage, StoreTranslation>>;
+}
+
+export function isStoreLanguage(value: unknown): value is StoreLanguage {
+    return isLanguage(value) && value !== "en";
 }
 
 const STORE_PATH = /^(?:\.\/)?store\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
@@ -98,7 +132,7 @@ function text(v: unknown, max: number): string | null {
     return trimmed;
 }
 
-function strictRows(raw: unknown, table: StoreTable): StoreRow[] {
+function strictRows(raw: unknown, table: string): StoreRow[] {
     if (raw === undefined) return [];
     if (!Array.isArray(raw)) throw new Error(`store.${table} must be an array`);
     return raw.map((row, i) => {
@@ -113,6 +147,59 @@ function strictRows(raw: unknown, table: StoreTable): StoreRow[] {
     });
 }
 
+function strictScreenshots(raw: unknown, field: string): StoreScreenshot[] {
+    const shots = raw ?? [];
+    if (!Array.isArray(shots)) throw new Error(`store.${field} must be an array`);
+    if (shots.length > STORE_MAX_SCREENSHOTS) {
+        throw new Error(`store.${field} has more than ${STORE_MAX_SCREENSHOTS} entries`);
+    }
+    return shots.map((shot, i): StoreScreenshot => {
+        if (!isObject(shot)) throw new Error(`store.${field}[${i}] must be an object`);
+        const out: StoreScreenshot = {
+            light: storePath(shot.light, `${field}[${i}].light`, true),
+        };
+        if (shot.dark !== undefined) {
+            out.dark = storePath(shot.dark, `${field}[${i}].dark`, true);
+        }
+        if (shot.alt !== undefined) {
+            const alt = text(shot.alt, MAX_ALT);
+            if (!alt) throw new Error(`store.${field}[${i}].alt must be 1-${MAX_ALT} characters`);
+            out.alt = alt;
+        }
+        return out;
+    });
+}
+
+// A language's tables and screenshots line up with English's, entry by entry.
+function strictTranslation(raw: unknown, language: string, english: Omit<StoreManifest, "languages">): StoreTranslation {
+    const field = `languages.${language}`;
+    if (!isObject(raw)) throw new Error(`store.${field} must be an object`);
+    const out: StoreTranslation = {};
+    for (const key of Object.keys(raw)) {
+        if (!TRANSLATED.includes(key)) throw new Error(`store.${field}.${key}: a listing translates its about, screenshots and tables; the panel's name and description are translated in the manifest's languages`);
+    }
+    if (raw.about !== undefined) {
+        if (!english.about) throw new Error(`store.${field}.about translates an about the listing doesn't have`);
+        out.about = storePath(raw.about, `${field}.about`, false);
+    }
+    if (raw.screenshots !== undefined) {
+        const shots = strictScreenshots(raw.screenshots, `${field}.screenshots`);
+        if (shots.length !== english.screenshots.length) {
+            throw new Error(`store.${field}.screenshots has ${shots.length} entries; store.screenshots has ${english.screenshots.length}`);
+        }
+        out.screenshots = shots;
+    }
+    for (const table of STORE_TABLES) {
+        if (raw[table] === undefined) continue;
+        const rows = strictRows(raw[table], `${field}.${table}`);
+        if (rows.length !== english[table].length) {
+            throw new Error(`store.${field}.${table} has ${rows.length} rows; store.${table} has ${english[table].length}`);
+        }
+        out[table] = rows;
+    }
+    return out;
+}
+
 /**
  * Validates a manifest `store` block. Throws on anything malformed: a
  * listing is published once and read by every library visitor, so the
@@ -123,35 +210,25 @@ export function parseStoreManifest(raw: unknown): StoreManifest | null {
     if (raw === undefined) return null;
     if (!isObject(raw)) throw new Error("store must be an object");
 
-    const screenshotsRaw = raw.screenshots ?? [];
-    if (!Array.isArray(screenshotsRaw)) throw new Error("store.screenshots must be an array");
-    if (screenshotsRaw.length > STORE_MAX_SCREENSHOTS) {
-        throw new Error(`store.screenshots has more than ${STORE_MAX_SCREENSHOTS} entries`);
-    }
-    const screenshots = screenshotsRaw.map((shot, i): StoreScreenshot => {
-        if (!isObject(shot)) throw new Error(`store.screenshots[${i}] must be an object`);
-        const out: StoreScreenshot = {
-            light: storePath(shot.light, `screenshots[${i}].light`, true),
-        };
-        if (shot.dark !== undefined) {
-            out.dark = storePath(shot.dark, `screenshots[${i}].dark`, true);
-        }
-        if (shot.alt !== undefined) {
-            const alt = text(shot.alt, MAX_ALT);
-            if (!alt) throw new Error(`store.screenshots[${i}].alt must be 1-${MAX_ALT} characters`);
-            out.alt = alt;
-        }
-        return out;
-    });
-
-    const listing: StoreManifest = {
-        screenshots,
+    const english: Omit<StoreManifest, "languages"> = {
+        screenshots: strictScreenshots(raw.screenshots, "screenshots"),
         services: strictRows(raw.services, "services"),
         credits: strictRows(raw.credits, "credits"),
         requirements: strictRows(raw.requirements, "requirements"),
     };
-    if (raw.about !== undefined) listing.about = storePath(raw.about, "about", false);
-    return listing;
+    if (raw.about !== undefined) english.about = storePath(raw.about, "about", false);
+
+    const languages: StoreManifest["languages"] = {};
+    if (raw.languages !== undefined) {
+        if (!isObject(raw.languages)) throw new Error("store.languages must be an object");
+        for (const [language, translation] of Object.entries(raw.languages)) {
+            if (!isStoreLanguage(language)) {
+                throw new Error(`store.languages.${language}: a listing is translated into ${Object.keys(LANGUAGES).filter(isStoreLanguage).join(" or ")}`);
+            }
+            languages[language] = strictTranslation(translation, language, english);
+        }
+    }
+    return { ...english, languages };
 }
 
 function lenientRows(raw: unknown): StoreRow[] {
@@ -204,35 +281,67 @@ export function parseStoreListing(
 ): StoreListing | null {
     const allowData = options.allowDataImages === true;
     if (!isObject(raw)) return null;
-    const screenshots: StoreScreenshot[] = [];
-    if (Array.isArray(raw.screenshots)) {
-        for (const shot of raw.screenshots.slice(0, STORE_MAX_SCREENSHOTS)) {
-            if (!isObject(shot)) continue;
-            const light = imageUrl(shot.light, allowData);
-            if (!light) continue;
-            const out: StoreScreenshot = { light };
-            const dark = imageUrl(shot.dark, allowData);
-            if (dark) out.dark = dark;
-            const alt = text(shot.alt, MAX_ALT);
-            if (alt) out.alt = alt;
-            screenshots.push(out);
-        }
-    }
     const listing: StoreListing = {
-        screenshots,
+        screenshots: lenientScreenshots(raw.screenshots, allowData),
         services: lenientRows(raw.services),
         credits: lenientRows(raw.credits),
         requirements: lenientRows(raw.requirements),
     };
-    if (typeof raw.about === "string" && raw.about.trim()) {
-        listing.about = raw.about.slice(0, STORE_MAX_ABOUT_BYTES);
+    const about = lenientAbout(raw.about);
+    if (about) listing.about = about;
+    if (isObject(raw.languages)) {
+        const languages: NonNullable<StoreListing["languages"]> = {};
+        for (const [language, translation] of Object.entries(raw.languages)) {
+            if (!isStoreLanguage(language) || !isObject(translation)) continue;
+            const out: StoreTranslation = {};
+            const translatedAbout = lenientAbout(translation.about);
+            if (translatedAbout) out.about = translatedAbout;
+            if (Array.isArray(translation.screenshots)) out.screenshots = lenientScreenshots(translation.screenshots, allowData);
+            for (const table of STORE_TABLES) {
+                if (Array.isArray(translation[table])) out[table] = lenientRows(translation[table]);
+            }
+            languages[language] = out;
+        }
+        listing.languages = languages;
     }
     return listing;
 }
 
-/** Multipart field name for one screenshot file at publish. */
-export function storeScreenshotField(index: number, theme: "light" | "dark"): string {
-    return `screenshot-${index}-${theme}`;
+function lenientScreenshots(raw: unknown, allowData: boolean): StoreScreenshot[] {
+    const screenshots: StoreScreenshot[] = [];
+    if (!Array.isArray(raw)) return screenshots;
+    for (const shot of raw.slice(0, STORE_MAX_SCREENSHOTS)) {
+        if (!isObject(shot)) continue;
+        const light = imageUrl(shot.light, allowData);
+        if (!light) continue;
+        const out: StoreScreenshot = { light };
+        const dark = imageUrl(shot.dark, allowData);
+        if (dark) out.dark = dark;
+        const alt = text(shot.alt, MAX_ALT);
+        if (alt) out.alt = alt;
+        screenshots.push(out);
+    }
+    return screenshots;
+}
+
+function lenientAbout(raw: unknown): string | undefined {
+    return typeof raw === "string" && raw.trim() ? raw.slice(0, STORE_MAX_ABOUT_BYTES) : undefined;
+}
+
+/**
+ * A listing as a language shows it: its translation's about, screenshots
+ * and tables where it has them, English's elsewhere.
+ */
+export function storeListingIn(listing: StoreListing, language: Language): StoreListing {
+    const translation = language === "en" ? undefined : listing.languages?.[language];
+    const { languages: _languages, ...english } = listing;
+    if (!translation) return english;
+    return { ...english, ...translation };
+}
+
+/** Multipart field name for one screenshot file at publish: English's, or a language's. */
+export function storeScreenshotField(index: number, theme: "light" | "dark", language?: StoreLanguage): string {
+    return language ? `screenshot-${language}-${index}-${theme}` : `screenshot-${index}-${theme}`;
 }
 
 // ─── Store files ─────────────────────────────────────────────────────────────
@@ -251,13 +360,25 @@ export interface StoreImageFile {
     bytes: Uint8Array;
 }
 
+export interface StoreScreenshotFiles {
+    light: StoreImageFile;
+    dark?: StoreImageFile;
+    alt?: string;
+}
+
+/** A translation with its files read. */
+export interface StoreTranslationFiles extends Omit<StoreTranslation, "screenshots"> {
+    screenshots?: StoreScreenshotFiles[];
+}
+
 /** A store block with its files read: about text and screenshot bytes. */
 export interface StoreFiles {
     about?: string;
-    screenshots: { light: StoreImageFile; dark?: StoreImageFile; alt?: string }[];
+    screenshots: StoreScreenshotFiles[];
     services: StoreRow[];
     credits: StoreRow[];
     requirements: StoreRow[];
+    languages: Partial<Record<StoreLanguage, StoreTranslationFiles>>;
 }
 
 async function readCapped(read: StoreFileReader, path: string, cap: number): Promise<Uint8Array> {
@@ -271,30 +392,51 @@ async function readStoreImage(read: StoreFileReader, path: string): Promise<Stor
     return { path, type: STORE_IMAGE_TYPES[storeImageExtension(path)!]!, bytes };
 }
 
-/**
- * Validates a manifest `store` block and reads every file it names under
- * its cap. Absent means no listing (null); anything malformed, missing or
- * over a cap rejects.
- */
-export async function readStoreFiles(raw: unknown, read: StoreFileReader): Promise<StoreFiles | null> {
-    const store = parseStoreManifest(raw);
-    if (!store) return null;
-    const screenshots: StoreFiles["screenshots"] = [];
-    for (const shot of store.screenshots) {
-        screenshots.push({
+async function readScreenshots(read: StoreFileReader, shots: StoreScreenshot[]): Promise<StoreScreenshotFiles[]> {
+    const out: StoreScreenshotFiles[] = [];
+    for (const shot of shots) {
+        out.push({
             light: await readStoreImage(read, shot.light),
             ...(shot.dark ? { dark: await readStoreImage(read, shot.dark) } : {}),
             ...(shot.alt ? { alt: shot.alt } : {}),
         });
     }
+    return out;
+}
+
+async function readAbout(read: StoreFileReader, path: string): Promise<string> {
+    return new TextDecoder().decode(await readCapped(read, path, STORE_MAX_ABOUT_BYTES));
+}
+
+/**
+ * Validates a manifest `store` block and reads every file it names under
+ * its cap, for English and each of `languages` the listing is translated
+ * into (all of them unless named). Absent means no listing (null);
+ * anything malformed, missing or over a cap rejects.
+ */
+export async function readStoreFiles(
+    raw: unknown,
+    read: StoreFileReader,
+    languages?: readonly StoreLanguage[],
+): Promise<StoreFiles | null> {
+    const store = parseStoreManifest(raw);
+    if (!store) return null;
     const files: StoreFiles = {
-        screenshots,
+        screenshots: await readScreenshots(read, store.screenshots),
         services: store.services,
         credits: store.credits,
         requirements: store.requirements,
+        languages: {},
     };
-    if (store.about) {
-        files.about = new TextDecoder().decode(await readCapped(read, store.about, STORE_MAX_ABOUT_BYTES));
+    if (store.about) files.about = await readAbout(read, store.about);
+    for (const [language, translation] of Object.entries(store.languages) as [StoreLanguage, StoreTranslation][]) {
+        if (languages && !languages.includes(language)) continue;
+        const { about, screenshots, ...words } = translation;
+        files.languages[language] = {
+            ...words,
+            ...(about ? { about: await readAbout(read, about) } : {}),
+            ...(screenshots ? { screenshots: await readScreenshots(read, screenshots) } : {}),
+        };
     }
     return files;
 }
@@ -323,14 +465,16 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /**
- * Loads an installed panel's icon and (when `full`) its store listing.
- * A manifest that declares no listing yields just the icon. A listing that
+ * Loads an installed panel's icon and (when `full`) its store listing,
+ * with the translation into `language` when there is one: the others'
+ * pictures aren't read. A manifest that declares no listing yields just the icon. A listing that
  * is malformed or names a missing file rejects: the caller reports that
  * as unavailable instead of rendering half a page.
  */
 export async function loadInstalledPanelMedia(
     read: (path: string) => Promise<Uint8Array>,
     full: boolean,
+    language: Language,
 ): Promise<InstalledPanelMedia> {
     const manifest = JSON.parse(new TextDecoder().decode(await read("manifest.json")));
     const media: InstalledPanelMedia = {};
@@ -343,17 +487,21 @@ export async function loadInstalledPanelMedia(
     }
 
     if (!full) return media;
-    const files = await readStoreFiles(manifest?.store, read);
+    const files = await readStoreFiles(manifest?.store, read, isStoreLanguage(language) ? [language] : []);
     if (!files) return media;
 
     const dataUrl = (file: StoreImageFile) => `data:${file.type};base64,${toBase64(file.bytes)}`;
-    media.store = {
-        ...files,
-        screenshots: files.screenshots.map((shot) => ({
+    const screenshots = (shots: StoreScreenshotFiles[]): StoreScreenshot[] =>
+        shots.map((shot) => ({
             light: dataUrl(shot.light),
             ...(shot.dark ? { dark: dataUrl(shot.dark) } : {}),
             ...(shot.alt ? { alt: shot.alt } : {}),
-        })),
-    };
+        }));
+    const languages: NonNullable<StoreListing["languages"]> = {};
+    for (const [code, translation] of Object.entries(files.languages) as [StoreLanguage, StoreTranslationFiles][]) {
+        const { screenshots: shots, ...words } = translation;
+        languages[code] = { ...words, ...(shots ? { screenshots: screenshots(shots) } : {}) };
+    }
+    media.store = { ...files, screenshots: screenshots(files.screenshots), languages };
     return media;
 }

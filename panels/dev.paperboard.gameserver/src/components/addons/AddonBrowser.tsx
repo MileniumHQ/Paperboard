@@ -4,6 +4,7 @@ import { AddonInstalledList, AddonResults, AddonSearchCard } from "./AddonCards"
 import { AddonDetail, type DetailExtras } from "./AddonDetail";
 import { AddonInstallModal, AddonRemoveModal, AddonUploadConfirmModal, type InstallExtrasProps } from "./AddonModals";
 import type { AddonBrowserState } from "./state";
+import { t } from "../../lang";
 
 export interface AddonBrowserProps<Meta> {
     browser: AddonBrowserState<Meta>;
@@ -67,7 +68,7 @@ export default function AddonBrowser<Meta = undefined>(props: AddonBrowserProps<
                         <PaperError
                             title={b().kind.listFailureTitle()}
                             error={err()}
-                            action={{ label: "Try again", disabled: b().listLoading(), onClick: () => void b().reload() }}
+                            action={{ label: t("addons.browser.tryAgain"), disabled: b().listLoading(), onClick: () => void b().reload() }}
                         />
                     )}
                 </Show>

@@ -27,6 +27,7 @@ import type { OverviewStats } from "./overviewStats";
 import { joinPort, portMoveText, portSpan } from "../core/portNames";
 import { gameFor } from "../games";
 import type { ServerCalls } from "../lib/api";
+import { t } from "../lang";
 
 /** What a game's Overview says under the address, beside the button that edits it. */
 export function EditableDetail(props: { edit: string; onEdit(): void; children: JSX.Element }) {
@@ -82,13 +83,13 @@ export default function ServerOverview(props: {
 
     const saving = createAction({ message: errorMessage });
     // resolves once the game confirms it wrote its world to disk
-    const save = () => saving.run("Couldn't save the world", () => calls.saveWorld());
+    const save = () => saving.run(t("serverOverview.saveFailedTitle"), () => calls.saveWorld());
     const control = () => props.control?.kind ?? "stdin";
     // a line typed that didn't go out says why, once
     const runCommand = (line: string) => {
         const broadcast = control() === "broadcast";
         const sent = broadcast ? calls.sayChat({ message: line }) : calls.runCommand({ command: line });
-        sent.catch((err) => showError(broadcast ? "Couldn't send the message" : "Couldn't run the command", errorMessage(err)));
+        sent.catch((err) => showError(broadcast ? t("serverOverview.sendFailedTitle") : t("serverOverview.commandFailedTitle"), errorMessage(err)));
     };
 
     // a game whose maker requires an agreement starts once it's accepted: the
@@ -100,14 +101,14 @@ export default function ServerOverview(props: {
     const accepting = createAction({ message: errorMessage });
     const start = () => {
         if (!gameFor(summary().game).eula) return startServer();
-        void checking.run("Couldn't start the server", async () => {
+        void checking.run(t("serverOverview.startFailedTitle"), async () => {
             const view = await calls.readEula();
             if (view && !view.accepted) setEula(view);
             else startServer();
         });
     };
     const acceptAndStart = () =>
-        void accepting.run("Couldn't accept the agreement", async () => {
+        void accepting.run(t("serverOverview.acceptFailedTitle"), async () => {
             await calls.acceptEula();
             setEula(null);
             startServer();
@@ -121,7 +122,7 @@ export default function ServerOverview(props: {
     createEffect(on(serverStatus, () => { setAskStop(false); setEula(null); }, { defer: true }));
     // its computer can't be asked: how it was last seen isn't said to be how it is, and nothing counts on
     const away = () => summary().away;
-    const badge = (): ReturnType<typeof getStatusBadge> => (away() ? { label: "Unreachable", variant: "monochrome" } : getStatusBadge(serverStatus()));
+    const badge = (): ReturnType<typeof getStatusBadge> => (away() ? { label: t("serverOverview.unreachable"), variant: "monochrome" } : getStatusBadge(serverStatus()));
     const address = () => `${localIp()}:${joinPort({ serverPort: serverPort(), portMoves: portMoves() })}`;
 
     return (
@@ -133,7 +134,7 @@ export default function ServerOverview(props: {
                         <PaperFlex direction="column" gap="onefourth" minWidth={0}>
                             <PaperFlex direction="row" gap="half" align="center" wrap>
                                 <PaperText size={4} weight={700}>{address()}</PaperText>
-                                <PaperCopyButton text={address()} title="Copy address" />
+                                <PaperCopyButton text={address()} title={t("serverOverview.copyAddress")} />
                             </PaperFlex>
                             {props.detail}
                         </PaperFlex>
@@ -147,22 +148,22 @@ export default function ServerOverview(props: {
                             <PaperEffect>
                                 <PaperButton disabled={away()} busy={checking.busy()} onClick={start}>
                                     <PaperIcon>power</PaperIcon>
-                                    Start
+                                    {t("common.start")}
                                 </PaperButton>
                             </PaperEffect>
                         </Show>
                         <Show when={serverStatus() !== "offline"}>
                             <PaperButton variant="danger" disabled={away()} onClick={stop} busy={serverStatus() === "stopping"}>
                                 <PaperIcon>stop</PaperIcon>
-                                {serverStatus() === "stopping" ? "Stopping" : "Stop"}
+                                {serverStatus() === "stopping" ? t("serverOverview.stopping") : t("common.stop")}
                             </PaperButton>
                         </Show>
                         <Show when={serverStatus() === "online"}>
-                            <PaperButton variant="warning" icon title="Restart" disabled={away()} onClick={restartServer}>
+                            <PaperButton variant="warning" icon title={t("common.restart")} disabled={away()} onClick={restartServer}>
                                 restart_alt
                             </PaperButton>
                             <Show when={props.world !== false}>
-                                <PaperButton icon title="Save" disabled={away()} busy={saving.busy()} done={saving.done()} doneLabel="Saved" onClick={() => void save()}>
+                                <PaperButton icon title={t("common.save")} disabled={away()} busy={saving.busy()} done={saving.done()} doneLabel={t("serverOverview.saved")} onClick={() => void save()}>
                                     save
                                 </PaperButton>
                             </Show>
@@ -202,7 +203,8 @@ export default function ServerOverview(props: {
                         const span = (from: number) => portSpan(move, from);
                         return (
                             <PaperQuote variant="warning" icon="swap_horiz" title={portMoveText(move, !move.primary)}>
-                                {move.primary ? `Players join on ${move.to} until the server stops.` : `It uses ${span(move.to)} until the server stops.`} The next start asks for {span(move.from)} again.
+                                {move.primary ? t("serverOverview.playersJoinOn", { port: String(move.to) }) : t("serverOverview.usesPort", { span: span(move.to) })}{" "}
+                                {t("serverOverview.nextStart", { span: span(move.from) })}
                             </PaperQuote>
                         );
                     }}
@@ -216,13 +218,13 @@ export default function ServerOverview(props: {
                     entries={serverEntries()}
                     onCommand={runCommand}
                     showInput={control() !== "none"}
-                    placeholder={(props.control && "placeholder" in props.control ? props.control.placeholder : undefined) ?? (control() === "broadcast" ? "Message" : "Command")}
+                    placeholder={(props.control && "placeholder" in props.control ? props.control.placeholder : undefined) ?? (control() === "broadcast" ? t("serverOverview.messagePlaceholder") : t("serverOverview.commandPlaceholder"))}
                     prompt={control() === "broadcast" ? "campaign" : "chevron_right"}
                     empty={
                         <PaperEmptyState
                             icon="terminal"
-                            title={serverStatus() === "offline" ? "The server is stopped" : "Nothing printed yet"}
-                            description={serverStatus() === "offline" ? "Start it and what it prints shows up here." : "What the server prints shows up here."}
+                            title={serverStatus() === "offline" ? t("serverOverview.stoppedTitle") : t("serverOverview.emptyTitle")}
+                            description={serverStatus() === "offline" ? t("serverOverview.stoppedDescription") : t("serverOverview.emptyDescription")}
                         />
                     }
                 />
@@ -230,18 +232,18 @@ export default function ServerOverview(props: {
 
             <PaperModal
                 open={askStop()}
-                title={`Stop ${summary().name}?`}
+                title={t("serverOverview.stopTitle", { name: summary().name })}
                 size="small"
                 onClose={() => setAskStop(false)}
                 footer={
                     <>
-                        <PaperButton variant="text" onClick={() => setAskStop(false)}>Cancel</PaperButton>
-                        <PaperButton variant="danger" onClick={() => { setAskStop(false); stopServer(); }}>Stop</PaperButton>
+                        <PaperButton variant="text" onClick={() => setAskStop(false)}>{t("common.cancel")}</PaperButton>
+                        <PaperButton variant="danger" onClick={() => { setAskStop(false); stopServer(); }}>{t("common.stop")}</PaperButton>
                     </>
                 }
             >
                 <PaperText preset="body">
-                    {playing() === 1 ? "1 player is" : `${playing()} players are`} online. Stopping the server disconnects them.
+                    {t("serverOverview.playersOnline", { count: playing() })}
                 </PaperText>
             </PaperModal>
 
@@ -252,8 +254,8 @@ export default function ServerOverview(props: {
                 onClose={() => setEula(null)}
                 footer={
                     <>
-                        <PaperButton variant="text" onClick={() => setEula(null)}>Cancel</PaperButton>
-                        <PaperButton busy={accepting.busy()} onClick={acceptAndStart}>Accept & Start</PaperButton>
+                        <PaperButton variant="text" onClick={() => setEula(null)}>{t("common.cancel")}</PaperButton>
+                        <PaperButton busy={accepting.busy()} onClick={acceptAndStart}>{t("serverOverview.acceptAndStart")}</PaperButton>
                     </>
                 }
             >
@@ -261,9 +263,9 @@ export default function ServerOverview(props: {
                     {(shown) => (
                         <PaperFlex direction="column" gap="half">
                             <PaperText preset="body">
-                                {shown().holder} requires accepting its agreement before the server can run.
+                                {t("serverOverview.agreementRequired", { holder: shown().holder })}
                             </PaperText>
-                            <PaperLink href={shown().url} target="_blank">Read the agreement</PaperLink>
+                            <PaperLink href={shown().url} target="_blank">{t("serverOverview.readAgreement")}</PaperLink>
                         </PaperFlex>
                     )}
                 </Show>

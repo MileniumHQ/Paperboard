@@ -1,6 +1,7 @@
 import { createMemo, Show, type Component } from "solid-js";
 import { createAction, PaperButton, PaperModal, PaperText } from "@mileniumhq/paperui";
 import type { PanelPlace } from "./panelDialogs";
+import { t } from "../../../../shared/lang";
 
 /** A panel's copy on a computer, and what it runs there while that holds it. */
 export interface DisableTarget {
@@ -18,11 +19,11 @@ const DisablePanelModal: Component<{
     const action = createAction();
     // its words stay while it fades out
     const target = createMemo<DisableTarget | null>((last) => props.target ?? last, null);
-    const where = () => target()?.place.where ?? "";
+    const on = () => target()?.place.on ?? "";
     const close = () => {
         if (!action.busy()) props.onClose();
     };
-    const disable = () => action.run(`Couldn't disable ${target()!.place.panel.name}`, async () => {
+    const disable = () => action.run(t("panels.disableFailed", { name: target()!.place.panel.name }), async () => {
         await props.onDisable(target()!.place);
         props.onClose();
     });
@@ -30,13 +31,13 @@ const DisablePanelModal: Component<{
         <PaperModal
             open={props.target !== null}
             onClose={close}
-            title={`Disable ${target()?.place.panel.name ?? ""}${where()}?`}
+            title={on() ? t("panels.disableTitleOn", { name: target()?.place.panel.name ?? "", computer: on() }) : t("panels.disableTitle", { name: target()?.place.panel.name ?? "" })}
             size="small"
             footer={
                 <>
-                    <PaperButton variant="text" onClick={close} disabled={action.busy()}>Cancel</PaperButton>
+                    <PaperButton variant="text" onClick={close} disabled={action.busy()}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant="danger" onClick={() => void disable()} disabled={action.busy()}>
-                        {action.busy() ? "Disabling..." : "Disable"}
+                        {action.busy() ? t("panels.disabling") : t("panels.disable")}
                     </PaperButton>
                 </>
             }
@@ -44,7 +45,7 @@ const DisablePanelModal: Component<{
             <Show when={target()}>
                 {(shown) => (
                     <PaperText preset="text">
-                        It's running {shown().running === 1 ? "something" : `${shown().running} things`}{where() ? " there" : ""}, which {shown().running === 1 ? "stops" : "stop"}. Its settings and files stay.
+                        {on() ? t("panels.runningThere", { count: shown().running }) : t("panels.running", { count: shown().running })}
                     </PaperText>
                 )}
             </Show>

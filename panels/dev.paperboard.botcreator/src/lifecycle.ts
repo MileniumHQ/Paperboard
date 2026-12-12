@@ -1,7 +1,9 @@
 // A bot's life in the service: added from a token, started, turned on and
 // off, given a new token, and deleted with everything it had.
+import { t } from "./lang";
 import { secretsApi, errorMessage, problemsApi } from "@mileniumhq/paperapi";
-import { credentialId, isPlatform, PLATFORM_INFO } from "./platforms";
+import { capitalize } from "@mileniumhq/paperapi/strings";
+import { credentialId, defaultBotName, isPlatform, PLATFORM_INFO } from "./platforms";
 import { MAX_BOTS, PANEL_ID, isBotId, tokenName, type BotSummary, type DeleteBotResult } from "./bots";
 import { adding, bots, logFailure, publish, requireReadable, summary, type BotEntry } from "./registry";
 import { changing, readToken, saveBots, takeNewToken } from "./persistence";
@@ -22,10 +24,10 @@ async function savedToken(entry: BotEntry): Promise<string> {
     try {
         token = await readToken(entry.stored.id);
     } catch (err) {
-        return refuse(`Its token couldn't be read from Paperboard's vault: ${errorMessage(err)}`);
+        return refuse(t("lifecycle.tokenUnreadable", { error: errorMessage(err) }));
     }
     entry.hasToken = Boolean(token);
-    return token ?? refuse("No token is saved for this bot. Replace its token in Configuration.");
+    return token ?? refuse(t("lifecycle.noTokenSaved"));
 }
 
 /** the first wait before a bot whose platform couldn't be reached logs in again; each one after is twice as long */
@@ -43,7 +45,7 @@ function cancelRetry(entry: BotEntry): void {
 }
 
 /** "in 5 seconds", "in 2 minutes": how long until the bot tries again. */
-const inTime = (ms: number) => (ms < 60_000 ? `in ${Math.round(ms / 1000)} seconds` : `in ${Math.round(ms / 60_000)} minute${ms < 90_000 ? "" : "s"}`);
+const inTime = (ms: number) => (ms < 60_000 ? t("lifecycle.inSeconds", { count: Math.round(ms / 1000) }) : t("lifecycle.inMinutes", { count: Math.round(ms / 60_000) }));
 
 /**
  * Logs a saved bot in; when its platform couldn't be reached (the network, not
@@ -63,9 +65,11 @@ async function connectRetrying(entry: BotEntry, failures = 0): Promise<void> {
         const wait = Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** failures);
         // what a person needs first, then the network's own words
         const platform = PLATFORM_INFO[entry.stored.platform].name;
-        const detail = (entry.session.status().error ?? errorMessage(err)).replace(`${platform} couldn't be reached: `, "");
-        const sentence = detail ? ` ${detail[0]!.toUpperCase()}${detail.slice(1)}${/[.!?]$/.test(detail) ? "" : "."}` : "";
-        entry.session.fail(`${platform} couldn't be reached, so Bot Creator tries again ${inTime(wait)}.${sentence}`);
+        const detail = (entry.session.status().error ?? errorMessage(err)).replace(t("platforms.unreachable", { platform, error: "" }), "");
+        const when = inTime(wait);
+        entry.session.fail(detail
+            ? t("lifecycle.unreachableWhy", { platform, when, detail: `${capitalize(detail)}${/[.!?]$/.test(detail) ? "" : "."}` })
+            : t("lifecycle.unreachable", { platform, when }));
         cancelRetry(entry);
         entry.retry = setTimeout(() => {
             entry.retry = null;
@@ -87,7 +91,7 @@ export async function connect(entry: BotEntry): Promise<void> {
     cancelRetry(entry);
     const token = await savedToken(entry);
     // deleted while its token was read: a login now would be one nothing stops
-    if (entry.deleting) throw new Error(`${entry.stored.name} was deleted.`);
+    if (entry.deleting) throw new Error(t("lifecycle.wasDeleted", { name: entry.stored.name }));
     await entry.session.start(token);
 }
 
@@ -123,7 +127,7 @@ export async function registerEntry(entry: BotEntry): Promise<void> {
     try {
         await registerBlocks(entry);
     } catch (err) {
-        entry.blocksError = `Its blocks couldn't be added to Blocks: ${errorMessage(err)}`;
+        entry.blocksError = t("lifecycle.blocksNotAdded", { error: errorMessage(err) });
         console.error(`[BotCreator] ${entry.stored.name}:`, entry.blocksError);
     }
 }
@@ -146,33 +150,33 @@ export async function connectEntry(entry: BotEntry): Promise<void> {
  */
 export async function addBot(id: unknown, platform: unknown): Promise<BotSummary> {
     requireReadable();
-    if (!isBotId(id)) throw new Error("A bot id is required.");
-    if (!isPlatform(platform)) throw new Error(`"${String(platform)}" isn't a platform Bot Creator makes bots for.`);
-    if (bots.has(id)) throw new Error("This bot is already added.");
+    if (!isBotId(id)) throw new Error(t("lifecycle.botIdRequired"));
+    if (!isPlatform(platform)) throw new Error(t("calls.notPlatform", { platform: String(platform) }));
+    if (bots.has(id)) throw new Error(t("lifecycle.alreadyAdded"));
     const saved = await readToken(id);
-    if (!saved) throw new Error("No token was saved for the new bot.");
+    if (!saved) throw new Error(t("lifecycle.noTokenForNew"));
     const forget = () => secretsApi.delete(tokenName(id), PANEL_ID).catch(logFailure("forgetting the refused token failed"));
     const applicationId = credentialId(platform, saved);
     if (!applicationId) {
         await forget();
-        throw new Error(`That isn't a ${PLATFORM_INFO[platform].name} bot token.`);
+        throw new Error(t("lifecycle.notBotToken", { platform: PLATFORM_INFO[platform].name }));
     }
     // the twin key names the platform: a Telegram and a Discord bot can share digits
     const key = `${platform}:${applicationId}`;
     const twin = [...bots.values()].find((entry) => entry.stored.platform === platform && entry.stored.applicationId === applicationId);
     if (twin || adding.has(key)) {
         await forget();
-        throw new Error(`${twin ? twin.stored.name : "Another bot being added"} already uses this bot. One bot can only run once.`);
+        throw new Error(t("lifecycle.twin", { name: twin ? twin.stored.name : t("lifecycle.anotherBeingAdded") }));
     }
     if (bots.size + adding.size >= MAX_BOTS) {
         await forget();
-        throw new Error(`Bot Creator runs at most ${MAX_BOTS} bots.`);
+        throw new Error(t("lifecycle.tooMany", { max: MAX_BOTS }));
     }
     adding.add(key);
     const entry = createEntry({
         id,
         platform,
-        name: PLATFORM_INFO[platform].botName,
+        name: defaultBotName(platform),
         avatar: "",
         applicationId,
         enabled: true,
@@ -211,23 +215,23 @@ export async function addBot(id: unknown, platform: unknown): Promise<BotSummary
 export async function replaceToken(entry: BotEntry): Promise<void> {
     requireReadable();
     const token = await takeNewToken(entry.stored.id);
-    if (!token) throw new Error("No new token was given for this bot.");
+    if (!token) throw new Error(t("lifecycle.noNewToken"));
     // a token for another bot would quietly turn this bot into that one
     const { platform, applicationId: expected } = entry.stored;
-    const other = "That token is for a different bot. Add it as a new bot instead.";
+    const other = t("lifecycle.differentBot");
     const named = credentialId(platform, token);
-    if (!named) throw new Error(`That isn't a ${PLATFORM_INFO[platform].name} bot token.`);
+    if (!named) throw new Error(t("lifecycle.notBotToken", { platform: PLATFORM_INFO[platform].name }));
     if (expected && named !== expected) throw new Error(other);
     let user: string;
     try {
         user = await entry.session.checkCredential(token);
     } catch (err) {
-        throw new Error(`${PLATFORM_INFO[platform].name} refused the new token, so the saved one is kept: ${errorMessage(err)}`);
+        throw new Error(t("lifecycle.refusedNewToken", { platform: PLATFORM_INFO[platform].name, error: errorMessage(err) }));
     }
     if (expected && user !== expected) throw new Error(other);
     await changing.run(async () => {
         // deleted while its platform was asked: its token isn't kept, and it doesn't come back online
-        if (bots.get(entry.stored.id) !== entry) throw new Error(`${entry.stored.name} was deleted.`);
+        if (bots.get(entry.stored.id) !== entry) throw new Error(t("lifecycle.wasDeleted", { name: entry.stored.name }));
         await secretsApi.set(tokenName(entry.stored.id), token, PANEL_ID);
         entry.hasToken = true;
     });
@@ -238,7 +242,7 @@ export async function replaceToken(entry: BotEntry): Promise<void> {
 
 /** Logs a bot that's on in again, with its saved token. */
 export async function restart(entry: BotEntry): Promise<void> {
-    if (!entry.stored.enabled) throw new Error(`${entry.stored.name} is turned off. Turn it on instead.`);
+    if (!entry.stored.enabled) throw new Error(t("lifecycle.isOff", { name: entry.stored.name }));
     await connectRetrying(entry);
 }
 
@@ -246,23 +250,23 @@ export async function restart(entry: BotEntry): Promise<void> {
 async function removeBot(entry: BotEntry): Promise<void> {
     const id = entry.stored.id;
     // deleted from another window meanwhile
-    if (bots.get(id) !== entry) throw new Error(`${entry.stored.name} was deleted.`);
+    if (bots.get(id) !== entry) throw new Error(t("lifecycle.wasDeleted", { name: entry.stored.name }));
     entry.deleting = true;
     cancelRetry(entry);
     // each step lands before the next, so a retry picks up where a
     // failed one stopped
-    let step = "stop the bot";
+    let failed = (error: string) => t("lifecycle.cantStop", { error });
     try {
         await entry.session.stop();
-        step = "remove its blocks from Blocks";
+        failed = (error) => t("lifecycle.cantRemoveBlocks", { error });
         if (entry.blocks) {
             await entry.blocks.remove();
             entry.blocks = null;
             entry.blocksChanged = null;
         }
-        step = "delete its token";
+        failed = (error) => t("lifecycle.cantDeleteToken", { error });
         await secretsApi.delete(tokenName(id), PANEL_ID);
-        step = "save the bot list";
+        failed = (error) => t("lifecycle.cantSaveList", { error });
         bots.delete(id);
         try {
             await saveBots();
@@ -273,7 +277,7 @@ async function removeBot(entry: BotEntry): Promise<void> {
     } catch (err) {
         entry.deleting = false;
         publish();
-        throw new Error(`Couldn't ${step}: ${errorMessage(err)}`);
+        throw new Error(failed(errorMessage(err)));
     }
 }
 

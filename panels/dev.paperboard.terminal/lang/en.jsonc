@@ -1,0 +1,504 @@
+{
+    "common": {
+        "cancel": "Cancel",
+        "save": "Save",
+        "copy": "Copy",
+        "paste": "Paste",
+        "tryAgain": "Try again",
+        "newTab": "New Tab",
+        "renameTab": "Rename Tab",
+        "closeTab": "Close Tab",
+        "closeSplit": "Close Split",
+        "savedCommands": "Saved commands",
+        // {command} is the saved command's name, or the command itself
+        "runCommand": "Run {command}"
+    },
+    "start": {
+        "failed": "The terminal could not start",
+        "reload": "Reload"
+    },
+    "tabs": {
+        // a tab that was given a name, with the program running in it
+        "named": "{name} — {program}",
+        // a tab on another computer whose icon looks like another's
+        "onComputer": "{computer}: {title}",
+        "secondShell": "{tab}, second shell",
+        "defaultName": "Tab {number}"
+    },
+    "toolbar": {
+        "newTabOnComputer": "New tab on another computer",
+        "newTabWithShell": "New tab with another shell",
+        "split": "Split",
+        "tabsAlongTop": "Tabs along the top",
+        "tabsDownSide": "Tabs down the side"
+    },
+    "menus": {
+        "splitRight": "Split Right",
+        "splitDown": "Split Down",
+        "copyLastOutput": "Copy Last Output",
+        "find": "Find…",
+        "previousPrompt": "Previous Prompt",
+        "nextPrompt": "Next Prompt",
+        "newTabOn": "New tab on",
+        "onComputerWith": "On {computer} with",
+        "newTabWith": "New tab with",
+        // beside the shell a new tab opens with
+        "defaultShell": "Default"
+    },
+    // why a computer in New Tab's menu can't take a tab, beside its name
+    "computerStatus": {
+        "connecting": "Connecting…",
+        "off": "Off",
+        "outdated": "Needs an update",
+        "missing": "No Terminal yet",
+        "disabled": "Terminal is disabled there"
+    },
+    "shortcuts": {
+        // {key} is a letter or an arrow
+        "ctrlShift": "Ctrl+Shift+{key}"
+    },
+    "find": {
+        "placeholder": "Find",
+        "label": "Find in this terminal",
+        "noMatches": "No matches",
+        "previous": "Previous match",
+        "next": "Next match",
+        "close": "Close find"
+    },
+    "notices": {
+        "tabsUnreadableOn": "The tabs on {computer} couldn't be read",
+        // a computer that is away: {title} and {message} say why
+        "away": "{title}. {message}",
+        "stillConnecting": "{computer} is still connecting."
+    },
+    "sessionErrors": {
+        "start": "Shell not started",
+        "scrollback": "Output not saved",
+        "folder": "Folder not saved",
+        "size": "Screen size not sent"
+    },
+    "empty": {
+        "tabsUnreadable": "Your tabs couldn't be read",
+        "notAnswering": "The terminal service is not answering",
+        "noTerminals": "No terminals open",
+        "noTerminalsDescription": "Open a new tab to start a shell."
+    },
+    "errors": {
+        "listShells": "Couldn't list the shells",
+        "listShellsOn": "Couldn't list the shells on {computer}",
+        "listShellsDetail": "{error}. New tabs use the default shell.",
+        "closeTab": "Couldn't close the tab",
+        "openTab": "Couldn't open a tab",
+        "openTabOn": "Couldn't open a tab on {computer}",
+        "rememberTab": "Couldn't remember the tab",
+        "rememberTabDetail": "{error}. The next window may open on another tab.",
+        "saveOrder": "Couldn't save the tab order",
+        "saveOrderDetail": "{error}. The tabs are back in their saved order.",
+        "readOrder": "The tab order couldn't be read",
+        "split": "Couldn't split the tab",
+        "closeSplit": "Couldn't close the split",
+        "saveLayout": "Couldn't save the layout",
+        "renameTab": "Couldn't rename the tab",
+        "copy": "Couldn't copy",
+        "paste": "Couldn't paste",
+        "copyLastOutput": "Couldn't copy the last output",
+        "noLastOutput": "No command has finished in this shell yet. bash, zsh, fish and PowerShell mark their commands; sh and cmd don't.",
+        "clipboardRefusedOutput": "The clipboard refused the output."
+    },
+    "copied": {
+        "selection": "Selection copied",
+        "lastOutput": "Last output copied"
+    },
+    "screen": {
+        "nothingSelected": "Nothing is selected. Select text on the screen, then copy.",
+        "clipboardRefusedSelection": "The clipboard refused the selection.",
+        // {shortcut} is the paste shortcut, such as Ctrl+Shift+V
+        "clipboardUnreadable": "The clipboard couldn't be read here. Paste with {shortcut} instead.",
+        "notOpen": "This terminal isn't open.",
+        "openLink": "Couldn't open the link",
+        "notWebAddress": "{link} isn't a web address. Links open when they start with https://, or http:// on this computer.",
+        "sendSize": "Couldn't send the screen size",
+        "sizeRefused": "The shell didn't take this screen's size, so long lines may wrap wrong: {error}",
+        "codeFont": "Couldn't load the code font",
+        "exited": "This shell exited.",
+        "exitedWithCode": "This shell exited with code {code}.",
+        "startNew": "Press any key to start a new one.",
+        "openFailed": "Could not open this terminal: {error}",
+        "pressToRetry": "Press any key to try again.",
+        "lost": "Lost this terminal: {error}",
+        "pasteTooBig": "This paste is {size} MB, and a terminal takes at most {max} MB at once. Nothing was sent."
+    },
+    // the row of keys above a phone's keyboard: each key's label, and its name for a screen reader
+    "softKeys": {
+        "label": "Keys",
+        "hideKeyboard": "Hide keyboard",
+        "esc": "Esc",
+        "escName": "Escape",
+        "tab": "Tab",
+        "ctrl": "Ctrl",
+        "ctrlName": "Control",
+        "left": "Left",
+        "down": "Down",
+        "up": "Up",
+        "right": "Right",
+        "copyName": "Copy the selection, or the last command's output",
+        "alt": "Alt",
+        "pipe": "Pipe",
+        "tilde": "Tilde",
+        "slash": "Slash",
+        "dash": "Dash",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "PgUp",
+        "pageUpName": "Page up",
+        "pageDown": "PgDn",
+        "pageDownName": "Page down"
+    },
+    "pasteConfirm": {
+        "title": {
+            "one": "Paste {count} line?",
+            "other": "Paste {count} lines?"
+        },
+        "body": {
+            "one": "It runs as a command as soon as it lands.",
+            "other": "Each line runs as a command as soon as it lands."
+        }
+    },
+    "closeConfirm": {
+        "stopCommand": "Stop {command}?",
+        "stopCommands": {
+            "other": "Stop {count} commands?"
+        },
+        "stillRunning": {
+            "one": "It's still running.",
+            "other": "They're still running."
+        },
+        "closesSplit": "Closing the split stops its shell.",
+        "closesTab": "Closing the tab stops every shell in it."
+    },
+    "rename": {
+        "tabName": "Tab name",
+        "saving": "Saving…"
+    },
+    "savedCommands": {
+        "runOn": "Run on {computer}",
+        "unreadable": "Saved commands could not be read",
+        "none": "No saved commands",
+        "manage": "Manage saved commands…",
+        "name": "Name (optional)",
+        "command": "Command",
+        "full": "Terminal keeps {max} saved commands at most. Remove one to save another.",
+        "introOn": "Saved on all your computers. They run on {computer}, where you are now.",
+        "intro": "Run these from here, or pin one to Home with the Pinned command widget.",
+        "readFailed": "Couldn't read the saved commands",
+        "noneDescription": "Save one below.",
+        "remove": "Remove {command}",
+        "startFailed": "Couldn't start the command",
+        "saveFailed": "Couldn't save the command",
+        "removeFailed": "Couldn't remove the command"
+    },
+    // how a saved command's last run reads; {ago} is when, such as "2m ago" or "just now"
+    "runStatus": {
+        "justNow": "just now",
+        "secondsAgo": "{seconds}s ago",
+        "minutesAgo": "{minutes}m ago",
+        "hoursAgo": "{hours}h ago",
+        "daysAgo": "{days}d ago",
+        "notRunYet": "Not run yet",
+        "pressRun": "Press Run to start it",
+        "notRunYetDetail": "This command has not run yet",
+        "running": "Running…",
+        "startedCaption": "started {ago}",
+        "startedDetail": "Started {ago}",
+        "exit": "Exit {code}",
+        "exitLine": "Exit {code} · {ago}",
+        "exitDetail": "Exited with code {code}, {ago}",
+        "timedOut": "Timed out",
+        "timedOutLine": "Timed out · {ago}",
+        "timedOutDetail": "Stopped after running too long, {ago}",
+        "stopped": "Stopped",
+        "stoppedLine": "Stopped · {ago}",
+        "stoppedDetail": "Stopped before it finished, {ago}",
+        "failed": "Failed",
+        "failedLine": "Failed · {ago}"
+    },
+    "widget": {
+        "title": "Pinned command",
+        "notAnswering": "Terminal not answering",
+        "retry": "Retry",
+        "loading": "Loading…",
+        "unreadable": "Saved commands unreadable",
+        "open": "Open",
+        "removed": "Command removed",
+        "removedDescription": "It is no longer saved in Terminal; open the panel to pin another",
+        "running": "Running",
+        "notStarted": "Not started"
+    },
+    "service": {
+        "stillStarting": "The terminal service is still starting",
+        "tabIdRequired": "Terminal tab id required",
+        "unknownTab": "Unknown terminal tab: {tab}",
+        "unknownTabQuoted": "Unknown terminal tab \"{tab}\"",
+        "noTabOpen": "No terminal tab is open",
+        "notAFolder": "{folder} is not a folder on this computer",
+        "splitDirection": "A tab splits right or down",
+        "alreadySplit": "{tab} is split already",
+        "notSplit": "{tab} is not split",
+        "labelRequired": "Label is required",
+        "positionWhole": "Position must be a whole number of at least 1",
+        "positionPast": {
+            "one": "Position {position} is past the last tab; there is {count} tab",
+            "other": "Position {position} is past the last tab; there are {count} tabs"
+        },
+        "tabsNotSaved": "Your tabs could not be saved: {error}",
+        // {file} is where tabs.json is, or its name and why its full path is unknown
+        "tabsUnreadable": "{file} could not be read ({error}), so Terminal won't open a tab over it. Repair or move that file, then restart Paperboard.",
+        "tabsFileUnknown": "{file} (in Terminal's folder of Paperboard's data; its full path couldn't be found: {error})",
+        "sessionNotCreated": "Terminal session \"{tab}\" could not be created; keystrokes were not sent: {error}",
+        "daemonDidNotStart": "the daemon did not start the process",
+        "notSavedScreen": "it isn't a saved screen",
+        "folderGone": "{folder} is gone, so this shell starts in the home folder.",
+        "shellNotStarted": "This shell didn't start; opening its tab tries again: {error}",
+        "scrollbackNotSaved": "What this shell prints isn't being saved, so it won't come back after a restart: {error}",
+        "scrollbackUnreadable": "This shell's earlier output couldn't be read, so it isn't shown, and what it prints now isn't saved over it: {error}",
+        "folderNotSaved": "{folder} wasn't saved as this shell's folder, so its next shell may start somewhere else: {error}",
+        "sizeNotSent": "This screen's size didn't reach the shell, so long lines may wrap wrong: {error}",
+        // a problem's message: what it happened to (a shell's or a run's id), then why
+        "problemOf": "{id}: {error}",
+        "lastTabNotRemembered": "The last tab wasn't remembered",
+        "lastTabNotRememberedDetail": "The next window may open on another tab: {error}",
+        "shellStillRunning": "A shell that couldn't be saved is still running",
+        "closedTabInOrder": "A closed tab is still in the tab order",
+        "closedTabInOrderDetail": "Moving a tab to a position with a block may be off by one: {error}",
+        "blocksMissedChange": "Blocks didn't hear the change to {value}",
+        "blocksMissedEvent": "Blocks didn't hear {event}"
+    },
+    "savedCommandErrors": {
+        "commandRequired": "A command is required",
+        "commandTooLong": "A saved command can be at most {max} characters",
+        "commandNul": "A saved command cannot contain a NUL character",
+        "nameNul": "A name cannot contain a NUL character",
+        "nameControl": "A name cannot contain control characters",
+        // the name of a saved command whose command line holds nothing to name it by
+        "fallbackName": "Command",
+        "nameTooLong": "A name can be at most {max} characters",
+        "fileNotObject": "the saved commands file is not an object",
+        "fileVersion": "the saved commands file has version {version}, expected {expected}",
+        "fileNoList": "the saved commands file has no command list",
+        "fileBadId": "the saved commands file has an entry without a valid id",
+        "fileBadRunList": "the saved commands file has a malformed run list",
+        "fileBadRun": "the saved commands file has a malformed run record",
+        "copiedFileBad": "the copied commands file is not a list of ids",
+        "unreadable": "Saved commands could not be read: {error}",
+        "notLoaded": "Saved commands are not loaded yet",
+        "tooMany": "You can save at most {max} commands; remove one first",
+        "noId": "Could not allocate a command id; try again",
+        "notSaved": "The command was not saved: {error}",
+        "notRemoved": "The command was not removed: {error}",
+        "idRequired": "A saved command id is required",
+        "notFound": "No saved command \"{id}\"; it may have been removed",
+        "alreadyRunning": "\"{command}\" is already running",
+        "tooManyRuns": "At most {max} saved commands can run at once",
+        "couldNotStart": "\"{command}\" could not start: {error}",
+        "stoppedUnrecorded": "\"{command}\" was stopped: its run could not be recorded ({error})",
+        "runningUnrecorded": "\"{command}\" is running unrecorded: its run could not be recorded ({error}), and it could not be stopped ({stopError})",
+        "notRunning": "\"{command}\" is not running",
+        "stillStarting": "\"{command}\" is still starting; stop it once it has started",
+        "couldNotStop": "\"{command}\" could not be stopped: {error}",
+        "noExitAfterStop": "Stopped, and no exit was reported after stopping it",
+        "noExitAfterTimeout": "Timed out, and no exit was reported after stopping it",
+        "stoppedWithService": "Stopped when the service stopped",
+        "noExitCode": "The process ended without an exit code",
+        "restartedUnseen": "The service restarted and did not see how this run ended",
+        "removedRunNotStopped": "A run of a removed command couldn't be stopped",
+        "secondRunNotStopped": "A second run of a command couldn't be stopped",
+        "runsNotRecorded": "The runs taken back after a restart couldn't be recorded",
+        "lastRunNotSaved": "A command's last run couldn't be saved",
+        "fileNotWritten": "Saved commands couldn't be written to this computer's file"
+    },
+    "shellCommand": {
+        "required": "Command is required",
+        "timedOut": "\"{command}\" was still running after {seconds} seconds, so it was stopped",
+        "couldNotRun": "\"{command}\" couldn't run: {error}",
+        "failedWithOutput": "\"{command}\" failed with exit code {code}:\n{output}",
+        "failedSilently": "\"{command}\" failed with exit code {code} and printed nothing"
+    },
+    "blocks": {
+        "categories": {
+            "tabs": "Tabs",
+            "shell": "Shell",
+            "saved": "Saved Commands"
+        },
+        "inputs": {
+            "tab": "Tab",
+            "name": "Name",
+            "folder": "Folder",
+            "lines": "Lines",
+            "direction": "Direction",
+            "newName": "New Name",
+            "position": "Position",
+            "command": "Command",
+            "text": "Text",
+            "savedCommand": "Saved Command"
+        },
+        // where Split Tab puts the second shell
+        "directions": {
+            "right": "right",
+            "down": "down"
+        },
+        "tab": {
+            "name": "Tab",
+            "description": "A terminal tab, and the shell running in it",
+            "program": "Running Program",
+            "programDescription": "What runs in front of the tab's shell, such as vim, or the shell itself at its prompt; empty while no shell runs",
+            "folderDescription": "The folder the tab's shell is in; empty until the shell has said (sh and cmd never say)",
+            "split": "Is Split",
+            "splitDescription": "It holds a second shell beside the first"
+        },
+        "savedCommand": {
+            "name": "Saved Command",
+            "description": "A command saved in the Terminal panel",
+            "running": "Is Running",
+            "lastResult": "Last Result",
+            "lastResultDescription": "How its last run went: Running, Exit 0, Stopped, Timed out, why it failed, or Not run yet",
+            "lastExitCode": "Last Exit Code",
+            "lastExitCodeDescription": "None while it runs, before it has run, or when its last run ended without one"
+        },
+        "tabs": {
+            "name": "Tabs",
+            "description": "The open terminal tabs, in tab-bar order"
+        },
+        "activeTab": {
+            "name": "Active Tab",
+            "description": "This computer's tab last shown in the Terminal panel"
+        },
+        "output": {
+            "name": "Tab Output",
+            "description": "The last lines a tab's shell printed",
+            "text": "Last {lines} lines of tab {tab}"
+        },
+        "savedCommands": {
+            "name": "Saved Commands",
+            "description": "The commands saved in the Terminal panel"
+        },
+        "newTab": {
+            "name": "New Tab",
+            "description": "Opens a terminal tab with a shell of its own, in the folder given or the home folder",
+            "text": "Open a new tab named {name} in folder {folder}"
+        },
+        "splitTab": {
+            "name": "Split Tab",
+            "description": "Opens a second shell beside the tab's, in the folder the first is in",
+            "text": "Split tab {tab} {direction}"
+        },
+        "unsplitTab": {
+            "name": "Close Split",
+            "description": "Ends the second shell of a split tab",
+            "text": "Close the split in tab {tab}"
+        },
+        "renameTab": {
+            "name": "Rename Tab",
+            "text": "Rename tab {tab} to {name}"
+        },
+        "showTab": {
+            "name": "Show Tab",
+            "description": "Switches the open Terminal windows to the tab, and makes it the Active Tab",
+            "text": "Switch to tab {tab}"
+        },
+        "moveTab": {
+            "name": "Move Tab",
+            "description": "Moves the tab to a place in the tab bar; 1 is the first",
+            "text": "Move tab {tab} to position {position}"
+        },
+        "closeTab": {
+            "name": "Close Tab",
+            "description": "Ends the tab's shell and deletes what it printed",
+            "text": "Close tab {tab}"
+        },
+        "runInTab": {
+            "name": "Run in Tab",
+            "description": "Types a command into the tab's shell and presses Enter",
+            "text": "Run {command} in tab {tab}"
+        },
+        "typeInTab": {
+            "name": "Type in Tab",
+            "description": "Sends keystrokes to the tab's shell, without pressing Enter",
+            "text": "Type {text} into tab {tab}"
+        },
+        "runShellCommand": {
+            "name": "Run Shell Command",
+            "description": "Runs a command in a shell of its own, waits for it, and gives back its standard output; fails if it exits with an error",
+            "text": "Run {command} in a shell",
+            "output": "Shell Output"
+        },
+        "saveCommand": {
+            "name": "Save Command",
+            "description": "Saves a command to run later from the panel or Home",
+            "text": "Save command {command} as {name}"
+        },
+        "removeSavedCommand": {
+            "name": "Remove Saved Command",
+            "text": "Remove saved command {command}"
+        },
+        "runSavedCommand": {
+            "name": "Run Saved Command",
+            "description": "Starts a saved command without waiting for it; When a Saved Command Finishes says how it ended",
+            "text": "Run saved command {command}"
+        },
+        "stopSavedCommand": {
+            "name": "Stop Saved Command",
+            "description": "Stops a saved command that is running, and waits for it to end",
+            "text": "Stop saved command {command}"
+        },
+        "events": {
+            "succeededDescription": "It exited with code 0",
+            "resultDescription": "How it ended, such as Exit 1"
+        },
+        "tabOpened": {
+            "name": "When a Tab Opens",
+            "description": "Fires when a terminal tab is opened, from the panel or a block",
+            "text": "When a tab opens",
+            "tab": "Opened Tab",
+            "tabName": "Opened Tab's Name"
+        },
+        "tabClosed": {
+            "name": "When a Tab Closes",
+            "description": "Fires when a terminal tab is closed; the tab is gone, so its Name is given here",
+            "text": "When tab {tab} closes",
+            "tab": "Closed Tab",
+            "tabName": "Closed Tab's Name"
+        },
+        "shellEnded": {
+            "name": "When a Tab's Shell Ends",
+            "description": "Fires when the shell in a tab exits",
+            "text": "When the shell in tab {tab} ends",
+            "tab": "Tab Whose Shell Ended",
+            "succeeded": "Shell Succeeded",
+            "exitCode": "Shell Exit Code",
+            "exitCodeDescription": "None when the shell ended without one, as when it crashed",
+            "result": "How the Shell Ended"
+        },
+        "commandFinished": {
+            "name": "When a Command Finishes",
+            "description": "Fires when a command typed into a tab ends; bash, zsh, fish and PowerShell say so, sh and cmd don't",
+            "text": "When a command finishes in tab {tab}",
+            "tab": "Command's Tab",
+            "command": "Finished Command",
+            "commandDescription": "The command line as typed; empty when the shell didn't keep it",
+            "succeeded": "Command Succeeded",
+            "exitCode": "Command Exit Code",
+            "result": "How the Command Ended"
+        },
+        "savedCommandFinished": {
+            "name": "When a Saved Command Finishes",
+            "description": "Fires when a run of a saved command ends: it exited, timed out or failed",
+            "text": "When saved command {command} finishes",
+            "command": "Finished Saved Command",
+            "succeeded": "Saved Command Succeeded",
+            "exitCode": "Saved Command Exit Code",
+            "exitCodeDescription": "None when it was stopped, timed out or failed to start",
+            "result": "How the Saved Command Ended",
+            "resultDescription": "How it ended: Exit 0, Stopped, Timed out, or why it failed"
+        }
+    }
+}

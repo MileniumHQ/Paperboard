@@ -1,5 +1,6 @@
 import { isValidEntryName } from "./dirs";
 import type { ModrinthFile, ModrinthVersion } from "./modrinth";
+import { t } from "../lang";
 
 // Datapacks live in the active world's `datapacks/` folder, as .zip files
 // or unpacked folders. The Datapacks tab installs Modrinth's datapack
@@ -67,7 +68,7 @@ export function pickDatapackBuild(
 ): { version: ModrinthVersion; file: ModrinthFile } {
     const candidates = versionId ? versions.filter((v) => v.id === versionId) : versions;
     if (versionId && candidates.length === 0) {
-        throw new Error("That datapack version is not available for this server");
+        throw new Error(t("core.datapacks.versionUnavailable"));
     }
     for (const version of candidates) {
         if (!version.loaders.includes(DATAPACK_LOADER) || !version.gameVersions.includes(mcVersion)) continue;
@@ -76,5 +77,5 @@ export function pickDatapackBuild(
         assertDatapackName(file.filename);
         return { version, file };
     }
-    throw new Error(`This datapack has no build for Minecraft ${mcVersion}`);
+    throw new Error(t("core.datapacks.noBuild", { version: mcVersion }));
 }

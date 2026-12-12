@@ -11,6 +11,7 @@
 // or deleted lets go of its anchor; switched on again, it starts from then.
 import { errorMessage, isRecord } from "@mileniumhq/paperapi";
 import { HeldQueue } from "./heldQueue";
+import { t } from "../lang";
 import type { ProjectStorage } from "./projects";
 import { isScheduleHat, nextRun, scheduleOf, type Schedule } from "./schedule";
 import type { SavedFlows } from "../panel";
@@ -69,16 +70,16 @@ const keyOf = (project: string, hat: string) => `${project}\u0000${hat}`;
 /** The anchors as stored; nothing stored is none. */
 export function readAnchors(saved: unknown): Anchors {
     if (saved === null || saved === undefined) return {};
-    if (!isRecord(saved) || !isRecord(saved.schedules)) throw new Error("the file is damaged");
+    if (!isRecord(saved) || !isRecord(saved.schedules)) throw new Error(t("schedule.damaged"));
     if (typeof saved.version === "number" && saved.version > SCHEDULES_VERSION) {
-        throw new Error(`it was saved by a newer version of Blocks (schedules version ${saved.version})`);
+        throw new Error(t("schedule.newer", { version: String(saved.version) }));
     }
     const out: Anchors = {};
     for (const [project, hats] of Object.entries(saved.schedules)) {
-        if (!isRecord(hats)) throw new Error("the file is damaged");
+        if (!isRecord(hats)) throw new Error(t("schedule.damaged"));
         out[project] = {};
         for (const [hat, kept] of Object.entries(hats)) {
-            if (!isRecord(kept) || typeof kept.signature !== "string" || typeof kept.anchor !== "number" || !Number.isFinite(kept.anchor)) throw new Error("the file is damaged");
+            if (!isRecord(kept) || typeof kept.signature !== "string" || typeof kept.anchor !== "number" || !Number.isFinite(kept.anchor)) throw new Error(t("schedule.damaged"));
             out[project][hat] = { signature: kept.signature, anchor: kept.anchor };
         }
     }
@@ -133,7 +134,7 @@ export class Scheduler {
                 } catch (err) {
                     const why = errorMessage(err);
                     refused.set(key, why);
-                    if (this.refused.get(key) !== why) this.deps.log(project, "error", `This schedule doesn't run: ${why}`, hat.id);
+                    if (this.refused.get(key) !== why) this.deps.log(project, "error", t("schedule.refused", { reason: why }), hat.id);
                     continue;
                 }
                 const signature = JSON.stringify(schedule);
@@ -158,7 +159,7 @@ export class Scheduler {
             const why = this.unread;
             this.unread = null;
             for (const project of new Set([...wanted.values()].map((a) => a.project))) {
-                this.deps.log(project, "error", `When the schedules last ran couldn't be read (${why}), so they start again from now`, [...wanted.values()].find((a) => a.project === project)!.hat);
+                this.deps.log(project, "error", t("schedule.unread", { reason: why }), [...wanted.values()].find((a) => a.project === project)!.hat);
             }
         }
         if ([...this.armed.keys()].some((key) => !wanted.has(key))) changed = true;
@@ -264,9 +265,9 @@ export class Scheduler {
             const key = keyOf(a.project, a.hat);
             // turned off, edited or deleted while the run was being noted
             if (this.armed.get(key) !== a) continue;
-            if (unwritten) this.deps.log(a.project, "error", `This run couldn't be noted, so a restart may run it again: ${unwritten}`, a.hat);
+            if (unwritten) this.deps.log(a.project, "error", t("schedule.notNoted", { reason: unwritten }), a.hat);
             if (this.going.has(key)) {
-                this.deps.log(a.project, "info", "A scheduled run was skipped: the last one is still going", a.hat);
+                this.deps.log(a.project, "info", t("schedule.skipped"), a.hat);
                 continue;
             }
             this.going.add(key);
@@ -278,7 +279,7 @@ export class Scheduler {
         console.error(`[${PANEL_ID}] ${SCHEDULES_FILE} couldn't be written:`, err);
         for (const project of new Set([...this.armed.values()].map((a) => a.project))) {
             const hat = [...this.armed.values()].find((a) => a.project === project)!.hat;
-            this.deps.log(project, "error", `When the schedules last ran couldn't be saved, so a restart may run one again: ${errorMessage(err)}`, hat);
+            this.deps.log(project, "error", t("schedule.notSaved", { error: errorMessage(err) }), hat);
         }
     }
 

@@ -10,6 +10,7 @@ import { validSha256, type UpdateTask } from "./updatePlan";
 import { packageHolderNames } from "./packageUpdates";
 import { PartialUpdateError, type UpdateJob, type UpdateProgress } from "./updateQueue";
 import type { UpdateHold, UpdateItem } from "../shared/updateQueue";
+import { t } from "../shared/lang";
 
 export const PING_TIMEOUT_MS = 5_000;
 export const TASK_TIMEOUT_MS = 10 * 60_000;
@@ -65,7 +66,7 @@ function progressReporter(report: (progress: UpdateProgress) => void) {
  */
 export function inUseJob(holds: UpdateHold[]): UpdateJob {
     const computerId = holds[0].computerId;
-    if (holds.some((hold) => hold.computerId !== computerId)) throw new Error("Updates on different computers stop separately");
+    if (holds.some((hold) => hold.computerId !== computerId)) throw new Error(t("updateQueue.separateComputers"));
     for (const hold of holds) heldPanels.delete(hold.key);
     // the daemon names targets by panel id or package name
     const keyOf = new Map(holds.map((hold) => [`${hold.kind}:${hold.id}`, hold.key]));
@@ -150,7 +151,7 @@ async function installPackage(task: UpdateTask, key: string, onProgress: OnProgr
     // execution-time backstop: a task without a checksum fact
     // never reaches the daemon, even if planning missed it
     if (!validSha256(task.sha256)) {
-        throw new Error(`Install refused for package "${task.id}": update task carries no sha256 checksum`);
+        throw new Error(t("updateQueue.packageNoChecksum", { id: String(task.id) }));
     }
     const outcome = await connectionPool.getClient(task.computerId).downloadPackage(task.id!, `updater-${task.id}`, onProgress, task.sha256);
     if (!outcome.waiting) return;
@@ -179,12 +180,12 @@ async function updateServer(task: UpdateTask, report: (progress: UpdateProgress)
     // execution-time backstop: crane self-update refuses
     // without a checksum exactly like panels and packages
     if (!validSha256(task.sha256)) {
-        throw new Error(`Install refused for Paperboard Server update on ${task.computerId}: update task carries no sha256 checksum`);
+        throw new Error(t("updateQueue.serverNoChecksum", { computer: task.computerId }));
     }
     if (typeof task.signature !== "string" || !task.signature) {
-        throw new Error(`Install refused for Paperboard Server update on ${task.computerId}: the release is not signed`);
+        throw new Error(t("updateQueue.serverUnsigned", { computer: task.computerId }));
     }
-    if (!task.downloadUrl) throw new Error(`Install refused for Paperboard Server update on ${task.computerId}: the release has no download address`);
+    if (!task.downloadUrl) throw new Error(t("updateQueue.serverNoDownload", { computer: task.computerId }));
     report({ stage: "installing", percent: null });
     const client = connectionPool.getClient(task.computerId);
     let status: Awaited<ReturnType<typeof client.updateCrane>>;
@@ -207,7 +208,7 @@ async function updateServer(task: UpdateTask, report: (progress: UpdateProgress)
     // binary actually reports back. A failed start leaves the recorded
     // version stale and the next run retries instead of skipping a lie.
     if (status === "restarting" && !(await confirmCraneVersion(task.computerId, task.version))) {
-        throw new Error(`Paperboard Server update to ${task.version} on ${task.computerName ?? task.computerId} did not report back`);
+        throw new Error(t("updateQueue.serverNoReport", { version: task.version, computer: task.computerName ?? task.computerId }));
     }
     try {
         await client.setConfig("crane_version", { version: task.version });

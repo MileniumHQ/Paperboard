@@ -4,6 +4,7 @@
 // hands in what each block does.
 import type { BlockSet, BlocksHandle } from "@mileniumhq/paperapi";
 import type { ProjectSummary } from "./panel";
+import { t } from "./lang";
 
 /** What the blocks do, as the service does it. */
 export interface BlocksPanelHost {
@@ -28,34 +29,34 @@ export interface BlocksPanelHost {
 }
 
 export const FLOW_FAILED_EVENT = "flow-failed";
-const CATEGORY = "Projects";
 
 export function blocksPanelBlocks(host: BlocksPanelHost): BlockSet {
+    const category = t("panelBlocks.category");
     return {
-        categories: [{ name: CATEGORY, icon: "account_tree" }],
+        categories: [{ name: category, icon: "account_tree" }],
         types: [
             {
                 id: "project",
-                name: "Project",
+                name: t("panelBlocks.project.name"),
                 icon: "extension",
-                description: "A Blocks project, and the flows in it",
+                description: t("panelBlocks.project.description"),
                 base: "text",
                 choices: () => host.projects().map((id) => ({ label: host.project(id).name, value: id })),
                 fields: {
-                    name: { type: "text", name: "Name", resolve: (id: string) => host.project(id).name },
-                    on: { type: "boolean", name: "Auto-Start Is On", description: "Its flows start when their events happen", resolve: (id: string) => host.project(id).enabled },
-                    running: { type: "boolean", name: "Is Running", description: "One of its flows is running now", resolve: (id: string) => host.runningCount(host.project(id).id) > 0 },
-                    flows: { type: "number", name: "Number of Flows", description: "How many flows it has", resolve: (id: string) => host.project(id).flowCount },
+                    name: { type: "text", name: t("panelBlocks.inputs.name"), resolve: (id: string) => host.project(id).name },
+                    on: { type: "boolean", name: t("panelBlocks.project.autoStartName"), description: t("panelBlocks.project.autoStartDescription"), resolve: (id: string) => host.project(id).enabled },
+                    running: { type: "boolean", name: t("panelBlocks.project.runningName"), description: t("panelBlocks.project.runningDescription"), resolve: (id: string) => host.runningCount(host.project(id).id) > 0 },
+                    flows: { type: "number", name: t("panelBlocks.project.flowsName"), description: t("panelBlocks.project.flowsDescription"), resolve: (id: string) => host.project(id).flowCount },
                 },
             },
         ],
         values: [
             {
                 id: "projects",
-                name: "Projects",
-                category: CATEGORY,
+                name: t("panelBlocks.projects.name"),
+                category,
                 icon: "extension",
-                description: "Every Blocks project, the most recently edited first",
+                description: t("panelBlocks.projects.description"),
                 type: "list<project>",
                 changes: true,
                 read: () => host.projects(),
@@ -64,107 +65,107 @@ export function blocksPanelBlocks(host: BlocksPanelHost): BlockSet {
         commands: [
             {
                 id: "create-project",
-                name: "Create Project",
-                category: CATEGORY,
+                name: t("panelBlocks.create.name"),
+                category,
                 icon: "add",
-                description: "A new, empty project, switched on",
-                text: "Create project {name}",
-                inputs: { name: { type: "text", name: "Name", optional: true } },
+                description: t("panelBlocks.create.description"),
+                text: t("panelBlocks.create.text"),
+                inputs: { name: { type: "text", name: t("panelBlocks.inputs.name"), optional: true } },
                 output: "project",
-                outputName: "Project",
+                outputName: t("panelBlocks.create.outputName"),
                 run: ({ name }: { name?: string }) => host.create(name ?? ""),
             },
             {
                 id: "rename-project",
-                name: "Rename Project",
-                category: CATEGORY,
+                name: t("panelBlocks.rename.name"),
+                category,
                 icon: "edit",
-                description: "Gives the project a new name",
-                text: "Rename project {project} to {name}",
-                inputs: { project: { type: "project", name: "Project" }, name: { type: "text", name: "New Name" } },
+                description: t("panelBlocks.rename.description"),
+                text: t("panelBlocks.rename.text"),
+                inputs: { project: { type: "project", name: t("panelBlocks.project.name") }, name: { type: "text", name: t("panelBlocks.rename.newName") } },
                 run: ({ project, name }: { project: string; name: string }) => host.rename(project, name),
             },
             {
                 id: "duplicate-project",
-                name: "Duplicate Project",
-                category: CATEGORY,
+                name: t("panelBlocks.duplicate.name"),
+                category,
                 icon: "content_copy",
-                description: 'A copy of the project and its flows, named "Copy of …"',
-                text: "Duplicate project {project}",
-                inputs: { project: { type: "project", name: "Project" } },
+                description: t("panelBlocks.duplicate.description"),
+                text: t("panelBlocks.duplicate.text"),
+                inputs: { project: { type: "project", name: t("panelBlocks.project.name") } },
                 output: "project",
-                outputName: "Project Copy",
+                outputName: t("panelBlocks.duplicate.outputName"),
                 run: ({ project }: { project: string }) => host.duplicate(project),
             },
             {
                 id: "delete-project",
-                name: "Delete Project",
-                category: CATEGORY,
+                name: t("panelBlocks.delete.name"),
+                category,
                 icon: "delete",
-                description: "Deletes the project, its flows and its Data, and stops its runs",
-                text: "Delete project {project}",
+                description: t("panelBlocks.delete.description"),
+                text: t("panelBlocks.delete.text"),
                 dangerous: true,
-                inputs: { project: { type: "project", name: "Project" } },
+                inputs: { project: { type: "project", name: t("panelBlocks.project.name") } },
                 run: ({ project }: { project: string }) => host.delete(project),
             },
             {
                 id: "turn-on-project",
-                name: "Turn On Auto-Start",
-                category: CATEGORY,
+                name: t("panelBlocks.turnOn.name"),
+                category,
                 icon: "toggle_on",
-                description: "Its flows start when their events happen, as the switch on its card does",
-                text: "Turn on Auto-start for {project}",
-                inputs: { project: { type: "project", name: "Project" } },
+                description: t("panelBlocks.turnOn.description"),
+                text: t("panelBlocks.turnOn.text"),
+                inputs: { project: { type: "project", name: t("panelBlocks.project.name") } },
                 run: ({ project }: { project: string }) => host.setEnabled(project, true),
             },
             {
                 id: "turn-off-project",
-                name: "Turn Off Auto-Start",
-                category: CATEGORY,
+                name: t("panelBlocks.turnOff.name"),
+                category,
                 icon: "toggle_off",
-                description: "Its flows stop listening for events; runs already going carry on",
-                text: "Turn off Auto-start for {project}",
-                inputs: { project: { type: "project", name: "Project" } },
+                description: t("panelBlocks.turnOff.description"),
+                text: t("panelBlocks.turnOff.text"),
+                inputs: { project: { type: "project", name: t("panelBlocks.project.name") } },
                 run: ({ project }: { project: string }) => host.setEnabled(project, false),
             },
             {
                 id: "run-project",
-                name: "Run Project",
-                category: CATEGORY,
+                name: t("panelBlocks.run.name"),
+                category,
                 icon: "play_arrow",
-                description: 'Starts its "When Run is clicked" flows (or with none, its schedules\' flows once), as its Run button does, and gives how many started',
-                text: "Run project {project}",
-                inputs: { project: { type: "project", name: "Project" } },
+                description: t("panelBlocks.run.description"),
+                text: t("panelBlocks.run.text"),
+                inputs: { project: { type: "project", name: t("panelBlocks.project.name") } },
                 output: "number",
-                outputName: "Flows Started",
+                outputName: t("panelBlocks.run.outputName"),
                 run: ({ project }: { project: string }) => host.run(project),
             },
             {
                 id: "stop-project",
-                name: "Stop Project",
-                category: CATEGORY,
+                name: t("panelBlocks.stop.name"),
+                category,
                 icon: "stop",
-                description: "Stops every run of its flows, and gives how many were stopped",
-                text: "Stop project {project}",
-                inputs: { project: { type: "project", name: "Project" } },
+                description: t("panelBlocks.stop.description"),
+                text: t("panelBlocks.stop.text"),
+                inputs: { project: { type: "project", name: t("panelBlocks.project.name") } },
                 output: "number",
-                outputName: "Runs Stopped",
+                outputName: t("panelBlocks.stop.outputName"),
                 run: ({ project }: { project: string }) => host.stop(project),
             },
         ],
         events: [
             {
                 id: FLOW_FAILED_EVENT,
-                name: "When a Flow Fails",
-                category: CATEGORY,
+                name: t("panelBlocks.failed.name"),
+                category,
                 icon: "error",
-                description: "Fires when a flow stops on an error. A flow started from this block that fails doesn't fire it again",
-                text: "When a flow in {project} fails",
-                inputs: { project: { type: "project", name: "Project", optional: true } },
+                description: t("panelBlocks.failed.description"),
+                text: t("panelBlocks.failed.text"),
+                inputs: { project: { type: "project", name: t("panelBlocks.project.name"), optional: true } },
                 filters: { project: "project" },
                 values: {
-                    project: { type: "project", name: "Failed Flow's Project" },
-                    error: { type: "text", name: "Error Message", description: "What went wrong, as the console says it" },
+                    project: { type: "project", name: t("panelBlocks.failed.projectName") },
+                    error: { type: "text", name: t("panelBlocks.failed.errorName"), description: t("panelBlocks.failed.errorDescription") },
                 },
             },
         ],
@@ -185,7 +186,8 @@ export class BlocksAnnouncer {
 
     constructor(private readonly handle: BlocksHandle) {}
 
-    async register(set: BlockSet, projects: string[]): Promise<void> {
+    /** `set` builds the blocks, again when the language changes */
+    async register(set: () => BlockSet, projects: string[]): Promise<void> {
         await this.handle.register(set);
         this.heard = JSON.stringify(projects);
         this.registered = true;

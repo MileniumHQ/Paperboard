@@ -5,6 +5,7 @@ import connectionPool from "./communication/papercrane/ConnectionPool";
 import { PanelFileTransferError } from "../shared/fileTransfer";
 import { isLoopback } from "./communication/papercrane/probeTarget";
 import type { DaemonEndpoint } from "./panelFileTransfer";
+import { t } from "../shared/lang";
 
 export function poolEndpoint(computerId: string): DaemonEndpoint {
     let client: ReturnType<typeof connectionPool.getClient>;
@@ -14,11 +15,11 @@ export function poolEndpoint(computerId: string): DaemonEndpoint {
         throw new PanelFileTransferError("unreachable", (err as Error).message);
     }
     const token = client.getToken();
-    if (!token) throw new PanelFileTransferError("unreachable", `Computer ${computerId} is not connected`);
+    if (!token) throw new PanelFileTransferError("unreachable", t("fileTransfer.notConnected", { computer: computerId }));
     const host = client.getHost();
     const cert = client.getCert();
     if (!isLoopback(host) && !cert) {
-        throw new PanelFileTransferError("unreachable", `${host} has no pinned certificate. Remove this computer and pair it again`);
+        throw new PanelFileTransferError("unreachable", t("connection.noCert", { host }));
     }
     return { host, port: client.getPort(), token, ...(isLoopback(host) ? {} : { cert }) };
 }

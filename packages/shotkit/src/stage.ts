@@ -6,8 +6,9 @@
 // person's shows up. A panel with a stand-in (shots/standIn.ts) runs it in
 // place of its service; the rest run their own. Every service runs on the
 // stage's clock, as its pages do, so what it stamps (a recent file, a log
-// line) reads as the page's moment. Nothing reaches the network: there is no
-// registry, and stand-ins make up what a platform would answer.
+// line) reads as the page's moment. Nothing reaches the network: the registry
+// is the stage's own (registry.ts), and stand-ins make up what a platform
+// would answer.
 //
 // Other computers a scene needs (Shots.computers) are Paperboard servers run
 // from this checkout, each over a folder of its own beside the stage's, paired
@@ -27,6 +28,7 @@ import { Rpc } from "testkit/rpc";
 import { waitFor } from "testkit/wait";
 import { clockScript, DEFAULT_TIME_ZONE, NOW_ENV } from "./clock";
 import { ensureBuilt } from "./build";
+import { startRegistry, type StageRegistry } from "./registry";
 import { STAGE_COMPUTER } from "./seed";
 import { COMPUTER_FILE } from "./standIn";
 import { PANELS_DIR, panelShots, type OtherComputer, type Shots, type StagePrep } from "./scenes";
@@ -39,6 +41,8 @@ export interface StageOptions {
     /** the moment it is, as epoch ms (clock.ts) */
     now: number;
     timeZone?: string;
+    /** the system's language, BCP 47: Paperboard shows the closest it has, as on a computer where none was chosen */
+    locale: string;
     /** the scenes the stage is for: what their prepare() writes is there before the app starts */
     shots: Shots;
     /** each line the app prints, as it prints it */
@@ -146,16 +150,19 @@ async function stopGroup(child: ChildProcess): Promise<void> {
 }
 
 /** what everything a stage runs starts with: its folder, its HOME, its clock, no network */
-function stageEnv(dataDir: string, home: string, options: StageOptions): NodeJS.ProcessEnv {
+function stageEnv(dataDir: string, home: string, registry: string, options: StageOptions): NodeJS.ProcessEnv {
     return childEnv(dataDir, {
         ...goCaches(),
         HOME: home,
         USER: "pxlkt",
         LOGNAME: "pxlkt",
         TZ: options.timeZone ?? DEFAULT_TIME_ZONE,
+        LANGUAGE: options.locale.replace("-", "_"),
+        LANG: `${options.locale.replace("-", "_")}.UTF-8`,
+        LC_ALL: undefined,
+        LC_MESSAGES: undefined,
         [NOW_ENV]: String(options.now),
-        // nothing answers there: the Library lists no store
-        ORIGAMI_REGISTRY_URL: "http://127.0.0.1:9",
+        ORIGAMI_REGISTRY_URL: registry,
     });
 }
 
@@ -174,7 +181,7 @@ function craneAt(dataDir: string, pid?: number): PairableCrane | null {
  * folder of its own, with every panel installed as on the stage's computer,
  * paired with `near` and named. Resolves with its process, for stopping.
  */
-async function startComputer(computer: OtherComputer, dir: string, near: PairableCrane, panels: ReturnType<typeof repoPanels>, options: StageOptions, lines: string[]): Promise<ChildProcess> {
+async function startComputer(computer: OtherComputer, dir: string, near: PairableCrane, panels: ReturnType<typeof repoPanels>, registry: string, options: StageOptions, lines: string[]): Promise<ChildProcess> {
     const home = path.join(dir, "home");
     fs.mkdirSync(home, { recursive: true });
     for (const panel of panels) await installPanel(panel.dir, dir, panel.hasStandIn, options.now, computer.name);
@@ -182,7 +189,7 @@ async function startComputer(computer: OtherComputer, dir: string, near: Pairabl
     // reachable by the stage's computer as a paired one is, over TLS: a crane on loopback alone can't be paired
     const child = spawn(process.execPath, ["apps/daemon/src/main.ts", "--headless", "--host", "0.0.0.0", "--port", "0"], {
         cwd: REPO_DIR,
-        env: stageEnv(dir, home, options),
+        env: stageEnv(dir, home, registry, options),
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
     });
@@ -221,12 +228,16 @@ export async function startStage(options: StageOptions): Promise<Stage> {
     const lines: string[] = [];
     let child: ChildProcess | null = null;
     const others: ChildProcess[] = [];
+    let registry: StageRegistry | null = null;
     const stop = async () => {
         await Promise.all([...(child ? [child] : []), ...others.splice(0)].map(stopGroup));
         child = null;
+        await registry?.close();
+        registry = null;
         fs.rmSync(dataDir, { recursive: true, force: true });
     };
     try {
+        registry = await startRegistry(panels.map((panel) => panel.dir));
         for (const panel of panels) await installPanel(panel.dir, dataDir, panel.hasStandIn, options.now);
         // the theme follows the page's color scheme, which the camera sets per
         // shot; blur on as on a computer with a GPU (headless Electron has
@@ -237,7 +248,7 @@ export async function startStage(options: StageOptions): Promise<Stage> {
         for (const panelId of options.shots.alongside ?? []) await (await panelShots(panelId)).prepare?.(prep);
         await options.shots.prepare?.(prep);
 
-        const env = stageEnv(dataDir, home, options);
+        const env = stageEnv(dataDir, home, registry.url, options);
         const launched = spawn(process.execPath, [
             "scripts/launch.ts", "dev", "--",
             "--browser", "--ozone-platform=headless", `--user-data-dir=${path.join(dataDir, "electron")}`,
@@ -277,7 +288,7 @@ export async function startStage(options: StageOptions): Promise<Stage> {
             await rpc.close();
         }
         for (const [i, computer] of (options.shots.computers ?? []).entries()) {
-            others.push(await startComputer(computer, path.join(dataDir, "computers", String(i)), near, panels, options, lines));
+            others.push(await startComputer(computer, path.join(dataDir, "computers", String(i)), near, panels, registry.url, options, lines));
         }
         return {
             dataDir,

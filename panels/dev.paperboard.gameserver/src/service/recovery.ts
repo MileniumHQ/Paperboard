@@ -5,6 +5,7 @@ import { recoverInterruptedInstall } from "../games/minecraft/softwareInstall";
 import { liveRecoveryDeps } from "./softwareInstallDeps";
 import { recoverInterruptedModpack } from "./modpacks";
 import { liveModpackRecoveryDeps } from "./modpackDeps";
+import { t } from "../lang";
 
 type Recovered = { committed: unknown[]; rolledBack: unknown[]; discarded: unknown[] };
 
@@ -37,9 +38,9 @@ export function settleInterruptedWork(
 }
 
 async function run(ctx: Server, steps: RecoverySteps): Promise<boolean> {
-    for (const [what, step] of [
-        ["install", steps.install],
-        ["modpack change", steps.modpack],
+    for (const [what, step, cleanUpFailure] of [
+        ["install", steps.install, (reason: string) => t("service.recovery.installNotCleanedUp", { reason })],
+        ["modpack change", steps.modpack, (reason: string) => t("service.recovery.modpackNotCleanedUp", { reason })],
     ] as const) {
         try {
             const recovered = await step();
@@ -49,7 +50,7 @@ async function run(ctx: Server, steps: RecoverySteps): Promise<boolean> {
         } catch (err) {
             const reason = errorMessage(err);
             console.error(`[gameserver] interrupted ${what} could not be settled:`, reason);
-            ctx.console.say("error", `[Server] An interrupted ${what} could not be cleaned up: ${reason}`, { recoveryBlock: `An interrupted ${what} could not be cleaned up: ${reason}` });
+            ctx.console.say("error", `[Server] ${cleanUpFailure(reason)}`, { recoveryBlock: cleanUpFailure(reason) });
             return false;
         }
     }

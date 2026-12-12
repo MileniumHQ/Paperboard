@@ -5,6 +5,7 @@ import * as nodePath from "node:path";
 import { isInstallArtifactName } from "../core/installFiles";
 import { trashDirName } from "./trash";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
+import { t } from "../lang";
 
 // Swapping one server software for another, as a transaction on the server
 // folder.
@@ -106,7 +107,7 @@ export async function activateStagedInstall(request: ActivationRequest): Promise
     const stagedDir = nodePath.join(stagingDir, STAGED_DIR);
 
     const staged = (await fs.readdir(stagedDir)).sort();
-    if (staged.length === 0) throw new Error("The install produced no files");
+    if (staged.length === 0) throw new Error(t("service.activation.noFiles"));
     for (const name of staged) {
         if (!isInstallArtifactName(name)) {
             throw new Error(`The install produced ${JSON.stringify(name)}, which is not an install file; refusing to activate it`);
@@ -147,11 +148,14 @@ export async function activateStagedInstall(request: ActivationRequest): Promise
             await rollbackStaging(root, staging, journal, fs);
         } catch (rollbackErr) {
             throw new Error(
-                `Activating the install failed (${errorMessage(err)}) and restoring the previous files also failed (${errorMessage(rollbackErr)}). ` +
-                    `They are kept in ${staging}/${PARKED_DIR}; the panel retries the restore when its service restarts.`,
+                t("service.activation.restoreFailed", {
+                    error: errorMessage(err),
+                    rollbackError: errorMessage(rollbackErr),
+                    folder: `${staging}/${PARKED_DIR}`,
+                }),
             );
         }
-        throw new Error(`Activating the install failed; the previous files were restored: ${errorMessage(err)}`);
+        throw new Error(t("service.activation.restored", { error: errorMessage(err) }));
     }
 
     return {

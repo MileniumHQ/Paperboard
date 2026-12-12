@@ -27,6 +27,7 @@ import { PinnableWebSocket } from "daemon/security/pinnableWebSocket";
 import { dialPinned, type PinnedDial } from "daemon/security/pinnedDial";
 import { bracketHost } from "./probeTarget";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../../../shared/lang";
 
 
 /** how far a download, an install or an update is (update:inUse's name which of its updates in target) */
@@ -43,7 +44,7 @@ async function verifiedLocalSocket(creds: CraneHandshakeFile): Promise<WebSocket
     });
     return new Promise((resolve, reject) => {
         let settled = false;
-        const timer = setTimeout(() => fail(new Error("Local daemon identity proof timed out")), 1500);
+        const timer = setTimeout(() => fail(new Error(t("connection.proofTimedOut"))), 1500);
         const cleanup = () => {
             clearTimeout(timer);
             ws.off("message", onProof);
@@ -56,14 +57,14 @@ async function verifiedLocalSocket(creds: CraneHandshakeFile): Promise<WebSocket
             ws.terminate();
             reject(err);
         };
-        const closed = () => fail(new Error("Local daemon closed before proving its identity"));
+        const closed = () => fail(new Error(t("connection.proofClosed")));
         const onProof = (raw: RawData) => {
             try {
                 const text = raw.toString();
-                if (text.length > 1024) throw new Error("Oversized local daemon identity proof");
+                if (text.length > 1024) throw new Error(t("connection.proofOversized"));
                 const message = JSON.parse(text);
                 if (message.type !== DAEMON_PROOF_TYPE || !verifyDaemonProof(creds.token, challenge, message.proof)) {
-                    throw new Error("Local daemon identity proof mismatch");
+                    throw new Error(t("connection.proofMismatch"));
                 }
                 settled = true;
                 cleanup();
@@ -216,7 +217,7 @@ export class PaperCraneConnection extends EventEmitter {
     }
 
     private missingCertMessage(): string {
-        return `${this.host} has no pinned certificate. Remove this computer and pair it again`;
+        return t("connection.noCert", { host: this.host });
     }
 
     public getStatus(): TargetStatus {
@@ -256,7 +257,7 @@ export class PaperCraneConnection extends EventEmitter {
     ): Promise<TargetStatus> {
         if (this.connectingPromise) return this.connectingPromise;
         const hosts = [...new Set(typeof host === "string" ? [host] : host)];
-        if (hosts.length === 0) throw new Error("A computer needs an address to connect to");
+        if (hosts.length === 0) throw new Error(t("connection.noAddress"));
         // pairing dials without a credential and must not be retried
         this.target = this.trustOnFirstUse ? null : { hosts, port, token, cert };
         const attempt: Promise<TargetStatus> = this.open(hosts, port, token, cert).finally(() => {
@@ -307,14 +308,14 @@ export class PaperCraneConnection extends EventEmitter {
                 remotesFile: path.join(getLocalDir(), "paired_computers.json"),
                 stopWorkloadsOnExit: true,
             });
-            if (!this.embeddedServer.port) throw new Error("it started without a port");
+            if (!this.embeddedServer.port) throw new Error(t("connection.startedWithoutPort"));
             this.port = this.embeddedServer.port;
             this.token = freshToken;
             return await verifiedLocalSocket({ port: this.port, token: freshToken });
         } catch (err) {
             await this.embeddedServer?.stop().catch(() => undefined); // quiet: surfacing the start failure below
             this.embeddedServer = null;
-            throw new Error(`Paperboard Server couldn't start on this computer: ${errorMessage(err)}`, { cause: err });
+            throw new Error(t("connection.localStartFailed", { reason: errorMessage(err) }), { cause: err });
         }
     }
 
@@ -376,7 +377,7 @@ export class PaperCraneConnection extends EventEmitter {
                     return dialPinned(hosts, this.port, cert, { timeoutMs: this.connectTimeoutMs, token });
                 } catch (err) {
                     // an unreadable pinned certificate fails the same way every time
-                    return failBeforeSocket(new Error(`Cannot connect to ${bracketHost(host)}:${this.port}: ${errorMessage(err)}`, { cause: err }), false);
+                    return failBeforeSocket(new Error(t("connection.cannotConnect", { host: bracketHost(host), port: String(this.port), reason: errorMessage(err) }), { cause: err }), false);
                 }
             })();
             this.cancelDials = dial.cancel;
@@ -411,7 +412,7 @@ export class PaperCraneConnection extends EventEmitter {
             const superseded = () => settleError("Connection attempt was superseded");
             const connectTimer = setTimeout(() => {
                 if (!current()) return;
-                fail(`Could not reach ${bracketHost(host)}:${this.port}: no answer within ${this.connectTimeoutMs / 1000} s`);
+                fail(t("connection.noAnswer", { host: bracketHost(host), port: String(this.port), seconds: String(this.connectTimeoutMs / 1000) }));
                 ws.terminate();
             }, this.connectTimeoutMs);
 
@@ -445,9 +446,9 @@ export class PaperCraneConnection extends EventEmitter {
                         const reason = errorMessage(err);
                         if (err instanceof DaemonRefusal) {
                             this.credentialRejected = true;
-                            fail(`${host} refused this app's pairing (${reason}). Remove this computer and pair it again`);
+                            fail(t("connection.pairingRefused", { host, reason }));
                         } else {
-                            fail(`Could not sign in to ${host}: ${reason}`);
+                            fail(t("connection.signInFailed", { host, reason }));
                         }
                         ws.close();
                         return;
@@ -471,10 +472,9 @@ export class PaperCraneConnection extends EventEmitter {
                 if (!current()) return superseded();
                 // the connect timed out, and said so
                 if (settled && !this.isConnected) return;
-                fail(
-                    `Cannot connect to the Paperboard server daemon at ${bracketHost(host)}:${this.port}` +
-                        (err?.message ? `: ${err.message}` : ""),
-                );
+                fail(err?.message
+                    ? t("connection.daemonUnreachableWhy", { host: bracketHost(host), port: String(this.port), reason: err.message })
+                    : t("connection.daemonUnreachable", { host: bracketHost(host), port: String(this.port) }));
                 this.emit("status", this.getStatus());
             });
 
@@ -487,7 +487,7 @@ export class PaperCraneConnection extends EventEmitter {
                     if (pending.socket !== ws) continue;
                     this.pendingRequests.delete(id);
                     clearTimeout(pending.timer);
-                    pending.reject(new Error("Paperboard Server connection closed"));
+                    pending.reject(new Error(t("connection.closedServer")));
                 }
                 if (!current()) return superseded();
                 this.stopHeartbeat();
@@ -497,9 +497,9 @@ export class PaperCraneConnection extends EventEmitter {
                 const why = reason?.toString("utf8");
                 if (CREDENTIAL_CLOSE_CODES.has(code)) {
                     this.credentialRejected = true;
-                    this.lastError = `${host} closed the connection: ${why || code}. Remove this computer and pair it again`;
+                    this.lastError = t("connection.closedCredential", { host, reason: why || String(code) });
                 } else if (!this.lastError) {
-                    this.lastError = why ? `Connection closed: ${why}` : "Connection closed";
+                    this.lastError = why ? t("connection.closedWhy", { reason: why }) : t("connection.closed");
                 }
                 fail(this.lastError);
                 this.emit("status", this.getStatus());
@@ -517,7 +517,7 @@ export class PaperCraneConnection extends EventEmitter {
             // a frame this app can't read may have been an answer: the
             // socket's calls fail now instead of each waiting out its timeout
             logger.error(`[PaperCraneClient] ${this.host} sent a frame that isn't JSON; closing the connection:`, err);
-            if (this.ws === ws) this.lastError = "Paperboard Server sent a message this app can't read";
+            if (this.ws === ws) this.lastError = t("connection.unreadableFrame");
             ws.terminate();
             return;
         }
@@ -590,7 +590,7 @@ export class PaperCraneConnection extends EventEmitter {
         if (this.ws !== ws) return;
         if (this.awaitingPong) {
             // no answer since the last ping: the peer or the path is gone
-            this.lastError = "The computer stopped responding";
+            this.lastError = t("connection.stoppedResponding");
             ws.terminate();
             return;
         }
@@ -666,11 +666,11 @@ export class PaperCraneConnection extends EventEmitter {
     ): Promise<RpcResult<A>> {
         if (this.connectingPromise) await this.connectingPromise;
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-            const t = this.target ?? { hosts: [this.host], port: this.port, token: this.token, cert: this.cert };
-            await this.connect(t.hosts, t.port, t.token, t.cert);
+            const target = this.target ?? { hosts: [this.host], port: this.port, token: this.token, cert: this.cert };
+            await this.connect(target.hosts, target.port, target.token, target.cert);
         }
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-            throw new Error(`Cannot connect to the Paperboard server daemon at ${bracketHost(this.host)}:${this.port}`);
+            throw new Error(t("connection.daemonUnreachable", { host: bracketHost(this.host), port: String(this.port) }));
         }
 
         return this.request_(action, params, timeoutMs, this.ws);
@@ -692,7 +692,7 @@ export class PaperCraneConnection extends EventEmitter {
         return new Promise<RpcResult<A>>((resolve, reject) => {
             const timer = setTimeout(() => {
                 this.pendingRequests.delete(id);
-                reject(new Error(`Paperboard Server RPC '${action}' timed out after ${timeoutMs}ms`));
+                reject(new Error(t("connection.rpcTimedOut", { action, ms: String(timeoutMs) })));
             }, timeoutMs);
             this.pendingRequests.set(id, {
                 resolve: (value) => resolve(value as RpcResult<A>),
@@ -704,7 +704,7 @@ export class PaperCraneConnection extends EventEmitter {
             socket.send(JSON.stringify({ id, action, params: finalParams }), (err) => {
                 if (!err || !this.pendingRequests.delete(id)) return;
                 clearTimeout(timer);
-                reject(new Error(`Paperboard Server RPC '${action}' couldn't be sent: ${err.message}`));
+                reject(new Error(t("connection.rpcNotSent", { action, reason: err.message })));
             });
         });
     }

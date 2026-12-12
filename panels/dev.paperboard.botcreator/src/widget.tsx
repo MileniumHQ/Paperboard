@@ -24,9 +24,10 @@ import { defineWidgets, type WidgetContext, errorMessage } from "@mileniumhq/pap
 import { botCreator } from "./client";
 import type { CommandActivity } from "./commandActivity";
 import type { BotWidgetStatus } from "./session";
-import { count } from "./types";
 import { BotAvatar } from "./picture";
-import { PLATFORM_INFO } from "./platforms";
+import { placeCount, placeNoun } from "./platforms";
+import { t } from "./lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 const STATUS_POLL_MS = 15_000;
 const ACTIVITY_POLL_MS = 60_000;
@@ -106,11 +107,11 @@ function BotStatus(props: { widget: WidgetContext }) {
     const action = createMemo((): JSX.Element => {
         switch (actionKind()) {
             case "retry":
-                return <HeaderButton icon="refresh" label="Retry" onClick={() => void refresh()} />;
+                return <HeaderButton icon="refresh" label={t("widget.retry")} onClick={() => void refresh()} />;
             case "connect":
-                return <HeaderButton icon="power_settings_new" label={connecting() ? "Connecting" : "Connect bot"} disabled={connecting()} onClick={() => void reconnect()} />;
+                return <HeaderButton icon="power_settings_new" label={connecting() ? t("widget.connecting") : t("widget.connectBot")} disabled={connecting()} onClick={() => void reconnect()} />;
             case "open":
-                return <HeaderButton icon="open_in_new" label="Open Bot Creator" onClick={open} />;
+                return <HeaderButton icon="open_in_new" label={t("widget.openBotCreator")} onClick={open} />;
             default:
                 return undefined;
         }
@@ -118,7 +119,7 @@ function BotStatus(props: { widget: WidgetContext }) {
 
     const connectButton = () => (
         <PaperButton size="tiny" disabled={connecting()} onClick={() => void reconnect()}>
-            {connecting() ? "Connecting" : "Connect"}
+            {connecting() ? t("widget.connecting") : t("widget.connect")}
         </PaperButton>
     );
 
@@ -133,24 +134,24 @@ function BotStatus(props: { widget: WidgetContext }) {
 
     return (
         <PaperWidget
-            title={ready()?.name ?? "Bot status"}
+            title={ready()?.name ?? t("widget.status.title")}
             icon={icon()}
             action={action()}
             // a 1x1 has no room for a header button, so an online bot's tile opens its panel
             onPress={!wide() && !failed() && ready()?.connected ? open : undefined}
-            pressLabel="Open Bot Creator"
+            pressLabel={t("widget.openBotCreator")}
         >
             <Show
                 when={!failed()}
                 fallback={
-                    <PaperWidgetMessage tone="danger" title="Couldn't load status" description={wide() ? failed() ?? undefined : undefined}>
+                    <PaperWidgetMessage tone="danger" title={t("widget.status.loadFailed")} description={wide() ? failed() ?? undefined : undefined}>
                         <Show when={!wide()}>
-                            <PaperButton size="tiny" onClick={() => void refresh()}>Retry</PaperButton>
+                            <PaperButton size="tiny" onClick={() => void refresh()}>{t("widget.retry")}</PaperButton>
                         </Show>
                     </PaperWidgetMessage>
                 }
             >
-                <Show when={ready()} fallback={<PaperWidgetMessage title="Loading" />}>
+                <Show when={ready()} fallback={<PaperWidgetMessage title={t("widget.loading")} />}>
                     {(status) => (
                         <Show
                             when={status().connected}
@@ -160,7 +161,7 @@ function BotStatus(props: { widget: WidgetContext }) {
                                     fallback={
                                         <PaperWidgetMessage
                                             tone="danger"
-                                            title="Couldn't connect"
+                                            title={t("widget.status.connectFailed")}
                                             description={wide() ? connectError() ?? undefined : undefined}
                                         >
                                             <Show when={!wide()}>{connectButton()}</Show>
@@ -172,18 +173,18 @@ function BotStatus(props: { widget: WidgetContext }) {
                                         fallback={
                                             <PaperWidgetMessage
                                                 tone="warning"
-                                                title={wide() ? "No bot token" : "No token"}
-                                                description={wide() ? "Replace it in Bot Creator" : undefined}
+                                                title={wide() ? t("widget.status.noTokenWide") : t("widget.status.noToken")}
+                                                description={wide() ? t("widget.status.replaceInBotCreator") : undefined}
                                             >
                                                 <Show when={!wide()}>
-                                                    <PaperButton size="tiny" onClick={open}>Open</PaperButton>
+                                                    <PaperButton size="tiny" onClick={open}>{t("widget.status.open")}</PaperButton>
                                                 </Show>
                                             </PaperWidgetMessage>
                                         }
                                     >
                                         <PaperWidgetMessage
-                                            title={wide() ? "Not connected" : "Offline"}
-                                            description={wide() ? status().lastError ?? "Connect to bring the bot online" : undefined}
+                                            title={wide() ? t("widget.status.notConnected") : t("widget.status.offline")}
+                                            description={wide() ? status().lastError ?? t("widget.status.connectToBringOnline") : undefined}
                                         >
                                             <Show when={!wide()}>{connectButton()}</Show>
                                         </PaperWidgetMessage>
@@ -194,21 +195,19 @@ function BotStatus(props: { widget: WidgetContext }) {
                             {/* online reads as the success tone; the 2x1 also says it with a dot */}
                             {/* Telegram can't list a bot's chats: it says it's online instead of a count */}
                             <Show
-                                when={PLATFORM_INFO[status().platform].place}
-                                fallback={<PaperWidgetMessage title="Online" description={wide() ? `${status().name} is running` : undefined} />}
+                                when={placeCount(status().platform, status().guildCount)}
+                                fallback={<PaperWidgetMessage title={t("widget.status.online")} description={wide() ? t("widget.status.running", { name: status().name }) : undefined} />}
                             >
-                                {(place) => (
+                                {(places) => (
                                     <PaperWidgetStat
-                                        value={status().guildCount.toLocaleString()}
+                                        value={status().guildCount.toLocaleString(currentLanguage())}
                                         caption={
-                                            wide() ? (
-                                                <>
-                                                    {status().guildCount === 1 ? place().one : place().many} · <PaperWidgetDot tone="success" /> Online
-                                                </>
-                                            ) : status().guildCount === 1 ? place().one : place().many
+                                            wide()
+                                                ? t.parts("widget.status.caption", { noun: placeNoun(status().platform, status().guildCount), dot: <PaperWidgetDot tone="success" /> })
+                                                : placeNoun(status().platform, status().guildCount)
                                         }
                                         tone="success"
-                                        aria-label={`${status().name} is online in ${count(status().guildCount, place().one)}`}
+                                        aria-label={t("widget.status.onlineIn", { name: status().name, places: places() })}
                                     />
                                 )}
                             </Show>
@@ -221,7 +220,7 @@ function BotStatus(props: { widget: WidgetContext }) {
 }
 
 function formatHour(ms: number): string {
-    return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return new Date(ms).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
 }
 
 function CommandActivityWidget(props: { widget: WidgetContext }) {
@@ -237,15 +236,15 @@ function CommandActivityWidget(props: { widget: WidgetContext }) {
 
     return (
         <PaperWidget
-            title="Commands"
+            title={t("widget.commands.title")}
             icon="bar_chart"
-            detail={ready() ? ready()!.total.toLocaleString() : undefined}
+            detail={ready() ? ready()!.total.toLocaleString(currentLanguage()) : undefined}
             footer={
                 <Show when={ready()}>
                     {(a) => (
                         <>
-                            <span aria-hidden="true">{fullDay(a()) ? "24h ago" : `Since ${formatHour(a().since)}`}</span>
-                            <span aria-hidden="true">Now</span>
+                            <span aria-hidden="true">{fullDay(a()) ? t("widget.commands.dayAgo") : t("widget.commands.since", { time: formatHour(a().since) })}</span>
+                            <span aria-hidden="true">{t("widget.commands.now")}</span>
                         </>
                     )}
                 </Show>
@@ -254,18 +253,18 @@ function CommandActivityWidget(props: { widget: WidgetContext }) {
             <Show
                 when={!failed()}
                 fallback={
-                    <PaperWidgetMessage tone="danger" title="Couldn't load activity" description={failed() ?? undefined}>
-                        <PaperButton size="tiny" onClick={() => void refresh()}>Retry</PaperButton>
+                    <PaperWidgetMessage tone="danger" title={t("widget.commands.loadFailed")} description={failed() ?? undefined}>
+                        <PaperButton size="tiny" onClick={() => void refresh()}>{t("widget.retry")}</PaperButton>
                     </PaperWidgetMessage>
                 }
             >
-                <Show when={ready()} fallback={<PaperWidgetMessage title="Loading" />}>
+                <Show when={ready()} fallback={<PaperWidgetMessage title={t("widget.loading")} />}>
                     {(a) => (
                         <PaperChart
                             type="line"
                             class="bc-chart"
-                            label={`Slash commands run per hour, ${fullDay(a()) ? "last 24 hours" : `since ${formatHour(a().since)}`}`}
-                            series={[{ label: "This hour", values: observed(a()), detail: count(a().counts[a().counts.length - 1] ?? 0, "command") }]}
+                            label={fullDay(a()) ? t("widget.commands.chartLabelDay") : t("widget.commands.chartLabelSince", { time: formatHour(a().since) })}
+                            series={[{ label: t("widget.commands.thisHour"), values: observed(a()), detail: t("widget.commands.thisHourDetail", { count: a().counts[a().counts.length - 1] ?? 0 }) }]}
                             min={0}
                             max={Math.max(1, ...a().counts)}
                             span={a().counts.length}

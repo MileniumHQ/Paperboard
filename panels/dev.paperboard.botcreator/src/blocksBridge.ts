@@ -1,6 +1,7 @@
 // What a bot's session tells Blocks and every window: its events, as its own
 // project's events and the panel's (When a Bot Goes Online), its identity,
 // and the project its blocks are registered into.
+import { t } from "./lang";
 import type { Client } from "discord.js";
 import { blocksApi, errorMessage } from "@mileniumhq/paperapi";
 import { botStatus, panelBlocks, type BotsBlocksHost } from "./blocks/bots";
@@ -67,15 +68,15 @@ export function firePanelEvent(event: string, payload: Record<string, unknown>):
     blocksApi.panel(PANEL_ID).fire(event, payload).catch((err) => {
         const entry = typeof payload.bot === "string" ? bots.get(payload.bot) : undefined;
         const name = panelEventNames.get(event) ?? event;
-        if (entry) entry.session.noteProblem(`${name} didn't run: ${errorMessage(err)}`);
-        else reportFailure(`${name} didn't run`)(err);
+        if (entry) entry.session.noteProblem(t("bots.errors.didntRun", { name, error: errorMessage(err) }));
+        else reportFailure(`event:${event}`, t("bots.errors.didntRun2", { name }))(err);
     });
 }
 
 /** Tells Blocks the list of bots changed. */
 export function botsChanged(): void {
     if (!panelBlocksReady) return;
-    blocksApi.panel(PANEL_ID).changed("bots").catch(reportFailure("The change to the bot list didn't reach Blocks"));
+    blocksApi.panel(PANEL_ID).changed("bots").catch(reportFailure("bots-changed", t("bots.errors.theChangeToTheBot")));
 }
 
 /** Fires When a Bot Goes Online or Offline, when the bot did since Blocks last heard. */
@@ -96,7 +97,7 @@ async function fireBlocksEvent(entry: BotEntry, trigger: string, output: unknown
         event = fired.event;
         await entry.blocks.fire(fired.event, fired.payload);
     } catch (err) {
-        entry.session.noteProblem(`${entry.session.eventName(event)} didn't run: ${errorMessage(err)}`);
+        entry.session.noteProblem(t("bots.errors.didntRun3", { eventName: entry.session.eventName(event), error: errorMessage(err) }));
     }
 }
 
@@ -109,9 +110,9 @@ export function noteIdentity(entry: BotEntry): void {
     if (name === entry.stored.name && avatar === entry.stored.avatar && user.id === entry.stored.applicationId) return;
     const renamed = name !== entry.stored.name;
     entry.stored = { ...entry.stored, name, avatar, applicationId: user.id };
-    saveBots().catch((err) => entry.session.noteProblem(`Its new name and picture weren't saved: ${errorMessage(err)}`));
+    saveBots().catch((err) => entry.session.noteProblem(t("bots.errors.itsNewNameAndPicture", { error: errorMessage(err) })));
     if (renamed && entry.blocks) {
-        entry.blocks.update({ name, icon: "smart_toy" }).catch((err) => entry.session.noteProblem(`Its Blocks project wasn't renamed to ${name}: ${errorMessage(err)}`));
+        entry.blocks.update({ name, icon: "smart_toy" }).catch((err) => entry.session.noteProblem(t("bots.errors.itsBlocksProjectWasntRenamed", { name, error: errorMessage(err) })));
     }
 }
 
@@ -159,11 +160,11 @@ function connectedClients(bot?: string): Client[] {
 
 /** Defines the bot's Blocks project and registers its commands, values and events into it. */
 export async function registerBlocks(entry: BotEntry): Promise<void> {
-    if (panelBlocksError) throw new Error(`Bot Creator's types aren't in Blocks: ${panelBlocksError}`);
+    if (panelBlocksError) throw new Error(t("bots.errors.botCreatorsTypesArentIn", { panelBlocksError }));
     const blocks = await blocksApi.defineProject({ id: entry.stored.id, name: entry.stored.name, icon: "smart_toy" }, PANEL_ID);
     entry.blocks = blocks;
-    await blocks.register(entry.session.blocks(blocksContext(entry)));
-    if (entry.stored.commands.length) await blocks.register({ events: entry.stored.commands.map((command) => entry.session.commandEvent(command)) });
+    await blocks.register(() => entry.session.blocks(blocksContext(entry)));
+    if (entry.stored.commands.length) await blocks.register(() => ({ events: entry.stored.commands.map((command) => entry.session.commandEvent(command)) }));
     entry.blocksChanged = entry.session.valueChanges(blocks, blocksContext(entry));
     entry.blocksError = null;
 }

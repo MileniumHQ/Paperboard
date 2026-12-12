@@ -3,6 +3,7 @@
 // this service's memory, and a service with no bot running never touches
 // Discord, so nothing here imports it up front: types come from
 // `import type`, values from loadDiscord() or discord().
+import { t } from "./lang";
 import type { REST } from "discord.js";
 import { endpointsApi } from "@mileniumhq/paperapi";
 import { PANEL_ID } from "./bots";
@@ -71,6 +72,6 @@ export async function tokenRest(token: string): Promise<REST> {
 export async function tokenUser(token: string): Promise<string> {
     const { Routes } = await loadDiscord();
     const user = (await (await tokenRest(token)).get(Routes.user())) as { id?: unknown };
-    if (typeof user?.id !== "string") throw new Error("Discord didn't say which bot the token is for.");
+    if (typeof user?.id !== "string") throw new Error(t("discord.errors.noBotForToken"));
     return user.id;
 }

@@ -5,6 +5,7 @@
 import * as Blockly from "blockly";
 import { tokenHex } from "./tokens";
 import { BUILTIN_SECTIONS } from "./blockDefs";
+import { t } from "../lang";
 import { BUILTIN, computerOfBlock, parseChoiceBlockType, parsePropertyBlockType, parseRegistryBlockType, splitPanel } from "./names";
 
 /** A PaperUI role: --paper-<role> and --paper-<role>-deep. */
@@ -124,7 +125,7 @@ export interface ComputerLook {
 }
 
 /** What a block shows of a computer that is no longer paired. */
-const UNPAIRED: ComputerLook = { name: "a computer that isn't paired anymore", icon: "link_off" };
+const unpaired = (): ComputerLook => ({ name: t("canvas.unpaired"), icon: "link_off" });
 
 let computerLook: ((computer: string) => ComputerLook | undefined) | null = null;
 
@@ -136,7 +137,7 @@ export function setComputerLooks(resolve: (computer: string) => ComputerLook | u
 /** A paired computer as blocks show it, by its id. */
 export function lookOf(computer: string): ComputerLook {
     if (!computerLook) throw new Error("The computers aren't known yet");
-    return computerLook(computer) ?? UNPAIRED;
+    return computerLook(computer) ?? unpaired();
 }
 
 /** The computer a block runs on, when that isn't its project's, or null. */
@@ -268,7 +269,7 @@ export function blockIcon(block: Blockly.Block): BlockIcon {
     if (!style) throw new Error(`${block.type} has the style "${name}", which Blocks doesn't draw`);
     const own = BLOCK_SYMBOLS[block.type];
     if (own) return { symbol: own };
-    const section = BUILTIN_SECTIONS.find((s) => s.name === style.section);
+    const section = BUILTIN_SECTIONS.find((s) => s.id === style.section);
     if (!section) throw new Error(`The style "${name}" names the section "${style.section}", which the Library doesn't have`);
     return { symbol: section.icon };
 }

@@ -10,6 +10,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { errorCode } from "@mileniumhq/paperapi/errors";
+import { t } from "../../shared/lang";
 
 /** The keys `ssh` tries when the config names none, in its order. */
 export const DEFAULT_IDENTITY_FILES = ["id_ed25519", "id_ecdsa", "id_rsa"];
@@ -93,7 +94,7 @@ function applyFile(file: string, host: string, sshDir: string, settings: RawSett
     // named as people write it: ~/.ssh/config
     const home = path.dirname(sshDir);
     const shown = file.startsWith(home + path.sep) ? `~${file.slice(home.length)}` : file;
-    if (depth > MAX_INCLUDE_DEPTH) throw new Error(`${shown}: Include goes deeper than ${MAX_INCLUDE_DEPTH} files; is a file including itself?`);
+    if (depth > MAX_INCLUDE_DEPTH) throw new Error(t("sshConfig.includeTooDeep", { file: shown, count: MAX_INCLUDE_DEPTH }));
     const text = fs.readFileSync(file, "utf8");
     // lines before the first Host or Match apply to every host
     let applies = true;
@@ -149,11 +150,11 @@ function parseLine(line: string, where: string): [string, string[]] | undefined 
     const trimmed = line.trim();
     if (trimmed === "" || trimmed.startsWith("#")) return undefined;
     const match = /^([A-Za-z][A-Za-z0-9]*)(?:\s*=\s*|\s+|$)(.*)$/.exec(trimmed);
-    if (!match) throw new Error(`${where}: can't read "${trimmed}" (expected a keyword and a value)`);
+    if (!match) throw new Error(t("sshConfig.unreadableLine", { where, line: trimmed }));
     const keyword = match[1].toLowerCase();
     if (!READ.has(keyword)) return undefined;
     const args = splitArgs(match[2], where);
-    if (args.length === 0) throw new Error(`${where}: ${match[1]} has no value`);
+    if (args.length === 0) throw new Error(t("sshConfig.noValue", { where, keyword: match[1] }));
     return [keyword, args];
 }
 
@@ -194,20 +195,20 @@ export function hostMatches(host: string, patterns: string[]): boolean {
 
 /** `*` matches any run of characters, `?` exactly one; everything else is literal. */
 export function wildcardMatch(text: string, pattern: string): boolean {
-    let t = 0;
+    let at = 0;
     let p = 0;
     let starP = -1;
     let starT = 0;
-    while (t < text.length) {
-        if (p < pattern.length && (pattern[p] === "?" || pattern[p] === text[t])) {
-            t++;
+    while (at < text.length) {
+        if (p < pattern.length && (pattern[p] === "?" || pattern[p] === text[at])) {
+            at++;
             p++;
         } else if (p < pattern.length && pattern[p] === "*") {
             starP = p++;
-            starT = t;
+            starT = at;
         } else if (starP !== -1) {
             p = starP + 1;
-            t = ++starT;
+            at = ++starT;
         } else {
             return false;
         }
@@ -218,7 +219,7 @@ export function wildcardMatch(text: string, pattern: string): boolean {
 
 function parsePort(value: string): number {
     const port = Number(value);
-    if (!/^\d+$/.test(value) || port < 1 || port > 65535) throw new Error(`The ssh config's Port "${value}" isn't a port number`);
+    if (!/^\d+$/.test(value) || port < 1 || port > 65535) throw new Error(t("sshConfig.badPort", { value }));
     return port;
 }
 
@@ -232,7 +233,7 @@ function expandTokens(value: string, tokens: Record<string, string>, keyword: st
     return value.replace(/%(.)?/g, (whole, token: string | undefined) => {
         if (token === "%") return "%";
         const replacement = token === undefined ? undefined : tokens[token];
-        if (replacement === undefined) throw new Error(`The ssh config's ${keyword} "${value}" uses ${whole}, which Paperboard doesn't expand`);
+        if (replacement === undefined) throw new Error(t("sshConfig.unknownToken", { keyword, value, token: whole }));
         return replacement;
     });
 }

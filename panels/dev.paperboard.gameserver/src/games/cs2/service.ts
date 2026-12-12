@@ -18,6 +18,7 @@ import { playerBlocks, SourcePlayers } from "../source/people";
 import { installMapPicture } from "../source/installPictures";
 import { cs2, CS2, MODES, type Cs2Mode } from "./index";
 import { activatedMap, consoleSaid, isErrorLine, parseStatusPlayers, STATUS_END, STATUS_PLAYERS, withoutPositions } from "./console";
+import { t } from "../../lang";
 
 const PROC = `${CS2.id}-server`;
 const ids = SOURCE_CALLS;
@@ -28,7 +29,7 @@ const NOT_PLAYABLE = /_vanity$|^lobby_mapveto$|^graphics_settings$/;
 
 export function modeOf(saved: Record<string, unknown>) {
     const chosen = String(optionValue(options.find((o) => o.id === "gamemode")!, saved));
-    if (!Object.hasOwn(MODES, chosen)) throw new Error(`Counter-Strike 2 has no game mode "${chosen}"`);
+    if (!Object.hasOwn(MODES, chosen)) throw new Error(t("games.cs2.service.noGameMode", { mode: chosen }));
     return MODES[chosen as Cs2Mode];
 }
 
@@ -37,7 +38,7 @@ export async function installedMaps(game: string): Promise<string[]> {
     let entries: string[];
     try { entries = await fs.readdir(path.join(game, "maps")); }
     catch (err) {
-        if (errorCode(err) === "ENOENT") throw new Error("No maps folder; install the game in Updates first");
+        if (errorCode(err) === "ENOENT") throw new Error(t("games.source.mapCycle.noMapsFolder"));
         throw err;
     }
     return entries.filter((e) => e.endsWith(".vpk")).map((e) => e.slice(0, -4)).filter((name) => !NOT_PLAYABLE.test(name)).sort();
@@ -87,10 +88,10 @@ export function cs2Service(ctx: Server): GameService {
     const loginToken = serverSecret(ctx, CS2.id, "login-token");
     const vaulted = [["password", joinPassword], ["token", loginToken]] as const;
 
-    function roster() { const r = local.roster; if (!r) throw new Error("Counter-Strike 2's player list is not ready"); return r; }
+    function roster() { const r = local.roster; if (!r) throw new Error(t("games.cs2.service.playerListNotReady")); return r; }
     const online = () => settled(ctx, CS2.name);
     /** One console command, written to the server's input. */
-    const send = (command: string) => ctx.process.write(PROC, `${singleLine(command, "Command")}\n`);
+    const send = (command: string) => ctx.process.write(PROC, `${singleLine(command, t("games.shared.commandLabel"))}\n`);
 
     const mapAvailable = async (map: string) => (await installedMaps(await gameDir())).includes(map);
 
@@ -103,7 +104,7 @@ export function cs2Service(ctx: Server): GameService {
             if (value !== undefined) values[option.id] = value;
         }
         for (const [id, secret] of vaulted) values[id] = await secret.found();
-        ctx.setState({ serverSoftware: CS2.id, serverVersion: saved.build ? `Build ${saved.build}` : "", serverPort: String(values.port ?? CS2.defaultPort), gameSettings: values });
+        ctx.setState({ serverSoftware: CS2.id, serverVersion: saved.build ? t("games.source.instance.build", { build: String(saved.build) }) : "", serverPort: String(values.port ?? CS2.defaultPort), gameSettings: values });
     }
 
     async function writeConfigs() {
@@ -128,7 +129,7 @@ export function cs2Service(ctx: Server): GameService {
         async joined(player) {
             if (!(await roster().bans()).some((ban) => ban.steamId === player.steamId)) return;
             await send(`kickid ${player.userId} Banned from this server`);
-            ctx.console.say("warn", `[Paperboard] ${player.name} is banned and was put out as they joined.`);
+            ctx.console.say("warn", t("games.cs2.service.bannedOnJoin", { player: player.name }));
         },
     });
 
@@ -156,10 +157,10 @@ export function cs2Service(ctx: Server): GameService {
         calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,
             readGameOptions: async (ctx) => { await loadOptions(); return ctx.state.gameSettings; },
             writeGameOptions: async (ctx, { patch }) => {
-                if (local.busy) throw new Error("Wait for the Counter-Strike 2 operation to finish");
-                if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error("Options patch is required");
+                if (local.busy) throw new Error(t("games.cs2.service.waitForOperation"));
+                if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error(t("games.shared.optionsPatchRequired"));
                 const next = validateOptions(options, CS2.name, patch, ctx.settings);
-                if (Object.hasOwn(patch, "map") && !(await mapAvailable(mapName(patch.map)))) throw new Error(`${patch.map} is not installed`);
+                if (Object.hasOwn(patch, "map") && !(await mapAvailable(mapName(patch.map)))) throw new Error(t("games.source.mapCycle.notInstalled", { map: String(patch.map) }));
                 // refuse what a console line can't hold before anything is saved
                 for (const option of options) if (Object.hasOwn(patch, option.id) && (option.cvar || option.kind === "secret") && patch[option.id] !== "") cvarValue(patch[option.id], option.label);
                 const live: string[] = [];
@@ -186,9 +187,9 @@ export function cs2Service(ctx: Server): GameService {
                 return { seen: await roster().seen(), bans: await roster().bans(), online: [...players.online.values()], admins: null };
             },
             [ids.kick]: async (ctx, { userId }) => {
-                if (!online()) throw new Error("Counter-Strike 2 is not running");
+                if (!online()) throw new Error(t("games.cs2.service.notRunning"));
                 const player = players.online.get(userId);
-                if (!player) throw new Error("That player is not online");
+                if (!player) throw new Error(t("games.shared.playerNotOnline"));
                 await send(`kickid ${player.userId} Kicked by the server admin`);
                 return true;
             },
@@ -206,7 +207,7 @@ export function cs2Service(ctx: Server): GameService {
             [ids.mapPicture]: async (_ctx, { map }) => installMapPicture(await gameDir(), CS2.installPictures!, String(map ?? "")),
             [ids.changeMap]: async (ctx, { map: raw }) => {
                 const map = mapName(raw);
-                if (!(await mapAvailable(map))) throw new Error(`${map} is not installed`);
+                if (!(await mapAvailable(map))) throw new Error(t("games.source.mapCycle.notInstalled", { map }));
                 const running = online();
                 await ctx.updateSettings({ map });
                 if (running) await send(`changelevel ${map}`);
@@ -222,10 +223,10 @@ export function cs2Service(ctx: Server): GameService {
                 local.active = true;
                 local.secrets = [await joinPassword.value(), await loginToken.value()].filter(Boolean);
                 ctx.setState({ maxPlayers: Number(optionValue(options.find((o) => o.id === "maxplayers")!, ctx.settings)) });
-                await send("status").catch((err) => report(ctx, "Could not ask Counter-Strike 2 who is on", err));
-            } else await removeSecrets().catch((err) => report(ctx, "Could not remove Counter-Strike 2's start passwords", err));
+                await send("status").catch((err) => report(ctx, "players-ask", t("games.cs2.service.askWhoFailed"), err));
+            } else await removeSecrets().catch((err) => report(ctx, "remove-passwords", t("games.cs2.service.removePasswordsFailed"), err));
         },
-        async beforeRemove() { if (local.busy) throw new Error("Wait for Counter-Strike 2's current operation"); },
+        async beforeRemove() { if (local.busy) throw new Error(t("games.cs2.service.waitForCurrent")); },
         async dispose() {
             players.dispose();
         },
@@ -233,16 +234,16 @@ export function cs2Service(ctx: Server): GameService {
             assertHost(cs2);
             const saved = ctx.settings;
             const install = await installDir();
-            if (!(await installedBuild(CS2.appId, install))) throw new Error("Install Counter-Strike 2 in Updates first");
+            if (!(await installedBuild(CS2.appId, install))) throw new Error(t("games.cs2.service.installFirst"));
             const binary = CS2.binaries.linux!;
             const executable = path.join(install, binary.executable);
             await fs.access(executable, fs.constants.X_OK);
             const map = mapName(optionValue(options.find((o) => o.id === "map")!, saved));
-            if (!(await mapAvailable(map))) throw new Error(`The starting map ${map} is not installed; choose another on the Overview`);
+            if (!(await mapAvailable(map))) throw new Error(t("games.source.launch.mapNotInstalled", { map }));
             const mode = modeOf(saved);
             // the server holds its output in a buffer when it isn't a terminal, and loads Steam's client library from ~/.steam/sdk64
             const stdbuf = (await Promise.all(STDBUF.map(async (p) => ((await exists(p)) ? p : null)))).find(Boolean);
-            if (!stdbuf) throw new Error("Counter-Strike 2's console needs stdbuf, which the server's computer doesn't have. Install coreutils there, then start again.");
+            if (!stdbuf) throw new Error(t("games.cs2.service.needsStdbuf"));
             const home = path.join(await ctx.root(), "profile");
             const sdk = path.join(home, ".steam", "sdk64");
             await fs.mkdir(sdk, { recursive: true });
@@ -252,8 +253,8 @@ export function cs2Service(ctx: Server): GameService {
             const token = await loginToken.value();
             await linkLogs();
             await writeConfigs();
-            const secrets = [`sv_password ${cvarValue(join, "Join password")}`];
-            if (token) secrets.push(`sv_setsteamaccount ${cvarValue(token, "Game server login token")}`);
+            const secrets = [`sv_password ${cvarValue(join, t("games.source.options.joinPassword"))}`];
+            if (token) secrets.push(`sv_setsteamaccount ${cvarValue(token, t("games.source.options.token"))}`);
             await writePrivate(await secretsFile(), `${secrets.join("\n")}\n`);
             local.secrets = [join, token].filter(Boolean);
             players.online.clear();
@@ -267,12 +268,12 @@ export function cs2Service(ctx: Server): GameService {
                 "+exec", "paperboard_secrets.cfg", "+map", map,
             ];
             return {
-                message: `Starting Counter-Strike 2${saved.build ? ` build ${saved.build}` : ""}…`,
+                message: saved.build ? t("games.cs2.service.startingBuild", { build: String(saved.build) }) : t("games.cs2.service.starting"),
                 command: { executable: stdbuf, args: ["-oL", "-eL", executable, ...args], cwd: path.dirname(executable), env: { HOME: home, XDG_DATA_HOME: home, LD_LIBRARY_PATH: path.join(install, binary.libraryDir) } },
             };
         },
         async afterStop() {
-            await players.saveStats().catch((err) => report(ctx, "Could not save players' stats", err));
+            await players.saveStats().catch((err) => report(ctx, "players-stats", t("games.shared.players.saveStatsFailed"), err));
             await removeSecrets();
         },
         isMutating: () => local.busy,
@@ -284,7 +285,7 @@ export function cs2Service(ctx: Server): GameService {
             await send("status");
             return true;
         } },
-        async saveWorld() { throw new Error("Counter-Strike 2 keeps no world to save"); },
+        async saveWorld() { throw new Error(t("games.cs2.service.noWorld")); },
         stopTimeoutMs: 30_000, stopEntry: "quit",
         stop: () => send("quit"),
         commandLine: (command) => `${consoleCommand(command)}\n`,
@@ -297,14 +298,14 @@ export function cs2Service(ctx: Server): GameService {
             // a status answer's player rows are read between its two markers
             if (line.trim() === STATUS_PLAYERS) local.status = [];
             else if (local.status && line.trim() === STATUS_END) {
-                applyStatus(local.status).catch((err) => report(ctx, "Could not read who is on Counter-Strike 2", err));
+                applyStatus(local.status).catch((err) => report(ctx, "players-read", t("games.cs2.service.readWhoFailed"), err));
                 local.status = null;
             }
             else if (local.status) local.status!.push(line);
             const body = logBody(line);
             if (body !== null) {
                 const said = consoleSaid(body);
-                if (said !== null) pushChat(ctx, { event: "server", content: said, text: `<Server> ${said}` });
+                if (said !== null) pushChat(ctx, { event: "server", content: said, text: t("games.source.people.serverSays", { text: said }) });
                 else {
                     const event = parseLogLine(withoutPositions(line));
                     if (event) players.observe(event);
@@ -314,10 +315,10 @@ export function cs2Service(ctx: Server): GameService {
             ctx.console.push(shown, isErrorLine(shown));
         },
         async assertFileAccess(file, write) {
-            if (typeof file !== "string") throw new Error("Choose a file");
-            if (file.endsWith("paperboard_secrets.cfg")) throw new Error("That file holds Counter-Strike 2's passwords while it starts");
-            if (write && (file === "install" || file.startsWith("install/"))) throw new Error("Installed Counter-Strike 2 files are managed by Updates. Put your own settings in server.cfg in the server folder.");
-            if (write && local.busy) throw new Error("Wait for the Counter-Strike 2 operation to finish");
+            if (typeof file !== "string") throw new Error(t("games.shared.chooseFile"));
+            if (file.endsWith("paperboard_secrets.cfg")) throw new Error(t("games.cs2.service.passwordsFile"));
+            if (write && (file === "install" || file.startsWith("install/"))) throw new Error(t("games.cs2.service.installManaged"));
+            if (write && local.busy) throw new Error(t("games.cs2.service.waitForOperation"));
         },
         portNames: ["game"],
         async *ports() {

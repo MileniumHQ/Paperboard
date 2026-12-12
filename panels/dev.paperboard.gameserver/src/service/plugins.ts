@@ -35,6 +35,7 @@ import {
 import type { GameServerState, InstalledPlugin, InstalledRecord } from "./types";
 import { PANEL_ID } from "./types";
 import { endpoint } from "../lib/endpoints";
+import { t } from "../lang";
 
 export type { InstalledPlugin, InstalledRecord };
 export { INSTALL_RECORDS_KEY, pluginDirName };
@@ -195,7 +196,7 @@ export async function assertServerJavaRuns(jarPath: string, mcVersion: string, w
     const runs = serverJava(mcVersion);
     const built = await readJarClassVersion(jarPath);
     if (runs === null || built === null || built - 44 <= runs) return;
-    throw new Error(`${what} needs Java ${built - 44}, and this server runs Java ${runs} (Minecraft ${mcVersion}). Choose an older version of it.`);
+    throw new Error(t("service.plugins.needsNewerJava", { what, needs: String(built - 44), runs: String(runs), mcVersion }));
 }
 
 /** What is installed on: the server's software and Minecraft version. */
@@ -211,7 +212,7 @@ export const pluginTarget = (state: Pick<GameServerState, "serverSoftware" | "se
 
 function loaderOf(target: PluginTarget): string {
     const addons = SOFTWARE[target.software].addons;
-    if (!addons) throw new Error(`${SOFTWARE[target.software].name} has no plugin or mod system.`);
+    if (!addons) throw new Error(t("service.plugins.noAddonSystem", { software: SOFTWARE[target.software].name }));
     return addons.modrinthLoader;
 }
 
@@ -339,7 +340,7 @@ export async function previewPluginInstall(
             const project = await modrinth<{ title?: string; slug?: string }>(`/project/${encodeURIComponent(id)}`);
             if (project.title || project.slug) return (project.title || project.slug)!;
         }
-        return text(raw.file_name)?.replace(/\.jar$/i, "") ?? text(raw.project_id) ?? "Unknown dependency";
+        return text(raw.file_name)?.replace(/\.jar$/i, "") ?? text(raw.project_id) ?? t("service.plugins.unknownDependency");
     };
     const fromVersion = (version: RawVersion | undefined, missing: string) => {
         const file = verifiableFile(version);
@@ -351,7 +352,7 @@ export async function previewPluginInstall(
         const project = text(raw.project_id);
         const base = { key: pinned ?? project ?? text(raw.file_name) ?? `dependency-${position}`, kind, versionNumber: "", gameVersions: [] as string[], projectId: project, versionId: pinned };
         if (kind === "incompatible" || kind === "embedded") {
-            return { ...base, name: await named(project, raw), unresolvableReason: kind === "incompatible" ? "Must not be installed alongside this version." : "Bundled with the version; nothing to install." };
+            return { ...base, name: await named(project, raw), unresolvableReason: kind === "incompatible" ? t("service.plugins.incompatible") : t("service.plugins.embedded") };
         }
         // a pinned version id names the exact file the author declared
         if (pinned) {
@@ -359,21 +360,21 @@ export async function previewPluginInstall(
             try {
                 version = await modrinth(`/version/${encodeURIComponent(pinned)}`);
             } catch (err) {
-                return { ...base, name: await named(undefined, raw), unresolvableReason: `Could not read the pinned version: ${errorMessage(err)}` };
+                return { ...base, name: await named(undefined, raw), unresolvableReason: t("service.plugins.pinnedUnreadable", { error: errorMessage(err) }) };
             }
-            return { ...base, projectId: text(version.project_id) ?? project, name: await named(text(version.project_id) ?? project, raw), ...fromVersion(version, "The pinned version has no verifiable file; refusing to install it.") };
+            return { ...base, projectId: text(version.project_id) ?? project, name: await named(text(version.project_id) ?? project, raw), ...fromVersion(version, t("service.plugins.pinnedNoFile")) };
         }
         // a project-only reference: the newest exact build for this loader + Minecraft version
         if (project) {
             const name = await named(project, raw);
             try {
                 const versions = await modrinthVersions<RawVersion>(deps.fetchJson, project, { loaders: [loader], ...(mcVersion ? { gameVersions: [mcVersion] } : {}) });
-                return { ...base, name, ...fromVersion(versions[0], mcVersion ? `No verifiable ${loader} build for Minecraft ${mcVersion}.` : "No verifiable build found.") };
+                return { ...base, name, ...fromVersion(versions[0], mcVersion ? t("service.plugins.noBuildForVersion", { loader, mcVersion }) : t("service.plugins.noBuild")) };
             } catch (err) {
-                return { ...base, name, unresolvableReason: `Could not resolve a build: ${errorMessage(err)}` };
+                return { ...base, name, unresolvableReason: t("service.plugins.buildUnresolved", { error: errorMessage(err) }) };
             }
         }
-        return { ...base, name: await named(undefined, raw), unresolvableReason: "No project or version reference." };
+        return { ...base, name: await named(undefined, raw), unresolvableReason: t("service.plugins.noReference") };
     };
     const resolveAll = async (raws: RawVersionDependency[]) => {
         const out: ResolvedDependency[] = [];
@@ -397,7 +398,7 @@ export async function previewPluginInstall(
         if (seen.has(idKey)) return;
         seen.add(idKey);
         if (!dep.file) {
-            failures.push(`${dep.name}: ${dep.unresolvableReason ?? "could not be resolved"}`);
+            failures.push(t("service.plugins.depFailure", { name: dep.name, reason: dep.unresolvableReason ?? t("service.plugins.couldNotResolve") }));
             return;
         }
         if (depth > 0) transitive.push(dep);
@@ -407,11 +408,11 @@ export async function previewPluginInstall(
             sub = await modrinth(`/version/${encodeURIComponent(dep.versionId)}`);
         } catch (err) {
             // its own dependencies are unknown: the preview says so rather than leave them out
-            failures.push(`${dep.name}'s dependencies: ${errorMessage(err)}`);
+            failures.push(t("service.plugins.depsFailure", { name: dep.name, error: errorMessage(err) }));
             return;
         }
-        for (const t of await resolveAll(list<RawVersionDependency>(sub.dependencies).filter((r) => dependencyKindOf(r) === "required"))) {
-            await consider(t, depth + 1);
+        for (const next of await resolveAll(list<RawVersionDependency>(sub.dependencies).filter((r) => dependencyKindOf(r) === "required"))) {
+            await consider(next, depth + 1);
             if (full()) return;
         }
     };
@@ -450,11 +451,11 @@ export async function installPluginVersion(
 ): Promise<InstalledFileSummary[]> {
     const preview = await previewPluginInstall(selection, target, deps);
     const projectId = selection.projectId as string;
-    if (!preview.mainFile) throw new Error(`Version ${preview.versionNumber || String(selection.versionId)} has no verifiable file; refusing to install it.`);
-    if (preview.failures.length > 0) throw new Error(`Cannot install: ${preview.failures.join(" ")}`);
+    if (!preview.mainFile) throw new Error(t("service.plugins.versionNoFile", { version: preview.versionNumber || String(selection.versionId) }));
+    if (preview.failures.length > 0) throw new Error(t("service.plugins.cannotInstall", { reasons: preview.failures.join(" ") }));
     const wanted = new Set(list(selection.includeOptionalKeys).map(String));
     const missingOptional = preview.optional.filter((o) => wanted.has(o.key) && !o.file);
-    if (missingOptional.length > 0) throw new Error(`Cannot install: ${missingOptional.map(depLabel).join("; ")}.`);
+    if (missingOptional.length > 0) throw new Error(t("service.plugins.cannotInstallOptional", { dependencies: missingOptional.map(depLabel).join("; ") }));
     // read before the first download: a record list that can't be read stops the install
     const records = await deps.readRecords();
     const installedProjects = new Set(Object.values(records).map((r) => r.projectId));
@@ -473,7 +474,7 @@ export async function installPluginVersion(
     for (const entry of entries) {
         const safe = sanitizeFileName(entry.file.filename);
         try {
-            if (!safe || !safe.toLowerCase().endsWith(".jar")) throw new Error(`Can't save Modrinth's file name "${entry.file.filename}" as a plugin`);
+            if (!safe || !safe.toLowerCase().endsWith(".jar")) throw new Error(t("service.plugins.badFileName", { name: entry.file.filename }));
             const targetPath = `${dir}/${validatePluginFilename(safe)}`;
             // checked under a name the server doesn't load, so a refused update
             // of the same file name leaves the one installed in place
@@ -492,7 +493,7 @@ export async function installPluginVersion(
             await deps.writeRecords(records);
         } catch (err) {
             if (entry.kind === "main") throw err;
-            throw new Error(`Installed ${installed.map((i) => i.filename).join(", ")} but failed on dependency ${entry.title}: ${errorMessage(err)}`);
+            throw new Error(t("service.plugins.dependencyFailed", { installed: installed.map((i) => i.filename).join(", "), title: entry.title, error: errorMessage(err) }));
         }
         installed.push({ filename: safe, versionNumber: entry.versionNumber, title: entry.title, kind: entry.kind });
     }
@@ -507,13 +508,13 @@ export async function pluginBuilds(
 ): Promise<{ meta: ReturnType<typeof parseModrinthProject>; builds: ModrinthVersion[] }> {
     const id = assertModrinthId(project, "Plugin");
     const loader = loaderOf(target);
-    if (!target.mcVersion) throw new Error("Choose a server version before installing plugins.");
+    if (!target.mcVersion) throw new Error(t("service.plugins.chooseVersion"));
     const mcVersion = target.mcVersion;
     const meta = parseModrinthProject(await deps.fetchJson<RawModrinthProject>(`${await endpoint("modrinth")}/project/${encodeURIComponent(id)}`));
     const builds = (await modrinthVersions(deps.fetchJson, meta.projectId, { loaders: [loader], gameVersions: [mcVersion] }))
         .map(parseModrinthVersion)
         .filter((v): v is ModrinthVersion => v !== null && v.gameVersions.includes(mcVersion) && v.loaders.includes(loader));
-    if (builds.some((build) => build.projectId !== meta.projectId)) throw new Error("Modrinth answered with a different project's version");
+    if (builds.some((build) => build.projectId !== meta.projectId)) throw new Error(t("service.plugins.differentVersion"));
     return { meta, builds };
 }
 
@@ -533,8 +534,8 @@ export async function installPluginBuild(
     const build = version === undefined ? builds[0] : builds.find((b) => b.versionNumber === version);
     if (!build) {
         throw new Error(version === undefined
-            ? `${meta.title} has no build for Minecraft ${target.mcVersion} on ${SOFTWARE[target.software].name}`
-            : `${meta.title} has no build ${version} for Minecraft ${target.mcVersion} on ${SOFTWARE[target.software].name}`);
+            ? t("service.plugins.noNewestBuild", { title: meta.title, mcVersion: target.mcVersion, software: SOFTWARE[target.software].name })
+            : t("service.plugins.noNumberedBuild", { title: meta.title, version, mcVersion: target.mcVersion, software: SOFTWARE[target.software].name }));
     }
     const [main] = await installPluginVersion({ projectId: meta.projectId, slug: meta.slug, title: meta.title, iconUrl: meta.iconUrl, versionId: build.id }, target, deps);
     return { file: main!.filename, name: meta.title, version: main!.versionNumber };

@@ -7,6 +7,7 @@
 // listener nobody can catch, and says nothing of a drop. Here a drop marks
 // the bot offline with why, the session reconnects, the connection's hello
 // marks it live, and a token Slack refuses ends the session with that sentence.
+import { t } from "../lang";
 import type { SocketModeClient } from "@slack/socket-mode";
 import type { ConversationsInfoResponse, UsersInfoResponse, WebClient } from "@slack/web-api";
 import type { BlockEventDefinition, BlockSet, BlocksProjectHandle } from "@mileniumhq/paperapi";
@@ -134,7 +135,7 @@ export class SlackSession implements BotSession {
 
     /** The live Web API client, or why there is none. */
     requireWeb(): WebClient {
-        if (!this.web || !this.self) throw new Error("This bot is not connected. Turn it on in Bot Creator.");
+        if (!this.web || !this.self) throw new Error(t("discord.errors.thisBotIsNotConnected"));
         return this.web;
     }
 
@@ -154,14 +155,14 @@ export class SlackSession implements BotSession {
     async channelInfo(id: string): Promise<Channel> {
         const web = this.requireWeb();
         const found = await slackCall(() => web.conversations.info({ channel: id, include_num_members: true }));
-        if (!found.channel?.id) throw new Error(`Slack didn't describe channel ${id}`);
+        if (!found.channel?.id) throw new Error(t("slack.errors.slackDidntDescribeChannel", { id }));
         return found.channel;
     }
 
     async userInfo(id: string): Promise<User> {
         const web = this.requireWeb();
         const found = await slackCall(() => web.users.info({ user: id }));
-        if (!found.user) throw new Error(`Slack didn't describe user ${id}`);
+        if (!found.user) throw new Error(t("slack.errors.slackDidntDescribeUser", { id }));
         return found.user;
     }
 
@@ -173,20 +174,20 @@ export class SlackSession implements BotSession {
         if (message) return message;
         const thread = await slackCall(() => web.conversations.replies({ channel: at.channel, ts: at.id, oldest: at.id, latest: at.id, inclusive: true, limit: 2 }));
         const reply = thread.messages?.find((m) => m.ts === at.id);
-        if (!reply) throw new Error(`Slack can't find message ${at.id} in ${at.channel}`);
+        if (!reply) throw new Error(t("slack.errors.slackCantFindMessageIn", { id: at.id, channel: at.channel }));
         return reply;
     }
 
     async permalink(at: SlackMessageRef): Promise<string> {
         const web = this.requireWeb();
         const found = await slackCall(() => web.chat.getPermalink({ channel: at.channel, message_ts: at.id }));
-        if (!found.permalink) throw new Error(`Slack has no link for message ${at.id}`);
+        if (!found.permalink) throw new Error(t("slack.errors.slackHasNoLinkFor", { id: at.id }));
         return found.permalink;
     }
 
     info() {
         return {
-            name: this.self?.name ?? "Slack Bot",
+            name: this.self?.name ?? t("slack.session.defaultName"),
             avatar: this.self?.avatar ?? "",
             tag: this.self ? `@${this.self.handle}` : "",
             guildCount: this.places().length,
@@ -205,9 +206,9 @@ export class SlackSession implements BotSession {
             commandsReceived: this.commandsReceived,
             // Socket Mode keeps its heartbeat to itself: no latency to show
             details: [
-                { icon: "workspaces", label: "Workspace", value: this.self?.team ?? "Not connected" },
-                { icon: "tag", label: "Channels", value: liveCount(this.connected(), this.places().length) },
-                { icon: "pending", label: "Awaiting reply", value: String(this.pending.size) },
+                { icon: "workspaces", label: t("slack.session.workspace"), value: this.self?.team ?? t("slack.session.notConnected") },
+                { icon: "tag", label: t("slack.session.channels"), value: liveCount(this.connected(), this.places().length) },
+                { icon: "pending", label: t("session.awaitingReply"), value: String(this.pending.size) },
             ],
         };
     }
@@ -237,18 +238,18 @@ export class SlackSession implements BotSession {
 
     /** The app a bot token belongs to, which must be the app-level token's. */
     private async appOf(web: WebClient, botId: string | undefined, appToken: string): Promise<string> {
-        if (!botId) throw new Error("That Slack token isn't a bot's. Copy the Bot User OAuth Token, which starts with xoxb-");
+        if (!botId) throw new Error(t("slack.errors.thatSlackTokenIsntA"));
         const bot = await slackCall(() => web.bots.info({ bot: botId }));
         const appId = bot.bot?.app_id;
-        if (!appId) throw new Error("Slack didn't say which app the bot token belongs to");
-        if (appId !== slackAppId(appToken)) throw new Error("The bot token and the app-level token are for different Slack apps");
+        if (!appId) throw new Error(t("slack.errors.slackDidntSayWhichApp"));
+        if (appId !== slackAppId(appToken)) throw new Error(t("slack.errors.theBotTokenAndThe"));
         return appId;
     }
 
     async send(channel: string, content: string): Promise<string> {
         const web = this.requireWeb();
         const sent = await slackCall(() => web.chat.postMessage({ channel, text: content }));
-        if (!sent.ts) throw new Error("Slack didn't say which message it sent");
+        if (!sent.ts) throw new Error(t("slack.errors.slackDidntSayWhichMessage"));
         return sent.ts;
     }
 
@@ -277,7 +278,7 @@ export class SlackSession implements BotSession {
 
     private takeInteraction(id: string): PendingInteraction {
         const entry = this.pending.get(id);
-        if (!entry) throw new Error(`Interaction ${id} can't be answered. It was never heard, or its 30 minutes passed.`);
+        if (!entry) throw new Error(t("slack.errors.interactionCantBeAnsweredIt", { id }));
         return entry;
     }
 
@@ -285,16 +286,16 @@ export class SlackSession implements BotSession {
     async respond(id: string, body: Record<string, unknown>): Promise<void> {
         this.requireWeb();
         const { responseUrl } = this.takeInteraction(id);
-        if (!responseUrl) throw new Error("A global shortcut or a modal can't be answered with a message. Open a modal, or send a message instead.");
-        if (!(await slackResponseOrigins()).includes(new URL(responseUrl).origin)) throw new Error("Slack's answer address for this interaction isn't Slack's.");
+        if (!responseUrl) throw new Error(t("slack.errors.aGlobalShortcutOrA"));
+        if (!(await slackResponseOrigins()).includes(new URL(responseUrl).origin)) throw new Error(t("slack.errors.slacksAnswerAddressForThis"));
         let response: Response;
         try {
             response = await fetch(responseUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
         } catch (err) {
-            throw new Error(`Slack couldn't be reached: ${errorMessage(err)}`);
+            throw new Error(t("slack.errors.slackCouldntBeReached", { error: errorMessage(err) }));
         }
         const answer = await response.text();
-        if (!response.ok) throw new Error(`Slack didn't take the answer (${response.status}): ${answer || response.statusText}`);
+        if (!response.ok) throw new Error(t("slack.errors.slackDidntTakeTheAnswer", { status: String(response.status), reason: answer || response.statusText }));
     }
 
     // ---------------------------------------------------------------------
@@ -305,7 +306,7 @@ export class SlackSession implements BotSession {
         return {
             web: () => this.requireWeb(),
             workspace: () => {
-                if (!this.self) throw new Error("This bot is not connected. Turn it on in Bot Creator.");
+                if (!this.self) throw new Error(t("discord.errors.thisBotIsNotConnected"));
                 return this.self.team;
             },
             status: context.status,
@@ -378,19 +379,19 @@ export class SlackSession implements BotSession {
             await Promise.race([
                 socket.disconnect(),
                 new Promise<never>((_, reject) => {
-                    timer = setTimeout(() => reject(new Error(`it didn't close within ${DISCONNECT_MS / 1000} seconds`)), DISCONNECT_MS);
+                    timer = setTimeout(() => reject(new Error(t("slack.errors.itDidntCloseWithinSeconds", { seconds: DISCONNECT_MS / 1000 }))), DISCONNECT_MS);
                     unrefTimer(timer);
                 }),
             ]);
         } catch (err) {
-            this.noteProblem(`Its connection to Slack didn't close cleanly: ${errorMessage(err)}`);
+            this.noteProblem(t("slack.errors.itsConnectionToSlackDidnt", { error: errorMessage(err) }));
         } finally {
             clearTimeout(timer);
         }
     }
 
     async start(credential: string): Promise<void> {
-        if (!credential) throw new Error("No bot token is stored for this bot.");
+        if (!credential) throw new Error(t("discord.errors.noBotTokenIsStored"));
         const attempt = ++this.connectSequence;
         await this.release();
         const { SocketModeClient, LogLevel } = await this.loadLibrary(attempt);
@@ -433,7 +434,7 @@ export class SlackSession implements BotSession {
             try {
                 const auth = await slackCall(() => web.auth.test());
                 const appId = await this.appOf(web, auth.bot_id, tokens.app);
-                if (!auth.user_id) throw new Error("Slack didn't say who the bot is");
+                if (!auth.user_id) throw new Error(t("slack.errors.slackDidntSayWhoThe"));
                 const user = await slackCall(() => web.users.info({ user: auth.user_id! }));
                 self = {
                     appId,
@@ -480,7 +481,7 @@ export class SlackSession implements BotSession {
         if (err !== undefined) return slackError(err);
         const why = this.socketError;
         this.socketError = null;
-        return why ? `Slack closed the connection before it was ready: ${why}` : "Slack closed the connection before it was ready";
+        return why ? t("slack.session.closedBeforeReadyWhy", { why }) : t("slack.session.closedBeforeReady");
     }
 
     /** `cause`: what failed, kept so the service can tell a network that dropped from a refusal */
@@ -491,7 +492,7 @@ export class SlackSession implements BotSession {
             this.host.changed();
             if (!this.retrying) this.emit("on-connection-error", { error: message });
         }
-        throw new Error(`Slack login failed: ${message}`, { cause });
+        throw new Error(t("slack.errors.slackLoginFailed", { message }), { cause });
     }
 
     // a library that will not load is a failed connection like any other
@@ -499,7 +500,7 @@ export class SlackSession implements BotSession {
         try {
             return await loadSlack();
         } catch (err) {
-            const message = `Slack's libraries could not be loaded: ${errorMessage(err)}`;
+            const message = t("slack.session.libraryUnloadable", { error: errorMessage(err) });
             console.error("[BotCreator]", message);
             if (attempt === this.connectSequence) {
                 this.connectionStatus = { connected: false, error: message };
@@ -525,7 +526,7 @@ export class SlackSession implements BotSession {
                 cursor = page.response_metadata?.next_cursor || undefined;
             } while (cursor && found.length < MAX_CHANNELS);
         } catch (err) {
-            if (request === this.channelsRequest) this.noteProblem(`The channels it's in couldn't be listed: ${errorMessage(err)}`);
+            if (request === this.channelsRequest) this.noteProblem(t("slack.errors.theChannelsItsInCouldnt", { error: errorMessage(err) }));
             return;
         }
         if (request !== this.channelsRequest || this.web !== web) return;
@@ -538,7 +539,7 @@ export class SlackSession implements BotSession {
             this.host.emit(trigger, output);
         } catch (err) {
             // a Blocks trigger lost must not stop the Slack event it came from
-            this.noteProblem(`Its ${trigger} event didn't reach Blocks: ${errorMessage(err)}`);
+            this.noteProblem(t("discord.errors.itsEventDidntReachBlocks", { trigger, error: errorMessage(err) }));
         }
     }
 
@@ -549,11 +550,11 @@ export class SlackSession implements BotSession {
             if (this.socket !== socket) return;
             // Slack waits 3 seconds for the ack, then sends it again: it's
             // acked at once, and a flow answers on its own
-            envelope.ack?.().catch((err: unknown) => this.noteProblem(`Slack's ${envelope.type ?? "event"} couldn't be acknowledged, so Slack will send it again: ${errorMessage(err)}`));
+            envelope.ack?.().catch((err: unknown) => this.noteProblem(t("slack.errors.slacksCouldntBeAcknowledgedSo", { kind: envelope.type ?? "event", error: errorMessage(err) })));
             try {
                 this.route(envelope.type ?? "", envelope.body ?? {});
             } catch (err) {
-                this.noteProblem(`An event from Slack couldn't be handled: ${errorMessage(err)}`);
+                this.noteProblem(t("slack.errors.anEventFromSlackCouldnt", { error: errorMessage(err) }));
             }
         });
         socket.on("ws_message", (data: unknown) => {
@@ -585,7 +586,7 @@ export class SlackSession implements BotSession {
                 void this.reconnect(socket);
                 return;
             }
-            const why = this.socketError ? `The connection to Slack dropped: ${this.socketError}` : "The connection to Slack dropped";
+            const why = this.socketError ? t("slack.session.droppedWhy", { why: this.socketError }) : t("slack.session.dropped");
             this.socketError = null;
             console.error(`[BotCreator] ${this.id}: ${why}`);
             this.connectionStatus = { connected: false, error: why };
@@ -755,10 +756,10 @@ export class SlackSession implements BotSession {
         const command = this.commands.find((c) => c.name === name);
         if (!command) {
             // Slack sends a command the app's settings list; this one isn't saved in Bot Creator
-            this.noteProblem(`Someone used /${name}, which isn't one of this bot's commands in Bot Creator, so no flow ran.`);
+            this.noteProblem(t("slack.errors.someoneUsedWhichIsntOne", { name }));
             return;
         }
-        if (!triggerId) throw new Error(`Slack sent /${name} without a trigger`);
+        if (!triggerId) throw new Error(t("slack.errors.slackSentWithoutATrigger", { name }));
         this.commandUses.record(command);
         this.rememberInteraction(triggerId, str(body.response_url));
         this.emit(commandEventId(command), {

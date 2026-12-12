@@ -1,6 +1,7 @@
 // How the service is reached: the calls the panel's own page and widgets
 // make, and what the panel's bot blocks in Blocks run. Both name the bot and
 // run the same code as Bot Creator's home screen.
+import { t } from "./lang";
 import { loadDiscord } from "./discord";
 import { permissionNames, searchMembers } from "./discordOps";
 import { DiscordSession } from "./discordSession";
@@ -19,7 +20,7 @@ import type { botCreatorContract } from "./contract";
 
 async function buildInviteUrl(appId: string, permissions: string[]): Promise<string> {
     if (!appId) {
-        throw new Error("Cannot build an invite URL: no application ID is known.");
+        throw new Error(t("calls.noAppIdInvite"));
     }
     // typo'd permission names must fail loud, never silently vanish
     const names = await permissionNames(permissions);
@@ -36,21 +37,21 @@ async function buildInviteUrl(appId: string, permissions: string[]): Promise<str
 // User Install is enabled for the app in the Discord developer portal.
 function buildUserInstallUrl(appId: string): string {
     if (!appId) {
-        throw new Error("Cannot build a user-install URL: no application ID is known.");
+        throw new Error(t("calls.noAppIdInstall"));
     }
     return `https://discord.com/api/oauth2/authorize?client_id=${appId}&integration_type=1&scope=applications.commands`;
 }
 
 // a widget with no bot chosen can't say which one to show
 function widgetBot(id: unknown): BotEntry {
-    if (id === undefined || id === "") throw new Error("No bot is chosen for this widget. Remove it and add it again to pick one.");
+    if (id === undefined || id === "") throw new Error(t("calls.noBotForWidget"));
     return requireBot(id);
 }
 
 /** A Discord bot's session, or why the bot has none: servers, invites and user installs are Discord's. */
 function discordSession(entry: BotEntry): DiscordSession {
     if (entry.session instanceof DiscordSession) return entry.session;
-    throw new Error(`${entry.stored.name} is a ${PLATFORM_INFO[entry.stored.platform].name} bot. Servers, invite links and user installs are Discord's.`);
+    throw new Error(t("calls.discordOnly", { name: entry.stored.name, platform: PLATFORM_INFO[entry.stored.platform].name }));
 }
 
 /** The application id a Discord bot's links are made for. */
@@ -61,9 +62,9 @@ function discordAppId(entry: BotEntry): string {
 
 function requireGuild(entry: BotEntry, guildId: string) {
     const id = guildId.trim();
-    if (!id) throw new Error("A guild id is required.");
+    if (!id) throw new Error(t("calls.guildIdRequired"));
     const guild = discordSession(entry).requireClient().guilds.cache.get(id);
-    if (!guild) throw new Error(`Guild ${id} is not available to this bot.`);
+    if (!guild) throw new Error(t("calls.guildUnavailable", { id }));
     return guild;
 }
 
@@ -112,18 +113,18 @@ export const botChoices = () => byCreation([...bots.values()].map(summary)).map(
 function blocksBot(id: unknown): BotEntry {
     const entry = typeof id === "string" ? bots.get(id) : undefined;
     if (entry) return entry;
-    if (typeof id !== "string" || !id.trim()) throw new Error("Pick a bot with the Bot block.");
-    throw new Error(`There's no bot "${id}" in Bot Creator: it was deleted, or that isn't a bot. Pick one with the Bot block.`);
+    if (typeof id !== "string" || !id.trim()) throw new Error(t("calls.pickBot"));
+    throw new Error(t("calls.noSuchBot", { id }));
 }
 
 /** The credential the vault keeps for a bot of `platform`, as Bot Creator's token dialogs make it. */
 function credentialOf(platform: Platform, tokens: BotTokens): string {
     if (platform !== "slack") {
-        if (tokens.app !== null) throw new Error(`A ${PLATFORM_INFO[platform].name} bot has no app token. Leave App Token empty.`);
+        if (tokens.app !== null) throw new Error(t("calls.noAppToken", { platform: PLATFORM_INFO[platform].name }));
         return tokens.token.trim();
     }
-    if (tokens.app === null || !slackAppId(tokens.app)) throw new Error("A Slack bot needs its app-level token as its App Token. It starts with xapp-.");
-    if (!isSlackBotToken(tokens.token)) throw new Error("That isn't a Slack bot token. It starts with xoxb-.");
+    if (tokens.app === null || !slackAppId(tokens.app)) throw new Error(t("calls.needsAppToken"));
+    if (!isSlackBotToken(tokens.token)) throw new Error(t("platforms.slackCredential.notBotToken"));
     return slackCredential({ app: tokens.app, bot: tokens.token });
 }
 
@@ -132,7 +133,7 @@ export const blocksBots: BotsBlocksHost = {
     ids: () => byCreation([...bots.values()].map(summary)).map((bot) => bot.id),
     // as Bot Creator's Add Bot dialog: the token to the vault under the new bot's id, then the bot
     add: async (platform, tokens) => {
-        if (!isPlatform(platform)) throw new Error(`"${String(platform)}" isn't a platform Bot Creator makes bots for.`);
+        if (!isPlatform(platform)) throw new Error(t("calls.notPlatform", { platform: String(platform) }));
         const id = createBotId();
         await secretsApi.set(tokenName(id), credentialOf(platform, tokens), PANEL_ID);
         return (await addBot(id, platform)).id;
@@ -154,7 +155,7 @@ export const blocksBots: BotsBlocksHost = {
     },
     remove: async (id) => {
         const result = await deleteBot(blocksBot(id));
-        if ("refused" in result) throw new Error(`Couldn't remove its commands from its platform, so the bot is kept: ${result.refused} Delete it in Bot Creator to remove it anyway.`);
+        if ("refused" in result) throw new Error(t("calls.keptBecauseRefused", { refused: result.refused }));
     },
     setOn: async (id, on) => {
         requireReadable();

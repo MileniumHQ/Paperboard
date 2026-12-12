@@ -7,6 +7,7 @@ import { createSteamPictures } from "../../lib/steamAvatars";
 import type { PalworldSeen } from "./roster";
 import type { PalworldPlayer } from "./rest";
 import { useServer } from "../../lib/server";
+import { t } from "../../lang";
 
 interface Player extends RosterPlayer {
     userId: string;
@@ -41,24 +42,24 @@ export default function PalworldPlayers() {
             searchTerms={(player) => [player.userId]}
             avatar={(player, size) => <PlayerAvatar name={player.name} size={size} picture={pictures.of(player.userId, size)} />}
             notice={<PlayerPicturesFailure pictures={pictures} />}
-            playing={(player) => `Playing · level ${player.level ?? 0}`}
-            pickHint="Players appear here once they join. Pick one to see their level and to kick or ban them."
+            playing={(player) => t("games.palworld.players.playing", { level: player.level ?? 0 })}
+            pickHint={t("games.palworld.players.pickHint")}
             moderation={{
                 kick: (player) => calls.palworldKick({ userId: player.userId }),
                 ban: (player) => calls.palworldBan({ userId: player.userId }),
                 unban: (player) => calls.palworldUnban({ userId: player.userId }),
-                banNote: "Palworld bans the player's account, wherever they join from.",
-                needsServer: "Start the server to ban or unban. Palworld keeps its own ban list.",
+                banNote: t("games.palworld.players.banNote"),
+                needsServer: t("games.palworld.players.needsServer"),
             }}
             details={(player) => (
                 <>
                     <Show when={player().level !== undefined}>
-                        <tr><th>Level</th><td>{player().level}</td></tr>
+                        <tr><th>{t("games.palworld.players.level")}</th><td>{player().level}</td></tr>
                     </Show>
                     <Show when={player().online && player().ping !== undefined}>
-                        <tr><th>Ping</th><td>{Math.round(player().ping!)} ms</td></tr>
+                        <tr><th>{t("games.palworld.players.ping")}</th><td>{Math.round(player().ping!)} ms</td></tr>
                     </Show>
-                    <CopyRow label="User id" value={player().userId} />
+                    <CopyRow label={t("games.palworld.players.userId")} value={player().userId} />
                 </>
             )}
         />

@@ -6,6 +6,7 @@ import { driveOn } from "./client";
 import type { Found } from "./FoundView";
 import type { PlacedPlace, Places } from "./places";
 import { placeKey } from "./places";
+import { t } from "./lang";
 
 /** a pause in typing this long begins it */
 const TYPED_MS = 200;
@@ -35,8 +36,8 @@ export function createSearch(places: Places, scope: () => SearchScope) {
             setFailed(
                 answers.flatMap((answer, i) => {
                     if (answer.status === "fulfilled") return [];
-                    const name = places.computers().find(({ id: one }) => one === computers[i])?.name ?? "A computer";
-                    return [`${name} couldn't be searched: ${answer.reason instanceof Error ? answer.reason.message : String(answer.reason)}`];
+                    const name = places.computers().find(({ id: one }) => one === computers[i])?.name ?? t("common.aComputer");
+                    return [t("search.computerFailed", { computer: name, error: answer.reason instanceof Error ? answer.reason.message : String(answer.reason) })];
                 }),
             );
         });

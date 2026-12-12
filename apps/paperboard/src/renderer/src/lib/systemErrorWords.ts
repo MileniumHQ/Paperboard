@@ -2,49 +2,79 @@
 // that hit it ("connect ECONNREFUSED 127.0.0.1:1", "EACCES: permission
 // denied, open '/srv/a.tmp'"); here each says what happened in a sentence,
 // keeping the address or path. Any other text comes back as it was.
+import { t } from "../../../shared/lang";
 
 const NETWORK = /\b(?:connect|getaddrinfo|read|write) (ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|EHOSTUNREACH|ENETUNREACH)(?: ([^\s,]+))?/;
 const FILE = /\b(EACCES|EPERM|ENOSPC|ENOENT|EROFS|EEXIST|EBUSY): [^,]+, (\w+) '([^']+)'(?: -> '[^']+')?/;
 
-const NETWORK_WORDS: Record<string, (address: string) => string> = {
-    ECONNREFUSED: (at) => `Couldn't reach ${at}. Is the server running?`,
-    ENOTFOUND: (at) => `Couldn't find ${at}. Check the address.`,
-    EAI_AGAIN: (at) => `Couldn't look up ${at}. Check the network connection.`,
-    ETIMEDOUT: (at) => `${at} didn't answer in time.`,
-    ECONNRESET: (at) => `${at} closed the connection.`,
-    EHOSTUNREACH: (at) => `Couldn't reach ${at}: this computer has no route to it.`,
-    ENETUNREACH: (at) => `Couldn't reach ${at}: this computer isn't on a network that leads there.`,
-};
+function networkWords(code: string, at: string): string {
+    switch (code) {
+        case "ECONNREFUSED":
+            return t("systemError.refused", { at });
+        case "ENOTFOUND":
+            return t("systemError.notFound", { at });
+        case "EAI_AGAIN":
+            return t("systemError.lookup", { at });
+        case "ETIMEDOUT":
+            return t("systemError.timedOut", { at });
+        case "ECONNRESET":
+            return t("systemError.reset", { at });
+        case "EHOSTUNREACH":
+            return t("systemError.noRoute", { at });
+        default:
+            return t("systemError.noNetwork", { at });
+    }
+}
 
-// what the call was doing to the path, for a refusal
-const DOING: Record<string, string> = {
-    open: "open",
-    read: "read",
-    write: "write",
-    mkdir: "make",
-    rename: "move",
-    copyfile: "copy",
-    unlink: "delete",
-    rmdir: "delete",
-    rm: "delete",
-    scandir: "list",
-    opendir: "list",
-};
+// a refusal, said by what the call was doing to the path
+function notAllowed(path: string, call: string): string {
+    switch (call) {
+        case "open":
+            return t("systemError.notAllowedOpen", { path });
+        case "read":
+            return t("systemError.notAllowedRead", { path });
+        case "write":
+            return t("systemError.notAllowedWrite", { path });
+        case "mkdir":
+            return t("systemError.notAllowedMake", { path });
+        case "rename":
+            return t("systemError.notAllowedMove", { path });
+        case "copyfile":
+            return t("systemError.notAllowedCopy", { path });
+        case "unlink":
+        case "rmdir":
+        case "rm":
+            return t("systemError.notAllowedDelete", { path });
+        case "scandir":
+        case "opendir":
+            return t("systemError.notAllowedList", { path });
+        default:
+            return t("systemError.notAllowedUse", { path });
+    }
+}
 
-const FILE_WORDS: Record<string, (path: string, call: string) => string> = {
-    EACCES: (path, call) => `Paperboard isn't allowed to ${DOING[call] ?? "use"} ${path}.`,
-    EPERM: (path, call) => `Paperboard isn't allowed to ${DOING[call] ?? "use"} ${path}.`,
-    ENOSPC: (path) => `The disk is full, so ${path} couldn't be written.`,
-    ENOENT: (path) => `${path} doesn't exist.`,
-    EROFS: (path) => `${path} is on a read-only disk.`,
-    EEXIST: (path) => `${path} already exists.`,
-    EBUSY: (path) => `${path} is in use by another program.`,
-};
+function fileWords(code: string, path: string, call: string): string {
+    switch (code) {
+        case "EACCES":
+        case "EPERM":
+            return notAllowed(path, call);
+        case "ENOSPC":
+            return t("systemError.diskFull", { path });
+        case "ENOENT":
+            return t("systemError.missing", { path });
+        case "EROFS":
+            return t("systemError.readOnly", { path });
+        case "EEXIST":
+            return t("systemError.exists", { path });
+        default:
+            return t("systemError.busy", { path });
+    }
+}
 
 export function systemErrorWords(text: string): string {
     const network = NETWORK.exec(text);
-    if (network) return text.replace(network[0], () => NETWORK_WORDS[network[1]](network[2] ?? "the server"));
+    if (network) return text.replace(network[0], () => networkWords(network[1], network[2] ?? t("systemError.theServer")));
     const file = FILE.exec(text);
-    if (file) return text.replace(file[0], () => FILE_WORDS[file[1]](file[3], file[2]));
+    if (file) return text.replace(file[0], () => fileWords(file[1], file[3], file[2]));
     return text;
 }

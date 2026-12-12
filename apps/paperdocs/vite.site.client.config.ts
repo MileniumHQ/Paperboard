@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
+import { paperStrings } from "@mileniumhq/paperapi/vite";
 import { docsSearchPlugin } from "./vite-plugin-docs-search.ts";
 import { paperuiAlias } from "./vite.site.shared.ts";
 
@@ -12,7 +13,7 @@ export default defineConfig({
     // ssr: true here means "compiled for the same markup the server produced":
     // the docs app and the islands render client-side, but the components must
     // match the server build.
-    plugins: [docsSearchPlugin(), solid({ ssr: true })],
+    plugins: [docsSearchPlugin(), solid({ ssr: true }), paperStrings()],
     resolve: { alias: paperuiAlias },
     build: {
         outDir: "dist",

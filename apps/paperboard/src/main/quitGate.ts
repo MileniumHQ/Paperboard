@@ -10,6 +10,7 @@ import { askQuestion, frontQuestion } from "./askQuestion";
 import { askShell } from "./shellAsk";
 import { logger } from "daemon/core/logger";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../shared/lang";
 
 // each window holding unsaved work, with what drops it once the window is gone
 const unsaved = new Map<WebContents, () => void>();
@@ -92,7 +93,7 @@ export function holdQuit(event: { preventDefault(): void }, question: () => Ques
     }
     quitting = askToQuit(question(), window).catch((err) => {
         logger.error("[Main] the quit could not be asked about, so Paperboard stays open:", err);
-        dialog.showErrorBox("Paperboard didn't quit", `It couldn't ask whether to: ${errorMessage(err)}`);
+        dialog.showErrorBox(t("quit.failed"), t("quit.failedBody", { reason: errorMessage(err) }));
     }).finally(() => {
         quitting = null;
     });

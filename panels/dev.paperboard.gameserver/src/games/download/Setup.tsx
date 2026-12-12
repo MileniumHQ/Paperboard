@@ -21,6 +21,7 @@ import { useServer } from "../../lib/server";
 import { createDownloadInstall } from "./installRows";
 import ReleaseSelector from "./ReleaseSelector";
 import { softwareOf, type DownloadGame, type DownloadStatus } from "./types";
+import { t } from "../../lang";
 
 /**
  * Setup for a game Paperboard downloads from its publisher. A game with a
@@ -64,7 +65,7 @@ export function downloadSetup<S extends string>(game: DownloadGame<S>) {
             );
         }
 
-        const checking: InstallLoaderItem = { label: `Checking ${game.name}`, done: "", percent: () => 0, status: () => "indeterminate" };
+        const checking: InstallLoaderItem = { label: t("games.download.setup.checking", { game: game.name }), done: "", percent: () => 0, status: () => "indeterminate" };
         const rows = () => {
             if (chooses || started()) return install.rows(props.software, props.version);
             const status = props.status.value();
@@ -76,10 +77,10 @@ export function downloadSetup<S extends string>(game: DownloadGame<S>) {
                 rows={rows()}
                 error={install.error()}
                 onRetry={() => void run()}
-                actions={chooses ? <PaperButton onClick={() => { install.reset(); wizard?.setCurrentStep(versionIndex); }}>Change version</PaperButton> : undefined}
+                actions={chooses ? <PaperButton onClick={() => { install.reset(); wizard?.setCurrentStep(versionIndex); }}>{t("games.download.setup.changeVersion")}</PaperButton> : undefined}
             >
                 <Show when={props.status.error()}>
-                    {(err) => <PaperError title={`Couldn't check ${game.name}`} error={err()} action={{ label: "Try again", disabled: props.status.loading(), onClick: () => void props.status.reload() }} />}
+                    {(err) => <PaperError title={t("games.download.checkFailed", { game: game.name })} error={err()} action={{ label: t("games.shared.tryAgain"), disabled: props.status.loading(), onClick: () => void props.status.reload() }} />}
                 </Show>
                 <UnsupportedHost game={softwareOf(game, props.software).name} host={props.status.value()?.hosts[props.software] ?? null} />
             </InstallStepView>
@@ -96,12 +97,12 @@ export function downloadSetup<S extends string>(game: DownloadGame<S>) {
         const chosen = () => softwareOf(game, software());
 
         return (
-            <PaperWizard showProgress={false} hideBack={true} finishLabel="Finish Setup" finishVariant="success" onComplete={props.onComplete}>
+            <PaperWizard showProgress={false} hideBack={true} finishLabel={t("games.shared.finishSetup")} finishVariant="success" onComplete={props.onComplete}>
                 {choosesSoftware && (
-                    <PaperWizardStep name="Server Software" index={0}>
+                    <PaperWizardStep name={t("games.download.setup.softwareStep")} index={0}>
                         <PaperCenteredInterface size="large" height="auto">
                             <PaperFlex direction="column" gap="half">
-                                <PaperText preset="title">Server Software</PaperText>
+                                <PaperText preset="title">{t("games.download.setup.softwareTitle")}</PaperText>
                                 <Show when={game.pickSoftware}>{(text) => <PaperText preset="body">{text()}</PaperText>}</Show>
                                 <PaperSelector
                                     name="downloadSoftware"
@@ -126,19 +127,19 @@ export function downloadSetup<S extends string>(game: DownloadGame<S>) {
                 )}
 
                 {chooses && (
-                    <PaperWizardStep name="Choose Version" index={versionIndex} canProceed={host()?.supported === true}>
+                    <PaperWizardStep name={t("games.download.setup.versionStep")} index={versionIndex} canProceed={host()?.supported === true}>
                         <PaperCenteredInterface size="large" height="auto">
                             <PaperFlex direction="column" gap="half">
-                                <PaperText preset="title">Choose Version</PaperText>
+                                <PaperText preset="title">{t("games.download.setup.versionTitle")}</PaperText>
                                 <PaperText preset="body">
-                                    Select a release for your {chosen().name} dedicated server.{game.versionNote ? ` ${game.versionNote}` : ""}
+                                    {t("games.download.setup.selectRelease", { name: chosen().name })}{game.versionNote ? ` ${game.versionNote}` : ""}
                                 </PaperText>
                                 <Show when={status.error()}>
                                     {(err) => (
                                         <PaperError
-                                            title={`Couldn't check ${game.name}`}
+                                            title={t("games.download.checkFailed", { game: game.name })}
                                             error={err()}
-                                            action={{ label: "Try again", disabled: status.loading(), onClick: () => void status.reload() }}
+                                            action={{ label: t("games.shared.tryAgain"), disabled: status.loading(), onClick: () => void status.reload() }}
                                         />
                                     )}
                                 </Show>
@@ -149,7 +150,7 @@ export function downloadSetup<S extends string>(game: DownloadGame<S>) {
                     </PaperWizardStep>
                 )}
 
-                <PaperWizardStep name="Install" index={installIndex}>
+                <PaperWizardStep name={t("common.install")} index={installIndex}>
                     <InstallStep software={software()} version={version()} status={status} />
                 </PaperWizardStep>
             </PaperWizard>

@@ -10,6 +10,7 @@ import { SOFTWARE_NAMES, getRequiredJavaVersion } from "../../lib/software";
 import { minecraftOptions } from "./options";
 import { minecraftEula } from "./eula";
 import { MINECRAFT_CALLS, type CallName } from "../../service/contract";
+import { t } from "../../lang";
 
 export function minecraftSoftware(value: string): ServerSoftwareType {
     if (!Object.hasOwn(SOFTWARE, value)) throw new Error(`Unsupported Minecraft software: ${value}`);
@@ -30,25 +31,25 @@ export const minecraft: GameDefinition = {
         const software = minecraftSoftware(raw);
         const ready = (cap: CapabilityName) => !semver.coerce(version) || versionSupports(version, cap);
         const tabs: GameTab[] = [
-            tab("overview", "Overview", "dashboard", undefined, { variant: "fill", compactVariant: "page" }),
-            tab("chat", "Chat", "chat", "Play", { variant: "fill" }),
-            ...(ready("playerStats") ? [tab("players", "Players", "group", "Play", { variant: "fill", width: "full" })] : []),
-            ...(ready("mapRendering") ? [tab("map", "Map", "map", "Play", { variant: "full" })] : []),
-            ...(CROSSPLAY[software] ? [tab("crossplay", "Crossplay", "devices", "Play")] : []),
-            ...(ready("worldManager") ? [tab("worlds", "Worlds", "public", "World")] : []),
-            tab("gamerules", "Game Rules", "list_alt_check", "World"),
-            ...(ready("datapacks") ? [tab("datapacks", "Datapacks", "dataset", "World")] : []),
-            tab("resourcepack", "Resource Pack", "texture", "World"),
-            tab("versions", "Versions", "deployed_code", "Software"),
-            ...(software !== "vanilla" ? [tab("loader", "Loader", "settings_applications", "Software")] : []),
-            ...(SOFTWARE[software].addons ? [tab("plugins", SOFTWARE[software].addons?.kind === "mod" ? "Mods" : "Plugins", "extension", "Software")] : []),
-            ...(MODPACK_LOADER[software] ? [tab("modpacks", "Modpacks", "package_2", "Software")] : []),
-            tab("options", "Options", "tune", "Server", { owner: "shared" }),
-            tab("files", "Files", "folder", "Server", { owner: "shared", variant: "fill" }),
-            tab("logs", "Logs", "description", "Server", { owner: "shared", variant: "fill" }),
-            tab("backups", "Backups", "backup", "Server", { owner: "shared" }),
+            tab("overview", t("games.shared.tabs.overview"), "dashboard", undefined, { variant: "fill", compactVariant: "page" }),
+            tab("chat", t("games.shared.tabs.chat"), "chat", t("games.shared.tabGroups.play"), { variant: "fill" }),
+            ...(ready("playerStats") ? [tab("players", t("games.shared.tabs.players"), "group", t("games.shared.tabGroups.play"), { variant: "fill", width: "full" })] : []),
+            ...(ready("mapRendering") ? [tab("map", t("games.shared.tabs.map"), "map", t("games.shared.tabGroups.play"), { variant: "full" })] : []),
+            ...(CROSSPLAY[software] ? [tab("crossplay", t("games.minecraft.tabs.crossplay"), "devices", t("games.shared.tabGroups.play"))] : []),
+            ...(ready("worldManager") ? [tab("worlds", t("games.minecraft.tabs.worlds"), "public", t("games.shared.tabGroups.world"))] : []),
+            tab("gamerules", t("games.minecraft.tabs.gameRules"), "list_alt_check", t("games.shared.tabGroups.world")),
+            ...(ready("datapacks") ? [tab("datapacks", t("games.minecraft.tabs.datapacks"), "dataset", t("games.shared.tabGroups.world"))] : []),
+            tab("resourcepack", t("games.minecraft.tabs.resourcePack"), "texture", t("games.shared.tabGroups.world")),
+            tab("versions", t("games.shared.tabs.versions"), "deployed_code", t("games.shared.tabGroups.software")),
+            ...(software !== "vanilla" ? [tab("loader", t("games.minecraft.tabs.loader"), "settings_applications", t("games.shared.tabGroups.software"))] : []),
+            ...(SOFTWARE[software].addons ? [tab("plugins", SOFTWARE[software].addons?.kind === "mod" ? t("games.shared.tabs.mods") : t("games.minecraft.tabs.plugins"), "extension", t("games.shared.tabGroups.software"))] : []),
+            ...(MODPACK_LOADER[software] ? [tab("modpacks", t("games.minecraft.tabs.modpacks"), "package_2", t("games.shared.tabGroups.software"))] : []),
+            tab("options", t("games.shared.tabs.options"), "tune", t("games.shared.tabGroups.server"), { owner: "shared" }),
+            tab("files", t("games.shared.tabs.files"), "folder", t("games.shared.tabGroups.server"), { owner: "shared", variant: "fill" }),
+            tab("logs", t("games.shared.tabs.logs"), "description", t("games.shared.tabGroups.server"), { owner: "shared", variant: "fill" }),
+            tab("backups", t("games.shared.tabs.backups"), "backup", t("games.shared.tabGroups.server"), { owner: "shared" }),
             AUTOMATION_TAB,
-            tab("advanced", "Advanced", "settings", "Server", { owner: "shared" }),
+            tab("advanced", t("games.shared.tabs.advanced"), "settings", t("games.shared.tabGroups.server"), { owner: "shared" }),
         ];
         // Roster/moderation remains supported independently of the statistics tab.
         // Call names stay stable; optional game features are checked here
@@ -72,7 +73,7 @@ export const minecraft: GameDefinition = {
             tabs,
             calls: MINECRAFT_CALLS.filter((id) => !unavailable.has(id)),
             widgets: ["status", "players", "console", "motd"],
-            packages: java ? [{ id: java, purpose: "Minecraft Java runtime" }] : [],
+            packages: java ? [{ id: java, purpose: t("games.minecraft.javaPurpose") }] : [],
             nameBook: "usercache.json",
         };
     },

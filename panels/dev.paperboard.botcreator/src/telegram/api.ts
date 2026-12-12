@@ -1,6 +1,7 @@
 // Which Telegram Bot API the bots talk to, and grammY, loaded the first
 // time a Telegram bot needs it: a service with no Telegram bot never
 // imports it. Types come from `import type`, values from loadGrammy().
+import { t } from "../lang";
 import type { Api } from "grammy";
 import { endpointsApi, errorMessage } from "@mileniumhq/paperapi";
 import { PANEL_ID } from "../bots";
@@ -38,9 +39,9 @@ export async function tokenApi(token: string): Promise<Api> {
     return new Api(token, { apiRoot: await telegramApiRoot(), timeoutSeconds: CALL_TIMEOUT_SECONDS });
 }
 
-export const CONFLICT_MESSAGE = "Another program is running this bot with the same token. Stop it, or reset the token in BotFather.";
-const WEBHOOK_MESSAGE = "Another program gets this bot's messages through a webhook. Stop it and remove its webhook, or reset the token in BotFather.";
-const REVOKED_MESSAGE = "Telegram doesn't accept this bot's token. It was mistyped, reset or revoked in BotFather.";
+export const conflictMessage = () => t("telegram.apiErrors.conflict");
+const webhookMessage = () => t("telegram.apiErrors.webhook");
+const revokedMessage = () => t("telegram.apiErrors.revoked");
 
 /** What the Bot API refused, as a person reads it; null when it isn't the Bot API's refusal. */
 function apiRefusal(err: unknown): { code: number; description: string } | null {
@@ -53,8 +54,8 @@ function apiRefusal(err: unknown): { code: number; description: string } | null 
 export function fatalReason(err: unknown): string | null {
     const refusal = apiRefusal(err);
     if (!refusal) return null;
-    if (refusal.code === 401 || refusal.code === 404) return REVOKED_MESSAGE;
-    if (refusal.code === 409) return /webhook/i.test(refusal.description) ? WEBHOOK_MESSAGE : CONFLICT_MESSAGE;
+    if (refusal.code === 401 || refusal.code === 404) return revokedMessage();
+    if (refusal.code === 409) return /webhook/i.test(refusal.description) ? webhookMessage() : conflictMessage();
     return null;
 }
 
@@ -76,10 +77,10 @@ export function telegramError(err: unknown): string {
         let said = refusal.description.replace(/^(Bad Request|Forbidden|Conflict|Too Many Requests): /, "");
         // some refusals are a bare code (TOPIC_ID_INVALID): read it as words
         if (/^[A-Z][A-Z_]+$/.test(said)) said = said.replaceAll("_", " ").toLowerCase().replace(/\bid\b/g, "ID");
-        return withoutToken(said ? said[0].toUpperCase() + said.slice(1) : `Telegram refused it (${refusal.code})`);
+        return withoutToken(said ? said[0].toUpperCase() + said.slice(1) : t("telegram.apiErrors.refused", { code: String(refusal.code) }));
     }
     if (err && typeof err === "object" && (err as { name?: unknown }).name === "HttpError") {
-        return withoutToken(`Telegram couldn't be reached: ${errorMessage((err as { error?: unknown }).error ?? err)}`);
+        return withoutToken(t("platforms.unreachable", { platform: "Telegram", error: errorMessage((err as { error?: unknown }).error ?? err) }));
     }
     return withoutToken(errorMessage(err));
 }

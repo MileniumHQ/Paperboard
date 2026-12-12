@@ -6,8 +6,8 @@ import { showError } from "@mileniumhq/paperui";
 const KEPT = 50;
 
 interface Done {
-    /** what it was, as "Couldn't undo …" says it */
-    what: string;
+    /** what is said when it can't be taken back: "Couldn't undo …" */
+    failed: string;
     undo: () => Promise<void>;
 }
 
@@ -24,21 +24,21 @@ export function createUndo() {
         try {
             await one.undo();
         } catch (err) {
-            showError(`Couldn't undo ${one.what}`, err);
+            showError(one.failed, err);
         } finally {
             setBusy(false);
         }
     }
 
     return {
-        /** It was done, and can be taken back; what takes back exactly this, for an Undo button. */
-        add(what: string, undo: () => Promise<void>): () => void {
-            const one = { what, undo };
+        /** It was done, and can be taken back (`failed` is said if it can't be); what takes back exactly this, for an Undo button. */
+        add(failed: string, undo: () => Promise<void>): () => void {
+            const one = { failed, undo };
             setDone((all) => [...all, one].slice(-KEPT));
             return () => void take(one);
         },
-        /** what the last one was, if there is one */
-        last: () => done().at(-1)?.what ?? null,
+        /** what is said if the last one can't be taken back, if there is one */
+        last: () => done().at(-1)?.failed ?? null,
         undo: () => {
             const one = done().at(-1);
             if (one) void take(one);

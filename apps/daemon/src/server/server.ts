@@ -51,6 +51,7 @@ import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { isCompiledCrane, SelfUpdater } from "../packages/selfUpdate";
 import { restartsOnFailure } from "../system/serviceManager";
 import { windowsFirewallWarning } from "../system/windowsFirewall";
+import { t } from "../lang";
 
 export const DEFAULT_PORT =
     Number(process.env.PAPERCRANE_PORT) || DEFAULT_LISTEN_PORT;
@@ -580,21 +581,20 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
             // files; a panel whose files could not be put back says so, and its
             // service stays stopped rather than run on them half swapped. When which
             // panel is not known, no service starts.
-            const keptUntilNextStart = "and its service stays stopped until Paperboard starts again and tries once more.";
             try {
                 for (const failed of backupServiceFor(engine).recoverAtStartup()) {
-                    const message = `${failed.error}. Its original files are kept at ${failed.kept}, ${keptUntilNextStart}`;
+                    const message = t("restore.interruptedKept", { reason: failed.error, folder: failed.kept });
                     if (failed.panelId === null) {
                         logger.error(`[Paperboard Server] an interrupted restore could not be read or undone: ${message}`);
-                        panelServices.holdBackAll(`An interrupted restore of an unknown panel couldn't be undone: ${failed.error}. Its files are kept at ${failed.kept}; no panel's service starts until Paperboard starts again and tries once more.`);
+                        panelServices.holdBackAll(t("restore.interruptedUnknownPanel", { reason: failed.error, folder: failed.kept }));
                         continue;
                     }
-                    problemsFor(engine).report(failed.panelId, { key: "paperboard:interrupted-restore", title: "An interrupted restore couldn't be undone", message: clipProblemReport({ title: "", message }).message });
-                    panelServices.holdBack(failed.panelId, `An interrupted restore couldn't be undone: ${message}`);
+                    problemsFor(engine).report(failed.panelId, { key: "paperboard:interrupted-restore", title: t("restore.interruptedTitle"), message: clipProblemReport({ title: "", message }).message });
+                    panelServices.holdBack(failed.panelId, t("restore.interruptedHeld", { message }));
                 }
             } catch (err) {
                 logger.error("[Paperboard Server] interrupted restores could not be looked for in backups/.work:", err);
-                panelServices.holdBackAll(`Paperboard couldn't look for interrupted restores (${errorMessage(err)}), so no panel's service starts on files a restore may have left half swapped until Paperboard starts again and tries once more.`);
+                panelServices.holdBackAll(t("restore.lookFailed", { reason: errorMessage(err) }));
             }
 
             // Start background services for installed panels

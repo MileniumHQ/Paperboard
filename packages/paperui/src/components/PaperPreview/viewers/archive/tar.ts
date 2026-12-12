@@ -3,6 +3,7 @@
 // skipping over the data, so only the headers are ever fetched.
 
 import { ARCHIVE_LISTING_ENTRIES, type ArchiveEntry, type ArchiveListing } from "./types";
+import { damaged, unreadable } from "./errors";
 
 const BLOCK = 512;
 
@@ -29,7 +30,7 @@ function number(block: Uint8Array, start: number, length: number): number {
     }
     const digits = field(block, start, length).trim();
     if (digits === "") return 0;
-    if (!/^[0-7]+$/.test(digits)) throw new Error("isn't a tar archive: a header has a number that isn't octal");
+    if (!/^[0-7]+$/.test(digits)) throw unreadable("a tar header has a number that isn't octal");
     return parseInt(digits, 8);
 }
 
@@ -78,7 +79,7 @@ export async function listTar(read: TarReader, cut: () => boolean): Promise<Arch
             // ends with zero blocks, or just ends; but a cap that cut the bytes means there was more
             return { entries, total: cut() && block.length < BLOCK ? null : entries.length };
         }
-        if (!isTarHeader(block)) throw new Error(entries.length === 0 ? "isn't a tar archive" : "is damaged: a tar header's checksum is wrong");
+        if (!isTarHeader(block)) throw entries.length === 0 ? unreadable("its first block isn't a tar header") : damaged("a tar header's checksum is wrong");
         if (entries.length >= ARCHIVE_LISTING_ENTRIES) return { entries, total: null };
         const type = String.fromCharCode(block[156] || 0x30);
         let size = number(block, 124, 12);

@@ -1,3 +1,4 @@
+import { t } from "../../lang";
 // PalWorldSettings.ini holds every setting on one line:
 //   [/Script/Pal.PalGameWorldSettings]
 //   OptionSettings=(Difficulty=None,ExpRate=1.000000,ServerName="My server",...)
@@ -25,7 +26,7 @@ function splitTopLevel(body: string): string[] {
             current = "";
         } else current += char;
     }
-    if (quoted || depth !== 0) throw new Error("PalWorldSettings.ini has an unclosed quote or parenthesis in OptionSettings");
+    if (quoted || depth !== 0) throw new Error(t("games.palworld.ini.unclosed"));
     if (current) parts.push(current);
     return parts;
 }
@@ -33,12 +34,12 @@ function splitTopLevel(body: string): string[] {
 /** The OptionSettings entries, in file order. Throws when the file has none. */
 export function parseOptionSettings(text: string): IniEntry[] {
     const line = text.split(/\r?\n/).find((l) => l.startsWith("OptionSettings="));
-    if (!line) throw new Error("PalWorldSettings.ini has no OptionSettings line");
+    if (!line) throw new Error(t("games.palworld.ini.noOptionSettings"));
     const value = line.slice("OptionSettings=".length).trim();
-    if (!value.startsWith("(") || !value.endsWith(")")) throw new Error("PalWorldSettings.ini's OptionSettings is not wrapped in parentheses");
+    if (!value.startsWith("(") || !value.endsWith(")")) throw new Error(t("games.palworld.ini.notWrapped"));
     return splitTopLevel(value.slice(1, -1)).map((part) => {
         const at = part.indexOf("=");
-        if (at <= 0) throw new Error(`PalWorldSettings.ini has an OptionSettings entry without a value: ${part}`);
+        if (at <= 0) throw new Error(t("games.palworld.ini.noValue", { entry: part }));
         return { key: part.slice(0, at).trim(), raw: part.slice(at + 1) };
     });
 }
@@ -65,20 +66,20 @@ export function decode(raw: string, type: IniType, key: string): string | number
     switch (type) {
         case "string":
             if (value === "") return "";
-            if (!/^".*"$/.test(value)) throw new Error(`PalWorldSettings.ini: ${key} is not a quoted string`);
+            if (!/^".*"$/.test(value)) throw new Error(t("games.palworld.ini.notQuoted", { key }));
             return value.slice(1, -1);
         case "bool":
             if (/^true$/i.test(value)) return true;
             if (/^false$/i.test(value)) return false;
-            throw new Error(`PalWorldSettings.ini: ${key} is not True or False`);
+            throw new Error(t("games.palworld.ini.notBoolean", { key }));
         case "float":
         case "int": {
             const number = Number(value);
-            if (value === "" || !Number.isFinite(number)) throw new Error(`PalWorldSettings.ini: ${key} is not a number`);
+            if (value === "" || !Number.isFinite(number)) throw new Error(t("games.palworld.ini.notNumber", { key }));
             return number;
         }
         case "enum":
-            if (!/^[A-Za-z0-9_]+$/.test(value)) throw new Error(`PalWorldSettings.ini: ${key} is not a setting name`);
+            if (!/^[A-Za-z0-9_]+$/.test(value)) throw new Error(t("games.palworld.ini.notSettingName", { key }));
             return value;
     }
 }
@@ -87,19 +88,19 @@ export function decode(raw: string, type: IniType, key: string): string | number
 export function encode(value: unknown, type: IniType, key: string): string {
     switch (type) {
         case "string":
-            if (typeof value !== "string" || /["\\\r\n]/.test(value)) throw new Error(`${key} can't hold quotes, backslashes or line breaks`);
+            if (typeof value !== "string" || /["\\\r\n]/.test(value)) throw new Error(t("games.palworld.ini.noQuotes", { key }));
             return `"${value}"`;
         case "bool":
-            if (typeof value !== "boolean") throw new Error(`${key} must be on or off`);
+            if (typeof value !== "boolean") throw new Error(t("games.palworld.ini.onOrOff", { key }));
             return value ? "True" : "False";
         case "float":
-            if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${key} must be a number`);
+            if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(t("games.palworld.ini.mustBeNumber", { key }));
             return value.toFixed(6);
         case "int":
-            if (!Number.isInteger(value)) throw new Error(`${key} must be a whole number`);
+            if (!Number.isInteger(value)) throw new Error(t("games.palworld.ini.mustBeWhole", { key }));
             return String(value);
         case "enum":
-            if (typeof value !== "string" || !/^[A-Za-z0-9_]+$/.test(value)) throw new Error(`${key} must be a setting name`);
+            if (typeof value !== "string" || !/^[A-Za-z0-9_]+$/.test(value)) throw new Error(t("games.palworld.ini.mustBeSettingName", { key }));
             return value;
     }
 }

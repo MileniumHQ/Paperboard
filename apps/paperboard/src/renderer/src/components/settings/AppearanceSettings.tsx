@@ -2,8 +2,7 @@ import { createMemo, Show } from "solid-js";
 import { PaperPage, PaperSelectMenu, PaperSelectMenuItem, PaperSettingItem, PaperSettingList, PaperToggle } from "@mileniumhq/paperui";
 import { effectiveLook } from "../../../../shared/graphics";
 import { SettingsLoadError, type AppSettingsPage } from "./appSettingsPage";
-
-const NO_GPU = "On because this computer has no graphics card, and Paperboard would lag with it off.";
+import { t } from "../../../../shared/lang";
 
 /** Settings' Appearance page. */
 export default function AppearanceSettings(props: { page: AppSettingsPage }) {
@@ -22,18 +21,18 @@ export default function AppearanceSettings(props: { page: AppSettingsPage }) {
                 <PaperSettingList autoHeight value={value()} onValueChange={(next) => props.page.onChange({ ...props.page.settings, ...next })}>
                     {/* a host that follows the system's light and dark and its motion (the phone app) */}
                     <Show when={props.page.appearance !== "system"}>
-                        <PaperSettingItem title="Theme" description="Match the operating system's appearance, or force light or dark.">
+                        <PaperSettingItem title={t("appearance.theme")} description={t("appearance.themeHint")}>
                             <PaperSelectMenu name="darkMode" value={props.page.settings.darkMode} fullWidth={!props.page.compact}>
-                                <PaperSelectMenuItem value="system" icon="contrast">System</PaperSelectMenuItem>
-                                <PaperSelectMenuItem value="light" icon="light_mode">Light</PaperSelectMenuItem>
-                                <PaperSelectMenuItem value="dark" icon="dark_mode">Dark</PaperSelectMenuItem>
+                                <PaperSelectMenuItem value="system" icon="contrast">{t("appearance.system")}</PaperSelectMenuItem>
+                                <PaperSelectMenuItem value="light" icon="light_mode">{t("appearance.light")}</PaperSelectMenuItem>
+                                <PaperSelectMenuItem value="dark" icon="dark_mode">{t("appearance.dark")}</PaperSelectMenuItem>
                             </PaperSelectMenu>
                         </PaperSettingItem>
-                        <PaperSettingItem title="Disable animations" description={look().animationsByDefault ? NO_GPU : "Turns off animations and transitions."}>
+                        <PaperSettingItem title={t("appearance.disableAnimations")} description={look().animationsByDefault ? t("appearance.noGpu") : t("appearance.disableAnimationsHint")}>
                             <PaperToggle name="disableAnimations" checked={look().disableAnimations} />
                         </PaperSettingItem>
                     </Show>
-                    <PaperSettingItem title="Disable blur" description={look().blurByDefault ? NO_GPU : "Turns off the blur behind dialogs and overlays."}>
+                    <PaperSettingItem title={t("appearance.disableBlur")} description={look().blurByDefault ? t("appearance.noGpu") : t("appearance.disableBlurHint")}>
                         <PaperToggle name="disableBlur" checked={look().disableBlur} />
                     </PaperSettingItem>
                 </PaperSettingList>

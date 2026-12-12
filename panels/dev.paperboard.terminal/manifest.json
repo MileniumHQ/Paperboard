@@ -17,6 +17,32 @@
             "options": [{ "id": "command", "label": "Command" }]
         }
     ],
+    "languages": {
+        "es-419": {
+            "description": "La línea de comandos de cada computadora, en pestañas",
+            "widgets": {
+                "pinned-command": {
+                    "name": "Comando fijado",
+                    "description": "Ejecuta un comando guardado y muestra cómo terminó la última vez",
+                    "options": {
+                        "command": "Comando"
+                    }
+                }
+            }
+        },
+        "fr-CA": {
+            "description": "La ligne de commande de chaque ordinateur, dans des onglets",
+            "widgets": {
+                "pinned-command": {
+                    "name": "Commande épinglée",
+                    "description": "Exécute une commande enregistrée et montre comment elle s’est terminée la dernière fois",
+                    "options": {
+                        "command": "Commande"
+                    }
+                }
+            }
+        }
+    },
     "store": {
         "about": "./store/about.md",
         "screenshots": [
@@ -51,6 +77,80 @@
                 "name": "xterm.js",
                 "detail": "Rendering the terminal"
             }
-        ]
+        ],
+        "languages": {
+            "es-419": {
+                "about": "./store/es-419/about.md",
+                "screenshots": [
+                    {
+                        "light": "./store/es-419/1-light.png",
+                        "dark": "./store/es-419/1-dark.png",
+                        "alt": "Dos shells lado a lado, con pestañas de todas las computadoras"
+                    },
+                    {
+                        "light": "./store/es-419/2-light.png",
+                        "dark": "./store/es-419/2-dark.png",
+                        "alt": "Comandos guardados a un clic de la barra de pestañas, con el resultado de su última ejecución"
+                    },
+                    {
+                        "light": "./store/es-419/3-light.png",
+                        "dark": "./store/es-419/3-dark.png",
+                        "alt": "Administración de comandos guardados, con el código de salida y la salida de cada ejecución"
+                    },
+                    {
+                        "light": "./store/es-419/4-light.png",
+                        "dark": "./store/es-419/4-dark.png",
+                        "alt": "Busca en todo lo que ha mostrado una terminal"
+                    },
+                    {
+                        "light": "./store/es-419/5-light.png",
+                        "dark": "./store/es-419/5-dark.png",
+                        "alt": "Comandos guardados fijados en Inicio"
+                    }
+                ],
+                "credits": [
+                    {
+                        "name": "xterm.js",
+                        "detail": "Dibuja la terminal"
+                    }
+                ]
+            },
+            "fr-CA": {
+                "about": "./store/fr-CA/about.md",
+                "screenshots": [
+                    {
+                        "light": "./store/fr-CA/1-light.png",
+                        "dark": "./store/fr-CA/1-dark.png",
+                        "alt": "Deux shells côte à côte, avec des onglets de tous les ordinateurs"
+                    },
+                    {
+                        "light": "./store/fr-CA/2-light.png",
+                        "dark": "./store/fr-CA/2-dark.png",
+                        "alt": "Les commandes enregistrées, à un clic de la barre d’onglets, avec le résultat de leur dernière exécution"
+                    },
+                    {
+                        "light": "./store/fr-CA/3-light.png",
+                        "dark": "./store/fr-CA/3-dark.png",
+                        "alt": "La gestion des commandes enregistrées, avec le code de sortie et la sortie de chaque exécution"
+                    },
+                    {
+                        "light": "./store/fr-CA/4-light.png",
+                        "dark": "./store/fr-CA/4-dark.png",
+                        "alt": "Cherchez dans tout ce qu’un terminal a affiché"
+                    },
+                    {
+                        "light": "./store/fr-CA/5-light.png",
+                        "dark": "./store/fr-CA/5-dark.png",
+                        "alt": "Des commandes enregistrées épinglées à l’Accueil"
+                    }
+                ],
+                "credits": [
+                    {
+                        "name": "xterm.js",
+                        "detail": "Affiche le terminal"
+                    }
+                ]
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 import { gameFor } from "./games";
 import { readBackupSchedule, type BackupSchedule } from "./backupSchedule";
+import { t } from "./lang";
 // A server's id is also its Blocks project id. Files stay where they were
 // created: the server from before several servers owns the panel folder.
 export const PANEL_ID = "dev.paperboard.gameserver";
@@ -33,7 +34,7 @@ export function createServerId(): string {
 export const SERVER_NAME_MAX = 100;
 export function serverName(name: unknown): string {
     if (typeof name !== "string" || !name.trim() || name.trim().length > SERVER_NAME_MAX)
-        throw new Error(`Give the server a name of 1–${SERVER_NAME_MAX} characters`);
+        throw new Error(t("serversList.nameLength", { max: String(SERVER_NAME_MAX) }));
     return name.trim();
 }
 const newServersDirectory = () => `servers-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
@@ -41,24 +42,22 @@ export function readServersConfig(saved: unknown): ServersConfig {
     if (saved == null)
         return { version: SERVERS_VERSION, serversDirectory: newServersDirectory(), servers: [] };
     if (typeof saved !== "object" || Array.isArray(saved))
-        throw new Error("The saved servers are damaged");
+        throw new Error(t("serversList.damaged"));
     const raw = saved as any;
     if (raw.servers === undefined) {
         // Game Server from before v0.3 kept one server's settings at the top
-        if (Object.keys(raw).length) throw new Error("The saved servers are from Game Server before v0.3, which this version can't read");
+        if (Object.keys(raw).length) throw new Error(t("serversList.beforeV03"));
         return { version: SERVERS_VERSION, serversDirectory: newServersDirectory(), servers: [] };
     }
     if (raw.version !== SERVERS_VERSION)
-        throw new Error(
-            "The saved servers use an unsupported version; update Game Server before opening them",
-        );
+        throw new Error(t("serversList.unsupportedVersion"));
     if (
         typeof raw.serversDirectory !== "string" ||
         !/^servers-[a-f0-9]{12}$/.test(raw.serversDirectory)
     )
-        throw new Error("The saved server directory is damaged");
+        throw new Error(t("serversList.directoryDamaged"));
     if (!Array.isArray(raw.servers) || raw.servers.length > MAX_SERVERS)
-        throw new Error("The saved servers are damaged");
+        throw new Error(t("serversList.damaged"));
     const ids = new Set<string>();
     const directories = new Set<string>();
     const servers = raw.servers.map((s: any): StoredServer => {
@@ -75,13 +74,13 @@ export function readServersConfig(saved: unknown): ServersConfig {
             Array.isArray(s.settings) ||
             !Number.isFinite(s.createdAt)
         )
-            throw new Error("The saved servers are damaged");
+            throw new Error(t("serversList.damaged"));
         gameFor(s.game);
         let backupSchedule: BackupSchedule | undefined;
         try {
             backupSchedule = s.backupSchedule === undefined ? undefined : readBackupSchedule(s.backupSchedule);
         } catch (err) {
-            throw new Error(`The saved servers are damaged: ${(err as Error).message}`, { cause: err });
+            throw new Error(t("serversList.damagedBecause", { reason: (err as Error).message }), { cause: err });
         }
         ids.add(s.id);
         directories.add(s.directory);
@@ -99,7 +98,7 @@ export function readServersConfig(saved: unknown): ServersConfig {
         raw.legacyServer !== undefined &&
         (!isServerId(raw.legacyServer) || !ids.has(raw.legacyServer))
     )
-        throw new Error("The legacy server reference is damaged");
+        throw new Error(t("serversList.legacyDamaged"));
     return {
         version: SERVERS_VERSION,
         serversDirectory: raw.serversDirectory,

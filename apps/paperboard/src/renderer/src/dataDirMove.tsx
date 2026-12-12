@@ -7,9 +7,9 @@ import { render } from "solid-js/web";
 import { createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 import { PaperButton, PaperEmptyState, PaperFlex, PaperProgress, PaperProvider, PaperText, showError } from "@mileniumhq/paperui";
 import type { DataDirMoveAction, DataDirMoveState } from "../../shared/dataDirMove";
+import { t } from "../../shared/lang";
 
 const bridge = window.dataDirMove!;
-const count = new Intl.NumberFormat();
 // each stage, narrowed for its <Match>
 const waiting = (state: DataDirMoveState) => (state.stage === "waiting" ? state : undefined);
 const moving = (state: DataDirMoveState) => (state.stage === "moving" ? state : undefined);
@@ -29,7 +29,7 @@ function DataDirMove() {
         setBusy(true);
         bridge.act(action).catch((err: unknown) => {
             setBusy(false);
-            showError(action === "cancel" ? "Couldn't cancel the move" : "Couldn't open Paperboard", err);
+            showError(action === "cancel" ? t("dataDirMove.cancelFailed") : t("dataDirMove.openFailed"), err);
         });
     };
     return (
@@ -40,20 +40,20 @@ function DataDirMove() {
                         <Switch>
                             <Match when={waiting(now())}>
                                 {(waiting) => (
-                                    <PaperEmptyState icon="drive_file_move" title="Moving your data" description={waiting().open ? "Waiting for Paperboard to close." : "Getting ready…"}>
-                                        <PaperButton variant="outline" disabled={busy()} onClick={() => act("cancel")}>Cancel</PaperButton>
+                                    <PaperEmptyState icon="drive_file_move" title={t("dataDirMove.moving")} description={waiting().open ? t("dataDirMove.waitingToClose") : t("dataDirMove.gettingReady")}>
+                                        <PaperButton variant="outline" disabled={busy()} onClick={() => act("cancel")}>{t("common.cancel")}</PaperButton>
                                     </PaperEmptyState>
                                 )}
                             </Match>
                             <Match when={moving(now())}>
                                 {(moving) => (
                                     <PaperFlex direction="column" gap="double" fullWidth>
-                                        <PaperEmptyState icon="drive_file_move" title="Moving your data" />
+                                        <PaperEmptyState icon="drive_file_move" title={t("dataDirMove.moving")} />
                                         <PaperFlex direction="column" gap="half" fullWidth>
-                                            <PaperProgress value={moving().total ? moving().done : undefined} max={moving().total ?? undefined} aria-label="Moving your data" />
+                                            <PaperProgress value={moving().total ? moving().done : undefined} max={moving().total ?? undefined} aria-label={t("dataDirMove.moving")} />
                                             <PaperFlex center fullWidth>
                                                 <PaperText preset="caption">
-                                                    {moving().total === null ? "Counting files…" : `${count.format(moving().done)} of ${count.format(moving().total ?? 0)} files`}
+                                                    {moving().total === null ? t("dataDirMove.counting") : t("dataDirMove.progress", { done: moving().done, total: moving().total ?? 0 })}
                                                 </PaperText>
                                             </PaperFlex>
                                         </PaperFlex>
@@ -62,15 +62,15 @@ function DataDirMove() {
                             </Match>
                             <Match when={failed(now())}>
                                 {(failed) => (
-                                    <PaperEmptyState icon="error" title="Your data wasn't moved" description={failed().error}>
-                                        <PaperButton disabled={busy()} onClick={() => act("open")}>Open Paperboard</PaperButton>
+                                    <PaperEmptyState icon="error" title={t("dataDirMove.failed")} description={failed().error}>
+                                        <PaperButton disabled={busy()} onClick={() => act("open")}>{t("dataDirMove.open")}</PaperButton>
                                     </PaperEmptyState>
                                 )}
                             </Match>
                             <Match when={moved(now())}>
                                 {(moved) => (
-                                    <PaperEmptyState icon="check_circle" title="Your data was moved" description={moved().note}>
-                                        <PaperButton disabled={busy()} onClick={() => act("open")}>Open Paperboard</PaperButton>
+                                    <PaperEmptyState icon="check_circle" title={t("dataDirMove.moved")} description={moved().note}>
+                                        <PaperButton disabled={busy()} onClick={() => act("open")}>{t("dataDirMove.open")}</PaperButton>
                                     </PaperEmptyState>
                                 )}
                             </Match>

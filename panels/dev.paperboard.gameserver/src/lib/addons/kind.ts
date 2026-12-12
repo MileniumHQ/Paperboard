@@ -140,6 +140,8 @@ export interface AddonKind<Meta = undefined> {
     glyph: string;
     /** "plugin", for sentences; the search box names it */
     noun: string;
+    /** "plugins" */
+    nouns: string;
     source: AddonSource;
     /** "Datapacks for Minecraft 1.21" — what the search covers, before "provided by <source>" */
     searchScope(): string;

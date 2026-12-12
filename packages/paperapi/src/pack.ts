@@ -7,6 +7,7 @@ import { requirePanelId } from "./panelIdentity";
 import { WIDGET_ENTRY, validateWidgetDeclarations } from "./widgetManifest";
 import { validateEndpointDeclarations } from "./endpointManifest";
 import { minPaperboardProblem } from "./minPaperboard";
+import { validatePanelLanguages } from "./panelLanguages";
 
 export interface PackOptions {
     targetDir?: string;
@@ -64,6 +65,7 @@ export function packPanel(options: PackOptions = {}): PackResult {
     const widgets = validateWidgetDeclarations(manifest.widgets);
     try {
         validateEndpointDeclarations(manifest.endpoints);
+        validatePanelLanguages(manifest.languages, widgets);
     } catch (err) {
         throw new Error(`Panel manifest: ${(err as Error).message}`);
     }

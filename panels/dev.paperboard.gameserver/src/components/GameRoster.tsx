@@ -21,6 +21,8 @@ import PlayerRoster, { statusColor } from "./PlayerRoster";
 import { createSaves } from "../lib/saves";
 import { useServer } from "../lib/server";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 /** What every game's roster knows about a player. */
 export interface RosterPlayer {
@@ -108,7 +110,7 @@ export function createRosterState<R>(read: () => Promise<R>) {
 }
 export type RosterState = ReturnType<typeof createRosterState>;
 
-const lastSeenText = (at: number | undefined) => (at ? `Last seen ${new Date(at).toLocaleString()}` : "Not seen yet");
+const lastSeenText = (at: number | undefined) => (at ? t("gameRoster.lastSeenAt", { date: new Date(at).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" }) }) : t("gameRoster.notSeen"));
 
 /** One row of a player's Details with a value to copy, in the monospace the ids and addresses use. */
 export function CopyRow(props: { label: string; value: string }) {
@@ -220,11 +222,17 @@ export default function GameRoster<T extends RosterPlayer>(props: {
         setOpenId(player && idOf(player));
     };
     const sections = createMemo(() => [
-        { label: "Online", players: visible().filter((p) => p.online) },
-        { label: "Offline", players: visible().filter((p) => !p.online) },
+        { label: t("gameRoster.online"), players: visible().filter((p) => p.online) },
+        { label: t("gameRoster.offline"), players: visible().filter((p) => !p.online) },
     ]);
     const needsServer = () => props.moderation.needsServer !== undefined && serverStatus() !== "online";
-    const failure = (player: T, verb: string) => `Couldn't ${verb} ${player.name}`;
+    const failure = (player: T, verb: "ban" | "kick" | "unban") => {
+        switch (verb) {
+            case "ban": return t("gameRoster.banFailed", { player: player.name });
+            case "kick": return t("gameRoster.kickFailed", { player: player.name });
+            case "unban": return t("gameRoster.unbanFailed", { player: player.name });
+        }
+    };
 
     const confirmBan = async () => {
         const player = open();
@@ -235,14 +243,14 @@ export default function GameRoster<T extends RosterPlayer>(props: {
 
     return (
         <>
-            <PaperPageHeader icon="group" title="Players" />
+            <PaperPageHeader icon="group" title={t("gameRoster.title")} />
             <Show when={props.state.error()}>
                 {(err) => (
                     <PaperError
                         fill={props.state.failed()}
-                        title="Couldn't load the players"
+                        title={t("gameRoster.loadFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: props.state.reloading(), onClick: () => void props.state.reload() }}
+                        action={{ label: t("gameRoster.tryAgain"), disabled: props.state.reloading(), onClick: () => void props.state.reload() }}
                     />
                 )}
             </Show>
@@ -253,8 +261,8 @@ export default function GameRoster<T extends RosterPlayer>(props: {
                     total={players().length}
                     onSearch={setSearch}
                     filters={[
-                        { label: "Online", count: players().filter((p) => p.online).length, selected: showOnline(), onToggle: () => setShowOnline((v) => !v) },
-                        { label: "Banned", count: players().filter((p) => p.banned).length, selected: showBanned(), onToggle: () => setShowBanned((v) => !v) },
+                        { label: t("gameRoster.online"), count: players().filter((p) => p.online).length, selected: showOnline(), onToggle: () => setShowOnline((v) => !v) },
+                        { label: t("gameRoster.banned"), count: players().filter((p) => p.banned).length, selected: showBanned(), onToggle: () => setShowBanned((v) => !v) },
                     ]}
                     sections={sections()}
                     icon={(player) => props.avatar(player, "medium")}
@@ -262,7 +270,7 @@ export default function GameRoster<T extends RosterPlayer>(props: {
                     badges={(player) => (
                         <>
                             <Show when={player.banned}>
-                                <PaperBadge variant="danger">Banned</PaperBadge>
+                                <PaperBadge variant="danger">{t("gameRoster.banned")}</PaperBadge>
                             </Show>
                             {props.rowBadges?.(player)}
                         </>
@@ -276,7 +284,7 @@ export default function GameRoster<T extends RosterPlayer>(props: {
                         keyed
                         fallback={
                             <PaperFlex fullHeight fullWidth center padding="full">
-                                <PaperEmptyState icon="group" title="Select a player" description={props.pickHint} />
+                                <PaperEmptyState icon="group" title={t("gameRoster.select")} description={props.pickHint} />
                             </PaperFlex>
                         }
                     >
@@ -285,7 +293,7 @@ export default function GameRoster<T extends RosterPlayer>(props: {
                             const player = () => open()!;
                             const lastSeen = () => {
                                 const at = player().lastSeen;
-                                return at ? new Date(at).toLocaleString() : "Not seen yet";
+                                return at ? new Date(at).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" }) : t("gameRoster.notSeen");
                             };
                             return (
                                 <PaperFlex direction="column" gap="full" padding="full" scrollable="y" fullHeight>
@@ -295,7 +303,7 @@ export default function GameRoster<T extends RosterPlayer>(props: {
                                             <PaperText size={7} weight={700}>{player().name}</PaperText>
                                             <PaperFlex direction="row" gap="onefourth" align="center" wrap>
                                                 <PaperBadge variant={player().banned ? "danger" : player().online ? "success" : "monochrome"}>
-                                                    {player().banned ? "Banned" : player().online ? "Online" : "Offline"}
+                                                    {player().banned ? t("gameRoster.banned") : player().online ? t("gameRoster.online") : t("gameRoster.offline")}
                                                 </PaperBadge>
                                                 {untrack(() => props.badges?.(player))}
                                             </PaperFlex>
@@ -311,7 +319,7 @@ export default function GameRoster<T extends RosterPlayer>(props: {
                                                     disabled={props.state.busy() || serverStatus() !== "online" || !player().online}
                                                     onClick={() => void props.state.run(failure(player(), "kick"), () => kick()(player()))}
                                                 >
-                                                    Kick
+                                                    {t("gameRoster.kick")}
                                                 </PaperButton>
                                             )}
                                         </Show>
@@ -324,12 +332,12 @@ export default function GameRoster<T extends RosterPlayer>(props: {
                                                         disabled={props.state.busy() || needsServer()}
                                                         onClick={() => void props.state.run(failure(player(), "unban"), () => props.moderation.unban(player()))}
                                                     >
-                                                        Unban
+                                                        {t("gameRoster.unban")}
                                                     </PaperButton>
                                                 }
                                             >
                                                 <PaperButton variant="danger" disabled={props.state.busy() || needsServer()} onClick={showBanDialog}>
-                                                    <PaperIcon>block</PaperIcon>Ban
+                                                    <PaperIcon>block</PaperIcon>{t("gameRoster.ban")}
                                                 </PaperButton>
                                             </Show>
                                         </Show>
@@ -343,12 +351,12 @@ export default function GameRoster<T extends RosterPlayer>(props: {
                                     <Show when={props.hasDetails?.(player()) ?? true}>
                                         <PaperSeparator />
 
-                                        <PaperText size={2} weight={700} color="text-subtle">Details</PaperText>
+                                        <PaperText size={2} weight={700} color="text-subtle">{t("gameRoster.details")}</PaperText>
                                         <PaperTable>
                                             <tbody>
                                                 <tr>
-                                                    <th>Last seen</th>
-                                                    <td>{player().online ? "Online now" : lastSeen()}</td>
+                                                    <th>{t("gameRoster.lastSeen")}</th>
+                                                    <td>{player().online ? t("gameRoster.onlineNow") : lastSeen()}</td>
                                                 </tr>
                                                 {untrack(() => props.details(player))}
                                             </tbody>
@@ -364,18 +372,18 @@ export default function GameRoster<T extends RosterPlayer>(props: {
             <PaperModal
                 open={banOpen()}
                 onClose={closeBanDialog}
-                title={`Ban ${open()?.name ?? "player"}?`}
+                title={t("gameRoster.banTitle", { player: open()?.name ?? t("gameRoster.playerFallback") })}
                 size="small"
                 footer={
                     <>
-                        <PaperButton variant="text" onClick={closeBanDialog}>Cancel</PaperButton>
+                        <PaperButton variant="text" onClick={closeBanDialog}>{t("common.cancel")}</PaperButton>
                         <PaperButton variant="danger" disabled={props.state.busy() || needsServer()} onClick={() => void confirmBan()}>
-                            Ban
+                            {t("gameRoster.ban")}
                         </PaperButton>
                     </>
                 }
             >
-                <PaperText preset="body">{props.moderation.banNote} {props.moderation.removal ?? "An online player is removed at once."}</PaperText>
+                <PaperText preset="body">{props.moderation.banNote} {props.moderation.removal ?? t("gameRoster.removedAtOnce")}</PaperText>
             </PaperModal>
         </>
     );

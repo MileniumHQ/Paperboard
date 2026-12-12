@@ -1,3 +1,4 @@
+import { t } from "../lang";
 export const WORLD_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 // level names a world may be DELETED or switched by: one plain path
@@ -116,7 +117,7 @@ export function planWorldActivation(
     active: string,
 ): ActivationPlan {
     const name = String(requested ?? "").trim();
-    if (!name) throw new Error("World name is required");
+    if (!name) throw new Error(t("core.worlds.nameRequired"));
     const lower = name.toLowerCase();
     const match = existing.find((e) => e.toLowerCase() === lower);
     if (match && lower === active.toLowerCase()) return { kind: "noop-active", name: match };

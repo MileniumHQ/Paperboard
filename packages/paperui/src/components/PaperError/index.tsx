@@ -8,6 +8,7 @@ import { PaperText } from "../PaperText";
 import { cx } from "../../utils/cx";
 import { errorMessage } from "../../utils/errorMessage";
 import { failureWords } from "../../utils/toasts";
+import { t } from "../../lang";
 
 export interface PaperErrorAction {
     label: string;
@@ -87,7 +88,7 @@ export function PaperError(props: PaperErrorProps) {
                 </Show>
                 <Show when={details()}>
                     {(text) => (
-                        <PaperCollapsible title="Details" class={styles.details}>
+                        <PaperCollapsible title={t("common.details")} class={styles.details}>
                             <div class={styles.detailsText}>
                                 <PaperCode block wrap language="text">{text()}</PaperCode>
                             </div>

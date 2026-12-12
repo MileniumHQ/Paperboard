@@ -1,5 +1,6 @@
 // What the Game Server widgets say, as plain functions of the service's state.
 import type { PaperConsoleEntry } from "@mileniumhq/paperui";
+import { t } from "../lang";
 
 export interface PlayerCount {
     online: string;
@@ -7,19 +8,16 @@ export interface PlayerCount {
     max: string;
     /** "3/20", or "3" while the cap is unknown */
     short: string;
-    /** "3 of 20 players", or "3 players" */
-    long: string;
     noun: string;
 }
 
 export function playerCount(online: number, max: number | null): PlayerCount {
-    const noun = (max ?? online) === 1 ? "player online" : "players online";
+    const noun = t("widget.view.playersOnline", { count: max ?? online });
     const known = max !== null;
     return {
         online: String(online),
         max: known ? String(max) : "",
-        short: known ? `${online}/${max}` : String(online),
-        long: known ? `${online} of ${max} ${max === 1 ? "player" : "players"}` : `${online} ${online === 1 ? "player" : "players"} online`,
+        short: known ? t("widget.view.short", { online: String(online), max: String(max) }) : String(online),
         noun,
     };
 }

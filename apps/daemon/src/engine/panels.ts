@@ -22,6 +22,7 @@ import { recoverParked, swapParked } from "../packages/parkedSwap";
 import type { WorkloadRegistry } from "./workloads";
 import { sanitizeIdOrThrow, type PackageManager, type ReleaseSource } from "./packages";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
+import { t } from "../lang";
 
 // what a caller expects to install (the release it showed the user or
 // planned an update to); the daemon's own registry lookup must agree
@@ -68,13 +69,13 @@ export function describeUnavailablePanelPath(
             const letter = driveMatch[1]!.toUpperCase();
             const display = target.replace(/^\\\\\?\\/, "");
             if (!driveExists(`${letter}:\\`)) {
-                return `Its folder (${display}) is on drive ${letter}:, which isn't connected right now.`;
+                return t("panels.folderOnDrive", { folder: display, drive: letter });
             }
-            return `Its linked folder (${display}) couldn't be found.`;
+            return t("panels.linkedFolderMissing", { folder: display });
         }
-        return `Its linked folder (${target}) couldn't be found.`;
+        return t("panels.linkedFolderMissing", { folder: target });
     }
-    return "Its folder couldn't be found.";
+    return t("panels.folderMissing");
 }
 
 export class PanelInstaller {
@@ -111,7 +112,7 @@ export class PanelInstaller {
     // restore exclude each other
     private async locked<T>(cleanId: string, fn: () => Promise<T>): Promise<T> {
         const key = `panel:${cleanId}`;
-        if (this.operations.has(key)) throw new RpcError(ErrorCode.CONFLICT, `An operation on ${cleanId} is already running`);
+        if (this.operations.has(key)) throw new RpcError(ErrorCode.CONFLICT, t("panels.busy", { panel: cleanId }));
         this.operations.add(key);
         try {
             return await fn();
@@ -141,7 +142,7 @@ export class PanelInstaller {
     public async manifestOf(panelId: string): Promise<PanelManifest> {
         const cleanId = requirePanelId(panelId);
         const manifestPath = this.findManifestFile(path.join(this.panelsDir, cleanId));
-        if (!manifestPath) throw new Error(`Panel ${cleanId} is not installed`);
+        if (!manifestPath) throw new RpcError(ErrorCode.NOT_FOUND, t("panels.notInstalled", { panel: cleanId }));
         return validatePanelManifest(JSON.parse(await fs.promises.readFile(manifestPath, "utf-8")), cleanId) as PanelManifest;
     }
 
@@ -256,7 +257,7 @@ export class PanelInstaller {
                 await this.packages.applyStagedPackage(name);
                 const left = this.packages.packageUpdateWait(name);
                 if (left?.error) throw new Error(left.error);
-                if (left) throw new Error(`${name} is still in use by ${left.blockedBy.length} process(es) that started during the update`);
+                if (left) throw new Error(t("panels.packageStillInUse", { name, count: left.blockedBy.length }));
                 onProgress?.(target, { stage: "completed", percent: 100, message: "Installed successfully" });
             } catch (err) {
                 failures[target] = errorMessage(err);
@@ -266,7 +267,7 @@ export class PanelInstaller {
             const target = `panel:${panel.id}`;
             try {
                 // an update never brings back a panel that was removed meanwhile
-                if (this.panelPlace(panel.id) === null) throw new Error("It was removed from this computer");
+                if (this.panelPlace(panel.id) === null) throw new Error(t("panels.removedMeanwhile"));
                 installed.push(await this.installPanel(panel.id, panel.expected, (payload) => onProgress?.(target, payload)));
             } catch (err) {
                 failures[target] = errorMessage(err);
@@ -294,7 +295,7 @@ export class PanelInstaller {
                 try {
                     await this.services.prepareForUpdate(owner, ids);
                 } catch (err) {
-                    throw new Error(`${owner} could not stop its processes: ${errorMessage(err)}`, { cause: err });
+                    throw new Error(t("panels.couldNotStop", { panel: owner, reason: errorMessage(err) }), { cause: err });
                 }
                 told.push([owner, ids]);
             }
@@ -452,7 +453,7 @@ export class PanelInstaller {
     public async restartPanelService(panelId: string): Promise<boolean> {
         const cleanId = requirePanelId(panelId);
         return this.locked(cleanId, async () => {
-            if (!fs.existsSync(path.join(this.panelsDir, cleanId))) throw new Error(`Panel ${cleanId} is not installed`);
+            if (!fs.existsSync(path.join(this.panelsDir, cleanId))) throw new RpcError(ErrorCode.NOT_FOUND, t("panels.notInstalled", { panel: cleanId }));
             await this.services.stopService(cleanId);
             return this.services.startAndWait(cleanId);
         });
@@ -510,7 +511,7 @@ export class PanelInstaller {
     public async setPanelEnabled(panelId: string, enabled: boolean, stop: boolean): Promise<{ held?: string[] }> {
         const cleanId = requirePanelId(panelId);
         return this.locked(cleanId, async (): Promise<{ held?: string[] }> => {
-            if (this.panelPlace(cleanId) === null) throw new Error(`Panel ${cleanId} is not installed`);
+            if (this.panelPlace(cleanId) === null) throw new RpcError(ErrorCode.NOT_FOUND, t("panels.notInstalled", { panel: cleanId }));
             if (enabled) {
                 this.services.disabled.set(cleanId, false);
                 await this.services.startAndWait(cleanId);
@@ -548,7 +549,7 @@ export class PanelInstaller {
     public installedPanelVersion(panelId: string): string | null {
         const cleanId = requirePanelId(panelId);
         const manifestFile = this.findManifestFile(path.join(this.panelsDir, cleanId));
-        if (!manifestFile) throw new Error(`Panel ${cleanId} is not installed`);
+        if (!manifestFile) throw new RpcError(ErrorCode.NOT_FOUND, t("panels.notInstalled", { panel: cleanId }));
         const version = JSON.parse(fs.readFileSync(manifestFile, "utf-8"))?.version;
         return typeof version === "string" ? version : null;
     }
@@ -593,7 +594,7 @@ export class PanelInstaller {
             const failures = await this.packages.releasePackagesOf(cleanId).catch((err: Error) => [err?.message ?? String(err)]);
             const result: UninstallResult = {};
             if (failures.length > 0) {
-                result.packagesWarning = `${cleanId} is uninstalled, but the packages only it used could not be removed (${failures.join("; ")})`;
+                result.packagesWarning = t("panels.packagesLeft", { panel: cleanId, reasons: failures.join("; ") });
                 logger.error(`[engine] ${result.packagesWarning}`);
             }
 

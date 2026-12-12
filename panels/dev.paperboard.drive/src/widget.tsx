@@ -33,6 +33,7 @@ import {
 import "@mileniumhq/paperui/style.css";
 import "./widget.css";
 import styles from "./Widget.module.css";
+import { t } from "./lang";
 import { driveContract } from "./lib/contract";
 import { diskSpace, fullness, whenLabel, type DiskSpace } from "./lib/widgetFigures";
 
@@ -74,7 +75,7 @@ function createDrives(): Drives {
             const list = computers();
             if (list.length === 0 || list.some(({ status }) => status === "connected" || status === "connecting")) return null;
             const first = list[0]!;
-            return first.error ?? `${first.name} can't be reached`;
+            return first.error ?? t("widget.unreachable", { computer: first.name });
         }),
         on: (id) => {
             let client = clients.get(id);
@@ -100,7 +101,7 @@ function Notice(props: { title: string; icon: string; message: string; why?: str
             <PaperWidgetMessage title={props.message} tone={props.why ? "danger" : undefined} description={props.why ?? undefined} hint={props.why ?? undefined}>
                 <Show when={props.why && props.retry}>
                     <PaperButton size="tiny" onClick={() => props.retry?.()}>
-                        Retry
+                        {t("widget.retry")}
                     </PaperButton>
                 </Show>
             </PaperWidgetMessage>
@@ -129,37 +130,37 @@ function Storage(props: { widget: WidgetContext; drives: Drives }) {
     // read through `disk`, so a new reading updates the stat rather than drawing it again
     const stat = (disk: () => DiskSpace, named: boolean) => (
         <PaperWidgetStat
-            value={`${formatBytes(disk().free)} free`}
-            caption={named ? `${disk().name} · of ${formatBytes(disk().total)}` : `of ${formatBytes(disk().total)}`}
+            value={t("sidebar.free", { size: formatBytes(disk().free) })}
+            caption={named ? t("widget.ofTotalNamed", { name: disk().name, total: formatBytes(disk().total) }) : t("widget.ofTotal", { total: formatBytes(disk().total) })}
             meter={{ value: disk().total - disk().free, max: disk().total, variant: FULLNESS_ROLE[fullness(disk())] }}
         />
     );
     return (
         <Switch>
             <Match when={props.drives.unreachable()}>
-                {(why) => <Notice title="Storage" icon="hard_drive" message="Drive isn't answering" why={why()} />}
+                {(why) => <Notice title={t("widget.storage")} icon="hard_drive" message={t("widget.notAnswering")} why={why()} />}
             </Match>
             <Match when={disks().length === 0}>
-                <Notice title="Storage" icon="hard_drive" message="Loading…" />
+                <Notice title={t("widget.storage")} icon="hard_drive" message={t("widget.loading")} />
             </Match>
             <Match when={disks().length === 1 && disks()[0]}>
                 {(disk) => (
-                    <PaperWidget title="Storage" icon="hard_drive" onPress={open} pressLabel="Open Drive">
+                    <PaperWidget title={t("widget.storage")} icon="hard_drive" onPress={open} pressLabel={t("widget.open")}>
                         {stat(disk, false)}
                     </PaperWidget>
                 )}
             </Match>
             {/* a tall tile has room for a meter per disk, two of them */}
             <Match when={disks().length === 2 && size().h >= 2}>
-                <PaperWidget title="Storage" icon="hard_drive" detail="2 disks" onPress={open} pressLabel="Open Drive">
+                <PaperWidget title={t("widget.storage")} icon="hard_drive" detail={t("widget.disks", { count: 2 })} onPress={open} pressLabel={t("widget.open")}>
                     <Index each={disks()}>{(disk) => stat(disk, true)}</Index>
                 </PaperWidget>
             </Match>
             <Match when={disks().length > 1}>
-                <PaperWidget title="Storage" icon="hard_drive" detail={`${disks().length} disks`} onPress={open} pressLabel="Open Drive">
+                <PaperWidget title={t("widget.storage")} icon="hard_drive" detail={t("widget.disks", { count: disks().length })} onPress={open} pressLabel={t("widget.open")}>
                     <PaperWidgetRows
                         rows={disks().map(
-                            (disk): PaperWidgetRow => ({ id: disk.id, label: disk.name, detail: `${formatBytes(disk.free)} free`, tone: FULLNESS_ROLE[fullness(disk)] }),
+                            (disk): PaperWidgetRow => ({ id: disk.id, label: disk.name, detail: t("sidebar.free", { size: formatBytes(disk.free) }), tone: FULLNESS_ROLE[fullness(disk)] }),
                         )}
                     />
                 </PaperWidget>
@@ -214,21 +215,21 @@ function FileList<T>(props: {
     return (
         <Switch>
             <Match when={props.drives.unreachable()}>
-                {(why) => <Notice title={props.title} icon={props.icon} message="Drive isn't answering" why={why()} />}
+                {(why) => <Notice title={props.title} icon={props.icon} message={t("widget.notAnswering")} why={why()} />}
             </Match>
             <Match when={!read.loading() && read.error()}>
-                <Notice title={props.title} icon={props.icon} message="Drive isn't answering" why={read.error()} retry={() => void read.reload()} />
+                <Notice title={props.title} icon={props.icon} message={t("widget.notAnswering")} why={read.error()} retry={() => void read.reload()} />
             </Match>
             <Match when={!read.value()}>
-                <Notice title={props.title} icon={props.icon} message="Loading…" />
+                <Notice title={props.title} icon={props.icon} message={t("widget.loading")} />
             </Match>
             <Match when={rows().length === 0}>
-                <PaperWidget title={props.title} icon={props.icon} onPress={() => props.widget.openPanel()} pressLabel="Open Drive">
+                <PaperWidget title={props.title} icon={props.icon} onPress={() => props.widget.openPanel()} pressLabel={t("widget.open")}>
                     <PaperWidgetMessage title={props.empty} description={props.emptyHint} />
                 </PaperWidget>
             </Match>
             <Match when={rows().length > 0}>
-                <PaperWidget title={props.title} icon={props.icon} onPress={() => props.widget.openPanel()} pressLabel="Open Drive">
+                <PaperWidget title={props.title} icon={props.icon} onPress={() => props.widget.openPanel()} pressLabel={t("widget.open")}>
                     <PaperWidgetRows rows={rows()} />
                 </PaperWidget>
             </Match>
@@ -240,10 +241,10 @@ function RecentFiles(props: { widget: WidgetContext; drives: Drives }) {
     return (
         <FileList
             {...props}
-            title="Recent files"
+            title={t("widget.recentFiles")}
             icon="schedule"
-            empty="No recent files"
-            emptyHint="Files you open or add show here."
+            empty={t("recents.empty")}
+            emptyHint={t("recents.emptyNote")}
             ask={(drive) => drive.calls.recents()}
             rows={(answers) => {
                 const now = Date.now();
@@ -261,17 +262,17 @@ function Starred(props: { widget: WidgetContext; drives: Drives }) {
     return (
         <FileList
             {...props}
-            title="Starred"
+            title={t("sidebar.starred")}
             icon="star"
-            empty="Nothing starred"
-            emptyHint="Star files and folders in Drive to keep them here."
+            empty={t("starred.empty")}
+            emptyHint={t("widget.starredEmptyNote")}
             ask={(drive) => drive.calls.starred()}
             rows={(answers) =>
                 answers.flatMap(({ computer, items }) =>
                     items.map(({ place, entry }) => ({
                         id: `${computer}/${place}//${entry.path}`,
                         label: entry.name,
-                        detail: entry.kind === "folder" ? "Folder" : formatBytes(entry.size),
+                        detail: entry.kind === "folder" ? t("widget.folder") : formatBytes(entry.size),
                     })),
                 )
             }
@@ -307,7 +308,7 @@ function DropFiles(props: { widget: WidgetContext }) {
                 if (mine !== latest) return;
                 batch(() => {
                     setOpening(false);
-                    setFailure({ title: "Drive didn't take them", why: errorMessage(err) });
+                    setFailure({ title: t("widget.notTaken"), why: errorMessage(err) });
                 });
             },
         );
@@ -333,7 +334,7 @@ function DropFiles(props: { widget: WidgetContext }) {
             event.preventDefault();
             setOver(false);
             // what a drop is of can only be read while it is handled
-            readPaperFileViewDrop(event.dataTransfer)?.then(send, (err: unknown) => setFailure({ title: "Couldn't read them", why: errorMessage(err) }));
+            readPaperFileViewDrop(event.dataTransfer)?.then(send, (err: unknown) => setFailure({ title: t("widget.unreadDrop"), why: errorMessage(err) }));
         },
     };
 
@@ -341,8 +342,8 @@ function DropFiles(props: { widget: WidgetContext }) {
     const face = () => {
         const failed = failure();
         if (failed) return { icon: "error", label: failed.title, why: failed.why };
-        if (opening()) return { icon: "folder_open", label: "Opening Drive" };
-        return { icon: "upload", label: "Drop files" };
+        if (opening()) return { icon: "folder_open", label: t("widget.opening") };
+        return { icon: "upload", label: t("widget.dropFiles") };
     };
 
     return (
@@ -357,7 +358,7 @@ function DropFiles(props: { widget: WidgetContext }) {
                     event.currentTarget.value = "";
                 }}
             />
-            <PaperWidget onPress={() => input?.click()} pressLabel="Add files to Drive">
+            <PaperWidget onPress={() => input?.click()} pressLabel={t("widget.addFiles")}>
                 <div class={styles.zone} data-over={over() ? "" : undefined} data-failed={failure() ? "" : undefined} title={face().why}>
                     <PaperIcon class={styles.icon} aria-hidden="true">
                         {face().icon}

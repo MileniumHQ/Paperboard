@@ -4,6 +4,7 @@ import ServerOverview from "../../components/ServerOverview";
 import { useServer } from "../../lib/server";
 import { valheim } from "./index";
 import { createMetrics, createUptime, overviewStats } from "../../components/overviewStats";
+import { t } from "../../lang";
 
 export default function ValheimOverview() {
     const { calls, gameSettings } = useServer();
@@ -19,6 +20,7 @@ export default function ValheimOverview() {
 
     return (
         <ServerOverview
+            // strings: brand name
             avatar={<PaperAvatar size="xlarge" shape="square" src={valheim.art.icon} alt="Valheim" fallbackIcon="forest" />}
             detail={
                 <PaperFlex direction="row" gap="half" align="center" wrap>
@@ -26,36 +28,36 @@ export default function ValheimOverview() {
                     <Show when={joinCode()}>
                         {(code) => (
                             <PaperFlex direction="row" gap="onefourth" align="center">
-                                <PaperText color="text-subtle">· Join code {code()}</PaperText>
-                                <PaperCopyButton text={code()} title="Copy join code" />
+                                <PaperText color="text-subtle">{t("games.valheim.overview.joinCode", { code: code() })}</PaperText>
+                                <PaperCopyButton text={code()} title={t("games.valheim.overview.copyJoinCode")} />
                             </PaperFlex>
                         )}
                     </Show>
                 </PaperFlex>
             }
-            software="Steam"
+            software="Steam" // strings: brand name
             control={valheim.describe({ software: "", version: "" }).control}
             // Valheim saves on its own and as it stops; it can't be asked to save
             world={false}
             stats={overviewStats(
                 uptime(),
-                { icon: "public", label: "World", value: world() },
-                { icon: "list", label: "Server list", value: listed() ? "Listed" : "Not listed" },
+                { icon: "public", label: t("games.valheim.overview.world"), value: world() },
+                { icon: "list", label: t("games.valheim.overview.serverList"), value: listed() ? t("games.valheim.overview.listed") : t("games.valheim.overview.notListed") },
             )}
         >
             <Show when={session.error()}>
                 {(err) => (
                     <PaperError
-                        title="Couldn't read the running server's session"
+                        title={t("games.valheim.overview.sessionFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: session.loading(), onClick: () => void session.reload() }}
+                        action={{ label: t("games.shared.tryAgain"), disabled: session.loading(), onClick: () => void session.reload() }}
                     />
                 )}
             </Show>
             <Show when={session.value()?.crossplay}>
-                <PaperQuote variant="monochrome" icon="hub" title="Crossplay joins through Valheim's relay">
-                    <Show when={joinCode()} fallback="The server is registering with the relay; its join code shows above once it has one.">
-                        {`Players join with the join code above${session.value()?.address ? `, or at ${session.value()!.address}` : ""}. A crossplay server can't be joined at a local address.`}
+                <PaperQuote variant="monochrome" icon="hub" title={t("games.valheim.overview.crossplayTitle")}>
+                    <Show when={joinCode()} fallback={t("games.valheim.overview.registering")}>
+                        {session.value()?.address ? t("games.valheim.overview.crossplayBodyAddress", { address: session.value()!.address! }) : t("games.valheim.overview.crossplayBody")}
                     </Show>
                 </PaperQuote>
             </Show>

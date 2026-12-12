@@ -4,6 +4,7 @@ import { PaperIcon } from "../PaperIcon";
 import { PaperText } from "../PaperText";
 import { cx } from "../../utils/cx";
 import styles from "./index.module.css";
+import { t } from "../../lang";
 
 export interface PaperBreadcrumbsProps {
     /** where the trail starts: the page or dialog */
@@ -53,7 +54,7 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
             <Show when={several()}>
                 <span class={styles.more}>
                     <PaperIcon class={styles.separator} aria-hidden="true">chevron_right</PaperIcon>
-                    <button type="button" class={styles.link} aria-label="Places between" aria-haspopup="menu" aria-expanded={menu.isOpen()} onClick={(e) => menu.openBelow(e.currentTarget)}>
+                    <button type="button" class={styles.link} aria-label={t("breadcrumbs.between")} aria-haspopup="menu" aria-expanded={menu.isOpen()} onClick={(e) => menu.openBelow(e.currentTarget)}>
                         <PaperText class={styles.crumb} size={2} weight={600} color="text-subtle">…</PaperText>
                     </button>
                     <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>

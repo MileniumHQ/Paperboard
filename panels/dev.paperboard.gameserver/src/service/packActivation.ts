@@ -6,6 +6,7 @@ import { safePackPath } from "../core/modpack";
 import { moveNoClobber, type ActivationFs } from "./activation";
 import { trashDirName } from "./trash";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
+import { t } from "../lang";
 
 // Placing a modpack's files, as a transaction on the server folder. The
 // software install (activation.ts) swaps whole top-level entries; a pack
@@ -140,11 +141,14 @@ export async function activatePack(request: PackActivationRequest): Promise<Pack
             await rollbackPack(root, staging, journal, fs);
         } catch (rollbackErr) {
             throw new Error(
-                `Placing the modpack failed (${errorMessage(err)}) and restoring the previous files also failed (${errorMessage(rollbackErr)}). ` +
-                    `They are kept in ${staging}/${PARKED_DIR}; the panel retries the restore when its service restarts.`,
+                t("service.packActivation.restoreFailed", {
+                    error: errorMessage(err),
+                    rollbackError: errorMessage(rollbackErr),
+                    folder: `${staging}/${PARKED_DIR}`,
+                }),
             );
         }
-        throw new Error(`Placing the modpack failed; the previous files were restored: ${errorMessage(err)}`);
+        throw new Error(t("service.packActivation.restored", { error: errorMessage(err) }));
     }
 
     return {

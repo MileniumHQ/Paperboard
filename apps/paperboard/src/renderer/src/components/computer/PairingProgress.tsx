@@ -4,6 +4,7 @@ import { PaperError, PaperLoader, PaperLoaderGroup } from "@mileniumhq/paperui";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { computersApi } from "../../lib/shell";
 import type { PairingState } from "../../../../shared/shellContract";
+import { t } from "../../../../shared/lang";
 
 const LOOK_MS = 1_000;
 
@@ -34,7 +35,7 @@ export default function PairingProgress(props: { first: PairingState[] }) {
     });
 
     const words = (computer: PairingState) =>
-        computer.state === "paired" ? computer.name : computer.state === "pairing" ? `Pairing with ${computer.name}...` : `${computer.name} pairs when it's back on`;
+        computer.state === "paired" ? computer.name : computer.state === "pairing" ? t("pairing.pairing", { name: computer.name }) : t("pairing.whenBack", { name: computer.name });
 
     return (
         <>
@@ -50,7 +51,7 @@ export default function PairingProgress(props: { first: PairingState[] }) {
                 </For>
             </PaperLoaderGroup>
             <Show when={failure()}>
-                {(why) => <PaperError title="Couldn't see how pairing is going" error={why()} />}
+                {(why) => <PaperError title={t("pairing.progressFailed")} error={why()} />}
             </Show>
         </>
     );

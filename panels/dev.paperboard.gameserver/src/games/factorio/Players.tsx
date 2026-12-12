@@ -4,6 +4,7 @@ import GameRoster, { createRosterState, type RosterPlayer } from "../../componen
 import { byName } from "../rosterNames";
 import PlayerAvatar from "../../components/PlayerAvatar";
 import { useServer } from "../../lib/server";
+import { t } from "../../lang";
 
 interface Player extends RosterPlayer {
     admin: boolean;
@@ -49,43 +50,43 @@ export default function FactorioPlayers() {
             players={players()}
             playerId={(player) => key(player.name)}
             avatar={(player, size) => <PlayerAvatar name={player.name} size={size} />}
-            playing={() => "Playing"}
-            pickHint="Players appear here once they join, with everyone on the server's admin list, ban list and whitelist. Pick one to kick or ban them, or make them an admin."
+            playing={() => t("games.factorio.players.playing")}
+            pickHint={t("games.factorio.players.pickHint")}
             rowBadges={(player) => (
                 <Show when={player.admin}>
-                    <PaperBadge>Admin</PaperBadge>
+                    <PaperBadge>{t("games.factorio.players.admin")}</PaperBadge>
                 </Show>
             )}
             moderation={{
                 kick: (player) => calls.factorioKick({ name: player.name }),
                 ban: (player) => calls.factorioBan({ name: player.name }),
                 unban: (player) => calls.factorioUnban({ name: player.name }),
-                banNote: "Factorio bans the player's username, wherever they join from.",
+                banNote: t("games.factorio.players.banNote"),
             }}
             sections={(player) => {
                 const admin = state.setting(
                     `admin:${key(player().name)}`,
-                    (value) => `${player().name} was not ${value ? "made" : "removed as"} an admin`,
+                    (value) => (value ? t("games.factorio.players.adminNotMade", { player: player().name }) : t("games.factorio.players.adminNotRemoved", { player: player().name })),
                     () => player().admin,
                     (value) => calls.factorioList({ list: "admins", name: player().name, on: value }),
                 );
                 const whitelisted = state.setting(
                     `whitelist:${key(player().name)}`,
-                    (value) => `${player().name} was not ${value ? "whitelisted" : "taken off the whitelist"}`,
+                    (value) => (value ? t("games.factorio.players.notWhitelisted", { player: player().name }) : t("games.factorio.players.notUnwhitelisted", { player: player().name })),
                     () => player().whitelisted,
                     (value) => calls.factorioList({ list: "whitelist", name: player().name, on: value }),
                 );
                 return (
                     <>
                         <PaperSeparator />
-                        <PaperText size={2} weight={700} color="text-subtle">Permissions</PaperText>
+                        <PaperText size={2} weight={700} color="text-subtle">{t("games.factorio.players.permissions")}</PaperText>
                         <PaperSettingList autoHeight>
-                            <PaperSettingItem title="Admin" description="Kicks, bans, pauses and runs the server's commands in the game.">
+                            <PaperSettingItem title={t("games.factorio.players.adminTitle")} description={t("games.factorio.players.adminDescription")}>
                                 <PaperToggle checked={admin.value()} onChange={admin.set} />
                             </PaperSettingItem>
                             <PaperSettingItem
-                                title="Whitelisted"
-                                description={roster()?.whitelistOn ? "Only whitelisted players can join." : "Whitelist is off in Options, so anyone can join."}
+                                title={t("games.factorio.players.whitelistedTitle")}
+                                description={roster()?.whitelistOn ? t("games.factorio.players.whitelistOn") : t("games.factorio.players.whitelistOff")}
                             >
                                 <PaperToggle checked={whitelisted.value()} onChange={whitelisted.set} />
                             </PaperSettingItem>
@@ -96,7 +97,7 @@ export default function FactorioPlayers() {
             details={(player) => (
                 <Show when={player().banned && player().reason}>
                     <tr>
-                        <th>Ban reason</th>
+                        <th>{t("games.factorio.players.banReason")}</th>
                         <td>{player().reason}</td>
                     </tr>
                 </Show>

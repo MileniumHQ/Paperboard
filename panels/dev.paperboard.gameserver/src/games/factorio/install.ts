@@ -8,6 +8,7 @@ import { runInstallerProcess, type InstallerResult, type InstallerRun } from "..
 import { installDownload } from "../download/install";
 import { ARCHIVE_ROOT, EXECUTABLE, releaseFor, type FactorioRelease } from "./catalog";
 import { endpoint } from "../../lib/endpoints";
+import { t } from "../../lang";
 
 /** Runs a tool to its exit: the daemon's supervised process, or a test's stand-in. */
 export type ToolRunner = (run: InstallerRun) => Promise<InstallerResult>;
@@ -29,7 +30,7 @@ export async function installedRelease(installDir: string): Promise<InstalledRel
     const text = await unlessMissing(fs.readFile(path.join(installDir, RECORD), "utf8"), null);
     if (text === null) return null;
     const parsed = JSON.parse(text) as Partial<InstalledRelease>;
-    if (typeof parsed.version !== "string" || typeof parsed.sha256 !== "string" || typeof parsed.source !== "string") throw new Error(`${RECORD} in Factorio's install is damaged; install Factorio again in Versions`);
+    if (typeof parsed.version !== "string" || typeof parsed.sha256 !== "string" || typeof parsed.source !== "string") throw new Error(t("games.factorio.install.recordDamaged", { record: RECORD }));
     return { version: parsed.version, sha256: parsed.sha256, source: parsed.source };
 }
 
@@ -49,7 +50,7 @@ async function onlyFilesAndFolders(dir: string): Promise<void> {
     for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) await onlyFilesAndFolders(full);
-        else if (!entry.isFile()) throw new Error(`Factorio's archive holds something that is not a file: ${entry.name}`);
+        else if (!entry.isFile()) throw new Error(t("games.factorio.install.notFile", { name: entry.name }));
     }
 }
 
@@ -61,24 +62,24 @@ async function onlyFilesAndFolders(dir: string): Promise<void> {
  */
 export async function unpackRelease(archive: string, staging: string, release: FactorioRelease, run: ToolRunner, id: string): Promise<void> {
     const { size } = await fs.stat(archive);
-    if (size !== release.size || (await sha256Of(archive)) !== release.sha256) throw new Error("Factorio's download doesn't match the size and SHA-256 its publisher lists; nothing was installed");
+    if (size !== release.size || (await sha256Of(archive)) !== release.sha256) throw new Error(t("games.factorio.install.checksum"));
     let result: InstallerResult;
     try {
         result = await run({ id, command: "tar", args: ["-xJf", archive, "-C", staging, "--no-same-owner"], cwd: staging, timeoutMs: 10 * 60_000 });
     } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT" || /ENOENT|not found/i.test(String((err as Error).message))) throw new Error("Unpacking Factorio needs tar, which the server's computer doesn't have. Install it there, then try again.");
+        if ((err as NodeJS.ErrnoException).code === "ENOENT" || /ENOENT|not found/i.test(String((err as Error).message))) throw new Error(t("games.factorio.install.needsTar"));
         throw err;
     }
     if (result.exitCode !== 0) {
         const said = result.tail.join("\n");
-        if (/xz: Cannot exec|xz: not found/i.test(said)) throw new Error("Unpacking Factorio needs xz, which the server's computer doesn't have. Install it there (the xz-utils package on Debian and Ubuntu), then try again.");
-        throw new Error(`Factorio couldn't be unpacked (tar exited with ${result.exitCode}): ${said || "it said nothing"}`);
+        if (/xz: Cannot exec|xz: not found/i.test(said)) throw new Error(t("games.factorio.install.needsXz"));
+        throw new Error(t("games.factorio.install.unpackFailed", { code: String(result.exitCode), said: said || t("games.factorio.install.saidNothing") }));
     }
     const top = await fs.readdir(staging);
-    if (top.length !== 1 || top[0] !== ARCHIVE_ROOT) throw new Error(`Factorio's archive should unpack to one ${ARCHIVE_ROOT} folder, not ${top.join(", ") || "nothing"}`);
+    if (top.length !== 1 || top[0] !== ARCHIVE_ROOT) throw new Error(t("games.factorio.install.unexpectedRoot", { root: ARCHIVE_ROOT, found: top.join(", ") || t("games.factorio.install.nothing") }));
     await onlyFilesAndFolders(staging);
     const executable = executableIn(staging);
-    if (!(await unlessMissing(fs.stat(executable), null))?.isFile()) throw new Error("Factorio's archive has no server in it");
+    if (!(await unlessMissing(fs.stat(executable), null))?.isFile()) throw new Error(t("games.factorio.install.noServer"));
     await fs.access(executable, fs.constants.X_OK);
 }
 

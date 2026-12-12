@@ -9,6 +9,7 @@
 import * as Blockly from "blockly";
 import type { BlockChoice } from "@mileniumhq/paperapi";
 import { errorMessage } from "@mileniumhq/paperapi";
+import { t } from "../lang";
 
 export const CHOICES_FIELD = "pb_field_choices";
 
@@ -129,6 +130,9 @@ interface FieldConfig {
     follows?: string[];
 }
 
+/** What leaving an optional input out is called in its dropdown. */
+const emptyLabel = (empty: EmptyChoice): string => (empty === "any" ? t("canvas.choiceAny") : t("canvas.choiceNone"));
+
 /** A dropdown with nothing to pick: empty text, which runs as a missing input. */
 const NOTHING = choiceValue("");
 
@@ -178,14 +182,14 @@ class ChoicesField extends Blockly.FieldDropdown {
         // until the choices beside these inputs are asked for, the ones asked up front name the value
         const offered = this.config?.options ?? (source ? (known.get(keyOf(source)) ?? ("inputs" in source && source.inputs ? known.get(keyOf({ ...source, inputs: undefined })) : undefined) ?? []) : []);
         // leaving an optional input out is a choice of its own, first
-        const options: Blockly.MenuOption[] = this.config?.empty ? [[this.config.empty, NO_CHOICE], ...offered] : [...offered];
+        const options: Blockly.MenuOption[] = this.config?.empty ? [[emptyLabel(this.config.empty), NO_CHOICE], ...offered] : [...offered];
         for (const value of [this.incoming, this.getValue()]) {
             if (value && value !== NOTHING && value !== OTHER && !options.some((o) => o[1] === value)) options.push([labelOf(value), value]);
         }
         // with nothing to pick, or nothing picked yet, "none": an empty choice runs as a missing input, which the panel names.
         // An optional input's own "none" already is that.
-        if (!this.config?.empty && (options.length === 0 || [this.incoming, this.getValue()].includes(NOTHING))) options.unshift(["none", NOTHING]);
-        if (this.config?.other) options.push(["other…", OTHER]);
+        if (!this.config?.empty && (options.length === 0 || [this.incoming, this.getValue()].includes(NOTHING))) options.unshift([t("canvas.choiceNone"), NOTHING]);
+        if (this.config?.other) options.push([t("canvas.choiceOther"), OTHER]);
         return options;
     }
 
@@ -255,7 +259,7 @@ class ChoicesField extends Blockly.FieldDropdown {
                 super.showEditor_(e);
             },
             (err: unknown) => {
-                backend?.report(`The choices for this dropdown couldn't be loaded: ${errorMessage(err)}`);
+                backend?.report(t("canvas.choicesFailed", { error: errorMessage(err) }));
                 super.showEditor_(e);
             },
         );
@@ -299,7 +303,7 @@ export async function followInputs(event: Blockly.Events.Abstract): Promise<void
     }
     await Promise.all(
         fields.map((field) =>
-            field.follow().catch((err: unknown) => backend?.report(`The choices for this dropdown couldn't be loaded: ${errorMessage(err)}`)),
+            field.follow().catch((err: unknown) => backend?.report(t("canvas.choicesFailed", { error: errorMessage(err) }))),
         ),
     );
 }

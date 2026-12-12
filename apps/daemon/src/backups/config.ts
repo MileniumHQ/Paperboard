@@ -19,6 +19,7 @@ import type { OneDriveSettings } from "./oneDriveStore";
 import { isDriveId } from "./deviceStore";
 import { errorCode } from "@mileniumhq/paperapi/errors";
 import { LOCAL_LOCATION_ID, LOCATION_LABEL_MAX, isAddedLocationId, isLocationId } from "@mileniumhq/paperapi/protocol";
+import { t } from "../lang";
 
 /** vault owner for location secrets; shell-* ids are reserved, no panel holds it */
 export const BACKUP_VAULT_OWNER = "shell-backups";
@@ -117,7 +118,7 @@ export class BackupConfigUnreadableError extends RpcError {
     constructor(file: string, reason: string) {
         super(
             ErrorCode.CONFLICT,
-            `The backup locations file ${path.basename(file)} could not be read (${reason}). To start a fresh list, set it aside in Settings › Backups. The damaged file is kept`,
+            t("backups.configUnreadable", { file: path.basename(file), reason }),
         );
         this.name = "BackupConfigUnreadableError";
     }

@@ -2,6 +2,7 @@ import * as readline from "readline";
 import { PaperCraneAuth, type AuthorizedToken } from "../security/auth";
 import { readBanner } from "../core/branding";
 import { getDisplayHost } from "../core/util";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 // the bind host may be unspecified (0.0.0.0/::); the string printed for a
 // human must be an address they can actually type into another computer.
@@ -175,7 +176,7 @@ export class PaperCraneTui {
                 console.log("  (None)");
             } else {
                 clients.forEach((c, idx) => {
-                    const date = c.pairedAt ? new Date(c.pairedAt).toLocaleDateString() : "";
+                    const date = c.pairedAt ? new Date(c.pairedAt).toLocaleDateString(currentLanguage()) : "";
                     console.log(`  ${idx + 1}. ${c.clientName || "Unknown Computer"} ${date ? `(paired ${date})` : ""}`);
                 });
             }

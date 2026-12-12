@@ -16,6 +16,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { readCappedText, readUpdateFeed } from "./manualAppUpdater";
+import { t } from "../shared/lang";
 
 const MAX_STDERR_CHARS = 64 * 1024;
 const MAX_PACKAGE_BYTES = 1024 * 1024 * 1024;
@@ -39,9 +40,9 @@ export function packageInstallCommand(type: PackageType, file: string, which: (c
 
 /** what pkexec's exit code means, for people */
 export function pkexecFailure(code: number | null, tool: string): string {
-    if (code === 126) return "The update wasn't installed: you didn't give permission to install it.";
-    if (code === 127) return "The update wasn't installed: this computer couldn't ask you for permission (no authentication agent is running).";
-    return `The update wasn't installed: ${tool} stopped with code ${code}.`;
+    if (code === 126) return t("appUpdater.noPermission");
+    if (code === 127) return t("appUpdater.noAgent");
+    return t("appUpdater.toolStopped", { tool, code: String(code) });
 }
 
 /** whether a command is on PATH, as an executable file */
@@ -119,7 +120,7 @@ export class LinuxPackageUpdater extends EventEmitter {
         const { file, downloadDir } = this.opts;
         const sums = await readCappedText(`${downloadBase}/SHA256SUMS`, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
         const expected = sums.split("\n").map((line) => line.trim().split(/\s+/)).find((parts) => parts[1] === file)?.[0];
-        if (!expected || !/^[a-f0-9]{64}$/.test(expected)) throw new Error(`The latest release lists no checksum for ${file}`);
+        if (!expected || !/^[a-f0-9]{64}$/.test(expected)) throw new Error(t("appUpdater.noChecksum", { file }));
 
         fs.mkdirSync(downloadDir, { recursive: true, mode: 0o755 });
         const target = path.join(downloadDir, file);
@@ -132,7 +133,7 @@ export class LinuxPackageUpdater extends EventEmitter {
         // full disk) leaves nothing behind
         try {
             const response = await fetch(`${downloadBase}/latest/${file}`, { signal: controller.signal });
-            if (!response.ok || !response.body) throw new Error(`Could not download ${file}: HTTP ${response.status}`);
+            if (!response.ok || !response.body) throw new Error(t("appUpdater.downloadFailed", { file, status: response.status }));
             const total = Number(response.headers.get("content-length")) || 0;
             const hash = createHash("sha256");
             const progress = (transferred: number) => {
@@ -142,7 +143,7 @@ export class LinuxPackageUpdater extends EventEmitter {
                 let transferred = 0;
                 for await (const chunk of source) {
                     transferred += chunk.length;
-                    if (transferred > MAX_PACKAGE_BYTES) throw new Error(`${file} is larger than a Paperboard package can be`);
+                    if (transferred > MAX_PACKAGE_BYTES) throw new Error(t("appUpdater.tooLarge", { file }));
                     hash.update(chunk);
                     progress(transferred);
                     yield chunk;
@@ -150,7 +151,7 @@ export class LinuxPackageUpdater extends EventEmitter {
             }
             await pipeline(response.body as unknown as AsyncIterable<Uint8Array>, count, out);
             const actual = hash.digest("hex");
-            if (actual !== expected) throw new Error(`The downloaded ${file} doesn't match its checksum (expected ${expected}, got ${actual})`);
+            if (actual !== expected) throw new Error(t("appUpdater.checksumMismatch", { file, expected, actual }));
         } catch (err) {
             out.destroy();
             fs.rmSync(partial, { force: true });
@@ -164,16 +165,16 @@ export class LinuxPackageUpdater extends EventEmitter {
     /** Installs the downloaded package; resolves once it is installed. */
     async install(): Promise<void> {
         const downloaded = this.downloaded;
-        if (!downloaded) throw new Error("No app update has been downloaded");
+        if (!downloaded) throw new Error(t("appUpdater.notDownloaded"));
         const command = packageInstallCommand(this.opts.type, downloaded.file, this.opts.which);
-        if (!command) throw new Error(`This computer has no way to install a .${this.opts.type} package itself`);
+        if (!command) throw new Error(t("appUpdater.noInstaller", { type: this.opts.type }));
         const hash = createHash("sha256");
         await pipeline(fs.createReadStream(downloaded.file), hash);
         const actual = hash.digest("hex");
         if (actual !== downloaded.sha256) {
             this.downloaded = null;
             fs.rmSync(downloaded.file, { force: true });
-            throw new Error(`The update wasn't installed: the downloaded ${path.basename(downloaded.file)} changed since it was checked (expected ${downloaded.sha256}, got ${actual}). It will download again.`);
+            throw new Error(t("appUpdater.changed", { file: path.basename(downloaded.file), expected: downloaded.sha256, actual }));
         }
         const [bin, ...args] = command as [string, ...string[]];
         return new Promise((resolve, reject) => {
@@ -182,7 +183,7 @@ export class LinuxPackageUpdater extends EventEmitter {
             child.stderr.on("data", (chunk: Buffer) => {
                 if (stderr.length < MAX_STDERR_CHARS) stderr += chunk.toString("utf8");
             });
-            child.once("error", (err) => reject(new Error(`The update wasn't installed: couldn't run ${bin} (${err.message})`)));
+            child.once("error", (err) => reject(new Error(t("appUpdater.runFailed", { tool: bin, reason: err.message }))));
             child.once("exit", (code) => {
                 if (code === 0) {
                     fs.rmSync(downloaded.file, { force: true });

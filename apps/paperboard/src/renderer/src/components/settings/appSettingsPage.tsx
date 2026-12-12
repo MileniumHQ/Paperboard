@@ -1,12 +1,16 @@
 import { Show } from "solid-js";
 import { PaperError } from "@mileniumhq/paperui";
+import type { Language } from "@mileniumhq/paperapi/strings";
 import type { AppSettingsData } from "../../lib/appSettings";
 import type { HostSettingsGroup } from "./HostSettings";
+import { t } from "../../../../shared/lang";
 
 /** What the pages of Paperboard's own settings show and change. */
 export interface AppSettingsPage {
     settings: AppSettingsData;
     onChange: (next: AppSettingsData) => void;
+    /** saves the language and shows the window in it */
+    onLanguage: (language: Language) => void;
     /** the phone layout: only what applies on a phone */
     compact?: boolean;
     /** why the stored settings couldn't be read: none of them shows, only the failure, with Try again */
@@ -26,9 +30,9 @@ export function SettingsLoadError(props: { page: AppSettingsPage }) {
         <Show when={props.page.loadError}>
             {(why) => (
                 <PaperError
-                    title="Couldn't load your settings"
-                    error={`Paperboard is showing the defaults, and changes aren't saved: ${why()}`}
-                    action={{ label: "Try again", onClick: () => props.page.onRetryLoad?.() }}
+                    title={t("settings.loadFailed")}
+                    error={t("settings.showingDefaults", { reason: why() })}
+                    action={{ label: t("common.tryAgain"), onClick: () => props.page.onRetryLoad?.() }}
                 />
             )}
         </Show>

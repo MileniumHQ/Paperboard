@@ -1,0 +1,326 @@
+{
+    "common": {
+        "close": "Cerrar",
+        "details": "Detalles",
+        "back": "Atrás",
+        "edit": "Editar",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "retry": "Reintentar",
+        "tryAgain": "Intentar de nuevo",
+        "copied": "Copiado",
+        "copyFailed": "No se pudo copiar",
+        "play": "Reproducir",
+        "pause": "Pausar",
+        "zoom": "Zoom",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar"
+    },
+    "button": {
+        "done": "Listo"
+    },
+    "copyButton": {
+        "copy": "Copiar",
+        "failed": "No se pudo copiar"
+    },
+    "code": {
+        "copy": "Copiar código"
+    },
+    "text": {
+        "copyLink": "Copiar enlace",
+        "copiedLink": "Enlace copiado"
+    },
+    "breadcrumbs": {
+        "between": "Carpetas intermedias"
+    },
+    "selectMenu": {
+        "placeholder": "Selecciona…",
+        "search": "Buscar",
+        "noMatches": "Sin resultados"
+    },
+    "pagination": {
+        "label": "Paginación",
+        "previous": "Página anterior",
+        "next": "Página siguiente",
+        "page": "Página {page}"
+    },
+    "modal": {
+        "close": "Cerrar ventana"
+    },
+    "quote": {
+        "dismiss": "Descartar"
+    },
+    "console": {
+        "clear": "Borrar consola",
+        "placeholder": "Escribe un comando..."
+    },
+    "provider": {
+        "iconFontFailed": "No se pudo cargar la fuente de íconos de PaperUI: {reason}"
+    },
+    "toast": {
+        "notifications": "Notificaciones",
+        "uncaught": "Algo salió mal"
+    },
+    "bytes": {
+        "bytes": {
+            "one": "{count} byte",
+            "other": "{count} bytes",
+            "many": "{count} de bytes"
+        },
+        "size": "{amount} {unit}",
+        "progress": "{done} / {total} {unit}",
+        "kb": "KB",
+        "mb": "MB",
+        "gb": "GB",
+        "tb": "TB"
+    },
+    "media": {
+        "seek": "Posición",
+        "seekValue": "{current} de {total}",
+        "mute": "Silenciar",
+        "unmute": "Activar sonido",
+        "volumeHint": "Volumen {percent}%. Se cambia con las flechas.",
+        "volume": "Volumen",
+        "percent": "{percent}%",
+        "speed": "Velocidad de reproducción",
+        "normal": "Normal",
+        "rate": "{rate}x",
+        "loop": "Repetir",
+        "loadingStopped": "La carga se detuvo",
+        "networkError": "Error de red",
+        "playbackBlocked": "Reproducción bloqueada",
+        "audio": {
+            "cantDecode": "No se puede decodificar el audio",
+            "cantLoad": "No se puede cargar el audio",
+            "unavailable": "Audio no disponible"
+        },
+        "video": {
+            "cantDecode": "No se puede decodificar el video",
+            "cantLoad": "No se puede cargar el video",
+            "unavailable": "Video no disponible"
+        }
+    },
+    "audio": {
+        "label": "Audio",
+        "options": "Opciones de audio"
+    },
+    "video": {
+        "label": "Video",
+        "options": "Opciones de video",
+        "fullScreen": "Pantalla completa",
+        "exitFullScreen": "Salir de pantalla completa"
+    },
+    "pdf": {
+        "label": "PDF",
+        "viewerFailed": "No se puede cargar el visor de PDF",
+        "locked": "Este PDF está protegido con contraseña",
+        "damaged": "Este PDF está dañado",
+        "cantLoad": "No se puede cargar el PDF",
+        "unavailable": "PDF no disponible",
+        "pageFailed": "No se puede mostrar la página {page}",
+        "controls": "Zoom y páginas",
+        "fitWidth": "Ajustar al ancho",
+        "page": "Página"
+    },
+    "model": {
+        "label": "Modelo 3D",
+        "view": "Vista 3D",
+        "resetView": "Restablecer vista",
+        "keys": "Las flechas lo mueven; con Mayús lo giran",
+        "unreachable": "No se puede cargar el modelo",
+        "missing": "El modelo ya no está",
+        "unreadable": "No se puede leer este modelo 3D",
+        "empty": "Este modelo 3D no tiene nada que mostrar",
+        "foreign": "Este modelo guarda sus datos en otro sitio, que no se carga",
+        "compression": "Este modelo está comprimido de una forma que esta página no puede decodificar",
+        "format": "No se puede saber qué tipo de archivo 3D es",
+        "viewer": "No se puede cargar el visor 3D",
+        "webgl": "El 3D no está disponible en este navegador",
+        "lost": "La vista 3D se detuvo"
+    },
+    "preview": {
+        "loading": "Cargando {name}",
+        "failed": "No se pudo abrir {name}. {reason}",
+        "errors": {
+            "readStatus": "No se pudo leer ({status}).",
+            "readFailed": "No se pudo leer: {reason}",
+            "pictureBroken": "La imagen está dañada o tiene un formato que este navegador no puede abrir.",
+            "notAFont": "No es una fuente que este navegador pueda leer.",
+            "notAPicture": "No es una imagen que este navegador pueda abrir.",
+            "notAFilm": "No es un video que este navegador pueda reproducir.",
+            "siteBlocked": "Está en un sitio que no permite mostrarlo aquí.",
+            "encodeFailed": "No se pudo codificar la miniatura.",
+            "archiveDamaged": "Está dañado.",
+            "archiveCutShort": "Está incompleto: termina antes que el archivo comprimido.",
+            "notAnArchive": "Está dañado, o no es un archivo comprimido que la vista previa pueda leer.",
+            "archiveUnsupported": "Está comprimido de una forma que la vista previa no puede descomprimir.",
+            "archiveEncrypted": "Está cifrado, incluso su lista de archivos.",
+            "archiveTooLarge": "Su lista de archivos es demasiado grande para leerla."
+        },
+        "kinds": {
+            "image": "Imagen",
+            "video": "Video",
+            "audio": "Audio",
+            "pdf": "Documento PDF",
+            "model": "Modelo 3D",
+            "markdown": "Documento Markdown",
+            "code": "Código",
+            "text": "Texto",
+            "table": "Hoja de cálculo",
+            "font": "Fuente",
+            "archive": "Archivo comprimido",
+            "extension": "Archivo {extension}",
+            "file": "Archivo"
+        },
+        "archive": {
+            "contents": "Contenido de {name}",
+            "empty": "{name} está vacío",
+            "encrypted": "Cifrado",
+            "link": "Enlace a {target}",
+            "first": {
+                "one": "Mostrando la primera entrada.",
+                "other": "Mostrando las primeras {count} entradas.",
+                "many": "Mostrando las primeras {count} de entradas."
+            },
+            "showing": "Mostrando {shown} de {total} entradas."
+        },
+        "fit": "Ajustar",
+        "text": {
+            "cut": "Mostrando los primeros {size} MB."
+        },
+        "table": {
+            "cut": {
+                "one": "Mostrando la primera fila de un archivo demasiado largo para leerlo completo.",
+                "other": "Mostrando las primeras {count} filas de un archivo demasiado largo para leerlo completo.",
+                "many": "Mostrando las primeras {count} de filas de un archivo demasiado largo para leerlo completo."
+            },
+            "showing": "Mostrando {shown} de {total} filas.",
+            "firstRowTooLong": "{name} tiene una primera fila demasiado larga para mostrarla",
+            "empty": "{name} está vacío"
+        },
+        "font": {
+            "hero": "Aa",
+            "upper": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            "lower": "abcdefghijklmnopqrstuvwxyz",
+            "digits": "0123456789 &?!@#%",
+            "sample": "El veloz murciélago hindú comía feliz cardillo y kiwi."
+        }
+    },
+    "fileView": {
+        "empty": "Esta carpeta está vacía",
+        "openFailed": "No se pudo abrir esta carpeta",
+        "name": "Nombre",
+        "modified": "Modificado",
+        "size": "Tamaño",
+        "where": "Ubicación",
+        "kind": "Tipo",
+        "closeFolder": "Cerrar {name}",
+        "openFolder": "Abrir {name} aquí",
+        "items": {
+            "one": "{count} elemento",
+            "other": "{count} elementos",
+            "many": "{count} de elementos"
+        },
+        "today": "Hoy, {time}",
+        "yesterday": "Ayer, {time}",
+        "dateAt": "{date}, {time}",
+        "inSentence": {
+            "today": "hoy, {time}",
+            "yesterday": "ayer, {time}",
+            "dateAt": "{date}, {time}"
+        },
+        "kinds": {
+            "folder": "Carpeta",
+            "archive": "Archivo comprimido",
+            "document": "Documento",
+            "spreadsheet": "Hoja de cálculo",
+            "presentation": "Presentación",
+            "image": "Imagen"
+        },
+        "dragMore": "{name} y {count} más",
+        "dropFailed": "No se pudo leer lo que se soltó",
+        "thumbnailFailed": "No se pudo dibujar una imagen de {name}: {reason}"
+    },
+    "fileBrowser": {
+        "refresh": "Actualizar archivos",
+        "tree": "Archivos de {root}",
+        "unsaved": "Cambios sin guardar",
+        "loading": "Cargando…",
+        "empty": "Esta carpeta está vacía",
+        "file": "Archivo",
+        "path": "Ruta",
+        "saving": "Guardando…",
+        "actions": "Acciones del archivo",
+        "reload": "Recargar desde el disco",
+        "chooseTitle": "Elige un archivo",
+        "chooseHint": "Elige un archivo a la izquierda para verlo o editarlo.",
+        "opening": "Abriendo…",
+        "openFailed": "No se pudo abrir {name}",
+        "contents": "Contenido de {name}",
+        "unavailable": "Este archivo no se puede mostrar aquí",
+        "readOnly": "Este explorador es de solo lectura",
+        "cursor": "Ln {line}, Col {column}",
+        "languages": {
+            "plainText": "Texto sin formato",
+            "properties": "Propiedades",
+            "shell": "Shell",
+            "config": "Configuración",
+            "log": "Registro"
+        },
+        "revert": "Revertir cambios",
+        "wordWrap": "Ajuste de línea",
+        "lineNumbers": "Números de línea",
+        "copyPath": "Copiar ruta",
+        "pathCopied": "Ruta copiada",
+        "pathCopyFailed": "No se pudo copiar la ruta: puede que esta página no pueda usar el portapapeles",
+        "saved": "Guardado",
+        "changedElsewhere": "{name} se modificó en otro lugar",
+        "saveTitle": "¿Guardar los cambios en {name}?",
+        "saveTitleUnnamed": "¿Guardar los cambios en este archivo?",
+        "discard": "Descartar",
+        "saveHint": "Perderás los cambios si no los guardas."
+    },
+    "wizard": {
+        "step": "Paso {step} de {total}",
+        "next": "Siguiente",
+        "finish": "Finalizar"
+    },
+    "widget": {
+        "leftOut": {
+            "one": "+{count} más",
+            "many": "+{count} más",
+            "other": "+{count} más"
+        }
+    },
+    "slidePage": {
+        "more": "Más"
+    },
+    "computerSelect": {
+        "label": "Computadora",
+        "placeholder": "Elige una computadora",
+        "connecting": "Conectando…",
+        "off": "Apagada",
+        "outdated": "Necesita una actualización",
+        "missing": "Aún no tiene este panel",
+        "disabled": "Este panel está desactivado allí"
+    },
+    "computerAway": {
+        "notAnswering": "{panel} no responde",
+        "keepsTrying": "Paperboard sigue intentándolo.",
+        "unreachable": "No se puede conectar con {computer}",
+        "unreachableHint": "Puede que esté apagada o fuera de esta red. Paperboard sigue intentándolo.",
+        "outdated": "{computer} tiene otra versión de {panel}",
+        "outdatedHint": "Actualiza {panel} en ambas computadoras.",
+        "missing": "{computer} no tiene {panel}",
+        "missingHint": "Paperboard lo agrega allí en cuanto puede.",
+        "disabled": "{panel} está desactivado en {computer}",
+        "disabledHint": "Actívalo desde el menú de {panel} en Paperboard.",
+        "askFailed": "No se pudo consultar a {computer}"
+    },
+    "computerNotes": {
+        "readFailedOn": "No se pudieron leer {what} en {computer}",
+        "readFailed": "No se pudieron leer {what}",
+        "loadFailedOn": "No se pudieron cargar {what} en {computer}",
+        "loadFailed": "No se pudieron cargar {what}"
+    }
+}

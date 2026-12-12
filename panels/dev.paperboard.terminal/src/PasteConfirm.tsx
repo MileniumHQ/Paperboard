@@ -3,6 +3,7 @@
 import { createSignal } from "solid-js";
 import { PaperButton, PaperCode, PaperFlex, PaperModal, PaperText } from "@mileniumhq/paperui";
 import { pasteLines } from "./lib/screen";
+import { t } from "./lang";
 
 // the lines of a paste shown when it is asked about
 const PASTE_PREVIEW_LINES = 12;
@@ -34,17 +35,17 @@ export function createPasteConfirm() {
         <PaperModal
             open={ask() !== null}
             onClose={() => ask()?.answer(false)}
-            title={count() === 1 ? "Paste 1 line?" : `Paste ${count()} lines?`}
+            title={t("pasteConfirm.title", { count: count() })}
             size="small"
             footer={
                 <>
-                    <PaperButton variant="text" onClick={() => ask()?.answer(false)}>Cancel</PaperButton>
-                    <PaperButton variant="primary" onClick={() => ask()?.answer(true)} autofocus>Paste</PaperButton>
+                    <PaperButton variant="text" onClick={() => ask()?.answer(false)}>{t("common.cancel")}</PaperButton>
+                    <PaperButton variant="primary" onClick={() => ask()?.answer(true)} autofocus>{t("common.paste")}</PaperButton>
                 </>
             }
         >
             <PaperFlex direction="column" gap="half">
-                <PaperText preset="body">{count() === 1 ? "It runs as a command as soon as it lands." : "Each line runs as a command as soon as it lands."}</PaperText>
+                <PaperText preset="body">{t("pasteConfirm.body", { count: count() })}</PaperText>
                 <PaperCode block>{pastePreview(ask()?.text ?? "")}</PaperCode>
             </PaperFlex>
         </PaperModal>

@@ -31,6 +31,7 @@ import {
 import { PANEL_ID } from "./types";
 import { waitForLine } from "../games/minecraft/saving";
 import { sendServerCommand } from "./lifecycle";
+import { t } from "../lang";
 
 export type PlayerFlag = "op" | "whitelist";
 
@@ -79,9 +80,9 @@ async function readList(ctx: Server, path: string): Promise<ListEntry[]> {
     try {
         parsed = JSON.parse(content);
     } catch (err) {
-        throw new Error(`${path} is not valid JSON: ${String(err)}`);
+        throw new Error(t("service.playerLists.notJson", { path, error: String(err) }));
     }
-    if (!Array.isArray(parsed)) throw new Error(`${path} is not a list of players`);
+    if (!Array.isArray(parsed)) throw new Error(t("service.playerLists.notAList", { path }));
     return parsed.filter((entry): entry is ListEntry => !!entry && typeof entry === "object");
 }
 
@@ -104,7 +105,7 @@ export async function isListed(ctx: Server, list: keyof typeof LIST_FILES, name:
         whole = false;
     }
     if (!whole) return null;
-    if (!Array.isArray(parsed)) throw new Error(`${file} is not a list of players`);
+    if (!Array.isArray(parsed)) throw new Error(t("service.playerLists.notAList", { path: file }));
     const wanted = name.toLowerCase();
     return parsed.some((entry) => !!entry && typeof entry === "object" && typeof entry.name === "string" && entry.name.toLowerCase() === wanted);
 }
@@ -121,7 +122,13 @@ const REFUSED = /Nothing changed|That player does not exist|Unknown player|No pl
 
 /** a list `command` changes: `name` is to be on it, or off it */
 export interface ListChange { list: keyof typeof LIST_FILES; name: string; on: boolean }
-const LIST_NAMES: Record<keyof typeof LIST_FILES, string> = { whitelist: "the whitelist", op: "the operator list", banned: "the ban list" };
+const listName = (list: keyof typeof LIST_FILES): string => {
+    switch (list) {
+        case "whitelist": return t("service.playerLists.theWhitelist");
+        case "op": return t("service.playerLists.theOperatorList");
+        case "banned": return t("service.playerLists.theBanList");
+    }
+};
 
 /** Sends a console command and resolves once the server has taken it; fails with its refusal, or with no answer and no change to the list. */
 export async function answeredCommand(ctx: Server, command: string, done: RegExp, what: string, change?: ListChange): Promise<void> {
@@ -145,9 +152,9 @@ export async function answeredCommand(ctx: Server, command: string, done: RegExp
         } catch (err) {
             if (!change) throw err;
             if (await recorded()) return;
-            throw new Error(`${errorMessage(err)}, and ${LIST_NAMES[change.list]} ${change.on ? "does not have" : "still has"} ${change.name}`);
+            throw new Error(change.on ? t("service.playerLists.lacksAfterError", { error: errorMessage(err), list: listName(change.list), name: change.name }) : t("service.playerLists.stillHasAfterError", { error: errorMessage(err), list: listName(change.list), name: change.name }));
         }
-        if (!done.test(line)) throw new Error(`The server refused: ${line.replace(/^(?:\[[^\]]*\]\s*)+:?\s*(?:System chat:\s*)?/, "")}`);
+        if (!done.test(line)) throw new Error(t("service.playerLists.refused", { reply: line.replace(/^(?:\[[^\]]*\]\s*)+:?\s*(?:System chat:\s*)?/, "") }));
     } finally {
         answer.cancel();
     }
@@ -295,7 +302,7 @@ export async function currentPlayerNames(ctx: Server, rawUuids: unknown, naming:
     await Promise.all(Array.from({ length: MAX_NAME_LOOKUPS }, worker));
     // the roster keeps the names on file; the reason a refresh failed is
     // said in the console, once per batch
-    if (failures.length > 0) report(ctx, `${failures.length} player name lookup(s) failed`, failures[0]);
+    if (failures.length > 0) report(ctx, "player-lookups", t("service.playerLists.lookupsFailed", { count: failures.length }), failures[0]);
     return result;
 }
 
@@ -322,7 +329,7 @@ async function bedrockAccount(gamertag: string, naming: BedrockNaming): Promise<
     const xuid = await xuidForGamertag(gamertag);
     if (!xuid) {
         throw new Error(
-            `GeyserMC has no Xbox account named "${gamertag}" on record. It learns a gamertag when that player first joins any Geyser server, so ask them to join once and try again.`,
+            t("service.playerLists.noXboxAccount", { gamertag }),
         );
     }
     return { uuid: floodgateUuid(xuid), name: bedrockPlayerName(gamertag, naming) };
@@ -344,7 +351,7 @@ async function accountForName(
     if (gamertag && naming) return bedrockAccount(gamertag, naming);
     if (!isOnlineMode(props)) return { uuid: offlinePlayerUuid(name), name };
     const profile = await profileForName(name);
-    if (!profile) throw new Error(`No Minecraft account is named "${name}"`);
+    if (!profile) throw new Error(t("service.playerLists.noAccount", { name }));
     return profile;
 }
 
@@ -375,7 +382,7 @@ async function editListFile(
             return listed !== uuid && identities.get(listed)?.toLowerCase() !== wanted;
         });
         if (kept.length === list.length) {
-            throw new Error(flag === "op" ? `${name} is not an operator` : `${name} is not on the whitelist`);
+            throw new Error(flag === "op" ? t("service.playerLists.notOperator", { name }) : t("service.playerLists.notWhitelisted", { name }));
         }
         await ctx.files.write(path, `${JSON.stringify(kept, null, 2)}\n`, PANEL_ID);
         return;
@@ -451,8 +458,8 @@ async function bedrockFlagCommand(
     if (!(await inUsercache(ctx, name))) {
         throw new Error(
             on
-                ? `${name} has not joined this server yet, and a running server can only make Bedrock players it has seen operators. Stop the server to make them an operator now.`
-                : `${name} has not joined this server yet, so the running server cannot find them. Stop the server to take operator away now.`,
+                ? t("service.playerLists.notJoinedMakeOp", { name })
+                : t("service.playerLists.notJoinedTakeOp", { name }),
         );
     }
     return playerFlagCommand(flag, name, on);
@@ -481,8 +488,8 @@ export async function setPlayerFlag(
     if (!gamertag && !JAVA_NAME_PATTERN.test(name)) {
         throw new Error(
             naming
-                ? `"${name}" is not a player name. Java names are letters, numbers and underscores, and Bedrock names start with "${naming.prefix}".`
-                : `"${name}" is not a Java player name: those are letters, numbers and underscores. Turn crossplay on to add Bedrock players.`,
+                ? t("service.playerLists.badNameCrossplay", { name, prefix: naming.prefix })
+                : t("service.playerLists.badName", { name }),
         );
     }
     const status = ctx.state.serverStatus;
@@ -492,7 +499,7 @@ export async function setPlayerFlag(
         return;
     }
     if (status !== "offline") {
-        throw new Error("Wait until the server has finished stopping");
+        throw new Error(t("service.playerLists.waitStopping"));
     }
     await minecraftOf(ctx).lists.editing(() => editListFile(ctx, flag, name, on, uuid, gamertag, naming));
 }

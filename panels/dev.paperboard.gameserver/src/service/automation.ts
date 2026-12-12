@@ -1,6 +1,8 @@
 import type { Server } from "./server";
 import { errorMessage } from "@mileniumhq/paperapi";
 import type { GameServerState } from "./types";
+import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 /** What the server does on its own: restart after a crash, once a day at a set hour, and update itself. */
 export interface AutomationSettings {
@@ -38,9 +40,9 @@ export function parseAutomation(raw: unknown): AutomationSettings {
 
 export function validateAutomation(input: Record<string, unknown>): AutomationSettings {
     const { restartAfterCrash, dailyRestart, autoUpdate } = input;
-    if (typeof restartAfterCrash !== "boolean") throw new Error("Restart after a crash must be on or off");
-    if (dailyRestart !== null && (typeof dailyRestart !== "string" || !HOUR.test(dailyRestart))) throw new Error("The daily restart must be a whole hour, as 04:00");
-    if (typeof autoUpdate !== "boolean") throw new Error("Update automatically must be on or off");
+    if (typeof restartAfterCrash !== "boolean") throw new Error(t("service.automation.restartAfterCrashBoolean"));
+    if (dailyRestart !== null && (typeof dailyRestart !== "string" || !HOUR.test(dailyRestart))) throw new Error(t("service.automation.dailyRestartHour"));
+    if (typeof autoUpdate !== "boolean") throw new Error(t("service.automation.autoUpdateBoolean"));
     return { restartAfterCrash, dailyRestart, autoUpdate };
 }
 
@@ -101,29 +103,38 @@ function describeExitCode(code: number): string {
  * CRASH_LIMIT times inside CRASH_WINDOW_MS. A crash while starting never
  * restarts: the next start fails the same way. Says in the console either way.
  */
+/** What the console says about a server that ended on its own. */
+function crashMessage(exit: { whileStarting: boolean; outOfMemory?: boolean }, exitCode: string | null): string {
+    if (exit.outOfMemory) {
+        if (exit.whileStarting) return exitCode === null ? t("service.automation.outOfMemoryStarting") : t("service.automation.outOfMemoryStartingCode", { code: exitCode });
+        return exitCode === null ? t("service.automation.outOfMemory") : t("service.automation.outOfMemoryCode", { code: exitCode });
+    }
+    if (exit.whileStarting) return exitCode === null ? t("service.automation.crashedStarting") : t("service.automation.crashedStartingCode", { code: exitCode });
+    return exitCode === null ? t("service.automation.crashed") : t("service.automation.crashedCode", { code: exitCode });
+}
+
 export function afterCrash(ctx: Server, exit: { whileStarting: boolean; exitCode: number | undefined; outOfMemory?: boolean }, start: (ctx: Server, carry: GameServerState["serverEntries"]) => Promise<void>, now = Date.now()): void {
-    const code = exit.exitCode === undefined ? "" : ` (exit code ${describeExitCode(exit.exitCode)})`;
+    const exitCode = exit.exitCode === undefined ? null : describeExitCode(exit.exitCode);
     const say = (type: "error" | "warn" | "info", content: string) => ctx.console.say(type, content);
-    if (exit.outOfMemory) say("error", `[Server] The computer ran out of memory, so the system ended the server${exit.whileStarting ? " while it was starting" : ""}${code}. Give the server less memory or close other programs.`);
-    else say("error", `[Server] The server crashed${exit.whileStarting ? " while starting" : ""}${code}. Logs has what it printed.`);
+    say("error", crashMessage(exit, exitCode));
     if (exit.whileStarting) return;
     const settings = ctx.automation.settings ?? AUTOMATION_DEFAULTS;
     if (!settings.restartAfterCrash) return;
     const crashes = [...ctx.automation.crashes.filter((at) => now - at < CRASH_WINDOW_MS), now];
     ctx.automation.crashes = crashes;
     if (crashes.length >= CRASH_LIMIT) {
-        say("error", `[Server] It crashed ${crashes.length} times in ${CRASH_WINDOW_MS / 60_000} minutes, so it was not restarted. Start it once the cause is fixed.`);
+        say("error", t("service.automation.crashLimit", { count: crashes.length, minutes: CRASH_WINDOW_MS / 60_000 }));
         ctx.automation.crashes = [];
         return;
     }
-    say("info", `[Server] Restarting in ${CRASH_RESTART_DELAY_MS / 1000} seconds.`);
+    say("info", t("service.automation.restartingIn", { seconds: CRASH_RESTART_DELAY_MS / 1000 }));
     if (ctx.automation.crashTimer) clearTimeout(ctx.automation.crashTimer);
     const timer = setTimeout(() => {
         ctx.automation.crashTimer = null;
         if (ctx.state.serverStatus !== "offline") return;
         // the fresh console still says why the server started again
-        const when = new Date(now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-        start(ctx, [{ type: "warn", content: `[Server] Restarted after a crash at ${when}${code}.` }]).catch((err) => say("error", `[Server] Restart after the crash failed: ${errorMessage(err)}`));
+        const when = new Date(now).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
+        start(ctx, [{ type: "warn", content: exitCode === null ? t("service.automation.restartedAfterCrash", { when }) : t("service.automation.restartedAfterCrashCode", { when, code: exitCode }) }]).catch((err) => say("error", t("service.automation.restartAfterCrashFailed", { error: errorMessage(err) })));
     }, CRASH_RESTART_DELAY_MS);
     timer.unref?.();
     ctx.automation.crashTimer = timer;
@@ -164,7 +175,7 @@ export function scheduleDailyRestart(ctx: Server, restart: (ctx: Server) => Prom
     const at = (ms: number, work: () => Promise<void>) => {
         if (ms < 0) return;
         const timer = setTimeout(() => {
-            ctx.automation.dailyTimers = ctx.automation.dailyTimers.filter((t) => t !== timer);
+            ctx.automation.dailyTimers = ctx.automation.dailyTimers.filter((scheduled) => scheduled !== timer);
             void work();
         }, ms);
         timer.unref?.();
@@ -175,15 +186,15 @@ export function scheduleDailyRestart(ctx: Server, restart: (ctx: Server) => Prom
             const sendChat = ctx.game.sendChat;
             if (ctx.state.serverStatus !== "online" || !sendChat || ctx.state.onlinePlayers.length === 0) return;
             await sendChat(`The server restarts in ${minutes} minute${minutes === 1 ? "" : "s"}.`)
-                .catch((err) => say("error", `[Server] Could not warn players about the daily restart: ${errorMessage(err)}`));
+                .catch((err) => say("error", t("service.automation.dailyWarnFailed", { error: errorMessage(err) })));
         });
     }
     at(due, async () => {
         // the next day's restart is armed before this one runs
         scheduleDailyRestart(ctx, restart, new Date(Date.now() + 1000));
         if (ctx.state.serverStatus !== "online") return;
-        say("info", "[Server] Daily restart.");
-        await restart(ctx).catch((err) => say("error", `[Server] The daily restart failed: ${errorMessage(err)}`));
+        say("info", t("service.automation.dailyRestart"));
+        await restart(ctx).catch((err) => say("error", t("service.automation.dailyRestartFailed", { error: errorMessage(err) })));
     });
 }
 
@@ -205,13 +216,13 @@ export async function updateBeforeStart(ctx: Server): Promise<void> {
     try {
         status = await game.updateStatus();
     } catch (err) {
-        say("error", `[Server] Could not check for an update, so the server starts as it is: ${errorMessage(err)}`);
+        say("error", t("service.automation.updateCheckFailedStarting", { error: errorMessage(err) }));
         return;
     }
     if (!status.updateAvailable) return;
-    say("info", `[Server] Updating to build ${status.latest} before starting.`);
+    say("info", t("service.automation.updatingBeforeStart", { build: String(status.latest) }));
     await game.installUpdate();
-    say("info", `[Server] Updated to build ${status.latest}.`);
+    say("info", t("service.automation.updatedTo", { build: String(status.latest) }));
 }
 
 /**
@@ -232,8 +243,8 @@ export function scheduleUpdateChecks(ctx: Server, restart: (ctx: Server) => Prom
     };
     const restartForUpdate = async () => {
         if (ctx.state.serverStatus !== "online") return scheduleUpdateChecks(ctx, restart, every);
-        say("info", "[Server] Restarting to install an update.");
-        await restart(ctx).catch((err) => say("error", `[Server] The restart for an update failed: ${errorMessage(err)}`));
+        say("info", t("service.automation.restartingForUpdate"));
+        await restart(ctx).catch((err) => say("error", t("service.automation.updateRestartFailed", { error: errorMessage(err) })));
         scheduleUpdateChecks(ctx, restart, every);
     };
     arm(every, async () => {
@@ -242,15 +253,15 @@ export function scheduleUpdateChecks(ctx: Server, restart: (ctx: Server) => Prom
         try {
             status = await game.updateStatus!();
         } catch (err) {
-            say("error", `[Server] Could not check for an update: ${errorMessage(err)}`);
+            say("error", t("service.automation.updateCheckFailed", { error: errorMessage(err) }));
             return scheduleUpdateChecks(ctx, restart, every);
         }
         if (!status.updateAvailable) return scheduleUpdateChecks(ctx, restart, every);
-        say("info", `[Server] Build ${status.latest} is out.`);
+        say("info", t("service.automation.buildIsOut", { build: String(status.latest) }));
         if (ctx.state.onlinePlayers.length === 0) return restartForUpdate();
         const minutes = UPDATE_WARNING_MS / 60_000;
         await game.sendChat?.(`An update is out. The server restarts to install it in ${minutes} minute${minutes === 1 ? "" : "s"}.`)
-            .catch((err) => say("error", `[Server] Could not warn players about the update: ${errorMessage(err)}`));
+            .catch((err) => say("error", t("service.automation.updateWarnFailed", { error: errorMessage(err) })));
         arm(UPDATE_WARNING_MS, restartForUpdate);
     });
 }

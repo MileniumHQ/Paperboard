@@ -3,8 +3,9 @@ import { type JSX, type Component, Show } from "solid-js";
 import type { BuiltinWidgetProps } from "./types";
 import { type Figure, figureOf, formatRate, formatUptime, oneCellCaption, retryTile, widgetTitle } from "./systemFigures";
 import { USAGE_HISTORY_SAMPLES, useUsage } from "./usageStore";
-import { formatPercent } from "./usageSegments";
+import { formatPercent } from "@mileniumhq/paperapi/strings";
 import styles from "./Builtins.module.css";
+import { t } from "../../../../../shared/lang";
 
 // Disk, Network and Uptime: one figure each from the computer's usage
 // report, through the same shared poller as CPU and Memory.
@@ -18,9 +19,9 @@ function FigureView<T>(props: { figure: Figure<T>; retry: () => void; oneCell: b
             fallback={
                 <Show when={props.figure.kind === "unavailable" ? (props.figure as Extract<Figure<T>, { kind: "unavailable" }>) : undefined}>
                     {(failed) => (
-                        <PaperWidgetMessage title="Not available" description={failed().message} hint={failed().message} tone="warning">
+                        <PaperWidgetMessage title={t("widgetTile.unavailable")} description={failed().message} hint={failed().message} tone="warning">
                             <Show when={failed().retry && !props.oneCell}>
-                                <PaperButton size="tiny" onClick={props.retry}>Retry</PaperButton>
+                                <PaperButton size="tiny" onClick={props.retry}>{t("common.retry")}</PaperButton>
                             </Show>
                         </PaperWidgetMessage>
                     )}
@@ -40,16 +41,16 @@ export const Disk: Component<BuiltinWidgetProps> = (props) => {
     const oneCell = () => props.size.w === 1;
     const failed = () => disk().kind === "unavailable" && (disk() as { retry: boolean }).retry;
     return (
-        <PaperWidget title={widgetTitle("Disk", props)} icon="hard_drive" aria-busy={usage.busy()} {...retryTile(oneCell(), failed(), usage.retry)}>
+        <PaperWidget title={widgetTitle(t("widgets.disk.name"), props)} icon="hard_drive" aria-busy={usage.busy()} {...retryTile(oneCell(), failed(), usage.retry)}>
             <FigureView figure={disk()} retry={usage.retry} oneCell={oneCell()}>
                 {(d) => {
                     const used = () => (d().totalBytes > 0 ? 1 - d().freeBytes / d().totalBytes : 0);
                     return (
                         <PaperWidgetStat
                             role="img"
-                            aria-label={`Disk on ${props.computerName}: ${formatBytes(d().freeBytes)} free of ${formatBytes(d().totalBytes)}`}
-                            value={props.size.w > 1 ? `${formatBytes(d().freeBytes)} free` : formatPercent(used())}
-                            caption={props.size.w > 1 ? `${formatPercent(used())} of ${formatBytes(d().totalBytes)} used` : oneCellCaption("used", props)}
+                            aria-label={t("widgets.diskLabel", { computer: props.computerName, free: formatBytes(d().freeBytes), total: formatBytes(d().totalBytes) })}
+                            value={props.size.w > 1 ? t("widgets.diskFree", { free: formatBytes(d().freeBytes) }) : formatPercent(used())}
+                            caption={props.size.w > 1 ? t("widgets.diskUsed", { used: formatPercent(used()), total: formatBytes(d().totalBytes) }) : oneCellCaption(t("widgets.used"), props)}
                             meter={{ value: used(), max: 1, variant: used() > 0.9 ? "danger" : "primary" }}
                         />
                     );
@@ -69,25 +70,25 @@ export const Network: Component<BuiltinWidgetProps> = (props) => {
         usage.history().map((report) => report.network?.[pick]).filter((v): v is number => typeof v === "number");
     const peak = () => Math.max(1024, ...history("receivePerSecond"), ...history("sendPerSecond"));
     return (
-        <PaperWidget title={widgetTitle("Network", props)} icon="swap_vert" aria-busy={usage.busy()}>
+        <PaperWidget title={widgetTitle(t("widgets.network.name"), props)} icon="swap_vert" aria-busy={usage.busy()}>
             <FigureView figure={network()} retry={usage.retry} oneCell={false}>
                 {(n) => (
                     <>
                         <PaperWidgetStats
                             role="img"
-                            aria-label={`${props.computerName} is receiving ${formatRate(n().receivePerSecond)} and sending ${formatRate(n().sendPerSecond)}`}
+                            aria-label={t("widgets.networkLabel", { computer: props.computerName, down: formatRate(n().receivePerSecond), up: formatRate(n().sendPerSecond) })}
                         >
-                            <PaperWidgetStat value={formatRate(n().receivePerSecond)} caption="Down" />
-                            <PaperWidgetStat value={formatRate(n().sendPerSecond)} caption="Up" />
+                            <PaperWidgetStat value={formatRate(n().receivePerSecond)} caption={t("widgets.down")} />
+                            <PaperWidgetStat value={formatRate(n().sendPerSecond)} caption={t("widgets.up")} />
                         </PaperWidgetStats>
                         <Show when={tall()}>
                             <PaperChart
                                 type="line"
                                 class={styles.trendFill}
-                                label="Network traffic over the last two minutes"
+                                label={t("widgets.networkTrend")}
                                 series={[
-                                    { label: "Down", values: history("receivePerSecond").map((v) => v / peak()), detail: formatRate(n().receivePerSecond) },
-                                    { label: "Up", values: history("sendPerSecond").map((v) => v / peak()), detail: formatRate(n().sendPerSecond) },
+                                    { label: t("widgets.down"), values: history("receivePerSecond").map((v) => v / peak()), detail: formatRate(n().receivePerSecond) },
+                                    { label: t("widgets.up"), values: history("sendPerSecond").map((v) => v / peak()), detail: formatRate(n().sendPerSecond) },
                                 ]}
                                 min={0}
                                 max={1}
@@ -107,14 +108,14 @@ export const Uptime: Component<BuiltinWidgetProps> = (props) => {
     const uptime = () => figureOf(usage.state(), "uptimeSeconds", props.computerName);
     const failed = () => uptime().kind === "unavailable" && (uptime() as { retry: boolean }).retry;
     return (
-        <PaperWidget title={widgetTitle("Uptime", props)} icon="schedule" aria-busy={usage.busy()} {...retryTile(true, failed(), usage.retry)}>
+        <PaperWidget title={widgetTitle(t("widgets.uptime.name"), props)} icon="schedule" aria-busy={usage.busy()} {...retryTile(true, failed(), usage.retry)}>
             <FigureView figure={uptime()} retry={usage.retry} oneCell>
                 {(seconds) => (
                     <PaperWidgetStat
                         role="img"
-                        aria-label={`${props.computerName} has been running for ${formatUptime(seconds())}`}
+                        aria-label={t("widgets.uptimeLabel", { computer: props.computerName, uptime: formatUptime(seconds()) })}
                         value={formatUptime(seconds())}
-                        caption={oneCellCaption("running", props)}
+                        caption={oneCellCaption(t("widgets.running"), props)}
                     />
                 )}
             </FigureView>

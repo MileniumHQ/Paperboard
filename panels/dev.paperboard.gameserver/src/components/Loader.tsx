@@ -5,6 +5,7 @@ import ConfigSettings from "./ConfigSettings";
 import { useServer } from "../lib/server";
 import { SOFTWARE_NAMES } from "../lib/software";
 import { errorMessage } from "../lib/failure";
+import { t } from "../lang";
 
 // Loader: the installed software's own settings files (Paper's YAML,
 // NeoForge/Forge TOML). The service owns reading and writing; this tab
@@ -26,15 +27,15 @@ export default function Loader(props: { active: boolean }) {
 
     return (
         <>
-            <PaperPageHeader icon="settings_applications" title="Loader" />
+            <PaperPageHeader icon="settings_applications" title={t("loader.title")} />
             {/* above the settings read before, or in their place */}
             <Show when={read.error()}>
                 {(err) => (
                     <PaperError
                         fill={!settings()}
-                        title="Couldn't load the loader settings"
+                        title={t("loader.loadFailed")}
                         error={err()}
-                        action={{ label: "Try again", disabled: read.loading(), onClick: () => void load() }}
+                        action={{ label: t("loader.tryAgain"), disabled: read.loading(), onClick: () => void load() }}
                     />
                 )}
             </Show>
@@ -43,18 +44,17 @@ export default function Loader(props: { active: boolean }) {
                     <Show
                         when={!view().emptyMessage}
                         fallback={
-                            <PaperQuote icon="info" title={`No ${name()} settings`}>
+                            <PaperQuote icon="info" title={t("loader.none", { software: name() })}>
                                 {view().emptyMessage}
                             </PaperQuote>
                         }
                     >
-                        <PaperQuote variant="warning" icon="info" title="Applies after a restart">
-                            These are {name()}'s own settings files. Changes take effect the next time the server
-                            starts{serverStatus() !== "offline" ? ", so restart it to apply them" : ""}.
+                        <PaperQuote variant="warning" icon="info" title={t("loader.restart.title")}>
+                            {serverStatus() !== "offline" ? t("loader.restart.messageRunning", { software: name() }) : t("loader.restart.message", { software: name() })}
                         </PaperQuote>
                         <Show when={view().missing.length > 0 && view().groups.length === 0}>
-                            <PaperQuote icon="info" title="Settings not created yet">
-                                Start the server once so {name()} creates its settings files, then come back here.
+                            <PaperQuote icon="info" title={t("loader.notCreated.title")}>
+                                {t("loader.notCreated.message", { software: name() })}
                             </PaperQuote>
                         </Show>
                         <ConfigSettings

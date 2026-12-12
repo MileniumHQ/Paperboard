@@ -9,6 +9,7 @@
 import { createBlobUrlCache, readInPieces, sendInPieces, type ServiceCalls } from "@mileniumhq/paperapi";
 import { previewMediaType } from "@mileniumhq/paperui";
 import { CHUNK_BYTES, type DriveEntry, type driveContract } from "./contract";
+import { t } from "../lang";
 
 type Calls = ServiceCalls<typeof driveContract>;
 
@@ -36,7 +37,7 @@ export function createFiles(calls: Calls, place: string) {
             onProgress,
             piece: async (offset) => {
                 const piece = await calls.read({ place, path: entry.path, offset });
-                if (piece.modified !== entry.modified || piece.size !== entry.size) throw new Error(`“${entry.name}” changed while it was being read.`);
+                if (piece.modified !== entry.modified || piece.size !== entry.size) throw new Error(t("errors.changedWhileRead", { name: entry.name }));
                 return piece;
             },
         });

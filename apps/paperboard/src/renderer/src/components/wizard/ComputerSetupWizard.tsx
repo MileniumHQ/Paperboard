@@ -33,6 +33,7 @@ import { DAEMON_PORT } from "../../lib/daemonPort";
 import { errorMessage } from "@mileniumhq/paperapi";
 import PairingProgress from "../computer/PairingProgress";
 import type { PairingState } from "../../../../shared/shellContract";
+import { t } from "../../../../shared/lang";
 
 export interface ComputerSetupWizardProps {
     onClose: () => void;
@@ -86,7 +87,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     const Checking: Component = () => (
         <Show when={deciding()}>
             <PaperLoaderGroup aria-live="polite">
-                <PaperLoader loaderStatus="indeterminate" label={`Checking ${checking()?.host ?? host().trim()}...`} />
+                <PaperLoader loaderStatus="indeterminate" label={t("wizard.checking", { host: checking()?.host ?? host().trim() })} />
             </PaperLoaderGroup>
         </Show>
     );
@@ -94,7 +95,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     // address is, for as long as it holds, or SSH setup would just not be offered
     const SshProblem: Component = () => (
         <Show when={ssh.error()}>
-            {(err) => <PaperError title="Couldn't check for SSH" error={err()} />}
+            {(err) => <PaperError title={t("wizard.sshCheckFailed")} error={err()} />}
         </Show>
     );
     const answered = () => !probe.loading() && (probe.value() !== undefined || probe.error() !== null);
@@ -112,14 +113,16 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     // unknown host); losing it turned every failure into "check the address"
     const probeDetail = () => probe.error() ?? probe.value()?.error ?? "";
     // no address was reached, so the port is left out of the message
-    const unreachableWords = () =>
-        `Can't reach ${host().trim()}${probeInvalid() ? "" : `:${port().trim() || DAEMON_PORT}`}${probeDetail() ? `. ${probeDetail()}` : ""}`;
+    const unreachableWords = () => {
+        const address = probeInvalid() ? host().trim() : `${host().trim()}:${port().trim() || DAEMON_PORT}`;
+        return probeDetail() ? t("wizard.cantReachWhy", { address, reason: probeDetail() }) : t("wizard.cantReach", { address });
+    };
     const probeInvalid = () => !probe.error() && probe.value()?.invalidAddress === true;
     // why the computer can't be added from here, under its address
     const addressProblem = () => {
         if (!decided() || sshAvailable()) return undefined;
         const older = isReachable() ? probe.value()?.older : undefined;
-        if (older) return `${host().trim()} runs an older Paperboard Server (${older}). Update it there with npx @mileniumhq/paperboard install-service, then try again`;
+        if (older) return t("wizard.older", { host: host().trim(), version: older });
         return probeUnreachable() ? unreachableWords() : undefined;
     };
     // a computer that answers names itself, unless a name was typed
@@ -205,7 +208,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
         take(state);
     }));
     const cancelJob = (id: string) => {
-        void computerSetupApi.cancel(id).catch((err) => showError("Couldn't stop setting up the computer", err));
+        void computerSetupApi.cancel(id).catch((err) => showError(t("wizard.cancelFailed"), err));
     };
     const startSetup = () => {
         const token = ++startToken;
@@ -288,7 +291,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     // the wizard's last step stands from the first question until it closes
     const closing = createMemo<boolean>((was) => was || adds() !== null || pairing() !== null, false);
     const askToAdd = (ask: string, names: string[]) => {
-        const leave = () => void computers.answerPairing(ask, false).catch((err) => showError("Couldn't stop pairing", err));
+        const leave = () => void computers.answerPairing(ask, false).catch((err) => showError(t("wizard.leaveFailed"), err));
         if (gone) return leave();
         setAdds({
             names,
@@ -298,7 +301,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                     (paired) => (paired ? finishWith(paired) : close()),
                     (err) => {
                         logToMain("error", "Pairing a computer failed:", err);
-                        showError("Couldn't add the computers", err);
+                        showError(t("wizard.addAllFailed"), err);
                         close();
                     },
                 );
@@ -309,13 +312,13 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     };
     const finishWith = async (paired: { notice?: string }) => {
         // said where it outlives the wizard
-        if (paired.notice) showToast({ variant: "warning", title: `${name().trim() || host()} is added`, message: paired.notice });
+        if (paired.notice) showToast({ variant: "warning", title: t("wizard.added", { name: name().trim() || host() }), message: paired.notice });
         if (gone) return;
         let others: PairingState[];
         try {
             others = await computers.pairingStates();
         } catch (err) {
-            showError("Couldn't see how the other computers are pairing", err);
+            showError(t("showCode.pairingFailed"), err);
             return close();
         }
         if (others.length < 2) return close();
@@ -340,7 +343,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
             else await finishWith(res);
         } catch (err) {
             logToMain("error", "Pairing a computer failed:", err);
-            if (gone) showError(`Couldn't add ${name().trim() || host()}`, err);
+            if (gone) showError(t("library.addFailed", { name: name().trim() || host() }), err);
             else setPairError(errorMessage(err));
         } finally {
             setIsPairing(false);
@@ -421,7 +424,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                 add: () => {
                     setAdds(null);
                     computerSetupApi.addOthers(id).catch((err) => {
-                        showError("Couldn't add the computers", err);
+                        showError(t("wizard.addAllFailed"), err);
                         close();
                     });
                 },
@@ -438,7 +441,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                 void finishWith(result.paired);
             } else if (closing()) {
                 // past the question there's no step to go back to
-                showError("Couldn't add the computers", "failed" in result ? result.failed : result.useCode);
+                showError(t("wizard.addAllFailed"), "failed" in result ? result.failed : result.useCode);
                 close();
             } else if ("useCode" in result) {
                 setCodeHint(result.useCode);
@@ -452,8 +455,8 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
     return (
         <PaperWizard
             onComplete={handleFinish}
-            nextLabel={setup()?.signIn ? "Sign In" : undefined}
-            finishLabel={pairing() ? "Done" : adds() ? "Add All" : closing() ? "Adding..." : "Add Computer"}
+            nextLabel={setup()?.signIn ? t("wizard.signIn") : undefined}
+            finishLabel={pairing() ? t("common.done") : adds() ? t("wizard.addAll") : closing() ? t("providers.adding") : t("computers.add")}
             finishVariant="success"
             class={frameStyles.wizard}
         >
@@ -469,17 +472,16 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                     >
                         <PaperFlex direction="column" gap="half">
                             <PaperText preset="title">
-                                Connect a Computer
+                                {t("wizard.chooseTitle")}
                             </PaperText>
                             <PaperText preset="text">
-                                Choose a computer found on your network, or
-                                connect to one by its address.
+                                {t("wizard.chooseBody")}
                             </PaperText>
                         </PaperFlex>
 
                         <Show when={discoveryError()}>
-                            <PaperQuote variant="warning" icon="wifi_find" title="Nearby computers not listed" role="alert">
-                                {discoveryError()}. You can still connect by address.
+                            <PaperQuote variant="warning" icon="wifi_find" title={t("wizard.discoveryFailed")} role="alert">
+                                {t("wizard.discoveryFailedBody", { reason: discoveryError()! })}
                             </PaperQuote>
                         </Show>
 
@@ -504,15 +506,15 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                             <PaperSelectorItem
                                 value="custom"
                                 icon="router"
-                                description="Type the address of a computer that isn't listed."
+                                description={t("wizard.customHint")}
                             >
-                                Custom IP
+                                {t("wizard.custom")}
                             </PaperSelectorItem>
                         </PaperSelector>
 
                         <Show when={!discoveryError() && discovered().length === 0}>
                             <PaperText preset="hint">
-                                Looking for computers on your network. They show up here as they're found.
+                                {t("wizard.looking")}
                             </PaperText>
                         </Show>
                         <Checking />
@@ -530,19 +532,17 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                     >
                         <PaperFlex direction="column" gap="half">
                             <PaperText preset="title">
-                                Computer Details
+                                {t("wizard.detailsTitle")}
                             </PaperText>
                             <PaperText preset="text">
-                                Enter the address of a computer running
-                                Paperboard Server, or one you can sign in to
-                                over SSH to set it up.
+                                {t("wizard.detailsBody")}
                             </PaperText>
                         </PaperFlex>
 
                         <PaperFlex direction="column" gap="half">
                             <PaperInput
                                 fullWidth
-                                label="Computer address"
+                                label={t("wizard.address")}
                                 icon="language"
                                 value={host()}
                                 error={addressProblem()}
@@ -553,7 +553,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
 
                             <PaperInput
                                 fullWidth
-                                label="Paperboard Server port"
+                                label={t("wizard.port")}
                                 icon="numbers"
                                 value={port()}
                                 onInput={(e) =>
@@ -573,14 +573,14 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                 canProceed={Boolean(setup()?.signIn) && username().trim() !== "" && password() !== "" && !signingIn()}
                 // Next is Sign In here; the setup moves on by itself once it is done
                 onNext={() => {
-                    void signIn().catch((err) => showError("Couldn't sign in over SSH", err));
+                    void signIn().catch((err) => showError(t("wizard.signInFailed"), err));
                     return false;
                 }}
             >
                 <PaperFlex center fullWidth fullHeight padding="full">
                     <PaperFlex direction="column" gap="full" fullWidth maxWidth="panel-small">
                         {/* the steps say what it does; the dialog keeps its height for them */}
-                        <PaperText preset="title">Setting Up {name() || host()}</PaperText>
+                        <PaperText preset="title">{t("wizard.settingUp", { name: name() || host() })}</PaperText>
 
                         <PaperLoaderGroup aria-live="polite">
                             {/* a step shows once it starts, so the sign-in form has room below the
@@ -593,7 +593,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                         percent={step().percent}
                                         // a step that can't say how far it is spins; the sign-in waits for its form
                                         loaderStatus={waitsForSignIn(step()) ? "waiting" : step().status === "loading" && step().percent === undefined ? "indeterminate" : step().status}
-                                        label={waitsForSignIn(step()) ? "Sign in" : step().status === "loading" ? `${step().label}...` : step().label}
+                                        label={waitsForSignIn(step()) ? t("wizard.signInStep") : step().status === "loading" ? t("wizard.stepRunning", { step: step().label }) : step().label}
                                     />
                                 )}
                             </Index>
@@ -604,7 +604,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 <PaperFlex direction="column" gap="half">
                                     <PaperInput
                                         fullWidth
-                                        label="Username"
+                                        label={t("wizard.username")}
                                         icon="person"
                                         autocomplete="username"
                                         value={username()}
@@ -613,7 +613,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                     <PaperInput
                                         fullWidth
                                         type="password"
-                                        label="Password"
+                                        label={t("wizard.password")}
                                         icon="key"
                                         autocomplete="current-password"
                                         autofocus
@@ -628,9 +628,9 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                         <Show when={failure()}>
                             {(failed) => (
                                 <PaperError
-                                    title={`Couldn't set up ${name() || host()}`}
+                                    title={t("wizard.setupFailed", { name: name() || host() })}
                                     error={failed()}
-                                    action={{ label: "Try Again", onClick: startSetup }}
+                                    action={{ label: t("offlineComputer.tryAgain"), onClick: startSetup }}
                                 />
                             )}
                         </Show>
@@ -642,7 +642,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 setCodeHint("");
                                 goTo?.(CODE);
                             }}>
-                                Connect with pairing code
+                                {t("wizard.useCode")}
                             </PaperButton>
                         </PaperFlex>
                     </PaperFlex>
@@ -659,21 +659,17 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                     >
                         <PaperFlex direction="column" gap="half">
                             <PaperText preset="title">
-                                Pairing Verification
+                                {t("wizard.codeTitle")}
                             </PaperText>
                             <PaperText preset="text">
-                                Enter the 6-digit pairing code shown by
-                                Paperboard on{" "}
-                                {name() || host() || "the target computer"}.
+                                {t("wizard.codeBody", { name: name() || host() || t("wizard.theTarget") })}
                             </PaperText>
                             <Show when={codeHint()}>
                                 <PaperText preset="hint">{codeHint()}</PaperText>
                             </Show>
                             <Show when={!codeHint() && probeUnreachable()}>
                                 <PaperText preset="hint">
-                                    Paperboard Server didn't answer at {host().trim()}:{port().trim() || DAEMON_PORT}.
-                                    On that computer, run npx @mileniumhq/paperboard pair for the code,
-                                    and npx @mileniumhq/paperboard install-service first if it isn't set up there.
+                                    {t("wizard.noAnswer", { address: `${host().trim()}:${port().trim() || DAEMON_PORT}` })}
                                 </PaperText>
                             </Show>
                         </PaperFlex>
@@ -682,7 +678,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                         <PaperFlex direction="column" gap="half">
                             <PaperInput
                                 fullWidth
-                                label="Pairing code"
+                                label={t("wizard.code")}
                                 icon="lock"
                                 autofocus
                                 value={code()}
@@ -704,10 +700,10 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 fallback={
                                     <>
                                         <PaperFlex direction="column" gap="half">
-                                            <PaperText preset="title">Pairing Your Computers</PaperText>
+                                            <PaperText preset="title">{t("showCode.pairingTitle")}</PaperText>
                                             <Show when={pairing()}>
                                                 <PaperText preset="text">
-                                                    They all pair with each other, even if you close this.
+                                                    {t("wizard.pairingBody")}
                                                 </PaperText>
                                             </Show>
                                         </PaperFlex>
@@ -715,7 +711,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                             when={pairing()}
                                             fallback={
                                                 <PaperLoaderGroup>
-                                                    <PaperLoader loaderStatus="indeterminate" label={`Adding ${name() || host()}...`} />
+                                                    <PaperLoader loaderStatus="indeterminate" label={t("wizard.adding", { name: name() || host() })} />
                                                 </PaperLoaderGroup>
                                             }
                                         >
@@ -727,9 +723,9 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 {(asked) => (
                                     <>
                                         <PaperFlex direction="column" gap="half">
-                                            <PaperText preset="title">Add {asked().names.length + 1} Computers?</PaperText>
+                                            <PaperText preset="title">{t("wizard.addTitle", { count: asked().names.length + 1 })}</PaperText>
                                             <PaperText preset="text">
-                                                {name() || host()} is already paired with {asked().names.length === 1 ? "another" : "others"}. They all pair with your computers, and can use each other as you can.
+                                                {t("wizard.addBody", { name: name() || host(), count: asked().names.length })}
                                             </PaperText>
                                         </PaperFlex>
                                         <PaperList selectable={false} standalone>
@@ -738,7 +734,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                             </For>
                                         </PaperList>
                                         <PaperFlex>
-                                            <PaperButton variant="text" size="small" onClick={dontAdd}>Cancel</PaperButton>
+                                            <PaperButton variant="text" size="small" onClick={dontAdd}>{t("common.cancel")}</PaperButton>
                                         </PaperFlex>
                                     </>
                                 )}

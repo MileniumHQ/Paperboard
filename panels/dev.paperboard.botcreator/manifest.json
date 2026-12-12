@@ -44,6 +44,48 @@
             ]
         }
     ],
+    "languages": {
+        "es-419": {
+            "name": "Creador de bots",
+            "description": "Crea bots de Discord, Telegram y Slack sin escribir código",
+            "widgets": {
+                "bot-status": {
+                    "name": "Estado del bot",
+                    "description": "El nombre de un bot y dónde está, con su avatar y su estado en línea en el mosaico más ancho",
+                    "options": {
+                        "bot": "Bot"
+                    }
+                },
+                "command-activity": {
+                    "name": "Actividad de comandos",
+                    "description": "Los comandos de un bot ejecutados por hora durante el último día",
+                    "options": {
+                        "bot": "Bot"
+                    }
+                }
+            }
+        },
+        "fr-CA": {
+            "name": "Créateur de bots",
+            "description": "Créez des bots Discord, Telegram et Slack sans écrire de code",
+            "widgets": {
+                "bot-status": {
+                    "name": "État du bot",
+                    "description": "Le nom d’un bot et où il se trouve, avec son avatar et son état en ligne sur la tuile plus large",
+                    "options": {
+                        "bot": "Bot"
+                    }
+                },
+                "command-activity": {
+                    "name": "Activité des commandes",
+                    "description": "Les commandes d’un bot exécutées par heure au cours de la dernière journée",
+                    "options": {
+                        "bot": "Bot"
+                    }
+                }
+            }
+        }
+    },
     "store": {
         "about": "./store/about.md",
         "screenshots": [
@@ -105,6 +147,134 @@
                 "name": "Slack SDK for Node",
                 "detail": "Connecting Slack apps over Socket Mode"
             }
-        ]
+        ],
+        "languages": {
+            "es-419": {
+                "about": "./store/es-419/about.md",
+                "screenshots": [
+                    {
+                        "light": "./store/es-419/1-light.png",
+                        "dark": "./store/es-419/1-dark.png",
+                        "alt": "Bots para Discord, Telegram y Slack, cada uno con sus propios comandos"
+                    },
+                    {
+                        "light": "./store/es-419/2-light.png",
+                        "dark": "./store/es-419/2-dark.png",
+                        "alt": "El estado de un bot y los últimos mensajes que recibió"
+                    },
+                    {
+                        "light": "./store/es-419/3-light.png",
+                        "dark": "./store/es-419/3-dark.png",
+                        "alt": "Los comandos que un bot de Telegram muestra en su menú"
+                    },
+                    {
+                        "light": "./store/es-419/4-light.png",
+                        "dark": "./store/es-419/4-dark.png",
+                        "alt": "Los roles de un servidor de Discord, la búsqueda de miembros y el envío de un mensaje"
+                    },
+                    {
+                        "light": "./store/es-419/5-light.png",
+                        "dark": "./store/es-419/5-dark.png",
+                        "alt": "Un comando de Slack respondido con botones, hecho en Bloques"
+                    },
+                    {
+                        "light": "./store/es-419/6-light.png",
+                        "dark": "./store/es-419/6-dark.png",
+                        "alt": "El estado de tu bot y la actividad de sus comandos en Inicio"
+                    }
+                ],
+                "services": [
+                    {
+                        "name": "Discord",
+                        "detail": "Conectar tus bots de Discord y sus comandos, y mostrar avatares e íconos de servidores"
+                    },
+                    {
+                        "name": "Telegram",
+                        "detail": "Conectar tus bots de Telegram y sus comandos, y mostrar sus imágenes"
+                    },
+                    {
+                        "name": "Slack",
+                        "detail": "Conectar tus apps de Slack y mostrar avatares"
+                    }
+                ],
+                "credits": [
+                    {
+                        "name": "discord.js",
+                        "detail": "Aporta el motor de los bots de Discord"
+                    },
+                    {
+                        "name": "grammY",
+                        "detail": "Aporta el motor de los bots de Telegram"
+                    },
+                    {
+                        "name": "Slack SDK for Node",
+                        "detail": "Conecta las apps de Slack por Socket Mode"
+                    }
+                ]
+            },
+            "fr-CA": {
+                "about": "./store/fr-CA/about.md",
+                "screenshots": [
+                    {
+                        "light": "./store/fr-CA/1-light.png",
+                        "dark": "./store/fr-CA/1-dark.png",
+                        "alt": "Des bots pour Discord, Telegram et Slack, chacun avec ses propres commandes"
+                    },
+                    {
+                        "light": "./store/fr-CA/2-light.png",
+                        "dark": "./store/fr-CA/2-dark.png",
+                        "alt": "L’état d’un bot et les derniers messages qu’il a reçus"
+                    },
+                    {
+                        "light": "./store/fr-CA/3-light.png",
+                        "dark": "./store/fr-CA/3-dark.png",
+                        "alt": "Les commandes qu’un bot Telegram affiche dans son menu"
+                    },
+                    {
+                        "light": "./store/fr-CA/4-light.png",
+                        "dark": "./store/fr-CA/4-dark.png",
+                        "alt": "Les rôles d’un serveur Discord, la recherche de membres et l’envoi d’un message"
+                    },
+                    {
+                        "light": "./store/fr-CA/5-light.png",
+                        "dark": "./store/fr-CA/5-dark.png",
+                        "alt": "Une commande Slack qui répond avec des boutons, bâtie dans Blocs"
+                    },
+                    {
+                        "light": "./store/fr-CA/6-light.png",
+                        "dark": "./store/fr-CA/6-dark.png",
+                        "alt": "L’état de votre bot et l’activité de ses commandes dans l’Accueil"
+                    }
+                ],
+                "services": [
+                    {
+                        "name": "Discord",
+                        "detail": "Connecter vos bots Discord et leurs commandes, et afficher les avatars et les icônes des serveurs"
+                    },
+                    {
+                        "name": "Telegram",
+                        "detail": "Connecter vos bots Telegram et leurs commandes, et afficher leurs photos"
+                    },
+                    {
+                        "name": "Slack",
+                        "detail": "Connecter vos applications Slack, et afficher les avatars"
+                    }
+                ],
+                "credits": [
+                    {
+                        "name": "discord.js",
+                        "detail": "Fournit le moteur des bots Discord"
+                    },
+                    {
+                        "name": "grammY",
+                        "detail": "Fournit le moteur des bots Telegram"
+                    },
+                    {
+                        "name": "Slack SDK for Node",
+                        "detail": "Connecte les applications Slack par Socket Mode"
+                    }
+                ]
+            }
+        }
     }
 }

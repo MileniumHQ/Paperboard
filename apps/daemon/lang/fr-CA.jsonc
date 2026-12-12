@@ -1,0 +1,511 @@
+{
+    "common": {
+        "listSeparator": ", "
+    },
+    "blocks": {
+        "categories": {
+            "system": "Système",
+            "panels": "Panneaux"
+        },
+        "computer": {
+            "name": "Ordinateur",
+            "description": "Cet ordinateur, ou un ordinateur jumelé avec lui",
+            "fieldName": "Nom",
+            "fieldOnline": "Est en ligne",
+            "fieldOnlineDescription": "S’il a répondu la dernière fois qu’on l’a interrogé",
+            "fieldThis": "Est cet ordinateur"
+        },
+        "usage": {
+            "name": "Utilisation du système",
+            "description": "À quel point un ordinateur est occupé",
+            "cpu": "CPU utilisé (%)",
+            "cpuDescription": "Pourcentage du processeur utilisé; rien si la mesure est impossible",
+            "memoryUsed": "Mémoire utilisée (octets)",
+            "memoryTotal": "Mémoire totale (octets)",
+            "diskUsed": "Disque utilisé (octets)",
+            "diskUsedDescription": "Sur le lecteur où Paperboard conserve ses données; rien s’il est illisible",
+            "diskTotal": "Disque total (octets)",
+            "diskTotalDescription": "Rien s’il est illisible",
+            "uptime": "Durée de fonctionnement",
+            "uptimeDescription": "Depuis combien de temps l’ordinateur est allumé"
+        },
+        "problem": {
+            "name": "Problème",
+            "description": "Quelque chose qui a mal tourné dans un panneau, conservé jusqu’à ce qu’il soit réglé ou ignoré",
+            "panel": "Panneau",
+            "title": "Titre",
+            "titleDescription": "Ce qui a échoué",
+            "message": "Message",
+            "messageDescription": "Pourquoi, avec les mots de l’échec lui-même",
+            "reportedAt": "Heure du signalement"
+        },
+        "panel": {
+            "name": "Panneau",
+            "description": "Un panneau installé sur cet ordinateur",
+            "fieldName": "Nom",
+            "version": "Version",
+            "enabled": "Est activé",
+            "running": "Est en cours d’exécution",
+            "runningDescription": "Si son service est actif; faux pour un panneau sans service",
+            "update": "Version plus récente",
+            "updateDescription": "La version plus récente de la boutique; rien s’il est à jour"
+        },
+        "storePanel": {
+            "name": "Panneau de la boutique",
+            "description": "Un panneau de la boutique, installé ou non",
+            "fieldName": "Nom",
+            "fieldDescription": "Description",
+            "version": "Dernière version",
+            "installed": "Est installé"
+        },
+        "thisComputer": {
+            "name": "Cet ordinateur",
+            "description": "L’ordinateur sur lequel ces blocs s’exécutent",
+            "text": "cet ordinateur"
+        },
+        "computers": {
+            "name": "Tous les ordinateurs",
+            "description": "Cet ordinateur et tous ceux jumelés avec lui, celui-ci en premier",
+            "text": "tous les ordinateurs"
+        },
+        "operatingSystem": {
+            "name": "Système d’exploitation",
+            "description": "Le système d’exploitation de cet ordinateur et sa version",
+            "text": "système d’exploitation"
+        },
+        "paperboardVersion": {
+            "name": "Version de Paperboard",
+            "description": "La version de Paperboard qu’exécute cet ordinateur",
+            "text": "version de Paperboard"
+        },
+        "systemUsage": {
+            "name": "Utilisation du système",
+            "description": "La part du processeur, de la mémoire et du disque de cet ordinateur qui est utilisée",
+            "text": "utilisation du système"
+        },
+        "problems": {
+            "name": "Problèmes des panneaux",
+            "description": "Ce qui a mal tourné dans les panneaux de cet ordinateur, le plus récent en premier",
+            "text": "problèmes des panneaux"
+        },
+        "installedPanels": {
+            "name": "Panneaux installés",
+            "description": "Les panneaux installés sur cet ordinateur, par nom",
+            "text": "panneaux installés"
+        },
+        "availableUpdates": {
+            "name": "Panneaux avec mises à jour",
+            "description": "Les panneaux installés dont la boutique a une version plus récente",
+            "text": "panneaux avec mises à jour"
+        },
+        "storePanels": {
+            "name": "Panneaux de la boutique",
+            "description": "Tous les panneaux de la boutique, par nom",
+            "text": "panneaux de la boutique"
+        },
+        "addPanel": {
+            "name": "Ajouter un panneau",
+            "description": "Installe un panneau de la boutique sur tous les ordinateurs jumelés",
+            "text": "Ajouter le panneau {panel}",
+            "panel": "Panneau"
+        },
+        "removePanel": {
+            "name": "Retirer un panneau",
+            "description": "Désinstalle un panneau de tous les ordinateurs jumelés; ses paramètres et ses fichiers sont conservés",
+            "text": "Retirer le panneau {panel}",
+            "panel": "Panneau"
+        },
+        "updatePanel": {
+            "name": "Mettre à jour un panneau",
+            "description": "Met un panneau à jour vers la dernière version de la boutique sur tous les ordinateurs jumelés; ne fait rien s’il est à jour, et échoue tant qu’un élément important qu’il exécute bloque ses mises à jour",
+            "text": "Mettre à jour le panneau {panel}",
+            "panel": "Panneau"
+        },
+        "enablePanel": {
+            "name": "Activer un panneau",
+            "description": "Permet à cet ordinateur d’exécuter de nouveau un panneau",
+            "text": "Activer le panneau {panel}",
+            "panel": "Panneau"
+        },
+        "disablePanel": {
+            "name": "Désactiver un panneau",
+            "description": "Arrête un panneau et tout ce qu’il exécute sur cet ordinateur, et l’empêche de démarrer; ses paramètres et ses fichiers sont conservés",
+            "text": "Désactiver le panneau {panel}",
+            "panel": "Panneau"
+        },
+        "restartPanel": {
+            "name": "Redémarrer un panneau",
+            "description": "Redémarre le service d’un panneau sur cet ordinateur",
+            "text": "Redémarrer le panneau {panel}",
+            "panel": "Panneau"
+        },
+        "panelAdded": {
+            "name": "Quand un panneau est ajouté",
+            "description": "Se déclenche quand un panneau est installé sur cet ordinateur",
+            "text": "Quand un panneau est ajouté",
+            "panel": "Panneau ajouté"
+        },
+        "panelRemoved": {
+            "name": "Quand un panneau est retiré",
+            "description": "Se déclenche quand un panneau est désinstallé de cet ordinateur",
+            "text": "Quand un panneau est retiré",
+            "id": "ID du panneau retiré",
+            "panelName": "Nom du panneau retiré"
+        },
+        "panelUpdated": {
+            "name": "Quand un panneau est mis à jour",
+            "description": "Se déclenche quand un panneau de cet ordinateur passe à une autre version",
+            "text": "Quand un panneau est mis à jour",
+            "panel": "Panneau mis à jour",
+            "from": "Ancienne version"
+        },
+        "errors": {
+            "notInstalled": "{panel} n’est pas installé sur cet ordinateur",
+            "notInStore": "La boutique n’a pas de panneau {panel}",
+            "notPaired": "Cet ordinateur n’est pas jumelé avec celui-ci",
+            "alreadyInstalled": "{name} est déjà installé",
+            "removedBut": "Il a été retiré, mais {warning}",
+            "noService": "{name} n’a pas de service à redémarrer"
+        }
+    },
+    "panels": {
+        "folderOnDrive": "Son dossier ({folder}) se trouve sur le lecteur {drive}:, qui n’est pas connecté en ce moment.",
+        "linkedFolderMissing": "Son dossier lié ({folder}) est introuvable.",
+        "folderMissing": "Son dossier est introuvable.",
+        "notInstalled": "Le panneau {panel} n’est pas installé",
+        "busy": "Une opération est déjà en cours sur {panel}",
+        "needsNewerPaperboard": "{panel} nécessite Paperboard {needed} ou une version plus récente, et cet ordinateur a la version {running}. Il se met à jour dès que Paperboard le fait ici.",
+        "updateHeld": {
+            "one": "{panel} n’a pas été mis à jour : {processes} est en cours d’exécution et bloque ses mises à jour",
+            "other": "{panel} n’a pas été mis à jour : {processes} sont en cours d’exécution et bloquent ses mises à jour",
+            "many": "{panel} n’a pas été mis à jour : {processes} sont en cours d’exécution et bloquent ses mises à jour"
+        },
+        "packageStillInUse": {
+            "one": "{name} est toujours utilisé par {count} processus démarré pendant la mise à jour",
+            "other": "{name} est toujours utilisé par {count} processus démarrés pendant la mise à jour",
+            "many": "{name} est toujours utilisé par {count} de processus démarrés pendant la mise à jour"
+        },
+        "removedHere": "{panel} a été retiré de cet ordinateur",
+        "removedMeanwhile": "Il a été retiré de cet ordinateur",
+        "couldNotStop": "{panel} n’a pas pu arrêter ses processus : {reason}",
+        "packagesLeft": "{panel} est désinstallé, mais les paquets qu’il était seul à utiliser n’ont pas pu être retirés ({reasons})",
+        "noRuntime": "Les services des panneaux nécessitent Node.js ou Bun sur cet hôte. Installez un environnement d’exécution avant de démarrer ce panneau.",
+        "serviceExited": "Il s’est terminé avec le code {code}",
+        "unknownCode": "inconnu",
+        "stillStopping": "Le service {panel} doit finir de s’arrêter avant de pouvoir redémarrer",
+        "serviceStopped": "Le service du panneau s’est arrêté"
+    },
+    "restore": {
+        "interruptedTitle": "Impossible d’annuler une restauration interrompue",
+        "interruptedKept": "{reason}. Ses fichiers d’origine sont conservés dans {folder}, et son service reste arrêté jusqu’à ce que Paperboard redémarre et réessaie.",
+        "interruptedHeld": "Impossible d’annuler une restauration interrompue : {message}",
+        "interruptedUnknownPanel": "Impossible d’annuler la restauration interrompue d’un panneau inconnu : {reason}. Ses fichiers sont conservés dans {folder}; le service d’aucun panneau ne démarre jusqu’à ce que Paperboard redémarre et réessaie.",
+        "lookFailed": "Paperboard n’a pas pu rechercher les restaurations interrompues ({reason}); le service d’aucun panneau ne démarre donc sur des fichiers qu’une restauration a pu laisser à moitié remplacés, jusqu’à ce que Paperboard redémarre et réessaie.",
+        "putBackFailed": "Impossible de remettre les fichiers en place : {reason}. Les originaux sont conservés dans {folder}",
+        "journalNotDeleted": "le journal {file} n’a pas pu être supprimé ({reason})",
+        "unfinishedTitle": "Impossible de marquer une restauration comme terminée",
+        "unfinishedMessage": "Les fichiers de la sauvegarde sont en place, mais {reason}. Supprimez-le avant que Paperboard redémarre, sinon ce démarrage remettra les fichiers d’avant la restauration."
+    },
+    "backups": {
+        "starting": "Le serveur Paperboard démarre encore. Réessayez dans un instant",
+        "tooManyLocations": "Paperboard conserve {max} emplacements de sauvegarde au plus",
+        "noLocationChosen": "Aucun emplacement de sauvegarde choisi pour ce panneau",
+        "noSignIn": "Cet ordinateur n’a pas les identifiants de connexion de cet emplacement de sauvegarde",
+        "computerUnpaired": "L’ordinateur où vont ces sauvegardes n’est plus jumelé. Choisissez un autre emplacement",
+        "locationRemovedChoose": "Cet emplacement de sauvegarde a été retiré. Choisissez-en un autre",
+        "locationRemoved": "Cet emplacement de sauvegarde a été retiré",
+        "locationChanged": "Cet emplacement a changé entre-temps",
+        "signInMissing": "Il manque à cet ordinateur ce qui permet de se connecter à {location}. Retirez l’emplacement et ajoutez-le de nouveau",
+        "signInNotGiven": "Cet ordinateur n’a pas reçu ce qui permet de se connecter à {location}. Allumez l’ordinateur sur lequel il a été ajouté",
+        "deviceElsewhere": "{location} appartient à {computer}; seul {computer} y fait des sauvegardes",
+        "deviceOnRemovedComputer": "{location} a été ajouté sur un ordinateur retiré. Branchez-le sur l’un des vôtres et sélectionnez Utiliser ici dans Paramètres › Sauvegardes",
+        "deviceAway": "{location} n’est pas branché",
+        "deviceNotHere": "{location} n’est pas branché sur cet ordinateur",
+        "deviceGone": "Cet appareil n’est plus branché",
+        "deviceAlreadyAdded": "{device} est déjà un emplacement de sauvegarde, sous le nom {location}",
+        "unsupportedKind": "Type d’emplacement de sauvegarde non pris en charge.",
+        "settingTooLong": "L’emplacement a un paramètre trop long",
+        "onlyDeviceMoves": "Seul un périphérique de stockage peut servir sur un autre ordinateur",
+        "bucketNoSignIn": "Un compartiment n’a pas d’identifiants de connexion. Retirez-le et ajoutez-le de nouveau avec sa nouvelle clé",
+        "deviceNoSignIn": "Un périphérique de stockage n’a pas d’identifiants de connexion",
+        "localBuiltIn": "Le dossier propre à l’ordinateur est intégré et ne peut pas être retiré",
+        "computerBuiltIn": "Un ordinateur est un emplacement tant qu’il est jumelé. Retirez plutôt l’ordinateur",
+        "configUnreadable": "Impossible de lire le fichier des emplacements de sauvegarde {file} ({reason}). Pour repartir d’une liste vierge, mettez-le de côté dans Paramètres › Sauvegardes. Le fichier endommagé est conservé",
+        "location": {
+            "computer": "Son propre dossier de sauvegardes",
+            "deviceHere": "Le périphérique de stockage de cet ordinateur",
+            "deviceOn": "Le périphérique de stockage de {computer}",
+            "deviceRemoved": "Le périphérique de stockage d’un ordinateur retiré",
+            "bucket": "{bucket} sur {host}",
+            "gdrive": "Google Drive, dossier Paperboard Backups",
+            "onedrive": "OneDrive, dossier Apps › Paperboard",
+            "dropbox": "Dropbox, dossier Paperboard Backups"
+        },
+        "fields": {
+            "invalid": "Le champ {field} est invalide.",
+            "required": "Le champ {field} est obligatoire.",
+            "tooLong": "Le champ {field} doit contenir {max} caractères au plus.",
+            "endpoint": "Point de terminaison S3",
+            "region": "Région",
+            "bucket": "Nom du compartiment",
+            "prefix": "Préfixe de dossier",
+            "accessKeyId": "ID de clé d’accès",
+            "secretAccessKey": "Clé d’accès secrète",
+            "clientId": "ID client",
+            "clientSecret": "Secret client",
+            "refreshToken": "Jeton d’actualisation"
+        },
+        "doing": {
+            "create": "Une sauvegarde est en cours de création",
+            "restore": "Une sauvegarde est en cours de restauration",
+            "copy": "Les fichiers d’une sauvegarde sont en cours de copie",
+            "delete": "Une sauvegarde est en cours de suppression à cet endroit"
+        },
+        "busy": {
+            "createPanel": "Une sauvegarde est en cours de création pour ce panneau",
+            "createTarget": "Une sauvegarde est en cours de création pour cette cible",
+            "restorePanel": "Une sauvegarde est en cours de restauration pour ce panneau",
+            "restoreTarget": "Une sauvegarde est en cours de restauration pour cette cible",
+            "copyPanel": "Les fichiers d’une sauvegarde sont en cours de copie pour ce panneau",
+            "copyTarget": "Les fichiers d’une sauvegarde sont en cours de copie pour cette cible"
+        },
+        "busyDeleting": {
+            "createPanel": "Une sauvegarde est en cours de création pour ce panneau. Supprimez celle-ci une fois l’opération terminée",
+            "createTarget": "Une sauvegarde est en cours de création pour cette cible. Supprimez celle-ci une fois l’opération terminée",
+            "restorePanel": "Une sauvegarde est en cours de restauration pour ce panneau. Supprimez celle-ci une fois l’opération terminée",
+            "restoreTarget": "Une sauvegarde est en cours de restauration pour cette cible. Supprimez celle-ci une fois l’opération terminée",
+            "copyPanel": "Les fichiers d’une sauvegarde sont en cours de copie pour ce panneau. Supprimez celle-ci une fois l’opération terminée",
+            "copyTarget": "Les fichiers d’une sauvegarde sont en cours de copie pour cette cible. Supprimez celle-ci une fois l’opération terminée"
+        },
+        "noBeforeBackup": "Le service de ce panneau n’a pas de beforeBackup; il ne peut donc pas être sauvegardé",
+        "notRunningBackup": "Le service du panneau n’est pas en cours d’exécution; il ne peut donc pas être sauvegardé",
+        "noAfterRestore": "Le service de ce panneau n’a pas d’afterRestore; il ne peut donc pas restaurer ses sauvegardes",
+        "notRunningRestore": "Le service du panneau n’est pas en cours d’exécution; il ne peut donc pas restaurer ses sauvegardes",
+        "copiedButStuck": "Les fichiers ont été copiés, mais le panneau n’a pas pu continuer : {reason}",
+        "copyFailedAndStuck": "La copie a échoué ({failure}), et le panneau n’a pas pu continuer : {reason}",
+        "restoreFailedAndStuck": "{failure}; puis le panneau n’a pas pu continuer : {reason}",
+        "putBack": "Le panneau n’a pas pu repartir des fichiers restaurés; ils ont donc été remis en place : {reason}",
+        "joined": "{first}; {second}",
+        "joinedThen": "{first}; puis {second}",
+        "noFolder": "Il n’y a aucun dossier à {folder}",
+        "ownFolder": "Paperboard conserve ses propres sauvegardes dans {folder}; il ne peut donc pas le sauvegarder en entier",
+        "notAtLocation": "La sauvegarde {backup} n’est pas à son emplacement de sauvegarde",
+        "holdsNo": "La sauvegarde ne contient pas {path}",
+        "folderBackup": "Cette sauvegarde est celle d’un dossier extérieur au stockage du panneau; ses fichiers sont donc copiés là où ils sont voulus",
+        "newerPanel": "Cette sauvegarde a été créée par la version {made} du panneau; la version {installed} est installée. Mettez d’abord le panneau à jour",
+        "notKept": "L’emplacement n’a pas conservé toute la sauvegarde",
+        "baseRemoved": "Une sauvegarde sur laquelle celle-ci reposait a été retirée entre-temps. Réessayez",
+        "downloadMismatch": "Ce qui a été téléchargé n’est pas la sauvegarde qui avait été enregistrée; rien n’a donc été restauré",
+        "downloadTooLarge": "Le téléchargement dépasse {max} octets",
+        "recordsUnreadable": {
+            "one": "Impossible de lire {count} enregistrement de sauvegarde à cet emplacement ({records}); ses sauvegardes ne sont donc pas listées. Vérifiez l’emplacement, ou retirez-y les enregistrements endommagés",
+            "other": "Impossible de lire {count} enregistrements de sauvegarde à cet emplacement ({records}); ses sauvegardes ne sont donc pas listées. Vérifiez l’emplacement, ou retirez-y les enregistrements endommagés",
+            "many": "Impossible de lire {count} d’enregistrements de sauvegarde à cet emplacement ({records}); ses sauvegardes ne sont donc pas listées. Vérifiez l’emplacement, ou retirez-y les enregistrements endommagés"
+        },
+        "recordsMore": "{records}, ...",
+        "archive": {
+            "namedMissing": "Le panneau a indiqué {path} pour la sauvegarde, mais son stockage n’y contient rien",
+            "tooManyFiles": "La sauvegarde contient plus de {max} fichiers",
+            "shrank": "{path} a raccourci pendant sa copie",
+            "damaged": "L’archive de la sauvegarde est endommagée : {code} : {reason}",
+            "endedEarly": "L’archive de la sauvegarde s’est terminée trop tôt",
+            "missing": "L’archive de la sauvegarde ne contient pas {path} comme l’indique sa liste",
+            "fileDamaged": "La copie de {path} dans la sauvegarde est endommagée",
+            "strangeEntry": "La sauvegarde contient des entrées qui ne font pas partie de la sauvegarde d’un panneau : {type} {entry}",
+            "noData": "La sauvegarde n’a pas de data.json; elle n’a pas été créée par ce Paperboard",
+            "dataTooLarge": "Les données de la sauvegarde dépassent ce qu’un panneau peut remettre"
+        },
+        "list": {
+            "tooLarge": "La liste des fichiers de la sauvegarde est trop volumineuse pour être conservée",
+            "notOnWindows": "{path} ne peut pas être conservé sous Windows",
+            "mismatch": "La liste des fichiers de la sauvegarde ne correspond pas à son enregistrement",
+            "notAList": "La liste des fichiers de la sauvegarde est endommagée : ce n’est pas une liste",
+            "badArchives": "La liste des fichiers de la sauvegarde est endommagée : ses archives",
+            "badFolders": "La liste des fichiers de la sauvegarde est endommagée : ses dossiers",
+            "tooManyFiles": "La liste des fichiers de la sauvegarde est endommagée : elle contient trop de fichiers",
+            "badFiles": "La liste des fichiers de la sauvegarde est endommagée : ses fichiers"
+        },
+        "copyOut": {
+            "isLink": "{path} est un lien; rien n’y a donc été placé",
+            "folderNotFile": "{path} est maintenant un dossier; le fichier de la sauvegarde ne peut donc pas y aller",
+            "fileNotFolder": "{path} est maintenant un fichier; le dossier de la sauvegarde ne peut donc pas y aller",
+            "notFolder": "{path} n’est pas un dossier de cet ordinateur"
+        },
+        "peer": {
+            "said": "{computer} : {reason}",
+            "unreachable": "Impossible de joindre {computer}. Vérifiez qu’il est allumé et connecté."
+        },
+        "cloud": {
+            "signInRefused": "{service} a refusé la connexion enregistrée. Reconnectez cet emplacement de sauvegarde dans Paramètres › Sauvegardes",
+            "noAccessToken": "{service} n’a envoyé aucun jeton d’accès",
+            "gdriveTooLong": "Le dossier Google Drive liste plus de {max} pages; Paperboard s’arrête là plutôt que de travailler à partir d’une partie seulement",
+            "gdriveNoFolder": "Google Drive n’a pas renvoyé le nouveau dossier",
+            "gdriveTrashed": "Le dossier « {folder} » se trouve dans la corbeille de Google Drive",
+            "gdriveNoSession": "Google Drive n’a pas démarré de session de téléversement",
+            "notInGdrive": "{name} n’est pas dans Google Drive",
+            "dropboxNoAccount": "Dropbox n’a pas indiqué à qui appartient le compte",
+            "dropboxOtherAccount": "Il s’agit d’un autre compte Dropbox. Connectez-vous avec celui qui a servi à ajouter cet emplacement",
+            "dropboxTooLong": "Le dossier Dropbox liste plus de {max} pages; Paperboard s’arrête là plutôt que de travailler à partir d’une partie seulement",
+            "dropboxNoSession": "Dropbox n’a pas démarré de session de téléversement",
+            "notInDropbox": "{name} n’est pas dans Dropbox",
+            "onedriveNoAccount": "OneDrive n’a pas indiqué à qui appartient le dossier",
+            "onedriveOtherAccount": "Il s’agit d’un autre compte Microsoft. Connectez-vous avec celui qui a servi à ajouter cet emplacement",
+            "onedriveTooLong": "Le dossier OneDrive liste plus de {max} pages; Paperboard s’arrête là plutôt que de travailler à partir d’une partie seulement",
+            "onedriveElsewhere": "La liste de OneDrive se poursuit ailleurs",
+            "onedriveNoSession": "OneDrive n’a pas démarré de session de téléversement",
+            "notInOnedrive": "{name} n’est pas dans OneDrive",
+            "bucketTooLong": "Le compartiment liste plus de {max} pages sous son dossier; Paperboard s’arrête là plutôt que de travailler à partir d’une partie seulement",
+            "bucketTooLongUnder": "Le compartiment liste plus de {max} pages sous {prefix}; Paperboard s’arrête là plutôt que de travailler à partir d’une partie seulement"
+        },
+        "http": {
+            "failed": "{step} a échoué (HTTP {status})",
+            "failedSaid": "{step} a échoué (HTTP {status}) : {body}",
+            "notUrl": "{address} n’est pas une URL",
+            "notHttps": "{address} doit être une adresse https://",
+            "deadline": "Délai de transfert de la sauvegarde dépassé",
+            "responseTooLarge": "La réponse dépasse {max} octets",
+            "stoppedResponding": "{host} a cessé de répondre"
+        },
+        "addresses": {
+            "googleEndpoint": "Un point de terminaison Google",
+            "gdriveUpload": "L’adresse de téléversement de Google Drive",
+            "dropboxEndpoint": "Un point de terminaison Dropbox",
+            "microsoftEndpoint": "Un point de terminaison Microsoft",
+            "onedriveUpload": "L’adresse de téléversement de OneDrive",
+            "onedriveDownload": "L’adresse de téléchargement de OneDrive",
+            "s3Endpoint": "Le point de terminaison S3"
+        },
+        "steps": {
+            "refreshSignIn": "L’actualisation de la connexion à {service}",
+            "sendPeer": "L’envoi de la sauvegarde à {computer}",
+            "getPeer": "La récupération de la sauvegarde depuis {computer}",
+            "listGdrive": "L’affichage de la liste de Google Drive",
+            "createGdriveFolder": "La création du dossier Google Drive",
+            "reachGdriveFolder": "L’accès au dossier Google Drive",
+            "readGdriveStorage": "La lecture du stockage de Google Drive",
+            "startGdriveUpload": "Le démarrage du téléversement vers Google Drive",
+            "uploadGdrive": "Le téléversement vers Google Drive",
+            "readRecord": "La lecture d’un enregistrement de sauvegarde",
+            "downloadGdrive": "Le téléchargement depuis Google Drive",
+            "deleteGdrive": "La suppression sur Google Drive",
+            "reachDropbox": "L’accès à Dropbox",
+            "readDropboxStorage": "La lecture du stockage de Dropbox",
+            "listDropbox": "L’affichage de la liste de Dropbox",
+            "uploadDropbox": "Le téléversement vers Dropbox",
+            "downloadDropbox": "Le téléchargement depuis Dropbox",
+            "deleteDropbox": "La suppression sur Dropbox",
+            "reachOnedriveFolder": "L’accès au dossier OneDrive",
+            "readOnedriveStorage": "La lecture du stockage de OneDrive",
+            "listOnedrive": "L’affichage de la liste de OneDrive",
+            "startOnedriveUpload": "Le démarrage du téléversement vers OneDrive",
+            "uploadOnedrive": "Le téléversement vers OneDrive",
+            "downloadOnedrive": "Le téléchargement depuis OneDrive",
+            "deleteOnedrive": "La suppression sur OneDrive",
+            "listBucket": "L’affichage de la liste du compartiment",
+            "reachBucket": "L’accès au compartiment",
+            "uploadBucket": "Le téléversement vers le compartiment",
+            "downloadBucket": "Le téléchargement depuis le compartiment",
+            "deleteBucket": "La suppression dans le compartiment"
+        }
+    },
+    "devices": {
+        "notPluggedIn": "Il n’est pas branché.",
+        "cantEject": "Ce n’est pas un disque que cet ordinateur peut éjecter.",
+        "windowsHeld": "Windows ne l’a pas libéré. Fermez tout ce qui utilise ses fichiers, puis réessayez.",
+        "unsupported": "Ce système ne peut pas éjecter de disques depuis Paperboard.",
+        "noTool": "Cet ordinateur n’a pas d’outil pour éjecter des disques.",
+        "busy": "Quelque chose utilise encore ses fichiers. Fermez-le, puis réessayez.",
+        "gone": "Cet appareil n’est pas branché.",
+        "heldBy": "{doing}. Éjectez-le une fois l’opération terminée.",
+        "noPeers": "Ce daemon n’a aucun pair; ses appareils ne peuvent donc pas dire dans quel ordinateur ils se trouvent"
+    },
+    "pairing": {
+        "notPairing": "Aucun code de jumelage n’est ouvert sur l’ordinateur que vous ajoutez. Le code a expiré ou a déjà été utilisé; affichez-en un nouveau là-bas.",
+        "tooManyFromAddress": "Trop de codes de jumelage incorrects depuis cette adresse. Relancez le jumelage sur l’ordinateur que vous ajoutez pour réessayer.",
+        "locked": "Le jumelage est verrouillé après un code incorrect. Réessayez dans {seconds} secondes.",
+        "tooMany": "Trop de codes de jumelage incorrects. Le jumelage est terminé; relancez-le sur l’ordinateur que vous ajoutez pour obtenir un nouveau code.",
+        "unreadable": "L’ordinateur en cours de jumelage a envoyé quelque chose que Paperboard ne peut pas lire.",
+        "wrongCode": "Ce code ne correspond pas.",
+        "vaultFull": "Le coffre de jetons est plein ({max} clients jumelés). Révoquez un appareil avant d’en jumeler un autre.",
+        "inviteTooLarge": "Ce que Paperboard partage sur cet ordinateur est trop volumineux pour le jumelage (plus de {kb} Ko). Jumelez-le plutôt depuis l’autre ordinateur",
+        "otherUnnamed": "L’autre ordinateur n’a pas dit qui il est",
+        "leftAgain": "L’autre ordinateur est reparti avant d’être ajouté. Réessayez",
+        "withItself": "Un ordinateur ne peut pas être jumelé avec lui-même",
+        "pairingUnnamed": "L’ordinateur en cours de jumelage n’a pas dit qui il est",
+        "unreachable": "Impossible de joindre cet ordinateur sur le réseau",
+        "notOnList": "Cet ordinateur ne figure pas dans la liste",
+        "notPairedAnymore": "Cet ordinateur n’est plus jumelé",
+        "notHeardOf": "Il n’a pas encore entendu parler de cet ordinateur",
+        "noAddress": "Aucune adresse n’est connue pour lui"
+    },
+    "peers": {
+        "noAnswer": "L’autre ordinateur n’a pas répondu à temps",
+        "closed": "L’autre ordinateur a fermé la connexion",
+        "otherAnswer": "L’autre ordinateur a répondu autre chose"
+    },
+    "blockRuns": {
+        "notHere": "{panel} n’est pas sur cet ordinateur",
+        "notOn": "{panel} n’est pas sur {computer}",
+        "disabledHere": "{panel} est désactivé sur cet ordinateur",
+        "disabledOn": "{panel} est désactivé sur {computer}"
+    },
+    "blockFiles": {
+        "noRoom": "Il n’y a pas de place sur cet ordinateur pour {name} : libérez de l’espace et réessayez",
+        "gone": "{name} n’est plus conservé. Un fichier fourni par un bloc dure jusqu’à la fin de son flux, ou un jour",
+        "goneUnnamed": "Ce fichier n’est plus conservé. Un fichier fourni par un bloc dure jusqu’à la fin de son flux, ou un jour",
+        "elsewhere": "Ce fichier est conservé par un autre ordinateur. Remettez-le à un bloc de cet ordinateur",
+        "noPeers": "Les fichiers conservés par un autre ordinateur ne peuvent pas être libérés : celui-ci n’en a aucun de jumelé",
+        "noPeersToBring": "{name} est conservé par un autre ordinateur, et celui-ci n’en a aucun de jumelé",
+        "said": "{name} : {reason}",
+        "unreachable": "{name} est conservé par un ordinateur qu’on ne peut pas joindre. Vérifiez qu’il est allumé et connecté",
+        "notBrought": "{name} n’est pas venu de l’ordinateur qui le conserve : {reason}"
+    },
+    "blockSecrets": {
+        "gone": "Ce secret n’est plus conservé. Un secret fourni par un bloc dure jusqu’à la fin de son flux, ou un jour",
+        "elsewhere": "Ce secret est conservé par un autre ordinateur. Remettez-le à un bloc de cet ordinateur",
+        "noPeers": "Les secrets conservés par un autre ordinateur ne peuvent pas être libérés : celui-ci n’en a aucun de jumelé",
+        "noPeersToBring": "Un secret est conservé par un autre ordinateur, et celui-ci n’en a aucun de jumelé",
+        "said": "Un secret : {reason}",
+        "unreachable": "Un secret est conservé par un ordinateur qu’on ne peut pas joindre. Vérifiez qu’il est allumé et connecté"
+    },
+    "downloads": {
+        "unreachable": "Impossible de joindre {host}. Vérifiez la connexion Internet de cet ordinateur et réessayez.",
+        "diskFull": "Le disque de cet ordinateur est plein. Libérez de l’espace et réessayez.",
+        "cutOff": "Le téléchargement a été interrompu. Vérifiez la connexion Internet de cet ordinateur et réessayez."
+    },
+    "files": {
+        "ownFolder": "Le dossier propre au panneau ne peut pas être déplacé",
+        "intoItself": "Un dossier ne peut pas aller dans lui-même",
+        "thereAlready": "« {name} » s’y trouve déjà",
+        "gone": "« {name} » n’y est plus"
+    },
+    "ports": {
+        "port": "port {port}",
+        "range": "ports {first} à {last}",
+        "cantUse": "{label} ne peut pas utiliser {ports} : {problem}.",
+        "cantUseAny": "{label} ne peut pas utiliser {ports} ({problem}), et les ports {first} à {last} sont aussi occupés.",
+        "problemAt": "{problem} (port {port})",
+        "paperboardUses": "Paperboard l’utilise",
+        "heldBy": "{label} l’occupe",
+        "inUse": "un autre programme de cet ordinateur l’utilise",
+        "windowsReserved": "Windows le réserve pour lui-même (il met des ports de côté pour Hyper-V et WSL), ou un autre programme l’occupe",
+        "adminOnly": "cet ordinateur ne laisse que les administrateurs ouvrir des ports inférieurs à 1024",
+        "refused": "cet ordinateur ne l’a pas ouvert ({reason})"
+    },
+    "rpc": {
+        "uninstallFailed": "Échec de la désinstallation : {reason}",
+        "enableFailed": "Échec de l’activation : {reason}",
+        "disableFailed": "Échec de la désactivation : {reason}",
+        "restartFailed": "Échec du redémarrage : {reason}",
+        "panelFailed": "Échec de l’opération sur le panneau",
+        "problemFailed": "Échec de l’opération sur le problème",
+        "backupFailed": "Échec de l’opération de sauvegarde",
+        "portFailed": "Échec de l’opération sur le port",
+        "pairingFailed": "Échec du jumelage",
+        "secretsFailed": "Échec de l’opération sur les secrets",
+        "endpointsFailed": "Échec de l’opération sur les points de terminaison",
+        "pagesFailed": "Échec du dénombrement des pages du panneau",
+        "systemFailed": "Échec de l’opération système",
+        "devicesFailed": "Impossible de lire les appareils branchés"
+    }
+}

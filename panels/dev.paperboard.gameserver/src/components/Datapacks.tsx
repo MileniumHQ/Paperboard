@@ -5,6 +5,7 @@ import { errorMessage } from "../lib/failure";
 import { datapacksKind } from "../lib/addons/datapacks";
 import AddonBrowser from "./addons/AddonBrowser";
 import { createAddonBrowser } from "./addons/state";
+import { t } from "../lang";
 
 // Datapacks: the shared add-on browser over the active world's datapacks/
 // folder, plus the world note and the reload command only this tab has.
@@ -23,7 +24,7 @@ export default function Datapacks(props: { active: boolean }) {
             await calls.runCommand({ command: "reload" });
             setReloadSent(true);
         } catch (err) {
-            showError("Couldn't reload the datapacks", errorMessage(err));
+            showError(t("datapacks.reloadFailed"), errorMessage(err));
         } finally {
             setReloading(false);
         }
@@ -37,7 +38,7 @@ export default function Datapacks(props: { active: boolean }) {
                     <PaperEffect variant="primary">
                         <PaperButton busy={reloading()} onClick={() => void reload()}>
                             <PaperIcon aria-hidden="true">refresh</PaperIcon>
-                            Reload datapacks
+                            {t("datapacks.reload")}
                         </PaperButton>
                     </PaperEffect>
                 </Show>
@@ -45,19 +46,18 @@ export default function Datapacks(props: { active: boolean }) {
             notices={
                 <>
                     <Show when={reloadSent()}>
-                        <PaperQuote icon="info" title="Reloading">
-                            Reload sent. The console shows whether every datapack loaded.
+                        <PaperQuote icon="info" title={t("datapacks.reloading.title")}>
+                            {t("datapacks.reloading.message")}
                         </PaperQuote>
                     </Show>
                     <Show when={world()}>
                         {(view) => (
-                            <PaperQuote icon="info" title={`World: ${view().world}`}>
+                            <PaperQuote icon="info" title={t("datapacks.world.title", { world: view().world })}>
                                 <Show
                                     when={view().worldExists}
-                                    fallback={<>This world has not been created yet. Datapacks installed now load when the server creates it.</>}
+                                    fallback={<>{t("datapacks.world.notCreated")}</>}
                                 >
-                                    New datapacks load after a reload or restart. Packs that change world generation only affect chunks
-                                    generated after they load.
+                                    {t("datapacks.world.created")}
                                 </Show>
                             </PaperQuote>
                         )}
@@ -66,7 +66,7 @@ export default function Datapacks(props: { active: boolean }) {
             }
             installExtras={() => (
                 <PaperText size={2} color="text-subtle">
-                    Installs into {world()?.world ?? "the active world"}/datapacks/.
+                    {t("datapacks.installsInto", { world: world()?.world ?? t("datapacks.activeWorld") })}
                 </PaperText>
             )}
         />

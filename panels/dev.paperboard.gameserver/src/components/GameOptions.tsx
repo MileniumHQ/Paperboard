@@ -25,6 +25,8 @@ import { errorMessage } from "../lib/failure";
 import { createSaves } from "../lib/saves";
 import { fitsNumber, numberRule } from "../games/options";
 import { freeName } from "../core/worlds";
+import { capitalize } from "@mileniumhq/paperapi/strings";
+import { t } from "../lang";
 
 /**
  * One option's control. Toggles and menus report a change at once; text,
@@ -113,7 +115,7 @@ export function GameOptionControl(props: {
                         <PaperInput
                             fullWidth
                             type="password"
-                            placeholder={secretPlaceholder(field("secret").noun ?? "password", props.secretStored)}
+                            placeholder={secretPlaceholder(field("secret").noun ?? t("gameOptions.passwordNoun"), props.secretStored)}
                             disabled={props.disabled}
                             value={draft()}
                             onInput={(e) => setDraft(e.currentTarget.value)}
@@ -127,7 +129,7 @@ export function GameOptionControl(props: {
                         />
                     </PaperFlex>
                     <Show when={props.secretStored}>
-                        <PaperButton size="tiny" disabled={props.disabled} onClick={() => props.onChange("")}>Remove</PaperButton>
+                        <PaperButton size="tiny" disabled={props.disabled} onClick={() => props.onChange("")}>{t("common.remove")}</PaperButton>
                     </Show>
                 </PaperFlex>
             );
@@ -193,7 +195,7 @@ export function createGenerationForm(
     const fields = options.filter((field) => field.scope === "world");
     const [generation, setGeneration] = createSignal<Record<string, unknown>>({});
     return {
-        defaultName: (taken: readonly string[]) => freeName("World", taken),
+        defaultName: (taken: readonly string[]) => freeName(t("gameOptions.defaultWorldName"), taken),
         load: async () => {
             const saved = await calls.readGameOptions();
             setGeneration(Object.fromEntries(fields.map((field) => [field.id, saved[field.id] ?? (field.kind === "secret" ? "" : field.default)])));
@@ -273,12 +275,12 @@ export default function GameOptions(props: {
     const live = () => listed().filter((field) => !field.restartRequired).map((field) => field.label);
     const liveNotice = () => {
         const names = live();
-        if (names.length === 0) return "Changes apply the next time the server starts.";
-        const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-        return `${list} ${names.length === 1 ? "applies" : "apply"} now. Other changes apply the next time the server starts.`;
+        if (names.length === 0) return t("gameOptions.nextStart");
+        if (names.length === 1) return t("gameOptions.liveOne", { name: names[0]! });
+        return t("gameOptions.liveMany", { names: t("gameOptions.nameList", { first: names.slice(0, -1).join(", "), last: names.at(-1)! }) });
     };
 
-    const saves = createSaves({ failed: (err) => showError("Couldn't save the options", errorMessage(err)) });
+    const saves = createSaves({ failed: (err) => showError(t("gameOptions.saveFailed"), errorMessage(err)) });
 
     /** one option's row: its control saves through the tab's saves */
     const OptionRow = (row: { id: string }) => {
@@ -312,7 +314,7 @@ export default function GameOptions(props: {
                     <PaperInput
                         fullWidth
                         icon="search"
-                        placeholder="Setting"
+                        placeholder={t("gameOptions.search")}
                         value={search()}
                         onInput={(e) => setSearch(e.currentTarget.value)}
                     />
@@ -321,40 +323,40 @@ export default function GameOptions(props: {
             <Show
                 when={online()}
                 fallback={
-                    <PaperQuote variant="warning" icon="info" title="When changes apply">
-                        Changes apply the next time the server starts.
+                    <PaperQuote variant="warning" icon="info" title={t("gameOptions.whenTitle")}>
+                        {t("gameOptions.nextStart")}
                     </PaperQuote>
                 }
             >
                 <Show
                     when={locked()}
                     fallback={
-                        <PaperQuote variant="warning" icon="info" title="When changes apply">
+                        <PaperQuote variant="warning" icon="info" title={t("gameOptions.whenTitle")}>
                             {liveNotice()}
                         </PaperQuote>
                     }
                 >
-                    <PaperQuote variant="warning" icon="warning" title="Server running">
-                        Stop the server to change its options.
+                    <PaperQuote variant="warning" icon="warning" title={t("gameOptions.running.title")}>
+                        {t("gameOptions.running.message")}
                     </PaperQuote>
                 </Show>
             </Show>
             <Show
                 when={values()}
                 fallback={
-                    <Show when={options.error()} fallback={<PaperText size={2} color="text-subtle">Loading settings…</PaperText>}>
+                    <Show when={options.error()} fallback={<PaperText size={2} color="text-subtle">{t("gameOptions.loading")}</PaperText>}>
                         {(err) => (
                             <PaperError
                                 fill
-                                title="Couldn't load the options"
+                                title={t("gameOptions.loadFailed")}
                                 error={err()}
-                                action={{ label: "Try again", disabled: options.loading(), onClick: () => void options.reload() }}
+                                action={{ label: t("gameOptions.tryAgain"), disabled: options.loading(), onClick: () => void options.reload() }}
                             />
                         )}
                     </Show>
                 }
             >
-                <Show when={titles().length > 0} fallback={<PaperEmptyState icon="search" title="No settings match your search." />}>
+                <Show when={titles().length > 0} fallback={<PaperEmptyState icon="search" title={t("gameOptions.noMatch")} />}>
                     <PaperFlex direction="column" gap="full" fullWidth>
                         <For each={titles()}>
                             {(title) => {
@@ -387,5 +389,5 @@ export default function GameOptions(props: {
 }
 
 function secretPlaceholder(noun: string, stored: boolean | undefined): string {
-    return stored ? `${noun[0]!.toUpperCase()}${noun.slice(1)} set` : `No ${noun}`;
+    return stored ? capitalize(t("gameOptions.secretSet", { noun })) : t("gameOptions.secretNone", { noun });
 }

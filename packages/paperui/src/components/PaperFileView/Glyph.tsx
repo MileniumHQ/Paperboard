@@ -6,6 +6,7 @@ import { cx } from "../../utils/cx";
 import { getVarCss } from "../../utils/theme";
 import { paperFileViewExtension, paperFileViewKind } from "./files";
 import type { PaperFileViewEntry, PaperFileViewThumbnailOptions } from "./types";
+import { t } from "../../lang";
 
 /** Folders whose names say what they hold wear a small symbol of it, as a Mac's Pictures folder does. */
 const FOLDER_BADGES: Record<string, string> = {
@@ -89,7 +90,7 @@ export function Glyph(props: GlyphProps) {
             class={styles.glyph}
             classList={{ [styles.small]: small() }}
             style={{ "--glyph-size": `${props.size}px`, "--glyph-tone": getVarCss(kind().tone) }}
-            title={failed() ? `Couldn't draw a picture of ${props.entry.name}: ${failed()}` : undefined}
+            title={failed() ? t("fileView.thumbnailFailed", { name: props.entry.name, reason: failed()! }) : undefined}
             aria-hidden="true"
         >
             <Show

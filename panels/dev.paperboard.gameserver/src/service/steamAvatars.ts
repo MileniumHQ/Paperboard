@@ -10,6 +10,7 @@ import { fetchPublic, PublicFetchError, type PublicFetchResponse } from "@mileni
 import { steamAccount } from "../games/steam/steamAccount";
 import { endpoint } from "../lib/endpoints";
 import { servedPicture } from "./pictures";
+import { t } from "../lang";
 
 /** The hosts Steam keeps avatars on (its content security policy names these three). */
 export const STEAM_AVATAR_HOSTS: string[] = ["avatars.fastly.steamstatic.com", "avatars.akamai.steamstatic.com", "avatars.cloudflare.steamstatic.com"];
@@ -62,12 +63,12 @@ export function parseProfile(xml: string, account: string): Profile | null {
     const failure = valueOf(xml, "error") ?? /<div class="error_ctn">[\s\S]*?<h3>([^<]*)<\/h3>/.exec(xml)?.[1]?.trim();
     if (failure !== undefined) {
         if (NO_PROFILE.test(failure)) return null;
-        throw new Error(`Steam Community said: ${failure.slice(0, 200)}`);
+        throw new Error(t("service.steamAvatars.said", { said: failure.slice(0, 200) }));
     }
-    if (valueOf(xml, "steamID64") !== account) throw new Error(`Steam Community's answer isn't the profile of ${account}`);
+    if (valueOf(xml, "steamID64") !== account) throw new Error(t("service.steamAvatars.wrongProfile", { account }));
     const medium = valueOf(xml, "avatarMedium");
     const full = valueOf(xml, "avatarFull");
-    if (!medium || !full) throw new Error(`Steam Community's profile of ${account} has no picture in it; its layout may have changed`);
+    if (!medium || !full) throw new Error(t("service.steamAvatars.noPicture", { account }));
     return { medium, full };
 }
 
@@ -99,14 +100,14 @@ async function readProfile(account: string): Promise<Profile | null> {
     } catch (err) {
         if (!(err instanceof PublicFetchError)) throw err;
         // Steam Community failing as a whole rests the service; any other answer is shown as it is
-        if (err.status === 429) throw restFrom(new Error("Steam Community is limiting how often profile pictures are asked for; they will load again in a minute"));
-        if (err.code === "unreachable" || err.code === "timeout") throw restFrom(new Error(`Couldn't load profile pictures from Steam Community: ${err.message}`));
+        if (err.status === 429) throw restFrom(new Error(t("service.steamAvatars.limited")));
+        if (err.code === "unreachable" || err.code === "timeout") throw restFrom(new Error(t("service.steamAvatars.unreachable", { error: err.message })));
         if (err.status !== undefined) {
-            const error = new Error(`Steam Community answered HTTP ${err.status} for a profile`);
+            const error = new Error(t("service.steamAvatars.httpError", { status: String(err.status) }));
             throw err.status >= 500 ? restFrom(error) : error;
         }
-        if (err.code === "too-large") throw new Error("Steam Community's profile is larger than expected");
-        throw new Error(`Couldn't read Steam Community's profile of ${account}: ${err.message}`);
+        if (err.code === "too-large") throw new Error(t("service.steamAvatars.tooLarge"));
+        throw new Error(t("service.steamAvatars.unreadable", { account, error: err.message }));
     }
     return parseProfile(new TextDecoder().decode(answer.body), account);
 }

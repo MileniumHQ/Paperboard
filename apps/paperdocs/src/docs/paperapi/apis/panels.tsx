@@ -178,6 +178,7 @@ interface PanelInstallProgress {
                 <li>The registry is the one the computer's daemon installs from: <PaperCode>https://origami.ariapis.com</PaperCode> unless its Panel store endpoint is changed in Settings, under Endpoints. <PaperCode>registryUrl(scope?)</PaperCode> resolves with it.</li>
                 <li><PaperCode>registry</PaperCode> fetches <PaperCode>/panels/index.json</PaperCode> from the document or service that calls it, not the daemon: the code needs internet access.</li>
                 <li>The fetch gives up after 10 seconds and refuses an index over 1 MB. <PaperCode>fetchRegistryIndex(timeoutMs?, maxBytes?, scope?)</PaperCode> and <PaperCode>fetchRegistryJson(url, timeoutMs?, maxBytes?)</PaperCode> do the same fetch. The merge with what is installed is Paperboard's own, in <PaperCode>@mileniumhq/paperapi/internal</PaperCode>, which panels don't import.</li>
+                <li>A failure to reach the registry, or an answer that can't be read, is said in the language Paperboard shows. The errors below give the English.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="errors">Errors</PaperText>

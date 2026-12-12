@@ -1,0 +1,326 @@
+{
+    "common": {
+        "close": "Fermer",
+        "details": "Détails",
+        "back": "Retour",
+        "edit": "Modifier",
+        "save": "Enregistrer",
+        "cancel": "Annuler",
+        "retry": "Réessayer",
+        "tryAgain": "Réessayer",
+        "copied": "Copié",
+        "copyFailed": "Échec de la copie",
+        "play": "Lire",
+        "pause": "Pause",
+        "zoom": "Zoom",
+        "zoomIn": "Zoom avant",
+        "zoomOut": "Zoom arrière"
+    },
+    "button": {
+        "done": "Fait"
+    },
+    "copyButton": {
+        "copy": "Copier",
+        "failed": "Impossible de copier"
+    },
+    "code": {
+        "copy": "Copier le code"
+    },
+    "text": {
+        "copyLink": "Copier le lien",
+        "copiedLink": "Lien copié"
+    },
+    "breadcrumbs": {
+        "between": "Dossiers intermédiaires"
+    },
+    "selectMenu": {
+        "placeholder": "Sélectionner…",
+        "search": "Rechercher",
+        "noMatches": "Aucun résultat"
+    },
+    "pagination": {
+        "label": "Pagination",
+        "previous": "Page précédente",
+        "next": "Page suivante",
+        "page": "Page {page}"
+    },
+    "modal": {
+        "close": "Fermer la fenêtre"
+    },
+    "quote": {
+        "dismiss": "Ignorer"
+    },
+    "console": {
+        "clear": "Effacer la console",
+        "placeholder": "Entrez une commande..."
+    },
+    "provider": {
+        "iconFontFailed": "Échec du chargement de la police d’icônes de PaperUI : {reason}"
+    },
+    "toast": {
+        "notifications": "Notifications",
+        "uncaught": "Un problème est survenu"
+    },
+    "bytes": {
+        "bytes": {
+            "one": "{count} octet",
+            "other": "{count} octets",
+            "many": "{count} d’octets"
+        },
+        "size": "{amount} {unit}",
+        "progress": "{done} / {total} {unit}",
+        "kb": "Ko",
+        "mb": "Mo",
+        "gb": "Go",
+        "tb": "To"
+    },
+    "media": {
+        "seek": "Position",
+        "seekValue": "{current} sur {total}",
+        "mute": "Couper le son",
+        "unmute": "Rétablir le son",
+        "volumeHint": "Volume {percent} %. Les flèches le modifient.",
+        "volume": "Volume",
+        "percent": "{percent} %",
+        "speed": "Vitesse de lecture",
+        "normal": "Normale",
+        "rate": "{rate}x",
+        "loop": "Lire en boucle",
+        "loadingStopped": "Chargement interrompu",
+        "networkError": "Erreur réseau",
+        "playbackBlocked": "Lecture bloquée",
+        "audio": {
+            "cantDecode": "Impossible de décoder l’audio",
+            "cantLoad": "Impossible de charger l’audio",
+            "unavailable": "Audio indisponible"
+        },
+        "video": {
+            "cantDecode": "Impossible de décoder la vidéo",
+            "cantLoad": "Impossible de charger la vidéo",
+            "unavailable": "Vidéo indisponible"
+        }
+    },
+    "audio": {
+        "label": "Audio",
+        "options": "Options audio"
+    },
+    "video": {
+        "label": "Vidéo",
+        "options": "Options vidéo",
+        "fullScreen": "Plein écran",
+        "exitFullScreen": "Quitter le plein écran"
+    },
+    "pdf": {
+        "label": "PDF",
+        "viewerFailed": "Impossible de charger la visionneuse PDF",
+        "locked": "Ce PDF est protégé par un mot de passe",
+        "damaged": "Ce PDF est endommagé",
+        "cantLoad": "Impossible de charger le PDF",
+        "unavailable": "PDF indisponible",
+        "pageFailed": "Impossible d’afficher la page {page}",
+        "controls": "Zoom et pages",
+        "fitWidth": "Ajuster à la largeur",
+        "page": "Page"
+    },
+    "model": {
+        "label": "Modèle 3D",
+        "view": "Vue 3D",
+        "resetView": "Réinitialiser la vue",
+        "keys": "Les flèches le déplacent; avec Maj, elles le font pivoter",
+        "unreachable": "Impossible de charger le modèle",
+        "missing": "Le modèle n’existe plus",
+        "unreadable": "Impossible de lire ce modèle 3D",
+        "empty": "Ce modèle 3D n’a rien à afficher",
+        "foreign": "Ce modèle conserve ses données sur un autre site, qui n’est pas chargé",
+        "compression": "Ce modèle est compressé d’une façon que cette page ne peut pas décoder",
+        "format": "Impossible de déterminer le type de ce fichier 3D",
+        "viewer": "Impossible de charger la visionneuse 3D",
+        "webgl": "La 3D n’est pas disponible dans ce navigateur",
+        "lost": "La vue 3D s’est arrêtée"
+    },
+    "preview": {
+        "loading": "Chargement de {name}",
+        "failed": "Impossible d’ouvrir {name}. {reason}",
+        "errors": {
+            "readStatus": "Le fichier n’a pas pu être lu ({status}).",
+            "readFailed": "Le fichier n’a pas pu être lu : {reason}",
+            "pictureBroken": "L’image est endommagée ou dans un format que ce navigateur ne peut pas ouvrir.",
+            "notAFont": "Ce n’est pas une police que ce navigateur peut lire.",
+            "notAPicture": "Ce n’est pas une image que ce navigateur peut ouvrir.",
+            "notAFilm": "Ce n’est pas une vidéo que ce navigateur peut lire.",
+            "siteBlocked": "Il se trouve sur un site qui ne permet pas de l’afficher ici.",
+            "encodeFailed": "La miniature n’a pas pu être encodée.",
+            "archiveDamaged": "Le fichier est endommagé.",
+            "archiveCutShort": "Le fichier est tronqué : il se termine avant l’archive.",
+            "notAnArchive": "Le fichier est endommagé, ou ce n’est pas une archive que l’aperçu peut lire.",
+            "archiveUnsupported": "L’archive est compressée d’une façon que l’aperçu ne peut pas décompresser.",
+            "archiveEncrypted": "L’archive est chiffrée, jusqu’à sa liste de fichiers.",
+            "archiveTooLarge": "Sa liste de fichiers est trop grande pour être lue."
+        },
+        "kinds": {
+            "image": "Image",
+            "video": "Vidéo",
+            "audio": "Audio",
+            "pdf": "Document PDF",
+            "model": "Modèle 3D",
+            "markdown": "Document Markdown",
+            "code": "Code",
+            "text": "Texte",
+            "table": "Chiffrier",
+            "font": "Police",
+            "archive": "Archive",
+            "extension": "Fichier {extension}",
+            "file": "Fichier"
+        },
+        "archive": {
+            "contents": "Contenu de {name}",
+            "empty": "{name} est vide",
+            "encrypted": "Chiffré",
+            "link": "Lien vers {target}",
+            "first": {
+                "one": "Affichage de la première entrée.",
+                "other": "Affichage des {count} premières entrées.",
+                "many": "Affichage des {count} premières entrées."
+            },
+            "showing": "Affichage de {shown} entrées sur {total}."
+        },
+        "fit": "Ajuster",
+        "text": {
+            "cut": "Affichage des {size} premiers Mo."
+        },
+        "table": {
+            "cut": {
+                "one": "Affichage de la première ligne d’un fichier trop long pour être lu en entier.",
+                "other": "Affichage des {count} premières lignes d’un fichier trop long pour être lu en entier.",
+                "many": "Affichage des {count} premières lignes d’un fichier trop long pour être lu en entier."
+            },
+            "showing": "Affichage de {shown} lignes sur {total}.",
+            "firstRowTooLong": "La première ligne de {name} est trop longue pour être affichée",
+            "empty": "{name} est vide"
+        },
+        "font": {
+            "hero": "Aa",
+            "upper": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            "lower": "abcdefghijklmnopqrstuvwxyz",
+            "digits": "0123456789 &?!@#%",
+            "sample": "Portez ce vieux whisky au juge blond qui fume."
+        }
+    },
+    "fileView": {
+        "empty": "Ce dossier est vide",
+        "openFailed": "Impossible d’ouvrir ce dossier",
+        "name": "Nom",
+        "modified": "Modifié",
+        "size": "Taille",
+        "where": "Emplacement",
+        "kind": "Type",
+        "closeFolder": "Fermer {name}",
+        "openFolder": "Ouvrir {name} ici",
+        "items": {
+            "one": "{count} élément",
+            "other": "{count} éléments",
+            "many": "{count} d’éléments"
+        },
+        "today": "Aujourd’hui à {time}",
+        "yesterday": "Hier à {time}",
+        "dateAt": "{date} à {time}",
+        "inSentence": {
+            "today": "aujourd’hui à {time}",
+            "yesterday": "hier à {time}",
+            "dateAt": "{date} à {time}"
+        },
+        "kinds": {
+            "folder": "Dossier",
+            "archive": "Archive",
+            "document": "Document",
+            "spreadsheet": "Chiffrier",
+            "presentation": "Présentation",
+            "image": "Image"
+        },
+        "dragMore": "{name} et {count} autres",
+        "dropFailed": "Impossible de lire ce qui a été déposé",
+        "thumbnailFailed": "Impossible de créer une miniature de {name} : {reason}"
+    },
+    "fileBrowser": {
+        "refresh": "Actualiser les fichiers",
+        "tree": "Fichiers de {root}",
+        "unsaved": "Modifications non enregistrées",
+        "loading": "Chargement…",
+        "empty": "Ce dossier est vide",
+        "file": "Fichier",
+        "path": "Chemin",
+        "saving": "Enregistrement…",
+        "actions": "Actions sur le fichier",
+        "reload": "Recharger depuis le disque",
+        "chooseTitle": "Choisir un fichier",
+        "chooseHint": "Choisissez un fichier à gauche pour l’afficher ou le modifier.",
+        "opening": "Ouverture…",
+        "openFailed": "Impossible d’ouvrir {name}",
+        "contents": "Contenu de {name}",
+        "unavailable": "Ce fichier ne peut pas être affiché ici",
+        "readOnly": "Cet explorateur est en lecture seule",
+        "cursor": "Lg {line}, col {column}",
+        "languages": {
+            "plainText": "Texte brut",
+            "properties": "Propriétés",
+            "shell": "Shell",
+            "config": "Configuration",
+            "log": "Journal"
+        },
+        "revert": "Annuler les modifications",
+        "wordWrap": "Retour à la ligne",
+        "lineNumbers": "Numéros de ligne",
+        "copyPath": "Copier le chemin",
+        "pathCopied": "Chemin copié",
+        "pathCopyFailed": "Impossible de copier le chemin : cette page n’a peut-être pas accès au presse-papiers",
+        "saved": "Enregistré",
+        "changedElsewhere": "{name} a été modifié ailleurs",
+        "saveTitle": "Enregistrer les modifications de {name}?",
+        "saveTitleUnnamed": "Enregistrer les modifications de ce fichier?",
+        "discard": "Abandonner",
+        "saveHint": "Vos modifications seront perdues si vous ne les enregistrez pas."
+    },
+    "wizard": {
+        "step": "Étape {step} sur {total}",
+        "next": "Suivant",
+        "finish": "Terminer"
+    },
+    "widget": {
+        "leftOut": {
+            "one": "+{count} autre",
+            "many": "+{count} autres",
+            "other": "+{count} autres"
+        }
+    },
+    "slidePage": {
+        "more": "Plus"
+    },
+    "computerSelect": {
+        "label": "Ordinateur",
+        "placeholder": "Choisir un ordinateur",
+        "connecting": "Connexion…",
+        "off": "Éteint",
+        "outdated": "Doit être mis à jour",
+        "missing": "N’a pas encore ce panneau",
+        "disabled": "Ce panneau y est désactivé"
+    },
+    "computerAway": {
+        "notAnswering": "{panel} ne répond pas",
+        "keepsTrying": "Paperboard continue d’essayer.",
+        "unreachable": "Impossible de joindre {computer}",
+        "unreachableHint": "L’ordinateur est peut-être éteint ou hors de ce réseau. Paperboard continue d’essayer.",
+        "outdated": "{computer} a une autre version de {panel}",
+        "outdatedHint": "Mettez à jour {panel} sur les deux ordinateurs.",
+        "missing": "{computer} n’a pas {panel}",
+        "missingHint": "Paperboard l’y ajoute dès que possible.",
+        "disabled": "{panel} est désactivé sur {computer}",
+        "disabledHint": "Activez-le depuis le menu de {panel} dans Paperboard.",
+        "askFailed": "Impossible d’interroger {computer}"
+    },
+    "computerNotes": {
+        "readFailedOn": "Impossible de lire les {what} sur {computer}",
+        "readFailed": "Impossible de lire les {what}",
+        "loadFailedOn": "Impossible de charger les {what} sur {computer}",
+        "loadFailed": "Impossible de charger les {what}"
+    }
+}

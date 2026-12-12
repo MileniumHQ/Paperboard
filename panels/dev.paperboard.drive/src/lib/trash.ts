@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { baseOf } from "./contract";
+import { t } from "../lang";
 
 export const TRASH_NAME = ".paperboard-trash";
 export const KEPT_MS = 30 * 24 * 60 * 60_000;
@@ -72,10 +73,10 @@ export class Trash {
         try {
             const there = fs.lstatSync(this.root, { throwIfNoEntry: false });
             if (!there) fs.mkdirSync(this.root);
-            else if (!there.isDirectory()) throw new CannotTrash(`“${TRASH_NAME}” isn't a folder here.`);
+            else if (!there.isDirectory()) throw new CannotTrash(t("errors.trashNotFolder", { name: TRASH_NAME }));
             fs.mkdirSync(path.join(dir, ITEM), { recursive: true });
         } catch (err) {
-            if (NO_TRASH.includes(codeOf(err))) throw new CannotTrash("This place can't keep a trash.", { cause: err });
+            if (NO_TRASH.includes(codeOf(err))) throw new CannotTrash(t("errors.noTrash"), { cause: err });
             throw err;
         }
         try {
@@ -84,7 +85,7 @@ export class Trash {
         } catch (err) {
             fs.rmSync(dir, { recursive: true, force: true });
             // it's on another disk, mounted inside the place
-            if (codeOf(err) === "EXDEV") throw new CannotTrash(`“${baseOf(rel)}” can't go to the trash.`, { cause: err });
+            if (codeOf(err) === "EXDEV") throw new CannotTrash(t("errors.cannotTrash", { name: baseOf(rel) }), { cause: err });
             throw err;
         }
         this.changed();
@@ -145,7 +146,7 @@ export class Trash {
     /** One item, and where it is now. */
     find(id: string): TrashedItem & { full: string } {
         const item = this.read(id);
-        if (!item) throw new Error("That isn't in the trash anymore.");
+        if (!item) throw new Error(t("errors.notInTrashAnymore"));
         return { ...item, full: this.itemOf(id)!.full };
     }
 
@@ -162,7 +163,7 @@ export class Trash {
         if (!this.isHere()) return;
         try {
             await eachInTurn(ids, async (id) => {
-                if (!ID.test(id)) throw new Error("That isn't in the trash.");
+                if (!ID.test(id)) throw new Error(t("errors.notInTrash"));
                 await fs.promises.rm(path.join(this.root, id), { recursive: true, force: true });
                 this.sizes.delete(id);
                 return id;

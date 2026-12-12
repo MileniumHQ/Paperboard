@@ -16,6 +16,7 @@ import {
 } from "@mileniumhq/paperui";
 import { serviceClient } from "@mileniumhq/paperapi";
 import { panelContract } from "../panel";
+import { t } from "../lang";
 
 export default function ServicePage() {
     const service = serviceClient(panelContract);
@@ -45,7 +46,7 @@ export default function ServicePage() {
             // arrives through its state, not through this answer
             setGreeting(await service.calls.greet({ name: name() }));
         } catch (err) {
-            showError("Couldn't greet", err);
+            showError(t("service.greetFailed"), err);
         } finally {
             setBusy(false);
         }
@@ -53,15 +54,15 @@ export default function ServicePage() {
 
     return (
         <>
-            <PaperPageHeader icon="sync_alt" title="Service" subtitle="Asks the panel's background service and mirrors what it keeps" />
+            <PaperPageHeader icon="sync_alt" title={t("service.title")} subtitle={t("service.subtitle")} />
             <Switch>
                 <Match when={hydrated.value()}>
                     <PaperCard>
                         <PaperFlex direction="column" padding="full" gap="full">
-                            <PaperText>Greetings given so far: {state().greetingCount}</PaperText>
+                            <PaperText>{t("service.count", { count: state().greetingCount })}</PaperText>
                             <PaperInput
                                 fullWidth
-                                label="Name"
+                                label={t("service.nameLabel")}
                                 value={name()}
                                 onInput={(e) => setName(e.currentTarget.value)}
                                 onKeyDown={(e) => {
@@ -70,7 +71,7 @@ export default function ServicePage() {
                             />
                             <PaperFlex direction="row" gap="half" align="center">
                                 <PaperButton disabled={busy()} onClick={() => void greet()}>
-                                    Greet
+                                    {t("service.greet")}
                                 </PaperButton>
                                 <Show when={greeting()}>
                                     <PaperText>{greeting()}</PaperText>
@@ -83,14 +84,14 @@ export default function ServicePage() {
                     {(err) => (
                         <PaperError
                             fill
-                            title="Couldn't reach the service"
+                            title={t("service.loadFailed")}
                             error={err()}
-                            action={{ label: "Try again", disabled: hydrated.loading(), onClick: () => void hydrated.reload() }}
+                            action={{ label: t("common.tryAgain"), disabled: hydrated.loading(), onClick: () => void hydrated.reload() }}
                         />
                     )}
                 </Match>
                 <Match when={true}>
-                    <PaperLoader loaderStatus="indeterminate" label="Connecting to the service" />
+                    <PaperLoader loaderStatus="indeterminate" label={t("service.connecting")} />
                 </Match>
             </Switch>
         </>

@@ -8,6 +8,7 @@
     "files": [
         "dist",
         "bin",
+        "lang",
         "src"
     ],
     "exports": {
@@ -46,9 +47,18 @@
         "./panelIdentity": "./src/panelIdentity.ts",
         "./panelPath": "./src/panelPath.ts",
         "./problemShape": "./src/problemShape.ts",
+        "./panelLanguages": "./src/panelLanguages.ts",
         "./protocol": "./src/protocol/index.ts",
         "./registryFetch": "./src/registryFetch.ts",
         "./serialQueue": "./src/serialQueue.ts",
+        "./strings": "./src/strings.ts",
+        "./jsonc": { "types": "./src/jsonc.d.ts" },
+        "./vite": {
+            "bun": "./src/vite.ts",
+            "types": "./dist/vite.d.ts",
+            "import": "./dist/vite.es.js",
+            "require": "./dist/vite.cjs"
+        },
         "./widgetManifest": "./src/widgetManifest.ts",
         "./ws": "./src/ws.ts",
         "./package.json": "./package.json"

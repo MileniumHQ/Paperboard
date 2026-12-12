@@ -4,6 +4,7 @@ import { createSignal } from "solid-js";
 import { PaperButton, PaperFlex, PaperInput, PaperModal, showError } from "@mileniumhq/paperui";
 import { terminalOn } from "./client";
 import { placeOf } from "./lib/placed";
+import { t } from "./lang";
 
 export function createRenameTab() {
     const [tabId, setTabId] = createSignal<string | null>(null);
@@ -30,7 +31,7 @@ export function createRenameTab() {
             // another tab's may be open by now
             if (tabId() === id) close();
         } catch (err) {
-            showError("Couldn't rename the tab", err);
+            showError(t("errors.renameTab"), err);
         } finally {
             setSavingTab((now) => (now === id ? null : now));
         }
@@ -40,13 +41,13 @@ export function createRenameTab() {
         <PaperModal
             open={tabId() !== null}
             onClose={close}
-            title="Rename Tab"
+            title={t("common.renameTab")}
             size="small"
             footer={
                 <>
-                    <PaperButton variant="text" onClick={close}>Cancel</PaperButton>
+                    <PaperButton variant="text" onClick={close}>{t("common.cancel")}</PaperButton>
                     <PaperButton disabled={!canSave()} onClick={() => void save()}>
-                        {saving() ? "Saving…" : "Save"}
+                        {saving() ? t("rename.saving") : t("common.save")}
                     </PaperButton>
                 </>
             }
@@ -54,7 +55,7 @@ export function createRenameTab() {
             <PaperFlex direction="column" gap="half">
                 <PaperInput
                     fullWidth
-                    label="Tab name"
+                    label={t("rename.tabName")}
                     value={value()}
                     onInput={(e) => setValue(e.currentTarget.value)}
                     onKeyDown={(e) => {

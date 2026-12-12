@@ -21,6 +21,7 @@ import { launchOptionsFromArgv } from "../shared/launchOptions";
 import { applySavedAppSettings, logRendererMessage } from "./communication/shelldata";
 import { addShellPushSink } from "./communication/shellPush";
 import { logger as log } from "daemon/core/logger";
+import { t } from "../shared/lang";
 
 export const webLaunch = app.commandLine.hasSwitch("web");
 export const browserMode = webLaunch || app.commandLine.hasSwitch("browser");
@@ -77,10 +78,7 @@ function ensureBrowserHost(onServing: () => void): Promise<BrowserHost> {
             },
         }).catch((err: NodeJS.ErrnoException) => {
             if (!err?.code) throw err;
-            throw new Error(
-                `Paperboard can't open in the browser on port ${port}: ${portRefusal(err, port)}. ` +
-                    "Start it with --web-port=<port> to use another.",
-            );
+            throw new Error(t("browser.portRefused", { port: String(port), reason: portRefusal(err, port) }));
         });
         removeBrowserPushSink = addShellPushSink((channel, payload) => host.push(channel, payload));
         onServing();
@@ -111,7 +109,7 @@ export async function openInBrowser(onServing: () => void): Promise<void> {
         log.info(`[Browser] opened ${host.origin} in the default browser`);
     } catch (err: any) {
         log.error("[Browser] could not open Paperboard in the browser:", err?.message || err);
-        dialog.showErrorBox("Paperboard couldn't open in the browser", err?.message || String(err));
+        dialog.showErrorBox(t("browser.openFailed"), err?.message || String(err));
         failWindowlessLaunch(err);
     }
 }

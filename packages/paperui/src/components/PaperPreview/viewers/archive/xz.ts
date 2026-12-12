@@ -4,10 +4,10 @@
 
 import { lzma2 } from "./lzma";
 import { InputEnd, type Sink } from "./sink";
+import { damaged, unsupported } from "./errors";
 
 export const XZ_MAGIC = [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00];
 
-const damaged = (why: string) => new Error(`is damaged: ${why}`);
 
 /** One multibyte integer of a block header: seven bits at a time, low first. */
 function varint(data: Uint8Array, at: { pos: number }, end: number): number {
@@ -42,10 +42,10 @@ export async function* unxz(data: Uint8Array, sink: Sink): AsyncGenerator<void> 
         if (flags & 0x40) varint(data, at, headerEnd);
         if (flags & 0x80) varint(data, at, headerEnd);
         const filters = (flags & 3) + 1;
-        if (filters !== 1) throw new Error("uses filters besides LZMA2, which a preview can't undo");
+        if (filters !== 1) throw unsupported("it uses filters besides LZMA2");
         const id = varint(data, at, headerEnd);
         const propsSize = varint(data, at, headerEnd);
-        if (id !== 0x21 || propsSize !== 1) throw new Error("uses a filter besides LZMA2, which a preview can't undo");
+        if (id !== 0x21 || propsSize !== 1) throw unsupported("it uses a filter besides LZMA2");
         pos = headerEnd;
         pos = yield* lzma2(data, pos, sink);
         // the block, header and data, is padded to a multiple of four bytes, then its check follows

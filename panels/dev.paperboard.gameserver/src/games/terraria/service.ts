@@ -25,6 +25,7 @@ import { importUpload, inspectUpload, listWorlds, trashWorld, uploads } from "./
 import { options, WORLD_GENERATION } from "./index";
 import { parseConsoleLine, playerName, PlayerStore, stripPrompt, type ConsoleEvent } from "./roster";
 import { TRIGGER_IDS } from "../../service/contract";
+import { t } from "../../lang";
 
 const GAME = "terraria";
 const PROC = "terraria-server";
@@ -67,24 +68,24 @@ export function terrariaService(ctx: Server): GameService {
         const saved = ctx.settings;
         ctx.setState({ serverSoftware: softwareOf(saved), serverVersion: String(saved.version ?? ""), serverPort: String(saved.port ?? DEFAULT_PORT), serverMotd: String(saved.motd ?? ""), gameSettings: { ...saved, password: await joinPassword.found() } });
     }
-    const worldStamp = async () => fileStamp(path.join(await ctx.root(), "worlds", `${worldName(ctx.settings.world ?? "World")}.wld`), "Terraria's world file");
+    const worldStamp = async () => fileStamp(path.join(await ctx.root(), "worlds", `${worldName(ctx.settings.world ?? "World")}.wld`), t("games.terraria.service.worldFile"));
     async function save() {
-        if (ctx.state.serverStatus !== "online") throw new Error("Start Terraria before saving");
+        if (ctx.state.serverStatus !== "online") throw new Error(t("games.terraria.service.startBeforeSaving"));
         const before = await worldStamp();
         const prompts = local.prompts;
         await ctx.process.write(PROC, "save\n");
         // 1.4.5.8 prints no 'World saved' line. Its console returns ': ' only
         // after save/validation/backup finishes. Require both that response and
         // a changed, nonempty world file; a prompt alone is not a save proof.
-        await waitUntil(async () => local.prompts > prompts && await worldStamp() !== before, 120_000, "Terraria to save (console prompt and changed world file)", 50);
+        await waitUntil(async () => local.prompts > prompts && await worldStamp() !== before, 120_000, t("games.terraria.service.saveWait"), 50);
     }
     /** Set up by initialize, so console lines can queue roster writes before they publish state. */
-    function store() { const s = local.store; if (!s) throw new Error("Terraria's player roster is not ready"); return s; }
+    function store() { const s = local.store; if (!s) throw new Error(t("games.terraria.service.rosterNotReady")); return s; }
     const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
     /** Asks the server who is connected; the answer is read back by observeLine and kept out of the console. */
     function queryPlayers() {
         local.queries++;
-        ctx.process.write(PROC, "playing\n").catch(err => { local.queries = Math.max(0, local.queries - 1); report(ctx, "Could not list Terraria's players", err); });
+        ctx.process.write(PROC, "playing\n").catch(err => { local.queries = Math.max(0, local.queries - 1); report(ctx, "players-list", t("games.terraria.service.listPlayersFailed"), err); });
     }
     /** The online player's name as Terraria spells it; kick and ban match it exactly. */
     function onlineName(name: string) {
@@ -98,16 +99,16 @@ export function terrariaService(ctx: Server): GameService {
                     onlinePlayers: prev.onlinePlayers.some(p => sameName(p, event.name)) ? prev.onlinePlayers : [...prev.onlinePlayers, event.name],
                     seenPlayers: prev.seenPlayers.some(p => sameName(p, event.name)) ? prev.seenPlayers : appendCapped(prev.seenPlayers, event.name),
                 }));
-                pushChat(ctx, { event: "join", sender: event.name, text: `${event.name} has joined.` });
+                pushChat(ctx, { event: "join", sender: event.name, text: t("games.terraria.service.joined", { player: event.name }) });
                 ctx.trigger(TRIGGER_IDS.playerJoined, event.name);
                 // the join line has no address; `playing` lists it for bans
                 queryPlayers();
                 return false;
             }
             case "leave": {
-                store().remember(event.name).catch(err => report(ctx, `Could not record ${event.name} leaving`, err));
+                store().remember(event.name).catch(err => report(ctx, `players-record:${event.name}`, t("games.terraria.service.leaveRecordFailed", { player: event.name }), err));
                 ctx.setState(prev => ({ onlinePlayers: prev.onlinePlayers.filter(p => !sameName(p, event.name)) }));
-                pushChat(ctx, { event: "leave", sender: event.name, text: `${event.name} has left.` });
+                pushChat(ctx, { event: "leave", sender: event.name, text: t("games.terraria.service.left", { player: event.name }) });
                 ctx.trigger(TRIGGER_IDS.playerLeft, event.name);
                 return false;
             }
@@ -116,7 +117,7 @@ export function terrariaService(ctx: Server): GameService {
                 return false;
             }
             case "server": {
-                pushChat(ctx, { event: "server", content: event.content, text: `<Server> ${event.content}` });
+                pushChat(ctx, { event: "server", content: event.content, text: t("games.shared.chat.serverSays", { text: event.content }) });
                 return false;
             }
             case "listed": {
@@ -128,7 +129,7 @@ export function terrariaService(ctx: Server): GameService {
                 const ours = local.queries > 0;
                 if (ours) local.queries--;
                 const s = store();
-                Promise.all(listed.map(p => s.remember(p.name, p.address))).catch(err => report(ctx, "Could not record Terraria's players", err));
+                Promise.all(listed.map(p => s.remember(p.name, p.address))).catch(err => report(ctx, "players-record", t("games.terraria.service.recordPlayersFailed"), err));
                 ctx.setState(prev => ({
                     onlinePlayers: listed.map(p => p.name),
                     seenPlayers: listed.reduce((seen, p) => seen.some(s => sameName(s, p.name)) ? seen : appendCapped(seen, p.name), prev.seenPlayers),
@@ -167,14 +168,14 @@ export function terrariaService(ctx: Server): GameService {
         const release = tmodloaderReleaseFor(version);
         await fs.access(path.join(installDir, TMODLOADER_ENTRYPOINT));
         // restored from another computer's backup, or it was removed
-        await ensureRuntime(version, () => ctx.console.say("info", `[Server] Installing the ${release.runtime} runtime tModLoader needs...`));
+        await ensureRuntime(version, () => ctx.console.say("info", t("games.terraria.service.installingRuntime", { runtime: release.runtime })));
         const runtime = path.join(await packageApi.getPath(release.runtime), "bin");
         const dotnet = path.join(runtime, process.platform === "win32" ? "dotnet.exe" : "dotnet");
         await fs.access(dotnet, process.platform === "win32" ? fs.constants.F_OK : fs.constants.X_OK);
         await startConfig();
         const home = await profile(directory);
         const save = path.join(directory, SAVE_DIR); await fs.mkdir(path.join(save, "Mods"), { recursive: true });
-        return { message: `Starting tModLoader ${release.version}…`, command: {
+        return { message: t("games.terraria.service.startingModLoader", { version: release.version }), command: {
             executable: dotnet,
             args: [TMODLOADER_ENTRYPOINT, "-server", "-config", path.join(directory, "serverconfig.txt"), "-nosteam", "-tmlsavedirectory", save, "-noupnp"],
             cwd: installDir,
@@ -185,12 +186,12 @@ export function terrariaService(ctx: Server): GameService {
     }
     async function modStore() {
         const saved = ctx.settings;
-        if (softwareOf(saved) !== "tmodloader" || !saved.version) throw new Error("Mods need a tModLoader server");
+        if (softwareOf(saved) !== "tmodloader" || !saved.version) throw new Error(t("games.terraria.service.needsModLoader"));
         return new ModStore({ root: await ctx.root(), tmodloaderVersion: String(saved.version), onLine: line => { if (/Downloading|Update|ERROR/i.test(line)) ctx.console.say(/ERROR/.test(line) ? "error" : "info", `[SteamCMD] ${line}`); } });
     }
     /** one mod change at a time per server; the result says whether a running server must restart */
     async function modChange<T>(work: (store: ModStore) => Promise<T>): Promise<{ result: T; restart: boolean }> {
-        if (local.modsBusy) throw new Error("Wait for the current mod change to finish");
+        if (local.modsBusy) throw new Error(t("games.terraria.service.modChangeRunning"));
         local.modsBusy = true;
         try { const result = await work(await modStore()); return { result, restart: ctx.state.serverStatus !== "offline" }; }
         finally { local.modsBusy = false; }
@@ -210,8 +211,8 @@ export function terrariaService(ctx: Server): GameService {
             }), worldBlocks(ctx, {
                 list: () => runGameCall(ctx, "terrariaWorlds", undefined),
                 play: (name) => runGameCall(ctx, "terrariaWorld", { name, create: false }),
-                generation: options.filter((o) => o.scope === "world"),
-                createText: "Create world {world}, size {autocreate}, {difficulty}, seed {seed}",
+                generation: options().filter((o) => o.scope === "world"),
+                createText: t("games.terraria.service.createText"),
                 create: (name, generation) => runGameCall(ctx, "terrariaWorld", { name, create: true, generation }),
                 remove: (name) => runGameCall(ctx, "terrariaWorldDelete", { name }),
                 file: async (name) => path.join(await ctx.root(), "worlds", `${worldName(name)}.wld`),
@@ -221,15 +222,15 @@ export function terrariaService(ctx: Server): GameService {
                     inspect: (file) => runGameCall(ctx, "terrariaWorldInspect", { file }),
                     add: (file, name) => runGameCall(ctx, "terrariaWorldImport", { file, name }),
                 },
-            }, "it generates on the next start"), (await import("./blocks")).terrariaBlocks(ctx), {
+            }, t("games.terraria.service.generatesNextStart")), (await import("./blocks")).terrariaBlocks(ctx), {
                 commands: [{
                     id: "set-message-of-the-day",
-                    name: "Set Message of the Day",
-                    category: "Chat",
+                    name: t("games.terraria.service.motd.name"),
+                    category: t("blocks.categories.chat"),
                     icon: "campaign",
-                    description: "The message players see when they join, as the Overview sets it: a running server takes it at once, except an empty one, which waits for the next start",
-                    text: "Set the message of the day to {message}",
-                    inputs: { message: { type: "text", name: "Message", optional: true } },
+                    description: t("games.terraria.service.motd.description"),
+                    text: t("games.terraria.service.motd.text"),
+                    inputs: { message: { type: "text", name: t("games.terraria.service.motd.messageInput"), optional: true } },
                     run: async ({ message }: { message?: string }) => {
                         await runGameCall(ctx, "terrariaMotd", { motd: message ?? "" });
                     },
@@ -239,10 +240,10 @@ export function terrariaService(ctx: Server): GameService {
         calls: async () => { const { sharedCalls } = await import("../../service/calls"); return { ...sharedCalls,
             readGameOptions: async ctx => { await loadOptions(); return ctx.state.gameSettings; },
             writeGameOptions: (ctx, { patch }) => exclusive(ctx, local, "Terraria", async () => {
-                if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error("Options patch is required");
+                if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error(t("games.shared.optionsPatchRequired"));
                 // refused before the password changes
                 validateOptions(patch, ctx.settings);
-                if (Object.hasOwn(patch, "password")) await joinPassword.set(singleLine(patch.password, "Join password"));
+                if (Object.hasOwn(patch, "password")) await joinPassword.set(singleLine(patch.password, t("games.shared.options.joinPassword")));
                 await ctx.updateSettings((current) => validateOptions(patch, current)); await generate(""); await loadOptions(); return ctx.state.gameSettings;
             }),
             terrariaVersions: () => ({ releases: [...releases], tmodloaderReleases: [...tmodloaderReleases], hosts: { vanilla: hostFor("vanilla"), tmodloader: hostFor("tmodloader") } }),
@@ -252,7 +253,7 @@ export function terrariaService(ctx: Server): GameService {
                 host(software); archiveFor(software, version);
                 const previous = ctx.settings;
                 // a world made by one can be unreadable to the other; a new server keeps them apart
-                if (previous.configured && softwareOf(previous) !== software) throw new Error(`This server runs ${softwareName(softwareOf(previous))}. Create a new server for ${softwareName(software)}.`);
+                if (previous.configured && softwareOf(previous) !== software) throw new Error(t("games.terraria.service.runsOther", { current: softwareName(softwareOf(previous)), wanted: softwareName(software) }));
                 // the page has usually fetched it already, to show its download; Blocks hasn't
                 if (software === "tmodloader") await ensureRuntime(version);
                 await install(ctx, software, version, signal);
@@ -267,10 +268,10 @@ export function terrariaService(ctx: Server): GameService {
                 const nameChecked = worldName(name);
                 const file = path.join(await ctx.root(), "worlds", `${nameChecked}.wld`);
                 const found = await exists(file);
-                if (create ? found : !found) throw new Error(create ? "This world already exists; select it instead" : "The selected .wld world does not exist");
+                if (create ? found : !found) throw new Error(create ? t("games.terraria.service.worldExists") : t("games.terraria.service.worldMissing"));
                 const generated = create && generation !== undefined;
                 // a new world's size, difficulty and seed; Terraria reads them on the start that creates it
-                if (generated && (!generation || typeof generation !== "object" || Object.keys(generation).some(k => !WORLD_GENERATION.includes(k)))) throw new Error(`New world settings are ${WORLD_GENERATION.join(", ")}`);
+                if (generated && (!generation || typeof generation !== "object" || Object.keys(generation).some(k => !WORLD_GENERATION.includes(k)))) throw new Error(t("games.terraria.service.worldSettings", { settings: WORLD_GENERATION.join(", ") }));
                 await ctx.updateSettings((current) => ({ ...(generated ? validateOptions(generation, current) : current), world: nameChecked }));
                 await generate(""); await loadOptions(); return true;
             }),
@@ -280,17 +281,17 @@ export function terrariaService(ctx: Server): GameService {
             terrariaWorldDiscard: async (_ctx, { file }) => { await uploads.discard(await ctx.root(), file); return true; },
             terrariaMods: async ctx => ({ mods: await (await modStore()).list(), tmodloader: String(ctx.settings.version) }),
             terrariaModSearch: async (_ctx, { query, sort }) => {
-                if (typeof query !== "string") throw new Error("Search text is required");
-                if (sort !== undefined && !SORTS.includes(sort)) throw new Error(`Sort is one of ${SORTS.join(", ")}`);
+                if (typeof query !== "string") throw new Error(t("games.terraria.service.searchRequired"));
+                if (sort !== undefined && !SORTS.includes(sort)) throw new Error(t("games.terraria.service.sortOneOf", { sorts: SORTS.join(", ") }));
                 return searchWorkshop("tmodloader", query, { sort });
             },
             terrariaModItems: async (_ctx, { ids }) => {
-                if (!Array.isArray(ids)) throw new Error("Workshop ids are required");
+                if (!Array.isArray(ids)) throw new Error(t("games.terraria.service.idsRequired"));
                 return workshopItems("tmodloader", ids);
             },
             terrariaModInstall: (ctx, { id, dependencies }) => modChange(store => {
-                if (typeof id !== "string") throw new Error("A Workshop id is required");
-                if (dependencies !== undefined && (!Array.isArray(dependencies) || dependencies.some(d => typeof d !== "string"))) throw new Error("Dependencies are Workshop ids");
+                if (typeof id !== "string") throw new Error(t("games.terraria.service.idRequired"));
+                if (dependencies !== undefined && (!Array.isArray(dependencies) || dependencies.some(d => typeof d !== "string"))) throw new Error(t("games.terraria.service.dependenciesAreIds"));
                 return store.install(id, dependencies ?? []);
             }),
             terrariaModUpdates: ctx => modChange(store => store.update()),
@@ -300,7 +301,7 @@ export function terrariaService(ctx: Server): GameService {
             terrariaPlayers: async () => ({ seen: await store().seen(), bans: await store().bans() }),
             terrariaKick: async (ctx, { name }) => {
                 const online = onlineName(playerName(name));
-                if (!online) throw new Error(`${name} is not online`);
+                if (!online) throw new Error(t("games.terraria.service.notOnline", { name }));
                 await ctx.process.write(PROC, `kick ${online}\n`);
                 return true;
             },
@@ -315,9 +316,9 @@ export function terrariaService(ctx: Server): GameService {
             // Terraria re-reads banlist.txt on every connection, so an unban applies at once
             terrariaUnban: async (_ctx, { name }) => { await store().unban(playerName(name)); return true; },
             terrariaMotd: async (ctx, { motd }) => {
-                if (local.busy) throw new Error("Wait for the Terraria operation to finish");
+                if (local.busy) throw new Error(t("games.terraria.service.waitForOperation"));
                 const status = ctx.state.serverStatus;
-                if (status !== "online" && status !== "offline") throw new Error("Wait for Terraria to finish starting or stopping");
+                if (status !== "online" && status !== "offline") throw new Error(t("games.terraria.service.waitForStartStop"));
                 await ctx.updateSettings((current) => validateOptions({ motd }, current));
                 // a running server takes the new message at once; its console has
                 // no way to clear one, so an empty message waits for the next start
@@ -340,7 +341,7 @@ export function terrariaService(ctx: Server): GameService {
                 await generate("");
             }
         },
-        async beforeRemove() { if (local.busy) throw new Error("Wait for Terraria's current operation"); },
+        async beforeRemove() { if (local.busy) throw new Error(t("games.terraria.service.waitForCurrent")); },
         async dispose() {},
         async prepareLaunch() {
             const saved = ctx.settings; const software = softwareOf(saved);
@@ -348,7 +349,7 @@ export function terrariaService(ctx: Server): GameService {
             const release = archiveFor(software, String(saved.version));
             const directory = await ctx.root(); const installDir = path.join(directory, "install", release.directory);
             const record = JSON.parse(await fs.readFile(path.join(installDir, "manifest.json"), "utf8"));
-            if ((record.software ?? "vanilla") !== software || record.sha256 !== release.sha256 || record.os !== process.platform || record.arch !== process.arch) throw new Error(`${softwareName(software)} install manifest does not match this release and host; reinstall`);
+            if ((record.software ?? "vanilla") !== software || record.sha256 !== release.sha256 || record.os !== process.platform || record.arch !== process.arch) throw new Error(t("games.terraria.service.manifestMismatch", { software: softwareName(software) }));
             if (software === "tmodloader") return launchTmodloader(directory, installDir, String(saved.version));
             const executable = path.join(installDir, entrypoint(process.platform));
             await fs.access(executable, process.platform === "win32" ? fs.constants.F_OK : fs.constants.X_OK);
@@ -358,7 +359,7 @@ export function terrariaService(ctx: Server): GameService {
             // Linux's server is Mono, bundled beside it
             const mono: Record<string, string> = process.platform === "linux" ? { LD_LIBRARY_PATH: path.join(bin, "lib64"), MONO_CONFIG: path.join(bin, "monoconfig") } : {};
             return {
-                message: `Starting Terraria ${release.version}…`,
+                message: t("games.terraria.service.starting", { version: release.version }),
                 command: { executable, args: ["-config", path.join(directory, "serverconfig.txt"), "-noupnp"], cwd: bin, env: { ...await profile(directory), ...mono }, inputEncoding: consoleInput(process.platform) },
             };
         },
@@ -377,18 +378,18 @@ export function terrariaService(ctx: Server): GameService {
                     local.probes = [...local.probes, `127.0.0.1:${socket.localPort}`].slice(-16);
                     socket.destroy(); resolve(true);
                 });
-                socket.once("error", err => { socket.destroy(); if ((err as NodeJS.ErrnoException).code === "ECONNREFUSED") resolve(false); else reject(new Error(`Terraria listener probe failed: ${err.message}`)); });
-                socket.once("timeout", () => { socket.destroy(); reject(new Error("Terraria listener probe timed out")); });
+                socket.once("error", err => { socket.destroy(); if ((err as NodeJS.ErrnoException).code === "ECONNREFUSED") resolve(false); else reject(new Error(t("games.terraria.service.probeFailed", { error: err.message }))); });
+                socket.once("timeout", () => { socket.destroy(); reject(new Error(t("games.terraria.service.probeTimedOut"))); });
             });
         } },
         saveWorld: save,
         stopTimeoutMs: 120_000, stopEntry: "exit", async stop() {
             // a failed rewrite is shown, never a reason to keep the server running; afterStop tries again
-            await generate("").catch(err => report(ctx, "Could not take the join password out of serverconfig.txt", err));
+            await generate("").catch(err => report(ctx, "remove-password", t("games.terraria.service.passwordRemoveFailed"), err));
             await ctx.process.write(PROC, "exit\n");
         },
-        commandLine(command) { const line = singleLine(command, "Command").trim(); if (/^(password|exit-nosave)\b/i.test(line)) throw new Error("Use Options for the password and Stop for a saved shutdown"); return `${line}\n`; },
-        sendChat: (message) => ctx.process.write(PROC, `say ${singleLine(message, "Message")}\n`),
+        commandLine(command) { const line = singleLine(command, t("games.shared.commandLabel")).trim(); if (/^(password|exit-nosave)\b/i.test(line)) throw new Error(t("games.terraria.service.reservedCommand")); return `${line}\n`; },
+        sendChat: (message) => ctx.process.write(PROC, `say ${singleLine(message, t("games.shared.messageLabel"))}\n`),
         observePartialLine(line) {
             const prompt = /^: $/.test(line);
             if (prompt && !local.partialPrompt) { local.prompts++; local.ready = true; }
@@ -398,7 +399,7 @@ export function terrariaService(ctx: Server): GameService {
             const line = redact(raw, [local.password]);
             if (/Server started|Listening on port/i.test(line)) local.ready = true;
             local.partialPrompt = false;
-            if (stripPrompt(line) === "Server started") void onServerStarted().catch(err => report(ctx, "Could not read Terraria's player limit", err));
+            if (stripPrompt(line) === "Server started") void onServerStarted().catch(err => report(ctx, "player-limit", t("games.terraria.service.playerLimitFailed"), err));
             const event = parseConsoleLine(line);
             if (event && observePlayers(event)) return;
             // the console's ": " prompt rides on the next line it prints; blank lines say nothing
@@ -408,11 +409,11 @@ export function terrariaService(ctx: Server): GameService {
             if (shown) ctx.console.push(shown, isError(shown));
         },
         async assertFileAccess(file, write) {
-            if (write && typeof file === "string" && file.startsWith(`${SAVE_DIR}/Mods/`) && local.modsBusy) throw new Error("Wait for the mod change to finish");
-            if (typeof file !== "string") throw new Error("Choose a file");
-            if (file === "serverconfig.txt") throw new Error("Use Options for generated serverconfig.txt (contains vault credentials while running)");
-            if (write && (file.startsWith("install/") || file.startsWith(".terraria-"))) throw new Error("Installed Terraria files are managed by Versions");
-            if (write && (local.busy || ctx.state.serverStatus !== "offline")) throw new Error("Stop Terraria before editing its files");
+            if (write && typeof file === "string" && file.startsWith(`${SAVE_DIR}/Mods/`) && local.modsBusy) throw new Error(t("games.terraria.service.modChangeBeforeEdit"));
+            if (typeof file !== "string") throw new Error(t("games.shared.chooseFile"));
+            if (file === "serverconfig.txt") throw new Error(t("games.terraria.service.useOptionsForConfig"));
+            if (write && (file.startsWith("install/") || file.startsWith(".terraria-"))) throw new Error(t("games.terraria.service.installManaged"));
+            if (write && (local.busy || ctx.state.serverStatus !== "offline")) throw new Error(t("games.terraria.service.stopBeforeEditing"));
         },
         portNames: ["terraria"],
         async *ports() {

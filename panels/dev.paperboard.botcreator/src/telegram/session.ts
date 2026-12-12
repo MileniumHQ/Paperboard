@@ -8,6 +8,7 @@
 // online. Here a failed poll marks the bot offline with why, the next good
 // one marks it live, and a token refused or polled by another program ends
 // the session with that sentence.
+import { t } from "../lang";
 import type { Api } from "grammy";
 import type { ChatFullInfo, Message, Update } from "grammy/types";
 import type { BlockEventDefinition, BlockSet, BlocksProjectHandle } from "@mileniumhq/paperapi";
@@ -140,7 +141,7 @@ export class TelegramSession implements BotSession {
 
     /** The live Bot API client, or why there is none. */
     requireApi(): Api {
-        if (!this.api) throw new Error("This bot is not connected. Turn it on in Bot Creator.");
+        if (!this.api) throw new Error(t("discord.errors.thisBotIsNotConnected"));
         return this.api;
     }
 
@@ -174,7 +175,7 @@ export class TelegramSession implements BotSession {
 
     info() {
         return {
-            name: this.me?.name ?? "Telegram Bot",
+            name: this.me?.name ?? t("telegram.session.defaultName"),
             avatar: this.avatar,
             tag: this.me ? `@${this.me.username}` : "",
             guildCount: 0,
@@ -192,10 +193,10 @@ export class TelegramSession implements BotSession {
             uptimeMs: this.connected() && this.sessionStartedAt ? Math.max(0, Date.now() - this.sessionStartedAt) : 0,
             commandsReceived: this.commandsReceived,
             details: [
-                { icon: "speed", label: "Latency", value: latency(this.connected() ? this.ping : -1) },
-                { icon: "forum", label: "Chats", value: liveCount(this.connected(), this.chats.size) },
-                { icon: "inbox", label: "Updates", value: String(this.updatesReceived) },
-                { icon: "pending", label: "Unanswered presses", value: String([...this.presses.values()].filter((p) => !p.answered).length) },
+                { icon: "speed", label: t("session.latency"), value: latency(this.connected() ? this.ping : -1) },
+                { icon: "forum", label: t("telegram.session.chats"), value: liveCount(this.connected(), this.chats.size) },
+                { icon: "inbox", label: t("telegram.session.updates"), value: String(this.updatesReceived) },
+                { icon: "pending", label: t("telegram.session.unansweredPresses"), value: String([...this.presses.values()].filter((p) => !p.answered).length) },
             ],
         };
     }
@@ -248,7 +249,7 @@ export class TelegramSession implements BotSession {
                 if (press.answered) return;
                 press.answered = true;
                 api.answerCallbackQuery(id).catch((err: unknown) =>
-                    this.noteProblem(`A button press no flow answered couldn't be answered, so its button kept spinning: ${telegramError(err)}`),
+                    this.noteProblem(t("telegram.errors.aButtonPressNoFlow", { error: telegramError(err) })),
                 );
             }, AUTO_ANSWER_DELAY_MS),
             dropTimer: setTimeout(() => this.dropPress(id), INTERACTION_TTL_MS),
@@ -262,9 +263,9 @@ export class TelegramSession implements BotSession {
     async answerPress(id: string, text: string | undefined, alert: boolean): Promise<void> {
         const api = this.requireApi();
         const press = this.presses.get(id);
-        if (!press) throw new Error(`Button press ${id} isn't waiting for an answer. It was never heard, or it's too old.`);
+        if (!press) throw new Error(t("telegram.errors.buttonPressIsntWaitingFor", { id }));
         if (press.answered) {
-            throw new Error(`Button press ${id} was already answered. One no flow answers within ${AUTO_ANSWER_DELAY_MS / 1000} seconds is answered for it.`);
+            throw new Error(t("telegram.errors.buttonPressWasAlreadyAnswered", { id, seconds: AUTO_ANSWER_DELAY_MS / 1000 }));
         }
         press.answered = true;
         clearTimeout(press.answerTimer);
@@ -294,7 +295,7 @@ export class TelegramSession implements BotSession {
         return {
             api: () => this.requireApi(),
             username: () => {
-                if (!this.me) throw new Error("This bot's Telegram username isn't known yet. Turn it on in Bot Creator.");
+                if (!this.me) throw new Error(t("telegram.errors.thisBotsTelegramUsernameIsnt"));
                 return this.me.username;
             },
             status: context.status,
@@ -355,7 +356,7 @@ export class TelegramSession implements BotSession {
     }
 
     async start(token: string): Promise<void> {
-        if (!token) throw new Error("No bot token is stored for this bot.");
+        if (!token) throw new Error(t("discord.errors.noBotTokenIsStored"));
         const attempt = ++this.connectSequence;
         await this.release();
         const { Api } = await this.loadLibrary(attempt);
@@ -363,7 +364,7 @@ export class TelegramSession implements BotSession {
         try {
             apiRoot = await telegramApiRoot();
         } catch (err) {
-            return this.loginFailed(attempt, `Telegram's address could not be read: ${errorMessage(err)}`, err);
+            return this.loginFailed(attempt, t("telegram.session.addressUnreadable", { error: errorMessage(err) }), err);
         }
         if (attempt !== this.connectSequence) {
             console.warn("[BotCreator] superseded Telegram connect attempt discarded before login");
@@ -399,7 +400,7 @@ export class TelegramSession implements BotSession {
         try {
             try {
                 const user = await api.getMe();
-                if (!user.username) throw new Error("Telegram didn't say the bot's username");
+                if (!user.username) throw new Error(t("telegram.errors.telegramDidntSayTheBots"));
                 me = { id: user.id, username: user.username, name: fullName(user) || user.username };
                 // a newer start's poll would be ended by this attempt's
                 if (this.api !== api) throw new Error("a newer start or a stop took over");
@@ -436,7 +437,7 @@ export class TelegramSession implements BotSession {
         this.sessionStartedAt = Date.now();
         this.host.changed();
         this.emit("on-bot-ready", { username: me.username });
-        this.poll(api).catch((err: unknown) => this.noteProblem(`Its poll for Telegram updates stopped: ${telegramError(err)}`));
+        this.poll(api).catch((err: unknown) => this.noteProblem(t("telegram.errors.itsPollForTelegramUpdates", { error: telegramError(err) })));
         // command registration must not fail the login: a connected bot
         // whose commands aren't on Telegram yet is a sync problem
         await this.syncCommands();
@@ -450,7 +451,7 @@ export class TelegramSession implements BotSession {
             this.host.changed();
             if (!this.retrying) this.emit("on-connection-error", { error: message });
         }
-        throw new Error(`Telegram login failed: ${message}`, { cause });
+        throw new Error(t("telegram.errors.telegramLoginFailed", { message }), { cause });
     }
 
     // a library that will not load is a failed connection like any other
@@ -458,7 +459,7 @@ export class TelegramSession implements BotSession {
         try {
             return await loadGrammy();
         } catch (err) {
-            const message = `grammY could not be loaded: ${errorMessage(err)}`;
+            const message = t("telegram.session.libraryUnloadable", { error: errorMessage(err) });
             console.error("[BotCreator]", message);
             if (attempt === this.connectSequence) {
                 this.connectionStatus = { connected: false, error: message };
@@ -476,15 +477,15 @@ export class TelegramSession implements BotSession {
             if (!sizes?.length) return "";
             const size = sizes.find((s) => s.width >= AVATAR_SIZE) ?? sizes[sizes.length - 1]!;
             const file = await api.getFile(size.file_id);
-            if (!file.file_path) throw new Error("Telegram didn't say where the picture is");
+            if (!file.file_path) throw new Error(t("telegram.errors.telegramDidntSayWhereThe"));
             const response = await fetch(`${apiRoot}/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(10_000) });
-            if (!response.ok) throw new Error(`Telegram answered ${response.status}`);
+            if (!response.ok) throw new Error(t("telegram.errors.telegramAnswered", { status: String(response.status) }));
             const bytes = new Uint8Array(await response.arrayBuffer());
-            if (bytes.length > AVATAR_MAX_BYTES) throw new Error("it is bigger than 1 MB");
+            if (bytes.length > AVATAR_MAX_BYTES) throw new Error(t("telegram.errors.itIsBiggerThan1"));
             const type = response.headers.get("content-type") ?? "";
             return `data:${type.startsWith("image/") ? type : "image/jpeg"};base64,${Buffer.from(bytes).toString("base64")}`;
         } catch (err) {
-            if (this.api === api) this.noteProblem(`Its profile picture couldn't be loaded from Telegram: ${telegramError(err)}`);
+            if (this.api === api) this.noteProblem(t("telegram.errors.itsProfilePictureCouldntBe", { error: telegramError(err) }));
             return "";
         }
     }
@@ -535,7 +536,7 @@ export class TelegramSession implements BotSession {
             try {
                 this.route(api, update);
             } catch (err) {
-                this.noteProblem(`An update from Telegram couldn't be handled: ${telegramError(err)}`);
+                this.noteProblem(t("telegram.errors.anUpdateFromTelegramCouldnt", { error: telegramError(err) }));
             }
         }
     }
@@ -545,7 +546,7 @@ export class TelegramSession implements BotSession {
             this.host.emit(trigger, output);
         } catch (err) {
             // a Blocks trigger lost must not stop the update it came from
-            this.noteProblem(`Its ${trigger} event didn't reach Blocks: ${errorMessage(err)}`);
+            this.noteProblem(t("discord.errors.itsEventDidntReachBlocks", { trigger, error: errorMessage(err) }));
         }
     }
 

@@ -36,8 +36,9 @@ import { createRenameTab } from "./RenameTab";
 import { ScreenMenu, ShellMenu, SplitMenu, TabMenu } from "./Menus";
 import { TabBar, Toolbar, type TabPlace } from "./TabBar";
 import { createPlaces } from "./lib/places";
+import { t } from "./lang";
 import { placeOf, sessionKey, type PlacedTab } from "./lib/placed";
-import { SESSION_ERROR_TITLES, tabSessions, tabTitle } from "./lib/tabs";
+import { sessionErrorTitle, tabSessions, tabTitle } from "./lib/tabs";
 import type { SessionErrorKind, SplitDirection, TabLayout, TerminalState } from "./lib/contract";
 
 
@@ -45,7 +46,8 @@ export default function App() {
     const [activeTab, setActiveTab] = createSignal("");
     const [contextTabId, setContextTabId] = createSignal<string | null>(null);
     // a tab action the service refused, said as a toast
-    const report = (title: string, after = "") => (err: unknown) => showError(title, after ? errorMessage(err).replace(/\.$/, "") + after : errorMessage(err));
+    const report = (title: string, detail?: (error: string) => string) => (err: unknown) =>
+        showError(title, detail ? detail(errorMessage(err).replace(/\.$/, "")) : errorMessage(err));
     // the tab list is each computer's service's: every window on every
     // computer mirrors it, so a tab opened, renamed, moved or closed anywhere
     // shows up here. Keyed, so a tab keeps its object (and its live terminal)
@@ -165,7 +167,7 @@ export default function App() {
     const sessionErrors = () => standing().filter((key) => key.startsWith(`${currentSession()}\n`) && !putAway[key]);
     const describeSessionError = (key: string) => {
         const [, kind, ...message] = key.split("\n");
-        return { title: SESSION_ERROR_TITLES[kind as SessionErrorKind], message: message.join("\n") };
+        return { title: sessionErrorTitle(kind as SessionErrorKind), message: message.join("\n") };
     };
 
     // Show Tab (a block) switches every open window; a window follows each
@@ -205,7 +207,9 @@ export default function App() {
                 shellsOn(id)
                     .shells()
                     .then((list) => setShells(id, reconcile(list, { key: "path" })))
-                    .catch(report(several() ? `Couldn't list the shells on ${nameOf(id)}` : "Couldn't list the shells", ". New tabs use the default shell."));
+                    .catch(
+                        report(several() ? t("errors.listShellsOn", { computer: nameOf(id) }) : t("errors.listShells"), (error) => t("errors.listShellsDetail", { error })),
+                    );
             }
         }),
     );
@@ -268,7 +272,7 @@ export default function App() {
     const reachable = (tab: PlacedTab, refused: string) => {
         if (connected(tab.computer)) return true;
         const why = computerAway(places.computer(tab.computer), "Terminal");
-        showError(refused, why ? `${why.title}. ${why.message}` : `${nameOf(tab.computer)} is still connecting.`);
+        showError(refused, why ? t("notices.away", { title: why.title, message: why.message }) : t("notices.stillConnecting", { computer: nameOf(tab.computer) }));
         return false;
     };
 
@@ -278,7 +282,7 @@ export default function App() {
     // a tab with a command running is closed only once its closing is agreed to
     const handleCloseTab = async (closedId: string) => {
         const closing = tabs().find((item) => item.id === closedId);
-        if (!closing || !reachable(closing, "Couldn't close the tab")) return;
+        if (!closing || !reachable(closing, t("errors.closeTab"))) return;
         const busy = runningIn(tabSessions(closing).map((s) => s.id));
         if (busy.length > 0 && !(await closeConfirm.confirm("tab", busy))) return;
         const current = tabs();
@@ -294,7 +298,7 @@ export default function App() {
         }
         // the tab leaves when the service says it closed; a failed close
         // leaves it in place, where closing it again retries
-        callsOf(closedId).closeTab({ id: placeOf(closedId).session }).catch(report("Couldn't close the tab"));
+        callsOf(closedId).closeTab({ id: placeOf(closedId).session }).catch(report(t("errors.closeTab")));
     };
     // where a new tab opens when no computer is named: beside the shell in
     // front, or where one can be while that one is away
@@ -312,7 +316,7 @@ export default function App() {
             setActiveTab(key);
             focusSession(key);
         } catch (err) {
-            report(several() ? `Couldn't open a tab on ${nameOf(computer)}` : "Couldn't open a tab")(err);
+            report(several() ? t("errors.openTabOn", { computer: nameOf(computer) }) : t("errors.openTab"))(err);
         }
     };
     const handleSwitchTab = (id: string) => {
@@ -322,7 +326,7 @@ export default function App() {
         if (!connected(placeOf(id).computer)) return;
         callsOf(id)
             .touchTab({ id: placeOf(id).session })
-            .catch(report("Couldn't remember the tab", ". The next window may open on another tab."));
+            .catch(report(t("errors.rememberTab"), (error) => t("errors.rememberTabDetail", { error })));
     };
     // a shell picked in the tab list: its tab is shown, and it has the keyboard
     const chooseSession = (id: string) => {
@@ -337,11 +341,11 @@ export default function App() {
         // a split's second shell is listed but moves with its tab
         const order = ids.filter((id) => tabs().some((t) => t.id === id));
         if (order.every((id, i) => id === tabs()[i]?.id)) return;
-        places.arrange(order).catch(report("Couldn't save the tab order", ". The tabs are back in their saved order."));
+        places.arrange(order).catch(report(t("errors.saveOrder"), (error) => t("errors.saveOrderDetail", { error })));
     };
     const split = (tabId: string, direction: SplitDirection) => {
         const tab = tabs().find((t) => t.id === tabId);
-        if (!tab || !reachable(tab, "Couldn't split the tab")) return;
+        if (!tab || !reachable(tab, t("errors.split"))) return;
         const { computer, session } = placeOf(tabId);
         terminalOn(computer).calls
             .splitTab({ id: session, direction })
@@ -352,15 +356,15 @@ export default function App() {
                 setFocusedPane(tabId, key);
                 focusSession(key);
             })
-            .catch(report("Couldn't split the tab"));
+            .catch(report(t("errors.split")));
     };
     const unsplit = async (tabId: string) => {
         const tab = tabs().find((t) => t.id === tabId);
-        if (!tab || !reachable(tab, "Couldn't close the split")) return;
+        if (!tab || !reachable(tab, t("errors.closeSplit"))) return;
         const pane = tab.split?.session.id;
         const busy = pane ? runningIn([pane]) : [];
         if (busy.length > 0 && !(await closeConfirm.confirm("split", busy))) return;
-        callsOf(tabId).unsplitTab({ id: placeOf(tabId).session }).catch(report("Couldn't close the split"));
+        callsOf(tabId).unsplitTab({ id: placeOf(tabId).session }).catch(report(t("errors.closeSplit")));
     };
     const toggleLayout = () => {
         const next: TabLayout = vertical() ? "horizontal" : "vertical";
@@ -369,29 +373,29 @@ export default function App() {
         terminalOn(computer).calls
             .setTabLayout({ layout: next })
             .then(() => refreshTabs(computer))
-            .catch(report("Couldn't save the layout"))
+            .catch(report(t("errors.saveLayout")))
             .finally(() => setWantedLayout((wanted) => (wanted === next ? null : wanted)));
     };
     // the phone shows no pointer or selection handles, so a copy says it happened
-    const copied = (what: string) => mobile() && showToast({ title: `${what} copied`, variant: "success", duration: 1500 });
+    const copied = (title: string) => mobile() && showToast({ title, variant: "success", duration: 1500 });
     const copy = () => {
-        copySelection(currentSession()).then(() => copied("Selection"), report("Couldn't copy"));
+        copySelection(currentSession()).then(() => copied(t("copied.selection")), report(t("errors.copy")));
     };
     const paste = () => {
-        pasteClipboard(currentSession()).catch(report("Couldn't paste"));
+        pasteClipboard(currentSession()).catch(report(t("errors.paste")));
     };
     const copyLastOutput = () => {
         const output = currentScreen()?.lastOutput();
         if (output === null || output === undefined) {
-            showError("Couldn't copy the last output", "No command has finished in this shell yet. bash, zsh, fish and PowerShell mark their commands; sh and cmd don't.");
+            showError(t("errors.copyLastOutput"), t("errors.noLastOutput"));
             return;
         }
         copyText(output)
             .then((ok) => {
-                if (!ok) throw new Error("The clipboard refused the output.");
-                copied("Last output");
+                if (!ok) throw new Error(t("errors.clipboardRefusedOutput"));
+                copied(t("copied.lastOutput"));
             })
-            .catch(report("Couldn't copy the last output"));
+            .catch(report(t("errors.copyLastOutput")));
     };
     // the phone can't select text on the screen, so its Copy copies what is
     // selected or, with nothing selected, the last command's output
@@ -520,7 +524,7 @@ export default function App() {
                             </Show>
                             <For each={unreadable()}>
                                 {(computer) => (
-                                    <PaperQuote variant="warning" icon="error" title={`The tabs on ${nameOf(computer)} couldn't be read`} role="alert">
+                                    <PaperQuote variant="warning" icon="error" title={t("notices.tabsUnreadableOn", { computer: nameOf(computer) })} role="alert">
                                         {places.computer(computer)?.state?.tabsError}
                                     </PaperQuote>
                                 )}
@@ -540,12 +544,12 @@ export default function App() {
                             <PaperFlex fullWidth fullHeight align="center" justify="center">
                                 <PaperEmptyState
                                     icon={ownTabsError() ? "error" : "cloud_off"}
-                                    title={ownTabsError() ? "Your tabs couldn't be read" : "The terminal service is not answering"}
+                                    title={ownTabsError() ? t("empty.tabsUnreadable") : t("empty.notAnswering")}
                                     description={failed()!}
                                 >
                                     <Show when={!ownTabsError()}>
                                         <PaperButton variant="primary" onClick={tryAgain}>
-                                            <PaperIcon>refresh</PaperIcon> Try again
+                                            <PaperIcon>refresh</PaperIcon> {t("common.tryAgain")}
                                         </PaperButton>
                                     </Show>
                                 </PaperEmptyState>
@@ -555,12 +559,12 @@ export default function App() {
                             <PaperFlex fullWidth fullHeight align="center" justify="center">
                                 <PaperEmptyState
                                     icon="terminal"
-                                    title="No terminals open"
-                                    description="Open a new tab to start a shell."
+                                    title={t("empty.noTerminals")}
+                                    description={t("empty.noTerminalsDescription")}
                                 >
                                     <PaperEffect variant="primary">
                                         <PaperButton variant="primary" onClick={() => void addTab()}>
-                                            <PaperIcon>add</PaperIcon> New Tab
+                                            <PaperIcon>add</PaperIcon> {t("common.newTab")}
                                         </PaperButton>
                                     </PaperEffect>
                                 </PaperEmptyState>

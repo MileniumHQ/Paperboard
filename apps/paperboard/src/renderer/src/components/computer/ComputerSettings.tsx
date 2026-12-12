@@ -17,8 +17,9 @@ import { systemApi } from "@mileniumhq/paperapi";
 import type { ComputerInfo } from "../../lib/shell";
 import { createReachCheck } from "../../lib/reachCheck";
 import ComputerPorts from "./ComputerPorts";
-import ComputerState, { computerState, EARLIER_PAPERBOARD, needsPairing } from "./ComputerState";
+import ComputerState, { computerState, earlierPaperboard, needsPairing } from "./ComputerState";
 import { computerFacts } from "./osBrand";
+import { t } from "../../../../shared/lang";
 
 export interface ComputerSettingsProps {
     computer?: ComputerInfo;
@@ -34,13 +35,13 @@ export interface ComputerSettingsProps {
 
 // where it answers: each address is one to copy
 function addresses(computer: ComputerInfo): { title: string; value: string }[] {
-    if (computer.via) return [{ title: "Reached through", value: computer.via }];
-    if (computer.isLocal) return computer.networkAddress ? [{ title: "IP address", value: computer.networkAddress }] : [];
+    if (computer.via) return [{ title: t("computerSettings.reachedThrough"), value: computer.via }];
+    if (computer.isLocal) return computer.networkAddress ? [{ title: t("computerSettings.ipAddress"), value: computer.networkAddress }] : [];
     const isName = /[a-z]/i.test(computer.host) && !computer.host.includes(":");
     return [
-        { title: isName ? "Name on the network" : "IP address", value: computer.host },
-        ...(computer.address ? [{ title: "IP address", value: computer.address }] : []),
-        { title: "Port", value: String(computer.port) },
+        { title: isName ? t("computerSettings.networkName") : t("computerSettings.ipAddress"), value: computer.host },
+        ...(computer.address ? [{ title: t("computerSettings.ipAddress"), value: computer.address }] : []),
+        { title: t("computerSettings.port"), value: String(computer.port) },
     ];
 }
 
@@ -50,15 +51,15 @@ function Running(props: { computerId: string }) {
     return (
         <>
             <Show when={read.error()}>
-                {(why) => <PaperError title="Couldn't read more about this computer" error={why()} action={{ label: "Try again", disabled: read.loading(), onClick: () => void read.reload() }} />}
+                {(why) => <PaperError title={t("computerSettings.infoFailed")} error={why()} action={{ label: t("common.tryAgain"), disabled: read.loading(), onClick: () => void read.reload() }} />}
             </Show>
             <Show when={read.value()}>
                 {(info) => (
                     <>
-                        <PaperSettingItem title="Paperboard Server"><PaperText preset="label">{info().version}</PaperText></PaperSettingItem>
-                        <PaperSettingItem title="Computer name"><PaperText preset="label">{info().hostname}</PaperText></PaperSettingItem>
+                        <PaperSettingItem title={t("computerSettings.server")}><PaperText preset="label">{info().version}</PaperText></PaperSettingItem>
+                        <PaperSettingItem title={t("computerSettings.hostname")}><PaperText preset="label">{info().hostname}</PaperText></PaperSettingItem>
                         <Show when={info().username}>
-                            {(user) => <PaperSettingItem title="Runs as"><PaperText preset="label">{user()}</PaperText></PaperSettingItem>}
+                            {(user) => <PaperSettingItem title={t("computerSettings.runsAs")}><PaperText preset="label">{user()}</PaperText></PaperSettingItem>}
                         </Show>
                     </>
                 )}
@@ -82,29 +83,29 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
                         <PaperPageHeader icon={computer().icon} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
                             <PaperButton onClick={() => props.onChangeName()}>
                                 <PaperIcon>edit</PaperIcon>
-                                Change Name
+                                {t("computerSettings.changeName")}
                             </PaperButton>
                         </PaperPageHeader>
 
                         <PaperFlex direction="column" gap="double" fullWidth>
                             <Show when={needsPairing(computer())}>
                                 <PaperError
-                                    title={`${computer().name} needs to be set up again`}
-                                    error={EARLIER_PAPERBOARD}
-                                    action={{ label: "Add Computer", onClick: () => props.onSetUpAgain() }}
+                                    title={t("computerSettings.setUpAgain", { name: computer().name })}
+                                    error={earlierPaperboard()}
+                                    action={{ label: t("computers.add"), onClick: () => props.onSetUpAgain() }}
                                 />
                             </Show>
 
                             <Show when={state() === "unavailable" && !needsPairing(computer())}>
                                 <PaperError
-                                    title={`${computer().name} can't be reached`}
+                                    title={t("computerSettings.unreachable", { name: computer().name })}
                                     error={reach.error() ?? undefined}
-                                    action={{ label: reach.checking() ? "Checking…" : "Try again", disabled: reach.checking(), onClick: () => void reach.check(computer()) }}
+                                    action={{ label: reach.checking() ? t("computerSettings.checking") : t("common.tryAgain"), disabled: reach.checking(), onClick: () => void reach.check(computer()) }}
                                 />
                             </Show>
 
                             <PaperFlex direction="column" gap="half" fullWidth>
-                                <PaperSectionHeader icon="info" title="System" />
+                                <PaperSectionHeader icon="info" title={t("computerSettings.system")} />
                                 <PaperSettingList autoHeight>
                                     <Index each={computerFacts(computer())}>
                                         {(row) => (
@@ -121,14 +122,14 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
 
                             <Show when={addresses(computer()).length}>
                                 <PaperFlex direction="column" gap="half" fullWidth>
-                                    <PaperSectionHeader icon="lan" title="Address" />
+                                    <PaperSectionHeader icon="lan" title={t("computerSettings.address")} />
                                     <PaperSettingList autoHeight>
                                         <Index each={addresses(computer())}>
                                             {(row) => (
                                                 <PaperSettingItem title={row().title}>
                                                     <PaperFlex direction="row" align="center" gap="half">
                                                         <PaperText preset="label">{row().value}</PaperText>
-                                                        <PaperCopyButton text={row().value} aria-label={`Copy ${row().title}`} />
+                                                        <PaperCopyButton text={row().value} aria-label={t("computerSettings.copy", { what: row().title })} />
                                                     </PaperFlex>
                                                 </PaperSettingItem>
                                             )}
@@ -145,7 +146,7 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
                             <Show when={!computer().isLocal}>
                                 <PaperFlex direction="row" justify="flex-start">
                                     <PaperButton variant="danger" onClick={() => props.onForget()}>
-                                        Remove Computer
+                                        {t("computerSettings.remove")}
                                     </PaperButton>
                                 </PaperFlex>
                             </Show>

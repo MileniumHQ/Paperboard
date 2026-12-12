@@ -1,16 +1,17 @@
 import path from "node:path";
 import { options } from "./index";
 import { singleLine, validateOptions as validateShared } from "../options";
+import { t } from "../../lang";
 export function validateOptions(input: Record<string, unknown>, previous: Record<string, unknown> = {}): Record<string, unknown> {
-    return validateShared(options, "Terraria", input, previous);
+    return validateShared(options(), "Terraria", input, previous);
 }
 export function worldName(value: unknown): string {
-    if (typeof value !== "string" || !/^[\p{L}\p{N} _-]{1,80}$/u.test(value)) throw new Error("World name must be 1–80 letters, numbers, spaces, underscores or hyphens");
+    if (typeof value !== "string" || !/^[\p{L}\p{N} _-]{1,80}$/u.test(value)) throw new Error(t("games.terraria.config.worldName"));
     return value;
 }
 export function configText(root: string, settings: Record<string, unknown>, password: string, existing = ""): string {
     const values: Record<string, unknown> = {};
-    for (const field of options) if (field.kind !== "secret") values[field.id] = settings[field.id] ?? field.default;
+    for (const field of options()) if (field.kind !== "secret") values[field.id] = settings[field.id] ?? field.default;
     validateOptions(values);
     const world = worldName(settings.world ?? "World");
     // language: the readiness and save checks read the console's English output

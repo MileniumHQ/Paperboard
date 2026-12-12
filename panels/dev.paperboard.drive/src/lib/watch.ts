@@ -23,6 +23,7 @@ import path from "node:path";
 import { joinPath, parentOf } from "./contract";
 import { PART_PREFIX, within } from "./drive";
 import { TRASH_NAME } from "./trash";
+import { t } from "../lang";
 
 export type FileChangeKind = "added" | "changed" | "removed";
 
@@ -233,7 +234,7 @@ export class FolderWatch {
         if (now === null) {
             // it left while it was read: the folder it's in says so when it's read
             if (rel !== "") return;
-            throw new Error(`“${this.options.root}” can't be read.`);
+            throw new Error(t("errors.cannotRead", { name: this.options.root }));
         }
         this.folders.set(rel, now);
         for (const [name, was] of before) {

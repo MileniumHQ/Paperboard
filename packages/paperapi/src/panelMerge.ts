@@ -1,6 +1,8 @@
+import { currentLanguage } from "./strings";
 import type { WidgetDeclaration } from "./widgetManifest";
 import type { EndpointDeclarations } from "./endpointManifest";
 import { parseStoreListing, type StoreListing } from "./storeListing";
+import { publishedIn } from "./panelLanguages";
 
 // Panel library merge: the registry's newest release and the installed
 // panel are different facts. An installed panel describes itself — its own
@@ -58,6 +60,8 @@ export interface RegistryPanelRecord {
     store?: unknown;
     manifest?: {
         description?: string;
+        /** its name and description in other languages (panelLanguages.ts) */
+        languages?: unknown;
         version?: string;
         publisher?: string;
         author?: string;
@@ -69,7 +73,7 @@ function releaseDate(value: string | undefined): string | undefined {
     if (!value) return undefined;
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return undefined;
-    return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    return date.toLocaleDateString(currentLanguage(), { year: "numeric", month: "short", day: "numeric" });
 }
 
 /**
@@ -94,13 +98,12 @@ export function mergeRegistryWithInstalled(
         const localPanel = installedMap.get(id);
         const store = parseStoreListing(record.store);
         const updatedAt = releaseDate(record.updatedAt) ?? localPanel?.updatedAt;
+        // an installed panel is listed in the language already, by its computer
+        const published = publishedIn({ name: record.name, description: record.description || record.manifest?.description }, record.manifest?.languages, currentLanguage());
         panels.push({
             id,
-            name: localPanel?.name || record.name || id,
-            description:
-                localPanel?.description ||
-                record.description ||
-                record.manifest?.description,
+            name: localPanel?.name || published.name || id,
+            description: localPanel?.description || published.description,
             version: localPanel
                 ? localPanel.version
                 : record.version || record.manifest?.version,

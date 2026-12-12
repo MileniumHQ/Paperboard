@@ -8,6 +8,7 @@
 import { isRecord } from "@mileniumhq/paperapi";
 import { HeldQueue } from "./heldQueue";
 import { isProjectId, type ProjectStorage } from "./projects";
+import { t } from "../lang";
 
 export const DATA_VERSION = 1;
 /** The most keys one project keeps. */
@@ -22,31 +23,31 @@ export const MAX_DATA_KEY = 200;
 export const MAX_DATA_BYTES = 512 * 1024;
 
 export function projectDataPath(id: string): string {
-    if (!isProjectId(id)) throw new Error(`"${id}" is not a project id`);
+    if (!isProjectId(id)) throw new Error(t("projects.notId", { id }));
     return `data/${id}.json`;
 }
 
 /** A project's Data as it was stored; nothing stored is none. One written by a newer Blocks, or damaged, is refused. */
 export function readProjectData(saved: unknown): Map<string, unknown> {
     if (saved === null || saved === undefined) return new Map();
-    if (!isRecord(saved) || !isRecord(saved.values)) throw new Error("the Data is damaged");
+    if (!isRecord(saved) || !isRecord(saved.values)) throw new Error(t("data.damaged"));
     if (typeof saved.version === "number" && saved.version > DATA_VERSION) {
-        throw new Error(`it was saved by a newer version of Blocks (Data version ${saved.version}); update Blocks to read it`);
+        throw new Error(t("data.newer", { version: String(saved.version) }));
     }
     return new Map(Object.entries(saved.values));
 }
 
 function checkKey(key: unknown): string {
-    if (typeof key !== "string" || !key) throw new Error("Data needs a key");
-    if (key.length > MAX_DATA_KEY) throw new Error(`A key may be at most ${MAX_DATA_KEY} characters`);
+    if (typeof key !== "string" || !key) throw new Error(t("data.needsKey"));
+    if (key.length > MAX_DATA_KEY) throw new Error(t("data.keyTooLong", { max: String(MAX_DATA_KEY) }));
     return key;
 }
 
 /** A value as it is kept: JSON, so what is read back is what was saved. */
 function kept(value: unknown): unknown {
-    if (value === undefined) throw new Error("Say what to save");
+    if (value === undefined) throw new Error(t("data.sayWhat"));
     const text = JSON.stringify(value);
-    if (text === undefined) throw new Error("That value can't be saved");
+    if (text === undefined) throw new Error(t("data.cannotSave"));
     return JSON.parse(text);
 }
 
@@ -59,8 +60,8 @@ const sizeOf = (values: Map<string, unknown>) => encoder.encode(JSON.stringify(f
 
 /** Why these values can't be kept, or null when they can. */
 function pastLimits(values: Map<string, unknown>): string | null {
-    if (values.size > MAX_DATA_KEYS) return `A project keeps at most ${MAX_DATA_KEYS} keys of Data; delete some first`;
-    if (sizeOf(values) > MAX_DATA_BYTES) return `A project's Data may hold at most ${MAX_DATA_BYTES / 1024} KB, and this would pass it`;
+    if (values.size > MAX_DATA_KEYS) return t("data.tooManyKeys", { max: String(MAX_DATA_KEYS) });
+    if (sizeOf(values) > MAX_DATA_BYTES) return t("data.tooBig", { max: String(MAX_DATA_BYTES / 1024) });
     return null;
 }
 
@@ -171,11 +172,19 @@ export class DataStore {
     /** Adds `by` to the number under `key` (none is 0); the new number. A key past the limits changes nothing. */
     change(project: string, key: unknown, by: number): Promise<number> {
         return this.changeValue(project, key, (values, name) => {
-            if (!Number.isFinite(by)) throw new Error("The change must be a number");
+            if (!Number.isFinite(by)) throw new Error(t("data.changeNotNumber"));
             const current = values.get(name) ?? 0;
-            if (typeof current !== "number") throw new Error(`"${name}" holds ${Array.isArray(current) ? "a list" : typeof current === "object" ? "an object" : `the ${typeof current} ${JSON.stringify(current)}`}, not a number`);
+            if (typeof current !== "number") {
+                throw new Error(
+                    Array.isArray(current)
+                        ? t("data.holdsList", { name })
+                        : typeof current === "object"
+                          ? t("data.holdsObject", { name })
+                          : t("data.holdsOther", { name, type: typeof current, value: JSON.stringify(current) }),
+                );
+            }
             const next = current + by;
-            if (!Number.isFinite(next)) throw new Error("The answer isn't a number");
+            if (!Number.isFinite(next)) throw new Error(t("data.answerNotNumber"));
             values.set(name, next);
             return next;
         });

@@ -8,6 +8,7 @@ import { prefersNativeVideo } from "../PaperVideo";
 import { cx } from "../../utils/cx";
 import { previewKind } from "./kinds";
 import { PaperPreview, type PaperPreviewFile } from "./PaperPreview";
+import { t } from "../../lang";
 
 /** A row of a preview's details: what it is, and its value for this file. */
 export interface PaperPreviewDetail {
@@ -119,8 +120,8 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                                     variant={detailsOut() ? undefined : "text"}
                                     class={styles.detailsButton}
                                     aria-pressed={detailsOut()}
-                                    aria-label="Details"
-                                    title="Details"
+                                    aria-label={t("common.details")}
+                                    title={t("common.details")}
                                     onClick={() => setDetailsOut(!detailsOut())}
                                 >
                                     info
@@ -129,7 +130,7 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                             {local.actions}
                             <PaperButton size="small" onClick={() => local.onClose?.()}>
                                 <PaperIcon zeroHeight>close</PaperIcon>
-                                Close
+                                {t("common.close")}
                             </PaperButton>
                         </div>
                     </div>
@@ -152,7 +153,7 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                         </div>
                         <Show when={shown().details?.length}>
                             <div class={styles.detailsSlot} classList={{ [styles.out]: detailsOut() }} inert={!detailsOut()}>
-                                <aside class={styles.details} aria-label="Details">
+                                <aside class={styles.details} aria-label={t("common.details")}>
                                     <PaperTable borderless>
                                         <tbody>
                                             <Index each={shown().details}>
