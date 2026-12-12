@@ -1,14 +1,15 @@
 // What the Terminal's screenshots show: a made-up home folder (a small
 // project with its history, a Minecraft server's log, notes), the tabs open
 // on it, and saved commands with how each last ran. Everything here is made
-// up; the computer it runs on is the one taking the screenshots.
+// up, down to the prompt's user and computer.
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { STAGE_COMPUTER } from "shotkit/seed";
 import { ago } from "shotkit/standIn";
 
 /** the shell's prompt: who and where, in color, as a set-up shell has it */
-export const BASHRC = String.raw`PS1='\[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
+export const BASHRC = String.raw`PS1='\[\e[1;32m\]pxlkt@${STAGE_COMPUTER}\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
 alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 export GIT_PAGER=cat
@@ -87,15 +88,15 @@ const HISTORY: Array<Change & { branch?: string }> = [
     { at: "21d", message: "feat: highlight code", files: { "src/highlight.ts": "export const highlight = (code: string) => code;\n" } },
     { at: "18d 2h", message: "fix: accented anchors", files: { "src/markdown.ts": "export const render = (text: string) => text.normalize(\"NFC\");\n" } },
     { at: "15d", message: "feat: drafts", branch: "drafts", files: { "src/drafts.ts": "export const isDraft = (front: { draft?: boolean }) => front.draft === true;\n" } },
-    { at: "14d 9h", message: "test: drafts and feeds", branch: "drafts", files: { "test/drafts.test.ts": "// drafts are left out\n" } },
+    { at: "14d 9h", message: "test: drafts", branch: "drafts", files: { "test/drafts.test.ts": "// drafts are left out\n" } },
     { at: "12d", message: "chore: update deps", files: { "package.json": "{\n  \"name\": \"lantern\",\n  \"version\": \"0.4.0\"\n}\n" } },
     { at: "9d 3h", message: "feat: sized images", files: { "src/images.ts": "export const sized = (src: string) => src;\n" } },
     { at: "7d", message: "fix: sitemap repeats", files: { "src/sitemap.ts": "export const sitemap = (pages: string[]) => [...new Set(pages)];\n" } },
     { at: "5d 6h", message: "feat: live reload", branch: "reload", files: { "src/reload.ts": "export const reload = (pages: string[]) => pages;\n" } },
-    { at: "4d 22h", message: "fix: one build per burst", branch: "reload", files: { "src/watch.js": WATCH_AFTER } },
+    { at: "4d 22h", message: "fix: one build", branch: "reload", files: { "src/watch.js": WATCH_AFTER } },
     { at: "3d", message: "docs: live reload", files: { "docs/reload.md": "# Live reload\n\nOpen pages reload after each build.\n" } },
     { at: "1d 4h", message: "chore: release 0.5.0", files: { "package.json": "{\n  \"name\": \"lantern\",\n  \"version\": \"0.5.0\"\n}\n" } },
-    { at: "2h", message: "fix: untitled pages", files: { "src/layout.ts": "export const layout = (body: string, nav: string[] = [], title = \"\") => body;\n" } },
+    { at: "2h", message: "fix: titles", files: { "src/layout.ts": "export const layout = (body: string, nav: string[] = [], title = \"\") => body;\n" } },
 ];
 
 /** lantern as a git repository with its history, the same commits on every stage */
@@ -120,6 +121,9 @@ export function writeLantern(home: string): void {
         });
     };
     git(null, "init", "--quiet", "--initial-branch=main");
+    // the store's split shows about 37 columns a side: a short command, and
+    // messages short enough that a line of the graph fits
+    git(null, "config", "alias.lg", "log --graph --oneline");
     let i = 0;
     while (i < HISTORY.length) {
         const branch = HISTORY[i]!.branch;
