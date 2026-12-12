@@ -342,6 +342,9 @@ app.whenReady().then(async () => {
     powerMonitor.on("resume", () => connectionPool.wake());
     powerMonitor.on("unlock-screen", () => connectionPool.wake());
 
+    // the language before any computer connects: each is told it on connect
+    initAppSettingsSync();
+
     // every computer stays listed either way; the failure is this
     // computer's OS details, which Settings and updates go without
     await connectionPool.init().then(
@@ -352,7 +355,6 @@ app.whenReady().then(async () => {
     // teardown wired into before-quit: the mDNS browser must not outlive
     // its owner (bounded everything)
     stopCommunicator = startCommunicator(ipcMain);
-    initAppSettingsSync();
 
     handleAppProtocols(path.join(__dirname, "../renderer"));
 
