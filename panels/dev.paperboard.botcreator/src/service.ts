@@ -47,7 +47,7 @@ function readBotsAgain(): Promise<void> {
             throw err;
         }
         panel.botsError = null;
-        await forgetStrayTokens().catch(reportFailure(t("service.strayTokens")));
+        await forgetStrayTokens().catch(reportFailure("stray-tokens", t("service.strayTokens")));
         for (const entry of bots.values()) await registerEntry(entry);
         publish();
         startBots(bots.values(), connectEntry);
@@ -77,7 +77,7 @@ export const botService = definePanelService({
         }
         // the types first: every bot's blocks use them
         await registerPanelBlocks(blocksBots);
-        await forgetStrayTokens().catch(reportFailure(t("service.strayTokens")));
+        await forgetStrayTokens().catch(reportFailure("stray-tokens", t("service.strayTokens")));
         for (const entry of bots.values()) await registerEntry(entry);
         publish();
         startBots(bots.values(), connectEntry);

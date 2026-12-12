@@ -204,6 +204,30 @@ describe("the Terminal's blocks", () => {
         await expect(run("run-saved-command", { command })).rejects.toThrow(`No saved command "${command}"`);
     });
 
+    test("a saved command's result is the same value in every language, so a flow that compares it still matches", async () => {
+        await panelFiles({ "tabs.json": TABS });
+        process.env.PAPERBOARD_LANGUAGE = "es-419";
+        try {
+            await startService();
+        } finally {
+            delete process.env.PAPERBOARD_LANGUAGE;
+        }
+        const command = await run<string>("save-command", { command: "exit 0", name: "Check" });
+        const type = `${PANEL_ID}:saved-command`;
+        // the service speaks Spanish: its own errors are in it
+        await expect(run("stop-saved-command", { command })).rejects.toThrow("no se está ejecutando");
+        expect(await blocksApi.property(type, "last-result", command)).toBe("Not run yet");
+        const finished = nextEvent("saved-command-finished");
+        try {
+            await settle();
+            await run("run-saved-command", { command });
+            expect((await finished.fired).result).toBe("Exit 0");
+        } finally {
+            finished.off();
+        }
+        expect(await blocksApi.property(type, "last-result", command)).toBe("Exit 0");
+    });
+
     test("Run Shell Command gives back what the command printed to stdout, and nothing it printed to stderr", async () => {
         await panelFiles({});
         await startService();

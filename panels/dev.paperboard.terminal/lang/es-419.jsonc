@@ -352,7 +352,7 @@
             "description": "Un comando guardado en el panel Terminal",
             "running": "Se está ejecutando",
             "lastResult": "Último resultado",
-            "lastResultDescription": "Cómo salió su última ejecución: En ejecución, Salida 0, Detenido, Tiempo agotado, el motivo del fallo o Sin ejecutar",
+            "lastResultDescription": "Cómo salió su última ejecución: Running, Exit 0, Stopped, Timed out, el motivo del fallo o Not run yet",
             "lastExitCode": "Último código de salida",
             "lastExitCodeDescription": "Ninguno mientras se ejecuta, antes de ejecutarse o cuando su última ejecución terminó sin código"
         },
@@ -444,7 +444,7 @@
         },
         "events": {
             "succeededDescription": "Terminó con el código 0",
-            "resultDescription": "Cómo terminó, por ejemplo Salida 1"
+            "resultDescription": "Cómo terminó, por ejemplo Exit 1"
         },
         "tabOpened": {
             "name": "Cuando se abre una pestaña",
@@ -490,15 +490,7 @@
             "exitCode": "Código de salida del comando guardado",
             "exitCodeDescription": "Ninguno cuando se detuvo, agotó el tiempo o no pudo iniciarse",
             "result": "Cómo terminó el comando guardado",
-            "resultDescription": "Cómo terminó: Salida 0, Detenido, Tiempo agotado o el motivo del fallo"
-        },
-        "results": {
-            "exit": "Salida {code}",
-            "noExitCode": "Terminó sin código de salida",
-            "stopped": "Detenido",
-            "timedOut": "Tiempo agotado",
-            "running": "En ejecución",
-            "notRunYet": "Sin ejecutar"
+            "resultDescription": "Cómo terminó: Exit 0, Stopped, Timed out o el motivo del fallo"
         }
     }
 }

@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import * as dgram from "node:dgram";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { portApi, secretsApi } from "@mileniumhq/paperapi";
+import { setLanguage } from "@mileniumhq/paperapi/strings";
 import { startTestDaemon, type TestDaemon } from "./helpers/crane";
 import { pickCall } from "./helpers/serverCall";
 import { gameServer, type GameServer } from "./helpers/game";
@@ -21,6 +22,7 @@ beforeAll(async () => {
 afterAll(async () => {
     await daemon?.stop();
 });
+afterEach(() => setLanguage("en"));
 
 /** a UDP port pair the OS says is free: the port and the next */
 async function freePair(): Promise<number> {
@@ -94,6 +96,17 @@ describe("Valheim", () => {
         expect(fs.readdirSync(path.join(server.dir, "save", "worlds_local", "Yggdrasil"))).toContain("_main.1.db2");
         // the session is the run's, and the run is over
         expect(await call(server, "valheimSession")).toBeNull();
+    });
+
+    test("a server left on its defaults starts the same world in every language: its name is data, not a word to translate", async () => {
+        setLanguage("fr-CA");
+        const server = await valheimServer();
+        await online(server);
+        const { args } = started(server);
+        const given = (name: string) => args[args.indexOf(name) + 1];
+        expect([given("-name"), given("-world")]).toEqual(["Valheim", "Dedicated"]);
+        await stop(server);
+        expect(fs.readdirSync(path.join(server.dir, "save", "worlds_local", "Dedicated"))).toContain("_main.1.db2");
     });
 
     test("a run ends with its players and its session; while it runs, the session is what it was started with, after a restart of Paperboard too", async () => {

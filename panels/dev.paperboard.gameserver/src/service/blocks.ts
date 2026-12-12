@@ -918,15 +918,16 @@ export function availableBlocks(ctx: Server, set: BlockSet): BlockSet {
  * changed, replacing what it offered when that's different; one refresh
  * runs at a time, so the last one stands.
  */
-export function offerBlocks(server: Server, handle: BlocksProjectHandle, set: BlockSet, ran: () => void): { refresh(): Promise<void> } {
+export function offerBlocks(server: Server, handle: BlocksProjectHandle, set: () => Promise<BlockSet>, ran: () => void): { refresh(): Promise<void> } {
     let offered: string | null = null;
     let queue: Promise<void> = Promise.resolve();
     const refresh = () => {
         const next = queue.then(async () => {
-            const now = availableBlocks(server, set);
+            const now = availableBlocks(server, await set());
             const key = JSON.stringify([now.commands?.map((c) => c.id), now.values?.map((v) => v.id)]);
             if (key === offered) return;
-            await handle.replace(bindBlocks(server, ran, now));
+            // built again from `set` when the language changes
+            await handle.replace(async () => bindBlocks(server, ran, availableBlocks(server, await set())));
             offered = key;
         });
         // quiet: a refresh that failed is said by its caller; the next one tries again
@@ -1055,14 +1056,15 @@ const EVENT_VALUES: Record<TriggerId, (output: unknown) => Record<string, unknow
 };
 
 /** An event that didn't reach Blocks, said in the server's console: what depends on it didn't run. */
-export type BlocksFailure = (what: string, err: unknown) => void;
+/** `id` names what failed and never changes; `what` is how it reads */
+export type BlocksFailure = (id: string, what: string, err: unknown) => void;
 
 /** Fires When a Backup Finishes or When a Backup Fails for how a backup of the server ended. */
 export function fireBackupEnded(blocks: BlocksProjectHandle | undefined, ended: { ok: true; backup: BackupRecord } | { ok: false; error: string }, failed: BlocksFailure): void {
     if (!blocks) return;
     const event = ended.ok ? BACKUP_EVENTS.finished : BACKUP_EVENTS.failed;
     blocks.fire(event, ended.ok ? { backup: ended.backup } : { error: ended.error })
-        .catch((err) => failed(t("blocks.errors.eventLost", { event }), err));
+        .catch((err) => failed(`event:${event}`, t("blocks.errors.eventLost", { event }), err));
 }
 
 /** Fires the Blocks event for a trigger a game emitted. */
@@ -1070,8 +1072,8 @@ export function fireTrigger(blocks: BlocksProjectHandle | undefined, id: string,
     if (!blocks) return;
     const values = EVENT_VALUES[id as TriggerId];
     if (!values) {
-        failed(t("blocks.errors.eventLost", { event: id }), new Error(`the trigger ${id} has no Blocks event`));
+        failed(`event:${id}`, t("blocks.errors.eventLost", { event: id }), new Error(`the trigger ${id} has no Blocks event`));
         return;
     }
-    blocks.fire(id, values(output)).catch((err) => failed(t("blocks.errors.eventLost", { event: id }), err));
+    blocks.fire(id, values(output)).catch((err) => failed(`event:${id}`, t("blocks.errors.eventLost", { event: id }), err));
 }

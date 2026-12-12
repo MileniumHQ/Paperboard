@@ -142,7 +142,7 @@ export class PanelInstaller {
     public async manifestOf(panelId: string): Promise<PanelManifest> {
         const cleanId = requirePanelId(panelId);
         const manifestPath = this.findManifestFile(path.join(this.panelsDir, cleanId));
-        if (!manifestPath) throw new Error(t("panels.notInstalled", { panel: cleanId }));
+        if (!manifestPath) throw new RpcError(ErrorCode.NOT_FOUND, t("panels.notInstalled", { panel: cleanId }));
         return validatePanelManifest(JSON.parse(await fs.promises.readFile(manifestPath, "utf-8")), cleanId) as PanelManifest;
     }
 
@@ -453,7 +453,7 @@ export class PanelInstaller {
     public async restartPanelService(panelId: string): Promise<boolean> {
         const cleanId = requirePanelId(panelId);
         return this.locked(cleanId, async () => {
-            if (!fs.existsSync(path.join(this.panelsDir, cleanId))) throw new Error(t("panels.notInstalled", { panel: cleanId }));
+            if (!fs.existsSync(path.join(this.panelsDir, cleanId))) throw new RpcError(ErrorCode.NOT_FOUND, t("panels.notInstalled", { panel: cleanId }));
             await this.services.stopService(cleanId);
             return this.services.startAndWait(cleanId);
         });
@@ -511,7 +511,7 @@ export class PanelInstaller {
     public async setPanelEnabled(panelId: string, enabled: boolean, stop: boolean): Promise<{ held?: string[] }> {
         const cleanId = requirePanelId(panelId);
         return this.locked(cleanId, async (): Promise<{ held?: string[] }> => {
-            if (this.panelPlace(cleanId) === null) throw new Error(t("panels.notInstalled", { panel: cleanId }));
+            if (this.panelPlace(cleanId) === null) throw new RpcError(ErrorCode.NOT_FOUND, t("panels.notInstalled", { panel: cleanId }));
             if (enabled) {
                 this.services.disabled.set(cleanId, false);
                 await this.services.startAndWait(cleanId);
@@ -549,7 +549,7 @@ export class PanelInstaller {
     public installedPanelVersion(panelId: string): string | null {
         const cleanId = requirePanelId(panelId);
         const manifestFile = this.findManifestFile(path.join(this.panelsDir, cleanId));
-        if (!manifestFile) throw new Error(t("panels.notInstalled", { panel: cleanId }));
+        if (!manifestFile) throw new RpcError(ErrorCode.NOT_FOUND, t("panels.notInstalled", { panel: cleanId }));
         const version = JSON.parse(fs.readFileSync(manifestFile, "utf-8"))?.version;
         return typeof version === "string" ? version : null;
     }

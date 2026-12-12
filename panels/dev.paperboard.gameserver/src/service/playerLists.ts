@@ -302,7 +302,7 @@ export async function currentPlayerNames(ctx: Server, rawUuids: unknown, naming:
     await Promise.all(Array.from({ length: MAX_NAME_LOOKUPS }, worker));
     // the roster keeps the names on file; the reason a refresh failed is
     // said in the console, once per batch
-    if (failures.length > 0) report(ctx, t("service.playerLists.lookupsFailed", { count: failures.length }), failures[0]);
+    if (failures.length > 0) report(ctx, "player-lookups", t("service.playerLists.lookupsFailed", { count: failures.length }), failures[0]);
     return result;
 }
 

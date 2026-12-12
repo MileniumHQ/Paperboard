@@ -1082,6 +1082,7 @@
                 "listFailed": "Impossible de lire le dossier des paquets de données",
                 "chooseVersion": "Choisissez une version du serveur avant de parcourir les paquets de données.",
                 "uploadZips": "Téléverser des zips",
+                "zipFiles": "Fichiers zip",
                 "uploadFolder": "Téléverser un dossier",
                 "uploadFailed": "Impossible d’ajouter les paquets de données",
                 "addedMessage": "Chargés après un rechargement ou un redémarrage : {names}.",
@@ -1137,7 +1138,9 @@
                 "listFailed": "Impossible de lire {dir}/",
                 "recommendedVersion": "v{version} · Recommandée",
                 "uploadMods": "Téléverser des mods",
+                "mods": "Mods",
                 "uploadPlugins": "Téléverser des plugins",
+                "plugins": "Plugins",
                 "uploadModsFailed": "Impossible d’ajouter les mods",
                 "uploadPluginsFailed": "Impossible d’ajouter les plugins",
                 "addedMessage": "Chargés au prochain démarrage du serveur : {names}.",
@@ -3651,8 +3654,7 @@
                 "balance": {
                     "title": "Équilibrage du jeu",
                     "description": "Multiplicateurs des taux normaux de Palworld. 1 est la valeur par défaut du jeu."
-                },
-                "serverNameDefault": "Serveur Palworld par défaut"
+                }
             },
             "service": {
                 "bansOnline": "Démarrez le serveur pour bannir ou débannir des joueurs; Palworld garde sa propre liste de bannis",
@@ -4211,7 +4213,6 @@
         },
         "tf2": {
             "options": {
-                "serverNameDefault": "Serveur Team Fortress 2",
                 "timeLimit": "Limite de temps",
                 "timeLimitDescription": "Minutes sur une carte avant la suivante. 0 joue jusqu’à la limite de victoires.",
                 "winLimit": "Limite de victoires",
@@ -4256,7 +4257,6 @@
                 "armsRace": "Course aux armements"
             },
             "options": {
-                "serverNameDefault": "Serveur Counter-Strike 2",
                 "botsDescription": "Les bots remplissent les équipes jusqu’à ce nombre de joueurs.",
                 "botDifficulty": "Difficulté des bots",
                 "botDifficultyChoices": {
@@ -4297,7 +4297,6 @@
                 "description": "Règles du mode de jeu Sandbox. Les autres modes de jeu les ignorent."
             },
             "options": {
-                "serverNameDefault": "Serveur Garry’s Mod",
                 "gameModeDescription": "Le nom du dossier d’un mode de jeu, comme sandbox ou terrortown. Un mode de la collection du Workshop fonctionne une fois que le serveur l’a téléchargé.",
                 "workshopCollection": "Collection du Workshop",
                 "workshopCollectionDescription": "Le lien ou l’identifiant d’une collection du Steam Workshop. Le serveur télécharge ses extensions à chaque démarrage. Vide pour aucune.",
@@ -4339,8 +4338,7 @@
                 "map": {
                     "title": "Carte",
                     "description": "Une nouvelle taille ou une nouvelle graine crée une nouvelle carte vide. L’ancienne carte et ce que les joueurs y ont construit restent dans le dossier du serveur."
-                },
-                "serverNameDefault": "Serveur Rust"
+                }
             },
             "service": {
                 "bansNeedServer": "Démarrez le serveur pour bannir ou débannir des joueurs; Rust garde sa propre liste de bannis",
@@ -4572,9 +4570,7 @@
                     "title": "Modificateurs du monde",
                     "description": "Appliqués à chaque démarrage, comme le fait le menu de monde du jeu. Le préréglage vient en premier; un modificateur défini ici le change."
                 },
-                "normal": "Normal",
-                "serverNameDefault": "Valheim",
-                "worldDefault": "Dédié"
+                "normal": "Normal"
             },
             "windowsRefusal": "Paperboard ne peut pas encore arrêter le serveur Valheim pour Windows de façon à ce qu’il enregistre son monde. Exécutez-le sur un ordinateur Linux.",
             "service": {
@@ -4726,8 +4722,7 @@
                 "listing": {
                     "title": "Liste de serveurs",
                     "description": "Où les joueurs trouvent le serveur dans le menu multijoueur du jeu. Une connexion directe à son adresse fonctionne toujours."
-                },
-                "serverNameDefault": "Factorio"
+                }
             },
             "presets": {
                 "default": "Par défaut",

@@ -352,7 +352,7 @@
             "description": "Une commande enregistrée dans le panneau Terminal",
             "running": "Est en cours",
             "lastResult": "Dernier résultat",
-            "lastResultDescription": "Comment sa dernière exécution s’est passée : En cours, Sortie 0, Arrêtée, Délai dépassé, la raison de l’échec ou Pas encore exécutée",
+            "lastResultDescription": "Comment sa dernière exécution s’est passée : Running, Exit 0, Stopped, Timed out, la raison de l’échec ou Not run yet",
             "lastExitCode": "Dernier code de sortie",
             "lastExitCodeDescription": "Aucun pendant l’exécution, avant la première exécution, ou si sa dernière exécution s’est terminée sans code"
         },
@@ -444,7 +444,7 @@
         },
         "events": {
             "succeededDescription": "Elle s’est terminée avec le code 0",
-            "resultDescription": "Comment elle s’est terminée, par exemple Sortie 1"
+            "resultDescription": "Comment elle s’est terminée, par exemple Exit 1"
         },
         "tabOpened": {
             "name": "Quand un onglet s’ouvre",
@@ -490,15 +490,7 @@
             "exitCode": "Code de sortie de la commande enregistrée",
             "exitCodeDescription": "Aucun si elle a été arrêtée, a dépassé le délai ou n’a pas pu démarrer",
             "result": "Comment la commande enregistrée s’est terminée",
-            "resultDescription": "Comment elle s’est terminée : Sortie 0, Arrêtée, Délai dépassé ou la raison de l’échec"
-        },
-        "results": {
-            "exit": "Sortie {code}",
-            "noExitCode": "Terminée sans code de sortie",
-            "stopped": "Arrêtée",
-            "timedOut": "Délai dépassé",
-            "running": "En cours",
-            "notRunYet": "Pas encore exécutée"
+            "resultDescription": "Comment elle s’est terminée : Exit 0, Stopped, Timed out ou la raison de l’échec"
         }
     }
 }

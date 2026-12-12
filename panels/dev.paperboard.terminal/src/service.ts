@@ -133,8 +133,8 @@ const ownKey = (session: string) => sessionKey(ownComputer, session);
 
 // the Blocks panel's handle, and what it was last told changed
 const blocks = blocksApi.panel(PANEL_ID);
-// what fails with no command or button to show it on: the panel's problem, one per kind
-const problem = (title: string, message: string) => problemsApi.report(PANEL_ID, { key: title, title, message });
+// what fails with no command or button to show it on: the panel's problem, one per kind (`key`, which never changes)
+const problem = (key: string, title: string, message: string) => problemsApi.report(PANEL_ID, { key, title, message });
 const announcer = new BlocksAnnouncer(blocks, problem);
 
 function publishTabs(ctx: Ctx) {
@@ -490,7 +490,7 @@ async function createTab(ctx: Ctx, label?: string, start: { cwd?: string; shell?
         throw err;
     }
     // the tab is open either way
-    rememberTab(id).catch((err) => problem(t("service.lastTabNotRemembered"), t("service.lastTabNotRememberedDetail", { error: errorMessage(err) })));
+    rememberTab(id).catch((err) => problem("last-tab", t("service.lastTabNotRemembered"), t("service.lastTabNotRememberedDetail", { error: errorMessage(err) })));
     announcer.fire("tab-opened", tabPayload({ id, label: name }));
     return id;
 }
@@ -553,7 +553,7 @@ async function dropSession(id: string): Promise<void> {
 /** Ends a shell that was started for a tab or split that could not be saved. */
 async function endSession(id: string): Promise<void> {
     // the caller reports the failed save; a shell left running after it is a problem of its own
-    await terminalApi.destroy(id).catch((err) => problem(t("service.shellStillRunning"), t("service.problemOf", { id, error: errorMessage(err) })));
+    await terminalApi.destroy(id).catch((err) => problem(`shell:${id}`, t("service.shellStillRunning"), t("service.problemOf", { id, error: errorMessage(err) })));
     await dropSession(id);
 }
 
@@ -594,7 +594,7 @@ async function closeTab(ctx: Ctx, input: string | undefined): Promise<void> {
     if (order.includes(ownKey(id))) {
         shared.fields.tabOrder
             .set(ORDER, order.filter((key) => key !== ownKey(id)))
-            .catch((err) => problem(t("service.closedTabInOrder"), t("service.closedTabInOrderDetail", { error: errorMessage(err) })));
+            .catch((err) => problem("tab-order", t("service.closedTabInOrder"), t("service.closedTabInOrderDetail", { error: errorMessage(err) })));
     }
     announcer.fire("tab-closed", tabPayload(closing));
 }
@@ -780,7 +780,7 @@ export default definePanelService({
         // started are heard through the subscriptions above.
 
         await announcer.register(
-            terminalBlocks({
+            () => terminalBlocks({
                 tabs: () => orderedTabs().map((t) => t.id),
                 tabLabel,
                 activeTab,

@@ -85,7 +85,7 @@ export function terrariaService(ctx: Server): GameService {
     /** Asks the server who is connected; the answer is read back by observeLine and kept out of the console. */
     function queryPlayers() {
         local.queries++;
-        ctx.process.write(PROC, "playing\n").catch(err => { local.queries = Math.max(0, local.queries - 1); report(ctx, t("games.terraria.service.listPlayersFailed"), err); });
+        ctx.process.write(PROC, "playing\n").catch(err => { local.queries = Math.max(0, local.queries - 1); report(ctx, "players-list", t("games.terraria.service.listPlayersFailed"), err); });
     }
     /** The online player's name as Terraria spells it; kick and ban match it exactly. */
     function onlineName(name: string) {
@@ -106,7 +106,7 @@ export function terrariaService(ctx: Server): GameService {
                 return false;
             }
             case "leave": {
-                store().remember(event.name).catch(err => report(ctx, t("games.terraria.service.leaveRecordFailed", { player: event.name }), err));
+                store().remember(event.name).catch(err => report(ctx, `players-record:${event.name}`, t("games.terraria.service.leaveRecordFailed", { player: event.name }), err));
                 ctx.setState(prev => ({ onlinePlayers: prev.onlinePlayers.filter(p => !sameName(p, event.name)) }));
                 pushChat(ctx, { event: "leave", sender: event.name, text: t("games.terraria.service.left", { player: event.name }) });
                 ctx.trigger(TRIGGER_IDS.playerLeft, event.name);
@@ -129,7 +129,7 @@ export function terrariaService(ctx: Server): GameService {
                 const ours = local.queries > 0;
                 if (ours) local.queries--;
                 const s = store();
-                Promise.all(listed.map(p => s.remember(p.name, p.address))).catch(err => report(ctx, t("games.terraria.service.recordPlayersFailed"), err));
+                Promise.all(listed.map(p => s.remember(p.name, p.address))).catch(err => report(ctx, "players-record", t("games.terraria.service.recordPlayersFailed"), err));
                 ctx.setState(prev => ({
                     onlinePlayers: listed.map(p => p.name),
                     seenPlayers: listed.reduce((seen, p) => seen.some(s => sameName(s, p.name)) ? seen : appendCapped(seen, p.name), prev.seenPlayers),
@@ -385,7 +385,7 @@ export function terrariaService(ctx: Server): GameService {
         saveWorld: save,
         stopTimeoutMs: 120_000, stopEntry: "exit", async stop() {
             // a failed rewrite is shown, never a reason to keep the server running; afterStop tries again
-            await generate("").catch(err => report(ctx, t("games.terraria.service.passwordRemoveFailed"), err));
+            await generate("").catch(err => report(ctx, "remove-password", t("games.terraria.service.passwordRemoveFailed"), err));
             await ctx.process.write(PROC, "exit\n");
         },
         commandLine(command) { const line = singleLine(command, t("games.shared.commandLabel")).trim(); if (/^(password|exit-nosave)\b/i.test(line)) throw new Error(t("games.terraria.service.reservedCommand")); return `${line}\n`; },
@@ -399,7 +399,7 @@ export function terrariaService(ctx: Server): GameService {
             const line = redact(raw, [local.password]);
             if (/Server started|Listening on port/i.test(line)) local.ready = true;
             local.partialPrompt = false;
-            if (stripPrompt(line) === "Server started") void onServerStarted().catch(err => report(ctx, t("games.terraria.service.playerLimitFailed"), err));
+            if (stripPrompt(line) === "Server started") void onServerStarted().catch(err => report(ctx, "player-limit", t("games.terraria.service.playerLimitFailed"), err));
             const event = parseConsoleLine(line);
             if (event && observePlayers(event)) return;
             // the console's ": " prompt rides on the next line it prints; blank lines say nothing

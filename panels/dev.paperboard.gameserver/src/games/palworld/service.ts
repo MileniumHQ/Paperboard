@@ -15,7 +15,7 @@ import {
 } from "../serviceKit";
 import { palworld, options, PALWORLD_APP_ID } from "./index";
 import { decode, encode, parseOptionSettings, writeOptionSettings, type IniEntry } from "./ini";
-import { PalworldRest, type PalworldPlayer } from "./rest";
+import { PalworldRest, PalworldUnreachable, type PalworldPlayer } from "./rest";
 import { PalworldRoster, userId } from "./roster";
 import { parseChat } from "./chat";
 import { t } from "../../lang";
@@ -272,7 +272,7 @@ export function palworldService(ctx: Server): GameService {
                 players.start(true);
                 void rest().metrics()
                     .then((metrics) => ctx.setState({ maxPlayers: metrics.maxplayernum }))
-                    .catch((err) => report(ctx, t("games.palworld.service.playerLimitFailed"), err));
+                    .catch((err) => report(ctx, "player-limit", t("games.palworld.service.playerLimitFailed"), err));
             } else await stripSecrets();
         },
         async beforeRemove() { if (local.busy) throw new Error(t("games.palworld.service.waitForCurrent")); },
@@ -328,7 +328,7 @@ export function palworldService(ctx: Server): GameService {
             try { await rest().info(); }
             catch (err) {
                 // the API is not listening until the world has loaded
-                if (err instanceof Error && err.message.includes("did not answer")) return false;
+                if (err instanceof PalworldUnreachable) return false;
                 throw err;
             }
             const max = await rest().metrics();
@@ -356,11 +356,11 @@ export function palworldService(ctx: Server): GameService {
             if (version) void (async () => {
                 if (ctx.settings.version !== version) await ctx.updateSettings({ version });
                 ctx.setState({ serverVersion: version });
-            })().catch((err) => report(ctx, t("games.palworld.service.versionRecordFailed"), err));
+            })().catch((err) => report(ctx, "version", t("games.palworld.service.versionRecordFailed"), err));
             try {
                 const said = parseChat(line, players.online().map((p) => p.name));
                 if (said) ctx.trigger(TRIGGER_IDS.chatMessage, pushChat(ctx, { sender: said.sender, content: said.content, text: `<${said.sender}> ${said.content}` }));
-            } catch (err) { report(ctx, t("games.palworld.service.chatReadFailed"), err); }
+            } catch (err) { report(ctx, "chat", t("games.palworld.service.chatReadFailed"), err); }
             ctx.console.push(line, isError(line));
         },
         async assertFileAccess(file, write) {

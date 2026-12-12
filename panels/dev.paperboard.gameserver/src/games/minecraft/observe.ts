@@ -89,8 +89,8 @@ export function onReady(ctx: Server): void {
     // after the other: each clears its pending edits by rewriting the whole
     // panel config, so running both at once puts back the other's edits.
     void (async () => {
-        await applyPendingGamerules(ctx).catch((err) => report(ctx, t("games.minecraft.observe.gameruleEditsFailed"), err));
-        await applyPendingRuntimeProperties(ctx).catch((err) => report(ctx, t("games.minecraft.observe.runtimeEditsFailed"), err));
+        await applyPendingGamerules(ctx).catch((err) => report(ctx, "gamerule-edits", t("games.minecraft.observe.gameruleEditsFailed"), err));
+        await applyPendingRuntimeProperties(ctx).catch((err) => report(ctx, "runtime-edits", t("games.minecraft.observe.runtimeEditsFailed"), err));
     })();
 }
 

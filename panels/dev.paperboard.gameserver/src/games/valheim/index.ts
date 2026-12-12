@@ -35,8 +35,8 @@ export const MODIFIERS = ["combat", "deathpenalty", "resources", "raids", "porta
 export const KEYS = ["nobuildcost", "playerevents", "passivemobs", "nomap"] as const;
 
 export const options = (): readonly ValheimOption[] => [
-    { id: "name", label: t("games.valheim.options.serverName"), description: t("games.valheim.options.serverNameDescription"), kind: "text", maxLength: 64, default: t("games.valheim.options.serverNameDefault"), restartRequired: true },
-    { id: "world", label: t("games.valheim.options.world"), description: t("games.valheim.options.worldDescription"), kind: "text", maxLength: 40, default: t("games.valheim.options.worldDefault"), restartRequired: true },
+    { id: "name", label: t("games.valheim.options.serverName"), description: t("games.valheim.options.serverNameDescription"), kind: "text", maxLength: 64, default: "Valheim", restartRequired: true },
+    { id: "world", label: t("games.valheim.options.world"), description: t("games.valheim.options.worldDescription"), kind: "text", maxLength: 40, default: "Dedicated", restartRequired: true },
     { id: "password", label: t("games.shared.options.joinPassword"), description: t("games.valheim.options.joinPasswordDescription"), kind: "secret", restartRequired: true },
     { id: "port", label: t("games.shared.options.port"), description: t("games.valheim.options.portDescription"), kind: "number", min: 1024, max: 65534, default: 2456, restartRequired: true, joinPort: true },
     { id: "public", label: t("games.valheim.options.public"), description: t("games.valheim.options.publicDescription"), kind: "boolean", default: false, restartRequired: true },

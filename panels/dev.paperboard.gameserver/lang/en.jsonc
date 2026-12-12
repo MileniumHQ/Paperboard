@@ -1089,6 +1089,7 @@
                 "listFailed": "Couldn't read the datapacks folder",
                 "chooseVersion": "Choose a server version before browsing datapacks.",
                 "uploadZips": "Upload zips",
+                "zipFiles": "Zip files",
                 "uploadFolder": "Upload folder",
                 "uploadFailed": "Couldn't add the datapacks",
                 "addedMessage": "{names} loads after a reload or restart.",
@@ -1142,7 +1143,9 @@
                 "listFailed": "Couldn't read {dir}/",
                 "recommendedVersion": "v{version} · Recommended",
                 "uploadMods": "Upload mods",
+                "mods": "Mods",
                 "uploadPlugins": "Upload plugins",
+                "plugins": "Plugins",
                 "uploadModsFailed": "Couldn't add the mods",
                 "uploadPluginsFailed": "Couldn't add the plugins",
                 "addedMessage": "{names} will load the next time the server starts.",
@@ -3637,8 +3640,7 @@
                 "balance": {
                     "title": "Game balance",
                     "description": "Multipliers on Palworld's normal rates. 1 is the game's default."
-                },
-                "serverNameDefault": "Default Palworld Server"
+                }
             },
             "service": {
                 "bansOnline": "Start the server to ban or unban players; Palworld keeps its own ban list",
@@ -4169,7 +4171,6 @@
         },
         "tf2": {
             "options": {
-                "serverNameDefault": "Team Fortress 2 Server",
                 "timeLimit": "Time limit",
                 "timeLimitDescription": "Minutes on a map before the next one. 0 plays until the win limit.",
                 "winLimit": "Win limit",
@@ -4214,7 +4215,6 @@
                 "armsRace": "Arms Race"
             },
             "options": {
-                "serverNameDefault": "Counter-Strike 2 Server",
                 "botsDescription": "Bots fill the teams up to this many players.",
                 "botDifficulty": "Bot difficulty",
                 "botDifficultyChoices": {
@@ -4255,7 +4255,6 @@
                 "description": "Rules of the Sandbox game mode. Other game modes ignore them."
             },
             "options": {
-                "serverNameDefault": "Garry's Mod Server",
                 "gameModeDescription": "The folder name of a game mode, such as sandbox or terrortown. One from the Workshop collection works once the server has downloaded it.",
                 "workshopCollection": "Workshop collection",
                 "workshopCollectionDescription": "A Steam Workshop collection's link or id. The server downloads its add-ons each time it starts. Empty for none.",
@@ -4297,8 +4296,7 @@
                 "map": {
                     "title": "Map",
                     "description": "A new size or seed makes a new, empty map. The old map and what players built on it stay in the server folder."
-                },
-                "serverNameDefault": "Rust Server"
+                }
             },
             "service": {
                 "bansNeedServer": "Start the server to ban or unban players; Rust keeps its own ban list",
@@ -4530,9 +4528,7 @@
                     "title": "World modifiers",
                     "description": "Set at every start, as the game's own world menu sets them. The preset comes first; a modifier set here changes it."
                 },
-                "normal": "Normal",
-                "serverNameDefault": "Valheim",
-                "worldDefault": "Dedicated"
+                "normal": "Normal"
             },
             "windowsRefusal": "Paperboard can't stop the Windows Valheim server so that it saves its world yet. Run it on a Linux computer.",
             "service": {
@@ -4684,8 +4680,7 @@
                 "listing": {
                     "title": "Server list",
                     "description": "Where players find the server in the game's multiplayer menu. A direct connection to its address always works."
-                },
-                "serverNameDefault": "Factorio"
+                }
             },
             "presets": {
                 "default": "Default",

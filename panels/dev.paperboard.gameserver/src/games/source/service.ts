@@ -12,7 +12,7 @@ import type { GameService } from "../serviceTypes";
 import { rotatesMaps, type SourceGameSpec } from "./index";
 import { chatText, consoleCommand, cvarValue, mapName } from "./config";
 import { consoleLine, isErrorLine, isShaderNoise, linePlayer, parseLogLine } from "./log";
-import { passwordReadAsTls, SourceRcon, RconError, RconNoAnswer } from "./rcon";
+import { passwordReadAsTls, SourceRcon, RconClosed, RconNoAnswer } from "./rcon";
 import { SourceRoster } from "./roster";
 import { SourceGame } from "./instance";
 import { linkLogs, release, removeSecrets, rewriteConfigs, writeConfigs } from "./files";
@@ -93,8 +93,8 @@ export function sourceService(spec: SourceGameSpec, definition: GameDefinition):
                     game.secrets = [password, await game.joinPassword.value(), await game.loginToken.value()].filter(Boolean);
                     // the links are what the server started with: placeMods makes them only at a start
                     game.modsActive = (await modsOn(game)) && (await isLinked(path.join(await game.gameDir(), "addons")));
-                    await readStatus(game).catch((err) => report(ctx, t("games.source.service.readStatusFailed", { game: spec.name }), err));
-                } else await releaseFiles().catch((err) => report(ctx, t("games.source.service.releaseFailed", { game: spec.name }), err));
+                    await readStatus(game).catch((err) => report(ctx, "status", t("games.source.service.readStatusFailed", { game: spec.name }), err));
+                } else await releaseFiles().catch((err) => report(ctx, "release-files", t("games.source.service.releaseFailed", { game: spec.name }), err));
             },
             async beforeRemove() { if (game.busy) throw new Error(t("games.source.service.waitForOperation", { game: spec.name })); },
             async dispose() {
@@ -121,11 +121,11 @@ export function sourceService(spec: SourceGameSpec, definition: GameDefinition):
             stopTimeoutMs: 30_000, stopEntry: "quit",
             async stop() {
                 // the server logs no one leaving as it quits
-                await game.players.saveStats().catch((err) => report(ctx, t("games.shared.players.saveStatsFailed"), err));
+                await game.players.saveStats().catch((err) => report(ctx, "players-stats", t("games.shared.players.saveStatsFailed"), err));
                 try { await game.rcon().exec("quit"); }
                 catch (err) {
                     // the server closes the connection as it quits
-                    if (!(err instanceof RconError && /closed the RCON connection/.test(err.message))) throw err;
+                    if (!(err instanceof RconClosed)) throw err;
                 }
             },
             commandLine: consoleCommand,

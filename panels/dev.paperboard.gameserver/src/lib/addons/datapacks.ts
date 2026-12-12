@@ -64,7 +64,7 @@ export const datapacksKind = ({ calls, files, serverStatus, serverVersion }: Ser
     itemClick: "remove",
 
     upload: {
-        sources: [pickFiles(files, t("lib.addons.datapacks.uploadZips"), ["zip"]), pickFolder(files, t("lib.addons.datapacks.uploadFolder"))],
+        sources: [pickFiles(files, t("lib.addons.datapacks.uploadZips"), t("lib.addons.datapacks.zipFiles"), ["zip"]), pickFolder(files, t("lib.addons.datapacks.uploadFolder"))],
         failureTitle: t("lib.addons.datapacks.uploadFailed"),
         commit: (stage) => calls.uploadDatapacks({ stage }),
         discard: discardUpload(calls),

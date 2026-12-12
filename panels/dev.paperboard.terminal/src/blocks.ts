@@ -404,13 +404,16 @@ export function terminalBlocks(host: TerminalBlocksHost): BlockSet {
     };
 }
 
+// A run's result is a value flows compare ("Exit 0", "Stopped"), so it is
+// the same in every language; the blocks' names and descriptions are what's translated.
+
 /** How a shell that exited reads in its event. */
 export function exitPayload(tab: string, exitCode: number | undefined) {
     return {
         tab,
         succeeded: exitCode === 0,
         "exit-code": typeof exitCode === "number" ? exitCode : null,
-        result: typeof exitCode === "number" ? t("blocks.results.exit", { code: String(exitCode) }) : t("blocks.results.noExitCode"),
+        result: typeof exitCode === "number" ? `Exit ${exitCode}` : "Ended without an exit code",
     };
 }
 
@@ -421,7 +424,7 @@ export function commandPayload(tab: string, finished: TerminalCommand) {
         command: finished.command,
         succeeded: finished.exitCode === 0,
         "exit-code": finished.exitCode,
-        result: t("blocks.results.exit", { code: String(finished.exitCode) }),
+        result: `Exit ${finished.exitCode}`,
     };
 }
 
@@ -434,11 +437,11 @@ export function tabPayload(tab: { id: string; label: string }) {
 function endedResult(outcome: Exclude<CommandRun, { state: "running" }>): string {
     switch (outcome.state) {
         case "exited":
-            return t("blocks.results.exit", { code: String(outcome.exitCode) });
+            return `Exit ${outcome.exitCode}`;
         case "stopped":
-            return t("blocks.results.stopped");
+            return "Stopped";
         case "timed-out":
-            return t("blocks.results.timedOut");
+            return "Timed out";
         case "failed":
             return outcome.error;
     }
@@ -446,8 +449,8 @@ function endedResult(outcome: Exclude<CommandRun, { state: "running" }>): string
 
 /** A saved command's Last Result: its run as it stands, or that it has not run. */
 export function lastResult(run: CommandRun | undefined): string {
-    if (!run) return t("blocks.results.notRunYet");
-    return run.state === "running" ? t("blocks.results.running") : endedResult(run);
+    if (!run) return "Not run yet";
+    return run.state === "running" ? "Running" : endedResult(run);
 }
 
 /** How a finished run reads in its event. */
@@ -472,10 +475,11 @@ export class BlocksAnnouncer {
     constructor(
         private readonly handle: BlocksHandle,
         /** an event that didn't reach Blocks, with no user action waiting on it, told to the person */
-        private readonly problem: (title: string, message: string) => void,
+        private readonly problem: (key: string, title: string, message: string) => void,
     ) {}
 
-    async register(set: BlockSet, lists: Record<string, string[]>): Promise<void> {
+    /** `set` builds the blocks, again when the language changes */
+    async register(set: () => BlockSet, lists: Record<string, string[]>): Promise<void> {
         await this.handle.register(set);
         for (const [value, ids] of Object.entries(lists)) this.last.set(value, JSON.stringify(ids));
         this.registered = true;
@@ -486,11 +490,11 @@ export class BlocksAnnouncer {
         const key = JSON.stringify(ids);
         if (this.last.get(value) === key) return;
         this.last.set(value, key);
-        this.handle.changed(value).catch((err) => this.problem(t("service.blocksMissedChange", { value }), errorMessage(err)));
+        this.handle.changed(value).catch((err) => this.problem(`blocks-change:${value}`, t("service.blocksMissedChange", { value }), errorMessage(err)));
     }
 
     fire(event: string, payload: Record<string, unknown>): void {
         if (!this.registered) return;
-        this.handle.fire(event, payload).catch((err) => this.problem(t("service.blocksMissedEvent", { event }), errorMessage(err)));
+        this.handle.fire(event, payload).catch((err) => this.problem(`blocks-event:${event}`, t("service.blocksMissedEvent", { event }), errorMessage(err)));
     }
 }

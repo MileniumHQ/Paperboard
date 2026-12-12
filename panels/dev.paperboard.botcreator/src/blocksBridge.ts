@@ -69,14 +69,14 @@ export function firePanelEvent(event: string, payload: Record<string, unknown>):
         const entry = typeof payload.bot === "string" ? bots.get(payload.bot) : undefined;
         const name = panelEventNames.get(event) ?? event;
         if (entry) entry.session.noteProblem(t("bots.errors.didntRun", { name, error: errorMessage(err) }));
-        else reportFailure(t("bots.errors.didntRun2", { name }))(err);
+        else reportFailure(`event:${event}`, t("bots.errors.didntRun2", { name }))(err);
     });
 }
 
 /** Tells Blocks the list of bots changed. */
 export function botsChanged(): void {
     if (!panelBlocksReady) return;
-    blocksApi.panel(PANEL_ID).changed("bots").catch(reportFailure(t("bots.errors.theChangeToTheBot")));
+    blocksApi.panel(PANEL_ID).changed("bots").catch(reportFailure("bots-changed", t("bots.errors.theChangeToTheBot")));
 }
 
 /** Fires When a Bot Goes Online or Offline, when the bot did since Blocks last heard. */
@@ -163,8 +163,8 @@ export async function registerBlocks(entry: BotEntry): Promise<void> {
     if (panelBlocksError) throw new Error(t("bots.errors.botCreatorsTypesArentIn", { panelBlocksError }));
     const blocks = await blocksApi.defineProject({ id: entry.stored.id, name: entry.stored.name, icon: "smart_toy" }, PANEL_ID);
     entry.blocks = blocks;
-    await blocks.register(entry.session.blocks(blocksContext(entry)));
-    if (entry.stored.commands.length) await blocks.register({ events: entry.stored.commands.map((command) => entry.session.commandEvent(command)) });
+    await blocks.register(() => entry.session.blocks(blocksContext(entry)));
+    if (entry.stored.commands.length) await blocks.register(() => ({ events: entry.stored.commands.map((command) => entry.session.commandEvent(command)) }));
     entry.blocksChanged = entry.session.valueChanges(blocks, blocksContext(entry));
     entry.blocksError = null;
 }

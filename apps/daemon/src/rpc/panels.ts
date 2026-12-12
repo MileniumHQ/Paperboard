@@ -1,5 +1,6 @@
 import type { RpcContext } from "./context";
-import { Refusal } from "./errors";
+import { Refusal, rpcErrorCode } from "./errors";
+import { ErrorCode } from "../core/protocol";
 import { rpcModule } from "./dispatch";
 import { resourcePanelId } from "../security/principal";
 import { installPanelHere, uninstallPanelHere } from "../panels/panelOps";
@@ -11,12 +12,15 @@ function ownPanel(requested: string, ctx: RpcContext): string {
     return resourcePanelId(ctx.callerPanelId(), requested)!;
 }
 
-// a failure of the operation itself is answered as what failed, with no code
+// a failure of the operation itself is answered as what failed, with the code
+// of the failure under it when it has one (NOT_FOUND for a panel not installed)
 async function failedAs<T>(failed: (reason: string) => string, run: () => Promise<T>): Promise<T> {
     try {
         return await run();
     } catch (err) {
-        throw new Refusal(failed(errorMessage(err)));
+        // the words are translated; a caller tells failures apart by the code
+        const code = rpcErrorCode(err);
+        throw new Refusal(failed(errorMessage(err)), code === ErrorCode.INTERNAL ? undefined : code);
     }
 }
 

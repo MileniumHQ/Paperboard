@@ -7,7 +7,7 @@ const advanced = { tab: "advanced" } as const;
 const options = (): readonly SourceOption[] => {
     const gameplay: OptionSection = { title: t("games.source.options.gameplay") };
     return [
-        { id: "hostname", label: t("games.source.options.serverName"), kind: "text", maxLength: 64, default: t("games.tf2.options.serverNameDefault"), restartRequired: false, cvar: "hostname" },
+        { id: "hostname", label: t("games.source.options.serverName"), kind: "text", maxLength: 64, default: "Team Fortress 2 Server", restartRequired: false, cvar: "hostname" },
         { id: "password", label: t("games.source.options.joinPassword"), kind: "secret", restartRequired: false },
         { id: "maxplayers", label: t("games.source.options.maximumPlayers"), kind: "number", min: 2, max: 32, default: 24, restartRequired: true },
         { id: "port", label: t("games.source.options.port"), description: t("games.source.options.portDescriptionRcon"), kind: "number", min: 1, max: 65535, default: 27015, restartRequired: true, joinPort: true },

@@ -24,7 +24,7 @@ import type { BackupSchedule } from "./backupSchedule";
 import * as nodeFs from "node:fs/promises";
 import { Server } from "./service/server";
 import { acceptEula, eulaBlocks, readEula } from "./service/eula";
-import { announceChanges, fireTrigger, mergeBlocks, offerBlocks, routineBackupBlocks, serverOperation, sharedBlocks, sharedTypes, updateBlocks } from "./service/blocks";
+import { announceChanges, type BlocksFailure, fireTrigger, mergeBlocks, offerBlocks, routineBackupBlocks, serverOperation, sharedBlocks, sharedTypes, updateBlocks } from "./service/blocks";
 import { backUp, backedUp, backupHooks, deleteBackup, newFromBackup, newFromNewest, restoreBackup, routineBackups, type BackupsHost } from "./service/backups";
 import { STEAM_FOLDER } from "./games/steam/steamcmd";
 import { SERVER_EVENTS, serverType, serversBlocks, type ServersBlocksHost } from "./service/serversBlocks";
@@ -83,9 +83,9 @@ function announceServers(): void {
     panelBlocks.changed("servers").catch((err) => console.error("[gameserver] the change to the server list did not reach Blocks:", err));
 }
 /** One of the panel's own server events, for the server it happened to. */
-function fireServerEvent(id: string, server: string, failed: (what: string, err: unknown) => void): void {
+function fireServerEvent(id: string, server: string, failed: BlocksFailure): void {
     if (!panelBlocks || !SERVER_EVENTS.includes(id)) return;
-    panelBlocks.fire(id, { server }).catch((err) => failed(`${id} did not reach Blocks`, err));
+    panelBlocks.fire(id, { server }).catch((err) => failed(`event:${id}`, t("blocks.errors.eventLost", { event: id }), err));
 }
 // each server's console and chat are kept on disk so a service restart (an
 // update, a crash, a reboot) opens with what was last said
@@ -174,7 +174,7 @@ async function onServer<T>(id: unknown, name: CallName, work: (server: Server) =
     }
 }
 function createServer(stored: StoredServer): Server {
-    const history = historyWriter(() => historyFile(stored.id), (err) => report(server, t("serviceMain.historyNotSaved"), err));
+    const history = historyWriter(() => historyFile(stored.id), (err) => report(server, "history", t("serviceMain.historyNotSaved"), err));
     const server: Server = new Server(stored, {
         history,
         changed(server, before) {
@@ -183,13 +183,13 @@ function createServer(stored: StoredServer): Server {
             announceChanges(server.blocks, before, server.state, server.name);
             // what it can do may have changed with its software or settings
             if (before.serverSoftware !== server.state.serverSoftware || before.serverVersion !== server.state.serverVersion || before.gameSettings !== server.state.gameSettings) {
-                server.offeredBlocks?.refresh().catch((err) => report(server, t("serviceMain.blocksCantOffer"), err));
+                server.offeredBlocks?.refresh().catch((err) => report(server, "blocks-offer", t("serviceMain.blocksCantOffer"), err));
             }
             publish(server);
             history.changed(server.state);
         },
         trigger(server, id, output) {
-            const failed = (what: string, err: unknown) => report(server, what, err);
+            const failed = (id: string, what: string, err: unknown) => report(server, id, what, err);
             fireTrigger(server.blocks, id, output, failed);
             fireServerEvent(id, server.id, failed);
         },
@@ -216,7 +216,7 @@ async function initialize(server: Server): Promise<Server> {
     try {
         await nodeFs.mkdir(await fileApi.getPath(server.stored.directory, PANEL_ID), { recursive: true });
         server.blocks = await blocksApi.defineProject({ id: server.id, ...blocksProject(server) }, PANEL_ID);
-        const set = mergeBlocks(sharedBlocks(server), routineBackupBlocks(server, routine), updateBlocks(server), eulaBlocks(server), settingsBlocks(server), await game.blocks?.());
+        const set = async () => mergeBlocks(sharedBlocks(server), routineBackupBlocks(server, routine), updateBlocks(server), eulaBlocks(server), settingsBlocks(server), await game.blocks?.());
         server.offeredBlocks = offerBlocks(server, server.blocks, set, () => rootContext.changed({ server: server.id }));
         await server.offeredBlocks.refresh();
         let wasRunning = false;
@@ -287,7 +287,7 @@ async function loadSettings(server: Server, running: boolean) {
     server.icon = (await server.game.readIcon?.()) ?? null;
     // the server runs either way; only the Blocks Library keeps the game's art
     if (server.icon && server.blocks) {
-        await server.blocks.update(blocksProject(server)).catch((err) => report(server, t("serviceMain.blocksCantShowIcon"), err));
+        await server.blocks.update(blocksProject(server)).catch((err) => report(server, "blocks-icon", t("serviceMain.blocksCantShowIcon"), err));
     }
     return automation;
 }
@@ -616,14 +616,17 @@ export const gameServerService = definePanelService({
             void Promise.all([...entries.values()].map((server) => server.history!.flush())).then(() => process.kill(process.pid, "SIGTERM"));
         });
         try {
-            const gameTypes = await Promise.all(games.map((g) => gameModuleFor(g.id).blockTypes?.() ?? []));
             const onlinePlayers = (id: string) => {
                 const server = entries.get(id);
                 if (!server) throw new Error(t("serviceMain.noServer", { id }));
                 return server.state.onlinePlayers;
             };
             const handle = blocksApi.panel(PANEL_ID);
-            await handle.register({ categories: blockCategories(), types: [...sharedTypes(onlinePlayers, () => serversHost.ids()), ...gameTypes.flat(), serverType(serversHost)], ...serversBlocks(serversHost) });
+            await handle.register(async () => ({
+                categories: blockCategories(),
+                types: [...sharedTypes(onlinePlayers, () => serversHost.ids()), ...(await Promise.all(games.map((g) => gameModuleFor(g.id).blockTypes?.() ?? []))).flat(), serverType(serversHost)],
+                ...serversBlocks(serversHost),
+            }));
             saved = readServersConfig(await config.get(PANEL_ID));
             // saved at once, so the servers folder a first start reserves is kept
             await config.set(saved, PANEL_ID);

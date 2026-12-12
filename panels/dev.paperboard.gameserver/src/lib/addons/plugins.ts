@@ -89,7 +89,9 @@ export function pluginsKind(server: ServerPage): AddonKind {
 
     upload: {
         get sources() {
-            return [pickFiles(files, isMods() ? t("lib.addons.plugins.uploadMods") : t("lib.addons.plugins.uploadPlugins"), ["jar"])];
+            return [isMods()
+                ? pickFiles(files, t("lib.addons.plugins.uploadMods"), t("lib.addons.plugins.mods"), ["jar"])
+                : pickFiles(files, t("lib.addons.plugins.uploadPlugins"), t("lib.addons.plugins.plugins"), ["jar"])];
         },
         get failureTitle() {
             return isMods() ? t("lib.addons.plugins.uploadModsFailed") : t("lib.addons.plugins.uploadPluginsFailed");

@@ -20,10 +20,11 @@ export const discardUpload = (calls: ServerCalls) => async (stage: string) => {
     await calls.discardAddonUpload({ stage });
 };
 
-export const pickFiles = (files: FileApi, label: string, extensions: string[], icon = "upload_file"): AddonUploadSource => ({
+/** `label` is the button's, `kind` what the file dialog's filter calls the files */
+export const pickFiles = (files: FileApi, label: string, kind: string, extensions: string[], icon = "upload_file"): AddonUploadSource => ({
     label,
     icon,
-    pick: (dir) => files.importFiles(dir, PANEL_ID, { filters: [{ name: label.replace(/^Upload /, ""), extensions }] }),
+    pick: (dir) => files.importFiles(dir, PANEL_ID, { filters: [{ name: kind, extensions }] }),
 });
 
 export const pickFolder = (files: FileApi, label: string): AddonUploadSource => ({

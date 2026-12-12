@@ -30,7 +30,7 @@ export const presets = () => [
 ] as const;
 
 export const options = (): readonly FactorioOption[] => [
-    { id: "name", label: t("games.shared.options.serverName"), description: t("games.factorio.options.serverNameDescription"), kind: "text", maxLength: 50, default: t("games.factorio.options.serverNameDefault"), restartRequired: true, setting: "name" },
+    { id: "name", label: t("games.shared.options.serverName"), description: t("games.factorio.options.serverNameDescription"), kind: "text", maxLength: 50, default: "Factorio", restartRequired: true, setting: "name" },
     { id: "description", label: t("games.factorio.options.descriptionLabel"), description: t("games.factorio.options.descriptionNote"), kind: "text", maxLength: 500, default: "", restartRequired: true, setting: "description" },
     { id: "password", label: t("games.shared.options.joinPassword"), kind: "secret", restartRequired: true },
     { id: "port", label: t("games.shared.options.port"), description: t("games.factorio.options.portDescription"), kind: "number", min: 1024, max: 65535, default: FACTORIO_DEFAULT_PORT, restartRequired: true, joinPort: true },

@@ -223,8 +223,8 @@ export function cs2Service(ctx: Server): GameService {
                 local.active = true;
                 local.secrets = [await joinPassword.value(), await loginToken.value()].filter(Boolean);
                 ctx.setState({ maxPlayers: Number(optionValue(options.find((o) => o.id === "maxplayers")!, ctx.settings)) });
-                await send("status").catch((err) => report(ctx, t("games.cs2.service.askWhoFailed"), err));
-            } else await removeSecrets().catch((err) => report(ctx, t("games.cs2.service.removePasswordsFailed"), err));
+                await send("status").catch((err) => report(ctx, "players-ask", t("games.cs2.service.askWhoFailed"), err));
+            } else await removeSecrets().catch((err) => report(ctx, "remove-passwords", t("games.cs2.service.removePasswordsFailed"), err));
         },
         async beforeRemove() { if (local.busy) throw new Error(t("games.cs2.service.waitForCurrent")); },
         async dispose() {
@@ -273,7 +273,7 @@ export function cs2Service(ctx: Server): GameService {
             };
         },
         async afterStop() {
-            await players.saveStats().catch((err) => report(ctx, t("games.shared.players.saveStatsFailed"), err));
+            await players.saveStats().catch((err) => report(ctx, "players-stats", t("games.shared.players.saveStatsFailed"), err));
             await removeSecrets();
         },
         isMutating: () => local.busy,
@@ -298,7 +298,7 @@ export function cs2Service(ctx: Server): GameService {
             // a status answer's player rows are read between its two markers
             if (line.trim() === STATUS_PLAYERS) local.status = [];
             else if (local.status && line.trim() === STATUS_END) {
-                applyStatus(local.status).catch((err) => report(ctx, t("games.cs2.service.readWhoFailed"), err));
+                applyStatus(local.status).catch((err) => report(ctx, "players-read", t("games.cs2.service.readWhoFailed"), err));
                 local.status = null;
             }
             else if (local.status) local.status!.push(line);

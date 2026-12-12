@@ -19,7 +19,7 @@ const map = (): OptionSection => ({ title: t("games.rust.options.map.title"), de
 const advanced = { tab: "advanced" } as const;
 
 export const options = (): readonly RustOption[] => [
-    { id: "hostname", label: t("games.shared.options.serverName"), kind: "text", maxLength: 64, default: t("games.rust.options.serverNameDefault"), restartRequired: false, convar: "server.hostname" },
+    { id: "hostname", label: t("games.shared.options.serverName"), kind: "text", maxLength: 64, default: "Rust Server", restartRequired: false, convar: "server.hostname" },
     { id: "description", label: t("games.rust.options.description"), description: t("games.rust.options.descriptionDescription"), kind: "text", maxLength: 512, default: "", restartRequired: false, convar: "server.description" },
     { id: "maxplayers", label: t("games.shared.options.maximumPlayers"), kind: "number", min: 1, max: 500, default: 50, restartRequired: false, convar: "server.maxplayers" },
     { id: "port", label: t("games.shared.options.port"), description: t("games.rust.options.portDescription"), kind: "number", min: 1, max: 65535, default: 28015, restartRequired: true, joinPort: true },

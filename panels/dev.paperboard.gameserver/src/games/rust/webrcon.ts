@@ -20,6 +20,8 @@ export class RustRconError extends Error {}
 export class RustRconUnreachable extends RustRconError {}
 /** The server sent nothing back for a command, as it does for one it doesn't know. */
 export class RustRconSilent extends RustRconError {}
+/** The server ended the connection, as it does when it quits. */
+export class RustRconClosed extends RustRconError {}
 
 /** A chat line the server pushes: a player's, or the console's own `say` (UserId "0"). */
 export interface RustChat {
@@ -83,7 +85,7 @@ export class RustRcon {
                 if (this.socket === socket) this.socket = null;
                 const waiting = [...this.waiting.values()];
                 this.waiting.clear();
-                for (const w of waiting) w.fail(new RustRconError(t("games.rust.webrcon.closed")));
+                for (const w of waiting) w.fail(new RustRconClosed(t("games.rust.webrcon.closed")));
             };
         }).finally(() => { this.opening = null; });
         return this.opening;

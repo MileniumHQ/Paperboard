@@ -38,7 +38,7 @@ function monitorReadiness(ctx: Server): void {
         ctx.console.say("error", t("service.lifecycle.startupFailed", { error: errorMessage(err) }));
         markStopRequested(ctx);
         // nobody awaits this: a kill that fails is said, or the server would sit "starting" in silence
-        await ctx.process.kill(ctx.game.primaryProcessId, "SIGKILL").catch((killErr) => report(ctx, t("service.lifecycle.failedStartNotEnded"), killErr));
+        await ctx.process.kill(ctx.game.primaryProcessId, "SIGKILL").catch((killErr) => report(ctx, "start-kill", t("service.lifecycle.failedStartNotEnded"), killErr));
     };
     const poll = async () => {
         if (!active()) { clearTimeout(expired); return; }
@@ -177,7 +177,7 @@ export async function startServerInstance(
         assertRecoverySettled(ctx, t("service.recoveryState.startingTheServer"));
         refuseIfHeld(ctx);
     }
-    catch (err) { report(ctx, t("service.lifecycle.notStarted"), err); throw err; }
+    catch (err) { report(ctx, "start", t("service.lifecycle.notStarted"), err); throw err; }
     // from here, with no await before it, a backup or restore waits for this start
     const starting = launchServer(ctx, carry);
     ctx.lifecycle.starting = starting;

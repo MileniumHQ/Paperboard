@@ -39,6 +39,9 @@ export interface PalworldMetrics {
 
 const TIMEOUT_MS = 15_000;
 
+/** Nothing answered on the REST port: the server is not listening (yet), as before its world has loaded. */
+export class PalworldUnreachable extends Error {}
+
 export class PalworldRest {
     constructor(private readonly port: number, private readonly password: string) {
         if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`Palworld's REST port is not a port: ${port}`);
@@ -59,7 +62,7 @@ export class PalworldRest {
                 signal: AbortSignal.timeout(TIMEOUT_MS),
             });
         } catch (err) {
-            throw new Error(t("games.palworld.rest.noAnswer", { endpoint, error: errorMessage(err) }));
+            throw new PalworldUnreachable(t("games.palworld.rest.noAnswer", { endpoint, error: errorMessage(err) }), { cause: err });
         }
         const text = await response.text();
         if (response.status === 401) throw new Error(t("games.palworld.rest.refusedPassword"));

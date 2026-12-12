@@ -166,7 +166,7 @@ export function valheimService(ctx: Server): GameService {
                     if (replay) break;
                     pushChat(ctx, { event: "join", sender: event.player.name, text: t("games.shared.players.joined", { player: event.player.name }) });
                     ctx.trigger(TRIGGER_IDS.playerJoined, event.player.name);
-                    lists().remember(event.player).catch((err) => report(ctx, t("games.valheim.service.recordPlayersFailed"), err));
+                    lists().remember(event.player).catch((err) => report(ctx, "players-record", t("games.valheim.service.recordPlayersFailed"), err));
                     break;
                 case "left":
                     publishOnline();
@@ -179,7 +179,7 @@ export function valheimService(ctx: Server): GameService {
                     void (async () => {
                         if (ctx.settings.version !== event.version) await ctx.updateSettings({ version: event.version });
                         ctx.setState({ serverVersion: event.version });
-                    })().catch((err) => report(ctx, t("games.valheim.service.versionRecordFailed"), err));
+                    })().catch((err) => report(ctx, "version", t("games.valheim.service.versionRecordFailed"), err));
                     break;
                 case "join-code":
                     local.session = { joinCode: event.code, address: event.address ?? local.session.address };
@@ -390,7 +390,7 @@ export function valheimService(ctx: Server): GameService {
         observeLine(raw) {
             const line = redact(raw.replace(/\r/g, ""), local.secrets);
             if (!line.trim()) return;
-            try { readLine(line); } catch (err) { report(ctx, t("games.valheim.service.logLineFailed"), err); }
+            try { readLine(line); } catch (err) { report(ctx, "log-line", t("games.valheim.service.logLineFailed"), err); }
             ctx.console.push(line, isError(line));
         },
         async assertFileAccess(file, write) {

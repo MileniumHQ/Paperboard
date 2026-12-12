@@ -187,7 +187,7 @@ export function workshopMods({ calls, files, serverVersion }: ServerPage): { kin
     itemClick: "detail",
 
     upload: {
-        sources: [pickFiles(files, t("lib.addons.plugins.uploadMods"), ["tmod"])],
+        sources: [pickFiles(files, t("lib.addons.plugins.uploadMods"), t("lib.addons.plugins.mods"), ["tmod"])],
         failureTitle: t("lib.addons.plugins.uploadModsFailed"),
         // checking the files and their references waits on any running change
         commit: (stage) => calls.terrariaModUpload({ stage }),

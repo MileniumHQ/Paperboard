@@ -14,7 +14,7 @@ import {
 } from "../serviceKit";
 import { trashDirName } from "../../service/trash";
 import { rust, options, RUST_APP_ID, type RustMapView, type RustOption, type RustWipeResult } from "./index";
-import { parseInfo, parsePlayers, RustRcon, RustRconSilent, type RustChat, type RustInfo, type RustPlayer } from "./webrcon";
+import { parseInfo, parsePlayers, RustRcon, RustRconClosed, RustRconSilent, type RustChat, type RustInfo, type RustPlayer } from "./webrcon";
 import { parseBanList, parseBansCfg, RustRoster, steamId, type RustBan } from "./roster";
 import { renderScale, worldPicture } from "./mapPicture";
 import { t } from "../../lang";
@@ -131,7 +131,7 @@ export function rustService(ctx: Server): GameService {
         local.rcon?.close();
         const client = new RustRcon(port, password);
         client.onChat = (chat) => observeChat(chat);
-        client.onProblem = (err) => report(ctx, t("games.rust.service.remoteConsole"), err);
+        client.onProblem = (err) => report(ctx, "remote-console", t("games.rust.service.remoteConsole"), err);
         local.rcon = client;
         local.secrets = [password];
     }
@@ -413,7 +413,7 @@ export function rustService(ctx: Server): GameService {
                 players.start(true);
                 void info()
                     .then((answer) => ctx.setState({ maxPlayers: answer.MaxPlayers }))
-                    .catch((err) => report(ctx, t("games.rust.service.playerLimitFailed"), err));
+                    .catch((err) => report(ctx, "player-limit", t("games.rust.service.playerLimitFailed"), err));
             }
         },
         async beforeRemove() { if (local.busy) throw new Error(t("games.rust.service.waitForCurrent")); },
@@ -481,7 +481,7 @@ export function rustService(ctx: Server): GameService {
         async stop() {
             // Rust saves, then quits; the connection closes before any answer
             try { await rcon().exec("quit", { until: () => false, timeoutMs: 120_000 }); }
-            catch (err) { if (!(err instanceof Error && err.message === t("games.rust.webrcon.closed"))) throw err; }
+            catch (err) { if (!(err instanceof RustRconClosed)) throw err; }
         },
         commandLine(command) {
             if (/[\r\n\0]/.test(command)) throw new Error(t("games.rust.service.singleLine"));

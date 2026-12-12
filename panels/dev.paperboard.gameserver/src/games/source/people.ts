@@ -107,8 +107,8 @@ export class SourcePlayers {
                 if (game.isPlayer(p.steamId)) {
                     pushChat(server, { event: "join", sender: p.name, text: t("games.shared.players.joined", { player: p.name }) });
                     server.trigger(TRIGGER_IDS.playerJoined, p.name);
-                    game.roster().remember(p.steamId, p.name).catch((err) => report(server, t("games.source.people.recordFailed", { player: p.name }), err));
-                    game.joined?.(player).catch((err) => report(server, t("games.source.people.joinCheckFailed", { player: p.name }), err));
+                    game.roster().remember(p.steamId, p.name).catch((err) => report(server, `players-record:${p.name}`, t("games.source.people.recordFailed", { player: p.name }), err));
+                    game.joined?.(player).catch((err) => report(server, `join-check:${p.name}`, t("games.source.people.joinCheckFailed", { player: p.name }), err));
                 }
                 return;
             }
@@ -123,15 +123,15 @@ export class SourcePlayers {
                 if (game.isPlayer(p.steamId) && name) {
                     pushChat(server, { event: "leave", sender: name, text: t("games.shared.players.left", { player: name }) });
                     server.trigger(TRIGGER_IDS.playerLeft, name);
-                    game.roster().remember(p.steamId, name).catch((err) => report(server, t("games.source.people.leaveRecordFailed", { player: name }), err));
-                    this.saveStats().catch((err) => report(server, t("games.source.people.statsFailed", { player: name }), err));
+                    game.roster().remember(p.steamId, name).catch((err) => report(server, `players-record:${name}`, t("games.source.people.leaveRecordFailed", { player: name }), err));
+                    this.saveStats().catch((err) => report(server, `players-stats:${name}`, t("games.source.people.statsFailed", { player: name }), err));
                 }
                 return;
             }
             case "renamed": {
                 const known = online.get(event.player.userId);
                 if (known) { known.name = event.name; this.#setOnline(); }
-                if (game.isPlayer(event.player.steamId)) game.roster().remember(event.player.steamId, event.name).catch((err) => report(server, t("games.source.people.recordFailed", { player: event.name }), err));
+                if (game.isPlayer(event.player.steamId)) game.roster().remember(event.player.steamId, event.name).catch((err) => report(server, `players-record:${event.name}`, t("games.source.people.recordFailed", { player: event.name }), err));
                 return;
             }
             case "entered": return;
@@ -174,7 +174,7 @@ export class SourcePlayers {
         unsaved[key] = (unsaved[key] ?? 0) + 1;
         if (!this.#statsTimer) this.#statsTimer = setTimeout(() => {
             this.#statsTimer = null;
-            this.saveStats().catch((err) => report(this.#game.server, t("games.shared.players.saveStatsFailed"), err));
+            this.saveStats().catch((err) => report(this.#game.server, "players-stats", t("games.shared.players.saveStatsFailed"), err));
         }, STATS_FLUSH_MS);
     }
     #unsavedOf(player: SourceOnline): SourceGathered {

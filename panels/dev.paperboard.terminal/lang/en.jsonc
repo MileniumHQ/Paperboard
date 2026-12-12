@@ -499,15 +499,6 @@
             "exitCodeDescription": "None when it was stopped, timed out or failed to start",
             "result": "How the Saved Command Ended",
             "resultDescription": "How it ended: Exit 0, Stopped, Timed out, or why it failed"
-        },
-        // what a run or a shell's end reads as in a block's value
-        "results": {
-            "exit": "Exit {code}",
-            "noExitCode": "Ended without an exit code",
-            "stopped": "Stopped",
-            "timedOut": "Timed out",
-            "running": "Running",
-            "notRunYet": "Not run yet"
         }
     }
 }

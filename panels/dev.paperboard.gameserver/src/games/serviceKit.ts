@@ -60,16 +60,17 @@ export const hostSupportHere = (game: GameDefinition, options: GameOptions = { s
 /**
  * Background work has no caller to throw to: its failure is a line in the
  * server's console, and the panel's problem under the server's name until
- * the same work reports again or clears it (settle).
+ * the same work reports again or clears it (settle). `id` names the work and
+ * never changes; `what` is how it reads, in the language shown.
  */
-export function report(ctx: Server, what: string, err: unknown) {
+export function report(ctx: Server, id: string, what: string, err: unknown) {
     const message = errorMessage(err);
     ctx.console.say("error", t("games.shared.report.consoleLine", { what, message }));
-    problemsApi.report(PANEL_ID, { key: `${ctx.id}:${what}`, title: t("games.shared.report.title", { server: ctx.name, what }), message });
+    problemsApi.report(PANEL_ID, { key: `${ctx.id}:${id}`, title: t("games.shared.report.title", { server: ctx.name, what }), message });
 }
-/** The work `report` said failed (the same `what`) has worked since: its problem goes. */
-export function settle(ctx: Server, what: string) {
-    problemsApi.clear(PANEL_ID, `${ctx.id}:${what}`);
+/** The work `report` said failed (the same `id`) has worked since: its problem goes. */
+export function settle(ctx: Server, id: string) {
+    problemsApi.clear(PANEL_ID, `${ctx.id}:${id}`);
 }
 /** Adds a message to the chat and returns it as triggers send it. */
 export function pushChat(ctx: Server, message: Omit<ChatMessage, "id" | "timestamp">): ChatMessage {
@@ -111,13 +112,13 @@ export function playerPoller<P extends { name: string }>(ctx: Server, spec: {
             state.asking = false;
             const message = errorMessage(err);
             // one notice in the console per failure, not one every few seconds
-            if (message !== state.error && ctx.state.serverStatus === "online") report(ctx, t("games.shared.players.listFailed", { game: spec.game }), err);
+            if (message !== state.error && ctx.state.serverStatus === "online") report(ctx, "players-list", t("games.shared.players.listFailed", { game: spec.game }), err);
             state.error = message;
             return;
         }
         if (asked !== state.latest) return;
         state.asking = false;
-        if (state.error) settle(ctx, t("games.shared.players.listFailed", { game: spec.game }));
+        if (state.error) settle(ctx, "players-list");
         state.error = "";
         const before = new Map(state.online.map((p) => [spec.id(p), p]));
         const now = new Map(players.map((p) => [spec.id(p), p]));
@@ -137,7 +138,7 @@ export function playerPoller<P extends { name: string }>(ctx: Server, spec: {
                 ctx.trigger(TRIGGER_IDS.playerLeft, p.name);
             }
         }
-        spec.remember(players).catch((err) => report(ctx, t("games.shared.players.recordFailed", { game: spec.game }), err));
+        spec.remember(players).catch((err) => report(ctx, "players-record", t("games.shared.players.recordFailed", { game: spec.game }), err));
     }
     function stop() {
         if (state.timer) clearInterval(state.timer);
@@ -281,7 +282,7 @@ export async function resumeIfMarked(ctx: Server, after: string): Promise<void> 
     if (!(await takeResume(ctx)) || (await ctx.process.exists(ctx.game.primaryProcessId))) return;
     // lifecycle reaches every game's service, which import this module
     const { startServerInstance } = await import("../service/lifecycle");
-    await startServerInstance(ctx).catch((err) => report(ctx, t("games.shared.startAgainFailed", { after }), err));
+    await startServerInstance(ctx).catch((err) => report(ctx, "start-again", t("games.shared.startAgainFailed", { after }), err));
 }
 
 /**

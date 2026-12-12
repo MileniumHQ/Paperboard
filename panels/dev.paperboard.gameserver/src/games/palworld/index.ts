@@ -18,7 +18,7 @@ const rate = (key: string, label: string, max = 5, min = 0.1): PalworldOption =>
 const advanced = { tab: "advanced" } as const;
 
 export const options = (): readonly PalworldOption[] => [
-    { id: "ServerName", label: t("games.shared.options.serverName"), kind: "text", maxLength: 64, default: t("games.palworld.options.serverNameDefault"), restartRequired: true, ...ini("ServerName", "string") },
+    { id: "ServerName", label: t("games.shared.options.serverName"), kind: "text", maxLength: 64, default: "Default Palworld Server", restartRequired: true, ...ini("ServerName", "string") },
     { id: "ServerDescription", label: t("games.palworld.options.description"), kind: "text", maxLength: 256, default: "", restartRequired: true, scope: "overview", ...ini("ServerDescription", "string") },
     { id: "password", label: t("games.shared.options.joinPassword"), kind: "secret", restartRequired: true },
     { id: "ServerPlayerMaxNum", label: t("games.shared.options.maximumPlayers"), kind: "number", min: 1, max: 32, default: 32, restartRequired: true, ...ini("ServerPlayerMaxNum", "int") },

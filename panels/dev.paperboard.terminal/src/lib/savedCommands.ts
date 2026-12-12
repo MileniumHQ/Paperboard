@@ -86,8 +86,8 @@ export interface SavedCommandsDeps {
     /** Whether the daemon still has this child. */
     exists(procId: string): Promise<boolean>;
     publish(view: SavedCommandsView): void;
-    /** Something failed that no command or button can show (a run left over from before a restart that wouldn't stop): told to the person. */
-    problem(title: string, message: string): void;
+    /** Something failed that no command or button can show (a run left over from before a restart that wouldn't stop): told to the person, one problem per `key`. */
+    problem(key: string, title: string, message: string): void;
     /** A run of a command that is still saved ended: its outcome, as the view now shows it. */
     onFinished?(command: SavedCommand, outcome: Exclude<CommandRun, { state: "running" }>): void;
     now?: () => number;
@@ -545,14 +545,14 @@ export class SavedCommands {
             if (!known) {
                 // removed while it ran: nothing can show it, so it must not keep running
                 await this.deps.kill(rec.procId).catch((err) =>
-                    this.deps.problem(t("savedCommandErrors.removedRunNotStopped"), t("service.problemOf", { id: rec.procId, error: errorMessage(err) })),
+                    this.deps.problem(`run-not-stopped:${rec.procId}`, t("savedCommandErrors.removedRunNotStopped"), t("service.problemOf", { id: rec.procId, error: errorMessage(err) })),
                 );
                 continue;
             }
             if (this.live.has(rec.commandId)) {
                 // one run per command: a second record is a stray
                 await this.deps.kill(rec.procId).catch((err) =>
-                    this.deps.problem(t("savedCommandErrors.secondRunNotStopped"), t("service.problemOf", { id: rec.procId, error: errorMessage(err) })),
+                    this.deps.problem(`run-not-stopped:${rec.procId}`, t("savedCommandErrors.secondRunNotStopped"), t("service.problemOf", { id: rec.procId, error: errorMessage(err) })),
                 );
                 continue;
             }
@@ -566,7 +566,7 @@ export class SavedCommands {
         try {
             await this.transaction(() => this.save());
         } catch (err) {
-            this.deps.problem(t("savedCommandErrors.runsNotRecorded"), errorMessage(err));
+            this.deps.problem("runs-record", t("savedCommandErrors.runsNotRecorded"), errorMessage(err));
         }
     }
 
@@ -609,7 +609,7 @@ export class SavedCommands {
         }
         // a stop waiting on this run ends once the outcome is on record
         this.transaction(() => this.save())
-            .catch((err) => this.deps.problem(t("savedCommandErrors.lastRunNotSaved"), t("service.problemOf", { id: live.commandId, error: errorMessage(err) })))
+            .catch((err) => this.deps.problem(`last-run:${live.commandId}`, t("savedCommandErrors.lastRunNotSaved"), t("service.problemOf", { id: live.commandId, error: errorMessage(err) })))
             .finally(() => live.onSettled?.());
     }
 
@@ -649,7 +649,7 @@ export class SavedCommands {
         this.transaction(async () => {
             if (this.unshared || this.copied === JSON.stringify(this.commands)) return;
             await this.save();
-        }).catch((err) => this.deps.problem(t("savedCommandErrors.fileNotWritten"), errorMessage(err)));
+        }).catch((err) => this.deps.problem("commands-file", t("savedCommandErrors.fileNotWritten"), errorMessage(err)));
     }
 
     private docNow(): SavedCommandsDoc {

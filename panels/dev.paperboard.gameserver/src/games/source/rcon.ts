@@ -81,6 +81,8 @@ export class RconError extends Error {}
  * attempt (an internet scanner). Worth asking again.
  */
 export class RconNoAnswer extends RconError {}
+/** The server ended the connection, as it does when it quits. */
+export class RconClosed extends RconError {}
 
 /**
  * How a server ends its replies. "mirrored": a Source server's reply can span
@@ -188,8 +190,8 @@ export class SourceRcon {
             this.deliver();
         });
         // a server that quits or restarts may reset the connection rather than close it
-        socket.on("error", (err: NodeJS.ErrnoException) => this.fail(err.code === "ECONNRESET" || err.code === "EPIPE" ? new RconError(t("games.source.rcon.closed", { label: this.label })) : err));
-        socket.on("close", () => this.fail(new RconError(t("games.source.rcon.closed", { label: this.label }))));
+        socket.on("error", (err: NodeJS.ErrnoException) => this.fail(err.code === "ECONNRESET" || err.code === "EPIPE" ? new RconClosed(t("games.source.rcon.closed", { label: this.label })) : err));
+        socket.on("close", () => this.fail(new RconClosed(t("games.source.rcon.closed", { label: this.label }))));
     }
 
     private pending: RconPacket[] = [];

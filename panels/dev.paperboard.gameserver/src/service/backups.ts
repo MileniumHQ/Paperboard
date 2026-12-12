@@ -112,7 +112,7 @@ function contentsOf(host: BackupsHost, server: Server): BackupContents {
  */
 async function letGo(server: Server, what: string): Promise<void> {
     server.backupHold = null;
-    await server.game.backup.after().catch((err) => report(server, t("service.backups.couldNotCarryOn", { what }), err));
+    await server.game.backup.after().catch((err) => report(server, "backup-after", t("service.backups.couldNotCarryOn", { what }), err));
     await resumeIfMarked(server, what);
 }
 
@@ -212,7 +212,7 @@ export function backupHooks(host: BackupsHost) {
 
 async function makeBackup(server: Server, label: string | null, signal?: AbortSignal): Promise<BackupRecord> {
     let record: BackupRecord;
-    const failed = (what: string, err: unknown) => report(server, what, err);
+    const failed = (id: string, what: string, err: unknown) => report(server, id, what, err);
     try {
         record = await backupApi.create(PANEL_ID, { target: server.id, ...(label ? { label } : {}), signal });
     } catch (err) {
@@ -285,7 +285,7 @@ export async function newFromBackup(host: BackupsHost, { id, name, backupId, tar
     server.console.say("info", t("service.backups.downloading", { game: server.definition.name }));
     void serverOperation(server, () => server.game.installUpdate!())
         .then(() => server.console.say("info", t("service.backups.downloaded", { game: server.definition.name })))
-        .catch((err) => report(server, t("service.backups.downloadFailed", { game: server.definition.name }), err));
+        .catch((err) => report(server, "backup-download", t("service.backups.downloadFailed", { game: server.definition.name }), err));
 }
 
 /** The servers this computer reaches backups of, and why any location of theirs couldn't be read. */
@@ -406,8 +406,8 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
                 return kept === undefined ? null : prune(server, kept);
             });
             result = { at: new Date(now()).toISOString(), ok: message === null, message };
-            if (message === null) settle(server, routineFailed());
-            else report(server, routineFailed(), new Error(message));
+            if (message === null) settle(server, "backup-routine");
+            else report(server, "backup-routine", routineFailed(), new Error(message));
         } catch (err) {
             if (isLocationAway(err)) {
                 // not a failure: it stays due, and runs once the location is back
@@ -415,7 +415,7 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
             } else {
                 retrySoon = true;
                 result = { at: new Date(now()).toISOString(), ok: false, message: errorMessage(err).slice(0, 500) };
-                report(server, routineFailed(), err);
+                report(server, "backup-routine", routineFailed(), err);
             }
         }
         try {
@@ -435,7 +435,7 @@ export function routineBackups(host: BackupsHost, now = () => Date.now()) {
         } catch (err) {
             // the backup stays due in the saved servers; waiting keeps it from running again at once
             backoffUntil = now() + RETRY_MS;
-            report(server, t("service.backups.resultNotSaved"), err);
+            report(server, "backup-result", t("service.backups.resultNotSaved"), err);
         }
     }
 

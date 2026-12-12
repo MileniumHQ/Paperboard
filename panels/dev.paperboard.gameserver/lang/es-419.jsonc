@@ -1082,6 +1082,7 @@
                 "listFailed": "No se pudo leer la carpeta de paquetes de datos",
                 "chooseVersion": "Elige una versión del servidor antes de explorar paquetes de datos.",
                 "uploadZips": "Subir zips",
+                "zipFiles": "Archivos zip",
                 "uploadFolder": "Subir carpeta",
                 "uploadFailed": "No se pudieron agregar los paquetes de datos",
                 "addedMessage": "Se cargan tras una recarga o un reinicio: {names}.",
@@ -1137,7 +1138,9 @@
                 "listFailed": "No se pudo leer {dir}/",
                 "recommendedVersion": "v{version} · Recomendada",
                 "uploadMods": "Subir mods",
+                "mods": "Mods",
                 "uploadPlugins": "Subir plugins",
+                "plugins": "Plugins",
                 "uploadModsFailed": "No se pudieron agregar los mods",
                 "uploadPluginsFailed": "No se pudieron agregar los plugins",
                 "addedMessage": "Se cargan la próxima vez que inicie el servidor: {names}.",
@@ -3651,8 +3654,7 @@
                 "balance": {
                     "title": "Equilibrio del juego",
                     "description": "Multiplicadores de las tasas normales de Palworld. 1 es el valor predeterminado del juego."
-                },
-                "serverNameDefault": "Servidor de Palworld predeterminado"
+                }
             },
             "service": {
                 "bansOnline": "Inicia el servidor para vetar o quitar el veto a jugadores; Palworld guarda su propia lista de vetados",
@@ -4211,7 +4213,6 @@
         },
         "tf2": {
             "options": {
-                "serverNameDefault": "Servidor de Team Fortress 2",
                 "timeLimit": "Límite de tiempo",
                 "timeLimitDescription": "Minutos en un mapa antes del siguiente. 0 juega hasta el límite de victorias.",
                 "winLimit": "Límite de victorias",
@@ -4256,7 +4257,6 @@
                 "armsRace": "Carrera de armamentos"
             },
             "options": {
-                "serverNameDefault": "Servidor de Counter-Strike 2",
                 "botsDescription": "Los bots llenan los equipos hasta esta cantidad de jugadores.",
                 "botDifficulty": "Dificultad de los bots",
                 "botDifficultyChoices": {
@@ -4297,7 +4297,6 @@
                 "description": "Reglas del modo de juego Sandbox. Los demás modos de juego las ignoran."
             },
             "options": {
-                "serverNameDefault": "Servidor de Garry's Mod",
                 "gameModeDescription": "El nombre de la carpeta de un modo de juego, como sandbox o terrortown. Uno de la colección del Workshop funciona una vez que el servidor lo descargue.",
                 "workshopCollection": "Colección del Workshop",
                 "workshopCollectionDescription": "El enlace o el id de una colección del Steam Workshop. El servidor descarga sus complementos en cada inicio. Vacío para ninguna.",
@@ -4339,8 +4338,7 @@
                 "map": {
                     "title": "Mapa",
                     "description": "Un tamaño o una semilla nuevos crean un mapa nuevo y vacío. El mapa anterior y lo que los jugadores construyeron en él se quedan en la carpeta del servidor."
-                },
-                "serverNameDefault": "Servidor de Rust"
+                }
             },
             "service": {
                 "bansNeedServer": "Inicia el servidor para vetar o quitar el veto a jugadores; Rust guarda su propia lista de vetados",
@@ -4572,9 +4570,7 @@
                     "title": "Modificadores del mundo",
                     "description": "Se aplican en cada inicio, como los define el menú de mundo del propio juego. El preajuste va primero; un modificador definido aquí lo cambia."
                 },
-                "normal": "Normal",
-                "serverNameDefault": "Valheim",
-                "worldDefault": "Dedicado"
+                "normal": "Normal"
             },
             "windowsRefusal": "Paperboard aún no puede detener el servidor de Valheim para Windows de modo que guarde su mundo. Ejecútalo en una computadora con Linux.",
             "service": {
@@ -4726,8 +4722,7 @@
                 "listing": {
                     "title": "Lista de servidores",
                     "description": "Dónde encuentran el servidor los jugadores en el menú multijugador del juego. Una conexión directa a su dirección siempre funciona."
-                },
-                "serverNameDefault": "Factorio"
+                }
             },
             "presets": {
                 "default": "Predeterminado",
