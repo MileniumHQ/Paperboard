@@ -8,7 +8,9 @@ import "./shell.css";
 import { batch, type Component, createEffect, createMemo, createRenderEffect, createSignal, on, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { getVarCss, PaperProvider, PaperFlex, PaperModal, showError, showToast } from "@mileniumhq/paperui";
-import { computersApi, isBrowserShell, quitApi, type ComputerInfo } from "./lib/shell";
+import { currentLanguage, type Language } from "@mileniumhq/paperapi/strings";
+import { computersApi, isBrowserShell, quitApi, shellApi, type ComputerInfo } from "./lib/shell";
+import { reloadShowingSettings, takeSettingsAfterReload } from "./lib/languageChange";
 import { setFrameLook, setMobileMode } from "./lib/frameLook";
 import { showsNoComputers } from "./lib/hostComputers";
 import { shownComputers } from "./lib/phoneComputers";
@@ -230,8 +232,24 @@ const App: Component<AppProps> = (props) => {
         refreshPanels: refreshPanelsForComputer,
     });
 
-    const [settingsOpen, setSettingsOpen] = createSignal(false);
-    const [settingsPlace, setSettingsPlace] = createSignal<SettingsPlace>({ section: "general" });
+    // a language change reloads the window into Settings again (languageChange.ts)
+    const reopened = takeSettingsAfterReload();
+    const [settingsOpen, setSettingsOpen] = createSignal(reopened !== null);
+    const [settingsPlace, setSettingsPlace] = createSignal<SettingsPlace>(reopened ?? { section: "general" });
+    const changeLanguage = async (language: Language) => {
+        // the reload closes every page: one with unsaved work is asked first
+        if (!(await nav.mayClosePanels(openedPanels()))) return;
+        await handleAppSettingsChange({ ...appSettings(), language });
+        // main has followed the saved settings, unless saving them failed (said as a toast)
+        let shown: Language;
+        try {
+            shown = await shellApi.getLanguage();
+        } catch (err) {
+            showError(t("languageFailed.title"), err);
+            return;
+        }
+        if (shown !== currentLanguage()) reloadShowingSettings(settingsPlace());
+    };
 
     const computerDialogs = createComputerDialogs({
         computers,
@@ -439,6 +457,7 @@ const App: Component<AppProps> = (props) => {
                     get compact() { return mobile(); },
                     get settings() { return appSettings(); },
                     onChange: handleAppSettingsChange,
+                    onLanguage: (language) => void changeLanguage(language),
                     get host() { return props.hostSettings; },
                     get appearance() { return props.appearance; },
                     get loadError() { return loadError(); },

@@ -3,7 +3,7 @@
 // event.senderFrame.url is checked via shellGuard: panel:// origins get a
 // typed PANEL_IPC_REFUSED, never an answer.
 import { type IpcMain, type IpcMainInvokeEvent, type WebContents, BrowserWindow, app, dialog, nativeTheme, shell } from "electron";
-import { syncTitleBarOverlays, applyNativeTheme, applyRunOnStartup, currentGraphics, readAppSettings } from "../appSettings";
+import { syncTitleBarOverlays, applyLanguage, applyNativeTheme, applyRunOnStartup, currentGraphics, readAppSettings } from "../appSettings";
 import * as path from "path";
 import { logger } from "daemon/core/logger";
 import { getAppUpdateState } from "../appUpdateSession";
@@ -94,6 +94,7 @@ export function logRendererMessage({ level, message }: SendArgs<"renderer-log">)
 export async function applySavedAppSettings(): Promise<string | null> {
     const settings = readAppSettings();
     applyNativeTheme(settings);
+    applyLanguage(settings);
     const loginItemError = applyRunOnStartup(settings);
     syncTitleBarOverlays();
     return loginItemError;

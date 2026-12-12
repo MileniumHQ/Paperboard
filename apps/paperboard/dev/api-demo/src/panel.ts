@@ -5,6 +5,7 @@ import "@mileniumhq/paperui/style.css";
 import "./style.css";
 import { backupApi, createPanelBridge, fileApi, type BackupRecord } from "@mileniumhq/paperapi";
 import { PANEL_ID } from "./panelId";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 const NOTE = "note.txt";
 const bridge = createPanelBridge<{ startedAt: number; noteAtStart: string }>({ panelId: PANEL_ID, defaultState: { startedAt: 0, noteAtStart: "" } });
@@ -48,7 +49,7 @@ const failure = (what: string, err: unknown) => say(`${what} failed: ${err insta
 const showService = () => {
     const { startedAt, noteAtStart } = bridge.getState();
     $("[data-out=service]").textContent = startedAt
-        ? `The service started at ${new Date(startedAt).toLocaleTimeString()} and read the note as "${noteAtStart.slice(0, 60)}".`
+        ? `The service started at ${new Date(startedAt).toLocaleTimeString(currentLanguage())} and read the note as "${noteAtStart.slice(0, 60)}".`
         : "The service has not answered yet.";
 };
 bridge.onStateChange(showService);
@@ -83,18 +84,18 @@ function backupRow(backup: BackupRecord): HTMLLIElement {
     const row = document.createElement("li");
     row.className = "row";
     const text = document.createElement("span");
-    text.textContent = `${new Date(backup.createdAt).toLocaleString()}${backup.label ? `, ${backup.label}` : ""}, ${backup.size} bytes, version ${backup.panelVersion ?? "unknown"}`;
+    text.textContent = `${new Date(backup.createdAt).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" })}${backup.label ? `, ${backup.label}` : ""}, ${backup.size} bytes, version ${backup.panelVersion ?? "unknown"}`;
     const restore = Object.assign(document.createElement("button"), { type: "button", textContent: "Restore" });
-    restore.setAttribute("aria-label", `Restore the backup from ${new Date(backup.createdAt).toLocaleString()}`);
+    restore.setAttribute("aria-label", `Restore the backup from ${new Date(backup.createdAt).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" })}`);
     restore.addEventListener("click", () =>
         run(`Restoring ${backup.id}`, async () => {
             await backupApi.restore(PANEL_ID, backup.id);
             await Promise.all([loadNote(), bridge.refreshState()]);
-            return `Restored the backup from ${new Date(backup.createdAt).toLocaleString()}.`;
+            return `Restored the backup from ${new Date(backup.createdAt).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" })}.`;
         }),
     );
     const remove = Object.assign(document.createElement("button"), { type: "button", textContent: "Delete" });
-    remove.setAttribute("aria-label", `Delete the backup from ${new Date(backup.createdAt).toLocaleString()}`);
+    remove.setAttribute("aria-label", `Delete the backup from ${new Date(backup.createdAt).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" })}`);
     remove.addEventListener("click", () =>
         run(`Deleting ${backup.id}`, async () => {
             await backupApi.delete(PANEL_ID, backup.id);

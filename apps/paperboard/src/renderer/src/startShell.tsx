@@ -24,7 +24,7 @@ function NoServer(props: { message: string }) {
 }
 
 // Connects the shell to its host's daemon, then draws `view`. Every shell
-// starts here: the desktop app's window (main.tsx) and any host that places
+// starts here: the desktop app's window (desktopShell.tsx) and any host that places
 // App differently.
 export function startShell(view: () => JSX.Element): void {
     const boot = async () => {

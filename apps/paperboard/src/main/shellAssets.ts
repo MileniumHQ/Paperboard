@@ -10,6 +10,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { lookupMime } from "daemon/core/mime";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 export const SHELL_SCHEME = "paperboard";
 export const SHELL_HOST = "shell";
@@ -40,7 +41,8 @@ export async function readShellFile(rendererDir: string, pathname: string): Prom
     const ext = path.extname(file).toLowerCase();
     return {
         ok: true,
-        data,
+        // a page's words are in the language its document says (PaperAPI's strings)
+        data: ext === ".html" ? Buffer.from(withLanguage(data.toString("utf8"), currentLanguage())) : data,
         headers: {
             "Content-Type": lookupMime(ext),
             "X-Content-Type-Options": "nosniff",
@@ -50,4 +52,9 @@ export async function readShellFile(rendererDir: string, pathname: string): Prom
             "Referrer-Policy": "no-referrer",
         },
     };
+}
+
+/** The document with `lang` on its root, replacing one it was written with. */
+export function withLanguage(html: string, language: string): string {
+    return html.replace(/<html\b([^>]*)>/i, (_tag, attributes: string) => `<html${attributes.replace(/\slang\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/i, "")} lang="${language}">`);
 }

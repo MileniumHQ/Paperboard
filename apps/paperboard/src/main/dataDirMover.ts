@@ -22,6 +22,8 @@ import type { DataDirMoveAction, DataDirMoveState } from "../shared/dataDirMove"
 import { alive, cancelDataDirMove, makeDataDirMove, MovedWithLeftovers, pendingMove, type PendingMove } from "./dataDirMove";
 import { moveProfileDir, profileInUse } from "./electronData";
 import { t } from "../shared/lang";
+import { setLanguage } from "@mileniumhq/paperapi/strings";
+import { readAppLanguage } from "./appSettings";
 
 /** How often the old folder is looked at again while something runs from it. */
 const WAIT_POLL_MS = 1000;
@@ -105,6 +107,8 @@ export function runDataDirMove(): void {
     const fromWindow = (event: IpcMainInvokeEvent) => window !== null && !window.isDestroyed() && event.sender === window.webContents;
 
     void app.whenReady().then(async () => {
+        // its window and the words it logs, in the language chosen in Settings
+        setLanguage(readAppLanguage());
         window = new BrowserWindow({
             width: 480,
             height: 300,

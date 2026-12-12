@@ -5,6 +5,7 @@
 // the contract first; each transport owns its own caller check (senderFrame
 // origin for IPC, session cookie + Origin for HTTP). Window and updater
 // calls stay Electron-only in shelldata.ts.
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import * as path from "path";
 import connectionPool, { LOCAL_COMPUTER_NAME } from "./papercrane/ConnectionPool";
 import discovery from "./discovery";
@@ -177,6 +178,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         // command-line switches the shell honors, e.g. --mobile
         "launch-options": () => deps.launchOptions(),
         graphics: () => deps.graphics(),
+        language: () => currentLanguage(),
         "app-settings-changed": () => deps.appSettingsChanged(),
         "issue-details": async () => {
             const text = await collectIssueDetails();

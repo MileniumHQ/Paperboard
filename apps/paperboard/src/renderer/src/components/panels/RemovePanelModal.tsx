@@ -5,6 +5,7 @@ import { logToMain, type ComputerInfo } from "../../lib/shell";
 import { reached } from "../launcher/launcherPanels";
 import { removePanel, removesFrom } from "./removePanel";
 import { t } from "../../../../shared/lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 export interface RemoveTarget {
     compId: string;
@@ -46,7 +47,7 @@ const RemovePanelModal: Component<RemovePanelModalProps> = (props) => {
     );
 
     const mesh = createMemo(() => removesFrom(props.target?.compId, props.computers));
-    const list = new Intl.ListFormat("en", { type: "conjunction" });
+    const list = new Intl.ListFormat(currentLanguage(), { type: "conjunction" });
     const names = (on: boolean) => list.format(mesh().filter((computer) => reached(computer) === on).map((computer) => computer.name));
     const reachable = () => mesh().some(reached);
     const several = () => mesh().length > 1;

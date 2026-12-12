@@ -5,7 +5,7 @@ import BackupLocations from "../backups/BackupLocations";
 import ComputerSettings from "../computer/ComputerSettings";
 import type { AppSettingsPage } from "./appSettingsPage";
 import AppearanceSettings from "./AppearanceSettings";
-import GeneralSettings, { hasGeneral } from "./GeneralSettings";
+import GeneralSettings from "./GeneralSettings";
 import ComputersSettings from "./ComputersSettings";
 import PanelPermissionSettings from "./PanelPermissionSettings";
 import EndpointsSettings from "./EndpointsSettings";
@@ -81,7 +81,7 @@ export default function SettingsModal(props: {
         // browser mode runs no updates and leaves permissions to the browser, and a phone doesn't update itself
         if (id === "permissions") return props.panelName !== undefined && !isBrowserShell();
         if (id === "updates") return !props.compact && !isBrowserShell();
-        return id !== "general" || hasGeneral(props.app);
+        return true;
     };
     const sections = createMemo(() => SECTIONS.filter((section) => has(section.id)));
     // a section this host doesn't have, or a computer that was removed, is left

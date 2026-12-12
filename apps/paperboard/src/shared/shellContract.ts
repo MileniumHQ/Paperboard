@@ -6,6 +6,7 @@
 //
 // `browser` marks what browser mode serves too. Everything else needs a
 // window: updates, native dialogs, permissions and quitting.
+import type { Language } from "@mileniumhq/paperapi/strings";
 import type { BackupLocation, ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
 import type { AppUpdateState } from "./appUpdate";
 import type { CloudKind } from "./cloudLocations";
@@ -188,6 +189,7 @@ export const SHELL_CALLS = {
     "app-version": { browser: true },
     "launch-options": { browser: true },
     graphics: { browser: true },
+    language: { browser: true },
     "app-settings-changed": { browser: true },
     "issue-details": { browser: true },
     "issue-send": { browser: true },
@@ -297,6 +299,8 @@ export interface ShellCallContract {
     "app-version": { args: void; answer: string };
     "launch-options": { args: void; answer: LaunchOptions };
     graphics: { args: void; answer: Graphics };
+    // the language Paperboard shows: the one chosen in Settings, else the system's
+    language: { args: void; answer: Language };
     // settings saved over the daemon still need main's side effects: why
     // Run on startup couldn't be applied, or null
     "app-settings-changed": { args: void; answer: string | null };

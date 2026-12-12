@@ -210,6 +210,12 @@ export default function InstallDoc() {
                 Turn on <b>Run on startup</b> in <b>Settings</b>. Paperboard then opens when you sign in.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="language">Language</PaperText>
+            <PaperText preset="body" as="p">
+                Paperboard shows in English, Spanish or French. It starts in your computer's language when it has it, and English when it doesn't.
+                To pick another, choose it under <b>Language</b> in <b>Settings → General</b>. Paperboard and its panels open again in it, back where you were.
+            </PaperText>
+
             <PaperText preset="subheader" as="h2" id="updates">Updates</PaperText>
             <PaperText preset="body" as="p">
                 Each time Paperboard opens, and every 6 hours while it runs, it checks for a new version of the app, of every installed panel, and of the server daemon on your connected computers.

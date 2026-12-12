@@ -18,6 +18,10 @@
         "title": "No local server",
         "description": "Paperboard could not connect to its local server: {message}"
     },
+    "languageFailed": {
+        "title": "Couldn't read which language to show",
+        "message": "English shows until Paperboard restarts. {reason}"
+    },
     "launchOptionsFailed": {
         "title": "Couldn't read how Paperboard was started",
         "message": "The desktop layout shows until Paperboard restarts. {reason}"
@@ -657,7 +661,9 @@
         "signOutTitle": "Sign out of this browser",
         "signOutHint": "Its other tabs sign out too. To come back, choose Open in Browser from Paperboard's icon in the taskbar or menu bar.",
         "signOut": "Sign Out",
-        "signOutFailed": "Couldn't sign out"
+        "signOutFailed": "Couldn't sign out",
+        "language": "Language",
+        "languageHint": "Paperboard and its panels show in it."
     },
     "dataDir": {
         "title": "Paperboard folder",
@@ -716,6 +722,7 @@
         "paperboardLicenseHint": "Your Paperboard experience",
         "mitLicense": "MIT license",
         "mitLicenseHint": "Applies to SDKs",
+        "twemojiHint": "The language flags",
         "view": "View",
         "viewLicense": "View {license} license",
         "viewNamed": "View {license}"

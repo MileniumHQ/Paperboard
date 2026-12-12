@@ -92,6 +92,12 @@ export function injectFrameLook(html: string, mobile: boolean, look: FrameLook |
     return insertAtHeadStart(html, `<script>${writes.join("")}</script>`);
 }
 
+// The language Paperboard shows, as the document's lang, before any of the
+// panel's scripts read it (PaperAPI's strings); a change reloads the window
+export function injectLanguage(html: string, language: string): string {
+    return insertAtHeadStart(html, `<script>document.documentElement.lang=${JSON.stringify(language)};</script>`);
+}
+
 /** What a panel's frame loads when its page can't be served: it answers the
  * shell's challenge with why, as a page that failed to start does. */
 export function refusedPanelDocument(reason: string, nonce: string): string {

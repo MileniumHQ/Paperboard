@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import { PaperError } from "@mileniumhq/paperui";
+import type { Language } from "@mileniumhq/paperapi/strings";
 import type { AppSettingsData } from "../../lib/appSettings";
 import type { HostSettingsGroup } from "./HostSettings";
 import { t } from "../../../../shared/lang";
@@ -8,6 +9,8 @@ import { t } from "../../../../shared/lang";
 export interface AppSettingsPage {
     settings: AppSettingsData;
     onChange: (next: AppSettingsData) => void;
+    /** saves the language and shows the window in it */
+    onLanguage: (language: Language) => void;
     /** the phone layout: only what applies on a phone */
     compact?: boolean;
     /** why the stored settings couldn't be read: none of them shows, only the failure, with Try again */

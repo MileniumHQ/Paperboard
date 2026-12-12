@@ -2,6 +2,7 @@
 // panel:// protocol handler and the browser-mode HTTP host both answer
 // with servePanelAsset — one implementation of containment, credential
 // injection and CSP, so the two hosts cannot drift apart.
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import * as fs from "fs";
 import * as path from "path";
 import { STATUS_CODES } from "http";
@@ -18,7 +19,7 @@ import {
     buildPanelCsp,
     remotePanelHtmlCsp,
 } from "./panelAssets";
-import { injectCraneBootstrap, injectCspNonce, injectFrameLook, injectUnselectable, refusedPanelDocument } from "../shared/panelDocument";
+import { injectCraneBootstrap, injectCspNonce, injectFrameLook, injectLanguage, injectUnselectable, refusedPanelDocument } from "../shared/panelDocument";
 import { launchOptionsFromArgv } from "../shared/launchOptions";
 import type { FrameLook } from "@mileniumhq/paperapi/frameLook";
 import { t } from "../shared/lang";
@@ -56,14 +57,17 @@ function credentialedDocument(html: string, headers: Record<string, string>): Re
     return answer;
 }
 
-// a panel document gets its credential, how it looks and the CSP nonce, in
-// that order, from whichever machine served its bytes
+// a panel document gets its credential, how it looks, its language and the
+// CSP nonce, in that order, from whichever machine served its bytes
 async function panelDocument(html: string, comp: string, panelId: string, nonce: string, look: FrameLook | null): Promise<string> {
     return injectCspNonce(
-        injectFrameLook(
-            injectUnselectable(await injectCraneCreds(html, comp, panelId)),
-            launchOptionsFromArgv(process.argv).mobile,
-            look,
+        injectLanguage(
+            injectFrameLook(
+                injectUnselectable(await injectCraneCreds(html, comp, panelId)),
+                launchOptionsFromArgv(process.argv).mobile,
+                look,
+            ),
+            currentLanguage(),
         ),
         nonce,
     );

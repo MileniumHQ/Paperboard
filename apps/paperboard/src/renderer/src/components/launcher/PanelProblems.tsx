@@ -4,8 +4,9 @@ import type { PanelProblem } from "@mileniumhq/paperapi";
 import { systemErrorWords } from "../../lib/systemErrorWords";
 import styles from "./PanelProblems.module.css";
 import { t } from "../../../../shared/lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
-const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const time = (at: number) => new Date(at).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
 
 /** One of a panel's problems, and the computer it has it on. */
 export interface PlacedProblem extends PanelProblem {

@@ -170,6 +170,7 @@ export const shellApi = {
     openPanelFolder: (computerId: string, panelId?: string) => shellIpc().invoke("open-panel-folder", { computerId, panelId }),
     getAppVersion: () => shellIpc().invoke("app-version"),
     getLaunchOptions: () => shellIpc().invoke("launch-options"),
+    getLanguage: () => shellIpc().invoke("language"),
     /** whether Paperboard is drawn on a GPU, and again whenever that changes */
     getGraphics: () => shellIpc().invoke("graphics"),
     onGraphicsChanged: (cb: (graphics: PushPayload<"graphics-changed">) => void) => shellIpc().on("graphics-changed", cb),

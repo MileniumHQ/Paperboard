@@ -5,19 +5,22 @@ import IssueReport from "./IssueReport";
 // in this repo, so the text cannot drift from the license on disk.
 import paperboardLicenseText from "../../../../../LICENSE?raw";
 import mitLicenseText from "@mileniumhq/paperui/LICENSE?raw";
+import twemojiText from "../../assets/flags/TWEMOJI.md?raw";
 import { t } from "../../../../shared/lang";
 
-type LicenseKind = "paperboard" | "mit";
+type LicenseKind = "paperboard" | "mit" | "twemoji";
 
 function licenseTitle(kind: LicenseKind): string {
     // strings: a license's name
     if (kind === "paperboard") return "PolyForm Noncommercial 1.0.0";
+    if (kind === "twemoji") return "Twemoji (CC-BY 4.0)";
     return t("help.mitLicense");
 }
 
 const LICENSE_TEXTS: Record<LicenseKind, string> = {
     paperboard: paperboardLicenseText,
     mit: mitLicenseText,
+    twemoji: twemojiText,
 };
 
 /** Settings' Help page. */
@@ -52,6 +55,11 @@ export default function HelpSettings(props: { compact?: boolean }) {
                 </PaperSettingItem>
                 <PaperSettingItem title={licenseTitle("mit")} description={t("help.mitLicenseHint")}>
                     <PaperButton size="small" onClick={() => viewLicense("mit")} aria-label={t("help.viewNamed", { license: licenseTitle("mit") })}>
+                        {t("help.view")}
+                    </PaperButton>
+                </PaperSettingItem>
+                <PaperSettingItem title={licenseTitle("twemoji")} description={t("help.twemojiHint")}>
+                    <PaperButton size="small" onClick={() => viewLicense("twemoji")} aria-label={t("help.viewNamed", { license: licenseTitle("twemoji") })}>
                         {t("help.view")}
                     </PaperButton>
                 </PaperSettingItem>
