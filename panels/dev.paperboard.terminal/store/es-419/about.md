@@ -5,4 +5,4 @@ La línea de comandos de tu computadora, directo en Paperboard.
 - **Sigue en ejecución** - Una pestaña se ejecuta hasta que la cierras, así que deja un proceso funcionando el tiempo que necesites.
 - **Cualquier computadora** - Abre pestañas en cualquiera de tus computadoras, lado a lado, y retoma una sesión desde otra.
 - **Comandos guardados** - Guarda los comandos que ejecutas seguido, y ejecútalos desde la barra de pestañas o desde Inicio.
-- **Blocks** - Ejecuta un comando guardado o cualquier comando de shell desde el panel Blocks.
+- **Bloques** - Ejecuta un comando guardado o cualquier comando de shell desde el panel Bloques.

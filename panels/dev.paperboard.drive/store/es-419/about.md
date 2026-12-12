@@ -12,4 +12,4 @@ Todos tus archivos en un solo lugar, en tus propias computadoras.
 - **Versiones anteriores** - Haz una copia de seguridad de una carpeta según una programación, en otra computadora o en la nube, y luego revísala como estaba y recupera lo que necesites.
 - **Tus copias de seguridad** - Las copias de seguridad de tus paneles también están en la barra lateral. Arrastra una afuera para tener una copia, o restáurala desde ahí.
 - **Widgets de Inicio** - Mira cuánto espacio tienen tus discos y tus archivos recientes y destacados, y suelta archivos en Drive, todo desde Inicio.
-- **Automatízalo** - Los flujos del panel Blocks pueden buscar, leer, escribir, mover, eliminar, destacar y respaldar archivos en la carpeta propia de Drive, e iniciarse cuando se conecta un disco.
+- **Automatízalo** - Los flujos del panel Bloques pueden buscar, leer, escribir, mover, eliminar, destacar y respaldar archivos en la carpeta propia de Drive, e iniciarse cuando se conecta un disco.

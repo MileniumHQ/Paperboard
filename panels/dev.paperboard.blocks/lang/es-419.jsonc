@@ -8,8 +8,8 @@
         "tryAgain": "Intentar de nuevo"
     },
     "phone": {
-        "title": "Blocks aún no está disponible en teléfonos",
-        "description": "Abre Blocks en una computadora para crear y editar flujos. Tus flujos siguen en ejecución."
+        "title": "Bloques aún no está disponible en teléfonos",
+        "description": "Abre Bloques en una computadora para crear y editar flujos. Tus flujos siguen en ejecución."
     },
     "home": {
         "title": "Proyectos",
@@ -55,7 +55,7 @@
         "copyOf": "Copia de {name}",
         "needsName": "Un proyecto necesita un nombre",
         "nameTooLong": "El nombre de un proyecto puede tener {max} caracteres como máximo",
-        "tooMany": "Blocks admite {max} proyectos como máximo",
+        "tooMany": "Bloques admite {max} proyectos como máximo",
         "noProject": "No existe el proyecto “{id}”; puede que se haya eliminado",
         "notRead": "Los proyectos aún no se han leído",
         "notId": "“{id}” no es un id de proyecto",
@@ -66,7 +66,7 @@
         "fileKept": "“{name}” se eliminó, pero su archivo {path} no se quitó: {reason}",
         "previewBroken": "La vista previa del lienzo está dañada",
         "listDamaged": "la lista de proyectos está dañada",
-        "listNewer": "la guardó una versión más reciente de Blocks (versión {version} de los proyectos); actualiza Blocks para abrirla",
+        "listNewer": "la guardó una versión más reciente de Bloques (versión {version} de los proyectos); actualiza Bloques para abrirla",
         "entryDamaged": "el proyecto {number} de la lista de proyectos está dañado"
     },
     "projectDialogs": {
@@ -172,7 +172,7 @@
         "clear": "Borrar consola"
     },
     "dialogs": {
-        "title": "Blocks",
+        "title": "Bloques",
         "namePlaceholder": "Nombre",
         "ok": "Aceptar",
         "save": "Guardar",
@@ -262,7 +262,7 @@
         "notSchedule": "“{type}” no es una programación",
         "noDay": "La programación no indica ningún día",
         "damaged": "el archivo está dañado",
-        "newer": "lo guardó una versión más reciente de Blocks (versión {version} de las programaciones)",
+        "newer": "lo guardó una versión más reciente de Bloques (versión {version} de las programaciones)",
         "refused": "Esta programación no se ejecuta: {reason}",
         "unread": "No se pudo leer cuándo se ejecutaron por última vez las programaciones ({reason}), así que empiezan de nuevo desde ahora",
         "notNoted": "No se pudo anotar esta ejecución, así que un reinicio podría ejecutarla de nuevo: {reason}",
@@ -271,7 +271,7 @@
     },
     "data": {
         "damaged": "los Datos están dañados",
-        "newer": "los guardó una versión más reciente de Blocks (versión {version} de los Datos); actualiza Blocks para leerlos",
+        "newer": "los guardó una versión más reciente de Bloques (versión {version} de los Datos); actualiza Bloques para leerlos",
         "needsKey": "Los Datos necesitan una clave",
         "keyTooLong": "Una clave puede tener {max} caracteres como máximo",
         "sayWhat": "Indica qué guardar",
@@ -285,10 +285,10 @@
         "holdsOther": "“{name}” contiene el {type} {value}, no un número"
     },
     "flowFile": {
-        "notJson": "Este archivo no es un archivo de flujos de Blocks: no es JSON.",
-        "notFlowFile": "Este archivo no es un archivo de flujos de Blocks.",
-        "noVersion": "Este archivo de flujos de Blocks no tiene versión, así que no se puede leer.",
-        "newer": "Este archivo lo creó una versión más reciente de Blocks (versión {version}); actualiza Blocks para importarlo.",
+        "notJson": "Este archivo no es un archivo de flujos de Bloques: no es JSON.",
+        "notFlowFile": "Este archivo no es un archivo de flujos de Bloques.",
+        "noVersion": "Este archivo de flujos de Bloques no tiene versión, así que no se puede leer.",
+        "newer": "Este archivo lo creó una versión más reciente de Bloques (versión {version}); actualiza Bloques para importarlo.",
         "empty": "Este archivo de flujos no tiene bloques."
     },
     "savedFlows": {
@@ -313,7 +313,7 @@
         "notRead": "No se pudieron leer los proyectos: {reason}",
         "dataKept": "El proyecto se eliminó, pero sus Datos no: {error}",
         "blocksNotAdded": "No se pudieron agregar los bloques de Proyectos: {error}",
-        "wholeBackup": "Blocks hace la copia de seguridad como un todo, así que no tiene “{target}” del que hacerla",
+        "wholeBackup": "Bloques hace la copia de seguridad como un todo, así que no tiene “{target}” del que hacerla",
         "nothingToBackUp": "No se pudieron leer los proyectos, así que no hay nada de lo que hacer una copia de seguridad",
         "cannotRestore": "No se pudieron leer los proyectos, así que no se pueden reemplazar por una copia de seguridad"
     },
@@ -549,7 +549,7 @@
         },
         "project": {
             "name": "Proyecto",
-            "description": "Un proyecto de Blocks y los flujos que contiene",
+            "description": "Un proyecto de Bloques y los flujos que contiene",
             "autoStartName": "Inicio automático activado",
             "autoStartDescription": "Sus flujos se inician cuando ocurren sus eventos",
             "runningName": "Está en ejecución",
@@ -559,7 +559,7 @@
         },
         "projects": {
             "name": "Proyectos",
-            "description": "Todos los proyectos de Blocks, el editado más recientemente primero"
+            "description": "Todos los proyectos de Bloques, el editado más recientemente primero"
         },
         "create": {
             "name": "Crear proyecto",

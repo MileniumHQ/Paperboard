@@ -46,6 +46,50 @@
             ]
         }
     ],
+    "languages": {
+        "es-419": {
+            "description": "Tus archivos, en tus propias computadoras y accesibles desde cualquier lugar",
+            "widgets": {
+                "storage": {
+                    "name": "Almacenamiento",
+                    "description": "Cuánto espacio queda en los discos de tus computadoras"
+                },
+                "recents": {
+                    "name": "Archivos recientes",
+                    "description": "Los archivos abiertos o agregados últimamente"
+                },
+                "starred": {
+                    "name": "Destacados",
+                    "description": "Los archivos y carpetas con estrella"
+                },
+                "drop": {
+                    "name": "Soltar archivos",
+                    "description": "Los archivos que sueltas aquí, o que eliges desde aquí, van a Drive"
+                }
+            }
+        },
+        "fr-CA": {
+            "description": "Vos fichiers, sur vos propres ordinateurs et accessibles de partout",
+            "widgets": {
+                "storage": {
+                    "name": "Stockage",
+                    "description": "L’espace qui reste sur les disques de vos ordinateurs"
+                },
+                "recents": {
+                    "name": "Fichiers récents",
+                    "description": "Les fichiers ouverts ou ajoutés dernièrement"
+                },
+                "starred": {
+                    "name": "Favoris",
+                    "description": "Les fichiers et dossiers marqués d’une étoile"
+                },
+                "drop": {
+                    "name": "Déposer des fichiers",
+                    "description": "Les fichiers que vous y déposez, ou que vous y choisissez, vont dans Drive"
+                }
+            }
+        }
+    },
     "store": {
         "about": "./store/about.md",
         "screenshots": [
@@ -83,7 +127,6 @@
         "services": [],
         "languages": {
             "es-419": {
-                "description": "Tus archivos, en tus propias computadoras y accesibles desde cualquier lugar",
                 "about": "./store/es-419/about.md",
                 "screenshots": [
                     {
@@ -119,7 +162,6 @@
                 ]
             },
             "fr-CA": {
-                "description": "Vos fichiers, sur vos propres ordinateurs et accessibles de partout",
                 "about": "./store/fr-CA/about.md",
                 "screenshots": [
                     {

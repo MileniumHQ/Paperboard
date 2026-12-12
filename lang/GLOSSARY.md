@@ -39,10 +39,31 @@ that is missing, or whose English changed since it was translated.
 
 ## Names that stay in English
 
-Paperboard, Paperboard Cloud, PaperUI, PaperAPI, Blocks (the panel),
-Bot Creator, Drive (the panel), Game Server (the panel), Terminal (the panel),
-and every game, service and company name: Minecraft, Factorio, Discord,
-Telegram, Modrinth, Steam, Google Drive, Dropbox and so on.
+Paperboard, Paperboard Cloud, PaperUI, PaperAPI, Drive (the panel),
+Terminal (the panel), and every game, service and company name: Minecraft,
+Factorio, Discord, Telegram, Modrinth, Steam, Google Drive, Dropbox and so on.
+
+## Panel names
+
+A panel's name is translated where its manifest's `languages` gives one, and
+every string that names the panel uses that name. Drive and Terminal stay as
+they are.
+
+| English | Español (es-419) | Français (fr-CA) |
+| --- | --- | --- |
+| Blocks | Bloques | Blocs |
+| Bot Creator | Creador de bots | Créateur de bots |
+| Game Server | Servidor de juego | Serveur de jeu |
+
+- Keep the capital, so it reads as the panel's name: "Bloques", not
+  "bloques", which are the blocks in the editor.
+- Bloques and Blocs go without an article, like an app's name: "Abre
+  Bloques", "Blocs n’a pas reçu {event}".
+- Creador de bots, Servidor de juego and their French names take one: "en el
+  Creador de bots", "del Servidor de juego", "dans le Créateur de bots", "du
+  Serveur de jeu".
+- Where "the Game Server" could read as a game server in general, say "el
+  panel Servidor de juego", "le panneau Serveur de jeu".
 
 ## Words
 

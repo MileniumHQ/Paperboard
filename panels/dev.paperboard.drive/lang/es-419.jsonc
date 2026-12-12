@@ -473,7 +473,7 @@
     },
     "problems": {
         "starFollow": "Drive no pudo mantener un destacado con su archivo",
-        "blocks": "Blocks no detectó un cambio en Drive",
+        "blocks": "Bloques no detectó un cambio en Drive",
         "trashSweep": "Drive no puede vaciar de la papelera lo que es antiguo",
         "trashRead": "Drive no puede leer la papelera de un disco",
         "starred": "Drive no puede leer tus archivos destacados",

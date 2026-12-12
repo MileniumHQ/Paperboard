@@ -44,6 +44,48 @@
             ]
         }
     ],
+    "languages": {
+        "es-419": {
+            "name": "Creador de bots",
+            "description": "Crea bots de Discord, Telegram y Slack sin escribir código",
+            "widgets": {
+                "bot-status": {
+                    "name": "Estado del bot",
+                    "description": "El nombre de un bot y dónde está, con su avatar y su estado en línea en el mosaico más ancho",
+                    "options": {
+                        "bot": "Bot"
+                    }
+                },
+                "command-activity": {
+                    "name": "Actividad de comandos",
+                    "description": "Los comandos de un bot ejecutados por hora durante el último día",
+                    "options": {
+                        "bot": "Bot"
+                    }
+                }
+            }
+        },
+        "fr-CA": {
+            "name": "Créateur de bots",
+            "description": "Créez des bots Discord, Telegram et Slack sans écrire de code",
+            "widgets": {
+                "bot-status": {
+                    "name": "État du bot",
+                    "description": "Le nom d’un bot et où il se trouve, avec son avatar et son état en ligne sur la tuile plus large",
+                    "options": {
+                        "bot": "Bot"
+                    }
+                },
+                "command-activity": {
+                    "name": "Activité des commandes",
+                    "description": "Les commandes d’un bot exécutées par heure au cours de la dernière journée",
+                    "options": {
+                        "bot": "Bot"
+                    }
+                }
+            }
+        }
+    },
     "store": {
         "about": "./store/about.md",
         "screenshots": [
@@ -108,7 +150,6 @@
         ],
         "languages": {
             "es-419": {
-                "description": "Crea bots de Discord, Telegram y Slack sin escribir código",
                 "about": "./store/es-419/about.md",
                 "screenshots": [
                     {
@@ -134,7 +175,7 @@
                     {
                         "light": "./store/es-419/5-light.png",
                         "dark": "./store/es-419/5-dark.png",
-                        "alt": "Un comando de Slack respondido con botones, hecho en Blocks"
+                        "alt": "Un comando de Slack respondido con botones, hecho en Bloques"
                     },
                     {
                         "light": "./store/es-419/6-light.png",
@@ -172,7 +213,6 @@
                 ]
             },
             "fr-CA": {
-                "description": "Créez des bots Discord, Telegram et Slack sans écrire de code",
                 "about": "./store/fr-CA/about.md",
                 "screenshots": [
                     {
@@ -198,7 +238,7 @@
                     {
                         "light": "./store/fr-CA/5-light.png",
                         "dark": "./store/fr-CA/5-dark.png",
-                        "alt": "Une commande Slack qui répond avec des boutons, bâtie dans Blocks"
+                        "alt": "Une commande Slack qui répond avec des boutons, bâtie dans Blocs"
                     },
                     {
                         "light": "./store/fr-CA/6-light.png",

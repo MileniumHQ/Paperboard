@@ -264,8 +264,8 @@
         "shellStillRunning": "Un shell que no se pudo guardar sigue en ejecución",
         "closedTabInOrder": "Una pestaña cerrada sigue en el orden de pestañas",
         "closedTabInOrderDetail": "Mover una pestaña a una posición con un bloque podría quedar desfasado por uno: {error}",
-        "blocksMissedChange": "Blocks no recibió el cambio a {value}",
-        "blocksMissedEvent": "Blocks no recibió {event}"
+        "blocksMissedChange": "Bloques no recibió el cambio a {value}",
+        "blocksMissedEvent": "Bloques no recibió {event}"
     },
     "savedCommandErrors": {
         "commandRequired": "Se requiere un comando",

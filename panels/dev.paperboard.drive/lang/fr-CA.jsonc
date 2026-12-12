@@ -473,7 +473,7 @@
     },
     "problems": {
         "starFollow": "Drive n’a pas pu garder un favori avec son fichier",
-        "blocks": "Blocks n’a pas détecté un changement dans Drive",
+        "blocks": "Blocs n’a pas détecté un changement dans Drive",
         "trashSweep": "Drive ne peut pas retirer de la corbeille ce qui est ancien",
         "trashRead": "Drive ne peut pas lire la corbeille d’un disque",
         "starred": "Drive ne peut pas lire vos fichiers favoris",

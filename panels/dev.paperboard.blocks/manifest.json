@@ -8,6 +8,16 @@
     "base": "./dist/index.html",
     "service": "./dist/service.js",
     "icon": "./branding/icon.png",
+    "languages": {
+        "es-419": {
+            "name": "Bloques",
+            "description": "Automatiza todos los paneles encajando bloques"
+        },
+        "fr-CA": {
+            "name": "Blocs",
+            "description": "Automatisez tous vos panneaux en emboîtant des blocs"
+        }
+    },
     "store": {
         "about": "./store/about.md",
         "screenshots": [
@@ -50,7 +60,6 @@
         ],
         "languages": {
             "es-419": {
-                "description": "Automatiza todos los paneles encajando bloques",
                 "about": "./store/es-419/about.md",
                 "screenshots": [
                     {
@@ -92,7 +101,6 @@
                 ]
             },
             "fr-CA": {
-                "description": "Automatisez tous vos panneaux en emboîtant des blocs",
                 "about": "./store/fr-CA/about.md",
                 "screenshots": [
                     {

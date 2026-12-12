@@ -12,4 +12,4 @@ Tous vos fichiers au même endroit, sur vos propres ordinateurs.
 - **Versions antérieures** - Sauvegardez un dossier selon un horaire, sur un autre ordinateur ou dans le nuage, puis parcourez-le tel qu’il était et récupérez ce dont vous avez besoin.
 - **Vos sauvegardes** - Ce que vos panneaux sauvegardent se trouve aussi dans la barre latérale. Glissez une sauvegarde pour en obtenir une copie, ou restaurez-la de là.
 - **Widgets d’Accueil** - Voyez l’espace libre sur vos disques et vos fichiers récents et favoris, et déposez des fichiers dans Drive, le tout depuis l’Accueil.
-- **Automatisez** - Les flux du panneau Blocks peuvent chercher, lire, écrire, déplacer, supprimer, ajouter aux favoris et sauvegarder des fichiers dans le dossier de Drive, et démarrer quand un disque est branché.
+- **Automatisez** - Les flux du panneau Blocs peuvent chercher, lire, écrire, déplacer, supprimer, ajouter aux favoris et sauvegarder des fichiers dans le dossier de Drive, et démarrer quand un disque est branché.

@@ -8,8 +8,8 @@
         "tryAgain": "Réessayer"
     },
     "phone": {
-        "title": "Blocks n’est pas encore offert sur les téléphones",
-        "description": "Ouvrez Blocks sur un ordinateur pour créer et modifier des flux. Vos flux continuent de fonctionner."
+        "title": "Blocs n’est pas encore offert sur les téléphones",
+        "description": "Ouvrez Blocs sur un ordinateur pour créer et modifier des flux. Vos flux continuent de fonctionner."
     },
     "home": {
         "title": "Projets",
@@ -55,7 +55,7 @@
         "copyOf": "Copie de {name}",
         "needsName": "Un projet doit avoir un nom",
         "nameTooLong": "Le nom d’un projet peut compter au plus {max} caractères",
-        "tooMany": "Blocks accepte au plus {max} projets",
+        "tooMany": "Blocs accepte au plus {max} projets",
         "noProject": "Le projet « {id} » n’existe pas; il a peut-être été supprimé",
         "notRead": "Les projets n’ont pas encore été lus",
         "notId": "« {id} » n’est pas un identifiant de projet",
@@ -66,7 +66,7 @@
         "fileKept": "« {name} » a été supprimé, mais son fichier {path} n’a pas été retiré : {reason}",
         "previewBroken": "L’aperçu du canevas est cassé",
         "listDamaged": "la liste des projets est endommagée",
-        "listNewer": "elle a été enregistrée par une version plus récente de Blocks (version {version} des projets); mettez Blocks à jour pour l’ouvrir",
+        "listNewer": "elle a été enregistrée par une version plus récente de Blocs (version {version} des projets); mettez Blocs à jour pour l’ouvrir",
         "entryDamaged": "le projet {number} de la liste des projets est endommagé"
     },
     "projectDialogs": {
@@ -172,7 +172,7 @@
         "clear": "Effacer la console"
     },
     "dialogs": {
-        "title": "Blocks",
+        "title": "Blocs",
         "namePlaceholder": "Nom",
         "ok": "OK",
         "save": "Enregistrer",
@@ -262,7 +262,7 @@
         "notSchedule": "« {type} » n’est pas un horaire",
         "noDay": "L’horaire ne nomme aucun jour",
         "damaged": "le fichier est endommagé",
-        "newer": "il a été enregistré par une version plus récente de Blocks (version {version} des horaires)",
+        "newer": "il a été enregistré par une version plus récente de Blocs (version {version} des horaires)",
         "refused": "Cet horaire ne s’exécute pas : {reason}",
         "unread": "Impossible de lire quand les horaires se sont exécutés pour la dernière fois ({reason}); ils repartent donc à partir de maintenant",
         "notNoted": "Cette exécution n’a pas pu être notée; un redémarrage pourrait donc la relancer : {reason}",
@@ -271,7 +271,7 @@
     },
     "data": {
         "damaged": "les Données sont endommagées",
-        "newer": "elles ont été enregistrées par une version plus récente de Blocks (version {version} des Données); mettez Blocks à jour pour les lire",
+        "newer": "elles ont été enregistrées par une version plus récente de Blocs (version {version} des Données); mettez Blocs à jour pour les lire",
         "needsKey": "Les Données ont besoin d’une clé",
         "keyTooLong": "Une clé peut compter au plus {max} caractères",
         "sayWhat": "Indiquez quoi enregistrer",
@@ -285,10 +285,10 @@
         "holdsOther": "« {name} » contient le {type} {value}, pas un nombre"
     },
     "flowFile": {
-        "notJson": "Ce fichier n’est pas un fichier de flux Blocks : ce n’est pas du JSON.",
-        "notFlowFile": "Ce fichier n’est pas un fichier de flux Blocks.",
-        "noVersion": "Ce fichier de flux Blocks n’a pas de version; il ne peut donc pas être lu.",
-        "newer": "Ce fichier a été créé par une version plus récente de Blocks (version {version}); mettez Blocks à jour pour l’importer.",
+        "notJson": "Ce fichier n’est pas un fichier de flux Blocs : ce n’est pas du JSON.",
+        "notFlowFile": "Ce fichier n’est pas un fichier de flux Blocs.",
+        "noVersion": "Ce fichier de flux Blocs n’a pas de version; il ne peut donc pas être lu.",
+        "newer": "Ce fichier a été créé par une version plus récente de Blocs (version {version}); mettez Blocs à jour pour l’importer.",
         "empty": "Ce fichier de flux ne contient aucun bloc."
     },
     "savedFlows": {
@@ -313,7 +313,7 @@
         "notRead": "Impossible de lire les projets : {reason}",
         "dataKept": "Le projet a été supprimé, mais pas ses Données : {error}",
         "blocksNotAdded": "Impossible d’ajouter les blocs de Projets : {error}",
-        "wholeBackup": "Blocks se sauvegarde en bloc; il n’a donc pas de « {target} » à sauvegarder",
+        "wholeBackup": "Blocs se sauvegarde en bloc; il n’a donc pas de « {target} » à sauvegarder",
         "nothingToBackUp": "Impossible de lire les projets; il n’y a donc rien à sauvegarder",
         "cannotRestore": "Impossible de lire les projets; ils ne peuvent donc pas être remplacés par une sauvegarde"
     },
@@ -549,7 +549,7 @@
         },
         "project": {
             "name": "Projet",
-            "description": "Un projet Blocks et les flux qu’il contient",
+            "description": "Un projet Blocs et les flux qu’il contient",
             "autoStartName": "Démarrage automatique activé",
             "autoStartDescription": "Ses flux démarrent quand leurs événements se produisent",
             "runningName": "Est en cours d’exécution",
@@ -559,7 +559,7 @@
         },
         "projects": {
             "name": "Projets",
-            "description": "Tous les projets Blocks, le plus récemment modifié en premier"
+            "description": "Tous les projets Blocs, le plus récemment modifié en premier"
         },
         "create": {
             "name": "Créer un projet",

@@ -58,6 +58,76 @@
             "options": [{ "id": "server", "label": "Server" }]
         }
     ],
+    "languages": {
+        "es-419": {
+            "name": "Servidor de juego",
+            "description": "Ejecuta servidores de tus juegos favoritos",
+            "widgets": {
+                "status": {
+                    "name": "Estado del servidor",
+                    "description": "En línea o fuera de línea, jugadores y versión, con un botón para iniciar y detener",
+                    "options": {
+                        "server": "Servidor"
+                    }
+                },
+                "players": {
+                    "name": "Jugadores en línea",
+                    "description": "Quién está jugando ahora mismo",
+                    "options": {
+                        "server": "Servidor"
+                    }
+                },
+                "console": {
+                    "name": "Consola",
+                    "description": "Las últimas líneas del registro del servidor, con los errores marcados",
+                    "options": {
+                        "server": "Servidor"
+                    }
+                },
+                "motd": {
+                    "name": "Mensaje de la lista de servidores",
+                    "description": "El MOTD tal como lo ven los jugadores en su lista de servidores",
+                    "options": {
+                        "server": "Servidor"
+                    }
+                }
+            }
+        },
+        "fr-CA": {
+            "name": "Serveur de jeu",
+            "description": "Faites tourner des serveurs pour vos jeux préférés",
+            "widgets": {
+                "status": {
+                    "name": "État du serveur",
+                    "description": "En ligne ou hors ligne, les joueurs et la version, avec un bouton pour démarrer et arrêter",
+                    "options": {
+                        "server": "Serveur"
+                    }
+                },
+                "players": {
+                    "name": "Joueurs en ligne",
+                    "description": "Qui joue en ce moment",
+                    "options": {
+                        "server": "Serveur"
+                    }
+                },
+                "console": {
+                    "name": "Console",
+                    "description": "Les dernières lignes du journal du serveur, erreurs signalées",
+                    "options": {
+                        "server": "Serveur"
+                    }
+                },
+                "motd": {
+                    "name": "Message de la liste des serveurs",
+                    "description": "Le MOTD tel que les joueurs le voient dans leur liste de serveurs",
+                    "options": {
+                        "server": "Serveur"
+                    }
+                }
+            }
+        }
+    },
     "store": {
         "about": "./store/about.md",
         "screenshots": [
@@ -225,7 +295,6 @@
         ],
         "languages": {
             "es-419": {
-                "description": "Ejecuta servidores de tus juegos favoritos",
                 "about": "./store/es-419/about.md",
                 "screenshots": [
                     {
@@ -392,7 +461,6 @@
                 ]
             },
             "fr-CA": {
-                "description": "Faites tourner des serveurs pour vos jeux préférés",
                 "about": "./store/fr-CA/about.md",
                 "screenshots": [
                     {

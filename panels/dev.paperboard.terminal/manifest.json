@@ -17,6 +17,32 @@
             "options": [{ "id": "command", "label": "Command" }]
         }
     ],
+    "languages": {
+        "es-419": {
+            "description": "La línea de comandos de cada computadora, en pestañas",
+            "widgets": {
+                "pinned-command": {
+                    "name": "Comando fijado",
+                    "description": "Ejecuta un comando guardado y muestra cómo terminó la última vez",
+                    "options": {
+                        "command": "Comando"
+                    }
+                }
+            }
+        },
+        "fr-CA": {
+            "description": "La ligne de commande de chaque ordinateur, dans des onglets",
+            "widgets": {
+                "pinned-command": {
+                    "name": "Commande épinglée",
+                    "description": "Exécute une commande enregistrée et montre comment elle s’est terminée la dernière fois",
+                    "options": {
+                        "command": "Commande"
+                    }
+                }
+            }
+        }
+    },
     "store": {
         "about": "./store/about.md",
         "screenshots": [
@@ -54,7 +80,6 @@
         ],
         "languages": {
             "es-419": {
-                "description": "La línea de comandos de cada computadora, en pestañas",
                 "about": "./store/es-419/about.md",
                 "screenshots": [
                     {
@@ -91,7 +116,6 @@
                 ]
             },
             "fr-CA": {
-                "description": "La ligne de commande de chaque ordinateur, dans des onglets",
                 "about": "./store/fr-CA/about.md",
                 "screenshots": [
                     {

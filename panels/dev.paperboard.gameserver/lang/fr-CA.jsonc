@@ -24,7 +24,7 @@
         "loading": "Chargement des serveurs",
         "tabFailed": "Impossible d’ouvrir {tab}",
         "tryAgain": "Réessayer",
-        "startFailed": "Impossible de démarrer Game Server",
+        "startFailed": "Impossible de démarrer le panneau Serveur de jeu",
         "openFailed": "Impossible d’ouvrir le serveur",
         "loadFailed": "Impossible de charger le serveur",
         "leaveTabFailed": "Impossible de quitter l’onglet",
@@ -704,7 +704,7 @@
         "continueToSetup": "Passer à la configuration",
         "removeServer": "Retirer le serveur",
         "saveName": "Enregistrer le nom",
-        "removeBody": "Le serveur s’arrêtera et quittera cette liste ainsi que Blocks. Ses fichiers et ses sauvegardes seront conservés.",
+        "removeBody": "Le serveur s’arrêtera et quittera cette liste ainsi que Blocs. Ses fichiers et ses sauvegardes seront conservés.",
         "serverName": "Nom du serveur",
         "runsOn": "S’exécute sur",
         "chooseGameFirst": "Choisissez un jeu pour le serveur",
@@ -885,8 +885,8 @@
             "short": "{online}/{max}"
         },
         "widgets": {
-            "connecting": "Connexion à Game Server…",
-            "notAnswering": "Game Server ne répond pas",
+            "connecting": "Connexion au panneau Serveur de jeu…",
+            "notAnswering": "Le panneau Serveur de jeu ne répond pas",
             "retry": "Réessayer",
             "open": "Ouvrir",
             "serverTitle": "Serveur",
@@ -905,18 +905,18 @@
             },
             "dismiss": "Ignorer",
             "nothingInstalled": "Rien d’installé",
-            "pickVersion": "Choisissez une version du serveur dans Game Server.",
+            "pickVersion": "Choisissez une version du serveur dans le Serveur de jeu.",
             "setUp": "Configurer",
             "notText": "{path} n’est pas du texte",
             "notList": "{path} n’est pas une liste de joueurs",
             "players": "Joueurs",
             "more": "et {count} de plus",
-            "moreAria": "{count} joueurs de plus : ouvrir Game Server",
+            "moreAria": "{count} joueurs de plus : ouvrir le Serveur de jeu",
             "namesNotRead": "Les noms tels que saisis n’ont pas été lus : {error}",
-            "namesNotReadAria": "Les noms tels que saisis n’ont pas été lus : {error}. Ouvrir Game Server",
+            "namesNotReadAria": "Les noms tels que saisis n’ont pas été lus : {error}. Ouvrir le Serveur de jeu",
             "playersOnlineList": "Joueurs en ligne",
             "offlineTitle": "Le serveur est hors ligne",
-            "offlineBody": "Démarrez-le depuis le widget d’état ou depuis Game Server.",
+            "offlineBody": "Démarrez-le depuis le widget d’état ou depuis le Serveur de jeu.",
             "noOne": "Personne n’est en ligne",
             "toneError": "Erreur",
             "toneWarning": "Avertissement",
@@ -1641,8 +1641,8 @@
     "serversList": {
         "nameLength": "Donnez au serveur un nom de 1 à {max} caractères",
         "damaged": "Les serveurs enregistrés sont endommagés",
-        "beforeV03": "Les serveurs enregistrés viennent d’une version de Game Server antérieure à la v0.3, que cette version ne peut pas lire",
-        "unsupportedVersion": "Les serveurs enregistrés utilisent une version non prise en charge; mettez Game Server à jour avant de les ouvrir",
+        "beforeV03": "Les serveurs enregistrés viennent d’une version du Serveur de jeu antérieure à la v0.3, que cette version ne peut pas lire",
+        "unsupportedVersion": "Les serveurs enregistrés utilisent une version non prise en charge; mettez le Serveur de jeu à jour avant de les ouvrir",
         "directoryDamaged": "Le répertoire des serveurs enregistrés est endommagé",
         "damagedBecause": "Les serveurs enregistrés sont endommagés : {reason}",
         "legacyDamaged": "La référence de serveur héritée est endommagée",
@@ -1653,7 +1653,7 @@
             "lastDamaged": "Le dernier résultat de l’horaire des sauvegardes périodiques est endommagé",
             "waitDamaged": "Le délai d’attente de l’horaire des sauvegardes périodiques est endommagé",
             "routine": "Périodique",
-            "fromBlocks": "Depuis Blocks"
+            "fromBlocks": "Depuis Blocs"
         }
     },
     "blocks": {
@@ -1746,7 +1746,7 @@
             "notFileName": "« {name} » n’est pas un nom de fichier",
             "pictureNotImage": "L’image de {name} n’est pas une adresse data: en base64 d’une image",
             "serverRemoved": "Ce serveur a été retiré ou est en cours de retrait",
-            "eventLost": "{event} n’a pas atteint Blocks"
+            "eventLost": "{event} n’a pas atteint Blocs"
         },
         "sharedValues": {
             "serverStatus": {
@@ -1889,7 +1889,7 @@
             },
             "command": {
                 "name": "Mettre à jour le serveur",
-                "description": "Installe la version la plus récente du jeu, comme le fait l’onglet Mises à jour, ou la première sur un serveur créé depuis Blocks; le serveur doit être arrêté"
+                "description": "Installe la version la plus récente du jeu, comme le fait l’onglet Mises à jour, ou la première sur un serveur créé depuis Blocs; le serveur doit être arrêté"
             }
         },
         "worlds": {
@@ -2188,7 +2188,7 @@
             "portsNotReleased": "[Serveur] Impossible de rendre les ports du serveur : {error}",
             "memoryEventsUnreadable": "[Serveur] Impossible de lire les événements de mémoire du système; un plantage par manque de mémoire ne peut donc pas être distingué : {error}",
             "backingUp": "Les fichiers du serveur sont en cours de sauvegarde; démarrez-le une fois la copie faite",
-            "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans Game Server, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
+            "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
             "unsupportedHost": "Hôte non pris en charge",
             "installRunning": "Une installation de serveur est en cours; démarrez le serveur une fois qu’elle est terminée.",
             "portMoved": "[Serveur] {move}.",
@@ -2241,7 +2241,7 @@
         },
         "backups": {
             "noSettings": "La sauvegarde ne contient aucun paramètre pour ce serveur",
-            "chooseServer": "Game Server sauvegarde un serveur à la fois; choisissez un serveur",
+            "chooseServer": "Le Serveur de jeu sauvegarde un serveur à la fois; choisissez un serveur",
             "removed": "Ce serveur a été retiré ou est en cours de retrait",
             "alreadyBackingUp": "{name} est déjà en cours de sauvegarde",
             "busyFiles": "{name} est en train d’installer ou de modifier ses fichiers; réessayez une fois que c’est terminé",
@@ -2540,8 +2540,8 @@
         "noCall": "{game} n’a pas d’appel « {call} »",
         "removed": "Ce serveur a été supprimé ou est en cours de suppression",
         "historyNotSaved": "Impossible d’enregistrer l’historique de la console",
-        "blocksCantOffer": "La bibliothèque Blocks ne peut pas proposer ce que ce serveur peut faire maintenant",
-        "blocksCantShowIcon": "La bibliothèque Blocks ne peut pas afficher l’icône de ce serveur",
+        "blocksCantOffer": "La bibliothèque Blocs ne peut pas proposer ce que ce serveur peut faire maintenant",
+        "blocksCantShowIcon": "La bibliothèque Blocs ne peut pas afficher l’icône de ce serveur",
         "historyNotRead": "[Serveur] Impossible de lire l’historique enregistré de la console : {error}",
         "stoppedWhileAway": "[Serveur] Le serveur s’est arrêté pendant que Paperboard n’était pas en cours d’exécution.",
         "couldNotSetUp": "[Serveur] Impossible de configurer le serveur : {error}",

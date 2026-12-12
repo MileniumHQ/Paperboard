@@ -264,8 +264,8 @@
         "shellStillRunning": "Un shell qui n’a pas pu être enregistré est toujours en cours d’exécution",
         "closedTabInOrder": "Un onglet fermé figure toujours dans l’ordre des onglets",
         "closedTabInOrderDetail": "Déplacer un onglet vers une position avec un bloc pourrait être décalé d’un cran : {error}",
-        "blocksMissedChange": "Blocks n’a pas reçu le changement vers {value}",
-        "blocksMissedEvent": "Blocks n’a pas reçu {event}"
+        "blocksMissedChange": "Blocs n’a pas reçu le changement vers {value}",
+        "blocksMissedEvent": "Blocs n’a pas reçu {event}"
     },
     "savedCommandErrors": {
         "commandRequired": "Une commande est obligatoire",

@@ -60,7 +60,7 @@
         "loading": "Chargement des bots",
         "empty": {
             "title": "Aucun bot pour l’instant",
-            "description": "Créez un bot pour Discord, Telegram ou Slack, puis décidez de ce qu’il fait dans Blocks."
+            "description": "Créez un bot pour Discord, Telegram ou Slack, puis décidez de ce qu’il fait dans Blocs."
         },
         "badge": {
             "unreachable": "Injoignable",
@@ -212,7 +212,7 @@
         "failed": "Impossible de supprimer {name}",
         "withCommands": "{name} se déconnecte, ses commandes sont retirées de {platform} et son jeton est supprimé.",
         "plain": "{name} se déconnecte et son jeton est supprimé.",
-        "blocksStop": "Les flux de Blocks qui utilisent ses blocs cessent de fonctionner.",
+        "blocksStop": "Les flux de Blocs qui utilisent ses blocs cessent de fonctionner.",
         "keptTitle": "{platform} a conservé ses commandes",
         "keptBody": "Supprimer quand même retire le bot d’ici. Ses commandes restent sur {platform}."
     },
@@ -240,9 +240,9 @@
         "uptime": "Temps d’activité",
         "commandsUsed": "Commandes utilisées",
         "needsBlocks": {
-            "title": "Votre bot a besoin de Blocks",
-            "description": "Un bot fait ce que vous créez pour lui dans Blocks. Obtenez Blocks dans la bibliothèque de panneaux pour lui donner quelque chose à faire.",
-            "get": "Obtenir Blocks"
+            "title": "Votre bot a besoin de Blocs",
+            "description": "Un bot fait ce que vous créez pour lui dans Blocs. Obtenez Blocs dans la bibliothèque de panneaux pour lui donner quelque chose à faire.",
+            "get": "Obtenir Blocs"
         },
         "recent": "Messages récents",
         "noText": "(aucun texte)"
@@ -475,7 +475,7 @@
         "retry": "Réessayer",
         "connecting": "Connexion",
         "connectBot": "Connecter le bot",
-        "openBotCreator": "Ouvrir Bot Creator",
+        "openBotCreator": "Ouvrir le Créateur de bots",
         "connect": "Connecter",
         "status": {
             "title": "État du bot",
@@ -483,7 +483,7 @@
             "connectFailed": "Impossible de se connecter",
             "noTokenWide": "Aucun jeton de bot",
             "noToken": "Aucun jeton",
-            "replaceInBotCreator": "Remplacez-le dans Bot Creator",
+            "replaceInBotCreator": "Remplacez-le dans le Créateur de bots",
             "open": "Ouvrir",
             "notConnected": "Non connecté",
             "offline": "Hors ligne",
@@ -573,10 +573,10 @@
     },
     "saved": {
         "damagedBot": "le bot {number} de la liste enregistrée est endommagé",
-        "unknownPlatform": "le bot {number} de la liste enregistrée est pour « {platform} », que ce Bot Creator ne connaît pas",
+        "unknownPlatform": "le bot {number} de la liste enregistrée est pour « {platform} », que ce Créateur de bots ne connaît pas",
         "listDamaged": "les bots enregistrés sont endommagés",
-        "newerVersion": "ils ont été enregistrés par une version plus récente de Bot Creator (version {version} des bots); mettez Bot Creator à jour pour les ouvrir",
-        "beforeV03": "ils ont été enregistrés par une version de Bot Creator antérieure à la v0.3, que cette version ne peut pas lire",
+        "newerVersion": "ils ont été enregistrés par une version plus récente du Créateur de bots (version {version} des bots); mettez le Créateur de bots à jour pour les ouvrir",
+        "beforeV03": "ils ont été enregistrés par une version du Créateur de bots antérieure à la v0.3, que cette version ne peut pas lire",
         "whoseBot": "le bot {number} de la liste enregistrée",
         "whose": "{whose} : {error}",
         "couldNotSave": "Impossible d’enregistrer les bots : {error}"
@@ -585,14 +585,14 @@
         "couldntShow": "Impossible d’afficher l’image : {error}",
         "notAddress": "« {raw} » n’est pas l’adresse d’une image.",
         "discordCdn": "le CDN de Discord",
-        "onlyFrom": "Bot Creator n’affiche que les images provenant de Discord et de Slack, pas de {origin}."
+        "onlyFrom": "Le Créateur de bots n’affiche que les images provenant de Discord et de Slack, pas de {origin}."
     },
     "blocksPresence": {
-        "checkFailed": "Impossible de vérifier si cet ordinateur a Blocks"
+        "checkFailed": "Impossible de vérifier si cet ordinateur a Blocs"
     },
     "registry": {
-        "unreadable": "Bot Creator n’a pas pu lire ses bots enregistrés, donc rien n’a été modifié : {error}",
-        "botDeleted": "Ce bot a été supprimé de Bot Creator.",
+        "unreadable": "Le Créateur de bots n’a pas pu lire ses bots enregistrés, donc rien n’a été modifié : {error}",
+        "botDeleted": "Ce bot a été supprimé du Créateur de bots.",
         "botIdRequired": "Un ID de bot est requis."
     },
     "service": {
@@ -606,11 +606,11 @@
         "guildIdRequired": "Un ID de serveur est requis.",
         "guildUnavailable": "Le serveur {id} n’est pas accessible à ce bot.",
         "pickBot": "Choisissez un bot avec le bloc Bot.",
-        "noSuchBot": "Il n’y a aucun bot « {id} » dans Bot Creator : il a été supprimé, ou ce n’est pas un bot. Choisissez-en un avec le bloc Bot.",
+        "noSuchBot": "Il n’y a aucun bot « {id} » dans le Créateur de bots : il a été supprimé, ou ce n’est pas un bot. Choisissez-en un avec le bloc Bot.",
         "noAppToken": "Un bot {platform} n’a pas de jeton d’application. Laissez Jeton d’application vide.",
         "needsAppToken": "Un bot Slack a besoin de son jeton de niveau application comme Jeton d’application. Il commence par xapp-.",
-        "notPlatform": "« {platform} » n’est pas une plateforme pour laquelle Bot Creator crée des bots.",
-        "keptBecauseRefused": "Impossible de retirer ses commandes de sa plateforme, le bot est donc conservé : {refused} Supprimez-le dans Bot Creator pour le retirer quand même."
+        "notPlatform": "« {platform} » n’est pas une plateforme pour laquelle le Créateur de bots crée des bots.",
+        "keptBecauseRefused": "Impossible de retirer ses commandes de sa plateforme, le bot est donc conservé : {refused} Supprimez-le dans le Créateur de bots pour le retirer quand même."
     },
     "lifecycle": {
         "tokenUnreadable": "Impossible de lire son jeton depuis le coffre-fort de Paperboard : {error}",
@@ -621,28 +621,28 @@
             "other": "dans {count} minutes",
             "many": "dans {count} de minutes"
         },
-        "unreachable": "Impossible de joindre {platform}; Bot Creator réessaiera {when}.",
-        "unreachableWhy": "Impossible de joindre {platform}; Bot Creator réessaiera {when}. {detail}",
+        "unreachable": "Impossible de joindre {platform}; le Créateur de bots réessaiera {when}.",
+        "unreachableWhy": "Impossible de joindre {platform}; le Créateur de bots réessaiera {when}. {detail}",
         "wasDeleted": "{name} a été supprimé.",
-        "blocksNotAdded": "Impossible d’ajouter ses blocs à Blocks : {error}",
+        "blocksNotAdded": "Impossible d’ajouter ses blocs à Blocs : {error}",
         "botIdRequired": "Un ID de bot est requis.",
         "alreadyAdded": "Ce bot est déjà ajouté.",
         "noTokenForNew": "Aucun jeton n’a été enregistré pour le nouveau bot.",
         "notBotToken": "Ce n’est pas un jeton de bot {platform}.",
         "twin": "{name} utilise déjà ce bot. Un bot ne peut s’exécuter qu’une seule fois.",
         "anotherBeingAdded": "Un autre bot en cours d’ajout",
-        "tooMany": "Bot Creator exécute au plus {max} bots.",
+        "tooMany": "Le Créateur de bots exécute au plus {max} bots.",
         "noNewToken": "Aucun nouveau jeton n’a été fourni pour ce bot.",
         "differentBot": "Ce jeton appartient à un autre bot. Ajoutez-le plutôt comme nouveau bot.",
         "refusedNewToken": "{platform} a refusé le nouveau jeton; celui qui est enregistré est donc conservé : {error}",
         "isOff": "{name} est désactivé. Activez-le plutôt.",
         "cantStop": "Impossible d’arrêter le bot : {error}",
-        "cantRemoveBlocks": "Impossible de retirer ses blocs de Blocks : {error}",
+        "cantRemoveBlocks": "Impossible de retirer ses blocs de Blocs : {error}",
         "cantDeleteToken": "Impossible de supprimer son jeton : {error}",
         "cantSaveList": "Impossible d’enregistrer la liste des bots : {error}"
     },
     "commandsService": {
-        "noProject": "le projet du bot n’est pas dans Blocks",
+        "noProject": "le projet du bot n’est pas dans Blocs",
         "triggerNotRegistered": "Impossible d’enregistrer le déclencheur de /{name} : {error}",
         "triggerNotRemoved": "Impossible de retirer le déclencheur de /{name} : {error}",
         "tooManyParameters": "Discord permet au plus {max} paramètres par commande.",
@@ -781,9 +781,9 @@
         "anEmptyTopicClearsIt": "Un sujet vide l’efface",
         "onlineConnectingOfflineOrTurned": "en ligne, en connexion, hors ligne ou désactivé",
         "howLongTheBotHas": "Depuis combien de temps le bot est en ligne; 0 tant qu’il est hors ligne",
-        "slashCommandsUsedInThe": "Commandes slash utilisées durant les dernières 24 heures. Comptées depuis le démarrage de Bot Creator, donc le compte repart de 0 après un redémarrage",
-        "countedSinceBotCreatorStarted": "Compté depuis le démarrage de Bot Creator",
-        "sinceBotCreatorStarted": "Depuis le démarrage de Bot Creator",
+        "slashCommandsUsedInThe": "Commandes slash utilisées durant les dernières 24 heures. Comptées depuis le démarrage du Créateur de bots, donc le compte repart de 0 après un redémarrage",
+        "countedSinceBotCreatorStarted": "Compté depuis le démarrage du Créateur de bots",
+        "sinceBotCreatorStarted": "Depuis le démarrage du Créateur de bots",
         "textVoiceCategoryAnnouncementStage": "texte, vocal, catégorie, annonces, conférence, forum, médias ou autre",
         "answerToField1Is": "La réponse au champ 1 est la réponse du premier champ de texte, et ainsi de suite",
         "highestFirstWithoutTheEveryone": "Du plus élevé au moins élevé, sans le rôle everyone",
@@ -836,12 +836,12 @@
             },
             "deleteBot": {
                 "name": "Supprimer le bot",
-                "description": "Retire les commandes du bot de sa plateforme, l’arrête, puis le retire de Bot Creator avec son jeton. Ses flux cessent de fonctionner. Si sa plateforme refuse de retirer ses commandes, le bot est conservé",
+                "description": "Retire les commandes du bot de sa plateforme, l’arrête, puis le retire du Créateur de bots avec son jeton. Ses flux cessent de fonctionner. Si sa plateforme refuse de retirer ses commandes, le bot est conservé",
                 "text": "Supprimer le bot {bot}"
             },
             "bots": {
                 "name": "Bots",
-                "description": "Tous les bots de Bot Creator, du plus ancien au plus récent"
+                "description": "Tous les bots du Créateur de bots, du plus ancien au plus récent"
             },
             "bot": {
                 "text": "Bot {bot}"
@@ -854,7 +854,7 @@
                         "name": "Autorisations"
                     }
                 },
-                "description": "Ajoute un bot Discord à un serveur en demandant ces autorisations sous leur nom Discord (SendMessages, ManageRoles...). Si elles sont omises, il demande celles que la page Inviter de Bot Creator coche au départ"
+                "description": "Ajoute un bot Discord à un serveur en demandant ces autorisations sous leur nom Discord (SendMessages, ManageRoles...). Si elles sont omises, il demande celles que la page Inviter du Créateur de bots coche au départ"
             },
             "botAdded": {
                 "name": "Quand un bot est ajouté"
@@ -916,7 +916,7 @@
         "types": {
             "bot": {
                 "name": "Bot",
-                "description": "Un des bots de Bot Creator",
+                "description": "Un des bots du Créateur de bots",
                 "fields": {
                     "name": {
                         "description": "Son nom d’utilisateur, à sa dernière connexion"
@@ -951,7 +951,7 @@
                     },
                     "added": {
                         "name": "Date d’ajout",
-                        "description": "Quand il a été ajouté à Bot Creator"
+                        "description": "Quand il a été ajouté au Créateur de bots"
                     },
                     "userInstallLink": {
                         "name": "Lien d’installation par l’utilisateur",
@@ -978,11 +978,11 @@
             "isSavedButItsEvent": "{what} est enregistré, mais pas son événement : {triggerError}",
             "didntRun": "{name} ne s’est pas exécuté : {error}",
             "didntRun2": "{name} ne s’est pas exécuté",
-            "theChangeToTheBot": "La modification de la liste des bots n’a pas atteint Blocks",
+            "theChangeToTheBot": "La modification de la liste des bots n’a pas atteint Blocs",
             "didntRun3": "{eventName} ne s’est pas exécuté : {error}",
             "itsNewNameAndPicture": "Son nouveau nom et sa nouvelle image n’ont pas été enregistrés : {error}",
-            "itsBlocksProjectWasntRenamed": "Son projet Blocks n’a pas été renommé en {name} : {error}",
-            "botCreatorsTypesArentIn": "Les types de Bot Creator ne sont pas dans Blocks : {panelBlocksError}"
+            "itsBlocksProjectWasntRenamed": "Son projet Blocs n’a pas été renommé en {name} : {error}",
+            "botCreatorsTypesArentIn": "Les types du Créateur de bots ne sont pas dans Blocs : {panelBlocksError}"
         }
     },
     "discord": {
@@ -1320,7 +1320,7 @@
             },
             "sendFile": {
                 "name": "Envoyer un fichier",
-                "description": "Bot Creator télécharge le fichier à partir de son adresse web, qui doit être sur l’internet public, et le téléverse sur Discord; 10 Mo au plus, sauf si le serveur est boosté",
+                "description": "Le Créateur de bots télécharge le fichier à partir de son adresse web, qui doit être sur l’internet public, et le téléverse sur Discord; 10 Mo au plus, sauf si le serveur est boosté",
                 "text": "Envoyer le fichier de {url} dans {channel}, sous le nom {name}, avec {content}",
                 "inputs": {
                     "name": {
@@ -1824,8 +1824,8 @@
             "roleIsntInAnyServer": "Le rôle {roleId} n’est sur aucun serveur où se trouve ce bot",
             "theBotHasNoSuch": "Le bot n’a plus cette commande slash. Choisissez-en une de nouveau",
             "discordHasntAnsweredTheBots": "Discord n’a pas encore répondu au premier signal de présence du bot",
-            "hasntBeenUsedSinceBot": "/{name} n’a pas été utilisée depuis le démarrage de Bot Creator",
-            "theChangeToDidNot": "La modification de {value} n’a pas atteint Blocks : {error}",
+            "hasntBeenUsedSinceBot": "/{name} n’a pas été utilisée depuis le démarrage du Créateur de bots",
+            "theChangeToDidNot": "La modification de {value} n’a pas atteint Blocs : {error}",
             "embedsArentValidJson": "Les embeds ne sont pas du JSON valide : {error}",
             "embedIsntAnEmbed": "L’embed {number} n’est pas un embed",
             "needsASoAFlow": "{what} nécessite {field} pour qu’un flux puisse y réagir",
@@ -1895,13 +1895,13 @@
             "isADateAndTime": "{what} est une date et une heure comme 2026-11-02T18:00:00Z, ou un horodatage",
             "discordDidntSendTheMembers": "Discord n’a pas envoyé les membres en {seconds} secondes. Le bot a peut-être perdu sa connexion à Discord; réessayez.",
             "anEditedMessageInChannel": "Impossible de lire un message modifié dans le salon {channelId}; Quand un message est modifié ne s’est donc pas exécuté : {error}",
-            "thisBotIsNotConnected": "Ce bot n’est pas connecté. Activez-le dans Bot Creator.",
+            "thisBotIsNotConnected": "Ce bot n’est pas connecté. Activez-le dans le Créateur de bots.",
             "anInteractionNoFlowAnswered": "Impossible d’accuser réception d’une interaction à laquelle aucun flux n’a répondu {ms} ms après son envoi par Discord; Discord l’a donc affichée comme échouée : {error}",
             "interactionIsNotPendingIt": "L’interaction {interactionId} n’est pas en attente. Elle n’a jamais été enregistrée ou son délai de 15 minutes est écoulé.",
-            "thisBotsDiscordUserIsnt": "L’utilisateur Discord de ce bot n’est pas encore connu. Activez-le dans Bot Creator.",
+            "thisBotsDiscordUserIsnt": "L’utilisateur Discord de ce bot n’est pas encore connu. Activez-le dans le Créateur de bots.",
             "itsConnectionToDiscordDidnt": "Sa connexion à Discord ne s’est pas fermée correctement : {error}",
             "noBotTokenIsStored": "Aucun jeton de bot n’est enregistré pour ce bot.",
-            "itsEventDidntReachBlocks": "Son événement {trigger} n’a pas atteint Blocks : {error}",
+            "itsEventDidntReachBlocks": "Son événement {trigger} n’a pas atteint Blocs : {error}",
             "someoneUsedWhichIsntOne": "Quelqu’un a utilisé /{commandName}, qui n’est pas l’une des commandes de ce bot; aucun flux ne s’est donc exécuté.",
             "itsConnectionToDiscordHad": "Sa connexion à Discord a rencontré une erreur : {message}",
             "buttonSubject": "Le bouton {style} « {label} »",
@@ -2258,7 +2258,7 @@
             "isntALinkASlack": "« {url} » n’est pas un lien qu’un bouton Slack peut ouvrir : il commence par https:// ou http://",
             "isntAButtonStyleDefault": "« {style} » n’est pas un style de bouton : default, primary ou danger",
             "aTextFieldNeedsA": "Un champ de texte nécessite un libellé",
-            "theChangeToStatusDid": "La modification du statut n’a pas atteint Blocks : {error}",
+            "theChangeToStatusDid": "La modification du statut n’a pas atteint Blocs : {error}",
             "isntASlackChannelId": "« {text} » n’est pas un ID de canal Slack",
             "isntASlackUserId": "« {text} » n’est pas un ID d’utilisateur Slack",
             "thatIsntASlackMessage": "Ce n’est pas un message Slack",
@@ -2284,7 +2284,7 @@
             "theChannelsItsInCouldnt": "Impossible de lister les canaux où il se trouve : {error}",
             "slacksCouldntBeAcknowledgedSo": "Impossible d’accuser réception du {kind} de Slack; Slack l’enverra donc de nouveau : {error}",
             "anEventFromSlackCouldnt": "Impossible de traiter un événement de Slack : {error}",
-            "someoneUsedWhichIsntOne": "Quelqu’un a utilisé /{name}, qui n’est pas l’une des commandes de ce bot dans Bot Creator; aucun flux ne s’est donc exécuté."
+            "someoneUsedWhichIsntOne": "Quelqu’un a utilisé /{name}, qui n’est pas l’une des commandes de ce bot dans le Créateur de bots; aucun flux ne s’est donc exécuté."
         },
         "refusals": {
             "invalidAuth": "Slack n’accepte pas ce jeton. Il a été mal saisi, ou l’application a été réinstallée ou retirée",
@@ -2571,14 +2571,14 @@
                 "description": "Telegram n’informe le bot que des sondages non anonymes. Les numéros choisis sont comptés à partir de 1; aucun si la réponse a été retirée",
                 "values": {
                     "poll": {
-                        "description": "Aucun pour un sondage que le bot n’a pas envoyé depuis le démarrage de Bot Creator"
+                        "description": "Aucun pour un sondage que le bot n’a pas envoyé depuis le démarrage du Créateur de bots"
                     },
                     "choices": {
                         "name": "Numéros choisis"
                     },
                     "answers": {
                         "name": "Réponses choisies",
-                        "description": "Le texte des choix; aucun pour un sondage que le bot n’a pas envoyé depuis le démarrage de Bot Creator"
+                        "description": "Le texte des choix; aucun pour un sondage que le bot n’a pas envoyé depuis le démarrage du Créateur de bots"
                     }
                 }
             }
@@ -2654,7 +2654,7 @@
         "slashCommands": {
             "commandsLastDay": {
                 "name": "Commandes utilisées aujourd’hui",
-                "description": "Commandes utilisées durant les dernières 24 heures. Comptées depuis le démarrage de Bot Creator, donc le compte repart de 0 après un redémarrage"
+                "description": "Commandes utilisées durant les dernières 24 heures. Comptées depuis le démarrage du Créateur de bots, donc le compte repart de 0 après un redémarrage"
             },
             "commandUses": {
                 "name": "Nombre d’utilisations d’une commande",
@@ -2803,7 +2803,7 @@
             "aButtonPressNoFlow": "Impossible de répondre à un appui sur un bouton auquel aucun flux n’a répondu; son bouton a donc continué de tourner : {error}",
             "buttonPressIsntWaitingFor": "L’appui sur le bouton {id} n’attend pas de réponse. Il n’a jamais été entendu ou il est trop ancien.",
             "buttonPressWasAlreadyAnswered": "L’appui sur le bouton {id} a déjà reçu une réponse. Un appui auquel aucun flux ne répond en {seconds} secondes reçoit une réponse automatique.",
-            "thisBotsTelegramUsernameIsnt": "Le nom d’utilisateur Telegram de ce bot n’est pas encore connu. Activez-le dans Bot Creator.",
+            "thisBotsTelegramUsernameIsnt": "Le nom d’utilisateur Telegram de ce bot n’est pas encore connu. Activez-le dans le Créateur de bots.",
             "telegramDidntSayTheBots": "Telegram n’a pas indiqué le nom d’utilisateur du bot",
             "itsPollForTelegramUpdates": "Sa consultation des mises à jour de Telegram s’est arrêtée : {error}",
             "telegramDidntSayWhereThe": "Telegram n’a pas indiqué où se trouve l’image",

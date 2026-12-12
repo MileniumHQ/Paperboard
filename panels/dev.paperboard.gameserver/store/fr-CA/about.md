@@ -1,11 +1,11 @@
-Faites tourner des serveurs de jeu sur votre propre ordinateur, sans terminal. Game Server fait tourner Minecraft, Terraria, Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust, Valheim et Factorio, avec leur console, leurs joueurs, leurs mondes et leurs paramètres au même endroit.
+Faites tourner des serveurs de jeu sur votre propre ordinateur, sans terminal. Le Serveur de jeu fait tourner Minecraft, Terraria, Palworld, Team Fortress 2, Counter-Strike 2, Garry's Mod, Rust, Valheim et Factorio, avec leur console, leurs joueurs, leurs mondes et leurs paramètres au même endroit.
 
 - **Tous vos serveurs** - Faites-en tourner autant que vous voulez, de n’importe quel jeu, côte à côte.
 - **Aucune configuration** - Choisissez un jeu et une version, et Paperboard télécharge le reste.
 - **Toujours à jour** - Changez de version de Minecraft en un clic. Les serveurs Steam se mettent à jour d’eux-mêmes.
 - **Sur pied en un rien de temps** - Un serveur qui plante redémarre tout seul.
 - **Sauvegardes** - Sauvegardez sur n’importe lequel de vos ordinateurs, Google Drive, Dropbox ou un bucket S3, selon un horaire ou à tout moment.
-- **Blocks** - Accueillez un joueur qui se joint, ou redémarrez un serveur chaque nuit, depuis le panneau Blocks.
+- **Blocs** - Accueillez un joueur qui se joint, ou redémarrez un serveur chaque nuit, depuis le panneau Blocs.
 
 **Minecraft** - Vanilla, Paper, Fabric, NeoForge ou Forge. Installez des plugins, des mods et des modpacks de Modrinth, voyez une carte en direct, et laissez les joueurs de Bedrock se joindre avec Geyser.
 
