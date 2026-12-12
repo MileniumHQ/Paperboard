@@ -11,6 +11,7 @@ bun run shot botcreator/overview                     # one scene, light and dark
 bun run shot botcreator --locale en,de --theme dark  # a panel's scenes, two languages
 bun run shot all --out ~/shots                       # everything
 bun run shot botcreator --store                      # retake the panel's store screenshots
+bun run shot botcreator --store --locale fr-CA       # the same in French, in store/fr-CA/
 bun run stage blocks                                 # a group's stage that stays up, to look around in
 ```
 
@@ -26,7 +27,8 @@ and home. Every panel in the repo is installed on it as a copy, each service
 through its stand-in where it has one, and the group's `prepare` seeds it. A
 headless Chrome then opens the stage with:
 
-- the browser's language, `Accept-Language` and time zone (`America/Los_Angeles`)
+- the language, as the system's (`LANGUAGE`, `LANG`), the browser's and
+  `Accept-Language`, and the time zone (`America/Los_Angeles`)
 - a fixed clock (`SHOTKIT_NOW`, by default 2026-12-11 18:30 UTC), which the
   panels' services keep too, so what they write down carries the same time
 - light or dark from `prefers-color-scheme`
@@ -35,8 +37,15 @@ A group's scenes share its stage and run in the order they're written, so
 what one scene does (a project opened, a file moved) is there in the next.
 
 Shotkit never translates anything. The app's own words come out in the
-language the app picks for that browser, and the made-up data stays as
-written. Dates and numbers already follow the locale.
+language Paperboard picks for that system, as where none was chosen in
+Settings, and the made-up data stays as written. Dates and numbers follow
+the same language.
+
+Store screenshots come in every language Paperboard is written in: English's
+are the ones the manifest names, `store/<n>-<theme>.png`, and another
+language's have the same names in `store/<language>/`
+(`bun run shot botcreator --store --locale es-419,fr-CA`). The manifest stays
+one for all of them.
 
 The scenes get around through `window.paperboardDev`, which development
 builds install (`apps/paperboard/src/renderer/src/lib/devNavigation.ts`). You

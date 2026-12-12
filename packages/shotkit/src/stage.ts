@@ -38,6 +38,8 @@ export interface StageOptions {
     /** the moment it is, as epoch ms (clock.ts) */
     now: number;
     timeZone?: string;
+    /** the system's language, BCP 47: Paperboard shows the closest it has, as on a computer where none was chosen */
+    locale: string;
     /** the scenes the stage is for: what their prepare() writes is there before the app starts */
     shots: Shots;
     /** each line the app prints, as it prints it */
@@ -152,6 +154,10 @@ function stageEnv(dataDir: string, home: string, options: StageOptions): NodeJS.
         USER: "pxlkt",
         LOGNAME: "pxlkt",
         TZ: options.timeZone ?? DEFAULT_TIME_ZONE,
+        LANGUAGE: options.locale.replace("-", "_"),
+        LANG: `${options.locale.replace("-", "_")}.UTF-8`,
+        LC_ALL: undefined,
+        LC_MESSAGES: undefined,
         [NOW_ENV]: String(options.now),
         // nothing answers there: the Library lists no store
         ORIGAMI_REGISTRY_URL: "http://127.0.0.1:9",
