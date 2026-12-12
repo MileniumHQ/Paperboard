@@ -27,7 +27,7 @@ export default definePanelService({
     },
     async onInit(ctx) {
         // what the Blocks panel and other panels can use
-        await blocksApi.panel(PANEL_ID).register({
+        await blocksApi.panel(PANEL_ID).register(() => ({
             categories: [{ name: t("blocks.general"), icon: "star" }],
             commands: [
                 {
@@ -43,7 +43,7 @@ export default definePanelService({
                     run: (inputs: { name: string }) => greet(ctx, inputs.name),
                 },
             ],
-        });
+        }));
         console.log(`[${PANEL_ID}] service ready.`);
     },
 });

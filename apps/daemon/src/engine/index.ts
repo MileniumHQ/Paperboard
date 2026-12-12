@@ -15,6 +15,7 @@ import { CredentialStore } from "../security/credentials";
 import { logger } from "../core/logger";
 import { keepLanguage } from "../core/language";
 import { currentLanguage, setLanguage, type Language } from "@mileniumhq/paperapi/strings";
+import { relabelBlocks } from "@mileniumhq/paperapi/blocks";
 import { resolveRegistryUrl } from "../core/util";
 import { daemonReleaseKey } from "@mileniumhq/release";
 import type { MonitorLifecycle } from "@mileniumhq/paperapi/monitorProtocol";
@@ -423,11 +424,13 @@ export class PaperCraneEngine {
         return true;
     }
 
-    /** Shows the language the app that drives this computer shows, from now on and after a restart, and tells the panels' services and the apps listing its panels. */
+    /** Shows the language the app that drives this computer shows, from now on and after a restart: its own blocks are named in it, and it tells the panels' services and the apps listing its panels. */
     public async useLanguage(language: Language): Promise<void> {
         if (language === currentLanguage()) return;
         await keepLanguage(this.localDir, language);
         setLanguage(language);
+        // Paperboard's own blocks are named in it too
+        await relabelBlocks();
         this.services.tellLanguage(language);
         // panels are listed in the language too
         this.panels.changed();

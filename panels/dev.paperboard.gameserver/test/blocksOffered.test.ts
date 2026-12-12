@@ -27,11 +27,12 @@ describe("a server's blocks follow what its software can do", () => {
         await memory.panel.register({ types: [...sharedTypes(() => [], () => []), ...minecraftBlockTypes] });
         const project = await memory.defineProject({ id: server.id, name: server.name });
         const replaced: string[][] = [];
-        const handle = { ...project, replace: async (set: Parameters<typeof project.replace>[0]) => {
-            replaced.push((set.commands ?? []).map((c) => c.id).filter((id) => id.includes("modpack")));
-            await project.replace(set);
+        const handle = { ...project, replace: async (source: Parameters<typeof project.replace>[0]) => {
+            const set = typeof source === "function" ? await source() : source;
+            replaced.push((set?.commands ?? []).map((c) => c.id).filter((id) => id.includes("modpack")));
+            await project.replace(source);
         } };
-        const offered = offerBlocks(server, handle, mergeBlocks(sharedBlocks(server), await server.game.blocks!()), () => {});
+        const offered = offerBlocks(server, handle, async () => mergeBlocks(sharedBlocks(server), await server.game.blocks!()), () => {});
         const listed = () => memory.list().map((b) => b.entry).filter((e) => e.startsWith(`${server.id}/`) && e.includes("modpack")).sort();
 
         await offered.refresh();

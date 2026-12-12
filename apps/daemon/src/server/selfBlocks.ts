@@ -503,7 +503,7 @@ export function startSelfBlocks(parts: SelfBlocksParts, host: BlocksHost): { han
         return reading;
     };
     const offPanels = parts.engine.onPanelsChanged(() => void reread());
-    const ready = handle.register(selfBlocks(parts)).then(reread);
+    const ready = handle.register(() => selfBlocks(parts)).then(reread);
     return {
         handle,
         ready,

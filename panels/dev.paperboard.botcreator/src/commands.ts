@@ -50,7 +50,7 @@ function setCommands(entry: BotEntry, change: (commands: SlashCommandDefinition[
 async function registerCommandTrigger(entry: BotEntry, command: SlashCommandDefinition): Promise<string | null> {
     try {
         if (!entry.blocks) throw new Error(entry.blocksError ?? t("commandsService.noProject"));
-        await entry.blocks.register({ events: [entry.session.commandEvent(command)] });
+        await entry.blocks.register(() => ({ events: [entry.session.commandEvent(command)] }));
         return null;
     } catch (err) {
         console.error(`[BotCreator] registering the Blocks event for /${command.name} failed:`, err);

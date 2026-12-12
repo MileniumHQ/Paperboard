@@ -11,6 +11,7 @@ import {
     inputProblem,
     memoryBlocks,
     readBlockSecret,
+    relabelBlocks,
     releaseBlockFiles,
     releaseBlockSecrets,
     validateBlockDefinitions,
@@ -20,6 +21,7 @@ import {
     type HostedBlock,
 } from "../src/blocks";
 import { closeTransport, getTransport } from "../src/ipc";
+import { createStrings, currentLanguage, setLanguage } from "../src/strings";
 import { startDaemon, type Daemon, type PanelProcess } from "./helpers/daemon";
 
 setDefaultTimeout(60_000);
@@ -671,5 +673,34 @@ describe("a host keeps blocks in its own process", () => {
         stop();
         expect(heard).toEqual([false, true]);
         expect(tell).toBeNull();
+    });
+});
+
+describe("blocks follow the language", () => {
+    test("a set given as a function is named again in the new language, and what was unregistered since stays gone", async () => {
+        const t = createStrings({
+            en: { kick: "Kick Player", ban: "Ban Player", joined: "When a Player Joins" },
+            "es-419": { kick: "Expulsar jugador", ban: "Vetar jugador", joined: "Cuando un jugador entra" },
+        });
+        const memory = memoryBlocks("dev.test.language");
+        const server = await memory.defineProject({ id: "s1", name: "Survival" });
+        await memory.panel.register(() => ({ commands: [{ id: "kick", name: t("kick"), run: () => {} }, { id: "ban", name: t("ban"), run: () => {} }] }));
+        await server.register(() => ({ events: [{ id: "joined", name: t("joined") }] }));
+        await memory.panel.unregister("command", "ban");
+        const names = () => memory.list().map(({ schema }) => (schema as { name: string }).name).sort();
+        expect(names()).toEqual(["Kick Player", "When a Player Joins"]);
+        const was = currentLanguage();
+        try {
+            setLanguage("es-419");
+            await relabelBlocks();
+            expect(names()).toEqual(["Cuando un jugador entra", "Expulsar jugador"]);
+            // a removed project's blocks don't come back
+            await server.remove();
+            setLanguage("en");
+            await relabelBlocks();
+            expect(names()).toEqual(["Kick Player"]);
+        } finally {
+            setLanguage(was);
+        }
     });
 });

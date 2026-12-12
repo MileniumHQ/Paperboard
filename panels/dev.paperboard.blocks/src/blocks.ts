@@ -186,7 +186,8 @@ export class BlocksAnnouncer {
 
     constructor(private readonly handle: BlocksHandle) {}
 
-    async register(set: BlockSet, projects: string[]): Promise<void> {
+    /** `set` builds the blocks, again when the language changes */
+    async register(set: () => BlockSet, projects: string[]): Promise<void> {
         await this.handle.register(set);
         this.heard = JSON.stringify(projects);
         this.registered = true;

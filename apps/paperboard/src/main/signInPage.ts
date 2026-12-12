@@ -7,6 +7,7 @@ import tokens from "@mileniumhq/paperui/tokens.css?raw";
 import nunitoSans from "@mileniumhq/paperui/fonts/NunitoSans.woff2?inline";
 
 import { signInReasonHtml } from "./signInReason";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { t } from "../shared/lang";
 
 export type SignInPageOutcome = "connected" | "not-connected";
@@ -34,7 +35,7 @@ export function loopbackRedirectPage(dark: boolean): string {
 function statePage(tone: PageTone, text: { title: string; description: string }, dark: boolean, reason?: string): string {
     const theme = dark ? "dark" : "light";
     return `<!doctype html>
-<html lang="en" data-theme="${theme}">
+<html lang="${currentLanguage()}" data-theme="${theme}">
 <head>
 <meta charset="utf-8">
 <meta name="color-scheme" content="${theme}">

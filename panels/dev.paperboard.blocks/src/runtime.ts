@@ -466,7 +466,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
     async function addBlocks(): Promise<void> {
         try {
             await announcer.register(
-                blocksPanelBlocks({
+                () => blocksPanelBlocks({
                     projects: projectIds,
                     project: (id) => store.summaryOf(id),
                     runningCount,

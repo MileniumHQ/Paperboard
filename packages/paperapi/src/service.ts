@@ -1,4 +1,4 @@
-import { blocksApi } from "./blocks";
+import { blocksApi, relabelBlocks } from "./blocks";
 import { getPanelId } from "./ipc";
 import { STATE_EVENT, STATE_KEY_VALUE, STATE_VALUE, WIDGET_CHOICES_COMMAND, callBlockId, eventBlockId } from "./serviceCalls";
 import { parseWidgetChoices, type WidgetChoice } from "./widgetManifest";
@@ -519,7 +519,7 @@ function endWithTheDaemon(panelId: string): void {
 let followsTheLanguage = false;
 // A service starts in the language PAPERBOARD_LANGUAGE says (strings.ts), and
 // the daemon tells it when the person picks another, so what it says from
-// then on (an error, a notification) is in that one.
+// then on (an error, a notification, its blocks' names) is in that one.
 function followTheLanguage(): void {
     if (followsTheLanguage || typeof process === "undefined" || typeof process.send !== "function") return;
     followsTheLanguage = true;
@@ -527,6 +527,11 @@ function followTheLanguage(): void {
         if (!isRecord(message) || message.type !== LANGUAGE_MESSAGE) return;
         if (!isLanguage(message.language)) throw new Error(`The daemon sent a language Paperboard isn't written in: ${String(message.language)}`);
         setLanguage(message.language);
+        // the blocks this service registered say their words again in it
+        relabelBlocks().catch((err: unknown) => {
+            // quiet: a service has no page to show this on; the daemon keeps its log, and the blocks keep the last language's words
+            console.error(`[Service] couldn't say the blocks again in ${message.language}:`, err);
+        });
     });
 }
 
