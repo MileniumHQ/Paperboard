@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, jest, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { setLanguage } from "@mileniumhq/paperapi/strings";
 import { PaperCraneAuth, MAX_PAIRING_FAILURES } from "../src/security/auth";
 import { proveCode } from "../src/security/pairingCode";
 import { mdnsHostName } from "../src/server/hostname";
@@ -212,6 +213,26 @@ describe("pairing is opt-in and penalised per peer", () => {
 		expect(storedTokens(daemon.dataDir)).toContain(token);
 		await early.close();
 		await pairer.close();
+	});
+
+	test("pairing refuses and locks the same way in Spanish, and says so in Spanish", async () => {
+		const daemon = await startDaemon();
+		await (await daemon.rpc()).ok("system:language", { language: "es-419" });
+		try {
+			const code = daemon.instance.auth.startPairing();
+			const wrong = code === "111111" ? "222222" : "111111";
+			const attacker = await Rpc.open(daemon.url, { localAddress: "127.0.0.2" });
+			const guess = await proveCode(wrong);
+			const begun = await attacker.ok("auth:pair-begin", { request: guess.request });
+			expect((await attacker.fail("auth:pair", { finish: begun.response })).error).toContain("Ese código no coincide");
+			const retry = await Rpc.open(daemon.url, { localAddress: "127.0.0.2" });
+			expect((await retry.fail("auth:pair-begin", { request: (await proveCode(code)).request })).error).toContain("La vinculación está bloqueada");
+			const user = await Rpc.open(daemon.url, { localAddress: "127.0.0.3" });
+			expect((await pairWith(call(user), code)).token).toMatch(/^pc_/);
+			for (const s of [attacker, retry, user]) await s.close();
+		} finally {
+			setLanguage("en");
+		}
 	});
 
 	test("a wrong code locks only that address, even when it claims another peerAddress", async () => {

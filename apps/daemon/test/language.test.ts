@@ -47,3 +47,15 @@ test("a computer speaks the language of the app that drives it, not its own syst
     await (await daemon.rpc()).fail("system:language", { language: "de" });
     expect(keptLanguage(local)).toBe("es-419");
 });
+
+test("in Spanish, a panel keeps and reads its own secrets, and another panel's own vault holds none of them", async () => {
+    const daemon = await startDaemon();
+    await (await daemon.rpc()).ok("system:language", { language: "es-419" });
+    const owner = await daemon.panelRpc("test.vault");
+    await owner.ok("secrets:set", { panelId: "test.vault", name: "token", value: "tok-42" });
+    expect(await owner.ok("secrets:get", { panelId: "test.vault", name: "token" })).toEqual({ found: true, value: "tok-42" });
+    expect((await owner.ok("secrets:list", { panelId: "test.vault" })).keys).toEqual(["token"]);
+    const other = await daemon.panelRpc("test.other");
+    expect(await other.ok("secrets:get", { panelId: "test.other", name: "token" })).toEqual({ found: false, value: null });
+    expect((await other.ok("secrets:list", { panelId: "test.other" })).keys).toEqual([]);
+});

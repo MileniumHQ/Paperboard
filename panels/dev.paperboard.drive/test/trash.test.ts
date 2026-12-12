@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { setLanguage } from "@mileniumhq/paperapi/strings";
 import { CannotTrash, KEPT_MS, TRASH_NAME } from "../src/lib/trash";
 import { openDrive } from "./helpers/drive";
 
@@ -25,6 +26,21 @@ describe("the trash", () => {
         // nothing of its own is left behind
         expect(fs.readdirSync(root).sort()).toEqual(["Trip", "a.txt"]);
         await expect(drive.putBack([ids[0]!])).rejects.toThrow("isn't in the trash");
+    });
+
+    test("in Spanish, what's deleted goes back the same, and what isn't there anymore says so in Spanish", async () => {
+        setLanguage("es-419");
+        try {
+            const { drive, root, put } = await openDrive();
+            put("Viaje/uno.txt", "uno");
+            const ids = await drive.toTrash(["Viaje"]);
+            expect(await drive.list("")).toEqual([]);
+            expect(await drive.putBack(ids)).toEqual(["Viaje"]);
+            expect(read(root, "Viaje/uno.txt")).toBe("uno");
+            await expect(drive.putBack(ids)).rejects.toThrow("ya no está en la papelera");
+        } finally {
+            setLanguage("en");
+        }
     });
 
     test("what's chosen inside a chosen folder goes with it", async () => {
