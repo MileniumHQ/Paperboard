@@ -1,3 +1,5 @@
+// first: Blockly's words are set before any block is made
+import "./lib/blocklyLanguage";
 import { render } from "solid-js/web";
 import { PaperProvider } from "@mileniumhq/paperui";
 import App from "./App";

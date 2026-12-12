@@ -9,6 +9,7 @@ import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { blocksEverywhere, blocksOn } from "../bridge";
 import { t } from "../lang";
 import { PANEL_NAME, type PanelState, type ProjectSummary, type SavedFlows } from "../panel";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 export type BlocksComputer = PanelComputer<PanelState>;
 
@@ -120,5 +121,5 @@ export function editedText(at: number, now = Date.now()): string {
     if (hours < 24) return t("projects.editedHours", { count: hours });
     const date = new Date(at);
     const sameYear = date.getFullYear() === new Date(now).getFullYear();
-    return t("projects.editedOn", { date: date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }) });
+    return t("projects.editedOn", { date: date.toLocaleDateString(currentLanguage(), { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }) });
 }

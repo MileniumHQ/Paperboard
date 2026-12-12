@@ -5,6 +5,7 @@
 import * as Blockly from "blockly";
 import { cleanTime } from "./schedule";
 import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 export const SCHEDULE_EXTENSION = "pb_schedule";
 /** the label that says when the schedule next runs */
@@ -39,15 +40,15 @@ export function showNextRun(block: Blockly.Block, text: string | null): void {
 export function nextRunText(at: number, now = Date.now()): string {
     const date = new Date(at);
     // a schedule seconds apart says its seconds; one on the minute doesn't
-    const time = date.toLocaleTimeString(undefined, { timeStyle: date.getSeconds() ? "medium" : "short" });
+    const time = date.toLocaleTimeString(currentLanguage(), { timeStyle: date.getSeconds() ? "medium" : "short" });
     if (at <= now) return t("schedule.soon");
     const midnight = new Date(now);
     midnight.setHours(0, 0, 0, 0);
     const days = Math.floor((new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() - midnight.getTime()) / 86_400_000 + 0.5);
     if (days === 0) return t("schedule.today", { time });
     if (days === 1) return t("schedule.tomorrow", { time });
-    if (days < 7) return t("schedule.weekday", { day: date.toLocaleDateString(undefined, { weekday: "long" }), time });
-    return t("schedule.date", { date: date.toLocaleDateString(undefined, { dateStyle: "medium" }), time });
+    if (days < 7) return t("schedule.weekday", { day: date.toLocaleDateString(currentLanguage(), { weekday: "long" }), time });
+    return t("schedule.date", { date: date.toLocaleDateString(currentLanguage(), { dateStyle: "medium" }), time });
 }
 
 /** What a schedule hat says under it while its project's Auto-start is off. */

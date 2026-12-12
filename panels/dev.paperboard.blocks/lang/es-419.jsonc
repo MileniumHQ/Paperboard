@@ -1,0 +1,723 @@
+{
+    "common": {
+        "allProjects": "Todos los proyectos",
+        "makeCopy": "Hacer una copia",
+        "rename": "Renombrar",
+        "delete": "Eliminar",
+        "cancel": "Cancelar",
+        "tryAgain": "Intentar de nuevo"
+    },
+    "phone": {
+        "title": "Blocks aún no está disponible en teléfonos",
+        "description": "Abre Blocks en una computadora para crear y editar flujos. Tus flujos siguen en ejecución."
+    },
+    "home": {
+        "title": "Proyectos",
+        "newProject": "Nuevo proyecto",
+        "flowsCantDrive": "Los flujos no pueden controlar proyectos",
+        "flowsCantDriveOn": "Los flujos no pueden controlar proyectos en {computer}",
+        "loading": "Cargando proyectos",
+        "emptyTitle": "Aún no hay proyectos",
+        "emptyDescription": "Un proyecto contiene flujos hechos con bloques, que se ejecutan cuando algo sucede en cualquier panel o cuando haces clic en Ejecutar.",
+        "unreachable": "Inaccesible",
+        "connecting": "Conectando",
+        "notLoaded": "No cargado",
+        "off": "Desactivado",
+        "autoStartFor": "{name}: {label}",
+        "startsOnEvents": "Los flujos se inician con sus eventos",
+        "noStartOnEvents": "Los flujos no se inician con sus eventos",
+        "more": "Más",
+        "moreFor": "Más opciones de {name}",
+        "open": "Abrir",
+        "computerNotesWhat": "proyectos",
+        "copyFailed": "No se pudo copiar el proyecto",
+        "readFailed": "No se pudieron leer los proyectos"
+    },
+    "projects": {
+        "autoStart": "Inicio automático",
+        "turnOnFailed": "No se pudieron activar los flujos",
+        "turnOffFailed": "No se pudieron desactivar los flujos",
+        "neverEdited": "Nunca editado",
+        "editedNow": "Editado hace un momento",
+        "editedMinutes": {
+            "one": "Editado hace {count} minuto",
+            "other": "Editado hace {count} minutos",
+            "many": "Editado hace {count} de minutos"
+        },
+        "editedHours": {
+            "one": "Editado hace {count} hora",
+            "other": "Editado hace {count} horas",
+            "many": "Editado hace {count} de horas"
+        },
+        "editedOn": "Editado el {date}",
+        "computerGone": "Su computadora ya no es una de las tuyas",
+        "untitled": "Proyecto sin título",
+        "copyOf": "Copia de {name}",
+        "needsName": "Un proyecto necesita un nombre",
+        "nameTooLong": "El nombre de un proyecto puede tener {max} caracteres como máximo",
+        "tooMany": "Blocks admite {max} proyectos como máximo",
+        "noProject": "No existe el proyecto “{id}”; puede que se haya eliminado",
+        "notRead": "Los proyectos aún no se han leído",
+        "notId": "“{id}” no es un id de proyecto",
+        "enabledFlag": "enabled es true o false",
+        "unreadable": "No se pudo leer “{name}”: {reason}",
+        "copyUnreadable": "No se pudo leer “{name}”, así que no se puede copiar: {reason}",
+        "fileKeptToo": "{error} Tampoco se quitó su archivo {path}: {reason}",
+        "fileKept": "“{name}” se eliminó, pero su archivo {path} no se quitó: {reason}",
+        "previewBroken": "La vista previa del lienzo está dañada",
+        "listDamaged": "la lista de proyectos está dañada",
+        "listNewer": "la guardó una versión más reciente de Blocks (versión {version} de los proyectos); actualiza Blocks para abrirla",
+        "entryDamaged": "el proyecto {number} de la lista de proyectos está dañado"
+    },
+    "projectDialogs": {
+        "nameLabel": "Nombre del proyecto",
+        "renameTitle": "Renombrar proyecto",
+        "renameFailed": "No se pudo renombrar el proyecto",
+        "deleteTitle": "¿Eliminar proyecto?",
+        "deleteFailed": "No se pudo eliminar el proyecto",
+        "deleteEmpty": "Se eliminará “{name}”. Esto no se puede deshacer; una copia de seguridad hecha antes de ahora aún lo conserva.",
+        "deleteWithFlows": {
+            "one": "Se eliminarán “{name}” y su flujo. Esto no se puede deshacer; una copia de seguridad hecha antes de ahora aún lo conserva.",
+            "other": "Se eliminarán “{name}” y sus {count} flujos. Esto no se puede deshacer; una copia de seguridad hecha antes de ahora aún lo conserva.",
+            "many": "Se eliminarán “{name}” y sus {count} de flujos. Esto no se puede deshacer; una copia de seguridad hecha antes de ahora aún lo conserva."
+        }
+    },
+    "newProject": {
+        "title": "Nuevo proyecto",
+        "runsOn": "Se ejecuta en",
+        "empty": "Proyecto vacío",
+        "emptyDescription": "Un lienzo vacío para construir",
+        "create": "Crear",
+        "failed": "No se pudo crear el proyecto",
+        "templatesFailed": "No se pudieron buscar las plantillas de los paneles",
+        "noComputer": "Ninguna computadora puede ejecutar el proyecto ahora mismo",
+        "templateGone": "Esa plantilla ya no se ofrece"
+    },
+    "templates": {
+        "countRuns": {
+            "name": "Contar ejecuciones con Datos",
+            "description": "Cada vez que haces clic en Ejecutar, suma uno y registra la cuenta, que se conserva tras reiniciar",
+            "logText": "Ejecuciones hasta ahora: "
+        },
+        "noValues": "{panel} no lista sus valores de {needs}; actualízalo",
+        "listFailed": "No se pudieron listar los valores de {what}: {reason}",
+        "makeFirst": "Primero crea un elemento de tipo {what} en {panel}",
+        "nothingYet": "Aún no hay nada en {panel} para crearlo",
+        "noCommand": "{panel} no tiene el comando “{id}”; actualízalo",
+        "noCommandIn": "{panel} no tiene el comando “{id}” en {project}; actualízalo",
+        "noEvent": "{panel} no tiene el evento “{id}”; actualízalo",
+        "noEventIn": "{panel} no tiene el evento “{id}” en {project}; actualízalo",
+        "noInput": "{block} no tiene la entrada “{input}”",
+        "noStart": "{input} de {block} no puede iniciarse como valor",
+        "unfired": "{template} registra {value}, que su evento no dispara"
+    },
+    "editor": {
+        "projectMenu": "Proyecto",
+        "fileMenu": "Archivo",
+        "export": "Exportar",
+        "import": "Importar",
+        "backupMenu": "Copia de seguridad",
+        "createBackup": "Crear copia de seguridad",
+        "loadBackup": "Cargar copia de seguridad",
+        "runsOn": "Se ejecuta en {computer}",
+        "autoStartHint": "Si está desactivado, los flujos de este proyecto no se inician con sus eventos",
+        "stop": {
+            "one": "Detener el flujo en ejecución",
+            "other": "Detener los {count} flujos en ejecución",
+            "many": "Detener los {count} de flujos en ejecución"
+        },
+        "stopLabel": "Detener",
+        "stopFailed": "No se pudieron detener los flujos",
+        "run": "Ejecutar",
+        "runHint": "Ejecuta los flujos que empiezan al hacer clic en Ejecutar o, si no hay ninguno, las programaciones una vez",
+        "runFailed": "No se pudieron ejecutar los flujos",
+        "leaveTitle": "Tus últimos cambios no están guardados",
+        "stay": "Quedarme",
+        "leave": "Salir sin ellos",
+        "leaveHint": "Quédate para conservarlos en el lienzo, o sal sin ellos.",
+        "awayTitle": "{title}.",
+        "unsaved": "Tus últimos cambios no están guardados: {reason}",
+        "unsavedForCopy": "Tus últimos cambios no están guardados, así que la copia no los incluiría: {reason}",
+        "copyFailed": "Proyecto no copiado",
+        "closeFailed": "Proyecto no cerrado",
+        "openLibrary": "Abrir la biblioteca",
+        "library": "Biblioteca",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "resetView": "Restablecer la vista",
+        "trash": "Suelta un bloque aquí para eliminarlo",
+        "loadFailed": "No se pudieron cargar tus flujos",
+        "drawFailed": "No se pudieron dibujar los bloques",
+        "themeFailed": "Los bloques no pudieron seguir el tema",
+        "progressFailed": "No se pudo mostrar el avance de los bloques en ejecución",
+        "choicesFailed": "No se pudieron cargar las opciones",
+        "clearLogFailed": "No se pudo borrar el registro",
+        "secretAskFailed": "No se pudo pedir el secreto",
+        "secretKeepFailed": "No se pudo guardar el secreto",
+        "secretsReadFailed": "No se pudo leer qué secretos están definidos",
+        "jumpFailed": "No se pudo ir a esa sección",
+        "listNotDrawn": "La lista de la biblioteca aún no está dibujada",
+        "noSection": "La biblioteca no tiene la sección “{section}”"
+    },
+    "library": {
+        "search": "Buscar",
+        "searchPlaceholder": "Bloque",
+        "collapse": "Contraer biblioteca",
+        "createVariable": "Crear variable",
+        "project": "Proyecto",
+        "section": "Sección"
+    },
+    "console": {
+        "title": "Consola",
+        "clear": "Borrar consola"
+    },
+    "dialogs": {
+        "title": "Blocks",
+        "namePlaceholder": "Nombre",
+        "ok": "Aceptar",
+        "save": "Guardar",
+        "replace": "Reemplazar",
+        "clear": "Borrar"
+    },
+    "file": {
+        "filterName": "Archivos de flujos",
+        "defaultName": "Flujos",
+        "stacks": {
+            "one": "{count} pila",
+            "other": "{count} pilas",
+            "many": "{count} de pilas"
+        },
+        "exported": "Flujos exportados",
+        "exportFailed": "No se pudieron exportar los flujos",
+        "exportedTo": "Exportados a {name}.",
+        "exportUnsaved": "Tus últimos cambios no están guardados, así que el archivo no los incluiría: {reason}",
+        "imported": "Flujos importados",
+        "importFailed": "No se pudieron importar los flujos",
+        "added": "Se agregaron {stacks} de {name}.",
+        "notLoaded": "El lienzo aún no se ha cargado, así que no se le puede agregar nada.",
+        "tooBig": "Este archivo es demasiado grande para ser un archivo de flujos.",
+        "unreadable": "No se pudo leer el archivo importado.",
+        "tempKeptToo": "{error} Tampoco se quitó el archivo temporal {path}: {reason}",
+        "tempKept": "Hasta ahí funcionó, pero el archivo temporal {path} no se quitó: {reason}",
+        "backupMade": "Copia de seguridad hecha",
+        "backupFailed": "No se pudo hacer una copia de seguridad",
+        "backedUp": "Copia de seguridad hecha ({size}).",
+        "backupUnsaved": "Tus últimos cambios no están guardados, así que la copia de seguridad no los incluiría: {reason}",
+        "openFailed": "No se pudieron abrir las copias de seguridad",
+        "locationFailed": "No se pudo cambiar dónde se guardan las copias de seguridad",
+        "loadTitle": "Cargar una copia de seguridad",
+        "loadWarning": "Cargar una copia de seguridad reemplaza todos los proyectos, con sus flujos y variables, por los de la copia. Los flujos en ejecución se detienen.",
+        "loadingBackups": "Cargando copias de seguridad",
+        "listFailed": "No se pudieron listar las copias de seguridad",
+        "none": "Aún no hay copias de seguridad aquí. Crea una con Copia de seguridad y luego Crear copia de seguridad.",
+        "keptIn": "Guardadas en {location}",
+        "change": "Cambiar",
+        "loading": "Cargando...",
+        "loadButton": "Cargar copia de seguridad",
+        "loadFailed": "No se pudo cargar la copia de seguridad",
+        "loaded": "Copia de seguridad cargada",
+        "loadedFrom": "Se cargó la copia de seguridad del {date}.",
+        "showFailed": "No se pudo mostrar la copia de seguridad",
+        "showFailedText": "Se cargó la copia de seguridad, pero el lienzo no pudo mostrarla: {error}"
+    },
+    "flows": {
+        "notDrawn": "El lienzo aún no está dibujado",
+        "notSaved": "No se pudieron guardar tus cambios",
+        "elsewhereFailed": "No se pudieron mostrar los cambios hechos en otra ventana",
+        "updateFailed": "No se pudieron actualizar los bloques",
+        "computerBlocksFailed": "No se pudieron cargar los bloques de {computer}",
+        "panelChoicesFailed": "No se pudieron cargar las opciones de {panel}",
+        "awayPanel": "{name} no está disponible: su panel no se está ejecutando",
+        "awayPanelOn": "{name} no está disponible: su panel no se está ejecutando en {computer}",
+        "awayUnpaired": "{name} no está disponible: su computadora ya no está vinculada con esta",
+        "awayUnreachable": "{name} no está disponible: no se puede acceder a {computer} ({reason})",
+        "resultGone": "El bloque que esto lee ya no existe. Arrastra uno nuevo desde su engranaje"
+    },
+    "canvas": {
+        "firesWith": "Con qué se dispara",
+        "givesBack": "Qué devuelve",
+        "runsOn": "Se ejecuta en {computer}",
+        "unpaired": "una computadora que ya no está vinculada",
+        "textTooltip": "Un fragmento de texto",
+        "secretPlaceholder": "Secreto",
+        "secretTooltip": "Una clave, token o contraseña, guardada en esta computadora y nunca mostrada",
+        "choicesFailed": "No se pudieron cargar las opciones de este menú desplegable: {error}",
+        // a dropdown's choice for leaving an optional input out
+        "choiceNone": "ninguno",
+        // a dropdown's choice in an event, for firing on every value
+        "choiceAny": "cualquiera",
+        // the last choice of a dropdown of suggestions: it asks for a value of your own
+        "choiceOther": "otro…"
+    },
+    "schedule": {
+        "soon": "Se ejecuta en cualquier momento",
+        "today": "Próxima ejecución hoy a las {time}",
+        "tomorrow": "Próxima ejecución mañana a las {time}",
+        "weekday": "Próxima ejecución el {day} a las {time}",
+        "date": "Próxima ejecución el {date} a las {time}",
+        "off": "No se ejecuta mientras el inicio automático está desactivado",
+        "notTime": "“{text}” no es una hora del día; escríbela como 04:00 o 23:30",
+        "tooOften": "Una programación se ejecuta como máximo cada {seconds} segundos",
+        "tooRarely": "Una programación se ejecuta como mínimo cada {days} días",
+        "notSchedule": "“{type}” no es una programación",
+        "noDay": "La programación no indica ningún día",
+        "damaged": "el archivo está dañado",
+        "newer": "lo guardó una versión más reciente de Blocks (versión {version} de las programaciones)",
+        "refused": "Esta programación no se ejecuta: {reason}",
+        "unread": "No se pudo leer cuándo se ejecutaron por última vez las programaciones ({reason}), así que empiezan de nuevo desde ahora",
+        "notNoted": "No se pudo anotar esta ejecución, así que un reinicio podría ejecutarla de nuevo: {reason}",
+        "skipped": "Se omitió una ejecución programada: la anterior sigue en curso",
+        "notSaved": "No se pudo guardar cuándo se ejecutaron por última vez las programaciones, así que un reinicio podría ejecutar alguna de nuevo: {error}"
+    },
+    "data": {
+        "damaged": "los Datos están dañados",
+        "newer": "los guardó una versión más reciente de Blocks (versión {version} de los Datos); actualiza Blocks para leerlos",
+        "needsKey": "Los Datos necesitan una clave",
+        "keyTooLong": "Una clave puede tener {max} caracteres como máximo",
+        "sayWhat": "Indica qué guardar",
+        "cannotSave": "Ese valor no se puede guardar",
+        "tooManyKeys": "Un proyecto guarda como máximo {max} claves de Datos; elimina algunas primero",
+        "tooBig": "Los Datos de un proyecto pueden ocupar {max} KB como máximo, y esto lo superaría",
+        "changeNotNumber": "El cambio debe ser un número",
+        "answerNotNumber": "La respuesta no es un número",
+        "holdsList": "“{name}” contiene una lista, no un número",
+        "holdsObject": "“{name}” contiene un objeto, no un número",
+        "holdsOther": "“{name}” contiene el {type} {value}, no un número"
+    },
+    "flowFile": {
+        "notJson": "Este archivo no es un archivo de flujos de Blocks: no es JSON.",
+        "notFlowFile": "Este archivo no es un archivo de flujos de Blocks.",
+        "noVersion": "Este archivo de flujos de Blocks no tiene versión, así que no se puede leer.",
+        "newer": "Este archivo lo creó una versión más reciente de Blocks (versión {version}); actualiza Blocks para importarlo.",
+        "empty": "Este archivo de flujos no tiene bloques."
+    },
+    "savedFlows": {
+        "notObject": "Los flujos guardados no son un objeto",
+        "noWorkspace": "Los flujos guardados no tienen espacio de trabajo",
+        "blocksNotList": "Los bloques del espacio de trabajo guardado no son una lista",
+        "blockNoType": "Un bloque guardado no tiene tipo ni id",
+        "variablesNotList": "Las variables del espacio de trabajo guardado no son una lista",
+        "noSchemas": "Los flujos guardados no tienen esquemas de bloques",
+        "brokenSchema": "El esquema guardado de “{type}” está dañado"
+    },
+    "service": {
+        "notTold": "No se avisó a los demás paneles de que los proyectos cambiaron: {error}",
+        "filesKept": "Los archivos que recibió este flujo se conservan un día más: {error}",
+        "secretsKept": "Los secretos que recibió este flujo se conservan un día más: {error}",
+        "secretNotSet": "Este secreto no está definido en esta computadora. Haz clic en él para definirlo",
+        "secretsNotRemoved": "No se quitaron los secretos que ya no usa ningún flujo: {error}",
+        "projectDeleted": "Este proyecto se eliminó, y sus Datos con él",
+        "tooManyRuns": "Un flujo no se inició: ya se están ejecutando {max} flujos de este proyecto. Deténlos o busca un flujo que se inicie solo.",
+        "failureNotHeard": "“Cuando un flujo falla” no detectó este fallo: {error}",
+        "noRunHat": "Agrega un bloque “Cuando se hace clic en Ejecutar” para que Ejecutar inicie algo",
+        "notRead": "No se pudieron leer los proyectos: {reason}",
+        "dataKept": "El proyecto se eliminó, pero sus Datos no: {error}",
+        "blocksNotAdded": "No se pudieron agregar los bloques de Proyectos: {error}",
+        "wholeBackup": "Blocks hace la copia de seguridad como un todo, así que no tiene “{target}” del que hacerla",
+        "nothingToBackUp": "No se pudieron leer los proyectos, así que no hay nada de lo que hacer una copia de seguridad",
+        "cannotRestore": "No se pudieron leer los proyectos, así que no se pueden reemplazar por una copia de seguridad"
+    },
+    "builtins": {
+        "sections": {
+            "flow": "Flujo",
+            "logic": "Lógica",
+            "math": "Matemáticas",
+            "text": "Texto",
+            "lists": "Listas",
+            "data": "Datos",
+            "time": "Tiempo",
+            "web": "Web",
+            "variables": "Variables",
+            "functions": "Funciones"
+        },
+        "onRun": {
+            "message": "Cuando se hace clic en Ejecutar",
+            "tooltip": "Se ejecuta al hacer clic en Ejecutar"
+        },
+        "every": {
+            "message": "Cada %1 %2",
+            "minutes": "minutos",
+            "hours": "horas",
+            "seconds": "segundos",
+            "tooltip": "Se ejecuta una y otra vez, con esta separación, mientras el inicio automático del proyecto está activado. Si una ejecución sigue en curso cuando toca la siguiente, esa se omite"
+        },
+        "everyDay": {
+            "message": "Cada día a las %1",
+            "tooltip": "Se ejecuta cada día a esta hora, según el reloj de esta computadora (formato de 24 horas, como 04:00), mientras el inicio automático del proyecto está activado"
+        },
+        "onDays": {
+            "message": "Los %1 a las %2",
+            "weekdays": "días laborables",
+            "weekends": "fines de semana",
+            "mondays": "lunes",
+            "tuesdays": "martes",
+            "wednesdays": "miércoles",
+            "thursdays": "jueves",
+            "fridays": "viernes",
+            "saturdays": "sábados",
+            "sundays": "domingos",
+            "tooltip": "Se ejecuta esos días a esta hora, según el reloj de esta computadora (formato de 24 horas, como 04:00), mientras el inicio automático del proyecto está activado"
+        },
+        "forEachAt": {
+            "message": "Para cada %1 en la posición %2 de la lista %3",
+            "item": "elemento",
+            "position": "posición",
+            "tooltip": "Ejecuta los pasos una vez por cada elemento de la lista, con el elemento y su posición (la primera es 1)"
+        },
+        "wait": {
+            "message": "Esperar %1 segundos",
+            "tooltip": "Espera antes del siguiente paso"
+        },
+        "waitUntil": {
+            "message": "Esperar hasta que %1",
+            "tooltip": "Espera hasta que la condición sea verdadera, comprobándola dos veces por segundo"
+        },
+        "log": {
+            "message": "Registrar %1",
+            "tooltip": "Escribe en el registro de ejecución"
+        },
+        "stop": {
+            "message": "Detener este flujo",
+            "tooltip": "Termina esta ejecución aquí, sin error"
+        },
+        "fail": {
+            "message": "Fallar con %1",
+            "tooltip": "Termina esta ejecución con un error, a menos que un “si falla” lo capture"
+        },
+        "attempt": {
+            "try": "Intentar %1",
+            "ifFails": "Si falla %1",
+            "tooltip": "Ejecuta los primeros pasos; si uno falla, ejecuta los segundos en lugar de terminar el flujo"
+        },
+        "errorMessage": {
+            "message": "mensaje de error",
+            "tooltip": "Qué salió mal, dentro de “Si falla”"
+        },
+        "hasValue": {
+            "message": "%1 tiene un valor",
+            "tooltip": "Falso cuando falta un valor, como una entrada opcional que nadie rellenó"
+        },
+        "textTest": {
+            "message": "%1 %2 %3",
+            "contains": "contiene",
+            "startsWith": "empieza con",
+            "endsWith": "termina con",
+            "tooltip": "Comprueba si hay un fragmento de texto"
+        },
+        "regexTest": {
+            "message": "%1 coincide con el patrón %2",
+            "tooltip": "Comprueba un texto con una expresión regular"
+        },
+        "regexFind": {
+            "message": "buscar el patrón %1 en %2",
+            "tooltip": "La primera coincidencia (o su primer grupo); texto vacío si no hay ninguna"
+        },
+        "toNumber": {
+            "message": "número a partir de %1",
+            "tooltip": "Lee un texto como número"
+        },
+        "base64": {
+            "message": "%1 %2 como base64",
+            "encode": "codificar",
+            "decode": "decodificar",
+            "tooltip": "Codificación Base64"
+        },
+        "randomId": {
+            "message": "ID aleatorio",
+            "tooltip": "Un ID único aleatorio nuevo"
+        },
+        "jsonParse": {
+            "message": "leer JSON %1",
+            "tooltip": "Convierte un texto JSON en un valor"
+        },
+        "jsonText": {
+            "message": "%1 como JSON",
+            "tooltip": "Convierte un valor en texto JSON"
+        },
+        "getKey": {
+            "message": "%1 del objeto %2",
+            "tooltip": "Una clave de un objeto, como la de una respuesta web"
+        },
+        "now": {
+            "message": "ahora",
+            "tooltip": "Este momento, como marca de tiempo"
+        },
+        "timeFormat": {
+            "message": "%1 como %2",
+            "dateTime": "fecha y hora",
+            "date": "fecha",
+            "time": "hora",
+            "weekday": "día de la semana",
+            "iso": "texto ISO",
+            "tooltip": "Una marca de tiempo como texto, en la zona horaria de esta computadora"
+        },
+        "timePart": {
+            "message": "%1 de %2",
+            "year": "año",
+            "month": "mes",
+            "day": "día",
+            "hour": "hora",
+            "minute": "minuto",
+            "second": "segundo",
+            "tooltip": "Una parte de una marca de tiempo, en la zona horaria de esta computadora"
+        },
+        "timeAdd": {
+            "message": "%1 %2 después de %3",
+            "seconds": "segundos",
+            "minutes": "minutos",
+            "hours": "horas",
+            "days": "días",
+            "tooltip": "Una marca de tiempo posterior; una cantidad negativa retrocede"
+        },
+        "webGet": {
+            "message": "obtener %1 como %2",
+            "text": "texto",
+            "json": "JSON",
+            "file": "un archivo",
+            "tooltip": "Obtiene una dirección web (https, o http en esta computadora): su texto, su JSON o el archivo que entrega"
+        },
+        "webPost": {
+            "message": "enviar %1 a %2 y leer %3",
+            "json": "JSON",
+            "text": "texto",
+            "tooltip": "Envía un valor como JSON a una dirección web (https, o http en esta computadora)"
+        },
+        "textPad": {
+            "message": "rellenar %1 hasta %2 caracteres al %3 con %4",
+            "start": "inicio",
+            "end": "final",
+            "tooltip": "Agrega caracteres a un extremo hasta que el texto tenga esa longitud, como de 7 a 007; si no pones nada, agrega espacios"
+        },
+        "numberFormat": {
+            "message": "%1 con %2 decimales %3",
+            "grouped": "y separadores",
+            "plain": "y sin separadores",
+            "tooltip": "Un número como texto, redondeado a esa cantidad de decimales, con o sin separadores de miles, como esta computadora escribe los números"
+        },
+        "dataSet": {
+            "message": "Guardar dato %1 como %2",
+            "tooltip": "Guarda un valor bajo una clave en este proyecto. Se conserva tras reinicios y copias de seguridad, hasta que se elimine"
+        },
+        "dataGet": {
+            "message": "dato %1 o %2",
+            "tooltip": "El valor guardado bajo una clave, o el segundo si no hay ninguno"
+        },
+        "dataChange": {
+            "message": "Cambiar dato %1 en %2",
+            "tooltip": "Suma al número guardado bajo una clave, que empieza en 0. Los flujos que cuentan al mismo tiempo nunca pierden una cuenta"
+        },
+        "dataHas": {
+            "message": "el dato %1 existe",
+            "tooltip": "Verdadero cuando hay un valor guardado bajo la clave"
+        },
+        "dataDelete": {
+            "message": "Eliminar dato %1",
+            "tooltip": "Olvida el valor guardado bajo una clave, si lo hay"
+        },
+        "dataKeys": {
+            "message": "claves de datos",
+            "tooltip": "Todas las claves bajo las que este proyecto ha guardado datos, en orden"
+        },
+        "placeholders": {
+            "text": "Texto",
+            "url": "URL",
+            "pattern": "Patrón",
+            "key": "Clave",
+            "separator": "Separador"
+        }
+    },
+    "registry": {
+        "properties": "Propiedades",
+        "choiceTooltip": "{name}; una variable o cualquier bloque puede ocupar su lugar",
+        "typeTooltip": "Un {name}; un bloque puede ocupar su lugar",
+        "propertyMessage": "%1 de {type} %2",
+        "propertyTooltip": "Un campo de un {type}",
+        "dangerous": "{description}. Es un comando peligroso",
+        "maybeNone": "{description}; puede que no tenga ninguno (compruébalo con “tiene un valor”)",
+        "result": "Lo que devolvió “{name}” la última vez que se ejecutó",
+        "resultMaybeNone": "Lo que devolvió “{name}” la última vez que se ejecutó; puede que no tenga ninguno (compruébalo con “tiene un valor”)",
+        "resultField": "{result} {field}",
+        "resultFieldTooltip": "{field} de lo que devolvió “{name}” la última vez que se ejecutó",
+        "changes": "Cuando {name} cambia",
+        "changesTooltip": "Se ejecuta cada vez que {name} cambia",
+        "eventValue": "{name}, dentro de “{event}”"
+    },
+    "panelBlocks": {
+        "category": "Proyectos",
+        "inputs": {
+            "name": "Nombre"
+        },
+        "project": {
+            "name": "Proyecto",
+            "description": "Un proyecto de Blocks y los flujos que contiene",
+            "autoStartName": "Inicio automático activado",
+            "autoStartDescription": "Sus flujos se inician cuando ocurren sus eventos",
+            "runningName": "Está en ejecución",
+            "runningDescription": "Uno de sus flujos se está ejecutando ahora",
+            "flowsName": "Cantidad de flujos",
+            "flowsDescription": "Cuántos flujos tiene"
+        },
+        "projects": {
+            "name": "Proyectos",
+            "description": "Todos los proyectos de Blocks, el editado más recientemente primero"
+        },
+        "create": {
+            "name": "Crear proyecto",
+            "description": "Un proyecto nuevo y vacío, activado",
+            "text": "Crear el proyecto {name}",
+            "outputName": "Proyecto"
+        },
+        "rename": {
+            "name": "Renombrar proyecto",
+            "description": "Le da un nombre nuevo al proyecto",
+            "text": "Renombrar el proyecto {project} a {name}",
+            "newName": "Nombre nuevo"
+        },
+        "duplicate": {
+            "name": "Duplicar proyecto",
+            "description": "Una copia del proyecto y sus flujos, llamada “Copia de …”",
+            "text": "Duplicar el proyecto {project}",
+            "outputName": "Copia del proyecto"
+        },
+        "delete": {
+            "name": "Eliminar proyecto",
+            "description": "Elimina el proyecto, sus flujos y sus Datos, y detiene sus ejecuciones",
+            "text": "Eliminar el proyecto {project}"
+        },
+        "turnOn": {
+            "name": "Activar inicio automático",
+            "description": "Sus flujos se inician cuando ocurren sus eventos, como hace el interruptor de su tarjeta",
+            "text": "Activar el inicio automático de {project}"
+        },
+        "turnOff": {
+            "name": "Desactivar inicio automático",
+            "description": "Sus flujos dejan de escuchar eventos; las ejecuciones en curso continúan",
+            "text": "Desactivar el inicio automático de {project}"
+        },
+        "run": {
+            "name": "Ejecutar proyecto",
+            "description": "Inicia sus flujos “Cuando se hace clic en Ejecutar” (o, si no hay ninguno, los flujos de sus programaciones una vez), como hace su botón Ejecutar, e indica cuántos se iniciaron",
+            "text": "Ejecutar el proyecto {project}",
+            "outputName": "Flujos iniciados"
+        },
+        "stop": {
+            "name": "Detener proyecto",
+            "description": "Detiene todas las ejecuciones de sus flujos e indica cuántas se detuvieron",
+            "text": "Detener el proyecto {project}",
+            "outputName": "Ejecuciones detenidas"
+        },
+        "failed": {
+            "name": "Cuando un flujo falla",
+            "description": "Se dispara cuando un flujo se detiene por un error. Un flujo iniciado desde este bloque que falle no lo dispara de nuevo",
+            "text": "Cuando un flujo de {project} falla",
+            "projectName": "Proyecto del flujo fallido",
+            "errorName": "Mensaje de error",
+            "errorDescription": "Qué salió mal, como lo dice la consola"
+        }
+    },
+    "run": {
+        "stopped": "Se detuvo la ejecución",
+        "subjects": {
+            "position": "La posición",
+            "list": "La lista",
+            "condition": "La condición",
+            "numberOfTimes": "El número de veces",
+            "change": "El cambio",
+            "wait": "La espera",
+            "value": "El valor",
+            "firstValue": "El primer valor",
+            "secondValue": "El segundo valor",
+            "firstNumber": "El primer número",
+            "secondNumber": "El segundo número",
+            "number": "El número",
+            "divisor": "El divisor",
+            "lowest": "El mínimo",
+            "highest": "El máximo",
+            "length": "La longitud",
+            "decimals": "La cantidad de decimales",
+            "object": "El objeto",
+            "time": "La hora",
+            "amount": "La cantidad",
+            "variable": "La variable"
+        },
+        "thisVariable": "Esta variable",
+        "describe": {
+            "nothing": "un valor vacío",
+            "list": "una lista",
+            "file": "el archivo {name}",
+            "secret": "un secreto",
+            "text": "el texto “{text}”",
+            "object": "un objeto"
+        },
+        "isEmpty": "{what} no contiene nada",
+        "mustBeNumber": "{what} debe ser un número, no {value}",
+        "mustBeBoolean": "{what} debe ser verdadero o falso, no {value}",
+        "mustBeList": "{what} debe ser una lista, no {value}",
+        "itemsMustBeNumbers": "Todos los elementos deben ser números, no {value}",
+        "answerNotNumber": "La respuesta no es un número",
+        "holdsItself": "No se puede comparar una lista u objeto que se contiene a sí mismo",
+        "breakOutside": "Interrumpir y Continuar solo funcionan dentro de un bucle",
+        "returnOutside": "Devolver solo funciona dentro de una función",
+        "loopLimit": "Este bucle dio {count} vueltas, así que la ejecución lo detuvo",
+        "noVariable": "Este bloque no nombra ninguna variable",
+        "turnedOff": "Este bloque está desactivado",
+        "callsNoFunction": "Este bloque no llama a ninguna función",
+        "noFunction": "No hay ninguna función llamada “{name}”",
+        "tooDeep": "Las funciones se llamaron entre sí con {depth} niveles de profundidad, así que la ejecución se detuvo",
+        "sayKey": "Indica qué clave",
+        "variableNotNumber": "{name} contiene {value}, no un número",
+        "waitRange": "Una espera dura entre 0 y {max} segundos",
+        "waitUntilTimeout": "La condición no se cumplió en {hours} horas",
+        "flowFailed": "El flujo falló",
+        "removeIsStep": "Solo “quitar” puede ser un paso; guarda el elemento en una variable",
+        "removeNotValue": "“quitar” es un paso, no un valor",
+        "dataFile": "Los Datos no pueden guardar un archivo: solo duran mientras se ejecuta su flujo. Guárdalo mejor con el bloque Guardar archivo de Drive",
+        "dataSecret": "Los Datos no pueden guardar un secreto: solo duran mientras se ejecuta su flujo. Guárdalo mejor en un bloque Secreto",
+        "compareKinds": "Solo se pueden comparar así dos números o dos textos, no {first} y {second}",
+        "divideByZero": "No se puede dividir entre cero",
+        "negativeRoot": "Un número negativo no tiene raíz cuadrada",
+        "logarithm": "Solo un número positivo tiene logaritmo",
+        "lowestAbove": "El mínimo ({low}) es mayor que el máximo ({high})",
+        "listEmpty": "La lista está vacía",
+        "sayReplace": "Indica qué reemplazar",
+        "notNumber": "“{text}” no es un número",
+        "secretEmpty": "Este secreto está vacío",
+        "noJsonText": "No hay texto que leer como JSON",
+        "notJson": "“{text}” no es JSON",
+        "onlyObjectKeys": "Solo un objeto tiene claves, no {value}",
+        "noKey": "El objeto no tiene “{key}”",
+        "errorOutside": "El mensaje de error solo existe dentro de “si falla”",
+        "repeatRange": "Una lista se repite un número entero de veces, de 0 a {max}",
+        "noValueYet": "{name} aún no tiene valor",
+        "choiceKeyUnreadable": "No se puede leer la opción de “{key}” ({error}): {value}",
+        "choiceUnreadable": "No se puede leer la opción ({error}): {value}",
+        "pickField": "Elige un campo",
+        "namesNoBlock": "Este valor no nombra ningún bloque que leer",
+        "emptyUntil": "Este valor está vacío hasta que se ejecute su bloque “{block}”",
+        "gaveNothing": "Su bloque “{block}” no devolvió nada",
+        "onlyInside": "Este valor solo existe dentro de los bloques “{block}”"
+    },
+    "blockFunctions": {
+        "notAddress": "“{address}” no es una dirección web",
+        "plainHttp": "El http simple solo llega a esta computadora; usa https para {host}",
+        "httpsOnly": "Solo funcionan las direcciones web https, no {protocol}",
+        "sentNothing": "{url} no envió nada durante {seconds} segundos",
+        "noAnswer": "{url} no respondió en {seconds} segundos",
+        "failed": "{method} {url} falló: {error}",
+        "answered": "{method} {url} respondió {status} {text}",
+        "tooLong": "{url} respondió con más de {max} caracteres",
+        "notJson": "{url} no respondió con JSON ({error})",
+        "notMoment": "{timestamp} no es un momento en el tiempo",
+        "listEmpty": "La lista está vacía",
+        "textEmpty": "El texto está vacío",
+        "fromEnd": "#{position} desde el final",
+        "spot": "#{position}",
+        "noPositionList": "No hay {spot} en una lista de {length}",
+        "noPositionText": "No hay {spot} en un texto de {length}",
+        "notPattern": "“{pattern}” no es un patrón: {error}",
+        "notBase64": "Ese no es un texto base64",
+        "base64NotText": "Ese base64 no es texto",
+        "padRange": "Rellena hasta un número entero de caracteres, de 0 a {max}",
+        "decimalsRange": "Un número tiene una cantidad entera de decimales, de 0 a {max}"
+    }
+}

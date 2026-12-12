@@ -5,6 +5,7 @@ import { PANEL_ID, type SavedFlows } from "./panel";
 import type { Notice } from "./bridge";
 import { flowFileText, MAX_FLOW_FILE_BYTES, parseFlowFile } from "./lib/flowFile";
 import { t } from "./lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 const flowFileFilters = () => [{ name: t("file.filterName"), extensions: ["json"] }];
 
@@ -13,7 +14,7 @@ const stacksText = (file: SavedFlows) => t("file.stacks", { count: file.workspac
 // a name a file can have on any computer
 const fileName = (name: string) => name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").trim() || t("file.defaultName");
 
-const dateText = (iso: string) => new Date(iso).toLocaleString();
+const dateText = (iso: string) => new Date(iso).toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" });
 
 // The File and Backup menus' work: a
 // project's flows out to a file and back in, and backups of everything

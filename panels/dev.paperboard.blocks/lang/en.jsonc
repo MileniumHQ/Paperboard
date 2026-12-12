@@ -239,7 +239,13 @@
         "textTooltip": "A piece of text",
         "secretPlaceholder": "Secret",
         "secretTooltip": "A key, token or password, kept on this computer and never shown",
-        "choicesFailed": "The choices for this dropdown couldn't be loaded: {error}"
+        "choicesFailed": "The choices for this dropdown couldn't be loaded: {error}",
+        // a dropdown's choice for leaving an optional input out
+        "choiceNone": "none",
+        // a dropdown's choice in an event, for firing on every value
+        "choiceAny": "any",
+        // the last choice of a dropdown of suggestions: it asks for a value of your own
+        "choiceOther": "other…"
     },
     "schedule": {
         "soon": "Runs any moment now",

@@ -5,6 +5,7 @@
 import { runStopped } from "./failure";
 import { blockFile, errorMessage, isMediaType } from "@mileniumhq/paperapi";
 import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 /** The longest a web request may take, in milliseconds; a file may take longer, for as long as its bytes keep coming. */
 export const WEB_TIMEOUT_MS = 30_000;
@@ -144,13 +145,13 @@ export function formatTime(timestamp: number, format: string): string {
     const date = dateOf(timestamp);
     switch (format) {
         case "DATE":
-            return date.toLocaleDateString(undefined, { dateStyle: "medium" });
+            return date.toLocaleDateString(currentLanguage(), { dateStyle: "medium" });
         case "TIME":
-            return date.toLocaleTimeString(undefined, { timeStyle: "short" });
+            return date.toLocaleTimeString(currentLanguage(), { timeStyle: "short" });
         case "DATETIME":
-            return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+            return date.toLocaleString(currentLanguage(), { dateStyle: "medium", timeStyle: "short" });
         case "WEEKDAY":
-            return date.toLocaleDateString(undefined, { weekday: "long" });
+            return date.toLocaleDateString(currentLanguage(), { weekday: "long" });
         case "ISO":
             return date.toISOString();
     }
@@ -305,5 +306,5 @@ export const MAX_DECIMALS = 20;
 /** A number as text with this many decimals, as this computer writes numbers; `grouped` puts in its thousands separators. */
 export function formatNumber(n: number, decimals: number, grouped: boolean): string {
     if (!Number.isInteger(decimals) || decimals < 0 || decimals > MAX_DECIMALS) throw new Error(t("blockFunctions.decimalsRange", { max: String(MAX_DECIMALS) }));
-    return n.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: grouped });
+    return n.toLocaleString(currentLanguage(), { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: grouped });
 }

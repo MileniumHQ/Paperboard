@@ -5,6 +5,7 @@ import { PaperButton, PaperIcon, PaperText } from "@mileniumhq/paperui";
 import type { LogEntry } from "./panel";
 import { t } from "./lang";
 import styles from "./Console.module.css";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 /** a reader within this many pixels of the end is at the end (scroll positions are fractions) */
 const BOTTOM_SLACK = 4;
@@ -48,7 +49,7 @@ export function Console(props: { entries: LogEntry[]; onClear(): void }) {
                     <For each={props.entries}>
                         {(entry) => (
                             <div class={styles.line} classList={{ [styles.error!]: entry.level === "error" }}>
-                                <span class={styles.time}>{new Date(entry.at).toLocaleTimeString()}</span>
+                                <span class={styles.time}>{new Date(entry.at).toLocaleTimeString(currentLanguage())}</span>
                                 <span class={styles.text}>{entry.message}</span>
                             </div>
                         )}

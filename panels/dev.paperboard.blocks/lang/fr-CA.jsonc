@@ -1,0 +1,723 @@
+{
+    "common": {
+        "allProjects": "Tous les projets",
+        "makeCopy": "Faire une copie",
+        "rename": "Renommer",
+        "delete": "Supprimer",
+        "cancel": "Annuler",
+        "tryAgain": "Réessayer"
+    },
+    "phone": {
+        "title": "Blocks n’est pas encore offert sur les téléphones",
+        "description": "Ouvrez Blocks sur un ordinateur pour créer et modifier des flux. Vos flux continuent de fonctionner."
+    },
+    "home": {
+        "title": "Projets",
+        "newProject": "Nouveau projet",
+        "flowsCantDrive": "Les flux ne peuvent pas piloter les projets",
+        "flowsCantDriveOn": "Les flux ne peuvent pas piloter les projets sur {computer}",
+        "loading": "Chargement des projets",
+        "emptyTitle": "Aucun projet pour l’instant",
+        "emptyDescription": "Un projet contient des flux faits de blocs, qui s’exécutent quand quelque chose se produit dans un panneau ou quand vous cliquez sur Exécuter.",
+        "unreachable": "Injoignable",
+        "connecting": "Connexion",
+        "notLoaded": "Non chargé",
+        "off": "Désactivé",
+        "autoStartFor": "{name} : {label}",
+        "startsOnEvents": "Les flux démarrent sur leurs événements",
+        "noStartOnEvents": "Les flux ne démarrent pas sur leurs événements",
+        "more": "Plus",
+        "moreFor": "Plus d’options pour {name}",
+        "open": "Ouvrir",
+        "computerNotesWhat": "projets",
+        "copyFailed": "Impossible de copier le projet",
+        "readFailed": "Impossible de lire les projets"
+    },
+    "projects": {
+        "autoStart": "Démarrage automatique",
+        "turnOnFailed": "Impossible d’activer les flux",
+        "turnOffFailed": "Impossible de désactiver les flux",
+        "neverEdited": "Jamais modifié",
+        "editedNow": "Modifié à l’instant",
+        "editedMinutes": {
+            "one": "Modifié il y a {count} minute",
+            "other": "Modifié il y a {count} minutes",
+            "many": "Modifié il y a {count} de minutes"
+        },
+        "editedHours": {
+            "one": "Modifié il y a {count} heure",
+            "other": "Modifié il y a {count} heures",
+            "many": "Modifié il y a {count} d’heures"
+        },
+        "editedOn": "Modifié le {date}",
+        "computerGone": "Son ordinateur n’est plus l’un des vôtres",
+        "untitled": "Projet sans titre",
+        "copyOf": "Copie de {name}",
+        "needsName": "Un projet doit avoir un nom",
+        "nameTooLong": "Le nom d’un projet peut compter au plus {max} caractères",
+        "tooMany": "Blocks accepte au plus {max} projets",
+        "noProject": "Le projet « {id} » n’existe pas; il a peut-être été supprimé",
+        "notRead": "Les projets n’ont pas encore été lus",
+        "notId": "« {id} » n’est pas un identifiant de projet",
+        "enabledFlag": "enabled vaut true ou false",
+        "unreadable": "« {name} » n’a pas pu être lu : {reason}",
+        "copyUnreadable": "« {name} » n’a pas pu être lu et ne peut donc pas être copié : {reason}",
+        "fileKeptToo": "{error} Son fichier {path} n’a pas été retiré non plus : {reason}",
+        "fileKept": "« {name} » a été supprimé, mais son fichier {path} n’a pas été retiré : {reason}",
+        "previewBroken": "L’aperçu du canevas est cassé",
+        "listDamaged": "la liste des projets est endommagée",
+        "listNewer": "elle a été enregistrée par une version plus récente de Blocks (version {version} des projets); mettez Blocks à jour pour l’ouvrir",
+        "entryDamaged": "le projet {number} de la liste des projets est endommagé"
+    },
+    "projectDialogs": {
+        "nameLabel": "Nom du projet",
+        "renameTitle": "Renommer le projet",
+        "renameFailed": "Impossible de renommer le projet",
+        "deleteTitle": "Supprimer le projet?",
+        "deleteFailed": "Impossible de supprimer le projet",
+        "deleteEmpty": "« {name} » sera supprimé. Cette action est irréversible; une sauvegarde faite avant maintenant le conserve encore.",
+        "deleteWithFlows": {
+            "one": "« {name} » et son flux seront supprimés. Cette action est irréversible; une sauvegarde faite avant maintenant le conserve encore.",
+            "other": "« {name} » et ses {count} flux seront supprimés. Cette action est irréversible; une sauvegarde faite avant maintenant le conserve encore.",
+            "many": "« {name} » et ses {count} de flux seront supprimés. Cette action est irréversible; une sauvegarde faite avant maintenant le conserve encore."
+        }
+    },
+    "newProject": {
+        "title": "Nouveau projet",
+        "runsOn": "S’exécute sur",
+        "empty": "Projet vide",
+        "emptyDescription": "Un canevas vide pour construire",
+        "create": "Créer",
+        "failed": "Impossible de créer le projet",
+        "templatesFailed": "Impossible de chercher les modèles des panneaux",
+        "noComputer": "Aucun ordinateur ne peut exécuter le projet pour l’instant",
+        "templateGone": "Ce modèle n’est plus offert"
+    },
+    "templates": {
+        "countRuns": {
+            "name": "Compter les exécutions avec Données",
+            "description": "Chaque fois que vous cliquez sur Exécuter, ajoute un et consigne le compte, qui est conservé après un redémarrage",
+            "logText": "Exécutions jusqu’ici : "
+        },
+        "noValues": "{panel} ne liste pas ses valeurs de {needs}; mettez-le à jour",
+        "listFailed": "Impossible de lister les valeurs de {what} : {reason}",
+        "makeFirst": "Créez d’abord un élément de type {what} dans {panel}",
+        "nothingYet": "{panel} n’a encore rien pour le créer",
+        "noCommand": "{panel} n’a pas la commande « {id} »; mettez-le à jour",
+        "noCommandIn": "{panel} n’a pas la commande « {id} » dans {project}; mettez-le à jour",
+        "noEvent": "{panel} n’a pas l’événement « {id} »; mettez-le à jour",
+        "noEventIn": "{panel} n’a pas l’événement « {id} » dans {project}; mettez-le à jour",
+        "noInput": "{block} n’a pas l’entrée « {input} »",
+        "noStart": "{input} de {block} ne peut pas démarrer comme valeur",
+        "unfired": "{template} consigne {value}, que son événement ne déclenche pas"
+    },
+    "editor": {
+        "projectMenu": "Projet",
+        "fileMenu": "Fichier",
+        "export": "Exporter",
+        "import": "Importer",
+        "backupMenu": "Sauvegarde",
+        "createBackup": "Créer une sauvegarde",
+        "loadBackup": "Charger une sauvegarde",
+        "runsOn": "S’exécute sur {computer}",
+        "autoStartHint": "Désactivé, les flux de ce projet ne démarrent pas sur leurs événements",
+        "stop": {
+            "one": "Arrêter le flux en cours",
+            "other": "Arrêter les {count} flux en cours",
+            "many": "Arrêter les {count} de flux en cours"
+        },
+        "stopLabel": "Arrêter",
+        "stopFailed": "Impossible d’arrêter les flux",
+        "run": "Exécuter",
+        "runHint": "Exécute les flux qui démarrent au clic sur Exécuter ou, s’il n’y en a aucun, les horaires une fois",
+        "runFailed": "Impossible d’exécuter les flux",
+        "leaveTitle": "Vos dernières modifications ne sont pas enregistrées",
+        "stay": "Rester",
+        "leave": "Quitter sans elles",
+        "leaveHint": "Restez pour les conserver sur le canevas, ou quittez sans elles.",
+        "awayTitle": "{title}.",
+        "unsaved": "Vos dernières modifications ne sont pas enregistrées : {reason}",
+        "unsavedForCopy": "Vos dernières modifications ne sont pas enregistrées; la copie ne les inclurait donc pas : {reason}",
+        "copyFailed": "Projet non copié",
+        "closeFailed": "Projet non fermé",
+        "openLibrary": "Ouvrir la bibliothèque",
+        "library": "Bibliothèque",
+        "zoomIn": "Zoom avant",
+        "zoomOut": "Zoom arrière",
+        "resetView": "Réinitialiser la vue",
+        "trash": "Déposez un bloc ici pour le supprimer",
+        "loadFailed": "Impossible de charger vos flux",
+        "drawFailed": "Les blocs n’ont pas pu être dessinés",
+        "themeFailed": "Les blocs n’ont pas pu suivre le thème",
+        "progressFailed": "Impossible d’afficher l’avancement des blocs en cours",
+        "choicesFailed": "Impossible de charger les choix",
+        "clearLogFailed": "Impossible d’effacer le journal",
+        "secretAskFailed": "Impossible de demander le secret",
+        "secretKeepFailed": "Impossible de conserver le secret",
+        "secretsReadFailed": "Impossible de lire quels secrets sont définis",
+        "jumpFailed": "Impossible d’aller à cette section",
+        "listNotDrawn": "La liste de la bibliothèque n’est pas encore dessinée",
+        "noSection": "La bibliothèque n’a pas de section « {section} »"
+    },
+    "library": {
+        "search": "Rechercher",
+        "searchPlaceholder": "Bloc",
+        "collapse": "Réduire la bibliothèque",
+        "createVariable": "Créer une variable",
+        "project": "Projet",
+        "section": "Section"
+    },
+    "console": {
+        "title": "Console",
+        "clear": "Effacer la console"
+    },
+    "dialogs": {
+        "title": "Blocks",
+        "namePlaceholder": "Nom",
+        "ok": "OK",
+        "save": "Enregistrer",
+        "replace": "Remplacer",
+        "clear": "Effacer"
+    },
+    "file": {
+        "filterName": "Fichiers de flux",
+        "defaultName": "Flux",
+        "stacks": {
+            "one": "{count} pile",
+            "other": "{count} piles",
+            "many": "{count} de piles"
+        },
+        "exported": "Flux exportés",
+        "exportFailed": "Impossible d’exporter les flux",
+        "exportedTo": "Exportés vers {name}.",
+        "exportUnsaved": "Vos dernières modifications ne sont pas enregistrées; le fichier ne les inclurait donc pas : {reason}",
+        "imported": "Flux importés",
+        "importFailed": "Impossible d’importer les flux",
+        "added": "{stacks} ajoutées depuis {name}.",
+        "notLoaded": "Le canevas n’est pas encore chargé; rien ne peut donc y être ajouté.",
+        "tooBig": "Ce fichier est trop gros pour être un fichier de flux.",
+        "unreadable": "Le fichier importé n’a pas pu être lu.",
+        "tempKeptToo": "{error} Le fichier temporaire {path} n’a pas été retiré non plus : {reason}",
+        "tempKept": "Jusque-là, tout a fonctionné, mais le fichier temporaire {path} n’a pas été retiré : {reason}",
+        "backupMade": "Sauvegarde créée",
+        "backupFailed": "Impossible de créer une sauvegarde",
+        "backedUp": "Sauvegardé ({size}).",
+        "backupUnsaved": "Vos dernières modifications ne sont pas enregistrées; la sauvegarde ne les inclurait donc pas : {reason}",
+        "openFailed": "Impossible d’ouvrir les sauvegardes",
+        "locationFailed": "Impossible de changer l’emplacement des sauvegardes",
+        "loadTitle": "Charger une sauvegarde",
+        "loadWarning": "Charger une sauvegarde remplace tous les projets, avec leurs flux et leurs variables, par ceux de la sauvegarde. Les flux en cours s’arrêtent.",
+        "loadingBackups": "Chargement des sauvegardes",
+        "listFailed": "Impossible de lister les sauvegardes",
+        "none": "Aucune sauvegarde ici pour l’instant. Créez-en une avec Sauvegarde, puis Créer une sauvegarde.",
+        "keptIn": "Conservées dans {location}",
+        "change": "Changer",
+        "loading": "Chargement...",
+        "loadButton": "Charger la sauvegarde",
+        "loadFailed": "Impossible de charger la sauvegarde",
+        "loaded": "Sauvegarde chargée",
+        "loadedFrom": "La sauvegarde du {date} a été chargée.",
+        "showFailed": "Impossible d’afficher la sauvegarde",
+        "showFailedText": "La sauvegarde a été chargée, mais le canevas n’a pas pu l’afficher : {error}"
+    },
+    "flows": {
+        "notDrawn": "Le canevas n’est pas encore dessiné",
+        "notSaved": "Impossible d’enregistrer vos modifications",
+        "elsewhereFailed": "Impossible d’afficher les modifications faites dans une autre fenêtre",
+        "updateFailed": "Les blocs n’ont pas pu être mis à jour",
+        "computerBlocksFailed": "Impossible de charger les blocs de {computer}",
+        "panelChoicesFailed": "Impossible de charger les choix de {panel}",
+        "awayPanel": "{name} n’est pas disponible : son panneau n’est pas en cours d’exécution",
+        "awayPanelOn": "{name} n’est pas disponible : son panneau n’est pas en cours d’exécution sur {computer}",
+        "awayUnpaired": "{name} n’est pas disponible : son ordinateur n’est plus jumelé à celui-ci",
+        "awayUnreachable": "{name} n’est pas disponible : {computer} est injoignable ({reason})",
+        "resultGone": "Le bloc que celui-ci lit n’existe plus. Faites glisser un nouveau bloc depuis son engrenage"
+    },
+    "canvas": {
+        "firesWith": "Avec quoi il se déclenche",
+        "givesBack": "Ce qu’il renvoie",
+        "runsOn": "S’exécute sur {computer}",
+        "unpaired": "un ordinateur qui n’est plus jumelé",
+        "textTooltip": "Un morceau de texte",
+        "secretPlaceholder": "Secret",
+        "secretTooltip": "Une clé, un jeton ou un mot de passe, conservé sur cet ordinateur et jamais affiché",
+        "choicesFailed": "Impossible de charger les choix de cette liste déroulante : {error}",
+        // a dropdown's choice for leaving an optional input out
+        "choiceNone": "aucun",
+        // a dropdown's choice in an event, for firing on every value
+        "choiceAny": "n’importe lequel",
+        // the last choice of a dropdown of suggestions: it asks for a value of your own
+        "choiceOther": "autre…"
+    },
+    "schedule": {
+        "soon": "S’exécute d’une seconde à l’autre",
+        "today": "Prochaine exécution aujourd’hui à {time}",
+        "tomorrow": "Prochaine exécution demain à {time}",
+        "weekday": "Prochaine exécution {day} à {time}",
+        "date": "Prochaine exécution le {date} à {time}",
+        "off": "Ne s’exécute pas tant que le démarrage automatique est désactivé",
+        "notTime": "« {text} » n’est pas une heure de la journée; écrivez-la sous la forme 04:00 ou 23:30",
+        "tooOften": "Un horaire s’exécute au plus toutes les {seconds} secondes",
+        "tooRarely": "Un horaire s’exécute au moins tous les {days} jours",
+        "notSchedule": "« {type} » n’est pas un horaire",
+        "noDay": "L’horaire ne nomme aucun jour",
+        "damaged": "le fichier est endommagé",
+        "newer": "il a été enregistré par une version plus récente de Blocks (version {version} des horaires)",
+        "refused": "Cet horaire ne s’exécute pas : {reason}",
+        "unread": "Impossible de lire quand les horaires se sont exécutés pour la dernière fois ({reason}); ils repartent donc à partir de maintenant",
+        "notNoted": "Cette exécution n’a pas pu être notée; un redémarrage pourrait donc la relancer : {reason}",
+        "skipped": "Une exécution planifiée a été ignorée : la précédente est toujours en cours",
+        "notSaved": "Impossible d’enregistrer quand les horaires se sont exécutés pour la dernière fois; un redémarrage pourrait donc en relancer un : {error}"
+    },
+    "data": {
+        "damaged": "les Données sont endommagées",
+        "newer": "elles ont été enregistrées par une version plus récente de Blocks (version {version} des Données); mettez Blocks à jour pour les lire",
+        "needsKey": "Les Données ont besoin d’une clé",
+        "keyTooLong": "Une clé peut compter au plus {max} caractères",
+        "sayWhat": "Indiquez quoi enregistrer",
+        "cannotSave": "Cette valeur ne peut pas être enregistrée",
+        "tooManyKeys": "Un projet conserve au plus {max} clés de Données; supprimez-en d’abord quelques-unes",
+        "tooBig": "Les Données d’un projet peuvent peser au plus {max} Ko, et ceci les dépasserait",
+        "changeNotNumber": "Le changement doit être un nombre",
+        "answerNotNumber": "La réponse n’est pas un nombre",
+        "holdsList": "« {name} » contient une liste, pas un nombre",
+        "holdsObject": "« {name} » contient un objet, pas un nombre",
+        "holdsOther": "« {name} » contient le {type} {value}, pas un nombre"
+    },
+    "flowFile": {
+        "notJson": "Ce fichier n’est pas un fichier de flux Blocks : ce n’est pas du JSON.",
+        "notFlowFile": "Ce fichier n’est pas un fichier de flux Blocks.",
+        "noVersion": "Ce fichier de flux Blocks n’a pas de version; il ne peut donc pas être lu.",
+        "newer": "Ce fichier a été créé par une version plus récente de Blocks (version {version}); mettez Blocks à jour pour l’importer.",
+        "empty": "Ce fichier de flux ne contient aucun bloc."
+    },
+    "savedFlows": {
+        "notObject": "Les flux enregistrés ne sont pas un objet",
+        "noWorkspace": "Les flux enregistrés n’ont pas d’espace de travail",
+        "blocksNotList": "Les blocs de l’espace de travail enregistré ne sont pas une liste",
+        "blockNoType": "Un bloc enregistré n’a ni type ni identifiant",
+        "variablesNotList": "Les variables de l’espace de travail enregistré ne sont pas une liste",
+        "noSchemas": "Les flux enregistrés n’ont aucun schéma de bloc",
+        "brokenSchema": "Le schéma enregistré de « {type} » est cassé"
+    },
+    "service": {
+        "notTold": "Les autres panneaux n’ont pas été informés du changement des projets : {error}",
+        "filesKept": "Les fichiers remis à ce flux sont conservés un jour de plus : {error}",
+        "secretsKept": "Les secrets remis à ce flux sont conservés un jour de plus : {error}",
+        "secretNotSet": "Ce secret n’est pas défini sur cet ordinateur. Cliquez dessus pour le définir",
+        "secretsNotRemoved": "Les secrets qu’aucun flux n’utilise plus n’ont pas été retirés : {error}",
+        "projectDeleted": "Ce projet a été supprimé, et ses Données avec lui",
+        "tooManyRuns": "Un flux n’a pas démarré : {max} flux de ce projet sont déjà en cours. Arrêtez-les, ou cherchez un flux qui se relance lui-même.",
+        "failureNotHeard": "« Quand un flux échoue » n’a pas détecté cet échec : {error}",
+        "noRunHat": "Ajoutez un bloc « Quand on clique sur Exécuter » pour qu’Exécuter démarre quelque chose",
+        "notRead": "Impossible de lire les projets : {reason}",
+        "dataKept": "Le projet a été supprimé, mais pas ses Données : {error}",
+        "blocksNotAdded": "Impossible d’ajouter les blocs de Projets : {error}",
+        "wholeBackup": "Blocks se sauvegarde en bloc; il n’a donc pas de « {target} » à sauvegarder",
+        "nothingToBackUp": "Impossible de lire les projets; il n’y a donc rien à sauvegarder",
+        "cannotRestore": "Impossible de lire les projets; ils ne peuvent donc pas être remplacés par une sauvegarde"
+    },
+    "builtins": {
+        "sections": {
+            "flow": "Flux",
+            "logic": "Logique",
+            "math": "Mathématiques",
+            "text": "Texte",
+            "lists": "Listes",
+            "data": "Données",
+            "time": "Temps",
+            "web": "Web",
+            "variables": "Variables",
+            "functions": "Fonctions"
+        },
+        "onRun": {
+            "message": "Quand on clique sur Exécuter",
+            "tooltip": "S’exécute quand vous cliquez sur Exécuter"
+        },
+        "every": {
+            "message": "Toutes les %1 %2",
+            "minutes": "minutes",
+            "hours": "heures",
+            "seconds": "secondes",
+            "tooltip": "S’exécute encore et encore, à cet intervalle, tant que le démarrage automatique du projet est activé. Si une exécution est encore en cours quand vient la suivante, celle-ci est ignorée"
+        },
+        "everyDay": {
+            "message": "Tous les jours à %1",
+            "tooltip": "S’exécute chaque jour à cette heure, selon l’horloge de cet ordinateur (format 24 heures, comme 04:00), tant que le démarrage automatique du projet est activé"
+        },
+        "onDays": {
+            "message": "Les %1 à %2",
+            "weekdays": "jours de semaine",
+            "weekends": "fins de semaine",
+            "mondays": "lundis",
+            "tuesdays": "mardis",
+            "wednesdays": "mercredis",
+            "thursdays": "jeudis",
+            "fridays": "vendredis",
+            "saturdays": "samedis",
+            "sundays": "dimanches",
+            "tooltip": "S’exécute ces jours-là à cette heure, selon l’horloge de cet ordinateur (format 24 heures, comme 04:00), tant que le démarrage automatique du projet est activé"
+        },
+        "forEachAt": {
+            "message": "Pour chaque %1 à la position %2 dans la liste %3",
+            "item": "élément",
+            "position": "position",
+            "tooltip": "Exécute les étapes une fois pour chaque élément de la liste, avec l’élément et sa position (la première est 1)"
+        },
+        "wait": {
+            "message": "Attendre %1 secondes",
+            "tooltip": "Attend avant l’étape suivante"
+        },
+        "waitUntil": {
+            "message": "Attendre jusqu’à ce que %1",
+            "tooltip": "Attend que la condition soit vraie, en la vérifiant deux fois par seconde"
+        },
+        "log": {
+            "message": "Journaliser %1",
+            "tooltip": "Écrit dans le journal d’exécution"
+        },
+        "stop": {
+            "message": "Arrêter ce flux",
+            "tooltip": "Termine cette exécution ici, sans erreur"
+        },
+        "fail": {
+            "message": "Échouer avec %1",
+            "tooltip": "Termine cette exécution avec une erreur, sauf si un « s’il échoue » la capte"
+        },
+        "attempt": {
+            "try": "Essayer %1",
+            "ifFails": "S’il échoue %1",
+            "tooltip": "Exécute les premières étapes; si l’une échoue, exécute les secondes au lieu de terminer le flux"
+        },
+        "errorMessage": {
+            "message": "message d’erreur",
+            "tooltip": "Ce qui n’a pas fonctionné, à l’intérieur de « S’il échoue »"
+        },
+        "hasValue": {
+            "message": "%1 a une valeur",
+            "tooltip": "Faux quand une valeur manque, comme une entrée facultative que personne n’a remplie"
+        },
+        "textTest": {
+            "message": "%1 %2 %3",
+            "contains": "contient",
+            "startsWith": "commence par",
+            "endsWith": "se termine par",
+            "tooltip": "Vérifie la présence d’un morceau de texte"
+        },
+        "regexTest": {
+            "message": "%1 correspond au motif %2",
+            "tooltip": "Compare un texte à une expression régulière"
+        },
+        "regexFind": {
+            "message": "trouver le motif %1 dans %2",
+            "tooltip": "La première correspondance (ou son premier groupe); un texte vide s’il n’y en a aucune"
+        },
+        "toNumber": {
+            "message": "nombre à partir de %1",
+            "tooltip": "Lit un texte comme un nombre"
+        },
+        "base64": {
+            "message": "%1 %2 en base64",
+            "encode": "encoder",
+            "decode": "décoder",
+            "tooltip": "Encodage Base64"
+        },
+        "randomId": {
+            "message": "ID aléatoire",
+            "tooltip": "Un nouvel ID unique aléatoire"
+        },
+        "jsonParse": {
+            "message": "lire le JSON %1",
+            "tooltip": "Transforme un texte JSON en valeur"
+        },
+        "jsonText": {
+            "message": "%1 en JSON",
+            "tooltip": "Transforme une valeur en texte JSON"
+        },
+        "getKey": {
+            "message": "%1 de l’objet %2",
+            "tooltip": "Une clé d’un objet, comme celle d’une réponse web"
+        },
+        "now": {
+            "message": "maintenant",
+            "tooltip": "Ce moment, sous forme d’horodatage"
+        },
+        "timeFormat": {
+            "message": "%1 comme %2",
+            "dateTime": "date et heure",
+            "date": "date",
+            "time": "heure",
+            "weekday": "jour de la semaine",
+            "iso": "texte ISO",
+            "tooltip": "Un horodatage sous forme de texte, dans le fuseau horaire de cet ordinateur"
+        },
+        "timePart": {
+            "message": "%1 de %2",
+            "year": "année",
+            "month": "mois",
+            "day": "jour",
+            "hour": "heure",
+            "minute": "minute",
+            "second": "seconde",
+            "tooltip": "Une partie d’un horodatage, dans le fuseau horaire de cet ordinateur"
+        },
+        "timeAdd": {
+            "message": "%1 %2 après %3",
+            "seconds": "secondes",
+            "minutes": "minutes",
+            "hours": "heures",
+            "days": "jours",
+            "tooltip": "Un horodatage ultérieur; une quantité négative recule"
+        },
+        "webGet": {
+            "message": "obtenir %1 comme %2",
+            "text": "texte",
+            "json": "JSON",
+            "file": "un fichier",
+            "tooltip": "Récupère une adresse web (https, ou http sur cet ordinateur) : son texte, son JSON ou le fichier qu’elle fournit"
+        },
+        "webPost": {
+            "message": "envoyer %1 à %2 et lire %3",
+            "json": "JSON",
+            "text": "texte",
+            "tooltip": "Envoie une valeur en JSON à une adresse web (https, ou http sur cet ordinateur)"
+        },
+        "textPad": {
+            "message": "compléter %1 à %2 caractères en %3 avec %4",
+            "start": "début",
+            "end": "fin",
+            "tooltip": "Ajoute des caractères à une extrémité jusqu’à ce que le texte atteigne cette longueur, comme 7 devient 007; sans rien, ajoute des espaces"
+        },
+        "numberFormat": {
+            "message": "%1 avec %2 décimales %3",
+            "grouped": "et séparateurs",
+            "plain": "et sans séparateurs",
+            "tooltip": "Un nombre sous forme de texte, arrondi à ce nombre de décimales, avec ou sans séparateurs de milliers, comme cet ordinateur écrit les nombres"
+        },
+        "dataSet": {
+            "message": "Enregistrer la donnée %1 comme %2",
+            "tooltip": "Conserve une valeur sous une clé dans ce projet. Elle est conservée après les redémarrages et les sauvegardes, jusqu’à sa suppression"
+        },
+        "dataGet": {
+            "message": "donnée %1 ou %2",
+            "tooltip": "La valeur enregistrée sous une clé, ou la seconde s’il n’y en a aucune"
+        },
+        "dataChange": {
+            "message": "Modifier la donnée %1 de %2",
+            "tooltip": "Ajoute au nombre enregistré sous une clé, qui commence à 0. Les flux qui comptent en même temps ne perdent jamais un compte"
+        },
+        "dataHas": {
+            "message": "la donnée %1 existe",
+            "tooltip": "Vrai quand une valeur est enregistrée sous la clé"
+        },
+        "dataDelete": {
+            "message": "Supprimer la donnée %1",
+            "tooltip": "Oublie la valeur enregistrée sous une clé, s’il y en a une"
+        },
+        "dataKeys": {
+            "message": "clés de données",
+            "tooltip": "Toutes les clés sous lesquelles ce projet a enregistré des données, dans l’ordre"
+        },
+        "placeholders": {
+            "text": "Texte",
+            "url": "URL",
+            "pattern": "Motif",
+            "key": "Clé",
+            "separator": "Séparateur"
+        }
+    },
+    "registry": {
+        "properties": "Propriétés",
+        "choiceTooltip": "{name}; une variable ou n’importe quel bloc peut prendre sa place",
+        "typeTooltip": "Un {name}; un bloc peut prendre sa place",
+        "propertyMessage": "%1 de {type} %2",
+        "propertyTooltip": "Un champ d’un {type}",
+        "dangerous": "{description}. C’est une commande dangereuse",
+        "maybeNone": "{description}; il se peut qu’il n’y en ait aucun (vérifiez avec « a une valeur »)",
+        "result": "Ce que « {name} » a renvoyé la dernière fois qu’il s’est exécuté",
+        "resultMaybeNone": "Ce que « {name} » a renvoyé la dernière fois qu’il s’est exécuté; il se peut qu’il n’y en ait aucun (vérifiez avec « a une valeur »)",
+        "resultField": "{result} {field}",
+        "resultFieldTooltip": "{field} de ce que « {name} » a renvoyé la dernière fois qu’il s’est exécuté",
+        "changes": "Quand {name} change",
+        "changesTooltip": "S’exécute chaque fois que {name} change",
+        "eventValue": "{name}, à l’intérieur de « {event} »"
+    },
+    "panelBlocks": {
+        "category": "Projets",
+        "inputs": {
+            "name": "Nom"
+        },
+        "project": {
+            "name": "Projet",
+            "description": "Un projet Blocks et les flux qu’il contient",
+            "autoStartName": "Démarrage automatique activé",
+            "autoStartDescription": "Ses flux démarrent quand leurs événements se produisent",
+            "runningName": "Est en cours d’exécution",
+            "runningDescription": "Un de ses flux s’exécute en ce moment",
+            "flowsName": "Nombre de flux",
+            "flowsDescription": "Combien de flux il contient"
+        },
+        "projects": {
+            "name": "Projets",
+            "description": "Tous les projets Blocks, le plus récemment modifié en premier"
+        },
+        "create": {
+            "name": "Créer un projet",
+            "description": "Un nouveau projet vide, activé",
+            "text": "Créer le projet {name}",
+            "outputName": "Projet"
+        },
+        "rename": {
+            "name": "Renommer le projet",
+            "description": "Donne un nouveau nom au projet",
+            "text": "Renommer le projet {project} en {name}",
+            "newName": "Nouveau nom"
+        },
+        "duplicate": {
+            "name": "Dupliquer le projet",
+            "description": "Une copie du projet et de ses flux, nommée « Copie de … »",
+            "text": "Dupliquer le projet {project}",
+            "outputName": "Copie du projet"
+        },
+        "delete": {
+            "name": "Supprimer le projet",
+            "description": "Supprime le projet, ses flux et ses Données, et arrête ses exécutions",
+            "text": "Supprimer le projet {project}"
+        },
+        "turnOn": {
+            "name": "Activer le démarrage automatique",
+            "description": "Ses flux démarrent quand leurs événements se produisent, comme le fait l’interrupteur de sa carte",
+            "text": "Activer le démarrage automatique de {project}"
+        },
+        "turnOff": {
+            "name": "Désactiver le démarrage automatique",
+            "description": "Ses flux cessent d’écouter les événements; les exécutions en cours continuent",
+            "text": "Désactiver le démarrage automatique de {project}"
+        },
+        "run": {
+            "name": "Exécuter le projet",
+            "description": "Démarre ses flux « Quand on clique sur Exécuter » (ou, s’il n’y en a aucun, les flux de ses horaires une fois), comme le fait son bouton Exécuter, et indique combien ont démarré",
+            "text": "Exécuter le projet {project}",
+            "outputName": "Flux démarrés"
+        },
+        "stop": {
+            "name": "Arrêter le projet",
+            "description": "Arrête toutes les exécutions de ses flux et indique combien ont été arrêtées",
+            "text": "Arrêter le projet {project}",
+            "outputName": "Exécutions arrêtées"
+        },
+        "failed": {
+            "name": "Quand un flux échoue",
+            "description": "Se déclenche quand un flux s’arrête sur une erreur. Un flux démarré depuis ce bloc qui échoue ne le déclenche pas de nouveau",
+            "text": "Quand un flux de {project} échoue",
+            "projectName": "Projet du flux en échec",
+            "errorName": "Message d’erreur",
+            "errorDescription": "Ce qui n’a pas fonctionné, comme le dit la console"
+        }
+    },
+    "run": {
+        "stopped": "L’exécution a été arrêtée",
+        "subjects": {
+            "position": "La position",
+            "list": "La liste",
+            "condition": "La condition",
+            "numberOfTimes": "Le nombre de fois",
+            "change": "Le changement",
+            "wait": "L’attente",
+            "value": "La valeur",
+            "firstValue": "La première valeur",
+            "secondValue": "La deuxième valeur",
+            "firstNumber": "Le premier nombre",
+            "secondNumber": "Le deuxième nombre",
+            "number": "Le nombre",
+            "divisor": "Le diviseur",
+            "lowest": "Le minimum",
+            "highest": "Le maximum",
+            "length": "La longueur",
+            "decimals": "Le nombre de décimales",
+            "object": "L’objet",
+            "time": "L’heure",
+            "amount": "La quantité",
+            "variable": "La variable"
+        },
+        "thisVariable": "Cette variable",
+        "describe": {
+            "nothing": "une valeur vide",
+            "list": "une liste",
+            "file": "le fichier {name}",
+            "secret": "un secret",
+            "text": "le texte « {text} »",
+            "object": "un objet"
+        },
+        "isEmpty": "{what} est vide",
+        "mustBeNumber": "{what} doit être un nombre, pas {value}",
+        "mustBeBoolean": "{what} doit être vrai ou faux, pas {value}",
+        "mustBeList": "{what} doit être une liste, pas {value}",
+        "itemsMustBeNumbers": "Chaque élément doit être un nombre, pas {value}",
+        "answerNotNumber": "La réponse n’est pas un nombre",
+        "holdsItself": "Une liste ou un objet qui se contient lui-même ne peut pas être comparé",
+        "breakOutside": "Interrompre et Continuer ne fonctionnent que dans une boucle",
+        "returnOutside": "Retourner ne fonctionne que dans une fonction",
+        "loopLimit": "Cette boucle a tourné {count} fois; l’exécution l’a donc arrêtée",
+        "noVariable": "Ce bloc ne nomme aucune variable",
+        "turnedOff": "Ce bloc est désactivé",
+        "callsNoFunction": "Ce bloc n’appelle aucune fonction",
+        "noFunction": "Aucune fonction ne s’appelle « {name} »",
+        "tooDeep": "Des fonctions se sont appelées entre elles sur {depth} niveaux; l’exécution s’est donc arrêtée",
+        "sayKey": "Indiquez quelle clé",
+        "variableNotNumber": "{name} contient {value}, pas un nombre",
+        "waitRange": "Une attente dure entre 0 et {max} secondes",
+        "waitUntilTimeout": "La condition ne s’est pas réalisée en {hours} heures",
+        "flowFailed": "Le flux a échoué",
+        "removeIsStep": "Seul « retirer » peut être une étape; mettez plutôt l’élément dans une variable",
+        "removeNotValue": "« retirer » est une étape, pas une valeur",
+        "dataFile": "Les Données ne peuvent pas conserver un fichier : elles ne durent que le temps de l’exécution de leur flux. Enregistrez-le plutôt avec le bloc Enregistrer le fichier de Drive",
+        "dataSecret": "Les Données ne peuvent pas conserver un secret : elles ne durent que le temps de l’exécution de leur flux. Conservez-le plutôt dans un bloc Secret",
+        "compareKinds": "Seuls deux nombres ou deux textes peuvent être comparés ainsi, pas {first} et {second}",
+        "divideByZero": "Impossible de diviser par zéro",
+        "negativeRoot": "Un nombre négatif n’a pas de racine carrée",
+        "logarithm": "Seul un nombre positif a un logarithme",
+        "lowestAbove": "Le minimum ({low}) est supérieur au maximum ({high})",
+        "listEmpty": "La liste est vide",
+        "sayReplace": "Indiquez quoi remplacer",
+        "notNumber": "« {text} » n’est pas un nombre",
+        "secretEmpty": "Ce secret est vide",
+        "noJsonText": "Il n’y a aucun texte à lire comme JSON",
+        "notJson": "« {text} » n’est pas du JSON",
+        "onlyObjectKeys": "Seul un objet a des clés, pas {value}",
+        "noKey": "L’objet n’a pas de « {key} »",
+        "errorOutside": "Le message d’erreur n’existe qu’à l’intérieur de « s’il échoue »",
+        "repeatRange": "Une liste se répète un nombre entier de fois, de 0 à {max}",
+        "noValueYet": "{name} n’a pas encore de valeur",
+        "choiceKeyUnreadable": "Le choix pour « {key} » est illisible ({error}) : {value}",
+        "choiceUnreadable": "Le choix est illisible ({error}) : {value}",
+        "pickField": "Choisissez un champ",
+        "namesNoBlock": "Cette valeur ne nomme aucun bloc à lire",
+        "emptyUntil": "Cette valeur est vide tant que son bloc « {block} » ne s’est pas exécuté",
+        "gaveNothing": "Son bloc « {block} » n’a rien renvoyé",
+        "onlyInside": "Cette valeur n’existe qu’à l’intérieur des blocs « {block} »"
+    },
+    "blockFunctions": {
+        "notAddress": "« {address} » n’est pas une adresse web",
+        "plainHttp": "Le http simple ne joint que cet ordinateur; utilisez https pour {host}",
+        "httpsOnly": "Seules les adresses web https fonctionnent, pas {protocol}",
+        "sentNothing": "{url} n’a rien envoyé pendant {seconds} secondes",
+        "noAnswer": "{url} n’a pas répondu en {seconds} secondes",
+        "failed": "{method} {url} a échoué : {error}",
+        "answered": "{method} {url} a répondu {status} {text}",
+        "tooLong": "{url} a répondu avec plus de {max} caractères",
+        "notJson": "{url} n’a pas répondu avec du JSON ({error})",
+        "notMoment": "{timestamp} n’est pas un moment dans le temps",
+        "listEmpty": "La liste est vide",
+        "textEmpty": "Le texte est vide",
+        "fromEnd": "#{position} depuis la fin",
+        "spot": "#{position}",
+        "noPositionList": "Il n’y a pas de {spot} dans une liste de {length}",
+        "noPositionText": "Il n’y a pas de {spot} dans un texte de {length}",
+        "notPattern": "« {pattern} » n’est pas un motif : {error}",
+        "notBase64": "Ce n’est pas du texte base64",
+        "base64NotText": "Ce base64 n’est pas du texte",
+        "padRange": "Complétez à un nombre entier de caractères, de 0 à {max}",
+        "decimalsRange": "Un nombre a un nombre entier de décimales, de 0 à {max}"
+    }
+}
