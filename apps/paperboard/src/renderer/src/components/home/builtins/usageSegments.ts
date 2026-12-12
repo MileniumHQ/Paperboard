@@ -3,6 +3,7 @@
 import type { UsageReport } from "@mileniumhq/paperapi";
 import { formatBytes, getVarCss } from "@mileniumhq/paperui";
 import { t } from "../../../../../shared/lang";
+import { formatPercent } from "@mileniumhq/paperapi/strings";
 
 export type UsageMetric = "cpu" | "memory";
 
@@ -79,11 +80,6 @@ const MORE_PANELS_COLOR = getVarCss("success");
 const OTHER_COLOR = getVarCss("border-emphasis");
 // a step above the card in either theme, lighter than "Other apps"
 const FREE_COLOR = `color-mix(in srgb, ${getVarCss("contrast")} 16%, ${getVarCss("surface-raised")})`;
-
-export function formatPercent(fraction: number): string {
-    const percent = fraction * 100;
-    return percent > 0 && percent < 1 ? "<1%" : `${Math.round(percent)}%`;
-}
 
 /** The share of a computer's CPU or memory in use, 0-1; null while CPU hasn't been measured. */
 export function usedFraction(report: UsageReport, metric: UsageMetric): number | null {

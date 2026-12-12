@@ -55,6 +55,9 @@ they are.
 | Bot Creator | Creador de bots | Créateur de bots |
 | Game Server | Servidor de juego | Serveur de jeu |
 
+- English writes names in title case; Spanish and French capitalize only the
+  first word of a name, so "Creador de bots" and "Serveur de jeu", never
+  "Creador de Bots" or "Serveur de Jeu".
 - Keep the capital, so it reads as the panel's name: "Bloques", not
   "bloques", which are the blocks in the editor.
 - Bloques and Blocs go without an article, like an app's name: "Abre

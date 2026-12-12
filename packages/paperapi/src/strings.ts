@@ -102,6 +102,14 @@ const pluralRules = new Map<Language, Intl.PluralRules>();
 const numberFormats = new Map<Language, Intl.NumberFormat>();
 const pluralsOf = (lang: Language) => pluralRules.get(lang) ?? pluralRules.set(lang, new Intl.PluralRules(lang)).get(lang)!;
 const numbersOf = (lang: Language) => numberFormats.get(lang) ?? numberFormats.set(lang, new Intl.NumberFormat(lang)).get(lang)!;
+const percentFormats = new Map<Language, Intl.NumberFormat>();
+const percentsOf = (lang: Language) => percentFormats.get(lang) ?? percentFormats.set(lang, new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 })).get(lang)!;
+
+/** A share (0.21) as the language writes it: "21%", "21 %"; a sliver above none is "<1%". */
+export function formatPercent(fraction: number): string {
+    const percents = percentsOf(currentLanguage());
+    return fraction > 0 && fraction < 0.01 ? `<${percents.format(0.01)}` : percents.format(fraction);
+}
 
 export interface Translate {
     /** The string at `key`, its `{name}` gaps filled from `values`; numbers are written the language's way. */

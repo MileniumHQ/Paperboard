@@ -11,6 +11,7 @@ import { PaperIcon } from "../PaperIcon";
 import { PaperPreviewControls, PaperPreviewReadout } from "../PaperPreview/controls";
 import { describePdfError, isCancellation, leasePdfWorker, openPdf, type PdfFailure, type PdfWorkerLease } from "./pdfjs";
 import { t } from "../../lang";
+import { formatPercent } from "@mileniumhq/paperapi/strings";
 
 /** CSS pixels per PDF point: a zoom of 1 shows a page at its printed size. */
 const CSS_UNITS = 96 / 72;
@@ -761,7 +762,7 @@ export function PdfDocument(props: PdfDocumentProps) {
         window.addEventListener("blur", done);
     };
 
-    const percent = () => Math.round(shownZoom() * 100);
+    const percent = () => formatPercent(shownZoom());
 
     return (
         <>
@@ -825,7 +826,7 @@ export function PdfDocument(props: PdfDocumentProps) {
                     <PaperButton icon variant="text" size="small" aria-label={t("common.zoomOut")} disabled={shownZoom() <= PDF_MIN_ZOOM} onClick={zoomOut}>
                         <PaperIcon>remove</PaperIcon>
                     </PaperButton>
-                    <PaperPreviewReadout aria-live="polite" title={t("common.zoom")}>{percent()}%</PaperPreviewReadout>
+                    <PaperPreviewReadout aria-live="polite" title={t("common.zoom")}>{percent()}</PaperPreviewReadout>
                     <PaperButton icon variant="text" size="small" aria-label={t("common.zoomIn")} disabled={shownZoom() >= PDF_MAX_ZOOM} onClick={zoomIn}>
                         <PaperIcon>add</PaperIcon>
                     </PaperButton>

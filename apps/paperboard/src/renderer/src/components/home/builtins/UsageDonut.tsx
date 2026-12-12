@@ -3,7 +3,8 @@ import { type Component, createMemo, createSignal, onCleanup, Show } from "solid
 import type { BuiltinWidgetProps } from "./types";
 import { oneCellCaption, retryTile, widgetTitle } from "./systemFigures";
 import { USAGE_HISTORY_SAMPLES, useUsage } from "./usageStore";
-import { fitChart, formatPercent, type Segment, usageChart, usedFraction, type UsageMetric } from "./usageSegments";
+import { fitChart, type Segment, usageChart, usedFraction, type UsageMetric } from "./usageSegments";
+import { formatPercent } from "@mileniumhq/paperapi/strings";
 import styles from "./Builtins.module.css";
 import { t } from "../../../../../shared/lang";
 

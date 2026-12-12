@@ -9,6 +9,7 @@ import { needsReading, readPicture } from "./picture";
 import { cx } from "../../../utils/cx";
 import { errorMessage } from "../../../utils/errorMessage";
 import { t } from "../../../lang";
+import { formatPercent } from "@mileniumhq/paperapi/strings";
 
 const MAX_ZOOM = 16;
 // a wheel notch, a pinch step and a button press each multiply the zoom by about this much
@@ -118,7 +119,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
     };
 
     /** the zoom against the picture's own pixels, as people read it */
-    const percent = () => Math.round(view().scale * fitted().natural * 100);
+    const percent = () => formatPercent(view().scale * fitted().natural);
     const actualSize = () => 1 / Math.max(fitted().natural, 1e-6);
 
     const pointers = new Map<number, { x: number; y: number }>();
@@ -257,7 +258,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
                         <PaperButton icon variant="text" size="small" aria-label={t("common.zoomOut")} disabled={view().scale <= 1} onClick={() => zoomAt(1 / STEP)}>
                             <PaperIcon>remove</PaperIcon>
                         </PaperButton>
-                        <PaperPreviewReadout aria-live="polite">{percent()}%</PaperPreviewReadout>
+                        <PaperPreviewReadout aria-live="polite">{percent()}</PaperPreviewReadout>
                         <PaperButton
                             icon
                             variant="text"

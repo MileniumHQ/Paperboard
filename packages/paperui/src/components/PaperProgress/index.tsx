@@ -4,6 +4,7 @@ import { roleVars, isPaperRole } from "../../utils/colors";
 import type { PaperRole } from "../../types";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
+import { formatPercent } from "@mileniumhq/paperapi/strings";
 
 export interface PaperProgressProps extends JSX.HTMLAttributes<HTMLDivElement> {
     value?: number;
@@ -52,7 +53,7 @@ export function PaperProgress(props: PaperProgressProps) {
             aria-valuemax={maxVal()}
             aria-valuetext={
                 local.value !== undefined
-                    ? `${Math.round(clampedPercent())}%`
+                    ? formatPercent(clampedPercent() / 100)
                     : undefined
             }
             class={className()}
