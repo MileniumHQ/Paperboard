@@ -7,13 +7,17 @@
 // Panels in browser mode are served from the shell's origin, so a panel's
 // document is reached from the shell's (iframe.contentDocument), and a
 // click on it lands at its place in the window, as a mouse's would.
+import * as os from "node:os";
 import { launchChrome, type Chrome, type Page } from "testkit/chrome";
 import { clockScript } from "./clock";
 import type { Frame, FoundScene, SceneContext } from "./scenes";
+import { STAGE_COMPUTER } from "./seed";
 import type { Stage } from "./stage";
 
 const WAIT_MS = 30_000;
 const DEFAULT_SIZE = { width: 1440, height: 900 };
+/** the name of the computer taking the pictures, which none of them may show (the stage's is STAGE_COMPUTER) */
+const OWN_NAME = os.hostname().replace(/\.local$/i, "");
 
 export interface Camera {
     /** takes the scene, as a PNG; when the scene fails, its error carries what the page showed (`screenshot`) */
@@ -266,6 +270,11 @@ export async function openCamera(stage: Stage, options: { locale: string; now: n
             await settle(page);
             const thrown = page.exceptions.splice(0);
             if (thrown.length > 0) throw new Error(`${found.name} threw in the page:\n${thrown.join("\n")}`);
+            if (OWN_NAME && OWN_NAME.toLowerCase() !== STAGE_COMPUTER.toLowerCase()) {
+                // the text of the shell and every page in it
+                const shown = await page.evaluate<string>(`(() => { const texts = []; const read = (d) => { texts.push(d.body?.innerText ?? ""); for (const f of d.querySelectorAll("iframe")) if (f.contentDocument) read(f.contentDocument); }; read(document); return texts.join("\\n"); })()`);
+                if (shown.toLowerCase().includes(OWN_NAME.toLowerCase())) throw new Error(`${found.name} shows this computer's name, "${OWN_NAME}": the stage's computer is ${STAGE_COMPUTER}`);
+            }
             // whole pixels: 907 at 1.5 would round up to a 1361-wide picture
             const clip = { x: 0, y: 0, width: Math.floor(width * scale) / scale, height: Math.floor(height * scale) / scale, scale: 1 };
             const shot = await page.send<{ data: string }>("Page.captureScreenshot", { format: "png", captureBeyondViewport: false, clip });

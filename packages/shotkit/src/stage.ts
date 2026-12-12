@@ -269,16 +269,15 @@ export async function startStage(options: StageOptions): Promise<Stage> {
         });
         const near = craneAt(dataDir);
         if (!near) throw new Error("Paperboard started without writing its crane's handshake");
+        // named before anything pairs, so it pairs under this name
         const rpc = await near.rpc();
         try {
             await rpc.ok("peer:rename", { name: STAGE_COMPUTER });
         } finally {
             await rpc.close();
         }
-        if (options.shots.computers?.length) {
-            for (const [i, computer] of options.shots.computers.entries()) {
-                others.push(await startComputer(computer, path.join(dataDir, "computers", String(i)), near, panels, options, lines));
-            }
+        for (const [i, computer] of (options.shots.computers ?? []).entries()) {
+            others.push(await startComputer(computer, path.join(dataDir, "computers", String(i)), near, panels, options, lines));
         }
         return {
             dataDir,

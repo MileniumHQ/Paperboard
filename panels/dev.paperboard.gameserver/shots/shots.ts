@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { ago, now as stageNow } from "shotkit/clock";
 import { defineShots, type Frame, type Scene, type SceneContext } from "shotkit/scenes";
-import { stageComputerId, writeConfig, writeHome, writePanelFile } from "shotkit/seed";
+import { STAGE_COMPUTER, stageComputerId, writeConfig, writeHome, writePanelFile } from "shotkit/seed";
 import { MINECRAFT_COMMANDS, MINECRAFT_CONSOLE, MODRINTH_HITS, PANEL, PLAYERS, PLUGINS, SERVERS, SERVERS_DIRECTORY, VIKINGS, iconUrl, serverDir } from "./data";
 import type { ChatMessage } from "../src/core/state";
 import { serverIconPng } from "./pictures";
@@ -178,7 +178,7 @@ const STEAM_INSTALLS: Record<string, [number, string]> = {
 
 /** Block Builders' backups, kept in this computer's own folder: one a person made, the rest routine every six hours */
 async function writeBackups(dataDir: string): Promise<void> {
-    const computer = { id: await stageComputerId(dataDir), name: "Tworp Tower" };
+    const computer = { id: await stageComputerId(dataDir), name: STAGE_COMPUTER };
     fs.mkdirSync(path.join(dataDir, "backups"), { recursive: true });
     fs.writeFileSync(path.join(dataDir, "backups", "destinations.json"), JSON.stringify({ version: 1, panels: {}, targets: { [PANEL]: { "block-builders": "local" } }, held: {}, destinations: [] }));
     const folder = path.join(dataDir, "backups", "panels", PANEL, "block-builders");
