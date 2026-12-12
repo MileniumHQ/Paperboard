@@ -43,7 +43,7 @@
             {
                 "light": "./store/5-light.png",
                 "dark": "./store/5-dark.png",
-                "alt": "A saved command pinned to Home"
+                "alt": "Saved commands pinned to Home"
             }
         ],
         "credits": [
