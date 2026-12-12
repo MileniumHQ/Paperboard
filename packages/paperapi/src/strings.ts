@@ -61,7 +61,9 @@ export function languageFor(preferred: readonly string[]): Language {
  * English otherwise, until the host calls setLanguage.
  */
 function startingLanguage(): Language {
-    if (typeof document !== "undefined" && isLanguage(document.documentElement?.lang)) return document.documentElement.lang as Language;
+    // read off globalThis: this module also runs where there is no page (a service, Origami's worker)
+    const page = (globalThis as { document?: { documentElement?: { lang?: string } } }).document?.documentElement?.lang;
+    if (isLanguage(page)) return page;
     // a page has no process; a service does
     const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PAPERBOARD_LANGUAGE;
     return isLanguage(env) ? env : "en";
@@ -142,7 +144,7 @@ export function createStrings(strings: PackageStrings): Translate {
         return text.split(/\{(\w+)\}/).map((piece, i) => {
             if (i % 2 === 0) return piece;
             if (!(piece in values)) throw new Error(`"${key}" needs a value for {${piece}}`);
-            const value = values[piece];
+            const value = values[piece]!;
             return typeof value === "number" ? numbersOf(currentLanguage()).format(value) : value;
         });
     }
