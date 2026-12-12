@@ -22,7 +22,7 @@ export function TextView(props: {
 }) {
     const read = createTextRead(
         () => props.src,
-        (message) => props.onError(`${props.name} ${message}`),
+        (message) => props.onError(t("preview.failed", { name: props.name, reason: message })),
     );
     // highlighting runs on the page's thread: past a few hundred kilobytes
     // (a minified bundle, a dump on one line) it would stall it, so the

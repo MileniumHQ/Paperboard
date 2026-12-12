@@ -149,7 +149,13 @@
             "notAPicture": "Ce n’est pas une image que ce navigateur peut ouvrir.",
             "notAFilm": "Ce n’est pas une vidéo que ce navigateur peut lire.",
             "siteBlocked": "Il se trouve sur un site qui ne permet pas de l’afficher ici.",
-            "encodeFailed": "La miniature n’a pas pu être encodée."
+            "encodeFailed": "La miniature n’a pas pu être encodée.",
+            "archiveDamaged": "Le fichier est endommagé.",
+            "archiveCutShort": "Le fichier est tronqué : il se termine avant l’archive.",
+            "notAnArchive": "Le fichier est endommagé, ou ce n’est pas une archive que l’aperçu peut lire.",
+            "archiveUnsupported": "L’archive est compressée d’une façon que l’aperçu ne peut pas décompresser.",
+            "archiveEncrypted": "L’archive est chiffrée, jusqu’à sa liste de fichiers.",
+            "archiveTooLarge": "Sa liste de fichiers est trop grande pour être lue."
         },
         "kinds": {
             "image": "Image",
@@ -162,8 +168,21 @@
             "text": "Texte",
             "table": "Chiffrier",
             "font": "Police",
+            "archive": "Archive",
             "extension": "Fichier {extension}",
             "file": "Fichier"
+        },
+        "archive": {
+            "contents": "Contenu de {name}",
+            "empty": "{name} est vide",
+            "encrypted": "Chiffré",
+            "link": "Lien vers {target}",
+            "first": {
+                "one": "Affichage de la première entrée.",
+                "other": "Affichage des {count} premières entrées.",
+                "many": "Affichage des {count} premières entrées."
+            },
+            "showing": "Affichage de {shown} entrées sur {total}."
         },
         "fit": "Ajuster",
         "text": {

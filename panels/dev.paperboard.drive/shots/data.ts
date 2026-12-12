@@ -103,6 +103,9 @@ export const FILES: Record<keyof typeof LINKED | typeof OWN, Made[]> = {
 /** the video a scene copies to another computer, and how much of it gets there before the copy holds (shots/standIn.ts) */
 export const COPIED = { path: "Videos/Trip montage.mp4", holdsAt: 168 * MB };
 
+/** how full the stage's own computer's disk is */
+export const STAGE_DISK = { free: 184 * GB, total: 931 * GB };
+
 /**
  * The other computers: what each one's own Drive folder holds, and how full
  * its disk is (shots/standIn.ts; they're folders of this computer's disk).

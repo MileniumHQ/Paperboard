@@ -135,6 +135,18 @@ describe("pairing two lists", () => {
 		expect([a, b, c, d].map((x) => x.letsIn())).toEqual([3, 3, 3, 3]);
 	});
 
+	test("a computer named before it pairs keeps the name, and pairs under it", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		a.peers.rename(undefined, "Office");
+		expect(a.peers.computers()).toMatchObject([{ name: "Office", isThis: true }]);
+		await pair(a, b);
+		expect(b.peers.computers().find((c) => !c.isThis)?.name).toBe("Office");
+		// and after a restart
+		a.peers.stop();
+		const again = computer(1, a.dir);
+		expect(again.peers.computers().find((c) => c.isThis)?.name).toBe("Office");
+	});
+
 	test("a removed computer hears it from any other, and is let in by none", async () => {
 		const [a, b, c] = [computer(1), computer(2), computer(3)];
 		await pair(a, b);

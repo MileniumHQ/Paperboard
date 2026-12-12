@@ -15,7 +15,8 @@ export type PaperPreviewKind =
     | "code"
     | "text"
     | "table"
-    | "font";
+    | "font"
+    | "archive";
 
 /** The 3D formats PaperModel opens, by the extension that names them. */
 export type PaperModelFormat = "glb" | "gltf" | "obj" | "stl" | "ply" | "fbx" | "3mf" | "dae" | "usdz";
@@ -44,6 +45,9 @@ const CODE_EXTENSIONS = new Set([
 const MARKDOWN_EXTENSIONS = new Set(["md", "markdown", "mdown", "mkd"]);
 const TEXT_EXTENSIONS = new Set(["txt", "text", "log"]);
 const TABLE_EXTENSIONS = new Set(["csv", "tsv"]);
+// archives whose contents a preview lists: a tar by the names tar and its compressors give, a zip or a 7z by its extension
+const ARCHIVE_NAME = /\.(zip|7z|tar|tgz|tbz2?|txz|tar\.(gz|xz|bz2))$/i;
+const ARCHIVE_TYPES = new Set(["application/zip", "application/x-zip-compressed", "application/x-7z-compressed", "application/x-tar", "application/x-gtar"]);
 const FONT_EXTENSIONS = new Set(["ttf", "otf", "woff", "woff2"]);
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg", "apng", "jfif"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "webm", "mov", "ogv"]);
@@ -92,6 +96,7 @@ export function previewKind(name: string, type = ""): PaperPreviewKind | null {
     if (UNDRAWABLE_IMAGES.has(ext) || t === "image/heic" || t === "image/heif" || t === "image/tiff") return null;
     if (t === "application/pdf" || ext === "pdf") return "pdf";
     if (previewModelFormat(name, t)) return "model";
+    if (ARCHIVE_TYPES.has(t) || ARCHIVE_NAME.test(name)) return "archive";
     if (t.startsWith("font/") || FONT_EXTENSIONS.has(ext)) return "font";
     if (t.startsWith("image/") || IMAGE_EXTENSIONS.has(ext)) return "image";
     if (t.startsWith("video/") || VIDEO_EXTENSIONS.has(ext)) return "video";
@@ -121,6 +126,7 @@ const ICONS: Record<PaperPreviewKind, string> = {
     text: "description",
     table: "table_view",
     font: "match_case",
+    archive: "folder_zip",
 };
 
 // what a browser plays or draws only under its type
@@ -166,6 +172,8 @@ export function previewKindLabel(kind: PaperPreviewKind | null, name = ""): stri
             return t("preview.kinds.table");
         case "font":
             return t("preview.kinds.font");
+        case "archive":
+            return t("preview.kinds.archive");
     }
     const ext = previewExtension(name);
     return ext && ext !== name.toLowerCase() ? t("preview.kinds.extension", { extension: ext.toUpperCase() }) : t("preview.kinds.file");

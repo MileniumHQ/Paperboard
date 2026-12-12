@@ -149,7 +149,13 @@
             "notAPicture": "No es una imagen que este navegador pueda abrir.",
             "notAFilm": "No es un video que este navegador pueda reproducir.",
             "siteBlocked": "Está en un sitio que no permite mostrarlo aquí.",
-            "encodeFailed": "No se pudo codificar la miniatura."
+            "encodeFailed": "No se pudo codificar la miniatura.",
+            "archiveDamaged": "Está dañado.",
+            "archiveCutShort": "Está incompleto: termina antes que el archivo comprimido.",
+            "notAnArchive": "Está dañado, o no es un archivo comprimido que la vista previa pueda leer.",
+            "archiveUnsupported": "Está comprimido de una forma que la vista previa no puede descomprimir.",
+            "archiveEncrypted": "Está cifrado, incluso su lista de archivos.",
+            "archiveTooLarge": "Su lista de archivos es demasiado grande para leerla."
         },
         "kinds": {
             "image": "Imagen",
@@ -162,8 +168,21 @@
             "text": "Texto",
             "table": "Hoja de cálculo",
             "font": "Fuente",
+            "archive": "Archivo comprimido",
             "extension": "Archivo {extension}",
             "file": "Archivo"
+        },
+        "archive": {
+            "contents": "Contenido de {name}",
+            "empty": "{name} está vacío",
+            "encrypted": "Cifrado",
+            "link": "Enlace a {target}",
+            "first": {
+                "one": "Mostrando la primera entrada.",
+                "other": "Mostrando las primeras {count} entradas.",
+                "many": "Mostrando las primeras {count} de entradas."
+            },
+            "showing": "Mostrando {shown} de {total} entradas."
         },
         "fit": "Ajustar",
         "text": {

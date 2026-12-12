@@ -78,7 +78,7 @@ export function sniffDelimiter(text: string, name: string, type = ""): string {
 export function TableView(props: { src: string; name: string; type?: string; onError: (message: string) => void }) {
     const read = createTextRead(
         () => props.src,
-        (message) => props.onError(`${props.name} ${message}`),
+        (message) => props.onError(t("preview.failed", { name: props.name, reason: message })),
     );
     const delimiter = () => sniffDelimiter(read.value()?.text ?? "", props.name, props.type);
     const table = createMemo(() => {

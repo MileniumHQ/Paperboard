@@ -1,13 +1,14 @@
-// A stage: a Paperboard of its own for screenshots, nothing of this
-// computer's in it. It runs the app from this checkout in browser mode
-// (headless Electron, the shell served to a tab), over a throwaway
-// PAPERBOARD_DIR with every panel of the repository installed, and a HOME of
-// its own, so no shell prompt, file or disk of the person's shows up. A
-// panel with a stand-in (shots/standIn.ts) runs it in place of its service;
-// the rest run their own. Every service runs on the stage's clock, as its
-// pages do, so what it stamps (a recent file, a log line) reads as the page's
-// moment. Nothing reaches the network: the registry is the stage's own
-// (registry.ts), and stand-ins make up what a platform would answer.
+// A stage: a Paperboard of its own for screenshots, nothing of this computer's
+// in it, not even its name (STAGE_COMPUTER). It runs the app from this
+// checkout in browser mode (headless Electron, the shell served to a tab),
+// over a throwaway PAPERBOARD_DIR with every panel of the repository
+// installed, and a HOME of its own, so no shell prompt, file or disk of the
+// person's shows up. A panel with a stand-in (shots/standIn.ts) runs it in
+// place of its service; the rest run their own. Every service runs on the
+// stage's clock, as its pages do, so what it stamps (a recent file, a log
+// line) reads as the page's moment. Nothing reaches the network: the registry
+// is the stage's own (registry.ts), and stand-ins make up what a platform
+// would answer.
 //
 // Other computers a scene needs (Shots.computers) are Paperboard servers run
 // from this checkout, each over a folder of its own beside the stage's, paired
@@ -28,6 +29,7 @@ import { waitFor } from "testkit/wait";
 import { clockScript, DEFAULT_TIME_ZONE, NOW_ENV } from "./clock";
 import { ensureBuilt } from "./build";
 import { startRegistry, type StageRegistry } from "./registry";
+import { STAGE_COMPUTER } from "./seed";
 import { COMPUTER_FILE } from "./standIn";
 import { PANELS_DIR, panelShots, type OtherComputer, type Shots, type StagePrep } from "./scenes";
 
@@ -276,12 +278,17 @@ export async function startStage(options: StageOptions): Promise<Stage> {
                 reject(new Error(`Paperboard exited while starting (${signal ?? `exit ${code}`})`));
             });
         });
-        if (options.shots.computers?.length) {
-            const near = craneAt(dataDir);
-            if (!near) throw new Error("Paperboard started without writing its crane's handshake");
-            for (const [i, computer] of options.shots.computers.entries()) {
-                others.push(await startComputer(computer, path.join(dataDir, "computers", String(i)), near, panels, registry.url, options, lines));
-            }
+        const near = craneAt(dataDir);
+        if (!near) throw new Error("Paperboard started without writing its crane's handshake");
+        // named before anything pairs, so it pairs under this name
+        const rpc = await near.rpc();
+        try {
+            await rpc.ok("peer:rename", { name: STAGE_COMPUTER });
+        } finally {
+            await rpc.close();
+        }
+        for (const [i, computer] of (options.shots.computers ?? []).entries()) {
+            others.push(await startComputer(computer, path.join(dataDir, "computers", String(i)), near, panels, registry.url, options, lines));
         }
         return {
             dataDir,

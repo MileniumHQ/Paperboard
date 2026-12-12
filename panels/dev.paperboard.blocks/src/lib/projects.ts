@@ -268,10 +268,15 @@ export class ProjectStore {
         });
     }
 
-    /** A miniature drawn for a project that had none: its flows didn't change, so it isn't an edit. */
+    /**
+     * A miniature drawn for a project that had none: its flows didn't change, so it isn't an edit.
+     * A page decides there's none when it opens the project, so one saved since (by another
+     * window's edit) is newer and stays.
+     */
     setPreview(id: unknown, preview: CanvasPreview | null): Promise<ProjectSummary> {
         return this.serial(async () => {
             const project = this.require(id);
+            if (project.meta.preview || !preview) return this.summary(project);
             const before = project.meta.preview;
             project.meta.preview = preview;
             try {

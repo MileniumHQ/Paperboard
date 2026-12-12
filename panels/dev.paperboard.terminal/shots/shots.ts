@@ -77,9 +77,9 @@ async function fillTabs(page: Frame): Promise<void> {
     await showTab(page, TABS.notes);
     await run(page, "cat todo.md");
     await showTab(page, TABS.lantern);
-    await run(page, `git show ":/one build per burst"`, 1);
+    await run(page, `git show ":/one build"`, 1);
     await done(page, 1);
-    await run(page, "git log --graph --oneline -14");
+    await run(page, "git lg -14");
     await done(page, 0);
 }
 

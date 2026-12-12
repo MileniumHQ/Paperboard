@@ -8,6 +8,7 @@ import { PaperVideo } from "../PaperVideo";
 import { cx } from "../../utils/cx";
 import { previewKind, previewModelFormat, type PaperPreviewKind } from "./kinds";
 import { Failure } from "./viewers/Failure";
+import { ArchiveView } from "./viewers/ArchiveView";
 import { FileCard } from "./viewers/FileCard";
 import { FontView } from "./viewers/FontView";
 import { ImageView } from "./viewers/ImageView";
@@ -121,6 +122,9 @@ export function PaperPreview(props: PaperPreviewProps) {
                 </Match>
                 <Match when={kind() === "table"}>
                     <TableView src={src()} name={local.name} type={local.type} onError={report} />
+                </Match>
+                <Match when={kind() === "archive"}>
+                    <ArchiveView src={src()} name={local.name} onError={report} />
                 </Match>
                 <Match when={kind() === "font"}>
                     <FontView src={src()} name={local.name} onError={report} />

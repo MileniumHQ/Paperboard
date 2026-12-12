@@ -158,7 +158,13 @@
             "notAPicture": "It isn't a picture this browser can open.",
             "notAFilm": "It isn't a film this browser can play.",
             "siteBlocked": "It's on a site that doesn't let it be drawn here.",
-            "encodeFailed": "The thumbnail couldn't be encoded."
+            "encodeFailed": "The thumbnail couldn't be encoded.",
+            "archiveDamaged": "It's damaged.",
+            "archiveCutShort": "It's cut short: the file ends before the archive does.",
+            "notAnArchive": "It's damaged, or isn't an archive a preview can read.",
+            "archiveUnsupported": "It's packed in a way a preview can't unpack.",
+            "archiveEncrypted": "It's encrypted, down to its list of files.",
+            "archiveTooLarge": "Its list of files is too large to read."
         },
         "kinds": {
             "image": "Image",
@@ -171,9 +177,25 @@
             "text": "Text",
             "table": "Spreadsheet",
             "font": "Font",
+            // a zip, tar or 7z file
+            "archive": "Archive",
             // {extension} is the file's, such as "ZIP"
             "extension": "{extension} file",
             "file": "File"
+        },
+        // a zip, tar or 7z file's preview: the list of what is inside it
+        "archive": {
+            "contents": "Contents of {name}",
+            "empty": "{name} is empty",
+            // on a file inside an encrypted archive
+            "encrypted": "Encrypted",
+            // on a link inside the archive; {target} is the path it points to
+            "link": "Link to {target}",
+            "first": {
+                "one": "Showing the first {count} entry.",
+                "other": "Showing the first {count} entries."
+            },
+            "showing": "Showing {shown} of {total} entries."
         },
         // zooms a picture to fit the window
         "fit": "Fit",
