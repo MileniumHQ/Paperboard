@@ -65,6 +65,13 @@ export function writeHome(dataDir: string, widgets: HomeWidget[]): void {
 }
 
 /**
+ * The stage's computer's name, the same on every machine that takes the
+ * pictures: the daemon is renamed to it, and what a scene writes for this
+ * computer (a backup, a shell prompt) says it too.
+ */
+export const STAGE_COMPUTER = "pxlblade";
+
+/**
  * This computer's id on the stage, for records that name it, such as backups
  * (the daemon lists only its own). The daemon takes it from the TLS identity
  * it makes in local/ on its first start, so this makes that identity first,
@@ -100,7 +107,7 @@ export async function writeBackups(dataDir: string, of: { panelId: string; targe
     const { LocalBackupStore } = await import(path.join(daemon, "localStore.ts"));
     const { newBackupId } = await import(path.join(daemon, "types.ts"));
     const manifest = JSON.parse(fs.readFileSync(path.join(REPO_DIR, "panels", of.panelId, "manifest.json"), "utf8")) as { version: string };
-    const computer = { id: await stageComputerId(dataDir), name: os.hostname().replace(/\.local$/i, "") };
+    const computer = { id: await stageComputerId(dataDir), name: STAGE_COMPUTER };
     const work = fs.mkdtempSync(path.join(os.tmpdir(), "shotkit-backup-"));
     const shelf = { store: new LocalBackupStore(path.join(dataDir, "backups", "panels")), key: {}, workDir: path.join(work, "work") };
     const contents = { paths: [""], exclude: [], skip: [], data: null, name: of.name };
