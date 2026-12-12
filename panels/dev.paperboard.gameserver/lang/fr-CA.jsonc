@@ -114,8 +114,8 @@
         "restoring": "Restauration...",
         "deleteBody": "Elle est supprimée de {location}.",
         "itsLocation": "son emplacement",
-        "restoreBodyDated": "Le serveur s’arrête et tout son dossier (mondes, paramètres, plugiciels et mods) est remplacé par cette sauvegarde, faite le {date}. Tout ce qui a suivi est perdu. Un serveur en cours d’exécution redémarre avec elle.",
-        "restoreBody": "Le serveur s’arrête et tout son dossier (mondes, paramètres, plugiciels et mods) est remplacé par cette sauvegarde. Tout ce qui a suivi est perdu. Un serveur en cours d’exécution redémarre avec elle.",
+        "restoreBodyDated": "Le serveur s’arrête et tout son dossier (mondes, paramètres, plugins et mods) est remplacé par cette sauvegarde, faite le {date}. Tout ce qui a suivi est perdu. Un serveur en cours d’exécution redémarre avec elle.",
+        "restoreBody": "Le serveur s’arrête et tout son dossier (mondes, paramètres, plugins et mods) est remplacé par cette sauvegarde. Tout ce qui a suivi est perdu. Un serveur en cours d’exécution redémarre avec elle.",
         "locationChosen": {
             "title": "Emplacement choisi",
             "message": "Les sauvegardes de ce serveur vont dans {location}."
@@ -198,7 +198,7 @@
     },
     "files": {
         "title": "Fichiers",
-        "note": "La plupart des changements s’appliquent au redémarrage du serveur ou du plugiciel.",
+        "note": "La plupart des changements s’appliquent au redémarrage du serveur ou du plugin.",
         "root": "Serveur"
     },
     "gamePicker": {
@@ -760,21 +760,21 @@
         "switchAnyway": "Changer quand même",
         "confirmBody": "Cela remplace le logiciel du serveur installé par {software} {version}. Si l’installation échoue, le serveur actuel est conservé tel quel.",
         "backUpTitle": "Sauvegardez d’abord",
-        "backUpBody": "Les mondes et les plugiciels pourraient ne pas survivre à toutes les mises à jour. Le résultat varie selon la version et il n’y a pas d’annulation possible. Sauvegardez d’abord votre monde.",
+        "backUpBody": "Les mondes et les plugins pourraient ne pas survivre à toutes les mises à jour. Le résultat varie selon la version et il n’y a pas d’annulation possible. Sauvegardez d’abord votre monde.",
         "switchedTitle": "Version changée",
         "updateMods": "Mettre à jour les mods",
-        "updatePlugins": "Mettre à jour les plugiciels",
+        "updatePlugins": "Mettre à jour les plugins",
         "removing": "Retrait…",
         "uninstallAll": "Tout désinstaller",
         "done": "Terminé",
         "installedBody": "{software} {version} est installé.",
-        "noAddonSystem": "{software} n’a pas de système de plugiciels ni de mods. Les plugiciels et mods existants restent sur le disque sans être utilisés.",
+        "noAddonSystem": "{software} n’a pas de système de plugins ni de mods. Les plugins et mods existants restent sur le disque sans être utilisés.",
         "cleanupTitle": "Nettoyage incomplet",
         "existingJarsTitle": "Jars existants",
         "existingJars": {
-            "one": "{count} jar de plugiciel ou de mod du logiciel précédent ne se chargera pas ici. Le désinstaller?",
-            "other": "{count} jars de plugiciels ou de mods du logiciel précédent ne se chargeront pas ici. Les désinstaller?",
-            "many": "{count} de jars de plugiciels ou de mods du logiciel précédent ne se chargeront pas ici. Les désinstaller?"
+            "one": "{count} jar de plugin ou de mod du logiciel précédent ne se chargera pas ici. Le désinstaller?",
+            "other": "{count} jars de plugins ou de mods du logiciel précédent ne se chargeront pas ici. Les désinstaller?",
+            "many": "{count} de jars de plugins ou de mods du logiciel précédent ne se chargeront pas ici. Les désinstaller?"
         }
     },
     "worlds": {
@@ -1008,7 +1008,7 @@
             "noneOpen": "Cette partie appartient à la page d’un serveur, et aucune n’est ouverte"
         },
         "plugins": {
-            "noAddons": "{name} n’a pas de système de plugiciels ni de mods.",
+            "noAddons": "{name} n’a pas de système de plugins ni de mods.",
             "chooseVersion": "Choisissez une version du serveur avant de parcourir Modrinth.",
             "warningOlder": "Cette version compilée cible des versions plus anciennes que celle-ci. L’installer pourrait faire planter le serveur au démarrage.",
             "warningNewer": "Cette version compilée cible des versions plus récentes que celle-ci. L’installer pourrait faire planter le serveur au démarrage.",
@@ -1123,26 +1123,26 @@
             },
             "plugins": {
                 "titleMods": "Mods",
-                "titlePlugins": "Plugiciels",
+                "titlePlugins": "Plugins",
                 "nounMod": "mod",
                 "nounsMod": "mods",
-                "nounPlugin": "plugiciel",
-                "nounsPlugin": "plugiciels",
+                "nounPlugin": "plugin",
+                "nounsPlugin": "plugins",
                 "searchScope": "Projets",
                 "emptySearchMods": "Aucun mod ne correspond à votre recherche.",
-                "emptySearchPlugins": "Aucun plugiciel ne correspond à votre recherche.",
+                "emptySearchPlugins": "Aucun plugin ne correspond à votre recherche.",
                 "installedMods": "Mods installés",
-                "installedPlugins": "Plugiciels installés",
+                "installedPlugins": "Plugins installés",
                 "listWarning": "Impossible de lister {dir}/",
                 "listFailed": "Impossible de lire {dir}/",
                 "recommendedVersion": "v{version} · Recommandée",
                 "uploadMods": "Téléverser des mods",
-                "uploadPlugins": "Téléverser des plugiciels",
+                "uploadPlugins": "Téléverser des plugins",
                 "uploadModsFailed": "Impossible d’ajouter les mods",
-                "uploadPluginsFailed": "Impossible d’ajouter les plugiciels",
+                "uploadPluginsFailed": "Impossible d’ajouter les plugins",
                 "addedMessage": "Chargés au prochain démarrage du serveur : {names}.",
                 "noBuildMod": "Ce mod n’a pas de version pour Minecraft {version}.",
-                "noBuildPlugin": "Ce plugiciel n’a pas de version pour Minecraft {version}.",
+                "noBuildPlugin": "Ce plugin n’a pas de version pour Minecraft {version}.",
                 "uninstallTitle": "Désinstaller {name}",
                 "uninstallFailed": "Impossible de désinstaller {name}",
                 "uninstallDescribe": "Cela déplace le jar hors du dossier {dir}/ du serveur vers un dossier .trash à l’intérieur du dossier du serveur, où il peut être restauré. Le changement prend effet après un redémarrage.",
@@ -1203,7 +1203,7 @@
     "core": {
         "addonUpload": {
             "unsafePath": "{label} contient un chemin qui sort de son dossier ({path}); il n’a donc pas été ajouté.",
-            "notPlugin": "{label} n’est pas un plugiciel : il n’a pas de {list} à sa racine.",
+            "notPlugin": "{label} n’est pas un plugin : il n’a pas de {list} à sa racine.",
             "notMod": "{label} n’est pas un mod : il n’a pas de {list} à sa racine.",
             "notDatapack": "{label} n’est pas un paquet de données : il n’a pas de {list} à sa racine.",
             "markerList": "{rest} ou {last}",
@@ -1612,13 +1612,13 @@
         },
         "catalog": {
             "vanilla": {
-                "description": "Version officielle de Mojang. Directement de la source, mais avec des problèmes de performance et sans prise en charge des plugiciels ni des mods."
+                "description": "Version officielle de Mojang. Directement de la source, mais avec des problèmes de performance et sans prise en charge des plugins ni des mods."
             },
             "paper": {
-                "description": "Vaste prise en charge des plugiciels et hautes performances, mais apporte des changements discutables à certaines mécaniques du jeu."
+                "description": "Vaste prise en charge des plugins et hautes performances, mais apporte des changements discutables à certaines mécaniques du jeu."
             },
             "fabric": {
-                "description": "Chargeur de mods léger. Prise en charge limitée des plugiciels traditionnels, et n’améliore pas les performances à lui seul."
+                "description": "Chargeur de mods léger. Prise en charge limitée des plugins traditionnels, et n’améliore pas les performances à lui seul."
             },
             "neoforge": {
                 "description": "Chargeur de mods pour les gros mods de contenu et la plupart des modpacks modernes."
@@ -2130,7 +2130,7 @@
                 "other": "{error}. {files} n’ont pas pu être retirés de {folder}/; ils y restent.",
                 "many": "{error}. {files} n’ont pas pu être retirés de {folder}/; ils y restent."
             },
-            "noAddons": "Les serveurs {software} n’ont ni plugiciels ni mods",
+            "noAddons": "Les serveurs {software} n’ont ni plugins ni mods",
             "folderNotJar": "{name} est un dossier; téléversez des fichiers .jar.",
             "badJarName": "{name} ne peut pas servir de nom de jar : utilisez seulement des lettres, des chiffres, des espaces et . _ ( ) + -, et terminez-le par .jar.",
             "folderNotFile": "{name} est un dossier, pas un fichier.",
@@ -2313,7 +2313,7 @@
             "damaged": "L’historique enregistré de la console est endommagé"
         },
         "addonConfig": {
-            "noAddons": "Ce logiciel de serveur n’a ni plugiciels ni mods.",
+            "noAddons": "Ce logiciel de serveur n’a ni plugins ni mods.",
             "notInstalledJar": "Pas un jar installé : {name}",
             "jarGone": "{name} n’est plus dans {folder}/.",
             "noFolderName": "{name} ne se nomme pas lui-même; Paperboard ne peut donc pas savoir quel dossier est le sien.",
@@ -2395,7 +2395,7 @@
         },
         "plugins": {
             "needsNewerJava": "{what} nécessite Java {needs}, et ce serveur exécute Java {runs} (Minecraft {mcVersion}). Choisissez-en une version plus ancienne.",
-            "noAddonSystem": "{software} n’a pas de système de plugiciels ni de mods.",
+            "noAddonSystem": "{software} n’a pas de système de plugins ni de mods.",
             "unknownDependency": "Dépendance inconnue",
             "incompatible": "Ne doit pas être installé avec cette version.",
             "embedded": "Inclus dans la version; rien à installer.",
@@ -2409,9 +2409,9 @@
             "versionNoFile": "La version {version} n’a aucun fichier vérifiable; son installation est refusée.",
             "cannotInstall": "Installation impossible : {reasons}",
             "cannotInstallOptional": "Installation impossible : {dependencies}.",
-            "badFileName": "Impossible d’enregistrer le nom de fichier « {name} » de Modrinth comme plugiciel",
+            "badFileName": "Impossible d’enregistrer le nom de fichier « {name} » de Modrinth comme plugin",
             "dependencyFailed": "{installed} a été installé, mais la dépendance {title} a échoué : {error}",
-            "chooseVersion": "Choisissez une version du serveur avant d’installer des plugiciels.",
+            "chooseVersion": "Choisissez une version du serveur avant d’installer des plugins.",
             "differentVersion": "Modrinth a répondu avec la version d’un autre projet",
             "noNewestBuild": "{title} n’a pas de version pour Minecraft {mcVersion} sur {software}",
             "noNumberedBuild": "{title} n’a pas de version {version} pour Minecraft {mcVersion} sur {software}",
@@ -2560,7 +2560,7 @@
         "categories": {
             "maps": "Cartes",
             "gameRules": "Règles du jeu",
-            "plugins": "Plugiciels",
+            "plugins": "Plugins",
             "datapacks": "Paquets de données",
             "modpack": "Modpack",
             "resourcePack": "Pack de ressources",
@@ -2689,7 +2689,7 @@
                 "datapacks": "Paquets de données",
                 "resourcePack": "Pack de ressources",
                 "loader": "Chargeur",
-                "plugins": "Plugiciels",
+                "plugins": "Plugins",
                 "modpacks": "Modpacks"
             },
             "javaPurpose": "Environnement d’exécution Java pour Minecraft",
@@ -2698,7 +2698,7 @@
                 "gameMode": "Mode de jeu",
                 "maxPlayers": "Nombre maximal de joueurs",
                 "allowNether": "Autoriser le Nether",
-                "pvp": "JcJ",
+                "pvp": "PvP",
                 "forceGameMode": "Forcer le mode de jeu",
                 "forceGameModeDescription": "Les joueurs adoptent le mode de jeu du serveur à chaque connexion.",
                 "whitelist": "Liste blanche",
@@ -2842,7 +2842,7 @@
             },
             "blocks": {
                 "plugin": {
-                    "name": "Plugiciel",
+                    "name": "Plugin",
                     "fields": {
                         "file": {
                             "name": "Nom du fichier"
@@ -2852,7 +2852,7 @@
                         },
                         "version": {
                             "name": "Version",
-                            "description": "Vide pour un plugiciel que Paperboard n’a pas installé"
+                            "description": "Vide pour un plugin que Paperboard n’a pas installé"
                         }
                     }
                 },
@@ -2972,9 +2972,9 @@
                     }
                 },
                 "installPlugin": {
-                    "name": "Installer un plugiciel",
-                    "description": "Installe une version d’un plugiciel ou d’un mod Modrinth pour le logiciel et la version de Minecraft de ce serveur, la plus récente si vous n’en choisissez pas; il se charge au prochain démarrage du serveur",
-                    "text": "Installer le plugiciel {plugin} version {version}",
+                    "name": "Installer un plugin",
+                    "description": "Installe une version d’un plugin ou d’un mod Modrinth pour le logiciel et la version de Minecraft de ce serveur, la plus récente si vous n’en choisissez pas; il se charge au prochain démarrage du serveur",
+                    "text": "Installer le plugin {plugin} version {version}",
                     "inputs": {
                         "plugin": {
                             "name": "Projet Modrinth",
@@ -2983,9 +2983,9 @@
                     }
                 },
                 "deletePlugin": {
-                    "name": "Supprimer un plugiciel",
-                    "description": "Déplace le fichier d’un plugiciel dans la corbeille",
-                    "text": "Supprimer le plugiciel {file}",
+                    "name": "Supprimer un plugin",
+                    "description": "Déplace le fichier d’un plugin dans la corbeille",
+                    "text": "Supprimer le plugin {file}",
                     "inputs": {
                         "file": {
                             "name": "Nom du fichier"
@@ -2993,9 +2993,9 @@
                     }
                 },
                 "uninstallPlugins": {
-                    "name": "Désinstaller tous les plugiciels",
-                    "description": "Déplace tous les plugiciels et mods dans la corbeille, et indique combien ont été retirés",
-                    "outputName": "Plugiciels retirés"
+                    "name": "Désinstaller tous les plugins",
+                    "description": "Déplace tous les plugins et mods dans la corbeille, et indique combien ont été retirés",
+                    "outputName": "Plugins retirés"
                 },
                 "installDatapack": {
                     "name": "Installer un paquet de données",
@@ -3097,7 +3097,7 @@
                     "description": "Le nom du monde avec lequel le serveur démarre"
                 },
                 "plugins": {
-                    "name": "Plugiciels"
+                    "name": "Plugins"
                 },
                 "versionInput": {
                     "name": "Version",
@@ -3220,10 +3220,10 @@
                 "worldInput": "Monde",
                 "wrongExtension": "{name} accepte un fichier {extension}, et {file} n’en est pas un",
                 "uploadPlugin": {
-                    "name": "Téléverser un plugiciel",
+                    "name": "Téléverser un plugin",
                     "fileInput": "Fichier jar",
-                    "description": "Ajoute un plugiciel ou un mod à partir de son fichier jar, comme le fait Téléverser dans l’onglet Plugiciels; il se charge au prochain démarrage du serveur",
-                    "text": "Téléverser le plugiciel {file}"
+                    "description": "Ajoute un plugin ou un mod à partir de son fichier jar, comme le fait Téléverser dans l’onglet Plugins; il se charge au prochain démarrage du serveur",
+                    "text": "Téléverser le plugin {file}"
                 },
                 "uploadDatapack": {
                     "name": "Téléverser un paquet de données",
@@ -3417,7 +3417,7 @@
                 "reservedCommand": "Utilisez Options pour le mot de passe et Arrêter pour un arrêt avec enregistrement",
                 "playerLimitFailed": "Impossible de lire la limite de joueurs de Terraria",
                 "modChangeBeforeEdit": "Attendez la fin du changement de mods",
-                "useOptionsForConfig": "Utilisez Options pour le serverconfig.txt généré (il contient des identifiants du coffre tant qu’il est en cours d’exécution)",
+                "useOptionsForConfig": "Utilisez Options pour le serverconfig.txt généré (il contient des identifiants du coffre-fort tant qu’il est en cours d’exécution)",
                 "installManaged": "Les fichiers installés de Terraria sont gérés par Versions",
                 "stopBeforeEditing": "Arrêtez Terraria avant de modifier ses fichiers"
             },
@@ -3590,7 +3590,7 @@
                 "itemsNotEquipment": "Objets, sans l’équipement",
                 "itemsAndEquipment": "Objets et équipement",
                 "itemsEquipmentAndPals": "Objets, équipement et Pals",
-                "pvp": "JcJ",
+                "pvp": "PvP",
                 "pvpDescription": "Les joueurs peuvent se battre entre eux.",
                 "playerDamage": "Dégâts entre joueurs",
                 "playerDamageDescription": "Les joueurs se blessent entre eux.",
@@ -3681,7 +3681,7 @@
             },
             "blocks": {
                 "serverFps": {
-                    "name": "IPS du serveur",
+                    "name": "FPS du serveur",
                     "description": "Les images par seconde que le serveur en cours d’exécution simule, en moyenne, telles que les affiche Aperçu"
                 },
                 "inGameDays": {
@@ -3722,7 +3722,7 @@
                 "saveFailed": "Impossible d’enregistrer la description",
                 "editDescription": "Modifier la description",
                 "noDescription": "Aucune description",
-                "serverFps": "IPS du serveur",
+                "serverFps": "FPS du serveur",
                 "inGameDays": "Jours en jeu",
                 "healthFailed": "Impossible de lire l’état du serveur",
                 "savedTitle": "Description enregistrée",
@@ -3767,7 +3767,7 @@
             },
             "packages": {
                 "metamod": "Metamod:Source, qui charge SourceMod dans le serveur",
-                "sourcemod": "SourceMod, la plateforme de plugiciels du serveur"
+                "sourcemod": "SourceMod, la plateforme de plugins du serveur"
             },
             "steamcmdPurpose": "Télécharge et met à jour le serveur dédié de {game} depuis Steam",
             "config": {
@@ -3867,15 +3867,15 @@
                     "text": "Retirer la carte du Workshop {map}",
                     "notAMap": "{map} n’est pas une carte du Steam Workshop"
                 },
-                "pluginInput": "Plugiciel",
+                "pluginInput": "Plugin",
                 "live": "un serveur en cours d’exécution où SourceMod est chargé le prend en compte immédiatement",
                 "sourcemodIsOn": {
                     "name": "SourceMod activé",
                     "description": "Si SourceMod se charge au prochain démarrage du serveur"
                 },
                 "plugins": {
-                    "name": "Plugiciels",
-                    "description": "Les fichiers des plugiciels de SourceMod, activés ou désactivés, tels que les répertorie Mods; aucun tant que les fichiers de SourceMod sont absents"
+                    "name": "Plugins",
+                    "description": "Les fichiers des plugins de SourceMod, activés ou désactivés, tels que les répertorie Mods; aucun tant que les fichiers de SourceMod sont absents"
                 },
                 "turnSourcemod": {
                     "name": "Activer ou désactiver SourceMod",
@@ -3886,21 +3886,21 @@
                 "choiceOn": "activé",
                 "choiceOff": "désactivé",
                 "turnPlugin": {
-                    "name": "Activer ou désactiver un plugiciel",
-                    "description": "Active ou désactive un plugiciel SourceMod, comme le fait Mods; {live}",
-                    "text": "Plugiciel {plugin} : {on}"
+                    "name": "Activer ou désactiver un plugin",
+                    "description": "Active ou désactive un plugin SourceMod, comme le fait Mods; {live}",
+                    "text": "Plugin {plugin} : {on}"
                 },
                 "removePlugin": {
-                    "name": "Retirer un plugiciel",
-                    "description": "Supprime un plugiciel ajouté à SourceMod; un plugiciel fourni avec SourceMod ne peut qu’être désactivé. {live}",
-                    "text": "Retirer le plugiciel {plugin}"
+                    "name": "Retirer un plugin",
+                    "description": "Supprime un plugin ajouté à SourceMod; un plugin fourni avec SourceMod ne peut qu’être désactivé. {live}",
+                    "text": "Retirer le plugin {plugin}"
                 },
                 "addPluginFile": {
-                    "name": "Ajouter un fichier de plugiciel",
-                    "description": "Ajoute un plugiciel SourceMod compilé (.smx), comme le téléversement d’un fichier dans Mods; SourceMod doit être activé. {live}",
-                    "text": "Ajouter le fichier de plugiciel {file}",
-                    "fileInput": "Fichier de plugiciel",
-                    "output": "Plugiciels ajoutés"
+                    "name": "Ajouter un fichier de plugin",
+                    "description": "Ajoute un plugin SourceMod compilé (.smx), comme le téléversement d’un fichier dans Mods; SourceMod doit être activé. {live}",
+                    "text": "Ajouter le fichier de plugin {file}",
+                    "fileInput": "Fichier de plugin",
+                    "output": "Plugins ajoutés"
                 },
                 "playerInput": "Joueur",
                 "botCount": {
@@ -3941,10 +3941,10 @@
                 "changeInProgress": "Attendez la fin du changement de SourceMod en cours",
                 "loadFailed": "SourceMod n’a pas chargé {file} : {reply}",
                 "chooseOnOrOff": "Choisissez activé ou désactivé",
-                "turnOnBeforeAdding": "Activez SourceMod avant d’ajouter des plugiciels",
+                "turnOnBeforeAdding": "Activez SourceMod avant d’ajouter des plugins",
                 "chooseAdminOrNot": "Indiquez s’il est administrateur ou non",
                 "turnOnFirst": "Activez d’abord SourceMod dans Mods",
-                "uploadPlugins": "Téléverser des plugiciels",
+                "uploadPlugins": "Téléverser des plugins",
                 "turnOnFailed": "Impossible d’activer {what}",
                 "removeFailed": "Impossible de retirer {plugin}",
                 "addedOn": {
@@ -3952,25 +3952,25 @@
                     "other": "{plugins} sont activés.",
                     "many": "{plugins} sont activés."
                 },
-                "addFailed": "Impossible d’ajouter les plugiciels",
+                "addFailed": "Impossible d’ajouter les plugins",
                 "downloading": "Téléchargement et activation…",
                 "turningOff": "Désactivation…",
                 "loadWithServer": "Metamod:Source et SourceMod se chargent avec le serveur.",
-                "adminCommands": "Commandes d’administration, votes de cartes et plugiciels, par AlliedModders.",
+                "adminCommands": "Commandes d’administration, votes de cartes et plugins, par AlliedModders.",
                 "pageLoadFailed": "Impossible de charger SourceMod",
-                "addedTitle": "Plugiciels ajoutés",
+                "addedTitle": "Plugins ajoutés",
                 "runningNow": "Ils sont en cours d’exécution.",
                 "restartTitle": "S’applique après un redémarrage",
-                "restartLoad": "Redémarrez le serveur pour charger SourceMod et ses plugiciels.",
+                "restartLoad": "Redémarrez le serveur pour charger SourceMod et ses plugins.",
                 "restartRuns": "SourceMod fonctionne jusqu’au redémarrage du serveur.",
                 "missingTitle": "Les fichiers de SourceMod sont absents",
                 "missingBody": "Le serveur ne démarrera pas avec SourceMod activé. Désactivez-le puis réactivez-le pour le réinstaller.",
-                "plugins": "Plugiciels",
+                "plugins": "Plugins",
                 "pluginOn": "{plugin} activé",
                 "removeTitle": "Retirer {plugin}",
                 "turnOffFailed": "Impossible de désactiver {what}",
-                "changesLive": "Les changements s’appliquent immédiatement sur le serveur en cours d’exécution. Trouvez d’autres plugiciels sur les forums d’AlliedModders et téléversez leurs fichiers .smx compilés.",
-                "changesNextStart": "Les changements s’appliquent au démarrage du serveur. Trouvez d’autres plugiciels sur les forums d’AlliedModders et téléversez leurs fichiers .smx compilés.",
+                "changesLive": "Les changements s’appliquent immédiatement sur le serveur en cours d’exécution. Trouvez d’autres plugins sur les forums d’AlliedModders et téléversez leurs fichiers .smx compilés.",
+                "changesNextStart": "Les changements s’appliquent au démarrage du serveur. Trouvez d’autres plugins sur les forums d’AlliedModders et téléversez leurs fichiers .smx compilés.",
                 "removeBody": "{file} est supprimé du serveur. Ses paramètres dans cfg/sourcemod sont conservés."
             },
             "sourcemod": {
@@ -3985,7 +3985,7 @@
                     "basecommands": "sm_kick, sm_map, sm_rcon, sm_cvar et d’autres commandes d’administration de base.",
                     "basetriggers": "Répond à des mots du clavardage comme timeleft, nextmap et ff.",
                     "basevotes": "Votes d’administrateur sur les cartes, les expulsions et les bannissements.",
-                    "clientprefs": "Permet aux plugiciels de mémoriser les paramètres de chaque joueur.",
+                    "clientprefs": "Permet aux plugins de mémoriser les paramètres de chaque joueur.",
                     "funcommands": "Commandes d’administration comme sm_slap, sm_burn et sm_beacon.",
                     "funvotes": "Votes d’administrateur pour la gravité, le feu et d’autres amusements.",
                     "nextmap": "Affiche et définit la prochaine carte : sm_nextmap.",
@@ -4001,16 +4001,16 @@
                     "sqlAdminManager": "Commandes d’administration pour une base de données d’administrateurs."
                 },
                 "missing": "SourceMod est activé, mais ses fichiers sont absents du dossier du serveur. Désactivez-le puis réactivez-le dans Mods pour le réinstaller.",
-                "choosePlugin": "Choisissez un plugiciel par le nom de son fichier .smx",
+                "choosePlugin": "Choisissez un plugin par le nom de son fichier .smx",
                 "noFolder": "Le paquet n’a pas de dossier {folder}",
                 "incomplete": "SourceMod ne s’est pas installé complètement; installez-le de nouveau",
                 "uploadedByYou": "Téléversé par vous",
                 "notInstalled": "{file} n’est pas installé",
                 "comesWith": "{file} est fourni avec SourceMod; désactivez-le plutôt",
                 "nothingUploaded": "Rien n’a été téléversé. Choisissez de nouveau les fichiers.",
-                "notPlugin": "{name} n’est pas un plugiciel SourceMod. Téléversez le .smx compilé, pas la source .sp.",
-                "bundledName": "{name} porte le nom d’un plugiciel fourni avec SourceMod; renommez-le",
-                "notCompiled": "{name} n’est pas un plugiciel SourceMod compilé"
+                "notPlugin": "{name} n’est pas un plugin SourceMod. Téléversez le .smx compilé, pas la source .sp.",
+                "bundledName": "{name} porte le nom d’un plugin fourni avec SourceMod; renommez-le",
+                "notCompiled": "{name} n’est pas un plugin SourceMod compilé"
             },
             "people": {
                 "recordFailed": "Impossible d’enregistrer {player}",
@@ -4327,7 +4327,7 @@
                 "vanilla": "Vanilla",
                 "softcore": "Softcore",
                 "hardcore": "Hardcore",
-                "pve": "JcE",
+                "pve": "PvE",
                 "pveDescription": "Les joueurs ne peuvent pas se blesser entre eux.",
                 "mapSize": "Taille de la carte",
                 "mapSizeDescription": "Les grandes cartes utilisent plus de mémoire et prennent plus de temps à créer au premier démarrage.",
@@ -4377,7 +4377,7 @@
             },
             "blocks": {
                 "serverFps": {
-                    "name": "IPS du serveur",
+                    "name": "FPS du serveur",
                     "description": "Les images par seconde que simule le serveur en cours d’exécution, telles que les affiche Aperçu"
                 },
                 "entityCount": {
@@ -4459,7 +4459,7 @@
             },
             "overview": {
                 "noDescription": "Aucune description",
-                "serverFps": "IPS du serveur",
+                "serverFps": "FPS du serveur",
                 "entities": "Entités",
                 "healthFailed": "Impossible de lire l’état du serveur"
             },

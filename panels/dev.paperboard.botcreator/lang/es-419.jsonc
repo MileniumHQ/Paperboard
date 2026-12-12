@@ -37,8 +37,8 @@
             }
         },
         "slackCredential": {
-            "damagedBecause": "Los tokens de Slack guardados están dagregos: {error}",
-            "damaged": "Los tokens de Slack guardados están dagregos.",
+            "damagedBecause": "Los tokens de Slack guardados están dañados: {error}",
+            "damaged": "Los tokens de Slack guardados están dañados.",
             "notAppToken": "Ese no es un token de nivel de aplicación de Slack. Empieza con xapp-.",
             "notBotToken": "Ese no es un token de bot de Slack. Empieza con xoxb-."
         },
@@ -77,11 +77,11 @@
         "choosePlatform": "Elige una plataforma",
         "taglines": {
             "discord": "Comandos de barra, botones y moderación para tus servidores",
-            "telegram": "Un bot al que cualquiera puede escribir y que puedes agregir a grupos y canales",
+            "telegram": "Un bot al que cualquiera puede escribir y que puedes agregar a grupos y canales",
             "slack": "Comandos, botones y respuestas en los canales de tu espacio de trabajo"
         },
         "newBot": "Nuevo bot de {platform}",
-        "addBot": "Agregir bot",
+        "addBot": "Agregar bot",
         "connecting": "Conectando…",
         "pasteToken": "Pega el token",
         "runsOn": "Se ejecuta en",
@@ -95,7 +95,7 @@
             },
             "nameIt": {
                 "title": "Ponle nombre",
-                "body": "Escribe el nombre que verá la gente, acepta los términos y pulsa Create.",
+                "body": "Escribe el nombre que verá la gente, acepta los términos y haz clic en Create.",
                 "alt": "El diálogo Create a new app con el nombre Infinibot y Create resaltado"
             },
             "openBotTab": {
@@ -105,17 +105,17 @@
             },
             "resetToken": {
                 "title": "Restablece el token",
-                "body": "En Token, pulsa Reset Token.",
+                "body": "En Token, haz clic en Reset Token.",
                 "alt": "La sección del token en la página Bot con Reset Token resaltado"
             },
             "confirm": {
                 "title": "Confirma",
-                "body": "Pulsa Yes, do it! Si Discord te lo pide, escribe tu contraseña.",
+                "body": "Haz clic en Yes, do it! Si Discord te lo pide, escribe tu contraseña.",
                 "alt": "El diálogo Reset Bot's Token con Yes, do it! resaltado"
             },
             "copyToken": {
                 "title": "Copia el token",
-                "body": "Pulsa Copy. Discord muestra el token una sola vez, así que consérvalo hasta el último paso.",
+                "body": "Haz clic en Copy. Discord muestra el token una sola vez, así que consérvalo hasta el último paso.",
                 "alt": "El token nuevo con Copy resaltado"
             },
             "intents": {
@@ -125,7 +125,7 @@
             },
             "save": {
                 "title": "Guarda",
-                "body": "Pulsa Save Changes.",
+                "body": "Haz clic en Save Changes.",
                 "alt": "Ambos intents activados, con Save Changes resaltado"
             }
         },
@@ -167,11 +167,11 @@
             },
             "createIt": {
                 "title": "Créala",
-                "body": "En Slack, elige el espacio de trabajo al que se unirá el bot, pulsa Next y luego Create."
+                "body": "En Slack, elige el espacio de trabajo al que se unirá el bot, haz clic en Next y luego Create."
             },
             "appToken": {
                 "title": "Crea un token de nivel de aplicación",
-                "body": "En Basic Information, en App-Level Tokens, pulsa Generate Token and Scopes. Ponle nombre, agrege el permiso connections:write y pulsa Generate."
+                "body": "En Basic Information, en App-Level Tokens, haz clic en Generate Token and Scopes. Ponle nombre, agrega el permiso connections:write y haz clic en Generate."
             },
             "pasteAppToken": {
                 "title": "Pega el token de nivel de aplicación",
@@ -179,7 +179,7 @@
             },
             "install": {
                 "title": "Instala la aplicación",
-                "body": "Elige Install App en la barra lateral, pulsa Install to your workspace y luego Allow."
+                "body": "Elige Install App en la barra lateral, haz clic en Install to your workspace y luego Allow."
             },
             "pasteBotToken": "Copia el Bot User OAuth Token de la página Install App y pégalo aquí. También se guarda en la bóveda de Paperboard."
         }
@@ -267,8 +267,8 @@
         },
         "registerFailed": "No se pudieron registrar los comandos en {platform}",
         "slack": {
-            "title": "Agrege también cada comando en Slack",
-            "body": "Slack solo envía un comando si la aplicación lo incluye en su lista. Agrege el mismo nombre en {link}.",
+            "title": "Agrega también cada comando en Slack",
+            "body": "Slack solo envía un comando si la aplicación lo incluye en su lista. Agrega el mismo nombre en {link}.",
             "link": "Slash Commands en la configuración de la aplicación"
         },
         "empty": {
@@ -301,7 +301,7 @@
             "userApp": "También disponible como app de usuario",
             "userAppHint": "Los usuarios pueden instalar este comando en su cuenta para usarlo en mensajes directos y en servidores sin el bot. Requiere activar User Install en el portal de desarrolladores de Discord.",
             "parameters": "Parámetros",
-            "addParameter": "Agregir parámetro",
+            "addParameter": "Agregar parámetro",
             "noParameters": "Sin parámetros. Discord muestra este comando sin argumentos.",
             "parameterName": "Nombre del parámetro",
             "moveUp": "Subir",
@@ -398,7 +398,7 @@
             "readMessageHistory": "Ver el historial de mensajes",
             "mentionEveryone": "Mencionar @everyone",
             "useExternalEmojis": "Usar emojis externos",
-            "addReactions": "Agregir reacciones",
+            "addReactions": "Agregar reacciones",
             "manageMessages": "Administrar mensajes",
             "connect": "Conectar",
             "speak": "Hablar",
@@ -410,10 +410,10 @@
         },
         "header": {
             "title": "Invitar",
-            "subtitle": "Agrege el bot a un servidor o instálalo en tu cuenta"
+            "subtitle": "Agrega el bot a un servidor o instálalo en tu cuenta"
         },
         "server": {
-            "title": "Agregir a un servidor",
+            "title": "Agregar a un servidor",
             "hint": "Elige lo que puede hacer el bot. El enlace de abajo sigue tus elecciones."
         },
         "groups": {
@@ -447,7 +447,7 @@
         "token": {
             "titleOne": "Token",
             "titleMany": "Tokens",
-            "kept": "Se guarda en el almacén de secretos de Paperboard. {replace}",
+            "kept": "Se guarda en la bóveda de Paperboard. {replace}",
             "missing": "No hay ningún token guardado, así que el bot no puede conectarse"
         },
         "delete": {
@@ -561,7 +561,7 @@
         "commandsNotList": "sus comandos no son una lista",
         "commandLabel": "comando guardado {number}",
         "commandLabelNamed": "comando guardado {number} (/{name})",
-        "damaged": "{label} está dagrego: {why}",
+        "damaged": "{label} está dañado: {why}",
         "noId": "no tiene ID",
         "noNameOrDescription": "no tiene nombre ni descripción",
         "notServer": "“{scope}” no es un servidor",
@@ -572,9 +572,9 @@
         "userInstallGlobalOnly": "los usuarios solo pueden instalar comandos globales"
     },
     "saved": {
-        "damagedBot": "el bot {number} de la lista guardada está dagrego",
+        "damagedBot": "el bot {number} de la lista guardada está dañado",
         "unknownPlatform": "el bot {number} de la lista guardada es de “{platform}”, que este Bot Creator no reconoce",
-        "listDamaged": "los bots guardados están dagregos",
+        "listDamaged": "los bots guardados están dañados",
         "newerVersion": "los guardó una versión más reciente de Bot Creator (versión {version} de los bots); actualiza Bot Creator para abrirlos",
         "beforeV03": "los guardó una versión de Bot Creator anterior a la v0.3, que esta versión no puede leer",
         "whoseBot": "el bot {number} de la lista guardada",
@@ -603,8 +603,8 @@
         "noAppIdInstall": "No se puede crear una URL de instalación de usuario: no se conoce el ID de la aplicación.",
         "noBotForWidget": "No hay un bot elegido para este widget. Quítalo y agrégalo de nuevo para elegir uno.",
         "discordOnly": "{name} es un bot de {platform}. Los servidores, los enlaces de invitación y las instalaciones de usuario son de Discord.",
-        "guildIdRequired": "Se requiere un ID de guild.",
-        "guildUnavailable": "El guild {id} no está disponible para este bot.",
+        "guildIdRequired": "Se requiere un ID de servidor.",
+        "guildUnavailable": "El servidor {id} no está disponible para este bot.",
         "pickBot": "Elige un bot con el bloque Bot.",
         "noSuchBot": "No hay ningún bot “{id}” en Bot Creator: se eliminó o no es un bot. Elige uno con el bloque Bot.",
         "noAppToken": "Un bot de {platform} no tiene token de aplicación. Deja vacío Token de la aplicación.",
@@ -624,13 +624,13 @@
         "unreachable": "No se pudo conectar con {platform}, así que Bot Creator vuelve a intentarlo {when}.",
         "unreachableWhy": "No se pudo conectar con {platform}, así que Bot Creator vuelve a intentarlo {when}. {detail}",
         "wasDeleted": "{name} se eliminó.",
-        "blocksNotAdded": "No se pudieron agregir sus bloques a Blocks: {error}",
+        "blocksNotAdded": "No se pudieron agregar sus bloques a Blocks: {error}",
         "botIdRequired": "Se requiere un ID de bot.",
-        "alreadyAdded": "Este bot ya está agregido.",
+        "alreadyAdded": "Este bot ya está agregado.",
         "noTokenForNew": "No se guardó ningún token para el bot nuevo.",
         "notBotToken": "Ese no es un token de bot de {platform}.",
         "twin": "{name} ya usa este bot. Un bot solo puede ejecutarse una vez.",
-        "anotherBeingAdded": "Otro bot que se está agregiendo",
+        "anotherBeingAdded": "Otro bot que se está agregando",
         "tooMany": "Bot Creator ejecuta como máximo {max} bots.",
         "noNewToken": "No se indicó ningún token nuevo para este bot.",
         "differentBot": "Ese token es de otro bot. Agrégalo como un bot nuevo.",
@@ -661,8 +661,8 @@
     "sync": {
         "noApplication": "La aplicación de Discord no está disponible en este cliente; no se registraron los comandos.",
         "globalFailed": "Comandos globales: {error}",
-        "notInServers": "El guild {scope} no está en la lista de servidores de este bot; no se registraron sus comandos.",
-        "guildFailed": "Guild {guild}: {error}",
+        "notInServers": "El servidor {scope} no está en la lista de servidores de este bot; no se registraron sus comandos.",
+        "guildFailed": "Servidor {guild}: {error}",
         "noApplicationId": "El token guardado no indica ninguna aplicación de Discord, así que no se pueden borrar sus comandos."
     },
     "session": {
@@ -742,7 +742,7 @@
         "callbackID": "ID de callback",
         "command": "Comando",
         "actionID": "ID de acción",
-        "addedBy": "Agregido por",
+        "addedBy": "Agregado por",
         "commandArguments": "Argumentos del comando",
         "chat": "Chat",
         "caption": "Pie de foto",
@@ -1891,7 +1891,7 @@
             "reactionNotFoundOnThat": "No se encontró la reacción {emoji} en ese mensaje",
             "interactionHasNoChannelTo": "La interacción {interactionId} no tiene un canal en el que dar seguimiento",
             "aModalCanOnlyAnswer": "Un modal solo puede responder a un comando de barra, un botón o un menú de selección, no a otro modal",
-            "showModalMustBeThe": "Mostrar modal debe ser la primera respuesta a una interacción, dentro de 2,5 segundos. Colócalo antes de cualquier Responder o paso lento.",
+            "showModalMustBeThe": "Mostrar modal debe ser la primera respuesta a una interacción, dentro de 2.5 segundos. Colócalo antes de cualquier Responder o paso lento.",
             "isADateAndTime": "{what} es una fecha y hora como 2026-11-02T18:00:00Z, o una marca de tiempo",
             "discordDidntSendTheMembers": "Discord no envió los miembros en {seconds} segundos. Puede que el bot haya perdido su conexión con Discord; inténtalo de nuevo.",
             "anEditedMessageInChannel": "No se pudo leer un mensaje editado en el canal {channelId}, así que Cuando se edita un mensaje no se ejecutó: {error}",
@@ -2667,12 +2667,12 @@
         },
         "buttonsMenus": {
             "answerButtonPress": {
-                "name": "Responder a la pulsación de un botón",
-                "description": "Muestra una nota breve, o una alerta que se cierra, a quien pulsó. Una pulsación que ningún flujo responde en 2,5 segundos se responde por él",
+                "name": "Responder al clic en un botón",
+                "description": "Muestra una nota breve, o una alerta que se cierra, a quien hizo clic. Un clic que ningún flujo responde en 2.5 segundos se responde por él",
                 "text": "Responder a {press} con {text}, {alert}",
                 "inputs": {
                     "press": {
-                        "name": "Pulsación"
+                        "name": "Clic"
                     },
                     "alert": {
                         "name": "Mostrar como",
@@ -2690,7 +2690,7 @@
             },
             "showReplyKeyboard": {
                 "name": "Mostrar teclado de respuestas",
-                "description": "Botones en lugar de su teclado, uno por fila; al pulsar uno se envía su texto como mensaje",
+                "description": "Botones en lugar de su teclado, uno por fila; al tocar uno se envía su texto como mensaje",
                 "text": "Enviar {text} a {chat} con el teclado {keys}, {one-time}",
                 "inputs": {
                     "keys": {
@@ -2711,7 +2711,7 @@
                 "text": "Enviar {text} a {chat} y ocultar el teclado"
             },
             "createButton": {
-                "description": "Un botón debajo de un mensaje. Una pulsación inicia Cuando se pulsa un botón con su ID del botón; un botón de enlace abre su enlace en su lugar",
+                "description": "Un botón debajo de un mensaje. Un clic inicia Cuando se hace clic en un botón con su ID del botón; un botón de enlace abre su enlace en su lugar",
                 "text": "Botón {label} con ID {button-id} o enlace {url}"
             },
             "createButtonRow": {
@@ -2720,12 +2720,12 @@
                 "text": "Fila de {buttons}"
             },
             "buttonPressed": {
-                "name": "Cuando se pulsa un botón",
-                "description": "Una pulsación en un botón de un mensaje que envió este bot. Respóndela con Responder a la pulsación de un botón; una que ningún flujo responde se responde por él",
-                "text": "Cuando se pulsa {button-id}",
+                "name": "Cuando se hace clic en un botón",
+                "description": "Un clic en un botón de un mensaje que envió este bot. Respóndelo con Responder al clic en un botón; uno que ningún flujo responde se responde por él",
+                "text": "Cuando se hace clic en {button-id}",
                 "values": {
                     "press": {
-                        "name": "Pulsación del botón"
+                        "name": "Clic en el botón"
                     }
                 }
             }
@@ -2765,8 +2765,8 @@
                 }
             },
             "telegramPress": {
-                "name": "Pulsación del botón",
-                "description": "Una pulsación en uno de los botones del bot, a la espera de su respuesta"
+                "name": "Clic en el botón",
+                "description": "Un clic en uno de los botones del bot, a la espera de su respuesta"
             },
             "telegramButton": {
                 "name": "Botón",
@@ -2800,9 +2800,9 @@
             "thatIsntATelegramMessage": "Ese no es un mensaje de Telegram",
             "noTelegramBotIsConnected": "Ningún bot de Telegram está conectado para buscar {what}",
             "noneOfTheConnectedTelegram": "Ninguno de los bots de Telegram conectados puede ver {what}: {problems}",
-            "aButtonPressNoFlow": "No se pudo responder a una pulsación de botón que ningún flujo respondió, así que su botón siguió girando: {error}",
-            "buttonPressIsntWaitingFor": "La pulsación de botón {id} no espera una respuesta. Nunca se escuchó o es demasiado antigua.",
-            "buttonPressWasAlreadyAnswered": "La pulsación de botón {id} ya se respondió. Una que ningún flujo responde en {seconds} segundos se responde por él.",
+            "aButtonPressNoFlow": "No se pudo responder a un clic en un botón que ningún flujo respondió, así que su botón siguió girando: {error}",
+            "buttonPressIsntWaitingFor": "El clic en el botón {id} no espera una respuesta. Nunca se escuchó o es demasiado antigua.",
+            "buttonPressWasAlreadyAnswered": "El clic en el botón {id} ya se respondió. Uno que ningún flujo responde en {seconds} segundos se responde por él.",
             "thisBotsTelegramUsernameIsnt": "El nombre de usuario de Telegram de este bot aún no se conoce. Actívalo en Bot Creator.",
             "telegramDidntSayTheBots": "Telegram no indicó el nombre de usuario del bot",
             "itsPollForTelegramUpdates": "Se detuvo su consulta de actualizaciones de Telegram: {error}",
@@ -2822,7 +2822,7 @@
             "defaultName": "Bot de Telegram",
             "chats": "Chats",
             "updates": "Actualizaciones",
-            "unansweredPresses": "Pulsaciones sin responder",
+            "unansweredPresses": "Clics sin responder",
             "addressUnreadable": "No se pudo leer la dirección de Telegram: {error}",
             "libraryUnloadable": "No se pudo cargar grammY: {error}"
         }

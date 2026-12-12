@@ -85,7 +85,7 @@
         "connecting": "Connexion…",
         "pasteToken": "Collez le jeton",
         "runsOn": "S’exécute sur",
-        "vaultNote": "Il est conservé dans le coffre de Paperboard, pas dans les fichiers du bot.",
+        "vaultNote": "Il est conservé dans le coffre-fort de Paperboard, pas dans les fichiers du bot.",
         "discord": {
             "openPortal": "Ouvrir le Developer Portal",
             "makeApplication": {
@@ -175,13 +175,13 @@
             },
             "pasteAppToken": {
                 "title": "Collez le jeton de niveau application",
-                "body": "Copiez le nouveau jeton et collez-le ici. Il est conservé dans le coffre de Paperboard."
+                "body": "Copiez le nouveau jeton et collez-le ici. Il est conservé dans le coffre-fort de Paperboard."
             },
             "install": {
                 "title": "Installez l’application",
                 "body": "Choisissez Install App dans la barre latérale, appuyez sur Install to your workspace, puis sur Allow."
             },
-            "pasteBotToken": "Copiez le Bot User OAuth Token de la page Install App et collez-le ici. Il est aussi conservé dans le coffre de Paperboard."
+            "pasteBotToken": "Copiez le Bot User OAuth Token de la page Install App et collez-le ici. Il est aussi conservé dans le coffre-fort de Paperboard."
         }
     },
     "credentials": {
@@ -603,8 +603,8 @@
         "noAppIdInstall": "Impossible de créer une URL d’installation par l’utilisateur : l’ID de l’application est inconnu.",
         "noBotForWidget": "Aucun bot n’est choisi pour ce widget. Retirez-le et ajoutez-le de nouveau pour en choisir un.",
         "discordOnly": "{name} est un bot {platform}. Les serveurs, les liens d’invitation et les installations par l’utilisateur relèvent de Discord.",
-        "guildIdRequired": "Un ID de guild est requis.",
-        "guildUnavailable": "Le guild {id} n’est pas accessible à ce bot.",
+        "guildIdRequired": "Un ID de serveur est requis.",
+        "guildUnavailable": "Le serveur {id} n’est pas accessible à ce bot.",
         "pickBot": "Choisissez un bot avec le bloc Bot.",
         "noSuchBot": "Il n’y a aucun bot « {id} » dans Bot Creator : il a été supprimé, ou ce n’est pas un bot. Choisissez-en un avec le bloc Bot.",
         "noAppToken": "Un bot {platform} n’a pas de jeton d’application. Laissez Jeton d’application vide.",
@@ -613,7 +613,7 @@
         "keptBecauseRefused": "Impossible de retirer ses commandes de sa plateforme, le bot est donc conservé : {refused} Supprimez-le dans Bot Creator pour le retirer quand même."
     },
     "lifecycle": {
-        "tokenUnreadable": "Impossible de lire son jeton depuis le coffre de Paperboard : {error}",
+        "tokenUnreadable": "Impossible de lire son jeton depuis le coffre-fort de Paperboard : {error}",
         "noTokenSaved": "Aucun jeton n’est enregistré pour ce bot. Remplacez son jeton dans Configuration.",
         "inSeconds": "dans {count} secondes",
         "inMinutes": {
@@ -661,8 +661,8 @@
     "sync": {
         "noApplication": "L’application Discord n’est pas disponible sur ce client; les commandes n’ont pas été enregistrées.",
         "globalFailed": "Commandes globales : {error}",
-        "notInServers": "Le guild {scope} ne figure pas dans la liste des serveurs de ce bot; ses commandes n’ont pas été enregistrées.",
-        "guildFailed": "Guild {guild} : {error}",
+        "notInServers": "Le serveur {scope} ne figure pas dans la liste des serveurs de ce bot; ses commandes n’ont pas été enregistrées.",
+        "guildFailed": "Serveur {guild} : {error}",
         "noApplicationId": "Le jeton enregistré n’indique aucune application Discord, ses commandes ne peuvent donc pas être effacées."
     },
     "session": {

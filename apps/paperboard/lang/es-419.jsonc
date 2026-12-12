@@ -1026,7 +1026,7 @@
         "saidNothing": "terminó con {code} y no dijo nada",
         "saidNothingNoCode": "terminó sin código y no dijo nada",
         "notAPairing": "papercrane pair respondió con algo que no es una vinculación: {line}",
-        "appOpen": "Paperboard está abierto en {host}, así que su servidor no se puede configurar por SSH. Vincúlalo con el código de Mostrar código en su Configuración.",
+        "appOpen": "Paperboard está abierto en {host}, así que su servidor no se puede configurar por SSH. Vincúlalo con el código que da “Mostrar código” en su Configuración.",
         "firewallBlocked": "{blocked}\nLuego vuelve a configurar {host}.",
         "unsupportedSystem": "Paperboard Server no funciona en {system}.",
         "systemUnknown": "No se pudo saber qué sistema ejecuta {host}: {reason}",

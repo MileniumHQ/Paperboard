@@ -21,6 +21,12 @@ that is missing, or whose English changed since it was translated.
 - Translate the meaning, not the words. Paperboard's English is plain, short
   and friendly; keep that. A button stays a short verb.
 - Spanish speaks to the person as **tú**; French as **vous**.
+- Spanish is Latin American, not Spain's: "haz clic en", not "pulsa";
+  "agregar", not "añadir"; a decimal point, not a comma ("2.5 segundos").
+  French writes a decimal comma ("2,5 secondes").
+- A block's name quoted in another string ("Add a "When Run is clicked"
+  block") is spelled exactly as that block's label in the same language,
+  including Blockly's own blocks.
 - Keep sentence case. Titles aren't capitalized word by word.
 - Spanish opens questions and exclamations with ¿ and ¡.
 - French follows Quebec typography: a non-breaking space before `:` and
@@ -59,7 +65,7 @@ Telegram, Modrinth, Steam, Google Drive, Dropbox and so on.
 | player | jugador | joueur |
 | console | consola | console |
 | mod | mod | mod |
-| plugin | plugin | plugiciel |
+| plugin | plugin | plugin |
 | modpack | modpack | modpack |
 | datapack | paquete de datos | paquet de données |
 | resource pack | paquete de recursos | pack de ressources |
@@ -77,6 +83,8 @@ Telegram, Modrinth, Steam, Google Drive, Dropbox and so on.
 | password | contraseña | mot de passe |
 | token | token | jeton |
 | secret | secreto | secret |
+| vault (where Paperboard keeps secrets) | bóveda | coffre-fort |
+| PvP / PvE / FPS (game terms) | PvP / PvE / FPS | PvP / PvE / FPS |
 | start / stop / restart | iniciar / detener / reiniciar | démarrer / arrêter / redémarrer |
 | install / uninstall | instalar / desinstalar | installer / désinstaller |
 | update (verb / noun) | actualizar / actualización | mettre à jour / mise à jour |

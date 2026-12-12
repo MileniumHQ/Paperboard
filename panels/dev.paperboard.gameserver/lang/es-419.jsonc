@@ -3417,7 +3417,7 @@
                 "reservedCommand": "Usa Opciones para la contraseña y Detener para un cierre con guardado",
                 "playerLimitFailed": "No se pudo leer el límite de jugadores de Terraria",
                 "modChangeBeforeEdit": "Espera a que termine el cambio de mods",
-                "useOptionsForConfig": "Usa Opciones para el serverconfig.txt generado (contiene credenciales del almacén mientras se ejecuta)",
+                "useOptionsForConfig": "Usa Opciones para el serverconfig.txt generado (contiene credenciales de la bóveda mientras se ejecuta)",
                 "installManaged": "Los archivos instalados de Terraria los administra Versiones",
                 "stopBeforeEditing": "Detén Terraria antes de editar sus archivos"
             },

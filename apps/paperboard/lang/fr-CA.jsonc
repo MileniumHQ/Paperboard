@@ -1026,7 +1026,7 @@
         "saidNothing": "il s’est arrêté avec {code} sans rien dire",
         "saidNothingNoCode": "il s’est arrêté sans code et sans rien dire",
         "notAPairing": "papercrane pair a répondu autre chose qu’un jumelage : {line}",
-        "appOpen": "Paperboard est ouvert sur {host}; son serveur ne peut donc pas être configuré par SSH. Jumelez-le plutôt avec le code d’Afficher le code dans ses paramètres.",
+        "appOpen": "Paperboard est ouvert sur {host}; son serveur ne peut donc pas être configuré par SSH. Jumelez-le plutôt avec le code que donne « Afficher le code » dans ses paramètres.",
         "firewallBlocked": "{blocked}\nConfigurez ensuite {host} de nouveau.",
         "unsupportedSystem": "Paperboard Server ne fonctionne pas sur {system}.",
         "systemUnknown": "Impossible de savoir quel système {host} exécute : {reason}",
