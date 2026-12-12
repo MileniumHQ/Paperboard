@@ -2,6 +2,7 @@
 // off, given a new token, and deleted with everything it had.
 import { t } from "./lang";
 import { secretsApi, errorMessage, problemsApi } from "@mileniumhq/paperapi";
+import { capitalize } from "@mileniumhq/paperapi/strings";
 import { credentialId, defaultBotName, isPlatform, PLATFORM_INFO } from "./platforms";
 import { MAX_BOTS, PANEL_ID, isBotId, tokenName, type BotSummary, type DeleteBotResult } from "./bots";
 import { adding, bots, logFailure, publish, requireReadable, summary, type BotEntry } from "./registry";
@@ -65,8 +66,10 @@ async function connectRetrying(entry: BotEntry, failures = 0): Promise<void> {
         // what a person needs first, then the network's own words
         const platform = PLATFORM_INFO[entry.stored.platform].name;
         const detail = (entry.session.status().error ?? errorMessage(err)).replace(t("platforms.unreachable", { platform, error: "" }), "");
-        const sentence = detail ? ` ${detail[0]!.toUpperCase()}${detail.slice(1)}${/[.!?]$/.test(detail) ? "" : "."}` : "";
-        entry.session.fail(t("lifecycle.unreachable", { platform, when: inTime(wait), detail: sentence }));
+        const when = inTime(wait);
+        entry.session.fail(detail
+            ? t("lifecycle.unreachableWhy", { platform, when, detail: `${capitalize(detail)}${/[.!?]$/.test(detail) ? "" : "."}` })
+            : t("lifecycle.unreachable", { platform, when }));
         cancelRetry(entry);
         entry.retry = setTimeout(() => {
             entry.retry = null;

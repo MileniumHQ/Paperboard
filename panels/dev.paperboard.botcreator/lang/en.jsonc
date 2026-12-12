@@ -620,8 +620,10 @@
             "one": "in {count} minute",
             "other": "in {count} minutes"
         },
-        // {when} is such as in 5 seconds; {detail} is a sentence that follows, with a space before it, or nothing
-        "unreachable": "{platform} couldn't be reached, so Bot Creator tries again {when}.{detail}",
+        // {when} is such as in 5 seconds
+        "unreachable": "{platform} couldn't be reached, so Bot Creator tries again {when}.",
+        // the same, then the network's own words, as a sentence, such as "Connect ETIMEDOUT."
+        "unreachableWhy": "{platform} couldn't be reached, so Bot Creator tries again {when}. {detail}",
         "wasDeleted": "{name} was deleted.",
         "blocksNotAdded": "Its blocks couldn't be added to Blocks: {error}",
         "botIdRequired": "A bot id is required.",

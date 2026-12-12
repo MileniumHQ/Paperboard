@@ -39,6 +39,7 @@ import {
     type GuildSummary,
 } from "../types";
 import { t } from "../lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 
 const CHANNEL_KIND_ICONS: Record<DiscordChannelKind, string> = {
@@ -56,14 +57,14 @@ function formatJoined(iso: string | null): string {
     if (!iso) return t("servers.joinUnknown");
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return t("servers.joinUnknown");
-    return t("servers.joined", { date: date.toLocaleDateString() });
+    return t("servers.joined", { date: date.toLocaleDateString(currentLanguage()) });
 }
 
 function formatCreated(iso: string): string {
     if (!iso) return t("servers.createdUnknown");
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return t("servers.createdUnknown");
-    return date.toLocaleDateString();
+    return date.toLocaleDateString(currentLanguage());
 }
 
 function roleColor(color: number): string | undefined {

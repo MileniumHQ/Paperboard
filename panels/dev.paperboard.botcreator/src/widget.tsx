@@ -27,6 +27,7 @@ import type { BotWidgetStatus } from "./session";
 import { BotAvatar } from "./picture";
 import { placeCount, placeNoun } from "./platforms";
 import { t } from "./lang";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 const STATUS_POLL_MS = 15_000;
 const ACTIVITY_POLL_MS = 60_000;
@@ -199,7 +200,7 @@ function BotStatus(props: { widget: WidgetContext }) {
                             >
                                 {(places) => (
                                     <PaperWidgetStat
-                                        value={status().guildCount.toLocaleString()}
+                                        value={status().guildCount.toLocaleString(currentLanguage())}
                                         caption={
                                             wide()
                                                 ? t.parts("widget.status.caption", { noun: placeNoun(status().platform, status().guildCount), dot: <PaperWidgetDot tone="success" /> })
@@ -219,7 +220,7 @@ function BotStatus(props: { widget: WidgetContext }) {
 }
 
 function formatHour(ms: number): string {
-    return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return new Date(ms).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
 }
 
 function CommandActivityWidget(props: { widget: WidgetContext }) {
@@ -237,7 +238,7 @@ function CommandActivityWidget(props: { widget: WidgetContext }) {
         <PaperWidget
             title={t("widget.commands.title")}
             icon="bar_chart"
-            detail={ready() ? ready()!.total.toLocaleString() : undefined}
+            detail={ready() ? ready()!.total.toLocaleString(currentLanguage()) : undefined}
             footer={
                 <Show when={ready()}>
                     {(a) => (
