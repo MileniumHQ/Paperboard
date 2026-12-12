@@ -33,6 +33,10 @@ headless Chrome then opens the stage with:
   panels' services keep too, so what they write down carries the same time
 - light or dark from `prefers-color-scheme`
 
+The stage has its own registry too, which lists the repository's panels as
+Origami lists their releases: their manifests' store listings, about text
+and screenshots in every language. The Panel Library's scenes show those.
+
 A group's scenes share its stage and run in the order they're written, so
 what one scene does (a project opened, a file moved) is there in the next.
 
