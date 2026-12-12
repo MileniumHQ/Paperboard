@@ -13,6 +13,7 @@ import type { InstalledPackageRecord, PendingPackageUpdate } from "../package";
 import type { BlockInfo, BlockProjectInfo, BlockTemplateInfo } from "../blocks";
 import type { BlockSchema, BlockTemplateSchema } from "../blocksSchema";
 import type { InvalidPanel } from "../panels";
+import { LANGUAGES, type Language } from "../strings";
 import { anyText, configPath, envMap, flag, id, InvalidParamsError, list, numeric, object, opt, panelId, readValue, text, typed } from "./fields";
 
 /** The longest project picture: a data URL of a 256 KB server icon fits. */
@@ -354,6 +355,8 @@ export const RPC = {
     "system:pairing-status": { params: nothing },
     "system:pairing-cancel": { params: nothing },
     "system:close-all": { params: nothing, host: true },
+    // the language the app that drives this computer shows: its words and its panels' services' follow it
+    "system:language": { params: object({ language: shape.oneOf(...(Object.keys(LANGUAGES) as Language[])) }), host: true },
     "devices:list": { params: nothing },
     "devices:eject": { params: object({ id: id() }) },
 
@@ -566,6 +569,7 @@ export interface RpcResults {
     "system:pairing-status": RpcPairingStatus;
     "system:pairing-cancel": { cancelled: boolean };
     "system:close-all": { services: number; workloads: number };
+    "system:language": Ack;
     "devices:list": { devices: Device[] };
     "devices:eject": Ack;
     "shared:list": { values: SharedValues };

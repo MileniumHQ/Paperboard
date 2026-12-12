@@ -105,6 +105,10 @@ export const systemRpc = rpcModule({
                 .map((c) => ({ name: c.clientName, pairedAt: c.pairedAt })),
         };
     },
+    "system:language": async ({ language }, ctx) => {
+        await ctx.engine.useLanguage(language);
+        return { success: true };
+    },
     "system:close-all": async (_, ctx, action) => {
         if (!ctx.auth.noAuth && !ctx.isOwnHost()) {
             throw forbidden(`${action} needs this computer's own host credential (local/crane.json)`);

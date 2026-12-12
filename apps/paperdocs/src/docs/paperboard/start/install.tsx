@@ -214,6 +214,7 @@ export default function InstallDoc() {
             <PaperText preset="body" as="p">
                 Paperboard shows in English, Spanish or French. It starts in your computer's language when it has it, and English when it doesn't.
                 To pick another, choose it under <b>Language</b> in <b>Settings → General</b>. Paperboard and its panels open again in it, back where you were.
+                Your other computers show it too, whatever language they're set to.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="updates">Updates</PaperText>

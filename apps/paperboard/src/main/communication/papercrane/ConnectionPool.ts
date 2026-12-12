@@ -16,6 +16,7 @@ import { computerId, printOf } from "daemon/peers/computerLine";
 import { bareHost, bracketHost, checkProbeTarget, isLoopback } from "./probeTarget";
 import { PaperCraneClient } from "./PaperCraneClient";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
 import { computerIcon, type PeerRecord, type RpcResult } from "@mileniumhq/paperapi/protocol";
 import type { ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
@@ -378,6 +379,7 @@ export class ConnectionPool extends EventEmitter {
                 this.emit("change");
                 // a paired computer that dropped may have moved: look for it again
                 if (id !== "local" && !status.connected) this.emit("unreachable", id);
+                if (status.connected) this.tellLanguage(id, client!);
             });
             if (id !== "local") client.on("facts", (facts: OsFacts & { mdnsName?: string }) => this.refreshFacts(id, facts));
             this.clients.set(id, client);
@@ -398,6 +400,17 @@ export class ConnectionPool extends EventEmitter {
             }
         }
         return client;
+    }
+
+    /** Tells every connected computer the language this app shows now: what they say, and their panels' services, follow it. */
+    public tellLanguageToAll(): void {
+        for (const [id, client] of this.clients) if (client.getStatus().connected) this.tellLanguage(id, client);
+    }
+
+    // a computer speaks the language of the app that drives it, never its own system's
+    private tellLanguage(id: string, client: PaperCraneClient): void {
+        client.call("system:language", { language: currentLanguage() })
+            .catch((err) => logger.warn(`[ConnectionPool] ${id} wasn't told the language; it shows its own until it connects again:`, err)); // quiet: its words stay readable, in the language it had
     }
 
     /** Connects to every computer, so a list of them says which answer. */

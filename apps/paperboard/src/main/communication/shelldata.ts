@@ -28,6 +28,7 @@ import connectionPool from "./papercrane/ConnectionPool";
 import { launchOptionsFromArgv } from "../../shared/launchOptions";
 import { answerPanelPermissionAsk, openSystemPrivacySettings, panelPermissionStore } from "../panelPermissionHost";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { issueContext, sendIssue } from "../issueSend";
 import { changeDataDir, checkDataDir, dataDirState, pickFolder } from "../dataDirSetting";
 import { t } from "../../shared/lang";
@@ -94,7 +95,9 @@ export function logRendererMessage({ level, message }: SendArgs<"renderer-log">)
 export async function applySavedAppSettings(): Promise<string | null> {
     const settings = readAppSettings();
     applyNativeTheme(settings);
+    const shown = currentLanguage();
     applyLanguage(settings);
+    if (currentLanguage() !== shown) connectionPool.tellLanguageToAll();
     const loginItemError = applyRunOnStartup(settings);
     syncTitleBarOverlays();
     return loginItemError;
