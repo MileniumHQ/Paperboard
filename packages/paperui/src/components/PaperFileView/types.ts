@@ -123,6 +123,8 @@ export interface PaperFileViewProps {
     thumbnail?: (entry: PaperFileViewEntry, options: PaperFileViewThumbnailOptions) => Promise<Blob | null>;
     /** folders don't open in place in the list, for a view that isn't of one folder */
     flat?: boolean;
+    /** in the list, every folder opens in place as it is listed, down to the last; one a person closes stays closed */
+    openFolders?: boolean;
     /** entries drawn faded, such as ones cut to be pasted elsewhere */
     faded?: readonly string[];
     /** what the list's date is called; "Modified" by default */

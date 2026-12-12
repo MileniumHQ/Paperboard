@@ -4,6 +4,7 @@ export { PaperPreviewModal, type PaperPreviewDetail, type PaperPreviewModalProps
 export { PaperPreviewThumbnail, type PaperPreviewThumbnailProps } from "./PaperPreviewThumbnail";
 export {
     paperPreviewThumbnail,
+    paperPreviewHasThumbnail,
     clearPaperPreviewThumbnails,
     type PaperPreviewThumbnailFile,
     type PaperPreviewThumbnailOptions,
