@@ -40,7 +40,6 @@ export * from "./blocksSchema";
 export { blockFile, blockFileBytes, blockFileStream, releaseBlockFiles, writeBlockFile, type BlockFileSource } from "./blockFiles";
 export { blockSecret, readBlockSecret, releaseBlockSecrets } from "./blockSecrets";
 
-/** What one panel (or one of its projects) registers in one call. */
 /** A block set, or what builds it in the language Paperboard shows now. */
 export type BlockSetSource = BlockSet | (() => BlockSet | Promise<BlockSet>);
 
@@ -55,6 +54,7 @@ export async function relabelBlocks(): Promise<void> {
     for (const relabel of [...relabelers]) await relabel();
 }
 
+/** What one panel (or one of its projects) registers in one call. */
 export interface BlockSet {
     /**
      * only on the panel's own handle: the sections its blocks and its
@@ -199,13 +199,13 @@ interface Registered {
     /** keyed "panel:entry" */
     events: Map<string, BlockEventDefinition>;
     values: Map<string, BlockValueDefinition>;
-    /** "panel:project" */
-    projects: Set<string>;
+    /** "panel:project", with what stops its live handle saying its blocks again in a new language */
+    projects: Map<string, () => void>;
     /** each category's symbol, keyed "panel:name" */
     categories: Map<string, string>;
 }
 
-const newRegistered = (): Registered => ({ types: new Map(), events: new Map(), values: new Map(), projects: new Set(), categories: new Map() });
+const newRegistered = (): Registered => ({ types: new Map(), events: new Map(), values: new Map(), projects: new Map(), categories: new Map() });
 
 // what this process registered through the daemon
 const processRegistered = newRegistered();
@@ -550,8 +550,11 @@ function projectHandle(
     define: (project: BlockProjectDefinition) => Promise<void>,
     remove: () => Promise<void>,
 ): BlocksProjectHandle {
-    registered.projects.add(`${panelId}:${project.id}`);
+    const key = `${panelId}:${project.id}`;
     const { handle, retire } = handleParts(panelId, project.id, registered, backend);
+    // a project defined again has a new handle: only that one says its blocks again in a new language
+    registered.projects.get(key)?.();
+    registered.projects.set(key, retire);
     return {
         ...handle,
         project: project.id,
@@ -560,7 +563,7 @@ function projectHandle(
             for (const map of [registered.events, registered.values]) {
                 for (const key of [...map.keys()]) if (key.startsWith(`${panelId}:${project.id}/`)) map.delete(key);
             }
-            registered.projects.delete(`${panelId}:${project.id}`);
+            if (registered.projects.get(key) === retire) registered.projects.delete(key);
             retire();
             await remove();
         },

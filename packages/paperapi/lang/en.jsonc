@@ -15,5 +15,8 @@
         // {kind} is a file type, such as text/html
         "notPicture": "{from} sent {kind} where a picture should be, and it isn't one",
         "untyped": "{from} sent something without a type where a picture should be, and it isn't one"
+    },
+    "blocks": {
+        "renameFailed": "Couldn't name the blocks in the new language"
     }
 }

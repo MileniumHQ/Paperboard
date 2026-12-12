@@ -703,4 +703,23 @@ describe("blocks follow the language", () => {
             setLanguage(was);
         }
     });
+
+    test("a project defined again is named again only through its new handle", async () => {
+        const t = createStrings({ en: { joined: "When a Player Joins", left: "When a Player Leaves" }, "es-419": { joined: "Cuando un jugador entra", left: "Cuando un jugador sale" } });
+        const memory = memoryBlocks("dev.test.again");
+        const set = () => ({ events: [{ id: "joined", name: t("joined") }, { id: "left", name: t("left") }] });
+        await (await memory.defineProject({ id: "s1", name: "Survival" })).register(set);
+        const again = await memory.defineProject({ id: "s1", name: "Survival" });
+        await again.register(set);
+        // the software can't tell when someone leaves anymore
+        await again.unregister("event", "left");
+        const was = currentLanguage();
+        try {
+            setLanguage("es-419");
+            await relabelBlocks();
+            expect(memory.list().map(({ schema }) => (schema as { name: string }).name)).toEqual(["Cuando un jugador entra"]);
+        } finally {
+            setLanguage(was);
+        }
+    });
 });

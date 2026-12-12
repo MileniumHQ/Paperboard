@@ -3,6 +3,7 @@
 // en, es-419, fr-CA, in that order. A string whose English no
 // longer matches is translated again before the gate passes.
 {
+    "blocks.renameFailed": "a1db0b46 2ad9bb49 2bb3b084",
     "connection.otherSlow": "210a6b73 46e5dd69 7f658aa9",
     "connection.serverOff": "e62cfecd ebf6c772 d7798051",
     "connection.serverSlow": "aeb1b392 1e2d164b 2395d5ac",

@@ -8,6 +8,7 @@ import { readValue, typed } from "./protocol";
 import { errorMessage } from "./errors";
 import { LANGUAGE_MESSAGE, isLanguage, setLanguage } from "./strings";
 import { problemsApi } from "./problems";
+import { t } from "./lang";
 import {
     callInputProblem,
     callOutputProblem,
@@ -215,7 +216,7 @@ export function definePanelService<
     }
     const panelId = contract?.panelId || options.id || getPanelId();
     endWithTheDaemon(panelId);
-    followTheLanguage();
+    followTheLanguage(panelId);
     // identity is threaded as a parameter everywhere; writing it back to
     // process.env gives two services in one process the same name
     let currentState = structuredClone(contract?.state?.initial ?? options.state ?? {}) as State;
@@ -517,10 +518,11 @@ function endWithTheDaemon(panelId: string): void {
 }
 
 let followsTheLanguage = false;
+const RELABEL_PROBLEM = "paperapi:relabel";
 // A service starts in the language PAPERBOARD_LANGUAGE says (strings.ts), and
 // the daemon tells it when the person picks another, so what it says from
 // then on (an error, a notification, its blocks' names) is in that one.
-function followTheLanguage(): void {
+function followTheLanguage(panelId: string): void {
     if (followsTheLanguage || typeof process === "undefined" || typeof process.send !== "function") return;
     followsTheLanguage = true;
     process.on("message", (message: unknown) => {
@@ -528,10 +530,10 @@ function followTheLanguage(): void {
         if (!isLanguage(message.language)) throw new Error(`The daemon sent a language Paperboard isn't written in: ${String(message.language)}`);
         setLanguage(message.language);
         // the blocks this service registered say their words again in it
-        relabelBlocks().catch((err: unknown) => {
-            // quiet: a service has no page to show this on; the daemon keeps its log, and the blocks keep the last language's words
-            console.error(`[Service] couldn't say the blocks again in ${message.language}:`, err);
-        });
+        relabelBlocks().then(
+            () => problemsApi.clear(panelId, RELABEL_PROBLEM),
+            (err: unknown) => problemsApi.report(panelId, { key: RELABEL_PROBLEM, title: t("blocks.renameFailed"), message: errorMessage(err) }),
+        );
     });
 }
 

@@ -926,8 +926,13 @@ export function offerBlocks(server: Server, handle: BlocksProjectHandle, set: ()
             const now = availableBlocks(server, await set());
             const key = JSON.stringify([now.commands?.map((c) => c.id), now.values?.map((v) => v.id)]);
             if (key === offered) return;
-            // built again from `set` when the language changes
-            await handle.replace(async () => bindBlocks(server, ran, availableBlocks(server, await set())));
+            // the set built just now is offered as is; a language change builds it again
+            let built: BlockSet | null = now;
+            await handle.replace(async () => {
+                const available = built ?? availableBlocks(server, await set());
+                built = null;
+                return bindBlocks(server, ran, available);
+            });
             offered = key;
         });
         // quiet: a refresh that failed is said by its caller; the next one tries again
