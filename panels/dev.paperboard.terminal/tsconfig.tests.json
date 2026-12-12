@@ -4,5 +4,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client", "node", "bun"]
   },
-  "include": ["test/**/*"]
+  "include": ["test/**/*", "shots/**/*"]
 }

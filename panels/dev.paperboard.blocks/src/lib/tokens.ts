@@ -7,6 +7,8 @@
 // token is read once per theme: the cache is kept with what picks the theme
 // (the root's theme attributes and the system's light or dark), and a read
 // under another theme starts it over.
+import { getVarHex } from "@mileniumhq/paperui/headless";
+
 const cache = new Map<string, string>();
 let cachedTheme = "";
 
@@ -16,18 +18,30 @@ function theme(): string {
     return [root.getAttribute("data-theme"), root.getAttribute("data-paperui-theme"), root.className, root.getAttribute("style"), dark].join("|");
 }
 
-export function token(name: string): string {
+function cached(key: string, read: () => string): string {
     const now = theme();
     if (now !== cachedTheme) {
         cache.clear();
         cachedTheme = now;
     }
-    const cached = cache.get(name);
-    if (cached !== undefined) return cached;
-    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    if (!value) throw new Error(`${name} isn't set, so blocks can't be drawn`);
-    cache.set(name, value);
+    const known = cache.get(key);
+    if (known !== undefined) return known;
+    const value = read();
+    cache.set(key, value);
     return value;
+}
+
+export function token(name: string): string {
+    return cached(name, () => {
+        const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        if (!value) throw new Error(`${name} isn't set, so blocks can't be drawn`);
+        return value;
+    });
+}
+
+/** A colour token as #rrggbb, which block colours must be: a derived one computes to color(srgb …). */
+export function tokenHex(name: string): string {
+    return cached(`hex:${name}`, () => getVarHex(name));
 }
 
 /** A token that's a length in pixels. One written as calc() isn't read: name the pixels it's made of. */

@@ -18,8 +18,11 @@ export async function pairWith(call: (action: string, params: Record<string, unk
 	return call("auth:pair", { finish, clientName });
 }
 
+/** a running crane, as pairing needs it: one a test started, or one an app runs in itself */
+export type PairableCrane = Pick<CraneProcess, "dataDir" | "port" | "url" | "rpc">;
+
 /** Pairs `far` into `near`'s computers the way the app does, and waits until both know it. */
-export async function pairCranes(near: CraneProcess, far: CraneProcess): Promise<void> {
+export async function pairCranes(near: PairableCrane, far: PairableCrane): Promise<void> {
 	const here = await near.rpc();
 	const there = await far.rpc();
 	const pairer = await Rpc.open(far.url);

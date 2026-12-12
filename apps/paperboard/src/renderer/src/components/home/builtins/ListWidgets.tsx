@@ -51,7 +51,7 @@ export const Panels: Component<BuiltinWidgetProps> = (props) => {
         }),
     );
     return (
-        <PaperWidget title={widgetTitle("Panels", props)} icon="dashboard" detail={props.panels ? String(props.panels.length) : undefined}>
+        <PaperWidget title={widgetTitle("Panels", props)} icon="dashboard" detail={props.panels ? String(props.panels.length) : undefined} aria-busy={!props.panels && !props.panelsFailed}>
             <Show
                 when={props.panels}
                 fallback={

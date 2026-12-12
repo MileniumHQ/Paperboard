@@ -93,6 +93,19 @@ const width = getVarCss("size-panel-small");`}
                 The value changes with the theme, so read it again when the theme changes.
             </PaperText>
 
+            <PaperText preset="subheader" as="h3" id="getvarhex">getVarHex</PaperText>
+            <PaperText preset="body" as="p">
+                <PaperCode>getVarHex(name: string, under?: string): string</PaperCode> reads a color token as <PaperCode>#rrggbb</PaperCode>, for code that takes only hex, such as Blockly or xterm.
+                getVar can return a derived color, such as <PaperCode>--paper-primary-deep</PaperCode>, as <PaperCode>color(srgb …)</PaperCode>; getVarHex always gives hex.
+                A see-through color is laid over <PaperCode>under</PaperCode>; without it, the color comes out fully opaque.
+                It throws when the token is not set, or when it or the color under it is not one a canvas can read.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`import { getVar, getVarHex } from "@mileniumhq/paperui";
+
+const highlight = getVarHex("selection", getVar("surface-raised"));`}
+            </PaperCode>
+
             <PaperText preset="subheader" as="h3" id="resolvers">Resolvers</PaperText>
             <PaperText preset="body" as="p">
                 The resolvers turn a prop value into CSS. Components call them, and you call them in your own components so their props behave the same.

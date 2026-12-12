@@ -27,6 +27,7 @@
         "@types/pngjs": "^6.0.5",
         "@types/semver": "^7.8.0",
         "paperboard": "workspace:*",
+        "shotkit": "workspace:*",
         "testkit": "workspace:*",
         "typescript": "~6.0.3",
         "vite": "^8.3.8",

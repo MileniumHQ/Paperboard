@@ -43,6 +43,7 @@ const WidgetTile: Component<WidgetTileProps> = (props) => {
             classList={{ [styles.lifted]: props.lifted, [styles.selected]: props.selected && props.editing }}
             style={props.style}
             data-home-item={props.instanceId}
+            data-home-status={status().kind}
         >
             <div class={styles.card}>
                 <Show

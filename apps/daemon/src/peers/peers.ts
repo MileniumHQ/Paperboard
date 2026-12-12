@@ -50,6 +50,8 @@ interface Kept {
     over: string[];
     /** computers removed here that haven't heard it yet */
     untold: string[];
+    /** this computer's name, given before it had a list to say it in */
+    name?: string;
 }
 
 /**
@@ -61,7 +63,8 @@ type Standing = { state: "paired" } | { state: "waiting"; error: string; unreach
 const isPrints = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((print) => typeof print === "string"));
 const isKept = (read: unknown) =>
     isRecord(read) && isPrints(read.over) && isPrints(read.untold)
-    && (read.reach === undefined || (isRecord(read.reach) && Object.values(read.reach).every(isRecord)));
+    && (read.reach === undefined || (isRecord(read.reach) && Object.values(read.reach).every(isRecord)))
+    && (read.name === undefined || typeof read.name === "string");
 
 const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
@@ -110,7 +113,7 @@ export class Peers extends EventEmitter {
         this.list = new SharedList(path.join(options.dir, "shared.json"), lineMakesSense);
         this.file = path.join(options.dir, "peers.json");
         const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers", isKept);
-        this.kept = { reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [] };
+        this.kept = { reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [], ...(kept.name ? { name: kept.name } : {}) };
         options.auth.on("revoked", this.onRevoked);
         options.auth.on("paired", this.onPaired);
         options.auth.on("pairingCancelled", this.codeOver);
@@ -631,12 +634,15 @@ export class Peers extends EventEmitter {
 
     /** Names a computer, for all of them; no certificate: this one. */
     rename(cert: string | undefined, name: string): void {
-        if (!cert && this.list.all().length === 0) return;
-        const line = this.list.get(computerKey(cert ? printOf(cert) : this.ownPrint()));
+        const line = this.list.all().length === 0 && !cert ? undefined : this.list.get(computerKey(cert ? printOf(cert) : this.ownPrint()));
         if (!line || line.gone) {
-            // this computer's own name, before it has a list to say it in
-            if (!cert) return;
-            throw new Refusal("That computer isn't paired anymore", ErrorCode.NOT_FOUND);
+            if (cert) throw new Refusal("That computer isn't paired anymore", ErrorCode.NOT_FOUND);
+            // this computer's own name, before it has a list to say it in: kept for when it does
+            if (name !== this.kept.name) {
+                this.save({ name });
+                this.emit("change");
+            }
+            return;
         }
         if (this.list.set(line.key, { ...factsIn(line), name }, this.ownPrint())) this.settle();
     }
@@ -845,7 +851,7 @@ export class Peers extends EventEmitter {
         const before = line ? factsIn(line) : undefined;
         const facts = {
             ...before,
-            name: before?.name ?? (computerHostname() || "Paperboard"),
+            name: before?.name ?? (this.kept.name || computerHostname() || "Paperboard"),
             cert: at.cert,
             port: at.port,
             icon: this.options.icon,
@@ -857,7 +863,7 @@ export class Peers extends EventEmitter {
 
     private ownName(): string {
         const line = this.list.get(computerKey(this.ownPrint()));
-        return line ? factsIn(line).name : computerHostname() || "Paperboard";
+        return line ? factsIn(line).name : this.kept.name || computerHostname() || "Paperboard";
     }
 
     // ── reading it ──
