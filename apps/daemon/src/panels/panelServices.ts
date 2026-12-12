@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import { currentLanguage, LANGUAGE_MESSAGE, type Language } from "@mileniumhq/paperapi/strings";
 import * as path from "path";
 import * as cp from "child_process";
 import * as crypto from "crypto";
@@ -218,7 +219,7 @@ export class PanelServicesManager {
         if (!this.computerId) throw new Error(`Cannot start ${id}: this computer's id isn't known yet`);
         const { command, prefix } = runtime();
         const env: NodeJS.ProcessEnv = { ...process.env, PAPERBOARD_PANEL_ID: id, PAPERCRANE_PANEL_TOKEN: token,
-            PAPERCRANE_PORT: String(this.port), PAPERBOARD_COMPUTER_ID: this.computerId, PAPERBOARD_DIR: this.baseDir };
+            PAPERCRANE_PORT: String(this.port), PAPERBOARD_COMPUTER_ID: this.computerId, PAPERBOARD_DIR: this.baseDir, PAPERBOARD_LANGUAGE: currentLanguage() };
         delete env.PAPERCRANE_TOKEN;
         if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
         const child = cp.spawn(command, [...prefix, script], { cwd, env, stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true });
@@ -393,6 +394,15 @@ export class PanelServicesManager {
     /** How many of the panel's pages are open. */
     public pagesOpen(id: string): number {
         return this.pages.get(requirePanelId(id))?.size ?? 0;
+    }
+    /** Tells every running service the language Paperboard shows now. */
+    public tellLanguage(language: Language): void {
+        for (const [id, entry] of this.services) {
+            if (entry.stopped || !entry.process.connected) continue;
+            entry.process.send({ type: LANGUAGE_MESSAGE, language }, (err) => {
+                if (err) logger.error(`[services] ${id} was not told the language changed`, err);
+            });
+        }
     }
     private tellPages(id: string): void {
         const entry = this.services.get(id);

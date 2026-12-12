@@ -1,0 +1,511 @@
+{
+    "common": {
+        "listSeparator": ", "
+    },
+    "blocks": {
+        "categories": {
+            "system": "Sistema",
+            "panels": "Paneles"
+        },
+        "computer": {
+            "name": "Computadora",
+            "description": "Esta computadora, o una vinculada a ella",
+            "fieldName": "Nombre",
+            "fieldOnline": "Está en línea",
+            "fieldOnlineDescription": "Si respondió la última vez que se le consultó",
+            "fieldThis": "Es esta computadora"
+        },
+        "usage": {
+            "name": "Uso del sistema",
+            "description": "Qué tan ocupada está una computadora",
+            "cpu": "CPU usada (%)",
+            "cpuDescription": "Porcentaje del procesador en uso; nada si no se pudo medir",
+            "memoryUsed": "Memoria usada (bytes)",
+            "memoryTotal": "Memoria total (bytes)",
+            "diskUsed": "Disco usado (bytes)",
+            "diskUsedDescription": "En la unidad donde Paperboard guarda sus datos; nada si no se puede leer",
+            "diskTotal": "Disco total (bytes)",
+            "diskTotalDescription": "Nada si no se puede leer",
+            "uptime": "Tiempo de actividad",
+            "uptimeDescription": "Cuánto tiempo lleva encendida la computadora"
+        },
+        "problem": {
+            "name": "Problema",
+            "description": "Algo que salió mal en un panel, se conserva hasta que se arregla o se descarta",
+            "panel": "Panel",
+            "title": "Título",
+            "titleDescription": "Qué falló",
+            "message": "Mensaje",
+            "messageDescription": "El porqué, con las palabras del propio fallo",
+            "reportedAt": "Hora del reporte"
+        },
+        "panel": {
+            "name": "Panel",
+            "description": "Un panel instalado en esta computadora",
+            "fieldName": "Nombre",
+            "version": "Versión",
+            "enabled": "Está habilitado",
+            "running": "Se está ejecutando",
+            "runningDescription": "Si su servicio está activo; falso para un panel sin servicio",
+            "update": "Versión más reciente",
+            "updateDescription": "La versión más reciente de la tienda; nada si está al día"
+        },
+        "storePanel": {
+            "name": "Panel de la tienda",
+            "description": "Un panel de la tienda, esté instalado o no",
+            "fieldName": "Nombre",
+            "fieldDescription": "Descripción",
+            "version": "Última versión",
+            "installed": "Está instalado"
+        },
+        "thisComputer": {
+            "name": "Esta computadora",
+            "description": "La computadora donde se ejecutan estos bloques",
+            "text": "esta computadora"
+        },
+        "computers": {
+            "name": "Todas las computadoras",
+            "description": "Esta computadora y todas las vinculadas a ella, esta primero",
+            "text": "todas las computadoras"
+        },
+        "operatingSystem": {
+            "name": "Sistema operativo",
+            "description": "El sistema operativo de esta computadora y su versión",
+            "text": "sistema operativo"
+        },
+        "paperboardVersion": {
+            "name": "Versión de Paperboard",
+            "description": "La versión de Paperboard que ejecuta esta computadora",
+            "text": "versión de Paperboard"
+        },
+        "systemUsage": {
+            "name": "Uso del sistema",
+            "description": "Cuánto del procesador, la memoria y el disco de esta computadora está en uso",
+            "text": "uso del sistema"
+        },
+        "problems": {
+            "name": "Problemas de paneles",
+            "description": "Lo que salió mal en los paneles de esta computadora, lo más reciente primero",
+            "text": "problemas de paneles"
+        },
+        "installedPanels": {
+            "name": "Paneles instalados",
+            "description": "Los paneles instalados en esta computadora, por nombre",
+            "text": "paneles instalados"
+        },
+        "availableUpdates": {
+            "name": "Paneles con actualizaciones",
+            "description": "Los paneles instalados de los que la tienda tiene una versión más reciente",
+            "text": "paneles con actualizaciones"
+        },
+        "storePanels": {
+            "name": "Paneles de la tienda",
+            "description": "Todos los paneles de la tienda, por nombre",
+            "text": "paneles de la tienda"
+        },
+        "addPanel": {
+            "name": "Agregar panel",
+            "description": "Instala un panel de la tienda en todas las computadoras vinculadas",
+            "text": "Agregar el panel {panel}",
+            "panel": "Panel"
+        },
+        "removePanel": {
+            "name": "Quitar panel",
+            "description": "Desinstala un panel de todas las computadoras vinculadas; se conservan su configuración y sus archivos",
+            "text": "Quitar el panel {panel}",
+            "panel": "Panel"
+        },
+        "updatePanel": {
+            "name": "Actualizar panel",
+            "description": "Actualiza un panel a la versión más reciente de la tienda en todas las computadoras vinculadas; no hace nada si está al día, y falla mientras algo importante que ejecuta retenga sus actualizaciones",
+            "text": "Actualizar el panel {panel}",
+            "panel": "Panel"
+        },
+        "enablePanel": {
+            "name": "Habilitar panel",
+            "description": "Permite que esta computadora vuelva a ejecutar un panel",
+            "text": "Habilitar el panel {panel}",
+            "panel": "Panel"
+        },
+        "disablePanel": {
+            "name": "Deshabilitar panel",
+            "description": "Detiene un panel y todo lo que ejecuta en esta computadora, e impide que se inicie; se conservan su configuración y sus archivos",
+            "text": "Deshabilitar el panel {panel}",
+            "panel": "Panel"
+        },
+        "restartPanel": {
+            "name": "Reiniciar panel",
+            "description": "Reinicia el servicio de un panel en esta computadora",
+            "text": "Reiniciar el panel {panel}",
+            "panel": "Panel"
+        },
+        "panelAdded": {
+            "name": "Cuando se agrega un panel",
+            "description": "Se activa cuando se instala un panel en esta computadora",
+            "text": "Cuando se agrega un panel",
+            "panel": "Panel agregado"
+        },
+        "panelRemoved": {
+            "name": "Cuando se quita un panel",
+            "description": "Se activa cuando se desinstala un panel de esta computadora",
+            "text": "Cuando se quita un panel",
+            "id": "ID del panel quitado",
+            "panelName": "Nombre del panel quitado"
+        },
+        "panelUpdated": {
+            "name": "Cuando se actualiza un panel",
+            "description": "Se activa cuando un panel de esta computadora cambia a otra versión",
+            "text": "Cuando se actualiza un panel",
+            "panel": "Panel actualizado",
+            "from": "Versión anterior"
+        },
+        "errors": {
+            "notInstalled": "{panel} no está instalado en esta computadora",
+            "notInStore": "La tienda no tiene el panel {panel}",
+            "notPaired": "Esa computadora no está vinculada con esta",
+            "alreadyInstalled": "{name} ya está instalado",
+            "removedBut": "Se quitó, pero {warning}",
+            "noService": "{name} no tiene un servicio que reiniciar"
+        }
+    },
+    "panels": {
+        "folderOnDrive": "Su carpeta ({folder}) está en la unidad {drive}:, que no está conectada en este momento.",
+        "linkedFolderMissing": "No se encontró su carpeta vinculada ({folder}).",
+        "folderMissing": "No se encontró su carpeta.",
+        "notInstalled": "El panel {panel} no está instalado",
+        "busy": "Ya hay una operación en curso en {panel}",
+        "needsNewerPaperboard": "{panel} necesita Paperboard {needed} o posterior, y esta computadora tiene {running}. Se actualizará cuando Paperboard se actualice aquí.",
+        "updateHeld": {
+            "one": "{panel} no se actualizó: {processes} se está ejecutando y retiene sus actualizaciones",
+            "other": "{panel} no se actualizó: {processes} se están ejecutando y retienen sus actualizaciones",
+            "many": "{panel} no se actualizó: {processes} se están ejecutando y retienen sus actualizaciones"
+        },
+        "packageStillInUse": {
+            "one": "{name} sigue en uso por {count} proceso(s) que se iniciaron durante la actualización",
+            "other": "{name} sigue en uso por {count} proceso(s) que se iniciaron durante la actualización",
+            "many": "{name} sigue en uso por {count} de proceso(s) que se iniciaron durante la actualización"
+        },
+        "removedHere": "{panel} se quitó de esta computadora",
+        "removedMeanwhile": "Se quitó de esta computadora",
+        "couldNotStop": "{panel} no pudo detener sus procesos: {reason}",
+        "packagesLeft": "{panel} se desinstaló, pero no se pudieron quitar los paquetes que solo usaba él ({reasons})",
+        "noRuntime": "Los servicios de los paneles requieren Node.js o Bun en este host. Instala un entorno de ejecución antes de iniciar este panel.",
+        "serviceExited": "Terminó con el código {code}",
+        "unknownCode": "desconocido",
+        "stillStopping": "El servicio {panel} debe terminar de detenerse antes de poder reiniciarse",
+        "serviceStopped": "El servicio del panel se detuvo"
+    },
+    "restore": {
+        "interruptedTitle": "No se pudo deshacer una restauración interrumpida",
+        "interruptedKept": "{reason}. Sus archivos originales se conservan en {folder}, y su servicio permanece detenido hasta que Paperboard vuelva a iniciar e intente de nuevo.",
+        "interruptedHeld": "No se pudo deshacer una restauración interrumpida: {message}",
+        "interruptedUnknownPanel": "No se pudo deshacer la restauración interrumpida de un panel desconocido: {reason}. Sus archivos se conservan en {folder}; el servicio de ningún panel se inicia hasta que Paperboard vuelva a iniciar e intente de nuevo.",
+        "lookFailed": "Paperboard no pudo buscar restauraciones interrumpidas ({reason}), así que el servicio de ningún panel se inicia sobre archivos que una restauración pudo dejar a medio reemplazar hasta que Paperboard vuelva a iniciar e intente de nuevo.",
+        "putBackFailed": "No se pudieron devolver los archivos: {reason}. Los originales se conservan en {folder}",
+        "journalNotDeleted": "no se pudo eliminar el registro {file} ({reason})",
+        "unfinishedTitle": "No se pudo marcar una restauración como terminada",
+        "unfinishedMessage": "Los archivos de la copia de seguridad están en su lugar, pero {reason}. Elimínalo antes de que Paperboard vuelva a iniciar, o ese inicio devolverá los archivos anteriores a la restauración."
+    },
+    "backups": {
+        "starting": "El servidor de Paperboard sigue iniciándose. Intenta de nuevo en un momento",
+        "tooManyLocations": "Paperboard guarda {max} ubicaciones de copias de seguridad como máximo",
+        "noLocationChosen": "No se eligió una ubicación de copias de seguridad para este panel",
+        "noSignIn": "Esta computadora no tiene el inicio de sesión de esa ubicación de copias de seguridad",
+        "computerUnpaired": "La computadora a la que van estas copias de seguridad ya no está vinculada. Elige otra ubicación",
+        "locationRemovedChoose": "Esa ubicación de copias de seguridad se quitó. Elige otra",
+        "locationRemoved": "Esa ubicación de copias de seguridad se quitó",
+        "locationChanged": "Esa ubicación cambió mientras tanto",
+        "signInMissing": "A esta computadora le falta lo necesario para iniciar sesión en {location}. Quita la ubicación y agrégala de nuevo",
+        "signInNotGiven": "A esta computadora no se le dio lo necesario para iniciar sesión en {location}. Enciende la computadora en la que se agregó",
+        "deviceElsewhere": "{location} es de {computer}, así que solo {computer} hace copias de seguridad ahí",
+        "deviceOnRemovedComputer": "{location} se agregó en una computadora que se quitó. Conéctalo a una de las tuyas y selecciona Usar aquí en Configuración › Copias de seguridad",
+        "deviceAway": "{location} no está conectado",
+        "deviceNotHere": "{location} no está conectado a esta computadora",
+        "deviceGone": "Ese dispositivo ya no está conectado",
+        "deviceAlreadyAdded": "{device} ya es una ubicación de copias de seguridad, como {location}",
+        "unsupportedKind": "Tipo de ubicación de copias de seguridad no compatible.",
+        "settingTooLong": "La ubicación tiene un ajuste demasiado largo",
+        "onlyDeviceMoves": "Solo un dispositivo de almacenamiento se puede usar en otra computadora",
+        "bucketNoSignIn": "Un bucket no tiene inicio de sesión. Quítalo y agrégalo de nuevo con su clave nueva",
+        "deviceNoSignIn": "Un dispositivo de almacenamiento no tiene inicio de sesión",
+        "localBuiltIn": "La carpeta propia de la computadora viene integrada y no se puede quitar",
+        "computerBuiltIn": "Una computadora es una ubicación mientras esté vinculada. Quita la computadora en su lugar",
+        "configUnreadable": "No se pudo leer el archivo de ubicaciones de copias de seguridad {file} ({reason}). Para empezar una lista nueva, ponlo aparte en Configuración › Copias de seguridad. El archivo dañado se conserva",
+        "location": {
+            "computer": "Su propia carpeta de copias de seguridad",
+            "deviceHere": "El dispositivo de almacenamiento de esta computadora",
+            "deviceOn": "El dispositivo de almacenamiento de {computer}",
+            "deviceRemoved": "El dispositivo de almacenamiento de una computadora quitada",
+            "bucket": "{bucket} en {host}",
+            "gdrive": "Google Drive, carpeta Paperboard Backups",
+            "onedrive": "OneDrive, carpeta Apps › Paperboard",
+            "dropbox": "Dropbox, carpeta Paperboard Backups"
+        },
+        "fields": {
+            "invalid": "El campo {field} no es válido.",
+            "required": "El campo {field} es obligatorio.",
+            "tooLong": "El campo {field} debe tener {max} caracteres como máximo.",
+            "endpoint": "Endpoint de S3",
+            "region": "Región",
+            "bucket": "Nombre del bucket",
+            "prefix": "Prefijo de carpeta",
+            "accessKeyId": "ID de clave de acceso",
+            "secretAccessKey": "Clave de acceso secreta",
+            "clientId": "ID de cliente",
+            "clientSecret": "Secreto de cliente",
+            "refreshToken": "Token de actualización"
+        },
+        "doing": {
+            "create": "Se está haciendo una copia de seguridad",
+            "restore": "Se está restaurando una copia de seguridad",
+            "copy": "Se están copiando los archivos de una copia de seguridad",
+            "delete": "Se está eliminando una copia de seguridad de ahí"
+        },
+        "busy": {
+            "createPanel": "Se está haciendo una copia de seguridad de este panel",
+            "createTarget": "Se está haciendo una copia de seguridad de este destino",
+            "restorePanel": "Se está restaurando una copia de seguridad de este panel",
+            "restoreTarget": "Se está restaurando una copia de seguridad de este destino",
+            "copyPanel": "Se están copiando los archivos de una copia de seguridad de este panel",
+            "copyTarget": "Se están copiando los archivos de una copia de seguridad de este destino"
+        },
+        "busyDeleting": {
+            "createPanel": "Se está haciendo una copia de seguridad de este panel. Elimina esta cuando termine",
+            "createTarget": "Se está haciendo una copia de seguridad de este destino. Elimina esta cuando termine",
+            "restorePanel": "Se está restaurando una copia de seguridad de este panel. Elimina esta cuando termine",
+            "restoreTarget": "Se está restaurando una copia de seguridad de este destino. Elimina esta cuando termine",
+            "copyPanel": "Se están copiando los archivos de una copia de seguridad de este panel. Elimina esta cuando termine",
+            "copyTarget": "Se están copiando los archivos de una copia de seguridad de este destino. Elimina esta cuando termine"
+        },
+        "noBeforeBackup": "El servicio de este panel no tiene beforeBackup, así que no se le puede hacer una copia de seguridad",
+        "notRunningBackup": "El servicio del panel no se está ejecutando, así que no se le puede hacer una copia de seguridad",
+        "noAfterRestore": "El servicio de este panel no tiene afterRestore, así que no puede restaurar sus copias de seguridad",
+        "notRunningRestore": "El servicio del panel no se está ejecutando, así que no puede restaurar sus copias de seguridad",
+        "copiedButStuck": "Los archivos se copiaron, pero el panel no pudo continuar: {reason}",
+        "copyFailedAndStuck": "La copia falló ({failure}), y además el panel no pudo continuar: {reason}",
+        "restoreFailedAndStuck": "{failure}; y luego el panel no pudo continuar: {reason}",
+        "putBack": "El panel no pudo continuar con los archivos restaurados, así que se devolvieron: {reason}",
+        "joined": "{first}; {second}",
+        "joinedThen": "{first}; y luego {second}",
+        "noFolder": "No hay ninguna carpeta en {folder}",
+        "ownFolder": "Paperboard guarda sus propias copias de seguridad en {folder}, así que no se puede hacer una copia de seguridad completa de ella",
+        "notAtLocation": "La copia de seguridad {backup} no está en su ubicación",
+        "holdsNo": "La copia de seguridad no contiene {path}",
+        "folderBackup": "Esta copia de seguridad es de una carpeta fuera del almacenamiento del panel, así que sus archivos se copian donde se necesitan",
+        "newerPanel": "Esta copia de seguridad la hizo la versión {made} del panel; está instalada la {installed}. Actualiza primero el panel",
+        "notKept": "La ubicación no guardó la copia de seguridad completa",
+        "baseRemoved": "Una copia de seguridad en la que se basaba esta se quitó mientras tanto. Intenta de nuevo",
+        "downloadMismatch": "Lo que se descargó no es la copia de seguridad que se guardó, así que no se restauró nada",
+        "downloadTooLarge": "La descarga supera los {max} bytes",
+        "recordsUnreadable": {
+            "one": "No se pudo leer {count} registro de copias de seguridad de esta ubicación ({records}), así que no se listan sus copias. Revisa la ubicación o quita ahí los registros dañados",
+            "other": "No se pudieron leer {count} registros de copias de seguridad de esta ubicación ({records}), así que no se listan sus copias. Revisa la ubicación o quita ahí los registros dañados",
+            "many": "No se pudieron leer {count} de registros de copias de seguridad de esta ubicación ({records}), así que no se listan sus copias. Revisa la ubicación o quita ahí los registros dañados"
+        },
+        "recordsMore": "{records}, ...",
+        "archive": {
+            "namedMissing": "El panel indicó {path} para la copia de seguridad, pero su almacenamiento no tiene nada ahí",
+            "tooManyFiles": "La copia de seguridad contiene más de {max} archivos",
+            "shrank": "{path} se acortó mientras se copiaba",
+            "damaged": "El archivo comprimido de la copia de seguridad está dañado: {code}: {reason}",
+            "endedEarly": "El archivo comprimido de la copia de seguridad terminó antes de tiempo",
+            "missing": "El archivo comprimido de la copia de seguridad no contiene {path} como indica su lista",
+            "fileDamaged": "La copia de {path} en la copia de seguridad está dañada",
+            "strangeEntry": "La copia de seguridad contiene entradas que no son de la copia de un panel: {type} {entry}",
+            "noData": "La copia de seguridad no tiene data.json; no la hizo este Paperboard",
+            "dataTooLarge": "Los datos de la copia de seguridad superan lo que un panel puede entregar"
+        },
+        "list": {
+            "tooLarge": "La lista de archivos de la copia de seguridad es demasiado grande para guardarla",
+            "notOnWindows": "{path} no se puede conservar en Windows",
+            "mismatch": "La lista de archivos de la copia de seguridad no coincide con su registro",
+            "notAList": "La lista de archivos de la copia de seguridad está dañada: no es una lista",
+            "badArchives": "La lista de archivos de la copia de seguridad está dañada: sus archivos comprimidos",
+            "badFolders": "La lista de archivos de la copia de seguridad está dañada: sus carpetas",
+            "tooManyFiles": "La lista de archivos de la copia de seguridad está dañada: tiene demasiados archivos",
+            "badFiles": "La lista de archivos de la copia de seguridad está dañada: sus archivos"
+        },
+        "copyOut": {
+            "isLink": "{path} es un enlace, así que no se puso nada ahí",
+            "folderNotFile": "{path} ahora es una carpeta, así que el archivo de la copia de seguridad no puede ir ahí",
+            "fileNotFolder": "{path} ahora es un archivo, así que la carpeta de la copia de seguridad no puede ir ahí",
+            "notFolder": "{path} no es una carpeta de esta computadora"
+        },
+        "peer": {
+            "said": "{computer}: {reason}",
+            "unreachable": "No se puede conectar con {computer}. Asegúrate de que esté encendida y conectada."
+        },
+        "cloud": {
+            "signInRefused": "{service} rechazó el inicio de sesión guardado. Vuelve a conectar esta ubicación de copias de seguridad en Configuración › Copias de seguridad",
+            "noAccessToken": "{service} no envió ningún token de acceso",
+            "gdriveTooLong": "La carpeta de Google Drive lista más de {max} páginas; Paperboard se detiene ahí en vez de trabajar con una parte",
+            "gdriveNoFolder": "Google Drive no devolvió la carpeta nueva",
+            "gdriveTrashed": "La carpeta “{folder}” está en la papelera de Google Drive",
+            "gdriveNoSession": "Google Drive no inició una sesión de subida",
+            "notInGdrive": "{name} no está en Google Drive",
+            "dropboxNoAccount": "Dropbox no indicó de quién es la cuenta",
+            "dropboxOtherAccount": "Esa es otra cuenta de Dropbox. Inicia sesión con la que se agregó esta ubicación",
+            "dropboxTooLong": "La carpeta de Dropbox lista más de {max} páginas; Paperboard se detiene ahí en vez de trabajar con una parte",
+            "dropboxNoSession": "Dropbox no inició una sesión de subida",
+            "notInDropbox": "{name} no está en Dropbox",
+            "onedriveNoAccount": "OneDrive no indicó de quién es la carpeta",
+            "onedriveOtherAccount": "Esa es otra cuenta de Microsoft. Inicia sesión con la que se agregó esta ubicación",
+            "onedriveTooLong": "La carpeta de OneDrive lista más de {max} páginas; Paperboard se detiene ahí en vez de trabajar con una parte",
+            "onedriveElsewhere": "El listado de OneDrive continúa en otro lugar",
+            "onedriveNoSession": "OneDrive no inició una sesión de subida",
+            "notInOnedrive": "{name} no está en OneDrive",
+            "bucketTooLong": "El bucket lista más de {max} páginas bajo su carpeta; Paperboard se detiene ahí en vez de trabajar con una parte",
+            "bucketTooLongUnder": "El bucket lista más de {max} páginas bajo {prefix}; Paperboard se detiene ahí en vez de trabajar con una parte"
+        },
+        "http": {
+            "failed": "{step} falló (HTTP {status})",
+            "failedSaid": "{step} falló (HTTP {status}): {body}",
+            "notUrl": "{address} no es una URL",
+            "notHttps": "{address} debe ser una dirección https://",
+            "deadline": "Se superó el plazo de transferencia de la copia de seguridad",
+            "responseTooLarge": "La respuesta supera los {max} bytes",
+            "stoppedResponding": "{host} dejó de responder"
+        },
+        "addresses": {
+            "googleEndpoint": "Un endpoint de Google",
+            "gdriveUpload": "La dirección de subida de Google Drive",
+            "dropboxEndpoint": "Un endpoint de Dropbox",
+            "microsoftEndpoint": "Un endpoint de Microsoft",
+            "onedriveUpload": "La dirección de subida de OneDrive",
+            "onedriveDownload": "La dirección de descarga de OneDrive",
+            "s3Endpoint": "El endpoint de S3"
+        },
+        "steps": {
+            "refreshSignIn": "Actualizar el inicio de sesión de {service}",
+            "sendPeer": "Enviar la copia de seguridad a {computer}",
+            "getPeer": "Obtener la copia de seguridad de {computer}",
+            "listGdrive": "Listar Google Drive",
+            "createGdriveFolder": "Crear la carpeta de Google Drive",
+            "reachGdriveFolder": "Acceder a la carpeta de Google Drive",
+            "readGdriveStorage": "Leer el almacenamiento de Google Drive",
+            "startGdriveUpload": "Iniciar la subida a Google Drive",
+            "uploadGdrive": "Subir a Google Drive",
+            "readRecord": "Leer un registro de copia de seguridad",
+            "downloadGdrive": "Descargar de Google Drive",
+            "deleteGdrive": "Eliminar de Google Drive",
+            "reachDropbox": "Acceder a Dropbox",
+            "readDropboxStorage": "Leer el almacenamiento de Dropbox",
+            "listDropbox": "Listar Dropbox",
+            "uploadDropbox": "Subir a Dropbox",
+            "downloadDropbox": "Descargar de Dropbox",
+            "deleteDropbox": "Eliminar de Dropbox",
+            "reachOnedriveFolder": "Acceder a la carpeta de OneDrive",
+            "readOnedriveStorage": "Leer el almacenamiento de OneDrive",
+            "listOnedrive": "Listar OneDrive",
+            "startOnedriveUpload": "Iniciar la subida a OneDrive",
+            "uploadOnedrive": "Subir a OneDrive",
+            "downloadOnedrive": "Descargar de OneDrive",
+            "deleteOnedrive": "Eliminar de OneDrive",
+            "listBucket": "Listar el bucket",
+            "reachBucket": "Acceder al bucket",
+            "uploadBucket": "Subir al bucket",
+            "downloadBucket": "Descargar del bucket",
+            "deleteBucket": "Eliminar del bucket"
+        }
+    },
+    "devices": {
+        "notPluggedIn": "No está conectado.",
+        "cantEject": "No es un disco que esta computadora pueda expulsar.",
+        "windowsHeld": "Windows no lo soltó. Cierra todo lo que use sus archivos y vuelve a intentarlo.",
+        "unsupported": "Este sistema no puede expulsar discos desde Paperboard.",
+        "noTool": "Esta computadora no tiene una herramienta para expulsar discos.",
+        "busy": "Algo sigue usando sus archivos. Ciérralo y vuelve a intentarlo.",
+        "gone": "Ese dispositivo no está conectado.",
+        "heldBy": "{doing}. Expúlsalo cuando termine.",
+        "noPeers": "Este daemon no tiene pares, así que sus dispositivos no pueden decir en qué computadora están"
+    },
+    "pairing": {
+        "notPairing": "No hay ningún código de vinculación abierto en la computadora que estás agregando. El código venció o ya se usó, así que muestra uno nuevo allí.",
+        "tooManyFromAddress": "Demasiados códigos de vinculación incorrectos desde esta dirección. Vuelve a iniciar la vinculación en la computadora que estás agregando para reintentar.",
+        "locked": "La vinculación está bloqueada tras un código incorrecto. Vuelve a intentarlo en {seconds} segundos.",
+        "tooMany": "Demasiados códigos de vinculación incorrectos. La vinculación terminó; vuelve a iniciarla en la computadora que estás agregando para obtener un código nuevo.",
+        "unreadable": "La computadora que se vincula envió algo que Paperboard no puede leer.",
+        "wrongCode": "Ese código no coincide.",
+        "vaultFull": "El almacén de tokens está lleno ({max} clientes vinculados). Revoca un dispositivo antes de vincular otro.",
+        "inviteTooLarge": "Lo que comparte Paperboard en esta computadora es demasiado grande para vincular (más de {kb} KB). Vincúlala desde la otra computadora",
+        "otherUnnamed": "La otra computadora no dijo quién es",
+        "leftAgain": "La otra computadora se fue de nuevo antes de agregarse. Intenta de nuevo",
+        "withItself": "Una computadora no se puede vincular consigo misma",
+        "pairingUnnamed": "La computadora que se vincula no dijo quién es",
+        "unreachable": "No se puede conectar con esta computadora a través de la red",
+        "notOnList": "Esta computadora no está en la lista",
+        "notPairedAnymore": "Esa computadora ya no está vinculada",
+        "notHeardOf": "Todavía no sabe de esta computadora",
+        "noAddress": "No se conoce ninguna dirección para ella"
+    },
+    "peers": {
+        "noAnswer": "La otra computadora no respondió a tiempo",
+        "closed": "La otra computadora cerró la conexión",
+        "otherAnswer": "La otra computadora respondió con otra cosa"
+    },
+    "blockRuns": {
+        "notHere": "{panel} no está en esta computadora",
+        "notOn": "{panel} no está en {computer}",
+        "disabledHere": "{panel} está deshabilitado en esta computadora",
+        "disabledOn": "{panel} está deshabilitado en {computer}"
+    },
+    "blockFiles": {
+        "noRoom": "No hay espacio en esta computadora para {name}: libera espacio y vuelve a intentarlo",
+        "gone": "{name} ya no se conserva. Un archivo que entrega un bloque dura hasta que termina su flujo, o un día",
+        "goneUnnamed": "Ese archivo ya no se conserva. Un archivo que entrega un bloque dura hasta que termina su flujo, o un día",
+        "elsewhere": "Ese archivo lo conserva otra computadora. Pásaselo a un bloque de allí",
+        "noPeers": "No se pueden soltar los archivos que conserva otra computadora: esta no tiene ninguna vinculada",
+        "noPeersToBring": "{name} lo conserva otra computadora, y esta no tiene ninguna vinculada",
+        "said": "{name}: {reason}",
+        "unreachable": "{name} lo conserva una computadora a la que no se puede conectar. Asegúrate de que esté encendida y conectada",
+        "notBrought": "{name} no llegó de la computadora que lo conserva: {reason}"
+    },
+    "blockSecrets": {
+        "gone": "Ese secreto ya no se conserva. Un secreto que entrega un bloque dura hasta que termina su flujo, o un día",
+        "elsewhere": "Ese secreto lo conserva otra computadora. Pásaselo a un bloque de allí",
+        "noPeers": "No se pueden soltar los secretos que conserva otra computadora: esta no tiene ninguna vinculada",
+        "noPeersToBring": "Un secreto lo conserva otra computadora, y esta no tiene ninguna vinculada",
+        "said": "Un secreto: {reason}",
+        "unreachable": "Un secreto lo conserva una computadora a la que no se puede conectar. Asegúrate de que esté encendida y conectada"
+    },
+    "downloads": {
+        "unreachable": "No se pudo conectar con {host}. Revisa la conexión a internet de esta computadora y vuelve a intentarlo.",
+        "diskFull": "El disco de esta computadora está lleno. Libera espacio y vuelve a intentarlo.",
+        "cutOff": "La descarga se cortó. Revisa la conexión a internet de esta computadora y vuelve a intentarlo."
+    },
+    "files": {
+        "ownFolder": "La carpeta propia del panel no se puede mover",
+        "intoItself": "Una carpeta no puede ir dentro de sí misma",
+        "thereAlready": "“{name}” ya está ahí",
+        "gone": "“{name}” ya no está ahí"
+    },
+    "ports": {
+        "port": "puerto {port}",
+        "range": "puertos {first} a {last}",
+        "cantUse": "{label} no puede usar {ports}: {problem}.",
+        "cantUseAny": "{label} no puede usar {ports} ({problem}), y los puertos {first} a {last} también están ocupados.",
+        "problemAt": "{problem} (puerto {port})",
+        "paperboardUses": "Paperboard lo usa",
+        "heldBy": "{label} lo tiene",
+        "inUse": "otro programa de esta computadora lo está usando",
+        "windowsReserved": "Windows lo reserva para sí (aparta puertos para Hyper-V y WSL), o lo tiene otro programa",
+        "adminOnly": "esta computadora solo deja a los administradores abrir puertos por debajo de 1024",
+        "refused": "esta computadora no lo abriría ({reason})"
+    },
+    "rpc": {
+        "uninstallFailed": "No se pudo desinstalar: {reason}",
+        "enableFailed": "No se pudo habilitar: {reason}",
+        "disableFailed": "No se pudo deshabilitar: {reason}",
+        "restartFailed": "No se pudo reiniciar: {reason}",
+        "panelFailed": "Falló la operación del panel",
+        "problemFailed": "Falló la operación del problema",
+        "backupFailed": "Falló la operación de la copia de seguridad",
+        "portFailed": "Falló la operación del puerto",
+        "pairingFailed": "Falló la vinculación",
+        "secretsFailed": "Falló la operación de los secretos",
+        "endpointsFailed": "Falló la operación de los endpoints",
+        "pagesFailed": "Falló el conteo de las páginas del panel",
+        "systemFailed": "Falló la operación del sistema",
+        "devicesFailed": "No se pudieron leer los dispositivos conectados"
+    }
+}

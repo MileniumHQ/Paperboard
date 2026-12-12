@@ -500,6 +500,8 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
             undefined,
             options.stopWorkloadsOnExit ? { exitWithParentPid: process.pid } : undefined,
         );
+        // its words, and its services', in the language chosen in Settings → General
+        engine.followLanguage();
         const auth = new PaperCraneAuth(noAuth, undefined, undefined);
         if (staticToken && !noAuth) auth.injectToken(staticToken, "host");
         // the address other computers use, for `papercrane status` and `pair`

@@ -12,7 +12,9 @@ import { CliHandledExit, CliUsageError, EXIT, parseCli } from "./cli/cli";
 import * as fs from "fs";
 import * as path from "path";
 import { setSupervisorBinary } from "./workloads/supervisorBinary";
-import { getPaperboardDir } from "./core/paths";
+import { getLocalDir, getPaperboardDir } from "./core/paths";
+import { chosenLanguage } from "./core/language";
+import { setLanguage } from "@mileniumhq/paperapi/strings";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { isRecord } from "./core/storage";
 
@@ -75,6 +77,8 @@ async function main(): Promise<void> {
         if (err instanceof CliHandledExit || err instanceof CliUsageError) process.exit(err.exitCode);
         throw err;
     }
+    // a panel's service is started with its language (PAPERBOARD_LANGUAGE)
+    if (command.kind !== "panel-service") setLanguage(chosenLanguage(getLocalDir()));
     switch (command.kind) {
         // Compiled-binary service mode: the daemon re-invokes itself to run
         // an installed panel's service module in its own process, so a

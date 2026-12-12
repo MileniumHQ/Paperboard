@@ -13,6 +13,8 @@ import { extractArchive } from "./archives";
 import { panelServices, PanelServicesManager, type BackupHook, type PageConnection } from "../panels/panelServices";
 import { CredentialStore } from "../security/credentials";
 import { logger } from "../core/logger";
+import { chosenLanguage } from "../core/language";
+import { currentLanguage, setLanguage } from "@mileniumhq/paperapi/strings";
 import { resolveRegistryUrl } from "../core/util";
 import { daemonReleaseKey } from "@mileniumhq/release";
 import type { MonitorLifecycle } from "@mileniumhq/paperapi/monitorProtocol";
@@ -405,6 +407,7 @@ export class PaperCraneEngine {
         // null is no document: the file goes, and a read answers null as for one never saved
         if (data === null) {
             await fs.promises.rm(this.configFileFor(id, configPath), { force: true });
+            if (id === "app-settings" && !configPath) this.followLanguage();
             return true;
         }
         // bounded payload: config is small structured state, never a blob
@@ -418,7 +421,16 @@ export class PaperCraneEngine {
         const file = this.configFileFor(id, configPath);
         await fs.promises.mkdir(path.dirname(file), { recursive: true });
         await writeFileAtomic(file, serialized);
+        if (id === "app-settings" && !configPath) this.followLanguage();
         return true;
+    }
+
+    /** Shows the language chosen in the app settings from now on, and tells the panels' services. */
+    public followLanguage(): void {
+        const next = chosenLanguage(this.localDir);
+        if (next === currentLanguage()) return;
+        setLanguage(next);
+        this.services.tellLanguage(next);
     }
 
     // Secret vault delegation — daemon-owned store, see credentials.ts
