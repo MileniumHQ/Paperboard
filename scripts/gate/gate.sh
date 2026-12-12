@@ -22,7 +22,7 @@
 #     release        @mileniumhq/release (release key, signed messages, package
 #                    recipes, version order): typecheck, tests
 #     testkit        the shared test harness (packages/testkit): typecheck,
-#                    tests; and Shotkit (packages/shotkit): typecheck
+#                    tests; and Shotkit (packages/shotkit): code check, typecheck
 #     npx            @mileniumhq/paperboard (npx launcher for the daemon):
 #                    build, tests
 #     daemon         server daemon (apps/daemon): typecheck, tests, lint,
@@ -212,7 +212,7 @@ gstep paperboard "paperboard typecheck:web" run_in "$ROOT/apps/paperboard" bun r
 gstep paperboard "paperboard typecheck:tests" run_in "$ROOT/apps/paperboard" bun run typecheck:tests
 gstep paperboard "paperboard tests" run_in "$ROOT/apps/paperboard" bun run test
 gstep paperboard "paperboard lint" run_in "$ROOT/apps/paperboard" bunx biome lint
-gstep paperboard "paperboard code check" run_in "$ROOT" bun scripts/gate/check-solid.ts apps/paperboard/src apps/paperboard/tests apps/paperboard/scripts
+gstep paperboard "paperboard code check" run_in "$ROOT" bun scripts/gate/check-solid.ts apps/paperboard/src apps/paperboard/tests apps/paperboard/scripts apps/paperboard/shots
 gstep paperboard "paperboard styling" bash "$ROOT/scripts/gate/check-app-styling.sh" apps/paperboard
 
 # ── root dev scripts: typecheck, publisher release-math proofs, the browser
@@ -242,7 +242,7 @@ gstep release "release typecheck:tests" run_in "$ROOT/packages/release" bun run 
 gstep release "release tests" run_in "$ROOT/packages/release" bun run test
 gstep release "release code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/release/src packages/release/test
 gstep testkit "testkit typecheck" run_in "$ROOT/packages/testkit" bun run typecheck
-gstep testkit "testkit code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/testkit/src
+gstep testkit "testkit code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/testkit/src packages/shotkit/src
 gstep testkit "shotkit typecheck" run_in "$ROOT/packages/shotkit" bun run typecheck
 gstep npx "npx typecheck:tests" run_in "$ROOT/packages/npx" bun run typecheck:tests
 gstep npx "npx tests" run_in "$ROOT/packages/npx" bun run test
