@@ -43,6 +43,9 @@ export interface LauncherProps {
     mobile: boolean;
     /** something it opened covers it */
     away: boolean;
+    /** Home's widgets are up over the launcher, instead of peeking from below */
+    raised: boolean;
+    onRaisedChange: (raised: boolean) => void;
 }
 
 // Paperboard's home: the logo, and every panel once, whichever computers it
@@ -57,7 +60,8 @@ const Launcher: Component<LauncherProps> = (props) => {
     let homeScroller: HTMLDivElement | undefined;
     let front: HTMLDivElement | undefined;
     let sheet: HTMLDivElement | undefined;
-    const [raised, setRaised] = createSignal(false);
+    const raised = () => props.raised;
+    const setRaised = (value: boolean) => props.onRaisedChange(value);
     const [arranging, setArranging] = createSignal(false);
     // Home's first row shows half its height, whatever size the window draws it at
     const [rowHeight, setRowHeight] = createSignal(0);

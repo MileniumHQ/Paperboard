@@ -41,6 +41,7 @@ import { usePanelRestarts } from "./hooks/usePanelRestarts";
 import { useShellNavigation } from "./hooks/useShellNavigation";
 import { handOff, type Handoff } from "./lib/panelHandoffs";
 import { useStartUp } from "./hooks/useStartUp";
+import { installDevNavigation } from "./lib/devNavigation";
 
 /** what the shell is placed in: the desktop app's window by default */
 export interface AppProps {
@@ -251,6 +252,32 @@ const App: Component<AppProps> = (props) => {
     const [libraryPanel, setLibraryPanel] = createSignal<string>();
     const openLibrary = (panelId?: string) => batch(() => { setLibraryPanel(panelId); setLibraryOpen(true); });
 
+    // Home's widgets up over the launcher, or peeking from below it
+    const [homeRaised, setHomeRaised] = createSignal(false);
+
+    if (import.meta.env.DEV) installDevNavigation({
+        openPanel: (panelId, computerId = "local") => openPanel(computerId, panelId),
+        home: (options) => batch(() => {
+            setSettingsOpen(false);
+            setLibraryOpen(false);
+            setFilesAt(null);
+            nav.home();
+            setHomeRaised(options?.raised ?? false);
+        }),
+        openSettings: (section = "general", computerId) => batch(() => {
+            setSettingsPlace({ section, computerId });
+            setSettingsOpen(true);
+        }),
+        openLibrary,
+        state: () => ({
+            ready: computersLoaded() && panelsByComputer()[mainComputer()?.id ?? "local"] !== undefined,
+            panel: nav.open() ? nav.panelKey() : null,
+            settings: settingsOpen(),
+            library: libraryOpen(),
+            homeRaised: homeRaised(),
+        }),
+    });
+
     return (
         <PaperProvider
             theme={theme()}
@@ -292,6 +319,8 @@ const App: Component<AppProps> = (props) => {
                     <Launcher
                         mobile={mobile()}
                         away={nav.open()}
+                        raised={homeRaised()}
+                        onRaisedChange={setHomeRaised}
                         computers={listedComputers()}
                         computersLoaded={computersLoaded()}
                         computersLoadFailed={computersLoadFailed()}

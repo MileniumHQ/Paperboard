@@ -75,6 +75,7 @@ const UsageDonut: Component<BuiltinWidgetProps & { metric: UsageMetric }> = (pro
             title={widgetTitle(title(), props)}
             icon={props.metric === "cpu" ? "memory" : "memory_alt"}
             detail={props.size.w > 1 ? summary() : undefined}
+            aria-busy={usage.busy()}
             {...retryTile(props.size.w === 1, unavailable() !== undefined, usage.retry)}
         >
             <Show
