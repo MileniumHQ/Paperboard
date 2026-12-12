@@ -89,6 +89,7 @@ export {
 } from "./contexts/settingList";
 
 export * from "./utils/theme";
+export * from "./utils/hex";
 export * from "./utils/ansi";
 export * from "./utils/cx";
 export * from "./utils/clipboard";
