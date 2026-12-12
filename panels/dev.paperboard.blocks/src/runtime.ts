@@ -416,6 +416,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
             await forgetUnusedSecrets();
             return saved;
         }),
+        setPreview: call(({ project, preview }) => changing(store.setPreview(project, readPreview(preview)))),
         runFlows: call(({ project }) => runProject(project)),
         stopFlows: call(({ project }) => stop(project)),
         clearLog: call(({ project }) => {

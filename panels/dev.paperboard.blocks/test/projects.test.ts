@@ -2,7 +2,7 @@
 // a person made is lost or half-written. The storage is an in-memory map with
 // the same contract as the panel's config (JSON by path), so these run the
 // real store with no daemon.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import { PROJECTS_FILE, PROJECTS_VERSION, ProjectStore, projectFlowsPath, type ProjectStorage } from "../src/lib/projects";
 import type { SavedFlows } from "../src/panel";
 import { BUILTIN } from "../src/lib/names";
@@ -91,6 +91,24 @@ describe("changing a project", () => {
         await expect(store.update(made.id, { name: "Renamed" })).rejects.toThrow("the disk is full");
         expect(store.summaryOf(made.id).name).toBe("Mine");
         expect(index(mem.files).projects[0]!.name).toBe("Mine");
+    });
+
+    test("a miniature drawn on opening isn't an edit: the project keeps its place in the list", async () => {
+        const mem = memory();
+        const store = new ProjectStore(mem.storage);
+        await store.open();
+        const made = await store.create("Mine", flows(BUILTIN.onRun));
+        const editedAt = store.summaryOf(made.id).editedAt;
+        const preview = { bounds: { x: 0, y: 0, w: 10, h: 10 }, blocks: [{ x: 0, y: 0, path: "M0 0H10V10H0Z", fill: "events" }] };
+        // an hour on, so an edit would show
+        setSystemTime(new Date(Date.now() + 3_600_000));
+        try {
+            await store.setPreview(made.id, preview);
+        } finally {
+            setSystemTime();
+        }
+        expect(store.summaryOf(made.id)).toMatchObject({ editedAt, preview });
+        expect(index(mem.files).projects[0]).toMatchObject({ editedAt, preview });
     });
 
     test("a change that fails says exactly what happened, and what wasn't done stays undone", async () => {

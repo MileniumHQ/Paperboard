@@ -96,7 +96,9 @@ export function createEditorFlows(options: {
     onNotice: (notice: Notice) => void;
     /** the flows are on the canvas */
     onLoaded: () => void;
-    /** the project was made with flows (a template) and has no miniature yet: its card gets one once they are drawn */
+    /** where opened flows start, in pixels from the top-left of the canvas that shows: clear of what floats over it */
+    start: () => { left: number; top: number };
+    /** the project has no miniature (a template's, or a block's, or one dropped as broken): its card gets one once its flows are drawn */
     needsPreview: () => boolean;
 }) {
     const service = options.service.calls;
@@ -417,6 +419,19 @@ export function createEditorFlows(options: {
         if (behind) void follow();
     }
 
+    /** Scrolls the canvas so its flows start at the top-left of what shows, as a project opens. */
+    function showFromStart(workspace: Blockly.WorkspaceSvg): void {
+        // drawn first: the canvas only scrolls as far as what is on it reaches
+        Blockly.renderManagement.triggerQueuedRenders(workspace);
+        // the blocks' own corner: the canvas's bounds take in what else it holds, such as a results tray
+        const stacks = workspace.getTopBlocks(false).map((block) => block.getBoundingRectangle());
+        const left = stacks.length ? Math.min(...stacks.map((r) => r.left)) : 0;
+        const top = stacks.length ? Math.min(...stacks.map((r) => r.top)) : 0;
+        const start = options.start();
+        // scrollX and scrollY put the origin that far from the top-left of what shows
+        workspace.scroll(start.left - left * workspace.scale, start.top - top * workspace.scale);
+    }
+
     /** Puts other flows on the canvas, the person looking at the same place of it. */
     function show(flows: SavedFlows): void {
         const workspace = canvas();
@@ -517,15 +532,14 @@ export function createEditorFlows(options: {
             await refreshBlocks(() => flows.schemas);
             if (!current() || closed) return;
             Blockly.serialization.workspaces.load(flows.workspace, workspace);
+            showFromStart(workspace);
             markAway();
             workspace.setIsReadOnly(false);
             setLoadError(null);
             setLoaded(true);
             stored = JSON.stringify(snapshot().workspace);
-            if (options.needsPreview() && workspace.getTopBlocks(false).length) {
-                stored = null;
-                saveNow().catch(notSaved);
-            }
+            const preview = options.needsPreview() ? canvasPreview(workspace) : null;
+            if (preview) service.setPreview({ project: options.project, preview }).catch(notSaved);
             options.onLoaded();
             // another window saved while these were on their way
             void follow();

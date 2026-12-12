@@ -62,6 +62,11 @@ export class LibraryFlyout extends Blockly.VerticalFlyout {
         if (shown) this.reflow();
     }
 
+    /** A collapsed Library takes no room: Blockly measures the canvas beside it from this. */
+    override getWidth(): number {
+        return this.shown ? super.getWidth() : 0;
+    }
+
     /** The list's own svg, which the Library's way in and out moves. */
     element(): SVGElement {
         return this.svgGroup_!;

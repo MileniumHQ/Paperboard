@@ -3,7 +3,7 @@
 // the same look as this panel's. Each panel gets a colour of its own, and its
 // blocks show its icon; a built-in block shows its own symbol.
 import * as Blockly from "blockly";
-import { token } from "./tokens";
+import { tokenHex } from "./tokens";
 import { BUILTIN_SECTIONS } from "./blockDefs";
 import { BUILTIN, computerOfBlock, parseChoiceBlockType, parsePropertyBlockType, parseRegistryBlockType, splitPanel } from "./names";
 
@@ -55,8 +55,8 @@ function darkened(hex: string, share: number): string {
 const edge = (hex: string) => darkened(hex, 0.72);
 
 function blocklyStyle(style: Style): Partial<Blockly.Theme.BlockStyle> {
-    const base = token(`--paper-${style.role}`);
-    const deep = token(`--paper-${style.role}-deep`);
+    const base = tokenHex(`--paper-${style.role}`);
+    const deep = tokenHex(`--paper-${style.role}-deep`);
     const fill = style.deep ? deep : base;
     return { colourPrimary: fill, colourSecondary: deep, colourTertiary: edge(fill) };
 }
@@ -294,6 +294,6 @@ export function blockFill(block: Blockly.Block): string {
  */
 export function progressFill(block: Blockly.Block): string {
     const style = styleOf(block);
-    const deep = token(`--paper-${style.role}-deep`);
+    const deep = tokenHex(`--paper-${style.role}-deep`);
     return style.deep ? darkened(deep, 0.82) : deep;
 }

@@ -73,9 +73,11 @@
 
 /* The Library (its rail, header and list) slides in from the start edge as
    one piece and goes back the same way, all of it by --library-slide (the
-   Library's whole width, which the editor measures). The list is Blockly's
-   svg, which Blockly places with its transform, so this moves it with
-   translate, which adds to that. */
+   Library's whole width, which the editor measures). The flows on the
+   canvas go along with it, from where they were to where the canvas beside
+   it puts them. The list and the flows are Blockly's svg, which Blockly
+   places with its transform, so this moves them with translate, which adds
+   to that. */
 .libraryEnter,
 .libraryExit {
     animation: libraryIn var(--paper-short-transition) var(--paper-ease-slide) both;
