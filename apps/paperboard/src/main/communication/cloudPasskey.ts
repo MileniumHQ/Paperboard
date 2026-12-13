@@ -4,10 +4,12 @@ import { t } from "../../shared/lang";
 
 // Only the authenticator and local code see the nonce. Loading Cloud's page here
 // would let the server answer with a key of its own instead of prompting the user.
-export async function approveComputerLink(origin: string, challenge: string, ids: string[]): Promise<WebAuthnAssertionPayload> {
+// The blank page stands at Cloud's web app origin, the passkeys' relying party,
+// in a throwaway session that reaches nothing on the network.
+export async function approveComputerLink(appOrigin: string, challenge: string, ids: string[]): Promise<WebAuthnAssertionPayload> {
     if (!process.versions.electron) throw new Error(t("account.passkeys.unsupported"));
     const { BrowserWindow } = await import("electron");
-    const site = new URL(process.env.PAPERBOARD_CLOUD_APP_ORIGIN?.trim() || origin);
+    const site = new URL(appOrigin);
     const parent = BrowserWindow.getFocusedWindow();
     const prompt = new BrowserWindow({
         parent: parent ?? undefined,

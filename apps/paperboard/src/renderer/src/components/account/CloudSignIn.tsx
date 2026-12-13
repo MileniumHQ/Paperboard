@@ -17,9 +17,9 @@ type Step = { kind: "intro" } | { kind: "code"; started: CloudSignInStartResult 
 export default function CloudSignIn(props: { open: boolean; onClose: () => void; host: CloudAccountHost; onSignedIn: () => void }) {
     const [step, setStep] = createSignal<Step>({ kind: "intro" });
     const start = createAction();
-    const signIn = props.host.signIn;
     const begin = () =>
         void start.run(t("account.signInFailed"), async () => {
+            const signIn = props.host.signIn;
             if (!signIn) throw new Error(t("account.signInUnavailable"));
             setStep({ kind: "code", started: await signIn.start() });
         });

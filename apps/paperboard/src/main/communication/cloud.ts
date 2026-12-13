@@ -4,9 +4,10 @@
 // - Persists desktop Bearer session securely in userData with 0600 permissions so
 //   users stay signed in across app restarts.
 // - Never exposes sessionToken or pollToken to the renderer process.
-// - Handles device-flow sign-in (opening verificationUrl in default browser +
-//   background polling), authenticated desktop actions, and local daemon mesh
-//   linking (pinning only the passkey that signs this daemon’s challenge).
+// - Handles device-flow sign-in (opening verificationUrl in default browser;
+//   main alone polls Cloud and the renderer reads what it found), authenticated
+//   desktop actions, and local daemon mesh linking (pinning only the passkey
+//   that signs this daemon’s challenge).
 
 import * as fs from "fs";
 import * as os from "os";
@@ -39,6 +40,8 @@ import { pushToShells } from "./shellPush";
 
 const CLOUD_SESSION_FILE = "cloud_session.json";
 const POLL_INTERVAL_MS = 2_000;
+const CLOUD_TIMEOUT_MS = 20_000;
+const LOCAL_TIMEOUT_MS = 15_000;
 
 interface StoredCloudSession {
     version: 1;
@@ -52,7 +55,18 @@ interface PendingApproval {
     approvalId: string;
     pollToken: string;
     expiresAt: number;
+    /** what main last heard from Cloud; an ended one stays readable until the code expires */
+    status: CloudSignInPollResult["status"];
     timer: ReturnType<typeof setInterval> | null;
+    checking: boolean;
+}
+
+/** The computer this app runs beside, as linking reaches it. */
+export interface LocalDaemon {
+    port: number;
+    token: string;
+    /** the name the app shows for it */
+    name?: string;
 }
 
 function isStoredCloudSession(v: unknown): v is StoredCloudSession {
@@ -78,8 +92,30 @@ export interface DesktopCloudDeps {
     fetchImpl?: typeof fetch;
     /** Optional origin override for tests. */
     originOverride?: string | null;
+    /** Optional app origin override for tests (defaults to the build's). */
+    appOriginOverride?: string | null;
     /** Optional callback when account state changes (defaults to pushToShell). */
     onStateChanged?: (state: CloudAccountState | null) => void;
+    /** How often main polls a sign-in (default 2s). */
+    pollIntervalMs?: number;
+    /** How long a Cloud request may take, body included (default 20s). */
+    requestTimeoutMs?: number;
+    /** Reaches the local daemon (defaults to the connection pool's local computer). */
+    localDaemon?: () => Promise<LocalDaemon>;
+    /** Asks the owner's passkey to sign the daemon's link challenge (defaults to the app's prompt). */
+    approveLink?: typeof approveComputerLink;
+}
+
+async function poolDaemon(): Promise<LocalDaemon> {
+    const local = connectionPool.getClient("local");
+    if (!local.getLocalCredentials()) {
+        await local.connect();
+    }
+    const creds = local.getLocalCredentials();
+    if (!creds) {
+        throw new Error(t("account.errors.computerNotReady"));
+    }
+    return { ...creds, name: connectionPool.listComputers().find((c) => c.id === "local")?.name };
 }
 
 export class DesktopCloudManager {
@@ -93,7 +129,18 @@ export class DesktopCloudManager {
     }
 
     getConfig(): CloudConfig {
-        return getCloudConfig(this.deps.originOverride);
+        return getCloudConfig(this.deps.originOverride, this.deps.appOriginOverride);
+    }
+
+    /** A call to the local daemon's Cloud routes, with its own credential. */
+    private localFetch(daemon: LocalDaemon, route: string, init: RequestInit = {}): Promise<Response> {
+        const headers = new Headers(init.headers);
+        headers.set("Authorization", `Bearer ${daemon.token}`);
+        return this.fetchImpl(`http://127.0.0.1:${daemon.port}/cloud/${route}`, {
+            ...init,
+            headers,
+            signal: AbortSignal.timeout(LOCAL_TIMEOUT_MS),
+        });
     }
 
     private requireOrigin(): string {
@@ -167,9 +214,11 @@ export class DesktopCloudManager {
             }
             headers.set("Authorization", `Bearer ${session.sessionToken}`);
         }
+        // one deadline covers the answer and its body
+        const signal = AbortSignal.timeout(this.deps.requestTimeoutMs ?? CLOUD_TIMEOUT_MS);
         let res: Response;
         try {
-            res = await this.fetchImpl(`${origin}${endpointPath}`, { ...init, headers });
+            res = await this.fetchImpl(`${origin}${endpointPath}`, { ...init, headers, signal });
         } catch (err) {
             logger.warn("[Cloud] request failed:", err);
             throw new Error(t("account.errors.offline"));
@@ -190,7 +239,13 @@ export class DesktopCloudManager {
             throw new Error(cloudErrorMessage(res.status, code));
         }
         if (res.status === 204) return undefined as T;
-        return await res.json() as T;
+        try {
+            return (await res.json()) as T;
+        } catch (err) {
+            if (!signal.aborted) throw err;
+            logger.warn("[Cloud] answer timed out:", err);
+            throw new Error(t("account.errors.offline"));
+        }
     }
 
     private async accountFetch<T extends CloudAccountState | { state: CloudAccountState }>(
@@ -233,26 +288,24 @@ export class DesktopCloudManager {
             throw new Error(t("account.errors.wrongSignInPage"));
         }
 
+        this.pruneApprovals();
         const entry: PendingApproval = {
             approvalId: started.approvalId,
             pollToken: started.pollToken,
             expiresAt: started.expiresAt,
+            status: "pending",
             timer: null,
+            checking: false,
         };
         this.pending.set(started.approvalId, entry);
 
-        // Poll in background until approved, denied, or expired.
+        // main alone asks Cloud, until approved, denied, or expired
         entry.timer = setInterval(() => {
-            void this.pollSignIn(started.approvalId)
-                .then((res) => {
-                    if (res.status !== "pending") {
-                        this.stopPending(started.approvalId);
-                    }
-                })
-                .catch((err) => {
-                    logger.debug("[Cloud] background device poll error:", err instanceof Error ? err.message : String(err));
-                });
-        }, POLL_INTERVAL_MS);
+            void this.checkApproval(entry).catch((err) => {
+                // quiet: a failed check is retried on the next tick, and the code's expiry ends them
+                logger.warn("[Cloud] sign-in check failed:", err instanceof Error ? err.message : String(err));
+            });
+        }, this.deps.pollIntervalMs ?? POLL_INTERVAL_MS);
         unrefTimer(entry.timer);
 
         await this.deps.openExternal(started.verificationUrl);
@@ -265,35 +318,46 @@ export class DesktopCloudManager {
         };
     }
 
-    private stopPending(approvalId: string): void {
-        const entry = this.pending.get(approvalId);
-        if (!entry) return;
+    private endApproval(entry: PendingApproval, status: CloudSignInPollResult["status"]): void {
         if (entry.timer) clearInterval(entry.timer);
-        this.pending.delete(approvalId);
+        entry.timer = null;
+        entry.status = status;
     }
 
-    async pollSignIn(approvalId: string): Promise<CloudSignInPollResult> {
-        const origin = this.requireOrigin();
-        const entry = this.pending.get(approvalId);
-        if (!entry) {
-            return { status: "expired" };
+    // ended sign-ins are kept until their code expires, so a late read still finds them
+    private pruneApprovals(): void {
+        const now = Date.now();
+        for (const [id, entry] of this.pending) {
+            if (entry.status !== "pending" && entry.expiresAt <= now) this.pending.delete(id);
         }
+    }
+
+    private async checkApproval(entry: PendingApproval): Promise<void> {
+        if (entry.checking || entry.status !== "pending") return;
         if (entry.expiresAt <= Date.now()) {
-            this.stopPending(approvalId);
-            return { status: "expired" };
+            this.endApproval(entry, "expired");
+            return;
         }
+        const origin = this.requireOrigin();
+        entry.checking = true;
+        let poll: CloudDeviceApprovalPoll;
+        try {
+            poll = await this.cloudFetch<CloudDeviceApprovalPoll>(
+                `/v1/auth/device/poll?approvalId=${encodeURIComponent(entry.approvalId)}`,
+                {
+                    method: "GET",
+                    requireAuth: false,
+                    headers: { "X-Poll-Token": entry.pollToken },
+                },
+            );
+        } finally {
+            entry.checking = false;
+        }
+        // signed out or started over meanwhile
+        if (this.pending.get(entry.approvalId) !== entry || entry.status !== "pending") return;
 
-        const poll = await this.cloudFetch<CloudDeviceApprovalPoll>(
-            `/v1/auth/device/poll?approvalId=${encodeURIComponent(approvalId)}`,
-            {
-                method: "GET",
-                requireAuth: false,
-                headers: { "X-Poll-Token": entry.pollToken },
-            },
-        );
-
-        if (poll.status === "approved" && poll.sessionToken && poll.sessionId) {
-            this.stopPending(approvalId);
+        if (poll.status === "approved") {
+            if (!poll.sessionToken || !poll.sessionId) throw new Error("Cloud approved the sign-in without a session");
             this.saveSession({
                 version: 1,
                 origin,
@@ -301,20 +365,29 @@ export class DesktopCloudManager {
                 sessionId: poll.sessionId,
                 expiresAt: poll.expiresAt ?? Date.now() + 30 * 24 * 60 * 60 * 1000,
             });
+            this.endApproval(entry, "approved");
             try {
-                const state = await this.getState();
-                this.onStateChanged(state);
+                this.onStateChanged(await this.getState());
             } catch (err) {
+                // quiet: signed in; the account menu loads the account itself and shows why it can't
                 logger.warn("[Cloud] failed to fetch state after sign-in:", err);
             }
-            return { status: "approved" };
+            return;
         }
+        if (poll.status === "denied" || poll.status === "expired") this.endApproval(entry, poll.status);
+    }
 
-        if (poll.status === "denied" || poll.status === "expired") {
-            this.stopPending(approvalId);
-        }
+    /** What main last heard about a sign-in; it never asks Cloud itself. */
+    pollSignIn(approvalId: string): CloudSignInPollResult {
+        const entry = this.pending.get(approvalId);
+        if (!entry) return { status: "expired" };
+        if (entry.status === "pending" && entry.expiresAt <= Date.now()) this.endApproval(entry, "expired");
+        return { status: entry.status };
+    }
 
-        return { status: poll.status };
+    private dropApprovals(): void {
+        for (const entry of this.pending.values()) this.endApproval(entry, "expired");
+        this.pending.clear();
     }
 
     async signOut(): Promise<void> {
@@ -327,9 +400,7 @@ export class DesktopCloudManager {
                 logger.warn("[Cloud] logout request failed (clearing local session anyway):", err);
             }
         }
-        for (const id of [...this.pending.keys()]) {
-            this.stopPending(id);
-        }
+        this.dropApprovals();
         this.clearSession();
         this.onStateChanged(null);
     }
@@ -399,19 +470,13 @@ export class DesktopCloudManager {
                 );
                 // If unlinking this local computer, also clear its local trust store.
                 try {
-                    const local = connectionPool.getClient("local");
-                    const creds = local.getLocalCredentials();
+                    const creds = connectionPool.getClient("local").getLocalCredentials();
                     if (creds) {
-                        const statusRes = await this.fetchImpl(`http://127.0.0.1:${creds.port}/cloud/status`, {
-                            headers: { Authorization: `Bearer ${creds.token}` },
-                        });
+                        const statusRes = await this.localFetch(creds, "status");
                         if (statusRes.ok) {
                             const localStatus = (await statusRes.json()) as { computerId?: string | null };
                             if (localStatus.computerId === req.computerId) {
-                                await this.fetchImpl(`http://127.0.0.1:${creds.port}/cloud/unlink`, {
-                                    method: "POST",
-                                    headers: { Authorization: `Bearer ${creds.token}` },
-                                });
+                                await this.localFetch(creds, "unlink", { method: "POST" });
                             }
                         }
                     }
@@ -445,25 +510,15 @@ export class DesktopCloudManager {
      */
     async linkLocalMesh(args?: CloudLinkMeshArgs): Promise<CloudLinkMeshResult> {
         const origin = this.requireOrigin();
+        const appOrigin = this.getConfig().appOrigin ?? origin;
         const currentSession = this.readSession();
         const accountState = await this.accountFetch<CloudAccountState>("/v1/account", { method: "GET" });
         if (!accountState.passkeys.length) {
             throw new Error(t("account.errors.noPasskeys"));
         }
 
-        const local = connectionPool.getClient("local");
-        if (!local.getLocalCredentials()) {
-            await local.connect();
-        }
-        const creds = local.getLocalCredentials();
-        if (!creds) {
-            throw new Error(t("account.errors.computerNotReady"));
-        }
-
-        const statusRes = await this.fetchImpl(`http://127.0.0.1:${creds.port}/cloud/status`, {
-            method: "GET",
-            headers: { Authorization: `Bearer ${creds.token}` },
-        });
+        const daemon = await (this.deps.localDaemon ?? poolDaemon)();
+        const statusRes = await this.localFetch(daemon, "status");
         if (!statusRes.ok) {
             throw new Error(t("account.errors.computerStatus", { status: statusRes.status }));
         }
@@ -474,27 +529,29 @@ export class DesktopCloudManager {
             meshId?: string | null;
         };
 
-        const challengeRes = await this.fetchImpl(`http://127.0.0.1:${creds.port}/cloud/link/challenge`, {
-            method: "POST",
-            headers: { Authorization: `Bearer ${creds.token}` },
-        });
+        const challengeRes = await this.localFetch(daemon, "link/challenge", { method: "POST" });
         if (!challengeRes.ok) throw new Error(t("account.errors.computerStatus", { status: challengeRes.status }));
         const { challenge } = await challengeRes.json() as { challenge: string };
-        const assertion = await approveComputerLink(origin, challenge, accountState.passkeys.map((key) => key.id));
+        const assertion = await (this.deps.approveLink ?? approveComputerLink)(
+            appOrigin,
+            challenge,
+            accountState.passkeys.map((key) => key.id),
+        );
         if (!currentSession || this.readSession()?.sessionId !== currentSession.sessionId) {
             throw new Error(t("account.errors.signedOut"));
         }
         const passkey = accountState.passkeys.find((key) => key.id === assertion.id);
         if (!passkey) throw new Error(t("account.errors.noPasskeys"));
 
-        const ownComputer = connectionPool.listComputers().find((c) => c.id === "local");
         const computerId = daemonStatus.localComputerId;
         const existingMeshId =
             args?.meshId ||
             (daemonStatus.accountId === accountState.account.id && daemonStatus.meshId) ||
             accountState.computers.find((c) => c.meshId)?.meshId ||
             `m-${crypto.randomBytes(8).toString("hex")}`;
-        const name = args?.computerName || ownComputer?.name || os.hostname();
+        const name = args?.computerName || daemon.name || os.hostname();
+        // a computer the account already had keeps its Cloud link if this one fails
+        const wasLinked = accountState.computers.some((c) => c.id === computerId);
 
         const linked = await this.cloudFetch<{ computerId: string; daemonToken: string }>(
             "/v1/computers/link",
@@ -513,30 +570,33 @@ export class DesktopCloudManager {
             },
         );
 
-        if (this.readSession()?.sessionId !== currentSession.sessionId) throw new Error(t("account.errors.signedOut"));
-        if (linked.computerId !== computerId) throw new Error(t("account.errors.reauth"));
-        const pinRes = await this.fetchImpl(`http://127.0.0.1:${creds.port}/cloud/link`, {
-            method: "POST",
-            headers: {
-                Authorization: `Bearer ${creds.token}`,
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-                computerId,
-                accountId: accountState.account.id,
-                cloudOrigin: origin,
-                daemonToken: linked.daemonToken,
-                meshId: existingMeshId,
-                passkey: { id: passkey.id, publicKeyCose: passkey.publicKeyCose, algorithm: passkey.algorithm, name: passkey.name },
-                assertion,
-            }),
-        });
-        if (!pinRes.ok) {
-            const errText = await pinRes.text().catch(() => {
-                // quiet: body is best-effort context for the error thrown on the next line
-                return "";
+        try {
+            if (this.readSession()?.sessionId !== currentSession.sessionId) throw new Error(t("account.errors.signedOut"));
+            if (linked.computerId !== computerId) throw new Error(t("account.errors.reauth"));
+            const pinRes = await this.localFetch(daemon, "link", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    computerId,
+                    accountId: accountState.account.id,
+                    cloudOrigin: origin,
+                    appOrigin,
+                    daemonToken: linked.daemonToken,
+                    meshId: existingMeshId,
+                    passkey: { id: passkey.id, publicKeyCose: passkey.publicKeyCose, algorithm: passkey.algorithm, name: passkey.name },
+                    assertion,
+                }),
             });
-            throw new Error(t("account.errors.pinFailed", { status: pinRes.status, detail: errText }));
+            if (!pinRes.ok) {
+                const errText = await pinRes.text().catch(() => {
+                    // quiet: body is best-effort context for the error thrown on the next line
+                    return "";
+                });
+                throw new Error(t("account.errors.pinFailed", { status: pinRes.status, detail: errText }));
+            }
+        } catch (err) {
+            if (!wasLinked) await this.forgetHalfLink(linked.computerId);
+            throw err;
         }
 
         const refreshed = await this.accountFetch<CloudAccountState>("/v1/account", { method: "GET" });
@@ -550,10 +610,19 @@ export class DesktopCloudManager {
         };
     }
 
-    dispose(): void {
-        for (const id of [...this.pending.keys()]) {
-            this.stopPending(id);
+    // Cloud listed a computer that never took its link: take it back off, so
+    // the account doesn't show one it can't reach
+    private async forgetHalfLink(computerId: string): Promise<void> {
+        try {
+            await this.cloudFetch<unknown>(`/v1/computers/${encodeURIComponent(computerId)}`, { method: "DELETE" });
+        } catch (err) {
+            // quiet: the link's own failure is what the person sees; this one only leaves a stale entry to remove
+            logger.warn("[Cloud] couldn't take back a half-made computer link:", err);
         }
+    }
+
+    dispose(): void {
+        this.dropApprovals();
     }
 }
 

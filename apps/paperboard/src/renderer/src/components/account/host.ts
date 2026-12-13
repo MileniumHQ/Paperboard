@@ -37,8 +37,12 @@ export interface CloudAccountHost {
     open: (url: string) => void;
     /** this place has a session */
     signedIn: Accessor<boolean>;
-    /** the account as it changes elsewhere: a sign-in finishing, a session revoked */
-    pushed?: Accessor<CloudAccountState | null>;
+    /**
+     * the account as it changes elsewhere: a sign-in finishing, a session
+     * revoked (null: signed out). undefined until the first change; every
+     * change notifies, even one equal to the last.
+     */
+    pushed?: Accessor<CloudAccountState | null | undefined>;
     /** links the computer this app runs with to the account; only where one runs beside it */
     linkComputer?: () => Promise<CloudAccountState>;
     /** the desktop's sign-in, which a browser approves */
@@ -74,7 +78,7 @@ export async function startDesktopCloud(): Promise<void> {
     const config = await ipc.invoke("cloud:config");
     if (!config.enabled || !config.origin) return;
     const origin = config.origin;
-    const [pushed, setPushed] = createSignal<CloudAccountState | null>(null);
+    const [pushed, setPushed] = createSignal<CloudAccountState | null | undefined>(undefined, { equals: false });
     const [signedIn, setSignedIn] = createSignal(false);
     ipc.on("cloud-state-changed", (state) => {
         setPushed(state);

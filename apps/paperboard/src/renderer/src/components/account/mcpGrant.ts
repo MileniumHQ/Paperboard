@@ -1,5 +1,5 @@
 // Signing an MCP grant with a passkey: the owner's consent page signs exactly
-// what the daemon checks (apps/daemon/src/cloud/relayClient.ts,
+// what the daemon checks (apps/daemon/src/cloud/mcpGrant.ts,
 // computeMcpGrantChallenge), so a computer runs tools only for what its
 // owner approved, whatever Cloud says.
 import { sha256, type McpScope, type McpSignedGrant } from "@mileniumhq/paperapi/cloud";
