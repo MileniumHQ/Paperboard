@@ -43,6 +43,8 @@ export interface CloudLinkRecord {
     computerId: string;
     accountId: string;
     cloudOrigin: string;
+    /** Origin of Cloud's web app, whose host is the passkeys' relying party. */
+    appOrigin: string;
     daemonToken: string;
     meshId: string;
     /** Base64url-encoded 32-byte symmetric mesh secret (never sent to Cloud). */
@@ -64,6 +66,8 @@ interface CloudTrustState {
     pinnedPasskeys: Record<string, PinnedPasskey>;
     /** Indexed by the authenticated LAN computer, which can relink under a new Cloud id. */
     peerKeys?: Record<string, { computerId: string; publicKey: string }>;
+    /** Highest mesh fact version this computer published, so a clock set back can't reuse one. */
+    meshVersion?: number;
 }
 
 export interface DaemonIdentityKeyPair {
@@ -103,6 +107,8 @@ function isLinkRecord(v: unknown): v is CloudLinkRecord {
         v.accountId.length > 0 &&
         typeof v.cloudOrigin === "string" &&
         v.cloudOrigin.length > 0 &&
+        typeof v.appOrigin === "string" &&
+        v.appOrigin.length > 0 &&
         typeof v.daemonToken === "string" &&
         v.daemonToken.length > 0 &&
         typeof v.meshId === "string" &&
@@ -132,6 +138,9 @@ function isTrustState(v: unknown): v is CloudTrustState {
         for (const peer of Object.values(v.peerKeys)) {
             if (!isRecord(peer) || typeof peer.computerId !== "string" || !isKey(peer.publicKey)) return false;
         }
+    }
+    if (v.meshVersion !== undefined && (typeof v.meshVersion !== "number" || !Number.isSafeInteger(v.meshVersion))) {
+        return false;
     }
     if (!isRecord(v.pinnedPasskeys)) return false;
     for (const [k, entry] of Object.entries(v.pinnedPasskeys)) {
@@ -167,6 +176,7 @@ export class CloudTrustStore {
             link: loaded.link ? { ...loaded.link } : null,
             pinnedPasskeys: { ...loaded.pinnedPasskeys },
             peerKeys: { ...loaded.peerKeys },
+            ...(loaded.meshVersion !== undefined ? { meshVersion: loaded.meshVersion } : {}),
         };
     }
 
@@ -304,6 +314,21 @@ export class CloudTrustStore {
         return { ...offer, meshId: next.meshId, meshSecret: next.meshSecret };
     }
 
+    /** The next mesh fact version: past every one published before, even if the clock went back. */
+    nextMeshVersion(): number {
+        const version = Math.max((this.state.meshVersion ?? 0) + 1, Date.now());
+        this.state.meshVersion = version;
+        this.save();
+        return version;
+    }
+
+    /** Cloud holds a newer envelope of ours (from before a restore): number past it. */
+    raiseMeshVersion(published: number): void {
+        if (!Number.isSafeInteger(published) || published <= (this.state.meshVersion ?? 0)) return;
+        this.state.meshVersion = published;
+        this.save();
+    }
+
     getMeshSecretBytes(): Uint8Array<ArrayBuffer> {
         if (!this.state.link) {
             throw new Error("Computer is not linked to Paperboard Cloud");
@@ -352,6 +377,7 @@ export class CloudTrustStore {
         computerId: string;
         accountId: string;
         cloudOrigin: string;
+        appOrigin: string;
         daemonToken: string;
         meshId: string;
         passkey: PinnedPasskeyInput;
@@ -361,20 +387,22 @@ export class CloudTrustStore {
         const proof = this.linkChallenge;
         this.linkChallenge = undefined;
         if (!proof || proof.expiresAt <= Date.now()) throw new Error("Missing or expired link challenge");
-        const origin = new URL(opts.cloudOrigin);
-        if (!["https:", "http:"].includes(origin.protocol) || !opts.accountId || !opts.computerId || !opts.daemonToken || !opts.meshId) {
+        const origin = webOrigin(opts.cloudOrigin);
+        const appOrigin = webOrigin(opts.appOrigin);
+        if (!opts.accountId || !opts.computerId || !opts.daemonToken || !opts.meshId) {
             throw new Error("Invalid Cloud link");
         }
         const passkey = await this.validatePasskeyInput(opts.passkey);
-        const verified = await verifyProof(origin.origin, proof.challenge, passkey, opts.assertion);
+        const verified = await verifyProof(appOrigin, proof.challenge, passkey, opts.assertion);
         await this.getIdentityKeyPair();
         if (this.linkGeneration !== generation || proof.expiresAt <= Date.now()) throw new Error("Link challenge superseded or expired");
         const previous = this.state.link;
-        const sameMesh = previous?.accountId === opts.accountId && previous.cloudOrigin === origin.origin && previous.meshId === opts.meshId;
+        const sameMesh = previous?.accountId === opts.accountId && previous.cloudOrigin === origin && previous.meshId === opts.meshId;
         const link: CloudLinkRecord = {
             computerId: opts.computerId,
             accountId: opts.accountId,
-            cloudOrigin: origin.origin,
+            cloudOrigin: origin,
+            appOrigin,
             daemonToken: opts.daemonToken,
             meshId: opts.meshId,
             meshSecret: sameMesh ? previous.meshSecret : base64UrlEncode(randomBytes(32)),
@@ -396,7 +424,7 @@ export class CloudTrustStore {
         if (!authorizingAssertion?.id) throw new Error("Missing passkey assertion");
         const authorizer = this.getPinnedPasskey(authorizingAssertion.id);
         if (!authorizer) throw new Error("Authorizing passkey is not pinned on this computer");
-        const verified = await verifyProof(link.cloudOrigin, proof.challenge, authorizer, authorizingAssertion);
+        const verified = await verifyProof(link.appOrigin, proof.challenge, authorizer, authorizingAssertion);
         const validated = await this.validatePasskeyInput(proof.passkey);
         if (this.state.link !== link || this.getPinnedPasskey(authorizer.id)?.signCount !== authorizer.signCount ||
             proof.expiresAt <= Date.now()) throw new Error("Passkey authorization expired");
@@ -444,17 +472,27 @@ function freshChallenge() {
     return { challenge: base64UrlEncode(randomBytes(32)), expiresAt: Date.now() + 120_000 };
 }
 
-function verifyProof(origin: string, challenge: string, key: PinnedPasskey, assertion: WebAuthnAssertionPayload) {
+function webOrigin(raw: string): string {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Invalid Cloud link");
+    return url.origin;
+}
+
+/** Where the account's passkeys sign: Cloud's web app, whose host is their relying party. */
+export function passkeySite(appOrigin: string): { expectedRpId: string; expectedOrigins: string[] } {
+    const app = new URL(appOrigin);
+    return { expectedRpId: app.hostname, expectedOrigins: [app.origin] };
+}
+
+function verifyProof(appOrigin: string, challenge: string, key: PinnedPasskey, assertion: WebAuthnAssertionPayload) {
     if (assertion?.type !== "public-key" || assertion.id !== key.id || assertion.rawId !== key.id) {
         throw new Error("Passkey credential does not match the assertion");
     }
-    const app = new URL(process.env.PAPERBOARD_CLOUD_APP_ORIGIN?.trim() || origin);
     return verifyWebAuthnAssertion({
         payload: assertion,
         publicKeyCose: key.publicKeyCose,
         expectedChallenge: challenge,
-        expectedRpId: app.hostname,
-        expectedOrigins: [app.origin],
+        ...passkeySite(appOrigin),
         previousSignCount: key.signCount,
         requireUserVerification: true,
     });

@@ -2,9 +2,9 @@ import "testkit/setup";
 import { startCrane, type CraneProcess } from "testkit/crane";
 import { dataDir } from "testkit/fs";
 import { pairCranes } from "testkit/pairing";
-import { waitFor, TEST_TIMEOUT_MS } from "testkit/wait";
+import { waitFor, within, TEST_TIMEOUT_MS } from "testkit/wait";
 import { createServer } from "node:http";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -29,6 +29,7 @@ import {
     type RelayClientHello,
     type RelayDaemonHello,
     type RelayEncryptedFrame,
+    type RelayRoutedMessage,
     type RelayWireMessage,
     type TunnelInnerMessage,
     type WebAuthnAssertionPayload,
@@ -41,6 +42,9 @@ import {
     CloudTrustStore,
     computeMcpGrantChallenge,
     DaemonRelaySession,
+    loopbackCraneFrame,
+    MAX_CRANES_PER_SESSION,
+    readCapped,
 } from "../src/cloud/index";
 
 const encoder = new TextEncoder();
@@ -166,15 +170,24 @@ async function createVirtualPasskey(id: string, name = "Test Passkey"): Promise<
 async function createLinkedTrustStore(
     dir: string,
     passkey: VirtualPasskey,
-    opts: { computerId?: string; accountId?: string; cloudOrigin?: string; meshId?: string; daemonToken?: string } = {},
+    opts: {
+        computerId?: string;
+        accountId?: string;
+        cloudOrigin?: string;
+        appOrigin?: string;
+        meshId?: string;
+        daemonToken?: string;
+    } = {},
     store = new CloudTrustStore(dir),
 ): Promise<CloudTrustStore> {
-    const origin = opts.cloudOrigin ?? "https://cloud.paperboard.dev";
+    const cloudOrigin = opts.cloudOrigin ?? "https://cloud.paperboard.dev";
+    const origin = opts.appOrigin ?? cloudOrigin;
     const { challenge } = store.issueLinkChallenge();
     await store.linkLocal({
         computerId: opts.computerId ?? "comp-alpha",
         accountId: opts.accountId ?? "acct-1",
-        cloudOrigin: origin,
+        cloudOrigin,
+        appOrigin: origin,
         daemonToken: opts.daemonToken ?? "daemon-tok-secret",
         meshId: opts.meshId ?? "mesh-1",
         passkey,
@@ -192,7 +205,7 @@ describe("CloudTrustStore", () => {
             const other = await createVirtualPasskey("owner");
             const origin = "https://cloud.paperboard.dev";
             const site = { origin, rpId: "cloud.paperboard.dev" };
-            const link = { passkey, cloudOrigin: origin, computerId: "c", accountId: "a", meshId: "m", daemonToken: "token" };
+            const link = { passkey, cloudOrigin: origin, appOrigin: origin, computerId: "c", accountId: "a", meshId: "m", daemonToken: "token" };
             const first = store.issueLinkChallenge();
             expect(base64UrlDecode(first.challenge)).toHaveLength(32);
             const unsigned = await passkey.signAssertion({ ...site, challenge: first.challenge, userVerified: false });
@@ -816,17 +829,16 @@ describe("DaemonRelaySession E2E Handshake & Security Boundary", () => {
                 );
 
                 const authPromise = nextMessage();
-                ws.send(
-                    JSON.stringify({
-                        type: "e2e:client_auth",
-                        authKind: "passkey",
-                        assertion: await ownerKey.signAssertion({
-                            challenge: base64UrlEncode(transcriptHash),
-                            rpId: "127.0.0.1",
-                            origin: `http://127.0.0.1:${port}`,
-                        }),
-                    } satisfies RelayClientAuth),
-                );
+                const auth: RelayClientAuth = {
+                    type: "e2e:client_auth",
+                    authKind: "passkey",
+                    assertion: await ownerKey.signAssertion({
+                        challenge: base64UrlEncode(transcriptHash),
+                        rpId: "127.0.0.1",
+                        origin: `http://127.0.0.1:${port}`,
+                    }),
+                };
+                ws.send(JSON.stringify({ ...auth, clientId: `ws-client-${i}` } satisfies RelayRoutedMessage));
                 const authRes = (await authPromise) as RelayAuthResult;
                 expect(authRes.ok).toBe(true);
 
@@ -836,7 +848,7 @@ describe("DaemonRelaySession E2E Handshake & Security Boundary", () => {
                     id: "r-1",
                     method: "panels:list",
                 } satisfies TunnelInnerMessage);
-                ws.send(JSON.stringify({ type: "e2e:frame", ...reqFrame }));
+                ws.send(JSON.stringify({ type: "e2e:frame", ...reqFrame, clientId: `ws-client-${i}` } satisfies RelayRoutedMessage));
 
                 const replyWire = (await rpcPromise) as RelayEncryptedFrame;
                 const replyInner = await clientCipher.decryptJson<TunnelInnerMessage>(
@@ -884,7 +896,7 @@ describe("CloudMeshSync", () => {
             const { localComputerId, identityPublicKey } = await request(crane, "status");
             const { challenge } = await request(crane, "link/challenge", {});
             const assertion = await owner.signAssertion({ ...site, challenge });
-            const link = { computerId: localComputerId, accountId: "home", cloudOrigin: origin, daemonToken: "daemon", meshId, passkey: owner, assertion };
+            const link = { computerId: localComputerId, accountId: "home", cloudOrigin: origin, appOrigin: origin, daemonToken: "daemon", meshId, passkey: owner, assertion };
             await request(crane, "link", link);
             await expect(request(crane, "link", link)).rejects.toThrow("challenge");
             return { crane, id: localComputerId, identityPublicKey, load: () => new CloudTrustStore(path.join(crane.dataDir, "local")) };
@@ -1002,4 +1014,340 @@ describe("CloudMeshSync", () => {
             server.close();
         }
     }, TEST_TIMEOUT_MS * 2);
+});
+
+/** Frames a fake relay heard from the daemon, taken out as a test waits for each. */
+function relayInbox(ws: WebSocket) {
+    const queue: Record<string, unknown>[] = [];
+    ws.on("message", (raw) => queue.push(JSON.parse(raw.toString("utf8")) as Record<string, unknown>));
+    return {
+        queue,
+        next: (what: string, match: (frame: Record<string, unknown>) => boolean) =>
+            waitFor(what, () => {
+                const at = queue.findIndex(match);
+                return at >= 0 ? queue.splice(at, 1)[0] : undefined;
+            }),
+    };
+}
+
+/** A client signing in to the daemon through a fake relay, as Cloud's DeviceLink hands its frames over. */
+async function relayClientHandshake(
+    ws: WebSocket,
+    inbox: ReturnType<typeof relayInbox>,
+    clientId: string,
+    passkey: VirtualPasskey,
+    site: { rpId: string; origin: string },
+    beforeAuth?: () => Promise<void>,
+) {
+    const hybrid = await generateHybridClientKeyPair();
+    ws.send(JSON.stringify({
+        type: "e2e:client_hello",
+        algorithm: CLOUD_E2E_ALG,
+        clientId,
+        x25519PublicKey: base64UrlEncode(hybrid.x25519PublicKeyRaw),
+        mlKemPublicKey: base64UrlEncode(hybrid.mlKemPublicKey),
+    } satisfies RelayClientHello));
+    const hello = (await inbox.next("the daemon's hello", (f) => f.clientId === clientId && f.type === "e2e:daemon_hello")) as unknown as RelayDaemonHello;
+    const daemonX25519 = base64UrlDecode(hello.x25519PublicKey);
+    const mlKemCiphertext = base64UrlDecode(hello.mlKemCiphertext);
+    const transcriptHash = await computeHandshakeTranscriptHash({
+        computerId: hello.computerId,
+        daemonNonce: base64UrlDecode(hello.daemonNonce),
+        clientX25519PublicKey: hybrid.x25519PublicKeyRaw,
+        clientMlKemPublicKey: hybrid.mlKemPublicKey,
+        daemonX25519PublicKey: daemonX25519,
+        mlKemCiphertext,
+    });
+    const sharedSecret = await clientFinishHybrid(hybrid, daemonX25519, mlKemCiphertext);
+    const cipher = new E2ETunnelCipher("client", await deriveTunnelSessionKeys(sharedSecret, transcriptHash));
+    await beforeAuth?.();
+    const auth: RelayClientAuth = {
+        type: "e2e:client_auth",
+        authKind: "passkey",
+        assertion: await passkey.signAssertion({ ...site, challenge: base64UrlEncode(transcriptHash) }),
+    };
+    ws.send(JSON.stringify({ ...auth, clientId } satisfies RelayRoutedMessage));
+    const result = (await inbox.next("the auth result", (f) => f.clientId === clientId && f.type === "e2e:auth_result")) as unknown as RelayAuthResult;
+    const send = async (inner: TunnelInnerMessage) => {
+        ws.send(JSON.stringify({ type: "e2e:frame", ...(await cipher.encryptJson(inner)), clientId } satisfies RelayRoutedMessage));
+    };
+    const receive = async (what: string) => {
+        const wire = (await inbox.next(what, (f) => f.clientId === clientId && f.type === "e2e:frame")) as unknown as RelayEncryptedFrame;
+        return cipher.decryptJson<TunnelInnerMessage>(wire.seq, wire.ciphertext);
+    };
+    return { result, send, receive };
+}
+
+/** A fake Cloud relay for one linked in-process CloudRelayClient. */
+async function fakeRelay(dir: string, handlers: ConstructorParameters<typeof CloudRelayClient>[0]["handlers"], options: { autoPong?: boolean; heartbeatMs?: number } = {}) {
+    const wss = new WebSocketServer({ port: 0, host: "127.0.0.1", autoPong: options.autoPong ?? true });
+    await new Promise<void>((resolve) => wss.once("listening", () => resolve()));
+    const port = (wss.address() as { port: number }).port;
+    const owner = await createVirtualPasskey("pk-owner");
+    const store = await createLinkedTrustStore(dir, owner, { cloudOrigin: `http://127.0.0.1:${port}` });
+    const sockets: WebSocket[] = [];
+    wss.on("connection", (ws) => sockets.push(ws));
+    const relay = new CloudRelayClient({ trustStore: store, handlers, initialBackoffMs: 10, heartbeatMs: options.heartbeatMs });
+    relay.start();
+    const ws = await waitFor("the daemon to reach the relay", () => sockets[0]);
+    return {
+        ws,
+        sockets,
+        store,
+        owner,
+        site: { rpId: "127.0.0.1", origin: `http://127.0.0.1:${port}` },
+        async stop() {
+            relay.stop();
+            for (const client of wss.clients) client.terminate();
+            await new Promise<void>((resolve) => wss.close(() => resolve()));
+        },
+    };
+}
+
+describe("Cloud hardening", () => {
+    test("passkeys verify against the linked app origin, not Cloud's API origin, across a restart", async () => {
+        const dir = makeTempDir();
+        try {
+            const owner = await createVirtualPasskey("pk-owner");
+            const second = await createVirtualPasskey("pk-second");
+            await createLinkedTrustStore(dir, owner, {
+                cloudOrigin: "https://api.paperboard.dev",
+                appOrigin: "https://app.paperboard.dev",
+            });
+            const store = new CloudTrustStore(dir);
+            expect(store.getLink()?.appOrigin).toBe("https://app.paperboard.dev");
+            const api = { rpId: "api.paperboard.dev", origin: "https://api.paperboard.dev" };
+            const app = { rpId: "app.paperboard.dev", origin: "https://app.paperboard.dev" };
+            const first = store.issuePinChallenge(second);
+            await expect(store.pinPasskeyWithAssertion(await owner.signAssertion({ ...api, challenge: first.challenge }))).rejects.toThrow("origin");
+            const { challenge } = store.issuePinChallenge(second);
+            await store.pinPasskeyWithAssertion(await owner.signAssertion({ ...app, challenge }));
+            expect(store.getPinnedPasskeyIds().sort()).toEqual(["pk-owner", "pk-second"]);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("mesh fact versions keep rising across a restart even when the clock goes back", async () => {
+        const dir = makeTempDir();
+        const clock = spyOn(Date, "now");
+        try {
+            const store = await createLinkedTrustStore(dir, await createVirtualPasskey("pk-owner"));
+            const first = store.nextMeshVersion();
+            clock.mockReturnValue(first - 3_600_000);
+            const restarted = new CloudTrustStore(dir);
+            expect(restarted.nextMeshVersion()).toBe(first + 1);
+            // Cloud holds a newer envelope of ours, from before a restore
+            restarted.raiseMeshVersion(first + 500);
+            expect(new CloudTrustStore(dir).nextMeshVersion()).toBe(first + 501);
+        } finally {
+            clock.mockRestore();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("a session that doesn't finish signing in is closed, and one holds a bounded number of sockets", async () => {
+        const dir = makeTempDir();
+        try {
+            const owner = await createVirtualPasskey("pk-owner");
+            const store = await createLinkedTrustStore(dir, owner);
+            const sent: RelayWireMessage[] = [];
+            const stalled = new DaemonRelaySession({ trustStore: store, handlers: {}, send: (m) => sent.push(m), handshakeTimeoutMs: 20 });
+            const hybrid = await generateHybridClientKeyPair();
+            await stalled.handleMessage({
+                type: "e2e:client_hello",
+                algorithm: CLOUD_E2E_ALG,
+                clientId: "slow",
+                x25519PublicKey: base64UrlEncode(hybrid.x25519PublicKeyRaw),
+                mlKemPublicKey: base64UrlEncode(hybrid.mlKemPublicKey),
+            });
+            await waitFor("the handshake to time out", () => stalled.getState() === "closed");
+            expect(sent.at(-1)).toEqual({ type: "e2e:auth_result", ok: false, error: "Handshake timed out" });
+
+            let opened = 0;
+            const { session, sent: out, clientCipher } = await openPasskeySession(makeTempDir(), {
+                onCraneStream: () => {
+                    opened += 1;
+                    return {
+                        send: () => {
+                            // quiet: the test counts sockets, not frames
+                        },
+                        close: () => {
+                            // quiet: nothing to release in the fake socket
+                        },
+                    };
+                },
+            });
+            for (let i = 0; i <= MAX_CRANES_PER_SESSION; i++) {
+                const frame = await clientCipher.encryptJson({ kind: "crane", data: "{}", channel: `panel-${i}` } satisfies TunnelInnerMessage);
+                await session.handleMessage({ type: "e2e:frame", ...frame });
+            }
+            expect(opened).toBe(MAX_CRANES_PER_SESSION);
+            const wire = await waitFor("the refusal", () => out[0] as RelayEncryptedFrame | undefined);
+            expect(await clientCipher.decryptJson(wire.seq, wire.ciphertext)).toEqual({
+                kind: "crane_closed",
+                reason: "Too many open sockets on this session",
+                channel: `panel-${MAX_CRANES_PER_SESSION}`,
+            });
+            session.close("done");
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("the relay routes frames only by the client they name", async () => {
+        const dir = makeTempDir();
+        const relay = await fakeRelay(dir, { onRpcRequest: async (req) => ({ result: req.method }) });
+        try {
+            const inbox = relayInbox(relay.ws);
+            const client = await relayClientHandshake(relay.ws, inbox, "browser-1", relay.owner, relay.site, async () => {
+                // stray frames, with no client or another one, used to reach the only session and close it
+                relay.ws.send(JSON.stringify({ type: "e2e:frame", seq: 0, ciphertext: "AAAA" }));
+                relay.ws.send(JSON.stringify({ type: "e2e:frame", seq: 0, ciphertext: "AAAA", clientId: "stranger" }));
+                relay.ws.send(Buffer.from(JSON.stringify({ type: "relay:ping", ts: 7 })));
+                await inbox.next("the pong", (f) => f.type === "relay:pong" && f.ts === 7);
+            });
+            expect(client.result).toMatchObject({ type: "e2e:auth_result", ok: true });
+            await client.send({ kind: "rpc_request", id: "r-1", method: "panels:list" });
+            expect(await client.receive("the RPC answer")).toEqual({ kind: "rpc_response", id: "r-1", result: "panels:list" });
+        } finally {
+            await relay.stop();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("direct MCP requests answer malformed or out-of-scope grants with an error", async () => {
+        const dir = makeTempDir();
+        const called: unknown[] = [];
+        const relay = await fakeRelay(dir, {
+            onMcpRequest: async (req) => {
+                called.push(req.payload);
+                return { jsonrpc: "2.0", id: 9, result: { tools: [{ name: "read_block" }, { name: "run_block" }] } };
+            },
+        });
+        try {
+            const inbox = relayInbox(relay.ws);
+            const base = {
+                version: 1 as const,
+                grantId: "g-1",
+                accountId: "acct-1",
+                clientId: "agent",
+                clientName: "Agent",
+                scopes: ["read"] as McpScope[],
+                computerIds: ["comp-alpha"],
+                issuedAt: 1,
+                expiresAt: Date.now() + 60_000,
+                passkeyId: relay.owner.id,
+            };
+            const grant: McpSignedGrant = {
+                ...base,
+                webauthn: await relay.owner.signAssertion({ ...relay.site, challenge: await computeMcpGrantChallenge(base) }),
+            };
+            const ask = async (id: string, sentGrant: unknown, payload: unknown) => {
+                relay.ws.send(JSON.stringify({ kind: "mcp_request", id, grant: sentGrant, payload }));
+                const reply = await inbox.next(`the answer to ${id}`, (f) => f.kind === "mcp_response" && f.id === id);
+                return reply.payload as { id?: unknown; error?: { code: number; message: string }; result?: { tools: { name: string }[] } };
+            };
+            const call = (id: number, params: unknown) => ({ jsonrpc: "2.0", id, method: "tools/call", params });
+
+            for (const [i, bad] of [
+                undefined,
+                { ...grant, computerIds: "*" },
+                { ...grant, scopes: "run_dangerous" },
+                { ...grant, scopes: ["root"] },
+                { ...grant, webauthn: { ...grant.webauthn, id: "someone-else", rawId: "someone-else" } },
+                { ...grant, expiresAt: Date.now() + 120_000 },
+            ].entries()) {
+                const answer = await ask(`bad-${i}`, bad, call(i, { name: "read_block" }));
+                expect(answer.id).toBe(i);
+                expect(answer.error?.code).toBe(-32001);
+            }
+            // a tools/call whose params aren't an object names no tool it may call
+            expect((await ask("no-params", grant, call(20, "run_block"))).error?.code).toBe(-32003);
+            expect((await ask("out-of-scope", grant, call(21, { name: "run_block" }))).error?.code).toBe(-32003);
+            expect(called).toEqual([]);
+            const list = await ask("list", grant, { jsonrpc: "2.0", id: 9, method: "tools/list" });
+            expect(list.result?.tools.map((tool) => tool.name)).toEqual(["read_block"]);
+        } finally {
+            await relay.stop();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("a relay socket that stops answering pings is dropped and reconnected", async () => {
+        const dir = makeTempDir();
+        const relay = await fakeRelay(dir, {}, { autoPong: false, heartbeatMs: 40 });
+        try {
+            const dropped = new Promise<void>((resolve) => relay.ws.once("close", () => resolve()));
+            await within("the silent socket to drop", dropped);
+            await waitFor("the daemon to reconnect", () => relay.sockets[1]);
+        } finally {
+            await relay.stop();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("the HTTP tunnel stops reading an answer past its cap", async () => {
+        expect(await readCapped(new Response("small"), 8)).toEqual(Buffer.from("small"));
+        expect(await readCapped(new Response(new Uint8Array(64)), 8)).toBeNull();
+        expect(await readCapped(new Response(null), 8)).toEqual(Buffer.alloc(0));
+    });
+
+    test("a passkey client's PaperCrane socket signs in with this computer's credential and can't spend it", async () => {
+        const host = "host-token";
+        const verify = loopbackCraneFrame(JSON.stringify({ id: "1", action: "auth:verify", params: { token: "guess" } }), host);
+        expect("forward" in verify && JSON.parse(verify.forward)).toEqual({ id: "1", action: "auth:verify", params: { token: host } });
+        const call = JSON.stringify({ id: "2", action: "panels:list", params: { token: "guess" } });
+        expect(loopbackCraneFrame(call, host)).toEqual({ forward: call });
+        expect(loopbackCraneFrame("not json", host)).toEqual({ forward: "not json" });
+
+        // end to end, through a real daemon linked to a fake relay
+        const server = createServer((_req, res) => res.end('{"envelopes":[]}'));
+        const wss = new WebSocketServer({ server });
+        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+        const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+        const site = { origin, rpId: "127.0.0.1" };
+        const relaySockets: WebSocket[] = [];
+        wss.on("connection", (ws) => relaySockets.push(ws));
+        const crane = await startCrane({ dataDir: dataDir() });
+        try {
+            const owner = await createVirtualPasskey("owner");
+            const local = async (route: string, body?: object) => {
+                const res = await fetch(`${crane.httpUrl}/cloud/${route}`, {
+                    method: body ? "POST" : "GET",
+                    headers: { Authorization: `Bearer ${crane.token}`, "Content-Type": "application/json" },
+                    body: body && JSON.stringify(body),
+                });
+                return (await res.json()) as Record<string, string>;
+            };
+            const { localComputerId } = await local("status");
+            const { challenge } = await local("link/challenge", {});
+            await local("link", {
+                computerId: localComputerId, accountId: "home", cloudOrigin: origin, appOrigin: origin,
+                daemonToken: "daemon", meshId: "m", passkey: owner, assertion: await owner.signAssertion({ ...site, challenge }),
+            });
+            const ws = await waitFor("the daemon to reach the relay", () => relaySockets[0]);
+            const inbox = relayInbox(ws);
+            const client = await relayClientHandshake(ws, inbox, "browser", owner, site);
+            expect(client.result.ok).toBe(true);
+
+            const crane1 = async (frame: object) => {
+                await client.send({ kind: "crane", data: JSON.stringify(frame) });
+                const inner = await client.receive("a crane answer");
+                if (inner.kind !== "crane") throw new Error(`expected a crane frame, got ${inner.kind}`);
+                return JSON.parse(inner.data) as { id: string; result?: { success?: boolean; revoked?: boolean }; code?: string };
+            };
+            expect((await crane1({ id: "v", action: "auth:verify", params: { token: "guess" } })).result?.success).toBe(true);
+            expect((await crane1({ id: "r", action: "auth:revoke-self", params: {} })).code).toBe("FORBIDDEN");
+            await client.send({ kind: "rpc_request", id: "rpc-revoke", method: "auth:revoke-self" });
+            expect(await client.receive("the RPC refusal")).toMatchObject({ kind: "rpc_response", id: "rpc-revoke", error: { code: "FORBIDDEN" } });
+            // the computer's own credential still works
+            await (await crane.rpc()).close();
+        } finally {
+            await crane.stop();
+            for (const client of wss.clients) client.terminate();
+            wss.close();
+            server.close();
+        }
+    }, TEST_TIMEOUT_MS);
 });

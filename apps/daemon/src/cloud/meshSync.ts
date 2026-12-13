@@ -56,6 +56,7 @@ export interface MeshPullResult {
 }
 
 const DEFAULT_SYNC_INTERVAL_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 30_000;
 
 function isMeshFactsPayload(v: unknown): v is MeshFactsPayload {
     return (
@@ -67,7 +68,6 @@ function isMeshFactsPayload(v: unknown): v is MeshFactsPayload {
 }
 
 export class CloudMeshSync {
-    private localVersion = Date.now();
     private readonly peerVersions = new Map<string, number>();
     private timer: ReturnType<typeof setInterval> | null = null;
     private running = false;
@@ -115,7 +115,7 @@ export class CloudMeshSync {
         }
         const identity = await this.opts.trustStore.getIdentityKeyPair();
         const meshSecret = this.opts.trustStore.getMeshSecretBytes();
-        const version = ++this.localVersion;
+        const version = this.opts.trustStore.nextMeshVersion();
         const payload: MeshFactsPayload = {
             version: 1,
             lines: this.opts.getLocalFacts(),
@@ -175,6 +175,7 @@ export class CloudMeshSync {
                 "Content-Type": "application/json",
             },
             body: JSON.stringify(envelope),
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
         if (!res.ok) {
             // quiet: the body is best-effort context for the error thrown below
@@ -197,6 +198,7 @@ export class CloudMeshSync {
             headers: {
                 Authorization: `Bearer ${link.daemonToken}`,
             },
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
         if (!res.ok) {
             // quiet: the body is best-effort context for the error thrown below
@@ -214,7 +216,7 @@ export class CloudMeshSync {
 
         for (const envelope of envelopes) {
             if (envelope.computerId === link.computerId) {
-                if (envelope.version > this.localVersion) this.localVersion = envelope.version;
+                this.opts.trustStore.raiseMeshVersion(envelope.version);
                 continue;
             }
             const seenForPeer = this.peerVersions.get(envelope.computerId) ?? 0;

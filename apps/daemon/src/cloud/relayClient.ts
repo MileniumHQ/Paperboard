@@ -21,10 +21,8 @@ import {
     daemonRespondHybrid,
     deriveTunnelSessionKeys,
     E2ETunnelCipher,
-    sha256,
     signDaemonHello,
     verifyWebAuthnAssertion,
-    type McpScope,
     type McpSignedGrant,
     type RelayAuthResult,
     type RelayClientAuth,
@@ -36,48 +34,21 @@ import {
 } from "@mileniumhq/paperapi/cloud";
 import { logger } from "../core/logger";
 import { unrefTimer } from "../core/storage";
-import type { CloudTrustStore } from "./trustStore";
+import {
+    filterMcpAnswer,
+    McpGrantError,
+    MCP_GRANT_INVALID,
+    mcpRpcError,
+    refuseMcpRequest,
+    verifyMcpGrant,
+} from "./mcpGrant";
+import { passkeySite, type CloudLinkRecord, type CloudTrustStore } from "./trustStore";
 
-const encoder = new TextEncoder();
-
-export const MCP_TOOL_REQUIRED_SCOPE: Record<string, McpScope> = {
-    search_blocks: "discover",
-    block_choices: "discover",
-    block_field: "read",
-    read_block: "read",
-    run_block: "run",
-    run_dangerous_block: "run_dangerous",
-};
-
-/**
- * Computes the canonical WebAuthn challenge string for an McpSignedGrant.
- * Both the owner's consent flow (signing) and the daemon (verifying) compute this exact value.
- */
-export async function computeMcpGrantChallenge(
-    grant: Omit<McpSignedGrant, "webauthn">,
-): Promise<string> {
-    const canonical = JSON.stringify({
-        version: grant.version,
-        grantId: grant.grantId,
-        accountId: grant.accountId,
-        clientId: grant.clientId,
-        clientName: grant.clientName,
-        scopes: [...grant.scopes].sort(),
-        computerIds: [...grant.computerIds].sort(),
-        issuedAt: grant.issuedAt,
-        expiresAt: grant.expiresAt,
-        passkeyId: grant.passkeyId,
-    });
-    const digest = await sha256(encoder.encode(`paperboard-mcp-grant-v1:${canonical}`));
-    return base64UrlEncode(digest);
-}
-
-/** Returns whether the given MCP tool name is permitted by the grant's scopes. */
-export function isMcpToolAllowedByScopes(toolName: string, scopes: readonly McpScope[]): boolean {
-    const required = MCP_TOOL_REQUIRED_SCOPE[toolName];
-    if (!required) return false;
-    return scopes.includes(required);
-}
+const HANDSHAKE_TIMEOUT_MS = 30_000;
+/** Open PaperCrane sockets one session may hold: the shell plus its panels. */
+export const MAX_CRANES_PER_SESSION = 32;
+/** Client sessions one relay connection serves at once. */
+export const MAX_RELAY_SESSIONS = 64;
 
 export interface TunnelRpcRequest {
     id: string;
@@ -136,17 +107,15 @@ export interface DaemonRelaySessionOptions {
     handlers: RelayTunnelHandlers;
     send: (msg: RelayWireMessage) => void;
     close?: (reason?: string) => void;
-    expectedRpId?: string;
-    expectedOrigins?: string[];
     now?: () => number;
+    /** how long a client has to finish the handshake (default 30s) */
+    handshakeTimeoutMs?: number;
 }
 
 type SessionState = "awaiting_client_hello" | "awaiting_client_auth" | "authenticated" | "closed";
 
 interface PendingHandshake {
-    computerId: string;
-    accountId: string;
-    cloudOrigin: string;
+    link: CloudLinkRecord;
     sharedSecret: Uint8Array;
     transcriptHash: Uint8Array<ArrayBuffer>;
 }
@@ -171,9 +140,21 @@ export class DaemonRelaySession {
     private inbound: Promise<unknown> = Promise.resolve();
     private outbound: Promise<unknown> = Promise.resolve();
     private readonly cranes = new Map<string, CraneStream>();
+    private handshakeTimer: ReturnType<typeof setTimeout> | null;
 
     constructor(private readonly opts: DaemonRelaySessionOptions) {
         this.now = opts.now ?? (() => Date.now());
+        // a client that never finishes signing in doesn't hold a session open
+        this.handshakeTimer = setTimeout(() => {
+            this.handshakeTimer = null;
+            if (this.state !== "authenticated") this.failAuth("Handshake timed out");
+        }, opts.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS);
+        unrefTimer(this.handshakeTimer);
+    }
+
+    private clearHandshakeTimer(): void {
+        if (this.handshakeTimer) clearTimeout(this.handshakeTimer);
+        this.handshakeTimer = null;
     }
 
     getState(): SessionState {
@@ -191,6 +172,7 @@ export class DaemonRelaySession {
     close(reason?: string): void {
         if (this.state === "closed") return;
         this.state = "closed";
+        this.clearHandshakeTimer();
         this.pending = null;
         this.cipher = null;
         for (const crane of this.cranes.values()) {
@@ -302,9 +284,7 @@ export class DaemonRelaySession {
 
             if (this.getState() === "closed") return;
             this.pending = {
-                computerId: link.computerId,
-                accountId: link.accountId,
-                cloudOrigin: link.cloudOrigin,
+                link,
                 sharedSecret: hybrid.sharedSecret,
                 transcriptHash,
             };
@@ -332,15 +312,6 @@ export class DaemonRelaySession {
             return;
         }
         const pending = this.pending;
-        const originUrl = new URL(pending.cloudOrigin);
-        const appOriginRaw = process.env.PAPERBOARD_CLOUD_APP_ORIGIN?.trim();
-        const appOriginUrl = appOriginRaw ? new URL(appOriginRaw) : null;
-        const expectedRpId = this.opts.expectedRpId ?? appOriginUrl?.hostname ?? originUrl.hostname;
-        const expectedOrigins =
-            this.opts.expectedOrigins ??
-            (appOriginUrl && appOriginUrl.origin !== originUrl.origin
-                ? [appOriginUrl.origin, originUrl.origin]
-                : [originUrl.origin]);
 
         try {
             if (msg.authKind === "passkey") {
@@ -357,8 +328,7 @@ export class DaemonRelaySession {
                     payload: msg.assertion,
                     publicKeyCose: pinned.publicKeyCose,
                     expectedChallenge: base64UrlEncode(pending.transcriptHash),
-                    expectedRpId,
-                    expectedOrigins,
+                    ...passkeySite(pending.link.appOrigin),
                     previousSignCount: pinned.signCount,
                     requireUserVerification: true,
                 });
@@ -367,45 +337,8 @@ export class DaemonRelaySession {
                 this.authKind = "passkey";
                 this.mcpGrant = null;
             } else if (msg.authKind === "mcp_grant") {
-                if (!msg.mcpGrant) {
-                    this.failAuth("Missing MCP signed grant");
-                    return;
-                }
-                const grant = msg.mcpGrant;
-                if (grant.version !== 1) {
-                    this.failAuth(`Unsupported MCP grant version: ${String(grant.version)}`);
-                    return;
-                }
-                if (grant.accountId !== pending.accountId) {
-                    this.failAuth("MCP grant account mismatch");
-                    return;
-                }
-                if (!grant.computerIds.includes("*") && !grant.computerIds.includes(pending.computerId)) {
-                    this.failAuth("MCP grant does not cover this computer");
-                    return;
-                }
-                if (grant.expiresAt <= this.now()) {
-                    this.failAuth("MCP grant has expired");
-                    return;
-                }
-                if (!grant.webauthn || grant.webauthn.id !== grant.passkeyId) {
-                    this.failAuth("MCP grant passkey mismatch");
-                    return;
-                }
-                const pinned = this.opts.trustStore.getPinnedPasskey(grant.passkeyId);
-                if (!pinned) {
-                    this.failAuth("MCP grant passkey is not pinned on this computer");
-                    return;
-                }
-                const expectedChallenge = await computeMcpGrantChallenge(grant);
-                await verifyWebAuthnAssertion({
-                    payload: grant.webauthn,
-                    publicKeyCose: pinned.publicKeyCose,
-                    expectedChallenge,
-                    expectedRpId,
-                    expectedOrigins,
-                    requireUserVerification: true,
-                });
+                const grant = await verifyMcpGrant(msg.mcpGrant, pending.link, this.opts.trustStore, this.now());
+                if (this.pending !== pending) return;
                 this.authKind = "mcp_grant";
                 this.mcpGrant = grant;
             } else {
@@ -418,6 +351,7 @@ export class DaemonRelaySession {
             this.cipher = new E2ETunnelCipher("daemon", keys);
             this.pending = null;
             this.state = "authenticated";
+            this.clearHandshakeTimer();
             this.opts.send({ type: "e2e:auth_result", ok: true });
         } catch (err) {
             this.failAuth(err instanceof Error ? err.message : "Authentication failed");
@@ -478,6 +412,7 @@ export class DaemonRelaySession {
         if (!this.opts.handlers.onCraneStream) return sayClosed("This computer doesn't carry PaperCrane over Cloud");
         let stream = this.cranes.get(key);
         if (!stream) {
+            if (this.cranes.size >= MAX_CRANES_PER_SESSION) return sayClosed("Too many open sockets on this session");
             const opened = this.opts.handlers.onCraneStream({
                 send: (out) => {
                     if (this.cranes.get(key) !== opened) return;
@@ -589,92 +524,20 @@ export class DaemonRelaySession {
 
         if (inner.kind === "mcp_request") {
             const payload = inner.payload;
-            if (this.authKind === "mcp_grant" && this.mcpGrant) {
-                const rpcId = isRecord(payload) && (typeof payload.id === "string" || typeof payload.id === "number")
-                    ? payload.id
-                    : null;
-                if (this.mcpGrant.expiresAt <= this.now()) {
-                    await this.sendEncrypted({
-                        kind: "mcp_response",
-                        id: inner.id,
-                        payload: {
-                            jsonrpc: "2.0",
-                            id: rpcId,
-                            error: { code: -32001, message: "MCP grant has expired" },
-                        },
-                    });
-                    return;
-                }
-                if (isRecord(payload) && payload.method === "tools/call") {
-                    const params = isRecord(payload.params) ? payload.params : {};
-                    const toolName = typeof params.name === "string" ? params.name : "";
-                    if (!isMcpToolAllowedByScopes(toolName, this.mcpGrant.scopes)) {
-                        const needed = MCP_TOOL_REQUIRED_SCOPE[toolName] ?? "unknown";
-                        await this.sendEncrypted({
-                            kind: "mcp_response",
-                            id: inner.id,
-                            payload: {
-                                jsonrpc: "2.0",
-                                id: rpcId,
-                                error: {
-                                    code: -32003,
-                                    message: `MCP grant does not permit tool "${toolName}" (requires scope "${needed}")`,
-                                },
-                            },
-                        });
-                        return;
-                    }
-                }
-            }
-
+            const grant = this.authKind === "mcp_grant" ? this.mcpGrant : null;
+            const answer = (body: unknown) => this.sendEncrypted({ kind: "mcp_response", id: inner.id, payload: body });
+            const refusal = grant && refuseMcpRequest(payload, grant, this.now());
+            if (refusal) return answer(refusal);
             if (!this.opts.handlers.onMcpRequest) {
-                await this.sendEncrypted({
-                    kind: "mcp_response",
-                    id: inner.id,
-                    payload: {
-                        jsonrpc: "2.0",
-                        id: isRecord(payload) ? (payload.id ?? null) : null,
-                        error: { code: -32603, message: "MCP handler not available" },
-                    },
-                });
-                return;
+                return answer(mcpRpcError(payload, -32603, "MCP handler not available"));
             }
-
-            let responsePayload = await this.opts.handlers.onMcpRequest(
-                { id: inner.id, payload },
-                this.mcpGrant,
-            );
-
-            // Filter tools/list results to only tools permitted by the MCP grant's scopes
-            if (
-                this.authKind === "mcp_grant" &&
-                this.mcpGrant &&
-                isRecord(payload) &&
-                payload.method === "tools/list" &&
-                isRecord(responsePayload) &&
-                isRecord(responsePayload.result) &&
-                Array.isArray(responsePayload.result.tools)
-            ) {
-                const scopes = this.mcpGrant.scopes;
-                responsePayload = {
-                    ...responsePayload,
-                    result: {
-                        ...responsePayload.result,
-                        tools: responsePayload.result.tools.filter(
-                            (tool) =>
-                                isRecord(tool) &&
-                                typeof tool.name === "string" &&
-                                isMcpToolAllowedByScopes(tool.name, scopes),
-                        ),
-                    },
-                };
+            let result: unknown;
+            try {
+                result = await this.opts.handlers.onMcpRequest({ id: inner.id, payload }, grant);
+            } catch (err) {
+                return answer(mcpRpcError(payload, -32603, err instanceof Error ? err.message : "MCP handler failed"));
             }
-
-            await this.sendEncrypted({
-                kind: "mcp_response",
-                id: inner.id,
-                payload: responsePayload,
-            });
+            await answer(grant ? filterMcpAnswer(payload, result, grant) : result);
         }
     }
 }
@@ -682,14 +545,20 @@ export class DaemonRelaySession {
 export interface CloudRelayClientOptions {
     trustStore: CloudTrustStore;
     handlers: RelayTunnelHandlers;
-    expectedRpId?: string;
-    expectedOrigins?: string[];
     initialBackoffMs?: number;
     maxBackoffMs?: number;
+    /** how often to ping Cloud; a ping unanswered by the next one drops the socket (default 25s) */
+    heartbeatMs?: number;
+    /** how long the relay socket has to open (default 15s) */
+    connectTimeoutMs?: number;
+    /** how long each client has to finish the E2E handshake (default 30s) */
+    handshakeTimeoutMs?: number;
 }
 
 const DEFAULT_INITIAL_BACKOFF_MS = 1_000;
 const DEFAULT_MAX_BACKOFF_MS = 30_000;
+const DEFAULT_HEARTBEAT_MS = 25_000;
+const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
 
 function toWebSocketUrl(cloudOrigin: string, computerId: string): string {
     const parsed = new URL(cloudOrigin);
@@ -700,15 +569,24 @@ function toWebSocketUrl(cloudOrigin: string, computerId: string): string {
     return parsed.toString();
 }
 
+/** A WebSocket message as text, whichever form ws handed it over in. */
+export function relayFrameText(raw: WebSocket.RawData): string {
+    if (Array.isArray(raw)) return Buffer.concat(raw).toString("utf8");
+    if (raw instanceof ArrayBuffer) return Buffer.from(raw).toString("utf8");
+    return raw.toString("utf8");
+}
+
 /**
  * Outbound WebSocket client connecting the daemon to Paperboard Cloud's DeviceLink DO
- * with exponential backoff reconnect.
+ * with exponential backoff reconnect. Every client frame names its clientId, and
+ * goes only to that client's session.
  */
 export class CloudRelayClient extends EventEmitter {
     private ws: WebSocket | null = null;
     private readonly sessions = new Map<string, DaemonRelaySession>();
     private running = false;
     private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
     private backoffMs: number;
     private readonly initialBackoffMs: number;
     private readonly maxBackoffMs: number;
@@ -732,10 +610,8 @@ export class CloudRelayClient extends EventEmitter {
             clearTimeout(this.reconnectTimer);
             this.reconnectTimer = null;
         }
-        for (const s of this.sessions.values()) {
-            s.close("Relay client stopped");
-        }
-        this.sessions.clear();
+        this.stopHeartbeat();
+        this.closeSessions("Relay client stopped");
         const socket = this.ws;
         this.ws = null;
         if (socket) {
@@ -758,6 +634,44 @@ export class CloudRelayClient extends EventEmitter {
         this.start();
     }
 
+    private closeSessions(reason: string): void {
+        const sessions = [...this.sessions.values()];
+        this.sessions.clear();
+        for (const s of sessions) s.close(reason);
+    }
+
+    private stopHeartbeat(): void {
+        if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+        this.heartbeatTimer = null;
+    }
+
+    // a socket a network drop left half-open never closes on its own: one that
+    // heard nothing since the last ping is dropped, and the close reconnects
+    private startHeartbeat(ws: WebSocket): void {
+        this.stopHeartbeat();
+        let heard = true;
+        const alive = () => {
+            heard = true;
+        };
+        ws.on("pong", alive);
+        ws.on("message", alive);
+        this.heartbeatTimer = setInterval(() => {
+            if (this.ws !== ws) return;
+            if (!heard) {
+                logger.warn("[CloudRelay] Cloud stopped answering; reconnecting");
+                ws.terminate();
+                return;
+            }
+            heard = false;
+            ws.ping();
+        }, this.opts.heartbeatMs ?? DEFAULT_HEARTBEAT_MS);
+        unrefTimer(this.heartbeatTimer);
+    }
+
+    private send(ws: WebSocket, msg: unknown): void {
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+    }
+
     private connect(): void {
         if (!this.running) return;
         const link = this.opts.trustStore.getLink();
@@ -770,12 +684,14 @@ export class CloudRelayClient extends EventEmitter {
             headers: {
                 Authorization: `Bearer ${link.daemonToken}`,
             },
+            handshakeTimeout: this.opts.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
         });
         this.ws = ws;
 
         ws.on("open", () => {
             if (this.ws !== ws) return;
             this.backoffMs = this.initialBackoffMs;
+            this.startHeartbeat(ws);
             logger.info(`[CloudRelay] connected to ${link.cloudOrigin} as ${link.computerId}`);
             this.emit("connected");
         });
@@ -784,80 +700,19 @@ export class CloudRelayClient extends EventEmitter {
             if (this.ws !== ws) return;
             let parsed: unknown;
             try {
-                const text = typeof raw === "string" ? raw : Buffer.from(raw as Buffer).toString("utf8");
-                parsed = JSON.parse(text);
-            } catch {
-                // quiet: ignore malformed relay frames
+                parsed = JSON.parse(relayFrameText(raw));
+            } catch (err) {
+                logger.warn("[CloudRelay] dropped a frame that isn't JSON:", err instanceof Error ? err.message : err);
                 return;
             }
-            if (!isRecord(parsed)) return;
-
-            // Direct MCP request from DeviceLink DO: verify passkey-signed grant locally and enforce scopes.
-            if (parsed.kind === "mcp_request" && typeof parsed.id === "string") {
-                void this.handleDirectMcpRequest(ws, parsed.id, parsed.grant as McpSignedGrant | undefined, parsed.payload);
-                return;
-            }
-
-            if (typeof parsed.type !== "string") return;
-            const msg = parsed as unknown as RelayWireMessage;
-            const clientId = typeof parsed.clientId === "string" && parsed.clientId ? parsed.clientId : "__default__";
-
-            if (msg.type === "relay:client_left") {
-                const left = this.sessions.get(msg.clientId);
-                if (left) {
-                    this.sessions.delete(msg.clientId);
-                    left.close("Client disconnected from relay");
-                }
-                return;
-            }
-
-            if (msg.type === "e2e:client_hello") {
-                const helloClientId = msg.clientId || clientId;
-                this.sessions.get(helloClientId)?.close("Replaced by new client session");
-                const sess = new DaemonRelaySession({
-                    trustStore: this.opts.trustStore,
-                    handlers: this.opts.handlers,
-                    expectedRpId: this.opts.expectedRpId,
-                    expectedOrigins: this.opts.expectedOrigins,
-                    send: (out) => {
-                        if (ws.readyState === WebSocket.OPEN) {
-                            ws.send(JSON.stringify({ ...out, clientId: helloClientId }));
-                        }
-                    },
-                    close: () => {
-                        if (this.sessions.get(helloClientId) === sess) {
-                            this.sessions.delete(helloClientId);
-                        }
-                    },
-                });
-                this.sessions.set(helloClientId, sess);
-                void sess.handleMessage(msg).catch((err) => {
-                    logger.error("[CloudRelay] session message handling failed:", err);
-                });
-                return;
-            }
-
-            const active =
-                this.sessions.get(clientId) ??
-                (this.sessions.size === 1 ? this.sessions.values().next().value : undefined);
-            if (active) {
-                void active.handleMessage(msg).catch((err) => {
-                    logger.error("[CloudRelay] session message handling failed:", err);
-                });
-            } else if (msg.type === "relay:ping") {
-                if (ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ type: "relay:pong", ts: msg.ts }));
-                }
-            }
+            if (isRecord(parsed)) this.route(ws, parsed);
         });
 
         ws.on("close", (code, reason) => {
             if (this.ws !== ws) return;
             this.ws = null;
-            for (const s of this.sessions.values()) {
-                s.close("Relay socket closed");
-            }
-            this.sessions.clear();
+            this.stopHeartbeat();
+            this.closeSessions("Relay socket closed");
             logger.info(`[CloudRelay] disconnected (${code} ${reason.toString("utf8")})`);
             this.emit("disconnected", code);
             this.scheduleReconnect();
@@ -870,113 +725,104 @@ export class CloudRelayClient extends EventEmitter {
         });
     }
 
-    private async handleDirectMcpRequest(
-        ws: WebSocket,
-        id: string,
-        grant: McpSignedGrant | undefined,
-        payload: unknown,
-    ): Promise<void> {
-        const reply = (body: unknown) => {
-            if (ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ kind: "mcp_response", id, payload: body }));
-            }
-        };
-        const rpcId = isRecord(payload) ? (payload.id ?? null) : null;
-        const rpcError = (code: number, message: string) => ({
-            jsonrpc: "2.0",
-            id: rpcId,
-            error: { code, message },
-        });
-
-        const link = this.opts.trustStore.getLink();
-        if (!link || !grant || grant.version !== 1 || !grant.webauthn) {
-            reply(rpcError(-32001, "Missing or invalid MCP signed grant"));
-            return;
-        }
-        if (
-            grant.accountId !== link.accountId ||
-            (!grant.computerIds.includes("*") && !grant.computerIds.includes(link.computerId))
-        ) {
-            reply(rpcError(-32003, "MCP grant is not valid for this computer"));
-            return;
-        }
-        if (grant.expiresAt <= Date.now()) {
-            reply(rpcError(-32001, "MCP grant has expired"));
-            return;
-        }
-        const pinned = this.opts.trustStore.getPinnedPasskey(grant.passkeyId);
-        if (!pinned) {
-            reply(rpcError(-32001, "MCP grant passkey is not pinned on this computer"));
-            return;
-        }
-
-        const originUrl = new URL(link.cloudOrigin);
-        const appOriginRaw = process.env.PAPERBOARD_CLOUD_APP_ORIGIN?.trim();
-        const appOriginUrl = appOriginRaw ? new URL(appOriginRaw) : null;
-        const expectedRpId = this.opts.expectedRpId ?? appOriginUrl?.hostname ?? originUrl.hostname;
-        const expectedOrigins =
-            this.opts.expectedOrigins ??
-            (appOriginUrl && appOriginUrl.origin !== originUrl.origin
-                ? [appOriginUrl.origin, originUrl.origin]
-                : [originUrl.origin]);
-
-        try {
-            const challenge = await computeMcpGrantChallenge(grant);
-            await verifyWebAuthnAssertion({
-                payload: grant.webauthn,
-                publicKeyCose: pinned.publicKeyCose,
-                expectedChallenge: challenge,
-                expectedRpId,
-                expectedOrigins,
-                requireUserVerification: true,
+    private route(ws: WebSocket, frame: Record<string, unknown>): void {
+        // Direct MCP request from DeviceLink DO: verify passkey-signed grant locally and enforce scopes.
+        if (frame.kind === "mcp_request" && typeof frame.id === "string") {
+            const id = frame.id;
+            void this.handleDirectMcpRequest(ws, id, frame.grant, frame.payload).catch((err) => {
+                logger.error("[CloudRelay] direct MCP request failed:", err);
+                this.send(ws, {
+                    kind: "mcp_response",
+                    id,
+                    payload: mcpRpcError(frame.payload, -32603, err instanceof Error ? err.message : String(err)),
+                });
             });
-        } catch (err) {
-            reply(rpcError(-32001, err instanceof Error ? err.message : "MCP grant signature invalid"));
             return;
         }
 
-        if (this.ws !== ws) return;
-        // Enforce per-tool scopes locally on the computer.
-        const scopes = grant.scopes;
-        if (isRecord(payload) && payload.method === "tools/call" && isRecord(payload.params)) {
-            const toolName = typeof payload.params.name === "string" ? payload.params.name : "";
-            if (!isMcpToolAllowedByScopes(toolName, scopes)) {
-                reply(rpcError(-32003, `MCP grant does not permit tool "${toolName}"`));
+        if (typeof frame.type !== "string") return;
+        const msg = frame as unknown as RelayWireMessage;
+        if (msg.type === "relay:ping") {
+            this.send(ws, { type: "relay:pong", ts: msg.ts, ...(typeof frame.clientId === "string" ? { clientId: frame.clientId } : {}) });
+            return;
+        }
+        if (msg.type === "relay:pong") return;
+
+        const clientId = typeof frame.clientId === "string" ? frame.clientId : "";
+        if (!clientId) {
+            logger.warn(`[CloudRelay] dropped a ${msg.type} frame that names no client`);
+            return;
+        }
+
+        if (msg.type === "relay:client_left") {
+            const left = this.sessions.get(clientId);
+            this.sessions.delete(clientId);
+            left?.close("Client disconnected from relay");
+            return;
+        }
+
+        if (msg.type === "e2e:client_hello") {
+            const replaced = this.sessions.get(clientId);
+            if (replaced) {
+                this.sessions.delete(clientId);
+                replaced.close("Replaced by new client session");
+            } else if (this.sessions.size >= MAX_RELAY_SESSIONS) {
+                this.send(ws, { type: "e2e:auth_result", ok: false, error: "Too many open sessions", clientId });
                 return;
             }
-        }
-
-        if (!this.opts.handlers.onMcpRequest) {
-            reply(rpcError(-32603, "MCP handler not available"));
+            const sess = new DaemonRelaySession({
+                trustStore: this.opts.trustStore,
+                handlers: this.opts.handlers,
+                handshakeTimeoutMs: this.opts.handshakeTimeoutMs,
+                send: (out) => this.send(ws, { ...out, clientId }),
+                close: () => {
+                    if (this.sessions.get(clientId) === sess) this.sessions.delete(clientId);
+                },
+            });
+            this.sessions.set(clientId, sess);
+            this.deliver(sess, msg);
             return;
         }
 
-        try {
-            let responsePayload = await this.opts.handlers.onMcpRequest({ id, payload }, grant);
-            if (
-                isRecord(payload) &&
-                payload.method === "tools/list" &&
-                isRecord(responsePayload) &&
-                isRecord(responsePayload.result) &&
-                Array.isArray(responsePayload.result.tools)
-            ) {
-                responsePayload = {
-                    ...responsePayload,
-                    result: {
-                        ...responsePayload.result,
-                        tools: responsePayload.result.tools.filter(
-                            (tool) =>
-                                isRecord(tool) &&
-                                typeof tool.name === "string" &&
-                                isMcpToolAllowedByScopes(tool.name, scopes),
-                        ),
-                    },
-                };
-            }
-            reply(responsePayload);
-        } catch (err) {
-            reply(rpcError(-32603, err instanceof Error ? err.message : "MCP handler failed"));
+        const active = this.sessions.get(clientId);
+        if (active) this.deliver(active, msg);
+    }
+
+    private deliver(session: DaemonRelaySession, msg: RelayWireMessage): void {
+        void session.handleMessage(msg).catch((err) => {
+            logger.error("[CloudRelay] session message handling failed:", err);
+            session.close(err instanceof Error ? err.message : "Session failed");
+        });
+    }
+
+    private async handleDirectMcpRequest(ws: WebSocket, id: string, rawGrant: unknown, payload: unknown): Promise<void> {
+        const reply = (body: unknown) => this.send(ws, { kind: "mcp_response", id, payload: body });
+        const link = this.opts.trustStore.getLink();
+        if (!link) {
+            reply(mcpRpcError(payload, MCP_GRANT_INVALID, "Computer is not linked to Paperboard Cloud"));
+            return;
         }
+        let grant: McpSignedGrant;
+        try {
+            grant = await verifyMcpGrant(rawGrant, link, this.opts.trustStore, Date.now());
+        } catch (err) {
+            if (!(err instanceof McpGrantError)) throw err;
+            reply(mcpRpcError(payload, err.code, err.message));
+            return;
+        }
+        if (this.ws !== ws) return;
+
+        const refusal = refuseMcpRequest(payload, grant, Date.now());
+        if (refusal) {
+            reply(refusal);
+            return;
+        }
+        if (!this.opts.handlers.onMcpRequest) {
+            reply(mcpRpcError(payload, -32603, "MCP handler not available"));
+            return;
+        }
+        const answer = await this.opts.handlers.onMcpRequest({ id, payload }, grant);
+        reply(filterMcpAnswer(payload, answer, grant));
     }
 
     private scheduleReconnect(): void {

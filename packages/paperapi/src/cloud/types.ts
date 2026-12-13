@@ -303,6 +303,13 @@ export type RelayWireMessage =
     | { type: "relay:ping"; ts: number }
     | { type: "relay:pong"; ts: number };
 
+/**
+ * A frame between the relay and a daemon, which serves many clients on one
+ * socket: the relay names the client on each frame it hands over, and the
+ * daemon names it on each answer.
+ */
+export type RelayRoutedMessage = RelayWireMessage & { clientId: string };
+
 /** Inner plaintext messages decrypted inside RelayEncryptedFrame. */
 export type TunnelInnerMessage =
     | { kind: "rpc_request"; id: string; method: string; params?: unknown }

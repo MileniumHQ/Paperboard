@@ -12,7 +12,13 @@ import { isMainBearer } from "../server/davAuth";
 import type { BlocksMcp } from "../mcp/server";
 import type { Peers } from "../peers/peers";
 import { CloudTrustStore, type PinnedPasskeyInput } from "./trustStore";
-import { CloudRelayClient, type CraneStream, type CraneStreamPeer, type RelayTunnelHandlers } from "./relayClient";
+import {
+    CloudRelayClient,
+    relayFrameText,
+    type CraneStream,
+    type CraneStreamPeer,
+    type RelayTunnelHandlers,
+} from "./relayClient";
 import { CloudMeshSync } from "./meshSync";
 
 export { CloudTrustStore, CLOUD_TRUST_FILE } from "./trustStore";
@@ -20,10 +26,17 @@ export type { CloudLinkRecord, DaemonIdentityKeyPair, PinnedPasskey, PinnedPassk
 export {
     CloudRelayClient,
     DaemonRelaySession,
+    MAX_CRANES_PER_SESSION,
+    MAX_RELAY_SESSIONS,
+    relayFrameText,
+} from "./relayClient";
+export {
     MCP_TOOL_REQUIRED_SCOPE,
+    McpGrantError,
     computeMcpGrantChallenge,
     isMcpToolAllowedByScopes,
-} from "./relayClient";
+    verifyMcpGrant,
+} from "./mcpGrant";
 export type {
     CloudRelayClientOptions,
     CraneStream,
@@ -41,6 +54,46 @@ export type { CloudMeshSyncOptions, MeshFactsPayload, MeshPullResult, PeerIdenti
 
 export const CLOUD_HTTP_PREFIX = "/cloud/";
 const MAX_LOCAL_BODY = 256 * 1024;
+/** Largest answer the HTTP tunnel carries back: it travels as one encrypted frame. */
+export const MAX_TUNNEL_HTTP_BODY = 8 * 1024 * 1024;
+const LOOPBACK_TIMEOUT_MS = 30_000;
+
+// actions a passkey client can't take on this computer's own credential:
+// revoking it would sign the owner's app out, and pairing mints new ones
+const LOOPBACK_REFUSED = new Set(["auth:revoke-self", "auth:pair", "auth:pair-begin"]);
+
+/**
+ * What to do with a frame a passkey client sent toward this computer's
+ * daemon. Its sign-in (auth:verify) carries this computer's credential in
+ * place of whatever the client put there; actions on that credential are
+ * answered here; everything else passes byte for byte.
+ */
+export function loopbackCraneFrame(data: string, token: string): { forward: string } | { answer: string } {
+    let frame: unknown;
+    try {
+        frame = JSON.parse(data);
+    } catch {
+        // quiet: the daemon answers a frame it can't read itself
+        return { forward: data };
+    }
+    if (!isRecord(frame)) return { forward: data };
+    if (frame.action === "auth:verify") {
+        const params = isRecord(frame.params) ? frame.params : {};
+        return { forward: JSON.stringify({ ...frame, params: { ...params, token } }) };
+    }
+    if (typeof frame.action === "string" && LOOPBACK_REFUSED.has(frame.action)) {
+        return {
+            answer: JSON.stringify({
+                type: "response",
+                id: frame.id ?? null,
+                result: null,
+                error: `${frame.action} isn't available over Paperboard Cloud`,
+                code: "FORBIDDEN",
+            }),
+        };
+    }
+    return { forward: data };
+}
 
 export interface DaemonCloudOptions {
     dir: string;
@@ -169,6 +222,7 @@ export class DaemonCloud {
                     computerId: requiredString(body.computerId),
                     accountId: requiredString(body.accountId),
                     cloudOrigin: requiredString(body.cloudOrigin),
+                    appOrigin: requiredString(body.appOrigin),
                     daemonToken: requiredString(body.daemonToken),
                     meshId: requiredString(body.meshId),
                     passkey: body.passkey as PinnedPasskeyInput,
@@ -244,29 +298,43 @@ export class DaemonCloud {
             headers.Authorization = `Bearer ${token}`;
         }
         const body = req.bodyBase64 ? Buffer.from(req.bodyBase64, "base64") : undefined;
-        const res = await fetch(target, {
-            redirect: "manual",
-            method: req.method,
-            headers,
-            body: req.method === "GET" || req.method === "HEAD" ? undefined : body,
+        const plain = (status: number, text: string) => ({
+            status,
+            headers: { "content-type": "text/plain" },
+            bodyBase64: Buffer.from(text).toString("base64"),
         });
-        const outHeaders: Record<string, string> = {};
-        res.headers.forEach((v, k) => {
-            outHeaders[k] = v;
-        });
-        const buf = Buffer.from(await res.arrayBuffer());
-        return {
-            status: res.status,
-            headers: outHeaders,
-            bodyBase64: buf.length > 0 ? buf.toString("base64") : undefined,
-        };
+        // one deadline covers the answer and its whole body
+        const signal = AbortSignal.timeout(LOOPBACK_TIMEOUT_MS);
+        try {
+            const res = await fetch(target, {
+                redirect: "manual",
+                method: req.method,
+                headers,
+                body: req.method === "GET" || req.method === "HEAD" ? undefined : body,
+                signal,
+            });
+            const buf = await readCapped(res, MAX_TUNNEL_HTTP_BODY);
+            if (!buf) return plain(413, "This answer is too large to send over Paperboard Cloud");
+            const outHeaders: Record<string, string> = {};
+            res.headers.forEach((v, k) => {
+                outHeaders[k] = v;
+            });
+            return {
+                status: res.status,
+                headers: outHeaders,
+                bodyBase64: buf.length > 0 ? buf.toString("base64") : undefined,
+            };
+        } catch (err) {
+            if (signal.aborted) return plain(504, "This computer's server took too long to answer");
+            throw err;
+        }
     }
 
     /**
      * A PaperCrane socket to this daemon for a client that signed in with a
-     * passkey: its frames pass as they are, carrying this computer's own
-     * credential in place of whatever the client put in them. The passkey
-     * proved the owner, so the client never holds a token of this computer's.
+     * passkey. The passkey proved the owner, so the socket signs in with this
+     * computer's own credential (see loopbackCraneFrame), and the client
+     * never holds it.
      */
     private openLoopbackCrane(peer: CraneStreamPeer): CraneStream {
         const { port, token } = this.opts.getLocalEndpoint();
@@ -281,7 +349,10 @@ export class DaemonCloud {
                 },
             };
         }
-        const ws = new WebSocket(`ws://127.0.0.1:${port}`, { headers: { "x-paperboard-token": token } });
+        const ws = new WebSocket(`ws://127.0.0.1:${port}`, {
+            headers: { "x-paperboard-token": token },
+            handshakeTimeout: LOOPBACK_TIMEOUT_MS,
+        });
         // what the client sent before the socket opened, in order
         const waiting: string[] = [];
         let ended = false;
@@ -291,29 +362,22 @@ export class DaemonCloud {
             waiting.length = 0;
             peer.closed(reason);
         };
-        const withToken = (data: string): string => {
-            let frame: unknown;
-            try {
-                frame = JSON.parse(data);
-            } catch {
-                // quiet: the daemon answers a frame it can't read itself
-                return data;
-            }
-            if (!isRecord(frame) || !isRecord(frame.params)) return data;
-            return JSON.stringify({ ...frame, params: { ...frame.params, token } });
-        };
         ws.on("open", () => {
             for (const data of waiting.splice(0)) ws.send(data);
         });
-        ws.on("message", (raw) => peer.send(raw.toString("utf8")));
+        ws.on("message", (raw) => peer.send(relayFrameText(raw)));
         ws.on("close", (code, reason) => end(`${code}${reason.length ? ` ${reason.toString("utf8")}` : ""}`));
         ws.on("error", (err) => end(err.message));
         return {
             send: (data) => {
                 if (ended) return;
-                const framed = withToken(data);
-                if (ws.readyState === WebSocket.OPEN) ws.send(framed);
-                else waiting.push(framed);
+                const handled = loopbackCraneFrame(data, token);
+                if ("answer" in handled) {
+                    peer.send(handled.answer);
+                    return;
+                }
+                if (ws.readyState === WebSocket.OPEN) ws.send(handled.forward);
+                else waiting.push(handled.forward);
             },
             close: () => {
                 ended = true;
@@ -327,6 +391,11 @@ export class DaemonCloud {
         method: string,
         params: unknown,
     ): Promise<{ result?: unknown; error?: { code: string; message: string } }> {
+        if (LOOPBACK_REFUSED.has(method)) {
+            return Promise.resolve({
+                error: { code: "FORBIDDEN", message: `${method} isn't available over Paperboard Cloud` },
+            });
+        }
         const { port, token } = this.opts.getLocalEndpoint();
         if (!port) {
             return Promise.resolve({
@@ -336,6 +405,7 @@ export class DaemonCloud {
         return new Promise((resolve) => {
             const ws = new WebSocket(`ws://127.0.0.1:${port}`, {
                 headers: token ? { "x-paperboard-token": token } : undefined,
+                handshakeTimeout: LOOPBACK_TIMEOUT_MS,
             });
             let settled = false;
             const finish = (answer: { result?: unknown; error?: { code: string; message: string } }) => {
@@ -350,7 +420,7 @@ export class DaemonCloud {
             };
             const timer = setTimeout(() => {
                 finish({ error: { code: "TIMEOUT", message: `RPC ${method} timed out` } });
-            }, 30_000);
+            }, LOOPBACK_TIMEOUT_MS);
             unrefTimer(timer);
 
             const sendRpc = () => {
@@ -399,6 +469,12 @@ export class DaemonCloud {
                 clearTimeout(timer);
                 finish({ error: { code: "CONNECTION_ERROR", message: err.message } });
             });
+
+            // a socket the daemon closed before answering would otherwise wait out the timer
+            ws.on("close", (code) => {
+                clearTimeout(timer);
+                finish({ error: { code: "CONNECTION_CLOSED", message: `This computer's server closed the call (${code})` } });
+            });
         });
     }
 }
@@ -431,6 +507,25 @@ function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown
         });
         req.on("error", reject);
     });
+}
+
+/** A response body, or null once it passes limit (the rest is never read). */
+export async function readCapped(res: Response, limit: number): Promise<Buffer | null> {
+    if (!res.body) return Buffer.alloc(0);
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = res.body.getReader();
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > limit) {
+            await reader.cancel();
+            return null;
+        }
+        chunks.push(value);
+    }
+    return Buffer.concat(chunks);
 }
 
 function requiredString(value: unknown): string {
