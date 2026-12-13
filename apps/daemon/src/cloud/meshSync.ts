@@ -67,8 +67,8 @@ function isMeshFactsPayload(v: unknown): v is MeshFactsPayload {
 }
 
 export class CloudMeshSync {
-    private localVersion = 0;
-    private lastSeenVersion = 0;
+    private localVersion = Date.now();
+    private readonly peerVersions = new Map<string, number>();
     private timer: ReturnType<typeof setInterval> | null = null;
     private running = false;
     private readonly fetchImpl: typeof fetch;
@@ -183,7 +183,7 @@ export class CloudMeshSync {
         if (!link) {
             throw new Error("Computer is not linked to Paperboard Cloud");
         }
-        const url = `${link.cloudOrigin}/v1/mesh/${encodeURIComponent(link.meshId)}/facts?since=${this.lastSeenVersion}`;
+        const url = `${link.cloudOrigin}/v1/mesh/${encodeURIComponent(link.meshId)}/facts?since=0`;
         const res = await this.fetchImpl(url, {
             method: "GET",
             headers: {
@@ -201,11 +201,16 @@ export class CloudMeshSync {
         let appliedEnvelopes = 0;
         let rejectedEnvelopes = 0;
         let changed = false;
-        let highestVersion = this.lastSeenVersion;
+        let highestVersion = 0;
 
         for (const envelope of envelopes) {
             if (envelope.computerId === link.computerId) {
-                if (envelope.version > highestVersion) highestVersion = envelope.version;
+                if (envelope.version > this.localVersion) this.localVersion = envelope.version;
+                continue;
+            }
+            const seenForPeer = this.peerVersions.get(envelope.computerId) ?? 0;
+            if (envelope.version <= seenForPeer) {
+                if (seenForPeer > highestVersion) highestVersion = seenForPeer;
                 continue;
             }
             try {
@@ -213,6 +218,7 @@ export class CloudMeshSync {
                 const merged = this.opts.mergePeerFacts(payload.lines, envelope.computerId);
                 if (merged) changed = true;
                 appliedEnvelopes++;
+                this.peerVersions.set(envelope.computerId, envelope.version);
                 if (envelope.version > highestVersion) highestVersion = envelope.version;
             } catch (err) {
                 rejectedEnvelopes++;
@@ -223,7 +229,6 @@ export class CloudMeshSync {
             }
         }
 
-        this.lastSeenVersion = highestVersion;
         return { appliedEnvelopes, rejectedEnvelopes, changed, highestVersion };
     }
 

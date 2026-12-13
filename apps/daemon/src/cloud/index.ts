@@ -286,7 +286,7 @@ export class DaemonCloud {
 
             ws.on("open", () => {
                 if (token) {
-                    ws.send(JSON.stringify({ id: "__cloud_auth__", action: "auth", params: { token } }));
+                    ws.send(JSON.stringify({ id: "__cloud_auth__", action: "auth:verify", params: { token } }));
                 } else {
                     sendRpc();
                 }

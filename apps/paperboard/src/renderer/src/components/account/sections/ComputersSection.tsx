@@ -6,6 +6,16 @@ import ConfirmModal from "../ConfirmModal";
 import { formatRelative } from "../format";
 import { t } from "../../../../../shared/lang";
 
+const OS_NAMES: Record<string, string> = {
+    win32: "Windows",
+    darwin: "macOS",
+    linux: "Linux",
+};
+
+function formatOs(raw: string): string {
+    return OS_NAMES[raw.toLowerCase()] ?? raw;
+}
+
 /** The Account menu's Computers section: the computers linked to the account, which you reach from anywhere. */
 export default function ComputersSection() {
     const account = useAccount();
@@ -39,7 +49,7 @@ export default function ComputersSection() {
                                     <PaperFlex direction="row" align="center" gap="half" wrap>
                                         <PaperBadge variant={computer.online ? "success" : "monochrome"}>{computer.online ? t("account.online") : t("account.offline")}</PaperBadge>
                                         <PaperText preset="hint">
-                                            {computer.online ? computer.os : t("account.computerSeen", { os: computer.os, when: formatRelative(computer.lastSeenAt) })}
+                                            {computer.online ? formatOs(computer.os) : t("account.computerSeen", { os: formatOs(computer.os), when: formatRelative(computer.lastSeenAt) })}
                                         </PaperText>
                                         <PaperText preset="hint">{t("account.pinnedPasskeys", { count: computer.pinnedPasskeyCount })}</PaperText>
                                     </PaperFlex>
