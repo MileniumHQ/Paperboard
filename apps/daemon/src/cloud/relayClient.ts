@@ -802,6 +802,15 @@ export class CloudRelayClient extends EventEmitter {
             const msg = parsed as unknown as RelayWireMessage;
             const clientId = typeof parsed.clientId === "string" && parsed.clientId ? parsed.clientId : "__default__";
 
+            if (msg.type === "relay:client_left") {
+                const left = this.sessions.get(msg.clientId);
+                if (left) {
+                    this.sessions.delete(msg.clientId);
+                    left.close("Client disconnected from relay");
+                }
+                return;
+            }
+
             if (msg.type === "e2e:client_hello") {
                 const helloClientId = msg.clientId || clientId;
                 this.sessions.get(helloClientId)?.close("Replaced by new client session");

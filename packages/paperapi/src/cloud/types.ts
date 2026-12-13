@@ -298,6 +298,7 @@ export type RelayWireMessage =
     | RelayAuthResult
     | RelayEncryptedFrame
     | { type: "relay:peer_offline"; computerId: string }
+    | { type: "relay:client_left"; clientId: string }
     | { type: "relay:error"; code: string; message: string }
     | { type: "relay:ping"; ts: number }
     | { type: "relay:pong"; ts: number };
