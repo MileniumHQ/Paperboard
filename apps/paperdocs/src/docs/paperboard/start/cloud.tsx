@@ -1,0 +1,64 @@
+import {
+    PaperCode,
+    PaperFlex,
+    PaperText,
+    PaperTextList,
+} from "@mileniumhq/paperui";
+
+export default function CloudDoc() {
+    return (
+        <PaperFlex direction="column" gap="double" fullWidth>
+            <PaperText preset="header" as="h1">Paperboard Cloud</PaperText>
+            <PaperText preset="body" as="p">
+                Paperboard Cloud lets you reach your computers and their panels from anywhere, share websites, and let AI apps use your panels.
+                Your computers and files stay on your computers.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="sign-in">Sign in</PaperText>
+            <PaperText preset="body" as="p">
+                Choose <PaperCode>Account</PaperCode> beside Settings at the bottom of Paperboard, then <PaperCode>Sign in</PaperCode>.
+                Your browser opens app.paperboard.dev and Paperboard shows a code. Approve only if the browser shows the same code.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                There is no password. You sign in with a passkey: your phone, your computer's fingerprint or face sign-in, or a security key.
+                A new account starts with your email, a code sent to it, and a passkey.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="plans">Plans</PaperText>
+            <PaperTextList>
+                <li><PaperCode>Starter</PaperCode>, $2.99 a month: reach your computers from anywhere, share 3 websites, let AI apps use your panels, 3 custom domains.</li>
+                <li><PaperCode>Plus</PaperCode>, $6.99 a month: open any port, like game servers, 100 GB of backup storage, 5 custom domains.</li>
+                <li><PaperCode>Pro</PaperCode>, $11.99 a month: 500 GB of backup storage, more bandwidth, 10 custom domains.</li>
+            </PaperTextList>
+            <PaperText preset="body" as="p">
+                Before you pay, Paperboard shows what is due today and each month after.
+                Cancel from <PaperCode>Account</PaperCode> › <PaperCode>Subscription</PaperCode>, at the end of the period or right away. Until the period ends, you can resume.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="account">Your account</PaperText>
+            <PaperText preset="body" as="p">The Account menu has everything about your account:</PaperText>
+            <PaperTextList>
+                <li><PaperCode>Account</PaperCode>: your email, signing out, and deleting the account.</li>
+                <li><PaperCode>Subscription</PaperCode> and <PaperCode>Billing</PaperCode>: your plan, your card, and every charge with its receipt.</li>
+                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and linking or unlinking one.</li>
+                <li><PaperCode>Devices</PaperCode>: everywhere you're signed in. Rename one, sign it out, or sign out all others.</li>
+                <li><PaperCode>Passkeys</PaperCode>: add, rename and remove them. Your last passkey can't be removed.</li>
+                <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your panels, and what they may do. Revoke one to cut it off.</li>
+            </PaperTextList>
+            <PaperText preset="body" as="p">
+                Changing your email, deleting your account, and adding or removing passkeys ask for a passkey, so in the desktop app they open in your browser.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="lost-passkey">Lost your passkeys</PaperText>
+            <PaperText preset="body" as="p">
+                On app.paperboard.dev, choose to recover your account and enter your email. With the code it sends you, you can manage your subscription and billing, but not your passkeys.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="delete">Delete your account</PaperText>
+            <PaperText preset="body" as="p">
+                Deleting your account cancels your subscription right away and signs out every device.
+                Your computers, panels and files stay on your computers.
+            </PaperText>
+        </PaperFlex>
+    );
+}
