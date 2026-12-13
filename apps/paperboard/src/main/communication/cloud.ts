@@ -512,7 +512,10 @@ export class DesktopCloudManager {
             }),
         });
         if (!pinRes.ok) {
-            const errText = await pinRes.text().catch(() => "");
+            const errText = await pinRes.text().catch(() => {
+                // quiet: body is best-effort context for the error thrown on the next line
+                return "";
+            });
             throw new Error(`Local daemon failed to pin passkeys (${pinRes.status}): ${errText}`);
         }
 

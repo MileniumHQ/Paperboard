@@ -446,10 +446,10 @@ export function startBrowserHost(opts: BrowserHostOptions): Promise<BrowserHost>
         if (url.pathname.startsWith(PANEL_PATH_ROOT)) return handlePanel(req, res, url);
         if (url.pathname === "/_shell/sign-out") return handleSignOut(req, res);
         if (url.pathname.startsWith("/_shell/invoke/")) {
-            return handleInvoke(url.pathname.slice("/_shell/invoke/".length), req, res);
+            return handleInvoke(decodeURIComponent(url.pathname.slice("/_shell/invoke/".length)), req, res);
         }
         if (url.pathname.startsWith("/_shell/send/")) {
-            return handleSend(url.pathname.slice("/_shell/send/".length), req, res);
+            return handleSend(decodeURIComponent(url.pathname.slice("/_shell/send/".length)), req, res);
         }
         if (url.pathname === "/_shell/events") return handleEvents(req, res);
         if (url.pathname === "/_shell/panel-file/stat") return handlePanelFileStat(req, res);

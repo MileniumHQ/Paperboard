@@ -42,7 +42,8 @@ export function getCloudOrigin(override?: string | null): string | null {
     if (compiled) {
         return normalizeOrigin(compiled);
     }
-    const envUrl = typeof process !== "undefined" ? process.env?.PAPERBOARD_CLOUD_URL : undefined;
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    const envUrl = proc?.env?.PAPERBOARD_CLOUD_URL;
     return normalizeOrigin(envUrl);
 }
 
