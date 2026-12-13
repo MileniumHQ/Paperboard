@@ -344,7 +344,7 @@ export class DaemonRelaySession {
                     this.failAuth("MCP grant account mismatch");
                     return;
                 }
-                if (!grant.computerIds.includes(pending.computerId)) {
+                if (!grant.computerIds.includes("*") && !grant.computerIds.includes(pending.computerId)) {
                     this.failAuth("MCP grant does not cover this computer");
                     return;
                 }
@@ -808,7 +808,10 @@ export class CloudRelayClient extends EventEmitter {
             reply(rpcError(-32001, "Missing or invalid MCP signed grant"));
             return;
         }
-        if (grant.accountId !== link.accountId || !grant.computerIds.includes(link.computerId)) {
+        if (
+            grant.accountId !== link.accountId ||
+            (!grant.computerIds.includes("*") && !grant.computerIds.includes(link.computerId))
+        ) {
             reply(rpcError(-32003, "MCP grant is not valid for this computer"));
             return;
         }
