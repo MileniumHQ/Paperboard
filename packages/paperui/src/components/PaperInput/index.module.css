@@ -339,7 +339,8 @@
 
 /* A one-time code: a box a digit, drawn under one input whose own text and
    caret are hidden, so the field reads, pastes and autofills as one. The
-   boxes show what is typed and light where the caret or selection is. */
+   boxes show what is typed and light where the caret or selection is, which
+   is the field's focus ring: nothing is drawn around the row. */
 .code {
     position: relative;
     width: fit-content;
@@ -415,13 +416,6 @@
 }
 .codeField:disabled {
     cursor: not-allowed;
-}
-@media (hover: hover) {
-    .code:has(.codeField:focus-visible) .codeBoxes {
-        border-radius: var(--paper-control-radius);
-        outline: var(--paper-focus-ring);
-        outline-offset: var(--paper-focus-offset);
-    }
 }
 @media (prefers-reduced-motion: reduce) {
     .codeBox {
