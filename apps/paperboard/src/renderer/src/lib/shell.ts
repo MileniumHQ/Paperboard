@@ -53,11 +53,12 @@ function typed(wire: ShellWire): ShellIpc {
 }
 
 // Electron windows get the preload bridge; browser mode (`--browser`) has
-// no preload and talks to the host over HTTP with the same wire.
+// no preload and talks to the host over HTTP with the same wire. A web page
+// with a host of its own installs a wire that says it is a browser.
 let ipc: ShellIpc | null = null;
 
 export function isBrowserShell(): boolean {
-    return !window.paperboardShell;
+    return !window.paperboardShell || window.paperboardShell.browser === true;
 }
 
 export function shellIpc(): ShellIpc {
