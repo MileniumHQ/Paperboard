@@ -3,7 +3,8 @@
 // browser on Cloud's origin is signed in by its cookie and names its session
 // in X-Paperboard-Session; the desktop and phone apps carry a bearer token.
 // Cloud answers in codes, never sentences: a failure is a CloudApiError with
-// the code, said in the person's language by cloudErrorMessage.
+// the code, said in the person's language by cloudErrorMessage
+// (shared/cloudErrors.ts, which main says them with too).
 import type {
     CloudAccountState,
     CloudComputer,
@@ -19,7 +20,7 @@ import type {
     WebAuthnAssertionPayload,
     WebAuthnRegistrationPayload,
 } from "@mileniumhq/paperapi/cloud";
-import { t } from "../../../../shared/lang";
+import { cloudErrorMessage } from "../../../../shared/cloudErrors";
 
 export class CloudApiError extends Error {
     constructor(
@@ -28,36 +29,6 @@ export class CloudApiError extends Error {
     ) {
         super(cloudErrorMessage(status, code));
         this.name = "CloudApiError";
-    }
-}
-
-/** a code Cloud answers with, in the person's language */
-export function cloudErrorMessage(status: number, code: string): string {
-    switch (code) {
-        case "offline":
-            return t("account.errors.offline");
-        case "unauthorized":
-        case "session_expired":
-            return t("account.errors.signedOut");
-        case "reauth_required":
-        case "reauth_invalid":
-            return t("account.errors.reauth");
-        case "stale_revision":
-        case "conflict":
-            return t("account.errors.stale");
-        case "last_passkey":
-            return t("account.errors.lastPasskey");
-        case "invalid_code":
-        case "code_expired":
-            return t("account.errors.badCode");
-        case "user_code_mismatch":
-            return t("account.errors.codeMismatch");
-        case "rate_limited":
-            return t("account.errors.rateLimited");
-        case "recovery_session":
-            return t("account.errors.recovery");
-        default:
-            return t("account.errors.unknown", { status, code });
     }
 }
 

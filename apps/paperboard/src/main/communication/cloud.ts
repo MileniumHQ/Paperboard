@@ -16,13 +16,17 @@ import type {
     CloudAccountState,
     CloudDeviceApprovalPoll,
     CloudDeviceApprovalStart,
+    CloudSubscriptionQuote,
 } from "@mileniumhq/paperapi/cloud";
 import { ensurePrivateDir, getLocalDir } from "daemon/core/paths";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "daemon/core/storage";
 import { logger } from "daemon/core/logger";
 import { PAPERCRANE_VERSION } from "daemon/system/discovery";
 import { getCloudConfig, type CloudConfig } from "../../shared/cloudConfig";
+import { cloudErrorMessage } from "../../shared/cloudErrors";
+import { t } from "../../shared/lang";
 import type {
+    CloudActionAnswer,
     CloudActionRequest,
     CloudLinkMeshArgs,
     CloudLinkMeshResult,
@@ -94,7 +98,7 @@ export class DesktopCloudManager {
     private requireOrigin(): string {
         const cfg = this.getConfig();
         if (!cfg.enabled || !cfg.origin) {
-            throw new Error("Paperboard Cloud is not enabled in this build");
+            throw new Error(t("account.signInUnavailable"));
         }
         return cfg.origin;
     }
@@ -158,29 +162,31 @@ export class DesktopCloudManager {
         if (init.requireAuth !== false) {
             const session = this.readSession();
             if (!session) {
-                throw new Error("Not signed in to Paperboard Cloud");
+                throw new Error(t("account.errors.signedOut"));
             }
             headers.set("Authorization", `Bearer ${session.sessionToken}`);
         }
-        const res = await this.fetchImpl(`${origin}${endpointPath}`, {
-            ...init,
-            headers,
-        });
+        let res: Response;
+        try {
+            res = await this.fetchImpl(`${origin}${endpointPath}`, { ...init, headers });
+        } catch (err) {
+            logger.warn("[Cloud] request failed:", err);
+            throw new Error(t("account.errors.offline"));
+        }
         if (res.status === 401 && init.requireAuth !== false) {
             this.clearSession();
             this.onStateChanged(null);
-            throw new Error("Paperboard Cloud session expired; please sign in again");
+            throw new Error(t("account.errors.signedOut"));
         }
         if (!res.ok) {
-            let message = res.statusText || `HTTP ${res.status}`;
+            let code = `http_${res.status}`;
             try {
-                const body = (await res.json()) as { error?: string; message?: string };
-                if (typeof body.error === "string" && body.error) message = body.error;
-                else if (typeof body.message === "string" && body.message) message = body.message;
+                const body = (await res.json()) as { error?: string };
+                if (typeof body.error === "string" && body.error) code = body.error;
             } catch {
-                // quiet: non-JSON error body
+                // quiet: a body that isn't JSON is said by its status
             }
-            throw new Error(message);
+            throw new Error(cloudErrorMessage(res.status, code));
         }
         if (res.status === 204) return undefined as T;
         return (await res.json()) as T;
@@ -215,7 +221,7 @@ export class DesktopCloudManager {
         // Validate verificationUrl points to the build-time Cloud origin before opening it.
         const parsedVerifyUrl = new URL(started.verificationUrl);
         if (parsedVerifyUrl.origin !== origin) {
-            throw new Error("Cloud verification URL origin mismatch");
+            throw new Error(t("account.errors.wrongSignInPage"));
         }
 
         const entry: PendingApproval = {
@@ -319,11 +325,11 @@ export class DesktopCloudManager {
         this.onStateChanged(null);
     }
 
-    async performAction(req: CloudActionRequest): Promise<unknown> {
+    async performAction(req: CloudActionRequest): Promise<CloudActionAnswer> {
         const origin = this.requireOrigin();
         switch (req.kind) {
             case "billing.quote":
-                return this.cloudFetch("/v1/billing/quote", {
+                return this.cloudFetch<CloudSubscriptionQuote>("/v1/billing/quote", {
                     method: "POST",
                     body: JSON.stringify({ planId: req.planId }),
                 });
@@ -361,7 +367,7 @@ export class DesktopCloudManager {
                         await this.deps.openExternal(res.url);
                     }
                 }
-                return res;
+                return null;
             }
             case "session.rename": {
                 const res = await this.cloudFetch<{ state: CloudAccountState }>(
@@ -383,7 +389,7 @@ export class DesktopCloudManager {
                 return res;
             }
             case "computer.unlink": {
-                const res = await this.cloudFetch<unknown>(
+                await this.cloudFetch<unknown>(
                     `/v1/computers/${encodeURIComponent(req.computerId)}`,
                     { method: "DELETE" },
                 );
@@ -410,21 +416,21 @@ export class DesktopCloudManager {
                 }
                 const refreshed = await this.getState();
                 this.onStateChanged(refreshed);
-                return res;
+                return null;
             }
             case "mcp.revokeGrant": {
-                const res = await this.cloudFetch<unknown>(
+                await this.cloudFetch<unknown>(
                     `/v1/mcp/grants/${encodeURIComponent(req.grantId)}`,
                     { method: "DELETE" },
                 );
                 const refreshed = await this.getState();
                 this.onStateChanged(refreshed);
-                return res;
+                return null;
             }
             case "openAccountInBrowser": {
                 const subpath = req.path && req.path.startsWith("/") ? req.path : "/";
                 await this.deps.openExternal(`${origin}${subpath}`);
-                return { ok: true };
+                return null;
             }
         }
     }
@@ -437,7 +443,7 @@ export class DesktopCloudManager {
         const origin = this.requireOrigin();
         const accountState = await this.cloudFetch<CloudAccountState>("/v1/account", { method: "GET" });
         if (!accountState.passkeys.length) {
-            throw new Error("Account has no passkeys to pin on this computer");
+            throw new Error(t("account.errors.noPasskeys"));
         }
 
         const local = connectionPool.getClient("local");
@@ -446,7 +452,7 @@ export class DesktopCloudManager {
         }
         const creds = local.getLocalCredentials();
         if (!creds) {
-            throw new Error("Local Paperboard daemon is not ready");
+            throw new Error(t("account.errors.computerNotReady"));
         }
 
         const statusRes = await this.fetchImpl(`http://127.0.0.1:${creds.port}/cloud/status`, {
@@ -454,7 +460,7 @@ export class DesktopCloudManager {
             headers: { Authorization: `Bearer ${creds.token}` },
         });
         if (!statusRes.ok) {
-            throw new Error(`Could not read local daemon Cloud status (${statusRes.status})`);
+            throw new Error(t("account.errors.computerStatus", { status: statusRes.status }));
         }
         const daemonStatus = (await statusRes.json()) as {
             identityPublicKey: string;
@@ -516,7 +522,7 @@ export class DesktopCloudManager {
                 // quiet: body is best-effort context for the error thrown on the next line
                 return "";
             });
-            throw new Error(`Local daemon failed to pin passkeys (${pinRes.status}): ${errText}`);
+            throw new Error(t("account.errors.pinFailed", { status: pinRes.status, detail: errText }));
         }
 
         const refreshed = await this.cloudFetch<CloudAccountState>("/v1/account", { method: "GET" });

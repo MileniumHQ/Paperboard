@@ -8,7 +8,7 @@
 // window: updates, native dialogs, permissions and quitting.
 import type { Language } from "@mileniumhq/paperapi/strings";
 import type { BackupLocation, ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
-import type { CloudAccountState, CloudPlanId } from "@mileniumhq/paperapi/cloud";
+import type { CloudAccountState, CloudPlanId, CloudSubscriptionQuote } from "@mileniumhq/paperapi/cloud";
 import type { AppUpdateState } from "./appUpdate";
 import type { CloudConfig } from "./cloudConfig";
 import type { CloudKind } from "./cloudLocations";
@@ -187,6 +187,9 @@ export type CloudActionRequest =
     | { kind: "mcp.revokeGrant"; grantId: string }
     | { kind: "openAccountInBrowser"; path?: string };
 
+/** a quote, the account as a change left it, or nothing to say */
+export type CloudActionAnswer = CloudSubscriptionQuote | { state: CloudAccountState } | null;
+
 export interface CloudLinkMeshArgs {
     meshId?: string;
     computerName?: string;
@@ -360,11 +363,13 @@ export interface ShellCallContract {
     // refused, and the id makes what's sent the very text that was shown.
     "issue-send": { args: { text: string; detailsId: string | null }; answer: void };
     "cloud:config": { args: void; answer: CloudConfig };
+    // `session` and `sessions` in an account are where it is signed in (names
+    // and times) for the Devices list; the session token stays in main
     "cloud:state": { args: void; answer: CloudAccountState | null };
     "cloud:startSignIn": { args: void; answer: CloudSignInStartResult };
     "cloud:pollSignIn": { args: { approvalId: string }; answer: CloudSignInPollResult };
     "cloud:signOut": { args: void; answer: void };
-    "cloud:action": { args: CloudActionRequest; answer: unknown };
+    "cloud:action": { args: CloudActionRequest; answer: CloudActionAnswer };
     "cloud:linkMesh": { args: CloudLinkMeshArgs | undefined; answer: CloudLinkMeshResult };
 
     "app-update-state": { args: void; answer: AppUpdateState };

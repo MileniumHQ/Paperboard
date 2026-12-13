@@ -170,6 +170,7 @@ export class CloudMeshSync {
             body: JSON.stringify(envelope),
         });
         if (!res.ok) {
+            // quiet: the body is best-effort context for the error thrown below
             const text = await res.text().catch(() => "");
             throw new Error(`Mesh facts push failed (${res.status}): ${text || res.statusText}`);
         }
@@ -190,6 +191,7 @@ export class CloudMeshSync {
             },
         });
         if (!res.ok) {
+            // quiet: the body is best-effort context for the error thrown below
             const text = await res.text().catch(() => "");
             throw new Error(`Mesh facts pull failed (${res.status}): ${text || res.statusText}`);
         }

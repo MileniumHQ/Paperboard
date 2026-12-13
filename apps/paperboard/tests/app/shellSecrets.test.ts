@@ -9,8 +9,17 @@ import ts from "typescript";
 const SECRETS = [
     // the shell's own PaperAPI connection to this computer's daemon
     "call crane-credentials.token",
+    // where the Cloud account is signed in: names and times, never a token
+    "call cloud:state.session",
+    "call cloud:state.sessions",
+    "call cloud:action.state.session",
+    "call cloud:action.state.sessions",
+    "call cloud:linkMesh.state.session",
+    "call cloud:linkMesh.state.sessions",
     // a panel's own sign-in redirect, carrying its code, handed to that panel's frame
     "call panel-loopback-redirect.url",
+    "push cloud-state-changed.session",
+    "push cloud-state-changed.sessions",
 ];
 // what a field holding a credential is called
 const SECRET_NAME = /token|secret|password|passphrase|cookie|credential|private|cert|apikey|session/i;
