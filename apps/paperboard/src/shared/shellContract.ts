@@ -197,7 +197,8 @@ export interface CloudLinkMeshArgs {
 export interface CloudLinkMeshResult {
     computerId: string;
     meshId: string;
-    pinnedPasskeyCount: number;
+    /** Main prompts locally and hands the proof directly to the daemon. */
+    pinnedPasskeyCount: 1;
     state: CloudAccountState;
 }
 

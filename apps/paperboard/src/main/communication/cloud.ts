@@ -6,7 +6,7 @@
 // - Never exposes sessionToken or pollToken to the renderer process.
 // - Handles device-flow sign-in (opening verificationUrl in default browser +
 //   background polling), authenticated desktop actions, and local daemon mesh
-//   linking (pinning the user's passkeys locally on the daemon).
+//   linking (pinning only the passkey that signs this daemon’s challenge).
 
 import * as fs from "fs";
 import * as os from "os";
@@ -32,6 +32,8 @@ import type {
     CloudSignInPollResult,
     CloudSignInStartResult,
 } from "../../shared/shellContract";
+import { approveComputerLink } from "./cloudPasskey";
+import { checkCloudAnswer } from "../../shared/cloudAnswer";
 import connectionPool from "./papercrane/ConnectionPool";
 import { pushToShells } from "./shellPush";
 
@@ -188,7 +190,15 @@ export class DesktopCloudManager {
             throw new Error(cloudErrorMessage(res.status, code));
         }
         if (res.status === 204) return undefined as T;
-        return (await res.json()) as T;
+        return await res.json() as T;
+    }
+
+    private async accountFetch<T extends CloudAccountState | { state: CloudAccountState }>(
+        path: string, init: RequestInit,
+    ): Promise<T> {
+        const result = await this.cloudFetch<T>(path, init);
+        checkCloudAnswer(result);
+        return result;
     }
 
     /** Fetches current CloudAccountState, or null if Cloud is disabled or user is signed out. */
@@ -198,7 +208,7 @@ export class DesktopCloudManager {
         const session = this.readSession();
         if (!session) return null;
         try {
-            return await this.cloudFetch<CloudAccountState>("/v1/account", { method: "GET" });
+            return await this.accountFetch<CloudAccountState>("/v1/account", { method: "GET" });
         } catch (err) {
             if (!this.readSession()) return null;
             throw err;
@@ -328,28 +338,28 @@ export class DesktopCloudManager {
         const origin = this.requireOrigin();
         switch (req.kind) {
             case "billing.subscribe": {
-                const res = await this.cloudFetch<{ state: CloudAccountState }>("/v1/billing/subscribe", {
+                const res = await this.accountFetch<{ state: CloudAccountState }>("/v1/billing/subscribe", {
                     method: "POST",
                     body: JSON.stringify({ planId: req.planId, revision: req.revision }),
                 });
                 this.onStateChanged(res.state);
-                return res;
+                return { state: res.state };
             }
             case "billing.cancel": {
-                const res = await this.cloudFetch<{ state: CloudAccountState }>("/v1/billing/cancel", {
+                const res = await this.accountFetch<{ state: CloudAccountState }>("/v1/billing/cancel", {
                     method: "POST",
                     body: JSON.stringify({ revision: req.revision }),
                 });
                 this.onStateChanged(res.state);
-                return res;
+                return { state: res.state };
             }
             case "billing.resume": {
-                const res = await this.cloudFetch<{ state: CloudAccountState }>("/v1/billing/resume", {
+                const res = await this.accountFetch<{ state: CloudAccountState }>("/v1/billing/resume", {
                     method: "POST",
                     body: JSON.stringify({ revision: req.revision }),
                 });
                 this.onStateChanged(res.state);
-                return res;
+                return { state: res.state };
             }
             case "billing.paymentPortal": {
                 const res = await this.cloudFetch<{ url: string }>("/v1/billing/payment-portal", {
@@ -364,7 +374,7 @@ export class DesktopCloudManager {
                 return null;
             }
             case "session.rename": {
-                const res = await this.cloudFetch<{ state: CloudAccountState }>(
+                const res = await this.accountFetch<{ state: CloudAccountState }>(
                     `/v1/account/sessions/${encodeURIComponent(req.sessionId)}`,
                     {
                         method: "PATCH",
@@ -372,15 +382,15 @@ export class DesktopCloudManager {
                     },
                 );
                 this.onStateChanged(res.state);
-                return res;
+                return { state: res.state };
             }
             case "session.revoke": {
-                const res = await this.cloudFetch<{ state: CloudAccountState }>(
+                const res = await this.accountFetch<{ state: CloudAccountState }>(
                     `/v1/account/sessions/${encodeURIComponent(req.sessionId)}`,
                     { method: "DELETE" },
                 );
                 this.onStateChanged(res.state);
-                return res;
+                return { state: res.state };
             }
             case "computer.unlink": {
                 await this.cloudFetch<unknown>(
@@ -431,11 +441,12 @@ export class DesktopCloudManager {
 
     /**
      * Links the local daemon (and its mesh) to the signed-in Cloud account,
-     * pinning the user's passkeys locally on the daemon.
+     * pinning only the passkey that signs this daemon’s challenge.
      */
     async linkLocalMesh(args?: CloudLinkMeshArgs): Promise<CloudLinkMeshResult> {
         const origin = this.requireOrigin();
-        const accountState = await this.cloudFetch<CloudAccountState>("/v1/account", { method: "GET" });
+        const currentSession = this.readSession();
+        const accountState = await this.accountFetch<CloudAccountState>("/v1/account", { method: "GET" });
         if (!accountState.passkeys.length) {
             throw new Error(t("account.errors.noPasskeys"));
         }
@@ -458,18 +469,29 @@ export class DesktopCloudManager {
         }
         const daemonStatus = (await statusRes.json()) as {
             identityPublicKey: string;
-            computerId?: string | null;
+            localComputerId: string;
+            accountId: string | null;
             meshId?: string | null;
         };
 
+        const challengeRes = await this.fetchImpl(`http://127.0.0.1:${creds.port}/cloud/link/challenge`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${creds.token}` },
+        });
+        if (!challengeRes.ok) throw new Error(t("account.errors.computerStatus", { status: challengeRes.status }));
+        const { challenge } = await challengeRes.json() as { challenge: string };
+        const assertion = await approveComputerLink(origin, challenge, accountState.passkeys.map((key) => key.id));
+        if (!currentSession || this.readSession()?.sessionId !== currentSession.sessionId) {
+            throw new Error(t("account.errors.signedOut"));
+        }
+        const passkey = accountState.passkeys.find((key) => key.id === assertion.id);
+        if (!passkey) throw new Error(t("account.errors.noPasskeys"));
+
         const ownComputer = connectionPool.listComputers().find((c) => c.id === "local");
-        const computerId =
-            daemonStatus.computerId ||
-            ownComputer?.sharedId ||
-            `c-${crypto.randomBytes(8).toString("hex")}`;
+        const computerId = daemonStatus.localComputerId;
         const existingMeshId =
             args?.meshId ||
-            daemonStatus.meshId ||
+            (daemonStatus.accountId === accountState.account.id && daemonStatus.meshId) ||
             accountState.computers.find((c) => c.meshId)?.meshId ||
             `m-${crypto.randomBytes(8).toString("hex")}`;
         const name = args?.computerName || ownComputer?.name || os.hostname();
@@ -485,12 +507,14 @@ export class DesktopCloudManager {
                     arch: process.arch,
                     daemonVersion: PAPERCRANE_VERSION,
                     identityPublicKey: daemonStatus.identityPublicKey,
-                    pinnedPasskeyCount: accountState.passkeys.length,
+                    pinnedPasskeyCount: 1,
                     meshId: existingMeshId,
                 }),
             },
         );
 
+        if (this.readSession()?.sessionId !== currentSession.sessionId) throw new Error(t("account.errors.signedOut"));
+        if (linked.computerId !== computerId) throw new Error(t("account.errors.reauth"));
         const pinRes = await this.fetchImpl(`http://127.0.0.1:${creds.port}/cloud/link`, {
             method: "POST",
             headers: {
@@ -498,17 +522,13 @@ export class DesktopCloudManager {
                 "Content-Type": "application/json",
             },
             body: JSON.stringify({
-                computerId: linked.computerId,
+                computerId,
                 accountId: accountState.account.id,
                 cloudOrigin: origin,
                 daemonToken: linked.daemonToken,
                 meshId: existingMeshId,
-                initialPasskeys: accountState.passkeys.map((pk) => ({
-                    id: pk.id,
-                    publicKeyCose: pk.publicKeyCose,
-                    algorithm: pk.algorithm,
-                    name: pk.name,
-                })),
+                passkey: { id: passkey.id, publicKeyCose: passkey.publicKeyCose, algorithm: passkey.algorithm, name: passkey.name },
+                assertion,
             }),
         });
         if (!pinRes.ok) {
@@ -519,13 +539,13 @@ export class DesktopCloudManager {
             throw new Error(t("account.errors.pinFailed", { status: pinRes.status, detail: errText }));
         }
 
-        const refreshed = await this.cloudFetch<CloudAccountState>("/v1/account", { method: "GET" });
+        const refreshed = await this.accountFetch<CloudAccountState>("/v1/account", { method: "GET" });
         this.onStateChanged(refreshed);
 
         return {
-            computerId: linked.computerId,
+            computerId,
             meshId: existingMeshId,
-            pinnedPasskeyCount: accountState.passkeys.length,
+            pinnedPasskeyCount: 1,
             state: refreshed,
         };
     }

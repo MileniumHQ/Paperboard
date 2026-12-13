@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import * as path from "node:path";
 import ts from "typescript";
+import { checkCloudAnswer } from "../../src/shared/cloudAnswer";
 
 // Every answer and push the shell contract declares reaches the renderer,
 // which panels' code shares a process with. A secret in one has to be one
@@ -75,6 +76,23 @@ test("the secrets the shell contract hands the renderer are exactly the ones it 
     const { paths, opaque } = fieldPaths();
     expect(paths.length).toBeGreaterThan(50);
     expect(opaque).toEqual([]);
+    const cloud = paths.filter((p) => /^(call cloud:|push cloud-)/.test(p));
+    for (const container of SECRETS.filter((p) => /\.sessions?$/.test(p))) {
+        expect(cloud).toContain(container + ".passkeyId");
+        expect(cloud).toContain(container + ".expiresAt");
+    }
+    expect(cloud.filter((p) => /token|secret/i.test(p))).toEqual([]);
     const secrets = paths.filter((p) => SECRETS.includes(p) || SECRET_NAME.test(p.slice(p.lastIndexOf(".") + 1)));
     expect(secrets).toEqual(SECRETS);
 }, 60_000);
+
+test("Cloud account answers reject extra credentials even inside session metadata", () => {
+    const session = { id: "desktop", passkeyId: null, current: true };
+    expect(() => checkCloudAnswer({ session, sessions: [session] })).not.toThrow();
+    for (const field of ["token", "sessionToken", "pollToken", "daemonToken", "meshSecret"]) {
+        const bad = { ...session, [field]: "forbidden" };
+        for (const answer of [bad, { session: bad }, { state: { sessions: [bad] } }]) {
+            expect(() => checkCloudAnswer(answer)).toThrow("Unexpected credential");
+        }
+    }
+});

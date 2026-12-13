@@ -24,6 +24,16 @@ export default function CloudDoc() {
                 A new account starts with your email, a code sent to it, and a passkey.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="link">Link a computer</PaperText>
+            <PaperText preset="body" as="p">
+                On the computer you want to reach, choose <PaperCode>Account</PaperCode> › <PaperCode>Computers</PaperCode> › <PaperCode>Link this computer</PaperCode>.
+                Confirm with your passkey. This computer trusts only the passkey you use here. Adding a passkey to your account doesn't give it access to this computer.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                Paired computers linked to the same account exchange encryption keys when they reach each other on your network.
+                They can then share encrypted changes through Cloud even when they're on different networks.
+            </PaperText>
+
             <PaperText preset="subheader" as="h2" id="plans">Plans</PaperText>
             <PaperTextList>
                 <li><PaperCode>Starter</PaperCode>, $2.99 a month: reach your computers from anywhere, share 3 websites, let AI apps use your panels, 3 custom domains.</li>
