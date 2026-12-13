@@ -27,7 +27,7 @@ The submit endpoint has no sign-in, so everything it takes is bounded:
 
 ## Access
 
-The Access application **issues dashboard** covers `issues.ariapis.com/dashboard` (every path under it) on the `mileniumhq` team, with the same policy and identity provider as tribot: only the maintainer's account. The Worker checks the `Cf-Access-Jwt-Assertion` token on every dashboard request too: the signature against the team's published keys, the audience (`ACCESS_AUD` in `wrangler.jsonc`, the application's AUD tag), the issuer and the expiry. Without a valid token the dashboard answers 403; with no `ACCESS_AUD` set it answers 503, never an open dashboard. `workers_dev` and preview URLs are off, so the custom domain is the only way in.
+The Access application **issues dashboard** covers `issues.ariapis.com/dashboard` (every path under it) on the `mileniumhq` team, with the `Only Pxl` policy: only the maintainer's account. The Worker checks the `Cf-Access-Jwt-Assertion` token on every dashboard request too: the signature against the team's published keys, the audience (`ACCESS_AUD` in `wrangler.jsonc`, the application's AUD tag), the issuer and the expiry. Without a valid token the dashboard answers 403; with no `ACCESS_AUD` set it answers 503, never an open dashboard. `workers_dev` and preview URLs are off, so the custom domain is the only way in.
 
 ## Development
 
@@ -43,7 +43,7 @@ Tests run the Worker in local workerd through Miniflare with the real rate-limit
 
 The Worker `issues` is deployed by hand with Wrangler; no CI job deploys it.
 
-1. Create the Access application (once): self-hosted, domain `issues.ariapis.com/dashboard`, the `Only Pxl` policy and identity provider as the tribot application. Put its AUD tag in `ACCESS_AUD` in `wrangler.jsonc`.
+1. Create the Access application (once): self-hosted, domain `issues.ariapis.com/dashboard`, the `Only Pxl` policy and the team's identity provider. Put its AUD tag in `ACCESS_AUD` in `wrangler.jsonc`.
 2. Rate-limit namespace `1281931` must be unused by any other Worker in the account.
 3. `bun run --cwd services/issues deploy` builds the dashboard and deploys. The first deploy creates the `issues.ariapis.com` custom domain (its DNS record and certificate) and the Durable Object. Keep the store's name (`issues-v1`) and the migration across releases: changing either loses every issue. The store adds columns in place when it starts (`details` came after the first release), so a new column needs a default for the rows already kept.
 4. Check that `POST /v1/issues` answers 201, that `/dashboard` asks for the Access sign-in, and that a download opens as a prompt.
