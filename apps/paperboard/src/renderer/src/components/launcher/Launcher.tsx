@@ -6,6 +6,7 @@ import { setPanelLaunch } from "../../motion/panelLaunch";
 import motion from "../../motion/launcher.module.css";
 import { versionLabel as formatVersionLabel } from "../../lib/versionLabel";
 import { followPanelProblems } from "../../lib/panelProblems";
+import AccountButton from "../account/AccountButton";
 import PanelTile from "../computer/PanelTile";
 import { earlierPaperboard, needsPairing } from "../computer/ComputerState";
 import HomeView from "../home/HomeView";
@@ -276,10 +277,13 @@ const Launcher: Component<LauncherProps> = (props) => {
                     </div>
                 </div>
                 <PaperText preset="hint" class={`${styles.version} ${motion.fades}`}>{versionLabel()}</PaperText>
-                <PaperButton size="tiny" variant="text" class={`${styles.settings} ${motion.fades}`} onClick={() => props.onOpenSettings()}>
-                    <PaperIcon>settings</PaperIcon>
-                    {t("launcher.settings")}
-                </PaperButton>
+                <div class={`${styles.settings} ${motion.fades}`}>
+                    <AccountButton />
+                    <PaperButton size="tiny" variant="text" onClick={() => props.onOpenSettings()}>
+                        <PaperIcon>settings</PaperIcon>
+                        {t("launcher.settings")}
+                    </PaperButton>
+                </div>
                 {/* the row of Home that peeks: pressing it raises Home, as scrolling does */}
                 <button type="button" class={styles.peek} tabindex="-1" aria-hidden="true" onClick={() => setRaised(true)} />
             </div>
