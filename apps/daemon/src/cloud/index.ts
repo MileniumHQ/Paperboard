@@ -262,7 +262,14 @@ export class DaemonCloud {
         const { port, token } = this.opts.getLocalEndpoint();
         if (!port || !token) {
             queueMicrotask(() => peer.closed("This computer's server isn't ready"));
-            return { send: () => {}, close: () => {} };
+            return {
+                send: () => {
+                    // quiet: no-op socket while daemon server is not ready
+                },
+                close: () => {
+                    // quiet: no-op socket while daemon server is not ready
+                },
+            };
         }
         const ws = new WebSocket(`ws://127.0.0.1:${port}`, { headers: { "x-paperboard-token": token } });
         // what the client sent before the socket opened, in order

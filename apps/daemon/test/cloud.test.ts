@@ -317,7 +317,12 @@ describe("DaemonRelaySession E2E Handshake & Security Boundary", () => {
                 Array.from({ length: 24 }, (_, i) => clientCipher.encryptJson({ kind: "crane", data: `frame ${i}` } satisfies TunnelInnerMessage)),
             );
             await Promise.all(frames.map((frame) => session.handleMessage({ type: "e2e:frame", ...frame })));
-            await new Promise((resolve) => setTimeout(resolve, 20));
+            // wait for all 24 echoed frames to arrive deterministically
+            const deadline = Date.now() + 2_000;
+            while (sent.length < 24 && Date.now() < deadline) {
+                // quiet: polling loop for async encrypted echo frames
+                await new Promise((resolve) => setTimeout(resolve, 5));
+            }
 
             const expected = frames.map((_, i) => `frame ${i}`);
             expect(session.getState()).toBe("authenticated");
