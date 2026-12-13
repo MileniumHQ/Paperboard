@@ -187,6 +187,20 @@ export class Peers extends EventEmitter {
         return computerId(this.ownPrint());
     }
 
+    /** Snapshot of all shared mesh fact lines held by this computer. */
+    sharedLines(): SharedLine[] {
+        return this.list.all();
+    }
+
+    /** Merges verified peer shared mesh fact lines into this computer's shared list. */
+    mergeSharedLines(lines: readonly SharedLine[]): boolean {
+        const changed = this.list.take(lines);
+        if (changed) {
+            this.emit("change");
+        }
+        return changed;
+    }
+
     /**
      * Whether a listed computer couldn't be reached when it was last asked or
      * dialed. One that is off is asked again meanwhile, so one that's back is
