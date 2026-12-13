@@ -306,7 +306,6 @@ export type RelayWireMessage =
 export type TunnelInnerMessage =
     | { kind: "rpc_request"; id: string; method: string; params?: unknown }
     | { kind: "rpc_response"; id: string; result?: unknown; error?: { code: string; message: string } }
-    | { kind: "rpc_event"; event: string; payload: unknown }
     | {
           kind: "http_request";
           id: string;
@@ -322,6 +321,11 @@ export type TunnelInnerMessage =
           headers: Record<string, string>;
           bodyBase64?: string;
       }
+    // A PaperCrane socket to the computer's daemon, carried whole: each text
+    // frame as it was sent, both ways. The computer opens it at the first
+    // frame; either end says when it closed, and the next frame opens a new one.
+    | { kind: "crane"; data: string }
+    | { kind: "crane_closed"; reason: string }
     | { kind: "mcp_request"; id: string; payload: unknown }
     | { kind: "mcp_response"; id: string; payload: unknown };
 

@@ -250,7 +250,102 @@ describe("CloudTrustStore", () => {
     });
 });
 
+/** A session signed in with a pinned passkey, and the client's end of its cipher. */
+async function openPasskeySession(dir: string, handlers: ConstructorParameters<typeof DaemonRelaySession>[0]["handlers"]) {
+    const ownerKey = await createVirtualPasskey("pk-owner");
+    const store = await createLinkedTrustStore(dir, ownerKey);
+    const sent: RelayWireMessage[] = [];
+    const session = new DaemonRelaySession({ trustStore: store, handlers, send: (msg) => sent.push(msg) });
+    const clientHybrid = await generateHybridClientKeyPair();
+    await session.handleMessage({
+        type: "e2e:client_hello",
+        algorithm: CLOUD_E2E_ALG,
+        clientId: "client-browser-1",
+        x25519PublicKey: base64UrlEncode(clientHybrid.x25519PublicKeyRaw),
+        mlKemPublicKey: base64UrlEncode(clientHybrid.mlKemPublicKey),
+    });
+    const hello = sent.shift() as RelayDaemonHello;
+    const daemonX25519 = base64UrlDecode(hello.x25519PublicKey);
+    const mlKemCiphertext = base64UrlDecode(hello.mlKemCiphertext);
+    const transcriptHash = await computeHandshakeTranscriptHash({
+        computerId: hello.computerId,
+        daemonNonce: base64UrlDecode(hello.daemonNonce),
+        clientX25519PublicKey: clientHybrid.x25519PublicKeyRaw,
+        clientMlKemPublicKey: clientHybrid.mlKemPublicKey,
+        daemonX25519PublicKey: daemonX25519,
+        mlKemCiphertext,
+    });
+    const sharedSecret = await clientFinishHybrid(clientHybrid, daemonX25519, mlKemCiphertext);
+    const clientCipher = new E2ETunnelCipher("client", await deriveTunnelSessionKeys(sharedSecret, transcriptHash));
+    await session.handleMessage({
+        type: "e2e:client_auth",
+        authKind: "passkey",
+        assertion: await ownerKey.signAssertion({
+            challenge: base64UrlEncode(transcriptHash),
+            rpId: "cloud.paperboard.dev",
+            origin: "https://cloud.paperboard.dev",
+        }),
+    });
+    expect(sent.shift()).toEqual({ type: "e2e:auth_result", ok: true });
+    return { session, sent, clientCipher };
+}
+
 describe("DaemonRelaySession E2E Handshake & Security Boundary", () => {
+    test("carries one PaperCrane socket in order while frames arrive without waiting for each other", async () => {
+        const dir = makeTempDir();
+        try {
+            const heard: string[] = [];
+            let opened = 0;
+            let closed = 0;
+            const { session, sent, clientCipher } = await openPasskeySession(dir, {
+                onCraneStream: (peer) => {
+                    opened += 1;
+                    return {
+                        send: (data) => {
+                            heard.push(data);
+                            peer.send(`echo ${data}`);
+                        },
+                        close: () => {
+                            closed += 1;
+                        },
+                    };
+                },
+            });
+
+            // the relay hands frames over as they come: none waits for the one before
+            const frames = await Promise.all(
+                Array.from({ length: 24 }, (_, i) => clientCipher.encryptJson({ kind: "crane", data: `frame ${i}` } satisfies TunnelInnerMessage)),
+            );
+            await Promise.all(frames.map((frame) => session.handleMessage({ type: "e2e:frame", ...frame })));
+            await new Promise((resolve) => setTimeout(resolve, 20));
+
+            const expected = frames.map((_, i) => `frame ${i}`);
+            expect(session.getState()).toBe("authenticated");
+            expect(opened).toBe(1);
+            expect(heard).toEqual(expected);
+            const echoes: string[] = [];
+            for (const wire of sent as RelayEncryptedFrame[]) {
+                const inner = await clientCipher.decryptJson<TunnelInnerMessage>(wire.seq, wire.ciphertext);
+                if (inner.kind === "crane") echoes.push(inner.data);
+            }
+            expect(echoes).toEqual(expected.map((data) => `echo ${data}`));
+
+            // a client that lets its socket go gets a fresh one with its next frame
+            for (const inner of [{ kind: "crane_closed", reason: "reconnecting" }, { kind: "crane", data: "again" }] satisfies TunnelInnerMessage[]) {
+                const frame = await clientCipher.encryptJson(inner);
+                await session.handleMessage({ type: "e2e:frame", ...frame });
+            }
+            expect(closed).toBe(1);
+            expect(opened).toBe(2);
+            expect(heard.at(-1)).toBe("again");
+
+            session.close("done");
+            expect(closed).toBe(2);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     test("completes real hybrid X25519 + ML-KEM-768 handshake with ES256 passkey and runs encrypted RPC round-trip", async () => {
         const dir = makeTempDir();
         try {

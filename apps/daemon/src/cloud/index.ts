@@ -5,13 +5,13 @@
 import type * as http from "http";
 import WebSocket from "ws";
 import { logger } from "../core/logger";
-import { unrefTimer } from "../core/storage";
+import { isRecord, unrefTimer } from "../core/storage";
 import type { PaperCraneAuth } from "../security/auth";
 import { isMainBearer } from "../server/davAuth";
 import type { BlocksMcp } from "../mcp/server";
 import type { Peers } from "../peers/peers";
 import { CloudTrustStore, type PinnedPasskeyInput } from "./trustStore";
-import { CloudRelayClient, type RelayTunnelHandlers } from "./relayClient";
+import { CloudRelayClient, type CraneStream, type CraneStreamPeer, type RelayTunnelHandlers } from "./relayClient";
 import { CloudMeshSync } from "./meshSync";
 
 export { CloudTrustStore, CLOUD_TRUST_FILE } from "./trustStore";
@@ -25,6 +25,8 @@ export {
 } from "./relayClient";
 export type {
     CloudRelayClientOptions,
+    CraneStream,
+    CraneStreamPeer,
     DaemonRelaySessionOptions,
     RelayTunnelHandlers,
     TunnelHttpRequest,
@@ -60,6 +62,7 @@ export class DaemonCloud {
 
         const handlers: RelayTunnelHandlers = {
             onRpcRequest: async (req) => this.dispatchLoopbackRpc(req.id, req.method, req.params),
+            onCraneStream: (peer) => this.openLoopbackCrane(peer),
             onHttpRequest: async (req) => this.dispatchLoopbackHttp(req),
             onMcpRequest: async (req) => this.mcpSession.handle(req.payload),
         };
@@ -246,6 +249,59 @@ export class DaemonCloud {
             status: res.status,
             headers: outHeaders,
             bodyBase64: buf.length > 0 ? buf.toString("base64") : undefined,
+        };
+    }
+
+    /**
+     * A PaperCrane socket to this daemon for a client that signed in with a
+     * passkey: its frames pass as they are, carrying this computer's own
+     * credential in place of whatever the client put in them. The passkey
+     * proved the owner, so the client never holds a token of this computer's.
+     */
+    private openLoopbackCrane(peer: CraneStreamPeer): CraneStream {
+        const { port, token } = this.opts.getLocalEndpoint();
+        if (!port || !token) {
+            queueMicrotask(() => peer.closed("This computer's server isn't ready"));
+            return { send: () => {}, close: () => {} };
+        }
+        const ws = new WebSocket(`ws://127.0.0.1:${port}`, { headers: { "x-paperboard-token": token } });
+        // what the client sent before the socket opened, in order
+        const waiting: string[] = [];
+        let ended = false;
+        const end = (reason: string) => {
+            if (ended) return;
+            ended = true;
+            waiting.length = 0;
+            peer.closed(reason);
+        };
+        const withToken = (data: string): string => {
+            let frame: unknown;
+            try {
+                frame = JSON.parse(data);
+            } catch {
+                // quiet: the daemon answers a frame it can't read itself
+                return data;
+            }
+            if (!isRecord(frame) || !isRecord(frame.params)) return data;
+            return JSON.stringify({ ...frame, params: { ...frame.params, token } });
+        };
+        ws.on("open", () => {
+            for (const data of waiting.splice(0)) ws.send(data);
+        });
+        ws.on("message", (raw) => peer.send(raw.toString("utf8")));
+        ws.on("close", (code, reason) => end(`${code}${reason.length ? ` ${reason.toString("utf8")}` : ""}`));
+        ws.on("error", (err) => end(err.message));
+        return {
+            send: (data) => {
+                if (ended) return;
+                const framed = withToken(data);
+                if (ws.readyState === WebSocket.OPEN) ws.send(framed);
+                else waiting.push(framed);
+            },
+            close: () => {
+                ended = true;
+                ws.close();
+            },
         };
     }
 

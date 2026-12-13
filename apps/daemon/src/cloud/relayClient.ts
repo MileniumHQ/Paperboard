@@ -109,8 +109,24 @@ export interface TunnelMcpRequest {
     payload: unknown;
 }
 
+/** The client's end of a crane stream, as the daemon side writes to it. */
+export interface CraneStreamPeer {
+    /** a frame the daemon sent */
+    send: (data: string) => void;
+    /** the daemon's socket closed, and why */
+    closed: (reason: string) => void;
+}
+
+/** The daemon's end of a crane stream: a PaperCrane socket to this computer. */
+export interface CraneStream {
+    send: (data: string) => void;
+    close: () => void;
+}
+
 export interface RelayTunnelHandlers {
     onRpcRequest?: (req: TunnelRpcRequest) => Promise<TunnelRpcResponse>;
+    /** opens a PaperCrane socket to this computer for a passkey session, at its first crane frame */
+    onCraneStream?: (peer: CraneStreamPeer) => CraneStream;
     onHttpRequest?: (req: TunnelHttpRequest) => Promise<TunnelHttpResponse>;
     onMcpRequest?: (req: TunnelMcpRequest, grant: McpSignedGrant | null) => Promise<unknown>;
 }
@@ -150,6 +166,11 @@ export class DaemonRelaySession {
     private authKind: "passkey" | "mcp_grant" | null = null;
     private mcpGrant: McpSignedGrant | null = null;
     private readonly now: () => number;
+    // frames decrypt strictly in order, and go out in the order they were
+    // numbered: the relay hands them over as they come, without waiting
+    private inbound: Promise<unknown> = Promise.resolve();
+    private outbound: Promise<unknown> = Promise.resolve();
+    private crane: CraneStream | null = null;
 
     constructor(private readonly opts: DaemonRelaySessionOptions) {
         this.now = opts.now ?? (() => Date.now());
@@ -172,6 +193,9 @@ export class DaemonRelaySession {
         this.state = "closed";
         this.pending = null;
         this.cipher = null;
+        const crane = this.crane;
+        this.crane = null;
+        crane?.close();
         this.opts.close?.(reason);
     }
 
@@ -179,13 +203,22 @@ export class DaemonRelaySession {
         if (this.state !== "authenticated" || !this.cipher) {
             throw new Error("Cannot send encrypted frame before authentication completes");
         }
-        const frame = await this.cipher.encryptJson(message);
-        const wire: RelayEncryptedFrame = {
-            type: "e2e:frame",
-            seq: frame.seq,
-            ciphertext: frame.ciphertext,
-        };
-        this.opts.send(wire);
+        const cipher = this.cipher;
+        const sent = this.outbound.then(async () => {
+            const frame = await cipher.encryptJson(message);
+            // a session closed meanwhile sends nothing more
+            if (this.state !== "authenticated") return;
+            const wire: RelayEncryptedFrame = {
+                type: "e2e:frame",
+                seq: frame.seq,
+                ciphertext: frame.ciphertext,
+            };
+            this.opts.send(wire);
+        });
+        this.outbound = sent.catch(() => {
+            // quiet: the caller of this send hears its failure
+        });
+        return sent;
     }
 
     async handleMessage(msg: RelayWireMessage): Promise<void> {
@@ -392,19 +425,67 @@ export class DaemonRelaySession {
             this.close("Encrypted frame received before authentication");
             return;
         }
+        const cipher = this.cipher;
+        // a crane frame is handed on in the same step that decrypts it, so
+        // the daemon's socket gets them in the order they were sent
+        const decrypted = this.inbound.then(async () => {
+            const inner = await cipher.decryptJson<TunnelInnerMessage>(msg.seq, msg.ciphertext);
+            if (inner.kind === "crane") this.forwardCrane(inner.data);
+            else if (inner.kind === "crane_closed") this.endCrane();
+            return inner;
+        });
+        this.inbound = decrypted.catch(() => {
+            // quiet: the frame's own handler below closes the session with why
+        });
         let inner: TunnelInnerMessage;
         try {
-            inner = await this.cipher.decryptJson<TunnelInnerMessage>(msg.seq, msg.ciphertext);
+            inner = await decrypted;
         } catch (err) {
             this.close(err instanceof Error ? err.message : "Frame decryption failed");
             return;
         }
+        if (inner.kind === "crane" || inner.kind === "crane_closed") return;
 
         try {
             await this.dispatchInner(inner);
         } catch (err) {
             logger.error("[CloudRelay] failed to dispatch tunnel frame:", err);
         }
+    }
+
+    // the client let its socket go: the next frame opens a fresh one, with
+    // nothing the old one subscribed to
+    private endCrane(): void {
+        const stream = this.crane;
+        this.crane = null;
+        stream?.close();
+    }
+
+    // a frame for this computer's daemon, over the session's one socket to it
+    private forwardCrane(data: string): void {
+        const sayClosed = (reason: string) =>
+            void this.sendEncrypted({ kind: "crane_closed", reason }).catch((err) => {
+                logger.error("[CloudRelay] couldn't say the crane stream closed:", err);
+            });
+        if (this.authKind !== "passkey") return sayClosed("MCP grant sessions cannot reach the daemon");
+        if (!this.opts.handlers.onCraneStream) return sayClosed("This computer doesn't carry PaperCrane over Cloud");
+        if (!this.crane) {
+            const stream = this.opts.handlers.onCraneStream({
+                send: (out) => {
+                    if (this.crane !== stream) return;
+                    void this.sendEncrypted({ kind: "crane", data: out }).catch((err) => {
+                        logger.error("[CloudRelay] couldn't send a crane frame:", err);
+                    });
+                },
+                closed: (reason) => {
+                    if (this.crane !== stream) return;
+                    this.crane = null;
+                    if (this.state === "authenticated") sayClosed(reason);
+                },
+            });
+            this.crane = stream;
+        }
+        this.crane.send(data);
     }
 
     private async dispatchInner(inner: TunnelInnerMessage): Promise<void> {
