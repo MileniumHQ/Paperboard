@@ -471,11 +471,13 @@ export async function verifyWebAuthnAssertion(
     if (opts.requireUserVerification !== false && !authData.userVerified) {
         throw new Error("WebAuthn user verification required");
     }
+    // WebAuthn §7.2 step 21: once either count is nonzero the authenticator
+    // keeps one, and a count that didn't rise is a cloned or replayed key
+    const previous = opts.previousSignCount;
     if (
-        opts.previousSignCount !== undefined &&
-        opts.previousSignCount > 0 &&
-        authData.signCount > 0 &&
-        authData.signCount <= opts.previousSignCount
+        previous !== undefined &&
+        (previous > 0 || authData.signCount > 0) &&
+        authData.signCount <= previous
     ) {
         throw new Error("WebAuthn signCount did not advance (possible cloned authenticator)");
     }

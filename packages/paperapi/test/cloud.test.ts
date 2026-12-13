@@ -91,9 +91,14 @@ async function makeVirtualPasskey(rpId: string, origin: string, alg: "ES256" | "
 
     const rpIdHash = await sha256(enc.encode(rpId));
     let signCount = 1;
+    // Synced passkeys report a constant count; tests pin it here
+    let fixedCount: number | null = null;
 
     return {
         credentialId: base64UrlEncode(credId),
+        pinSignCount(count: number | null) {
+            fixedCount = count;
+        },
         async register(challenge: string) {
             const clientData = enc.encode(
                 JSON.stringify({ type: "webauthn.create", challenge, origin, crossOrigin: false }),
@@ -119,7 +124,7 @@ async function makeVirtualPasskey(rpId: string, origin: string, alg: "ES256" | "
             };
         },
         async assert(challenge: string, overrideOrigin?: string) {
-            signCount++;
+            signCount = fixedCount ?? signCount + 1;
             const clientData = enc.encode(
                 JSON.stringify({
                     type: "webauthn.get",
@@ -214,6 +219,39 @@ describe("Cloud WebAuthn verification", () => {
                 expectedRpId: "app.paperboard.dev",
                 expectedOrigins: ["https://app.paperboard.dev"],
                 previousSignCount: 99,
+            }),
+        ).rejects.toThrow("signCount");
+    });
+
+    test("accepts a counterless passkey but rejects one whose counter falls back to zero", async () => {
+        const pk = await makeVirtualPasskey("app.paperboard.dev", "https://app.paperboard.dev");
+        const reg = await verifyWebAuthnRegistration({
+            payload: await pk.register("chal-1"),
+            expectedChallenge: "chal-1",
+            expectedRpId: "app.paperboard.dev",
+            expectedOrigins: ["https://app.paperboard.dev"],
+        });
+        const site = {
+            publicKeyCose: reg.publicKeyCose,
+            expectedRpId: "app.paperboard.dev",
+            expectedOrigins: ["https://app.paperboard.dev"],
+        };
+
+        pk.pinSignCount(0);
+        const counterless = await verifyWebAuthnAssertion({
+            ...site,
+            payload: await pk.assert("chal-2"),
+            expectedChallenge: "chal-2",
+            previousSignCount: 0,
+        });
+        expect(counterless.signCount).toBe(0);
+
+        await expect(
+            verifyWebAuthnAssertion({
+                ...site,
+                payload: await pk.assert("chal-3"),
+                expectedChallenge: "chal-3",
+                previousSignCount: 5,
             }),
         ).rejects.toThrow("signCount");
     });
