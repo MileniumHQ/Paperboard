@@ -321,11 +321,11 @@ export type TunnelInnerMessage =
           headers: Record<string, string>;
           bodyBase64?: string;
       }
-    // A PaperCrane socket to the computer's daemon, carried whole: each text
-    // frame as it was sent, both ways. The computer opens it at the first
-    // frame; either end says when it closed, and the next frame opens a new one.
-    | { kind: "crane"; data: string }
-    | { kind: "crane_closed"; reason: string }
+    // PaperCrane sockets to the computer's daemon, carried whole: each text
+    // frame as it was sent, both ways. Optional `channel` multiplexes independent
+    // sockets (the shell + each open panel iframe) over one E2E tunnel.
+    | { kind: "crane"; data: string; channel?: string }
+    | { kind: "crane_closed"; reason: string; channel?: string }
     | { kind: "mcp_request"; id: string; payload: unknown }
     | { kind: "mcp_response"; id: string; payload: unknown };
 

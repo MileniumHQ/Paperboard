@@ -170,7 +170,7 @@ export class DaemonRelaySession {
     // numbered: the relay hands them over as they come, without waiting
     private inbound: Promise<unknown> = Promise.resolve();
     private outbound: Promise<unknown> = Promise.resolve();
-    private crane: CraneStream | null = null;
+    private readonly cranes = new Map<string, CraneStream>();
 
     constructor(private readonly opts: DaemonRelaySessionOptions) {
         this.now = opts.now ?? (() => Date.now());
@@ -193,9 +193,10 @@ export class DaemonRelaySession {
         this.state = "closed";
         this.pending = null;
         this.cipher = null;
-        const crane = this.crane;
-        this.crane = null;
-        crane?.close();
+        for (const crane of this.cranes.values()) {
+            crane.close();
+        }
+        this.cranes.clear();
         this.opts.close?.(reason);
     }
 
@@ -430,8 +431,8 @@ export class DaemonRelaySession {
         // the daemon's socket gets them in the order they were sent
         const decrypted = this.inbound.then(async () => {
             const inner = await cipher.decryptJson<TunnelInnerMessage>(msg.seq, msg.ciphertext);
-            if (inner.kind === "crane") this.forwardCrane(inner.data);
-            else if (inner.kind === "crane_closed") this.endCrane();
+            if (inner.kind === "crane") this.forwardCrane(inner.data, inner.channel);
+            else if (inner.kind === "crane_closed") this.endCrane(inner.channel);
             return inner;
         });
         this.inbound = decrypted.catch(() => {
@@ -453,39 +454,43 @@ export class DaemonRelaySession {
         }
     }
 
-    // the client let its socket go: the next frame opens a fresh one, with
-    // nothing the old one subscribed to
-    private endCrane(): void {
-        const stream = this.crane;
-        this.crane = null;
+    // the client let a socket go: the next frame on that channel opens a fresh one,
+    // with nothing the old one subscribed to
+    private endCrane(channel?: string): void {
+        const key = channel ?? "";
+        const stream = this.cranes.get(key);
+        this.cranes.delete(key);
         stream?.close();
     }
 
-    // a frame for this computer's daemon, over the session's one socket to it
-    private forwardCrane(data: string): void {
+    // a frame for this computer's daemon, multiplexed per channel (shell + each open panel iframe)
+    private forwardCrane(data: string, channel?: string): void {
+        const key = channel ?? "";
         const sayClosed = (reason: string) =>
-            void this.sendEncrypted({ kind: "crane_closed", reason }).catch((err) => {
+            void this.sendEncrypted({ kind: "crane_closed", reason, ...(channel ? { channel } : {}) }).catch((err) => {
                 logger.error("[CloudRelay] couldn't say the crane stream closed:", err);
             });
         if (this.authKind !== "passkey") return sayClosed("MCP grant sessions cannot reach the daemon");
         if (!this.opts.handlers.onCraneStream) return sayClosed("This computer doesn't carry PaperCrane over Cloud");
-        if (!this.crane) {
-            const stream = this.opts.handlers.onCraneStream({
+        let stream = this.cranes.get(key);
+        if (!stream) {
+            const opened = this.opts.handlers.onCraneStream({
                 send: (out) => {
-                    if (this.crane !== stream) return;
-                    void this.sendEncrypted({ kind: "crane", data: out }).catch((err) => {
+                    if (this.cranes.get(key) !== opened) return;
+                    void this.sendEncrypted({ kind: "crane", data: out, ...(channel ? { channel } : {}) }).catch((err) => {
                         logger.error("[CloudRelay] couldn't send a crane frame:", err);
                     });
                 },
                 closed: (reason) => {
-                    if (this.crane !== stream) return;
-                    this.crane = null;
+                    if (this.cranes.get(key) !== opened) return;
+                    this.cranes.delete(key);
                     if (this.state === "authenticated") sayClosed(reason);
                 },
             });
-            this.crane = stream;
+            this.cranes.set(key, opened);
+            stream = opened;
         }
-        this.crane.send(data);
+        stream.send(data);
     }
 
     private async dispatchInner(inner: TunnelInnerMessage): Promise<void> {
