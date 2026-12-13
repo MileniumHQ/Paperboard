@@ -8,7 +8,9 @@
 // window: updates, native dialogs, permissions and quitting.
 import type { Language } from "@mileniumhq/paperapi/strings";
 import type { BackupLocation, ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
+import type { CloudAccountState, CloudPlanId } from "@mileniumhq/paperapi/cloud";
 import type { AppUpdateState } from "./appUpdate";
+import type { CloudConfig } from "./cloudConfig";
 import type { CloudKind } from "./cloudLocations";
 import type { Graphics } from "./graphics";
 import type { LaunchOptions } from "./launchOptions";
@@ -162,6 +164,41 @@ export interface DataDirState {
     movable: boolean;
 }
 
+export interface CloudSignInStartResult {
+    approvalId: string;
+    userCode: string;
+    verificationUrl: string;
+    expiresAt: number;
+}
+
+export interface CloudSignInPollResult {
+    status: "pending" | "approved" | "denied" | "expired";
+}
+
+export type CloudActionRequest =
+    | { kind: "billing.quote"; planId: CloudPlanId }
+    | { kind: "billing.subscribe"; planId: CloudPlanId; revision: number }
+    | { kind: "billing.cancel"; revision: number; immediate?: boolean }
+    | { kind: "billing.resume"; revision: number }
+    | { kind: "billing.paymentPortal" }
+    | { kind: "session.rename"; sessionId: string; name: string }
+    | { kind: "session.revoke"; sessionId: string }
+    | { kind: "computer.unlink"; computerId: string }
+    | { kind: "mcp.revokeGrant"; grantId: string }
+    | { kind: "openAccountInBrowser"; path?: string };
+
+export interface CloudLinkMeshArgs {
+    meshId?: string;
+    computerName?: string;
+}
+
+export interface CloudLinkMeshResult {
+    computerId: string;
+    meshId: string;
+    pinnedPasskeyCount: number;
+    state: CloudAccountState;
+}
+
 // ─── Channels ───────────────────────────────────────────────────────────────
 
 export const SHELL_CALLS = {
@@ -193,6 +230,13 @@ export const SHELL_CALLS = {
     "app-settings-changed": { browser: true },
     "issue-details": { browser: true },
     "issue-send": { browser: true },
+    "cloud:config": { browser: true },
+    "cloud:state": { browser: true },
+    "cloud:startSignIn": { browser: true },
+    "cloud:pollSignIn": { browser: true },
+    "cloud:signOut": { browser: true },
+    "cloud:action": { browser: true },
+    "cloud:linkMesh": { browser: true },
 
     "app-update-state": {},
     "update-queue": {},
@@ -241,6 +285,7 @@ export const SHELL_PUSHES = {
     "panel-permissions-changed": true,
     "quit-ask": true,
     "question-ask": true,
+    "cloud-state-changed": true,
 } as const satisfies Record<string, true>;
 
 export type ShellCall = keyof typeof SHELL_CALLS;
@@ -314,6 +359,13 @@ export interface ShellCallContract {
     // diagnostics stay in main: a body over the browser-mode bridge's cap is
     // refused, and the id makes what's sent the very text that was shown.
     "issue-send": { args: { text: string; detailsId: string | null }; answer: void };
+    "cloud:config": { args: void; answer: CloudConfig };
+    "cloud:state": { args: void; answer: CloudAccountState | null };
+    "cloud:startSignIn": { args: void; answer: CloudSignInStartResult };
+    "cloud:pollSignIn": { args: { approvalId: string }; answer: CloudSignInPollResult };
+    "cloud:signOut": { args: void; answer: void };
+    "cloud:action": { args: CloudActionRequest; answer: unknown };
+    "cloud:linkMesh": { args: CloudLinkMeshArgs | undefined; answer: CloudLinkMeshResult };
 
     "app-update-state": { args: void; answer: AppUpdateState };
     "update-queue": { args: void; answer: UpdateQueueState };
@@ -370,6 +422,7 @@ export interface ShellPushContract {
     "panel-permissions-changed": void;
     "quit-ask": { askId: string };
     "question-ask": { askId: string; question: Question };
+    "cloud-state-changed": CloudAccountState | null;
 }
 
 export type CallArgs<K extends ShellCall> = ShellCallContract[K]["args"];

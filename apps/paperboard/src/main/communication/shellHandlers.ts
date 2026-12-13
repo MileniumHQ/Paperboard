@@ -22,6 +22,7 @@ import type { Graphics } from "../../shared/graphics";
 import { isListingFilePath, LISTING_FILE_MAX_BYTES } from "../../shared/listingFile";
 import type { BrowserShellCall } from "../../shared/shellContract";
 import type { CallHandlers } from "./shellServer";
+import { desktopCloudManager } from "./cloud";
 import { t } from "../../shared/lang";
 
 export interface ShellHandlerDeps {
@@ -30,6 +31,10 @@ export interface ShellHandlerDeps {
     graphics: () => Graphics;
     // resolves to an error message, empty on success (Electron shell.openPath)
     openPath: (dir: string) => Promise<string>;
+    // opens an http(s) URL in the user's default browser (Electron shell.openExternal)
+    openExternal?: (url: string) => Promise<void>;
+    // directory for desktop Cloud session persistence (app.getPath("userData"))
+    cloudSessionDir?: () => string;
     // main's side effects of freshly saved settings: why Run on startup
     // couldn't be applied, or null
     appSettingsChanged: () => Promise<string | null>;
@@ -83,6 +88,10 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
     // each other's. Only the latest few are kept: a form opens a new gather
     // each time, and an old one's id is answered with a reopen.
     const gathered = new Map<string, string>();
+    const openExternal = deps.openExternal ?? (async () => {
+        throw new Error("External browser handoff is not available in this host");
+    });
+    const cloud = () => desktopCloudManager(openExternal, deps.cloudSessionDir);
     return {
         // throws until the local daemon is verified: why it isn't, once known
         "crane-credentials": async () => {
@@ -196,5 +205,13 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
             await deps.sendIssue(text, details);
             if (detailsId !== null) gathered.delete(detailsId);
         },
+
+        "cloud:config": () => cloud().getConfig(),
+        "cloud:state": () => cloud().getState(),
+        "cloud:startSignIn": () => cloud().startSignIn(),
+        "cloud:pollSignIn": ({ approvalId }) => cloud().pollSignIn(approvalId),
+        "cloud:signOut": () => cloud().signOut(),
+        "cloud:action": (req) => cloud().performAction(req),
+        "cloud:linkMesh": (args) => cloud().linkLocalMesh(args),
     };
 }
