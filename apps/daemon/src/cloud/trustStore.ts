@@ -3,10 +3,9 @@
 // Security invariant ("can't", not "won't"):
 //   The computer is the sole judge of who may access it. Cloud NEVER mints,
 //   overrides, or pushes computer trust. Initial linking pins the owner's
-//   passkey public key(s) locally while the user is present; adding any
-//   additional passkey requires either explicit local authorization on this
-//   machine or a valid WebAuthn assertion from an already-pinned passkey.
+//   verified passkey locally. Adding another requires an assertion from a pinned key.
 
+import type { PeerCloudKeys } from "@mileniumhq/paperapi/protocol";
 import * as fs from "fs";
 import * as path from "path";
 import { randomBytes } from "crypto";
@@ -37,7 +36,6 @@ export interface PinnedPasskeyInput {
     id: string;
     publicKeyCose: string;
     algorithm?: number;
-    signCount?: number;
     name: string;
 }
 
@@ -64,6 +62,8 @@ interface CloudTrustState {
     identityKey: StoredIdentityKey | null;
     link: CloudLinkRecord | null;
     pinnedPasskeys: Record<string, PinnedPasskey>;
+    /** Indexed by the authenticated LAN computer, which can relink under a new Cloud id. */
+    peerKeys?: Record<string, { computerId: string; publicKey: string }>;
 }
 
 export interface DaemonIdentityKeyPair {
@@ -127,6 +127,12 @@ function isTrustState(v: unknown): v is CloudTrustState {
     if (!isRecord(v) || v.version !== 1) return false;
     if (v.identityKey !== null && !isStoredIdentityKey(v.identityKey)) return false;
     if (v.link !== null && !isLinkRecord(v.link)) return false;
+    if (v.peerKeys !== undefined) {
+        if (!isRecord(v.peerKeys)) return false;
+        for (const peer of Object.values(v.peerKeys)) {
+            if (!isRecord(peer) || typeof peer.computerId !== "string" || !isKey(peer.publicKey)) return false;
+        }
+    }
     if (!isRecord(v.pinnedPasskeys)) return false;
     for (const [k, entry] of Object.entries(v.pinnedPasskeys)) {
         if (!isPinnedPasskey(entry) || entry.id !== k) return false;
@@ -134,10 +140,17 @@ function isTrustState(v: unknown): v is CloudTrustState {
     return true;
 }
 
+function isKey(value: unknown): value is string {
+    return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value) && base64UrlEncode(base64UrlDecode(value)) === value;
+}
+
 export class CloudTrustStore {
+    private linkGeneration = 0;
+    private linkChallenge?: { challenge: string; expiresAt: number };
+    private pinChallenge?: { challenge: string; expiresAt: number; passkey: PinnedPasskeyInput };
     private readonly filePath: string;
     private state: CloudTrustState;
-    private cachedIdentity: DaemonIdentityKeyPair | null = null;
+    private identityPromise?: Promise<DaemonIdentityKeyPair>;
 
     constructor(dir: string) {
         ensurePrivateDir(dir);
@@ -153,6 +166,7 @@ export class CloudTrustStore {
             identityKey: loaded.identityKey ? { ...loaded.identityKey } : null,
             link: loaded.link ? { ...loaded.link } : null,
             pinnedPasskeys: { ...loaded.pinnedPasskeys },
+            peerKeys: { ...loaded.peerKeys },
         };
     }
 
@@ -169,9 +183,14 @@ export class CloudTrustStore {
     }
 
     /** Ensures the daemon has a persistent Ed25519 identity keypair and returns it. */
-    async getIdentityKeyPair(): Promise<DaemonIdentityKeyPair> {
-        if (this.cachedIdentity) return this.cachedIdentity;
+    getIdentityKeyPair(): Promise<DaemonIdentityKeyPair> {
+        return this.identityPromise ??= this.loadIdentity().catch((err) => {
+            this.identityPromise = undefined;
+            throw err;
+        });
+    }
 
+    private async loadIdentity(): Promise<DaemonIdentityKeyPair> {
         if (!this.state.identityKey) {
             const pair = (await globalThis.crypto.subtle.generateKey({ name: "Ed25519" }, true, [
                 "sign",
@@ -193,7 +212,6 @@ export class CloudTrustStore {
                 publicKeyBase64Url: this.state.identityKey.publicKey,
                 privateKey: pair.privateKey,
             };
-            this.cachedIdentity = created;
             return created;
         }
 
@@ -211,7 +229,6 @@ export class CloudTrustStore {
             publicKeyBase64Url: this.state.identityKey.publicKey,
             privateKey,
         };
-        this.cachedIdentity = loaded;
         return loaded;
     }
 
@@ -233,12 +250,58 @@ export class CloudTrustStore {
     }
 
     getPinnedPasskey(id: string): PinnedPasskey | undefined {
+        if (!Object.hasOwn(this.state.pinnedPasskeys, id)) return;
         const found = this.state.pinnedPasskeys[id];
         return found ? { ...found } : undefined;
     }
 
     getPinnedPasskeyIds(): string[] {
         return Object.keys(this.state.pinnedPasskeys);
+    }
+
+    peerOffer(): PeerCloudKeys | undefined {
+        const { link, identityKey } = this.state;
+        if (!link || !identityKey) return;
+        return {
+            cloudOrigin: link.cloudOrigin,
+            accountId: link.accountId,
+            computerId: link.computerId,
+            meshId: link.meshId,
+            identityPublicKey: identityKey.publicKey,
+        };
+    }
+
+    getPeerIdentityPublicKey(computerId: string, paired: (id: string) => boolean): string | null {
+        for (const [id, peer] of Object.entries(this.state.peerKeys ?? {})) {
+            if (peer.computerId === computerId && paired(id)) return peer.publicKey;
+        }
+        return null;
+    }
+
+    /** Only the authenticated LAN peer can update its own Cloud identity. */
+    registerPeerIdentityKey(peerId: string, keys: PeerCloudKeys): PeerCloudKeys | undefined {
+        const link = this.state.link;
+        const offer = this.peerOffer();
+        if (!link || !offer || keys.cloudOrigin !== link.cloudOrigin || keys.accountId !== link.accountId ||
+            typeof keys.computerId !== "string" || !keys.computerId || keys.computerId === link.computerId ||
+            !isKey(keys.identityPublicKey) || typeof keys.meshId !== "string" || !keys.meshId || keys.meshId.length > 256 ||
+            (keys.meshSecret !== undefined && !isKey(keys.meshSecret))) return;
+
+        const peers = this.state.peerKeys ?? {};
+        if (Object.entries(peers).some(([id, peer]) => id !== peerId && peer.computerId === keys.computerId)) return;
+        const known = peers[peerId];
+        // A total order makes simultaneous first syncs converge even after a partition.
+        const secret = keys.meshSecret;
+        let next = link;
+        if (secret && (keys.meshId < link.meshId || (keys.meshId === link.meshId && secret < link.meshSecret))) {
+            next = { ...link, meshId: keys.meshId, meshSecret: secret };
+        }
+        if (next !== link || known?.publicKey !== keys.identityPublicKey || known.computerId !== keys.computerId) {
+            this.state.link = next;
+            this.state.peerKeys = { ...peers, [peerId]: { computerId: keys.computerId, publicKey: keys.identityPublicKey } };
+            this.save();
+        }
+        return { ...offer, meshId: next.meshId, meshSecret: next.meshSecret };
     }
 
     getMeshSecretBytes(): Uint8Array<ArrayBuffer> {
@@ -249,7 +312,7 @@ export class CloudTrustStore {
     }
 
     private async validatePasskeyInput(input: PinnedPasskeyInput): Promise<PinnedPasskey> {
-        if (!input.id || typeof input.id !== "string") {
+        if (!input?.id || typeof input.id !== "string") {
             throw new Error("Passkey id is required");
         }
         if (!input.publicKeyCose || typeof input.publicKeyCose !== "string") {
@@ -265,97 +328,81 @@ export class CloudTrustStore {
             id: input.id,
             publicKeyCose: input.publicKeyCose,
             algorithm: imported.algorithm,
-            signCount: input.signCount ?? 0,
-            name: input.name || "Passkey",
+            signCount: 0,
+            name: typeof input.name === "string" && input.name ? input.name : "Passkey",
             pinnedAt: Date.now(),
         };
     }
 
-    /**
-     * Links this computer to a Paperboard Cloud account with the user physically present,
-     * pinning the initial passkey public key(s) locally.
-     */
+    issueLinkChallenge() {
+        this.linkGeneration++;
+        this.linkChallenge = freshChallenge();
+        return { ...this.linkChallenge };
+    }
+
+    issuePinChallenge(passkey: PinnedPasskeyInput) {
+        if (!this.isLinked()) throw new Error("Computer is not linked");
+        if (!passkey?.id || !passkey.publicKeyCose) throw new Error("Missing passkey");
+        const proof = freshChallenge();
+        this.pinChallenge = { ...proof, passkey: { ...passkey } };
+        return proof;
+    }
+
     async linkLocal(opts: {
         computerId: string;
         accountId: string;
         cloudOrigin: string;
         daemonToken: string;
         meshId: string;
-        meshSecret?: string;
-        initialPasskeys: PinnedPasskeyInput[];
+        passkey: PinnedPasskeyInput;
+        assertion: WebAuthnAssertionPayload;
     }): Promise<CloudLinkRecord> {
-        if (!opts.initialPasskeys.length) {
-            throw new Error("Linking requires at least one passkey public key to pin locally");
+        const generation = this.linkGeneration;
+        const proof = this.linkChallenge;
+        this.linkChallenge = undefined;
+        if (!proof || proof.expiresAt <= Date.now()) throw new Error("Missing or expired link challenge");
+        const origin = new URL(opts.cloudOrigin);
+        if (!["https:", "http:"].includes(origin.protocol) || !opts.accountId || !opts.computerId || !opts.daemonToken || !opts.meshId) {
+            throw new Error("Invalid Cloud link");
         }
+        const passkey = await this.validatePasskeyInput(opts.passkey);
+        const verified = await verifyProof(origin.origin, proof.challenge, passkey, opts.assertion);
         await this.getIdentityKeyPair();
-
-        const pinned: Record<string, PinnedPasskey> = {};
-        for (const pk of opts.initialPasskeys) {
-            const validated = await this.validatePasskeyInput(pk);
-            pinned[validated.id] = validated;
-        }
-
-        const meshSecret =
-            opts.meshSecret && opts.meshSecret.length > 0
-                ? opts.meshSecret
-                : base64UrlEncode(randomBytes(32));
-
+        if (this.linkGeneration !== generation || proof.expiresAt <= Date.now()) throw new Error("Link challenge superseded or expired");
+        const previous = this.state.link;
+        const sameMesh = previous?.accountId === opts.accountId && previous.cloudOrigin === origin.origin && previous.meshId === opts.meshId;
         const link: CloudLinkRecord = {
             computerId: opts.computerId,
             accountId: opts.accountId,
-            cloudOrigin: new URL(opts.cloudOrigin).origin,
+            cloudOrigin: origin.origin,
             daemonToken: opts.daemonToken,
             meshId: opts.meshId,
-            meshSecret,
+            meshSecret: sameMesh ? previous.meshSecret : base64UrlEncode(randomBytes(32)),
             linkedAt: Date.now(),
         };
-
+        this.pinChallenge = undefined;
+        if (!sameMesh) this.state.peerKeys = {};
         this.state.link = link;
-        this.state.pinnedPasskeys = pinned;
+        this.state.pinnedPasskeys = { [passkey.id]: { ...passkey, signCount: verified.signCount } };
         this.save();
         return { ...link };
     }
 
-    /** Explicitly pins an additional passkey while the user is present on this machine. */
-    async pinPasskeyLocal(input: PinnedPasskeyInput): Promise<PinnedPasskey> {
-        const validated = await this.validatePasskeyInput(input);
-        this.state.pinnedPasskeys[validated.id] = validated;
-        this.save();
-        return { ...validated };
-    }
-
-    /**
-     * Remotely pins a new passkey ONLY if authorized by a valid WebAuthn assertion
-     * from an already-pinned passkey on this computer. Cloud cannot bypass this.
-     */
-    async pinPasskeyWithAssertion(opts: {
-        newPasskey: PinnedPasskeyInput;
-        authorizingAssertion: WebAuthnAssertionPayload;
-        expectedChallenge: string;
-        expectedRpId: string;
-        expectedOrigins: string[];
-    }): Promise<PinnedPasskey> {
-        const authorizer = this.state.pinnedPasskeys[opts.authorizingAssertion.id];
-        if (!authorizer) {
-            throw new Error("Authorizing passkey is not pinned on this computer");
-        }
-        const verified = await verifyWebAuthnAssertion({
-            payload: opts.authorizingAssertion,
-            publicKeyCose: authorizer.publicKeyCose,
-            expectedChallenge: opts.expectedChallenge,
-            expectedRpId: opts.expectedRpId,
-            expectedOrigins: opts.expectedOrigins,
-            previousSignCount: authorizer.signCount,
-            requireUserVerification: true,
-        });
-        const validated = await this.validatePasskeyInput(opts.newPasskey);
-        if (verified.signCount > authorizer.signCount) {
-            this.state.pinnedPasskeys[authorizer.id] = {
-                ...authorizer,
-                signCount: verified.signCount,
-            };
-        }
-        this.state.pinnedPasskeys[validated.id] = validated;
+    async pinPasskeyWithAssertion(authorizingAssertion: WebAuthnAssertionPayload): Promise<PinnedPasskey> {
+        const proof = this.pinChallenge;
+        this.pinChallenge = undefined;
+        const link = this.state.link;
+        if (!link || !proof || proof.expiresAt <= Date.now()) throw new Error("Missing or expired pin challenge");
+        if (!authorizingAssertion?.id) throw new Error("Missing passkey assertion");
+        const authorizer = this.getPinnedPasskey(authorizingAssertion.id);
+        if (!authorizer) throw new Error("Authorizing passkey is not pinned on this computer");
+        const verified = await verifyProof(link.cloudOrigin, proof.challenge, authorizer, authorizingAssertion);
+        const validated = await this.validatePasskeyInput(proof.passkey);
+        if (this.state.link !== link || this.getPinnedPasskey(authorizer.id)?.signCount !== authorizer.signCount ||
+            proof.expiresAt <= Date.now()) throw new Error("Passkey authorization expired");
+        if (this.getPinnedPasskey(validated.id)) throw new Error("Passkey is already pinned");
+        this.state.pinnedPasskeys[authorizer.id].signCount = Math.max(authorizer.signCount, verified.signCount);
+        this.state.pinnedPasskeys = { ...this.state.pinnedPasskeys, [validated.id]: validated };
         this.save();
         return { ...validated };
     }
@@ -383,8 +430,32 @@ export class CloudTrustStore {
 
     /** Unlinks this computer from Cloud and clears pinned passkeys (keeps identity key). */
     unlinkLocal(): void {
+        this.linkGeneration++;
+        this.linkChallenge = undefined;
+        this.pinChallenge = undefined;
+        this.state.peerKeys = {};
         this.state.link = null;
         this.state.pinnedPasskeys = {};
         this.save();
     }
+}
+
+function freshChallenge() {
+    return { challenge: base64UrlEncode(randomBytes(32)), expiresAt: Date.now() + 120_000 };
+}
+
+function verifyProof(origin: string, challenge: string, key: PinnedPasskey, assertion: WebAuthnAssertionPayload) {
+    if (assertion?.type !== "public-key" || assertion.id !== key.id || assertion.rawId !== key.id) {
+        throw new Error("Passkey credential does not match the assertion");
+    }
+    const app = new URL(process.env.PAPERBOARD_CLOUD_APP_ORIGIN?.trim() || origin);
+    return verifyWebAuthnAssertion({
+        payload: assertion,
+        publicKeyCose: key.publicKeyCose,
+        expectedChallenge: challenge,
+        expectedRpId: app.hostname,
+        expectedOrigins: [app.origin],
+        previousSignCount: key.signCount,
+        requireUserVerification: true,
+    });
 }

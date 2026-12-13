@@ -2,6 +2,7 @@
 // plus local host-authenticated HTTP routes (/cloud/*) for the desktop app to link/unlink
 // and inspect local trust state.
 
+import type { WebAuthnAssertionPayload } from "@mileniumhq/paperapi/cloud";
 import type * as http from "http";
 import WebSocket from "ws";
 import { logger } from "../core/logger";
@@ -52,7 +53,6 @@ export class DaemonCloud {
     readonly trustStore: CloudTrustStore;
     readonly relay: CloudRelayClient;
     readonly meshSync: CloudMeshSync;
-    private readonly peerIdentityKeys = new Map<string, string>();
     private readonly mcpSession;
     private started = false;
 
@@ -77,13 +77,19 @@ export class DaemonCloud {
             getLocalFacts: () => this.opts.peers.sharedLines(),
             mergePeerFacts: (lines) => this.opts.peers.mergeSharedLines(lines),
             peerKeys: {
-                getPeerIdentityPublicKey: (computerId) => this.peerIdentityKeys.get(computerId) ?? null,
+                getPeerIdentityPublicKey: (id) => this.trustStore.getPeerIdentityPublicKey(
+                    id, (peerId) => this.opts.peers.group().some((peer) => peer.id === peerId),
+                ),
             },
         });
     }
 
-    registerPeerIdentityKey(computerId: string, publicKeyBase64Url: string): void {
-        this.peerIdentityKeys.set(computerId, publicKeyBase64Url);
+    private connectMesh(): void {
+        this.opts.peers.setCloudExchange({
+            offer: () => this.trustStore.peerOffer(),
+            exchange: (id, keys) => this.trustStore.registerPeerIdentityKey(id, keys),
+        });
+        this.meshSync.start();
     }
 
     start(): void {
@@ -91,12 +97,13 @@ export class DaemonCloud {
         this.started = true;
         if (this.trustStore.isLinked()) {
             this.relay.start();
-            this.meshSync.start();
+            this.connectMesh();
         }
     }
 
     stop(): void {
         this.started = false;
+        this.opts.peers.setCloudExchange(undefined);
         this.relay.stop();
         this.meshSync.stop();
         this.mcpSession.close();
@@ -110,6 +117,7 @@ export class DaemonCloud {
             linked: this.trustStore.isLinked(),
             connected: this.relay.isConnected(),
             identityPublicKey,
+            localComputerId: this.opts.peers.ownId(),
             computerId: link?.computerId ?? null,
             accountId: link?.accountId ?? null,
             meshId: link?.meshId ?? null,
@@ -151,29 +159,25 @@ export class DaemonCloud {
                 sendJson(200, await this.status());
                 return;
             }
+            if (pathname === "/cloud/link/challenge" && method === "POST") {
+                sendJson(200, this.trustStore.issueLinkChallenge());
+                return;
+            }
             if (pathname === "/cloud/link" && method === "POST") {
                 const body = await readJsonBody(req);
-                const computerId = String(body.computerId ?? "");
-                const accountId = String(body.accountId ?? "");
-                const cloudOrigin = String(body.cloudOrigin ?? "");
-                const daemonToken = String(body.daemonToken ?? "");
-                const meshId = String(body.meshId ?? "");
-                const meshSecret = typeof body.meshSecret === "string" ? body.meshSecret : undefined;
-                const initialPasskeys = Array.isArray(body.initialPasskeys)
-                    ? (body.initialPasskeys as PinnedPasskeyInput[])
-                    : [];
                 const link = await this.trustStore.linkLocal({
-                    computerId,
-                    accountId,
-                    cloudOrigin,
-                    daemonToken,
-                    meshId,
-                    meshSecret,
-                    initialPasskeys,
+                    computerId: requiredString(body.computerId),
+                    accountId: requiredString(body.accountId),
+                    cloudOrigin: requiredString(body.cloudOrigin),
+                    daemonToken: requiredString(body.daemonToken),
+                    meshId: requiredString(body.meshId),
+                    passkey: body.passkey as PinnedPasskeyInput,
+                    assertion: body.assertion as WebAuthnAssertionPayload,
                 });
                 if (this.started) {
                     this.relay.reconnectNow();
-                    this.meshSync.start();
+                    this.meshSync.stop();
+                    this.connectMesh();
                 }
                 sendJson(200, {
                     ok: true,
@@ -186,18 +190,19 @@ export class DaemonCloud {
             if (pathname === "/cloud/unlink" && method === "POST") {
                 this.relay.stop();
                 this.meshSync.stop();
+                this.opts.peers.setCloudExchange(undefined);
                 this.trustStore.unlinkLocal();
                 sendJson(200, { ok: true });
                 return;
             }
+            if (pathname === "/cloud/pin-passkey/challenge" && method === "POST") {
+                const body = await readJsonBody(req);
+                sendJson(200, this.trustStore.issuePinChallenge(body.passkey as PinnedPasskeyInput));
+                return;
+            }
             if (pathname === "/cloud/pin-passkey" && method === "POST") {
                 const body = await readJsonBody(req);
-                const pinned = await this.trustStore.pinPasskeyLocal({
-                    id: String(body.id ?? ""),
-                    publicKeyCose: String(body.publicKeyCose ?? ""),
-                    algorithm: typeof body.algorithm === "number" ? body.algorithm : undefined,
-                    name: typeof body.name === "string" ? body.name : "Passkey",
-                });
+                const pinned = await this.trustStore.pinPasskeyWithAssertion(body.assertion as WebAuthnAssertionPayload);
                 sendJson(200, { ok: true, passkey: pinned });
                 return;
             }
@@ -225,6 +230,10 @@ export class DaemonCloud {
             };
         }
         const safePath = req.path.startsWith("/") ? req.path : `/${req.path}`;
+        const target = new URL(`http://127.0.0.1:${port}${safePath}`);
+        if (target.pathname.startsWith("//") || target.pathname.startsWith(CLOUD_HTTP_PREFIX)) {
+            return { status: 403, headers: {}, bodyBase64: undefined };
+        }
         const headers: Record<string, string> = {};
         for (const [k, v] of Object.entries(req.headers)) {
             const lower = k.toLowerCase();
@@ -235,7 +244,8 @@ export class DaemonCloud {
             headers.Authorization = `Bearer ${token}`;
         }
         const body = req.bodyBase64 ? Buffer.from(req.bodyBase64, "base64") : undefined;
-        const res = await fetch(`http://127.0.0.1:${port}${safePath}`, {
+        const res = await fetch(target, {
+            redirect: "manual",
             method: req.method,
             headers,
             body: req.method === "GET" || req.method === "HEAD" ? undefined : body,
@@ -421,4 +431,9 @@ function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown
         });
         req.on("error", reject);
     });
+}
+
+function requiredString(value: unknown): string {
+    if (typeof value !== "string" || !value) throw new Error("Missing Cloud link field");
+    return value;
 }

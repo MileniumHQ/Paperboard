@@ -16,6 +16,16 @@ import type { InvalidPanel } from "../panels";
 import { LANGUAGES, type Language } from "../strings";
 import { anyText, configPath, envMap, flag, id, InvalidParamsError, list, numeric, object, opt, panelId, readValue, text, typed } from "./fields";
 
+/** Exchanged only on authenticated peer sync, never in replicated shared lines. */
+export interface PeerCloudKeys {
+    computerId: string;
+    cloudOrigin: string;
+    accountId: string;
+    identityPublicKey: string;
+    meshId: string;
+    meshSecret?: string;
+}
+
 /** The longest project picture: a data URL of a 256 KB server icon fits. */
 export const MAX_PROJECT_IMAGE = 512 * 1024;
 /** The longest label a backup someone makes may carry. */
@@ -383,7 +393,16 @@ export const RPC = {
     "peer:moved": { params: object({ cert: text(8192), ...where }), host: true },
     "peer:group": { params: nothing, host: true },
     "peer:join": { params: object({ from: text(8192), lines: sharedLines() }), host: true },
-    "peer:sync": { params: object({ lines: sharedLines() }), host: true },
+    "peer:sync": {
+        params: object({
+            lines: sharedLines(),
+            cloud: opt(object({
+                cloudOrigin: text(2048), accountId: text(256), computerId: text(256), identityPublicKey: text(43),
+                meshId: text(256), meshSecret: opt(text(43)),
+            })),
+        }),
+        host: true,
+    },
     "peer:panels": { params: object({ fingerprints: shape.record(shape.text()) }), host: true },
     "peer:panel": { params: object({ panelId: panelId(), list: panelList() }), host: true },
     "peer:call-back": { params: nothing, host: true },
@@ -590,7 +609,7 @@ export interface RpcResults {
     "peer:moved": Success;
     "peer:group": { computers: { id: string; name: string }[] };
     "peer:join": { lines: SharedLine[]; fresh?: boolean };
-    "peer:sync": { lines: SharedLine[] };
+    "peer:sync": { lines: SharedLine[]; cloud?: PeerCloudKeys };
     "peer:panels": { differ: string[] };
     "peer:panel": { list: PanelList };
     "peer:call-back": { reachable: boolean; error?: string };

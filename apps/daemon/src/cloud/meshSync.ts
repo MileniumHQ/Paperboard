@@ -71,6 +71,7 @@ export class CloudMeshSync {
     private readonly peerVersions = new Map<string, number>();
     private timer: ReturnType<typeof setInterval> | null = null;
     private running = false;
+    private generation = 0;
     private readonly fetchImpl: typeof fetch;
     private readonly intervalMs: number;
 
@@ -98,6 +99,8 @@ export class CloudMeshSync {
 
     stop(): void {
         this.running = false;
+        this.generation++;
+        this.peerVersions.clear();
         if (this.timer) {
             clearInterval(this.timer);
             this.timer = null;
@@ -159,7 +162,11 @@ export class CloudMeshSync {
         if (!link) {
             throw new Error("Computer is not linked to Paperboard Cloud");
         }
+        const generation = this.generation;
         const envelope = await this.createEnvelope();
+        if (generation !== this.generation || link.meshSecret !== this.opts.trustStore.getLink()?.meshSecret) {
+            throw new Error("Mesh changed during push");
+        }
         const url = `${link.cloudOrigin}/v1/mesh/${encodeURIComponent(link.meshId)}/facts`;
         const res = await this.fetchImpl(url, {
             method: "PUT",
@@ -183,6 +190,7 @@ export class CloudMeshSync {
         if (!link) {
             throw new Error("Computer is not linked to Paperboard Cloud");
         }
+        const generation = this.generation;
         const url = `${link.cloudOrigin}/v1/mesh/${encodeURIComponent(link.meshId)}/facts?since=0`;
         const res = await this.fetchImpl(url, {
             method: "GET",
@@ -196,6 +204,7 @@ export class CloudMeshSync {
             throw new Error(`Mesh facts pull failed (${res.status}): ${text || res.statusText}`);
         }
         const body = (await res.json()) as { envelopes?: CloudMeshFactEnvelope[] };
+        if (generation !== this.generation) throw new Error("Mesh changed during pull");
         const envelopes = Array.isArray(body.envelopes) ? body.envelopes : [];
 
         let appliedEnvelopes = 0;
@@ -215,6 +224,9 @@ export class CloudMeshSync {
             }
             try {
                 const payload = await this.openPeerEnvelope(envelope);
+                if (generation !== this.generation || link.meshSecret !== this.opts.trustStore.getLink()?.meshSecret) {
+                    throw new Error("Mesh changed during pull");
+                }
                 const merged = this.opts.mergePeerFacts(payload.lines, envelope.computerId);
                 if (merged) changed = true;
                 appliedEnvelopes++;
@@ -233,7 +245,9 @@ export class CloudMeshSync {
     }
 
     async syncOnce(): Promise<MeshPullResult> {
+        const generation = this.generation;
         await this.pushNow();
+        if (generation !== this.generation) throw new Error("Mesh changed during sync");
         return this.pullNow();
     }
 }

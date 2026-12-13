@@ -300,6 +300,7 @@ export class DaemonRelaySession {
             const identity = await this.opts.trustStore.getIdentityKeyPair();
             const daemonSignature = await signDaemonHello(identity.privateKey, transcriptHash);
 
+            if (this.getState() === "closed") return;
             this.pending = {
                 computerId: link.computerId,
                 accountId: link.accountId,
@@ -361,6 +362,7 @@ export class DaemonRelaySession {
                     previousSignCount: pinned.signCount,
                     requireUserVerification: true,
                 });
+                if (this.pending !== pending) return;
                 this.opts.trustStore.recordPasskeySignCount(pinned.id, verified.signCount);
                 this.authKind = "passkey";
                 this.mcpGrant = null;
@@ -412,6 +414,7 @@ export class DaemonRelaySession {
             }
 
             const keys = await deriveTunnelSessionKeys(pending.sharedSecret, pending.transcriptHash);
+            if (this.pending !== pending) return;
             this.cipher = new E2ETunnelCipher("daemon", keys);
             this.pending = null;
             this.state = "authenticated";
@@ -431,6 +434,7 @@ export class DaemonRelaySession {
         // the daemon's socket gets them in the order they were sent
         const decrypted = this.inbound.then(async () => {
             const inner = await cipher.decryptJson<TunnelInnerMessage>(msg.seq, msg.ciphertext);
+            if (this.cipher !== cipher) return inner;
             if (inner.kind === "crane") this.forwardCrane(inner.data, inner.channel);
             else if (inner.kind === "crane_closed") this.endCrane(inner.channel);
             return inner;
@@ -445,7 +449,7 @@ export class DaemonRelaySession {
             this.close(err instanceof Error ? err.message : "Frame decryption failed");
             return;
         }
-        if (inner.kind === "crane" || inner.kind === "crane_closed") return;
+        if (this.cipher !== cipher || inner.kind === "crane" || inner.kind === "crane_closed") return;
 
         try {
             await this.dispatchInner(inner);
@@ -732,13 +736,14 @@ export class CloudRelayClient extends EventEmitter {
             s.close("Relay client stopped");
         }
         this.sessions.clear();
-        if (this.ws) {
+        const socket = this.ws;
+        this.ws = null;
+        if (socket) {
             try {
-                this.ws.close(1000, "Daemon stopping");
+                socket.close(1000, "Daemon stopping");
             } catch {
                 // quiet: socket may already be closing
             }
-            this.ws = null;
         }
     }
 
@@ -748,24 +753,9 @@ export class CloudRelayClient extends EventEmitter {
 
     /** Reconnects immediately (e.g. after linking or token update). */
     reconnectNow(): void {
-        if (!this.running) {
-            this.start();
-            return;
-        }
-        if (this.reconnectTimer) {
-            clearTimeout(this.reconnectTimer);
-            this.reconnectTimer = null;
-        }
-        if (this.ws) {
-            try {
-                this.ws.close(1000, "Reconnecting");
-            } catch {
-                // quiet: socket may already be closed
-            }
-            this.ws = null;
-        }
+        this.stop();
         this.backoffMs = this.initialBackoffMs;
-        this.connect();
+        this.start();
     }
 
     private connect(): void {
@@ -867,7 +857,7 @@ export class CloudRelayClient extends EventEmitter {
         ws.on("error", (err) => {
             if (this.ws !== ws) return;
             logger.warn("[CloudRelay] socket error:", err.message);
-            this.emit("error", err);
+            if (this.listenerCount("error")) this.emit("error", err);
         });
     }
 
@@ -936,6 +926,7 @@ export class CloudRelayClient extends EventEmitter {
             return;
         }
 
+        if (this.ws !== ws) return;
         // Enforce per-tool scopes locally on the computer.
         const scopes = grant.scopes;
         if (isRecord(payload) && payload.method === "tools/call" && isRecord(payload.params)) {
