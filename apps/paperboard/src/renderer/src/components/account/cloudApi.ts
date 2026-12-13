@@ -102,6 +102,8 @@ export interface WebAuthnRequestOptionsJSON {
 }
 
 export interface OAuthConsentRequest {
+    /** a fresh passkey check for approve_mcp */
+    reauthToken: string;
     clientId: string;
     redirectUri: string;
     state: string;
