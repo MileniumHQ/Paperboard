@@ -16,7 +16,6 @@ import type {
     CloudAccountState,
     CloudDeviceApprovalPoll,
     CloudDeviceApprovalStart,
-    CloudSubscriptionQuote,
 } from "@mileniumhq/paperapi/cloud";
 import { ensurePrivateDir, getLocalDir } from "daemon/core/paths";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "daemon/core/storage";
@@ -328,11 +327,6 @@ export class DesktopCloudManager {
     async performAction(req: CloudActionRequest): Promise<CloudActionAnswer> {
         const origin = this.requireOrigin();
         switch (req.kind) {
-            case "billing.quote":
-                return this.cloudFetch<CloudSubscriptionQuote>("/v1/billing/quote", {
-                    method: "POST",
-                    body: JSON.stringify({ planId: req.planId }),
-                });
             case "billing.subscribe": {
                 const res = await this.cloudFetch<{ state: CloudAccountState }>("/v1/billing/subscribe", {
                     method: "POST",
@@ -344,7 +338,7 @@ export class DesktopCloudManager {
             case "billing.cancel": {
                 const res = await this.cloudFetch<{ state: CloudAccountState }>("/v1/billing/cancel", {
                     method: "POST",
-                    body: JSON.stringify({ revision: req.revision, immediate: req.immediate }),
+                    body: JSON.stringify({ revision: req.revision }),
                 });
                 this.onStateChanged(res.state);
                 return res;

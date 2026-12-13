@@ -1,5 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
-import { PaperBadge, PaperButton, PaperFlex, PaperList, PaperListItem, PaperPage, PaperQuote, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
+import { PaperButton, PaperList, PaperListItem, PaperPage, PaperQuote, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
 import type { CloudPasskey } from "@mileniumhq/paperapi/cloud";
 import { useAccount } from "../accountContext";
 import ConfirmModal from "../ConfirmModal";
@@ -9,13 +9,22 @@ import { createPasskey, defaultPasskeyName } from "../passkeys";
 import { formatDate, formatRelative } from "../format";
 import { t } from "../../../../../shared/lang";
 
-/** The Account menu's Passkeys section: what signs in to the account, and what each linked computer trusts. */
+/** a security key you plug in or tap, rather than one your phone or computer keeps (and syncs) */
+const physical = (passkey: CloudPasskey) => !passkey.backedUp || passkey.transports.some((how) => how === "usb" || how === "nfc" || how === "ble");
+
+/** The Account menu's Passkeys section: what signs in to the account, and what your computers trust. */
 export default function PasskeysSection() {
     const account = useAccount();
     const [removing, setRemoving] = createSignal<CloudPasskey | null>(null);
     // passkeys are changed only from a browser signed in with one
     const manage = () => account.host.api !== null && account.state.canManagePasskeys;
-    const last = () => account.state.passkeys.length <= 1;
+    // any passkey but the last can go; the apps send you to the browser to do it
+    const removable = () => account.state.passkeys.length > 1;
+    const recovery = () => account.state.session.kind === "recovery";
+    const remove = (passkey: CloudPasskey) => {
+        if (!account.host.api) return account.host.open(`${account.host.webOrigin}/account#passkeys`);
+        setRemoving(passkey);
+    };
     const add = async (token: string) => {
         const api = account.host.api!;
         const name = defaultPasskeyName();
@@ -38,30 +47,21 @@ export default function PasskeysSection() {
                     {(passkey) => (
                         <PaperListItem
                             value={passkey.id}
-                            icon="passkey"
+                            icon={physical(passkey) ? "key" : "passkey"}
                             description={
-                                <PaperFlex direction="row" align="center" gap="half" wrap>
-                                    <Show when={passkey.backedUp}>
-                                        <PaperBadge variant="success" icon="cloud_done">
-                                            {t("account.backedUp")}
-                                        </PaperBadge>
-                                    </Show>
-                                    <PaperText preset="hint">
-                                        {passkey.lastUsedAt === null
-                                            ? t("account.passkeyAdded", { when: formatDate(passkey.createdAt) })
-                                            : t("account.passkeyUsed", { when: formatDate(passkey.createdAt), used: formatRelative(passkey.lastUsedAt) })}
-                                    </PaperText>
-                                </PaperFlex>
+                                passkey.lastUsedAt === null
+                                    ? t("account.passkeyAdded", { when: formatDate(passkey.createdAt) })
+                                    : t("account.passkeyUsed", { when: formatDate(passkey.createdAt), used: formatRelative(passkey.lastUsedAt) })
                             }
                             actions={
-                                <Show when={manage()}>
+                                <Show when={removable()}>
                                     <PaperButton
                                         icon
                                         size="tiny"
-                                        disabled={last()}
-                                        title={last() ? t("account.lastPasskey") : t("account.removePasskey")}
+                                        disabled={recovery()}
+                                        title={recovery() ? t("account.recovery.needsPasskey") : !account.host.api ? t("account.passkeys.opensBrowser") : t("account.removePasskey")}
                                         aria-label={t("account.removePasskeyNamed", { name: passkey.name })}
-                                        onClick={() => setRemoving(passkey)}
+                                        onClick={() => remove(passkey)}
                                     >
                                         delete
                                     </PaperButton>
@@ -89,7 +89,12 @@ export default function PasskeysSection() {
                 danger
                 onConfirm={() => {
                     const id = removing()!.id;
-                    return withPasskey(account, "remove_passkey", async (token) => account.apply(await account.host.api!.removePasskey(id, token)));
+                    return withPasskey(account, "remove_passkey", async (token) => {
+                        const next = await account.host.api!.removePasskey(id, token);
+                        // it was the passkey this browser signed in with, so it's signed out now
+                        if (next === null) account.onSignedOut();
+                        else account.apply(next);
+                    });
                 }}
             >
                 <PaperText preset="text">{t("account.removePasskeyBody")}</PaperText>

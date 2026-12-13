@@ -31,8 +31,7 @@ export default function CloudDoc() {
                 <li><PaperCode>Pro</PaperCode>, $11.99 a month: 500 GB of backup storage, more bandwidth, 10 custom domains.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
-                Before you pay, Paperboard shows what is due today and each month after.
-                Cancel from <PaperCode>Account</PaperCode> › <PaperCode>Subscription</PaperCode>, at the end of the period or right away. Until the period ends, you can resume.
+                Cancel from <PaperCode>Account</PaperCode> › <PaperCode>Subscription</PaperCode>. Your plan stays until the end of the period you paid for, and you can resume until then.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="account">Your account</PaperText>
@@ -43,7 +42,7 @@ export default function CloudDoc() {
                 <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and linking or unlinking one.</li>
                 <li><PaperCode>Devices</PaperCode>: everywhere you're signed in. Rename one, sign it out, or sign out all others.</li>
                 <li><PaperCode>Passkeys</PaperCode>: add, rename and remove them. Your last passkey can't be removed.</li>
-                <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your panels, and what they may do. Revoke one to cut it off.</li>
+                <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your Paperboard. Revoke one to cut it off.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
                 Changing your email, deleting your account, and adding or removing passkeys ask for a passkey, so in the desktop app they open in your browser.

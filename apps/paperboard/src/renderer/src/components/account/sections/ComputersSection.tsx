@@ -51,7 +51,6 @@ export default function ComputersSection() {
                                         <PaperText preset="hint">
                                             {computer.online ? formatOs(computer.os) : t("account.computerSeen", { os: formatOs(computer.os), when: formatRelative(computer.lastSeenAt) })}
                                         </PaperText>
-                                        <PaperText preset="hint">{t("account.pinnedPasskeys", { count: computer.pinnedPasskeyCount })}</PaperText>
                                     </PaperFlex>
                                 }
                                 actions={

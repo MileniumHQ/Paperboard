@@ -13,7 +13,6 @@ import type {
     CloudPlan,
     CloudPlanId,
     CloudSensitiveAction,
-    CloudSubscriptionQuote,
     McpGrantSummary,
     McpScope,
     McpSignedGrant,
@@ -171,16 +170,21 @@ export function createCloudApi(options: CloudApiOptions) {
             request<{ ok: true }>("POST", "/v1/auth/device/approve", { approvalId, userCode, approve }),
 
         renamePasskey: (id: string, name: string) => state(request("PATCH", `/v1/account/passkeys/${encodeURIComponent(id)}`, { name })),
-        removePasskey: (id: string, reauthToken: string) => state(request("DELETE", `/v1/account/passkeys/${encodeURIComponent(id)}`, { reauthToken })),
+        /** null when it was the passkey this session signed in with: Cloud signed it out */
+        removePasskey: async (id: string, reauthToken: string): Promise<CloudAccountState | null> => {
+            const got = await withState(request<{ state?: CloudAccountState; sessionRevoked?: true }>("DELETE", `/v1/account/passkeys/${encodeURIComponent(id)}`, { reauthToken }));
+            if (got.state) return got.state;
+            if (!got.sessionRevoked) throw new CloudApiError(200, "unreadable");
+            return null;
+        },
         renameSession: (id: string, name: string) => state(request("PATCH", `/v1/account/sessions/${encodeURIComponent(id)}`, { name })),
         revokeSession: (id: string) => state(request("DELETE", `/v1/account/sessions/${encodeURIComponent(id)}`)),
         revokeOtherSessions: (reauthToken: string) => state(request("POST", "/v1/account/sessions/revoke-others", { reauthToken })),
         deleteAccount: (reauthToken: string) => request<{ ok: true }>("DELETE", "/v1/account", { reauthToken }),
 
         plans: () => request<{ plans: CloudPlan[] }>("GET", "/v1/billing/plans").then((got) => got.plans),
-        quote: (planId: CloudPlanId) => request<CloudSubscriptionQuote>("POST", "/v1/billing/quote", { planId }),
         subscribe: (planId: CloudPlanId, revision: number) => state(request("POST", "/v1/billing/subscribe", { planId, revision })),
-        cancel: (revision: number, immediate: boolean) => state(request("POST", "/v1/billing/cancel", { revision, immediate })),
+        cancel: (revision: number) => state(request("POST", "/v1/billing/cancel", { revision })),
         resume: (revision: number) => state(request("POST", "/v1/billing/resume", { revision })),
         paymentPortal: () => request<{ url: string }>("POST", "/v1/billing/payment-portal").then((got) => got.url),
 

@@ -10,6 +10,8 @@ export default function ConfirmModal(props: {
     onClose: () => void;
     title: string;
     confirm: string;
+    /** the button that backs out, when "Cancel" would read like the action */
+    dismiss?: string;
     /** what the action is called when it didn't happen */
     failure: string;
     danger?: boolean;
@@ -34,7 +36,7 @@ export default function ConfirmModal(props: {
             footer={
                 <>
                     <PaperButton variant="text" disabled={action.busy()} onClick={() => props.onClose()}>
-                        {t("common.cancel")}
+                        {props.dismiss ?? t("common.cancel")}
                     </PaperButton>
                     <PaperButton variant={props.danger ? "danger" : "primary"} busy={action.busy()} onClick={() => void confirm()}>
                         {props.confirm}

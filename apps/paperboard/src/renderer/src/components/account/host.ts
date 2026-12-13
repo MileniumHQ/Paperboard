@@ -4,7 +4,7 @@
 // session and calls Cloud; it exists only when this build has Cloud, and
 // without one Paperboard shows nothing of Cloud at all.
 import { createSignal, type Accessor } from "solid-js";
-import type { CloudAccountState, CloudPlanId, CloudSubscriptionQuote } from "@mileniumhq/paperapi/cloud";
+import type { CloudAccountState, CloudPlanId } from "@mileniumhq/paperapi/cloud";
 import type { CloudActionRequest, CloudSignInPollResult, CloudSignInStartResult } from "../../../../shared/shellContract";
 import { shellIpc } from "../../lib/shell";
 import type { CloudApi } from "./cloudApi";
@@ -13,9 +13,9 @@ import type { CloudApi } from "./cloudApi";
 export interface AccountService {
     /** the account, or null when this place has no session */
     state: () => Promise<CloudAccountState | null>;
-    quote: (planId: CloudPlanId) => Promise<CloudSubscriptionQuote>;
     subscribe: (planId: CloudPlanId, revision: number) => Promise<CloudAccountState>;
-    cancel: (revision: number, immediate: boolean) => Promise<CloudAccountState>;
+    /** ends the plan when what's paid for runs out */
+    cancel: (revision: number) => Promise<CloudAccountState>;
     resume: (revision: number) => Promise<CloudAccountState>;
     /** opens the payment provider's page for the card */
     paymentPortal: () => Promise<void>;
@@ -87,9 +87,8 @@ export async function startDesktopCloud(): Promise<void> {
             setSignedIn(state !== null);
             return state;
         },
-        quote: async (planId) => (await action({ kind: "billing.quote", planId })) as CloudSubscriptionQuote,
         subscribe: async (planId, revision) => stateOf(await action({ kind: "billing.subscribe", planId, revision })),
-        cancel: async (revision, immediate) => stateOf(await action({ kind: "billing.cancel", revision, immediate })),
+        cancel: async (revision) => stateOf(await action({ kind: "billing.cancel", revision })),
         resume: async (revision) => stateOf(await action({ kind: "billing.resume", revision })),
         paymentPortal: async () => void (await action({ kind: "billing.paymentPortal" })),
         renameSession: async (sessionId, name) => stateOf(await action({ kind: "session.rename", sessionId, name })),
@@ -128,9 +127,8 @@ export async function startDesktopCloud(): Promise<void> {
 export function apiService(api: CloudApi, signOut: () => Promise<void>, open: (url: string) => void): AccountService {
     return {
         state: () => api.account(),
-        quote: (planId) => api.quote(planId),
         subscribe: (planId, revision) => api.subscribe(planId, revision),
-        cancel: (revision, immediate) => api.cancel(revision, immediate),
+        cancel: (revision) => api.cancel(revision),
         resume: (revision) => api.resume(revision),
         paymentPortal: async () => open(await api.paymentPortal()),
         renameSession: (id, name) => api.renameSession(id, name),

@@ -8,7 +8,7 @@
 // window: updates, native dialogs, permissions and quitting.
 import type { Language } from "@mileniumhq/paperapi/strings";
 import type { BackupLocation, ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
-import type { CloudAccountState, CloudPlanId, CloudSubscriptionQuote } from "@mileniumhq/paperapi/cloud";
+import type { CloudAccountState, CloudPlanId } from "@mileniumhq/paperapi/cloud";
 import type { AppUpdateState } from "./appUpdate";
 import type { CloudConfig } from "./cloudConfig";
 import type { CloudKind } from "./cloudLocations";
@@ -176,9 +176,8 @@ export interface CloudSignInPollResult {
 }
 
 export type CloudActionRequest =
-    | { kind: "billing.quote"; planId: CloudPlanId }
     | { kind: "billing.subscribe"; planId: CloudPlanId; revision: number }
-    | { kind: "billing.cancel"; revision: number; immediate?: boolean }
+    | { kind: "billing.cancel"; revision: number }
     | { kind: "billing.resume"; revision: number }
     | { kind: "billing.paymentPortal" }
     | { kind: "session.rename"; sessionId: string; name: string }
@@ -187,8 +186,8 @@ export type CloudActionRequest =
     | { kind: "mcp.revokeGrant"; grantId: string }
     | { kind: "openAccountInBrowser"; path?: string };
 
-/** a quote, the account as a change left it, or nothing to say */
-export type CloudActionAnswer = CloudSubscriptionQuote | { state: CloudAccountState } | null;
+/** the account as a change left it, or nothing to say */
+export type CloudActionAnswer = { state: CloudAccountState } | null;
 
 export interface CloudLinkMeshArgs {
     meshId?: string;

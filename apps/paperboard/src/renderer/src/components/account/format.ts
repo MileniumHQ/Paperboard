@@ -1,7 +1,7 @@
 // Money, dates and names as the person's language writes them: Cloud sends
 // numbers and codes, never words.
 import { currentLanguage } from "@mileniumhq/paperapi/strings";
-import type { CloudBillingEvent, CloudPlanFeatureKey, CloudPlanId, CloudSessionKind, McpScope } from "@mileniumhq/paperapi/cloud";
+import type { CloudBillingEvent, CloudPlanFeatureKey, CloudPlanId, CloudSessionKind } from "@mileniumhq/paperapi/cloud";
 import { t } from "../../../../shared/lang";
 
 export function formatMoney(cents: number, currency = "USD"): string {
@@ -93,32 +93,6 @@ export function sessionKindIcon(kind: CloudSessionKind): string {
     }
 }
 
-export function scopeName(scope: McpScope): string {
-    switch (scope) {
-        case "discover":
-            return t("account.scopes.discover");
-        case "read":
-            return t("account.scopes.read");
-        case "run":
-            return t("account.scopes.run");
-        case "run_dangerous":
-            return t("account.scopes.runDangerous");
-    }
-}
-
-export function scopeHint(scope: McpScope): string {
-    switch (scope) {
-        case "discover":
-            return t("account.scopes.discoverHint");
-        case "read":
-            return t("account.scopes.readHint");
-        case "run":
-            return t("account.scopes.runHint");
-        case "run_dangerous":
-            return t("account.scopes.runDangerousHint");
-    }
-}
-
 /** one line of billing history */
 export function billingEventTitle(event: CloudBillingEvent): string {
     const plan = event.planId ? planName(event.planId) : "";
@@ -167,10 +141,4 @@ export function billingEventIcon(event: CloudBillingEvent): string {
         default:
             return "workspace_premium";
     }
-}
-
-/** "A, B and C" */
-export function joinNames(names: readonly string[]): string {
-    if (names.length <= 1) return names[0] ?? "";
-    return t("common.listAnd", { items: names.slice(0, -1).join(t("common.listSeparator")), last: names[names.length - 1]! });
 }

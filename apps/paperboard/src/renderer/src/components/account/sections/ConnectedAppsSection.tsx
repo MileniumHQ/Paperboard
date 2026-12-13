@@ -1,11 +1,11 @@
 import { For, Show } from "solid-js";
-import { createAction, PaperBadge, PaperButton, PaperEmptyState, PaperFlex, PaperList, PaperListItem, PaperPage, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
+import { createAction, PaperButton, PaperEmptyState, PaperList, PaperListItem, PaperPage, PaperSectionHeader } from "@mileniumhq/paperui";
 import type { McpGrantSummary } from "@mileniumhq/paperapi/cloud";
 import { useAccount } from "../accountContext";
-import { formatDate, joinNames, scopeName } from "../format";
+import { formatDate } from "../format";
 import { t } from "../../../../../shared/lang";
 
-/** The Account menu's Connected apps section: the AI apps you let use your computers, and taking that back. */
+/** The Account menu's Connected apps section: the AI apps you let use your Paperboard, and taking that back. */
 export default function ConnectedAppsSection() {
     const account = useAccount();
     return (
@@ -23,25 +23,12 @@ export default function ConnectedAppsSection() {
 function Grant(props: { grant: McpGrantSummary }) {
     const account = useAccount();
     const revoke = createAction();
-    const computers = () =>
-        props.grant.computerIds.map((id) => account.state.computers.find((c) => c.id === id)?.name ?? t("account.unlinkedComputer"));
     return (
         <PaperListItem
             value={props.grant.id}
             icon="smart_toy"
             wrapTitle
-            description={
-                <PaperFlex direction="column" gap="onefourth">
-                    <PaperFlex direction="row" align="center" gap="onefourth" wrap>
-                        <For each={props.grant.scopes}>
-                            {(scope) => <PaperBadge variant={scope === "run_dangerous" ? "warning" : "monochrome"}>{scopeName(scope)}</PaperBadge>}
-                        </For>
-                    </PaperFlex>
-                    <PaperText preset="hint">
-                        {t("account.grantOn", { computers: joinNames(computers()), until: formatDate(props.grant.expiresAt) })}
-                    </PaperText>
-                </PaperFlex>
-            }
+            description={t("account.grantUntil", { until: formatDate(props.grant.expiresAt) })}
             actions={
                 <PaperButton
                     size="small"
