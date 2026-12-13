@@ -13,6 +13,7 @@ import {
 
 export default function PaperInputDoc() {
     const [name, setName] = createSignal("");
+    const [code, setCode] = createSignal("");
 
     return (
         <PaperFlex direction="column" gap="double" fullWidth>
@@ -182,6 +183,12 @@ export function Example() {
                         <td>A multiline field resizes vertically unless this is <PaperCode>false</PaperCode>, which removes the handle.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>codeLength</PaperCode></td>
+                        <td><PaperCode>number</PaperCode></td>
+                        <td>No default</td>
+                        <td>Draws a one-time code field: a box a digit, backed by one input with a numeric keypad and one-time-code autofill. Anything that isn't a digit is dropped, so a pasted <PaperCode>123 456</PaperCode> fills every box. <PaperCode>label</PaperCode> becomes its accessible name.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>id</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td>No default</td>
@@ -273,6 +280,19 @@ const portError = () => (Number(port()) > 65535 ? "Ports go up to 65535." : unde
     error="Choose an empty folder."
     action={<PaperButton>Choose…</PaperButton>}
 />`}
+            </PaperCode>
+
+            <PaperText preset="subheader" as="h3" id="code">Verification code</PaperText>
+            <PaperText preset="body" as="p">
+                Set <PaperCode>codeLength</PaperCode> for a code someone copies from an email or a text. It reads the same as any field to the keyboard, a screen reader, and a password manager.
+            </PaperText>
+            <PaperCard data-docs-demo padding="double" surface="front">
+                <PaperInput label="Code" codeLength={6} value={code()} onInput={(e) => setCode(e.currentTarget.value)} />
+            </PaperCard>
+            <PaperCode block language="tsx">
+{`const [code, setCode] = createSignal("");
+
+<PaperInput label="Code" codeLength={6} value={code()} onInput={(e) => setCode(e.currentTarget.value)} />`}
             </PaperCode>
 
             <PaperText preset="subheader" as="h3" id="secrets">Secrets</PaperText>

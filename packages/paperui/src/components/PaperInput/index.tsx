@@ -9,6 +9,7 @@ import {
     on,
     createUniqueId,
     onCleanup,
+    Index,
     type JSX,
 } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
@@ -61,6 +62,19 @@ export interface PaperInputProps extends Omit<JSX.InputHTMLAttributes<HTMLInputE
      * its border whether or not it has a label; `error` still goes under the field.
      */
     action?: JSX.Element;
+    /**
+     * A one-time code of this many digits, such as the six-digit code an
+     * email sends: one box a digit, backed by one input, so pasting, the
+     * keyboard, selection, autofill and a phone's number pad all work as in
+     * any field. Whatever isn't a digit is dropped, so "123 456" and
+     * "123-456" both fill it. `label` becomes the field's accessible name.
+     */
+    codeLength?: number;
+}
+
+/** what a code field keeps of what was typed or pasted: its digits, as many as fit */
+export function paperInputCode(text: string, length: number): string {
+    return text.replace(/\D/g, "").slice(0, length);
 }
 
 export function PaperInput(props: PaperInputProps) {
@@ -87,6 +101,11 @@ export function PaperInput(props: PaperInputProps) {
         "rows",
         "resize",
         "action",
+        "codeLength",
+        "onPaste",
+        "onKeyUp",
+        "onPointerUp",
+        "onFocus",
     ]);
 
     const icon = children(() => local.icon);
@@ -173,6 +192,18 @@ export function PaperInput(props: PaperInputProps) {
 
     const handleInput: JSX.InputEventHandler<Field, InputEvent> = (e) => {
         typed += 1;
+        const length = local.codeLength;
+        if (length) {
+            // autofill and typing can bring spaces or dashes: the field keeps the digits
+            const field = e.currentTarget;
+            const cleaned = paperInputCode(field.value, length);
+            if (field.value !== cleaned) {
+                const caret = paperInputCode(field.value.slice(0, field.selectionStart ?? field.value.length), length).length;
+                field.value = cleaned;
+                field.setSelectionRange(caret, caret);
+            }
+            followSelection(field);
+        }
         if (controlled() === undefined) setInternalValue(e.currentTarget.value);
         callEventHandler<Field, InputEvent>(local.onInput as never, e);
     };
@@ -187,6 +218,70 @@ export function PaperInput(props: PaperInputProps) {
         const answer = callEventHandler<Field, FocusEvent>(local.onBlur as never, e);
         // the blur that ends a committed edit is part of it
         if (resync) resync.answers.push(answer);
+    };
+
+    // A code field: what is selected shows on the boxes, since the input's own
+    // text and caret are hidden under them
+    const [selection, setSelection] = createSignal<{ start: number; end: number } | null>(null);
+    const followSelection = (field: HTMLInputElement | HTMLTextAreaElement) => {
+        if (document.activeElement !== field) return setSelection(null);
+        const start = field.selectionStart ?? field.value.length;
+        setSelection({ start, end: field.selectionEnd ?? start });
+    };
+    let codeField: HTMLInputElement | undefined;
+    const onSelectionChange = () => {
+        if (codeField) followSelection(codeField);
+    };
+    createEffect(
+        on(
+            () => Boolean(local.codeLength),
+            (code) => {
+                if (!code) return;
+                document.addEventListener("selectionchange", onSelectionChange);
+                onCleanup(() => document.removeEventListener("selectionchange", onSelectionChange));
+            },
+        ),
+    );
+    // a box is lit when the caret is at it, or it is selected; a full field's caret sits on its last box
+    const boxLit = (index: number) => {
+        const at = selection();
+        const length = local.codeLength ?? 0;
+        if (!at) return false;
+        if (at.start !== at.end) return index >= at.start && index < at.end;
+        return index === Math.min(at.start, length - 1);
+    };
+
+    // A paste is cleaned before the field's maxlength can cut it: "123 456"
+    // keeps all six digits. A whole code replaces what was there.
+    const handlePaste: JSX.EventHandler<HTMLInputElement, ClipboardEvent> = (e) => {
+        callEventHandler<HTMLInputElement, ClipboardEvent>(local.onPaste as never, e);
+        const length = local.codeLength;
+        if (!length || e.defaultPrevented) return;
+        e.preventDefault();
+        const field = e.currentTarget;
+        const digits = (e.clipboardData?.getData("text") ?? "").replace(/\D/g, "");
+        if (!digits) return;
+        const start = field.selectionStart ?? field.value.length;
+        const end = field.selectionEnd ?? start;
+        const whole = digits.length >= length;
+        const next = whole ? paperInputCode(digits, length) : paperInputCode(field.value.slice(0, start) + digits + field.value.slice(end), length);
+        const caret = whole ? next.length : Math.min(start + digits.length, next.length);
+        field.value = next;
+        field.setSelectionRange(caret, caret);
+        field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste", data: digits }));
+    };
+
+    // the boxes are one input: a press lands the caret on the box pressed
+    const handlePointerUp: JSX.EventHandler<HTMLInputElement, PointerEvent> = (e) => {
+        callEventHandler<HTMLInputElement, PointerEvent>(local.onPointerUp as never, e);
+        const length = local.codeLength;
+        const field = e.currentTarget;
+        if (!length || field.selectionStart !== field.selectionEnd) return followSelection(field);
+        const rect = field.getBoundingClientRect();
+        const box = rect.width > 0 ? Math.floor(((e.clientX - rect.left) / rect.width) * length) : field.value.length;
+        const caret = Math.max(0, Math.min(box, field.value.length));
+        field.setSelectionRange(caret, caret);
+        followSelection(field);
     };
 
     const isMultiline = () => Boolean(local.multiline);
@@ -211,7 +306,60 @@ export function PaperInput(props: PaperInputProps) {
             isMultiline() && local.resize === false ? styles.fixedSize : "",
         );
 
-    const box = (
+    const codeBox = () => (
+        <div
+            class={cx(styles.code, local.fullWidth ? styles.fullWidth : "", isInvalid() ? styles.invalid : "", local.disabled ? styles.disabled : "")}
+            style={{ "--paper-input-code-length": String(local.codeLength) }}
+        >
+            <div class={styles.codeBoxes} aria-hidden="true">
+                <Index each={Array.from({ length: local.codeLength ?? 0 })}>
+                    {(_, index) => (
+                        <span class={styles.codeBox} data-filled={currentValue()[index] !== undefined ? "true" : "false"} data-lit={boxLit(index) ? "true" : "false"}>
+                            {currentValue()[index] ?? ""}
+                        </span>
+                    )}
+                </Index>
+            </div>
+            <input
+                {...rest}
+                id={fieldId()}
+                class={styles.codeField}
+                type="text"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                pattern={`[0-9]{${local.codeLength}}`}
+                maxlength={local.codeLength}
+                spellcheck={false}
+                aria-label={rest["aria-label"] ?? local.label}
+                disabled={local.disabled}
+                ref={(el: HTMLInputElement) => {
+                    codeField = el;
+                    if (typeof local.ref === "function") (local.ref as (el: HTMLInputElement) => void)(el);
+                }}
+                value={currentValue()}
+                aria-invalid={isInvalid() ? "true" : undefined}
+                aria-describedby={describedBy()}
+                onInput={handleInput as never}
+                onChange={handleChange as never}
+                onBlur={(e) => {
+                    setSelection(null);
+                    handleBlur(e as never);
+                }}
+                onFocus={(e) => {
+                    callEventHandler<HTMLInputElement, FocusEvent>(local.onFocus as never, e);
+                    followSelection(e.currentTarget);
+                }}
+                onKeyUp={(e) => {
+                    callEventHandler<HTMLInputElement, KeyboardEvent>(local.onKeyUp as never, e);
+                    followSelection(e.currentTarget);
+                }}
+                onPointerUp={handlePointerUp}
+                onPaste={handlePaste}
+            />
+        </div>
+    );
+
+    const fieldBox = () => (
         <div class={className()}>
             <Show when={local.label}>
                 {/* the legend cuts the notch in the border; the visible name is the label */}
@@ -248,6 +396,10 @@ export function PaperInput(props: PaperInputProps) {
                         onInput={handleInput as never}
                         onChange={handleChange as never}
                         onBlur={handleBlur as never}
+                        onPaste={local.onPaste as never}
+                        onKeyUp={local.onKeyUp as never}
+                        onPointerUp={local.onPointerUp as never}
+                        onFocus={local.onFocus as never}
                     />
                 }
             >
@@ -263,6 +415,10 @@ export function PaperInput(props: PaperInputProps) {
                     onInput={handleInput as never}
                     onChange={handleChange as never}
                     onBlur={handleBlur as never}
+                    onPaste={local.onPaste as never}
+                    onKeyUp={local.onKeyUp as never}
+                    onPointerUp={local.onPointerUp as never}
+                    onFocus={local.onFocus as never}
                 />
             </Show>
         </div>
@@ -277,7 +433,9 @@ export function PaperInput(props: PaperInputProps) {
         >
             {/* one parent for the box whether or not an action comes and goes: it is never moved */}
             <div class={cx(styles.line, action() ? styles.withAction : "")}>
-                {box}
+                <Show when={local.codeLength} fallback={fieldBox()}>
+                    {codeBox()}
+                </Show>
                 <Show when={action()}>{action()}</Show>
             </div>
             <Show when={local.error}>
