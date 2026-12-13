@@ -7,6 +7,7 @@ import "./frameLook";
 import "./unsavedChanges";
 
 export * from "./ipc";
+export { setHostSocketFactory, type HostSocketFactory, type SocketEvents, type TransportSocket } from "./transport/socket";
 export * from "./errors";
 export * from "./records";
 export * from "./serialQueue";
