@@ -74,9 +74,16 @@ export function parseSymbol(value: PaperSymbol): PaperSymbolParts {
 
 /** The string a symbol is kept as. Throws when its emoji, monogram or name is malformed. */
 export function formatSymbol(parts: PaperSymbolParts): PaperSymbol {
-    const value =
-        parts.kind === "icon" ? parts.name : parts.kind === "emoji" ? EMOJI_PREFIX + parts.emoji : MONOGRAM_PREFIX + parts.text;
-    // one rule for what is well formed: the parser's
-    parseSymbol(value);
-    return value;
+    switch (parts.kind) {
+        case "icon":
+            if (isIconName(parts.name)) return parts.name;
+            break;
+        case "emoji":
+            if (isEmoji(parts.emoji)) return EMOJI_PREFIX + parts.emoji;
+            break;
+        case "monogram":
+            if (isMonogram(parts.text)) return MONOGRAM_PREFIX + parts.text;
+            break;
+    }
+    throw new Error(`Not a symbol: ${JSON.stringify(parts)}`);
 }

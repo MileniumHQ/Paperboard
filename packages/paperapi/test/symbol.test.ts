@@ -9,6 +9,12 @@ describe("symbols", () => {
         expect(parseSymbol("10k")).toEqual({ kind: "icon", name: "10k" });
     });
 
+    test("an icon cannot masquerade as another kind of symbol", () => {
+        for (const name of ["emoji:🦊", "monogram:PB"]) {
+            expect(() => formatSymbol({ kind: "icon", name })).toThrow("Not a symbol");
+        }
+    });
+
     test("an emoji is one character as people see it, joined sequences and skin tones included", () => {
         for (const emoji of ["🦊", "👋🏽", "🏳️‍🌈", "👩‍👩‍👧", "❤️", "1️⃣"]) {
             const value = formatSymbol({ kind: "emoji", emoji });
