@@ -91,20 +91,33 @@ export function loadEmojiChoices(language: Language = currentLanguage()): Promis
     return loading;
 }
 
+const loadIconMap = (() => {
+    let loading: Promise<ReadonlyMap<PaperSymbol, SymbolChoice>> | undefined;
+    return () => {
+        loading ??= loadIconChoices().then(
+            (choices) => new Map(choices.map((choice) => [choice.symbol, choice])),
+            (error: unknown) => {
+                loading = undefined;
+                throw error;
+            },
+        );
+        return loading;
+    };
+})();
+
 /**
- * What a field shows for a symbol: an icon's name, or that it is a monogram, at
- * once; an emoji's name once the emoji list has loaded.
+ * What a field shows for a symbol: a monogram at once; an icon's name once the
+ * icon list has loaded (undefined if the name is not in the list); an emoji's
+ * name once the emoji list has loaded (a generic label for unlisted emoji).
  */
-export function symbolName(symbol: PaperSymbol, language: Language = currentLanguage()): string | Promise<string> {
+export function symbolName(symbol: PaperSymbol, language: Language = currentLanguage()): string | Promise<string | undefined> {
     const parts = parseSymbol(symbol);
-    if (parts.kind === "icon") return iconName(parts.name);
+    if (parts.kind === "icon") {
+        return loadIconMap().then((bySymbol) => bySymbol.get(symbol)?.name);
+    }
     // its letters are already in the field's icon
     if (parts.kind === "monogram") return t("symbolInput.tabs.monogram");
-    return loadEmojiChoices(language).then(({ bySymbol }) => {
-        const choice = bySymbol.get(symbol);
-        if (!choice) throw new Error(`No emoji named ${symbol}`);
-        return choice.name;
-    });
+    return loadEmojiChoices(language).then(({ bySymbol }) => bySymbol.get(symbol)?.name ?? t("symbolInput.tabs.emoji"));
 }
 
 /** A search's words: lowercase, underscores as spaces, one space between words. */

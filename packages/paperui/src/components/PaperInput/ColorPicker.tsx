@@ -4,7 +4,7 @@ import { paperRoles } from "../../types";
 import { getVarHex } from "../../utils/hex";
 import { getVarCss } from "../../utils/theme";
 import { PaperColorChip } from "../PaperColorChip";
-import { PaperPopover } from "../PaperPopover";
+import { PaperPopover, type PaperPopoverCloseReason } from "../PaperPopover";
 import { usePaper } from "../PaperProvider";
 import { PaperInput } from "./index";
 import { parseHex, toHex, type Color } from "./color";
@@ -96,13 +96,15 @@ function Track(props: TrackProps) {
 }
 
 interface PickerProps {
-    anchor: HTMLInputElement;
+    id?: string;
+    anchor: HTMLElement;
     value: string;
     displayed: string;
     alpha: boolean;
     presets?: readonly string[];
     preview: (hex?: string) => void;
-    close: () => void;
+    commit: (hex: string) => void;
+    close: (reason?: PaperPopoverCloseReason) => void;
 }
 
 export function ColorPicker(props: PickerProps) {
@@ -142,15 +144,16 @@ export function ColorPicker(props: PickerProps) {
         props.preview(hex());
     };
     const commit = () => {
-        const field = props.anchor;
         const value = hex();
         if (value === props.value.toLowerCase()) {
             props.preview();
             return;
         }
-        field.value = value;
-        field.dispatchEvent(new InputEvent("input", { bubbles: true }));
-        field.dispatchEvent(new Event("change", { bubbles: true }));
+        props.commit(value);
+    };
+    const close = (reason?: PaperPopoverCloseReason) => {
+        setDraft(hex());
+        props.close(reason);
     };
     const choose = (value: string) => {
         const next = parseHex(value, props.alpha);
@@ -160,7 +163,7 @@ export function ColorPicker(props: PickerProps) {
     };
     const track = { commit, cancel: reset };
     return (
-        <PaperPopover open anchor={props.anchor} onClose={props.close} aria-label={t("colorInput.label")}
+        <PaperPopover open id={props.id} anchor={props.anchor} onClose={close} aria-label={t("colorInput.label")}
             style={{ "max-width": getVarCss("size-split-side") }}>
             <div ref={panel} class={styles.panel} style={{
                 "--gap": getVarCss("uigap"),
@@ -199,10 +202,9 @@ export function ColorPicker(props: PickerProps) {
                     }}
                     onKeyDown={(event) => {
                         if (event.key === "Escape") {
+                            event.preventDefault();
                             event.stopPropagation();
-                            // Returning focus blurs this field and can fire change.
-                            setDraft(hex());
-                            props.close();
+                            close("escape");
                         } else if (event.key === "Enter") {
                             event.preventDefault();
                             choose(draft());
