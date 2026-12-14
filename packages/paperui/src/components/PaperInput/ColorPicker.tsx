@@ -111,7 +111,8 @@ export function ColorPicker(props: PickerProps) {
     const presets = createMemo(() => {
         paper?.resolvedTheme();
         paper?.tokenStyle();
-        return props.presets ?? roles.map(token);
+        // each role, then its deep shade under it
+        return props.presets ?? [...roles.map(token), ...roles.map((role) => token(`${role}-deep`))];
     });
     const initial = () => parseHex(props.value, props.alpha) ?? parseHex(token("primary"), false)!;
     const [color, setColor] = createSignal(initial());

@@ -164,8 +164,8 @@ export function Example() {
                     <tr>
                         <td><PaperCode>presets</PaperCode></td>
                         <td><PaperCode>readonly string[]</PaperCode></td>
-                        <td>PaperUI role colors</td>
-                        <td>Replaces the theme colors with your hex colors. An empty array hides the row.</td>
+                        <td>PaperUI role colors and their deep shades</td>
+                        <td>Replaces the theme colors with your hex colors. An empty array hides the swatches.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>icon</PaperCode></td>
