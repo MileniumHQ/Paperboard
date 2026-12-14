@@ -12,6 +12,26 @@ const settings = (section: string, about: string): Scene => ({
     },
 });
 
+const picker = (type: "color" | "symbol", value: string, about: string, ready: string, search?: string): Scene => ({
+    about,
+    size: { width: 1120, height: 1200 },
+    async go({ app }) {
+        await app.evaluate(`import("/src/pickerShot.tsx").then((shot) => shot.openPickerField("Aurora", "${type}", ${JSON.stringify(value)}))`);
+        await app.click('button[role="combobox"][aria-haspopup="dialog"]');
+        await app.waitFor(ready);
+        if (search) {
+            await app.click('input[type="search"]');
+            await app.keys(search);
+            await app.waitFor(ready);
+        }
+        // The picker focuses its field after placement. Leave no blinking caret in the shot.
+        await app.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+        await app.evaluate(`doc.activeElement.blur()`);
+    },
+});
+
+const selected = '[role="option"][aria-selected="true"]';
+
 export default defineShots({
     scenes: {
         home: { about: "Home: the panels on This Computer and its widgets" },
@@ -28,6 +48,10 @@ export default defineShots({
                 await openSettings("computers", "local");
             },
         },
+        "picker-color": picker("color", "#7854e6cc", "Choosing a color and its opacity", '[role="slider"]'),
+        "picker-icon": picker("symbol", "laptop_mac", "Searching for a laptop icon", selected, "laptop"),
+        "picker-emoji": picker("symbol", "emoji:😎", "Choosing an emoji", selected),
+        "picker-monogram": picker("symbol", "monogram:AU", "Previewing a monogram", 'input[type="text"][aria-describedby]'),
         "settings-backups": settings("backups", "Settings, Backups"),
         "settings-endpoints": settings("endpoints", "Settings, Endpoints"),
         "settings-help": settings("help", "Settings, Help"),
