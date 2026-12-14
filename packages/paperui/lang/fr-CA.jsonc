@@ -57,7 +57,7 @@
             "dark": "Foncé"
         },
         "letters": "Lettres",
-        "lettersError": "Utilisez jusqu’à {count} lettres ou chiffres",
+        "lettersHint": "Utilisez jusqu’à {count} lettres ou chiffres",
         "use": "Utiliser"
     },
     "button": {

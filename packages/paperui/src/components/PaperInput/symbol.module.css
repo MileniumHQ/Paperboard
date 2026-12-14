@@ -1,26 +1,32 @@
-/* every tab is the same height, so the popover never jumps between them;
-   a short window shrinks the grid, never the controls around it */
 .page {
     display: flex;
     flex-direction: column;
+    flex: 0 1 auto;
+    min-height: 0;
+}
+
+/* the icon and emoji tabs are the same height, so the popover never jumps
+   between them; a short window shrinks the grid, never the controls around it.
+   The monogram tab is only as tall as what it holds. */
+.choices {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-half);
     flex: 0 1 auto;
     height: calc(var(--paper-icon-size-large) * 13);
     min-height: calc(var(--paper-icon-size-large) * 6);
 }
 
-.choices,
-.monogram {
-    display: flex;
-    flex-direction: column;
-    gap: var(--paper-uigap-half);
-    flex: 1 1 auto;
-    min-height: 0;
-}
-
-/* the sections or the skin tones, as a row of buttons across the page */
+/* the sections or the skin tones: one row of equal columns across the page,
+   at any width, ruled off from the grid under it */
 .strip {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    justify-items: center;
+    flex-shrink: 0;
+    padding-bottom: var(--paper-uigap-half);
+    border-bottom: var(--paper-border-width) solid var(--paper-border);
     font-size: var(--paper-icon-size-small);
 }
 
@@ -136,15 +142,37 @@
     color: var(--paper-text);
 }
 
-/* the monogram as it will look, drawn large */
+.monogram {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-half);
+    padding-top: var(--paper-uigap-half);
+}
+
+/* the monogram as it will look, drawn large on a tile */
 .preview {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex: 1 1 auto;
-    min-height: 0;
-    font-size: calc(var(--paper-icon-size-huge) * 3);
+    align-self: center;
+    flex-shrink: 0;
+    width: calc(var(--paper-icon-size-huge) * 3);
+    height: calc(var(--paper-icon-size-huge) * 3);
+    margin-bottom: var(--paper-uigap-half);
+    font-size: calc(var(--paper-icon-size-huge) * 2);
+    box-sizing: border-box;
     color: var(--paper-text);
     background: var(--paper-surface-inset);
     border-radius: var(--paper-border-radius);
+}
+/* no monogram yet: a slot for one, with a sign of what goes in it */
+.preview.previewEmpty {
+    font-size: var(--paper-icon-size-huge);
+    color: var(--paper-text-faint);
+    background: transparent;
+    border: var(--paper-thick-border-width) dashed var(--paper-border);
+}
+
+.hint {
+    padding: 0 var(--paper-uigap);
 }

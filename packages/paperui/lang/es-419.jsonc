@@ -57,7 +57,7 @@
             "dark": "Oscuro"
         },
         "letters": "Letras",
-        "lettersError": "Usa hasta {count} letras o números",
+        "lettersHint": "Usa hasta {count} letras o números",
         "use": "Usar"
     },
     "button": {

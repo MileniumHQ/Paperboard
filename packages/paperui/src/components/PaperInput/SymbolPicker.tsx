@@ -277,6 +277,7 @@ function MonogramPage(props: MonogramPageProps) {
     const [text, setText] = createSignal(parts?.kind === "monogram" ? parts.text : "");
     const letters = () => text().trim();
     const valid = () => isMonogram(letters());
+    const hintId = createUniqueId();
     let field: HTMLInputElement | undefined;
     focusWhenPlaced(() => field);
     const use = () => {
@@ -284,14 +285,14 @@ function MonogramPage(props: MonogramPageProps) {
     };
     return (
         <div class={styles.monogram}>
-            <div class={styles.preview}>
-                <Show when={valid()}>
+            <div class={styles.preview} classList={{ [styles.previewEmpty!]: !valid() }} aria-hidden="true">
+                <Show when={valid()} fallback={<PaperIcon>text_fields</PaperIcon>}>
                     <PaperIcon symbol={`monogram:${letters()}`} />
                 </Show>
             </div>
             <PaperInput ref={(element: HTMLInputElement) => (field = element)} fullWidth label={t("symbolInput.letters")}
                 autocomplete="off" spellcheck={false} value={text()}
-                error={letters() && !valid() ? t("symbolInput.lettersError", { count: MONOGRAM_LENGTH }) : undefined}
+                invalid={letters() !== "" && !valid()} aria-describedby={hintId}
                 onInput={(event) => {
                     event.stopPropagation();
                     setText(event.currentTarget.value);
@@ -303,6 +304,12 @@ function MonogramPage(props: MonogramPageProps) {
                     use();
                 }}
                 action={<PaperButton variant="primary" type="button" disabled={!valid()} onClick={use}>{t("symbolInput.use")}</PaperButton>} />
+            {/* always there, so a wrong letter turns it red without moving anything */}
+            <div id={hintId} class={styles.hint}>
+                <PaperText size={2} color={letters() !== "" && !valid() ? "danger-ink" : "text-subtle"}>
+                    {t("symbolInput.lettersHint", { count: MONOGRAM_LENGTH })}
+                </PaperText>
+            </div>
         </div>
     );
 }

@@ -61,7 +61,7 @@
         // a monogram: a few letters drawn as an icon
         "letters": "Letters",
         // {count} is the most letters a monogram holds (3)
-        "lettersError": "Use up to {count} letters or numbers",
+        "lettersHint": "Use up to {count} letters or numbers",
         "use": "Use"
     },
     "button": {
