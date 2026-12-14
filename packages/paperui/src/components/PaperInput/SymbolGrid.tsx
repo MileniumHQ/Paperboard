@@ -4,7 +4,7 @@
 // the box measures one cell and one heading, works out each row's top, and
 // draws the rows that cross the view (and the focused one, so focus is never
 // dropped with its row).
-import { createEffect, createMemo, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, Index, on, onCleanup, onMount, Show, untrack, type Accessor } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
 import { PaperText } from "../PaperText";
 import type { PaperSymbol } from "../../symbols";
@@ -12,7 +12,7 @@ import type { SymbolChoice, SymbolSection } from "./symbolSearch";
 import styles from "./symbol.module.css";
 
 interface Row {
-    readonly key: string;
+    readonly index: number;
     readonly top: number;
     readonly section: SymbolSection;
     /** a heading row has no choices */
@@ -24,7 +24,6 @@ interface Row {
 
 interface Layout {
     readonly rows: readonly Row[];
-    readonly byKey: ReadonlyMap<string, Row>;
     /** the rows of choices, in order: the keyboard moves through these */
     readonly cellRows: readonly Row[];
     readonly choices: readonly SymbolChoice[];
@@ -60,7 +59,7 @@ interface SymbolGridProps {
 }
 
 // rows built beyond each edge of the view, so a quick scroll never shows a gap
-const OVERSCAN = 3;
+const OVERSCAN = 2;
 
 export function SymbolGrid(props: SymbolGridProps) {
     const id = createUniqueId();
@@ -94,29 +93,28 @@ export function SymbolGrid(props: SymbolGridProps) {
 
     const layout = createMemo<Layout>(() => {
         const cols = columns(), size = cell(), headed = !!props.heading;
-        const rows: Row[] = [], cellRows: Row[] = [], choices: SymbolChoice[] = [];
-        const byKey = new Map<string, Row>();
+        const rows: Row[] = [], cellRows: Row[] = [];
         let top = 0;
-        if (!cols) return { rows, byKey, cellRows, choices, height: 0 };
-        for (const section of props.sections) {
-            if (!section.choices.length) continue;
+        if (!cols) return { rows, cellRows, choices: [], height: 0 };
+        const nonEmpty = props.sections.filter((section) => section.choices.length > 0);
+        const choices: readonly SymbolChoice[] =
+            nonEmpty.length === 1 ? nonEmpty[0]!.choices : nonEmpty.flatMap((section) => section.choices);
+        let offset = 0;
+        for (const section of nonEmpty) {
             if (headed) {
-                const row = { key: `${section.id}:heading`, top, section, heading: true, start: choices.length, count: 0 };
-                rows.push(row);
-                byKey.set(row.key, row);
+                rows.push({ index: rows.length, top, section, heading: true, start: offset, count: 0 });
                 top += headingHeight();
             }
             for (let at = 0; at < section.choices.length; at += cols) {
                 const count = Math.min(cols, section.choices.length - at);
-                const row = { key: `${section.id}:${at / cols}`, top, section, heading: false, start: choices.length + at, count };
+                const row: Row = { index: rows.length, top, section, heading: false, start: offset + at, count };
                 rows.push(row);
                 cellRows.push(row);
-                byKey.set(row.key, row);
                 top += size;
             }
-            choices.push(...section.choices);
+            offset += section.choices.length;
         }
-        return { rows, byKey, cellRows, choices, height: top };
+        return { rows, cellRows, choices, height: top };
     });
 
     // the last row whose top is at or above `y`
@@ -140,24 +138,63 @@ export function SymbolGrid(props: SymbolGridProps) {
         return low;
     };
 
-    const visible = createMemo(() => {
-        const { rows } = layout();
-        if (!rows.length) return [];
-        const first = Math.max(0, rowAt(rows, scrollTop()) - OVERSCAN);
-        const last = Math.min(rows.length - 1, rowAt(rows, scrollTop() + viewHeight()) + OVERSCAN);
-        const keys = rows.slice(first, last + 1).map((row) => row.key);
-        const focused = layout().cellRows[cellRowOf(active())];
-        if (focused && !keys.includes(focused.key)) keys.push(focused.key);
-        return keys;
+    const visibleRange = createMemo(
+        () => {
+            const { rows } = layout();
+            if (!rows.length) return { first: 0, last: -1 };
+            const first = Math.max(0, rowAt(rows, scrollTop()) - OVERSCAN);
+            const last = Math.min(rows.length - 1, rowAt(rows, scrollTop() + viewHeight()) + OVERSCAN);
+            return { first, last };
+        },
+        undefined,
+        { equals: (a, b) => a.first === b.first && a.last === b.last },
+    );
+
+    const poolSize = createMemo(() => {
+        const minRow = Math.min(cell() || Infinity, props.heading ? headingHeight() || Infinity : Infinity);
+        if (!Number.isFinite(minRow) || minRow <= 0 || !viewHeight()) return 0;
+        return Math.ceil(viewHeight() / minRow) + OVERSCAN * 2 + 2;
     });
 
-    createEffect(on([layout, scrollTop], ([{ rows }, top]) => {
-        if (rows.length) props.onSection?.(rows[rowAt(rows, top)]!.section.id);
+    // Circular pool of visible rows: a row stays in slot `row.index % size`
+    // across scroll frames, so scrolling by k rows only updates those k slots
+    // in place without rebuilding DOM nodes or shifting rows already in view.
+    const pooledRows = createMemo<(Row | undefined)[]>(() => {
+        const { rows } = layout();
+        const { first, last } = visibleRange();
+        const size = poolSize();
+        if (last < first || !size) return [];
+        const span = Math.max(size, last - first + 1);
+        const pool = new Array<Row | undefined>(span);
+        for (let i = first; i <= last; i++) {
+            pool[i % span] = rows[i]!;
+        }
+        return pool;
+    });
+
+    // keeps the focused row mounted when scrolled out of view so focus is never lost
+    const detachedFocused = createMemo(() => {
+        const { cellRows } = layout();
+        const focused = cellRows[cellRowOf(active())];
+        if (!focused) return undefined;
+        const { first, last } = visibleRange();
+        return focused.index >= first && focused.index <= last ? undefined : focused;
+    });
+
+    const topSection = createMemo(() => {
+        const { rows } = layout();
+        return rows.length ? rows[rowAt(rows, scrollTop())]!.section.id : undefined;
+    });
+    createEffect(on(topSection, (sectionId) => {
+        if (sectionId !== undefined) props.onSection?.(sectionId);
     }));
 
     const scrollTo = (top: number) => {
-        scroller.scrollTop = top;
-        setScrollTop(scroller.scrollTop);
+        const clamped = Math.max(0, Math.min(top, Math.max(0, untrack(layout).height - untrack(viewHeight))));
+        if (untrack(scrollTop) !== clamped) {
+            scroller.scrollTop = clamped;
+            setScrollTop(clamped);
+        }
     };
 
     // the grid opens on the field's symbol; a new list (a search) starts at its top
@@ -187,7 +224,7 @@ export function SymbolGrid(props: SymbolGridProps) {
         setActive(next);
         const row = cellRows[cellRowOf(next)]!;
         // a section's first row comes into view with its heading
-        const before = layout().rows[layout().rows.indexOf(row) - 1];
+        const before = layout().rows[row.index - 1];
         const top = before?.heading ? before.top : row.top;
         if (top < scroller.scrollTop) scrollTo(top);
         else if (row.top + cell() > scroller.scrollTop + viewHeight()) scrollTo(row.top + cell() - viewHeight());
@@ -242,6 +279,41 @@ export function SymbolGrid(props: SymbolGridProps) {
         event.preventDefault();
     };
 
+    // pooled row: <Index> keeps the DOM nodes and updates them in place on search or scroll
+    const renderRow = (row: Accessor<Row>) => (
+        <Show when={!row().heading} fallback={
+            <div class={styles.heading} role="presentation" style={{ transform: `translateY(${row().top}px)` }}>
+                <PaperText preset="section" size={1}>{props.heading?.(row().section)}</PaperText>
+            </div>
+        }>
+            <div class={styles.row} role="presentation" style={{ transform: `translateY(${row().top}px)` }}>
+                <Index each={layout().choices.slice(row().start, row().start + row().count)}>{(choice, at) => {
+                    const index = () => row().start + at;
+                    // choices come from the validated icon/emoji catalogs, so split the prefix
+                    // directly instead of running Intl.Segmenter via parseSymbol on every cell
+                    const drawn = () => props.draw(choice());
+                    const isEmoji = () => drawn().startsWith("emoji:");
+                    const isMonogram = () => drawn().startsWith("monogram:");
+                    const glyph = () => (isEmoji() ? drawn().slice(6) : isMonogram() ? drawn().slice(9) : drawn());
+                    return (
+                        <div class={styles.cell} role="option" id={`${id}-${index()}`} data-index={index()}
+                            tabindex={index() === active() ? 0 : -1}
+                            aria-selected={choice() === props.selected}
+                            aria-label={choice().name}
+                            onPointerEnter={() => props.show(choice())}
+                            onFocus={() => {
+                                setActive(index());
+                                props.show(choice());
+                            }}
+                            onClick={() => props.pick(choice())}>
+                            <PaperIcon emoji={isEmoji()} monogram={isMonogram()}>{glyph()}</PaperIcon>
+                        </div>
+                    );
+                }}</Index>
+            </div>
+        </Show>
+    );
+
     return (
         <div ref={scroller} class={styles.grid} role="listbox" id={id} aria-label={props.label}
             style={{ "--columns": columns(), "--cell": `${cell()}px`, "--heading": `${headingHeight()}px` }}
@@ -253,38 +325,8 @@ export function SymbolGrid(props: SymbolGridProps) {
                 <PaperText preset="section" size={1}>M</PaperText>
             </div>
             <div ref={rowsBox} class={styles.rows}>
-                <For each={visible()}>{(key) => {
-                    const row = () => layout().byKey.get(key);
-                    return (
-                        <Show when={row()}>{(row) => (
-                            <Show when={!row().heading} fallback={
-                                <div class={styles.heading} role="presentation" style={{ transform: `translateY(${row().top}px)` }}>
-                                    <PaperText preset="section" size={1}>{props.heading?.(row().section)}</PaperText>
-                                </div>
-                            }>
-                                <div class={styles.row} role="presentation" style={{ transform: `translateY(${row().top}px)` }}>
-                                    <For each={layout().choices.slice(row().start, row().start + row().count)}>{(choice, at) => {
-                                        const index = () => row().start + at();
-                                        return (
-                                            <div class={styles.cell} role="option" id={`${id}-${index()}`} data-index={index()}
-                                                tabindex={index() === active() ? 0 : -1}
-                                                aria-selected={choice === props.selected}
-                                                aria-label={choice.name}
-                                                onPointerEnter={() => props.show(choice)}
-                                                onFocus={() => {
-                                                    setActive(index());
-                                                    props.show(choice);
-                                                }}
-                                                onClick={() => props.pick(choice)}>
-                                                <PaperIcon symbol={props.draw(choice)} />
-                                            </div>
-                                        );
-                                    }}</For>
-                                </div>
-                            </Show>
-                        )}</Show>
-                    );
-                }}</For>
+                <Index each={pooledRows()}>{(slot) => <Show when={slot()}>{renderRow}</Show>}</Index>
+                <Show when={detachedFocused()}>{(row) => renderRow(row)}</Show>
             </div>
         </div>
     );

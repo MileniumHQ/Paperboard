@@ -115,19 +115,31 @@ export const searchWords = (query: string, language: string = currentLanguage())
 const Rank = { Exact: 0, NameStart: 1, NameWord: 2, NameAnywhere: 3, WordStart: 4, Anywhere: 5 } as const;
 type Rank = (typeof Rank)[keyof typeof Rank];
 
-function rank(choice: SymbolChoice, phrase: string, words: readonly string[]): Rank | undefined {
+function rankSingle(choice: SymbolChoice, word: string, spaceWord: string): Rank | undefined {
+    const title = choice.title;
+    if (title === word) return Rank.Exact;
+    if (title.startsWith(word)) return Rank.NameStart;
+    if (title.includes(spaceWord)) return Rank.NameWord;
+    if (title.includes(word)) return Rank.NameAnywhere;
+    const words = choice.words;
+    if (words.startsWith(word) || words.includes(spaceWord)) return Rank.WordStart;
+    return words.includes(word) ? Rank.Anywhere : undefined;
+}
+
+function rankMulti(choice: SymbolChoice, phrase: string, spacePhrase: string, words: readonly string[], spaceWords: readonly string[]): Rank | undefined {
     const title = choice.title;
     if (title === phrase) return Rank.Exact;
     if (title.startsWith(phrase)) return Rank.NameStart;
-    if (title.includes(` ${phrase}`)) return Rank.NameWord;
+    if (title.includes(spacePhrase)) return Rank.NameWord;
     if (title.includes(phrase)) return Rank.NameAnywhere;
     // every word of the search starts a word of the name or the keywords
     let anywhere = false;
-    for (const word of words) {
-        const inTitle = title.startsWith(word) || title.includes(` ${word}`);
-        const inWords = choice.words.startsWith(word) || choice.words.includes(` ${word}`);
-        if (inTitle || inWords) continue;
-        if (!title.includes(word) && !choice.words.includes(word)) return undefined;
+    const kw = choice.words;
+    for (let i = 0; i < words.length; i++) {
+        const word = words[i]!;
+        const spaceWord = spaceWords[i]!;
+        if (title.startsWith(word) || title.includes(spaceWord) || kw.startsWith(word) || kw.includes(spaceWord)) continue;
+        if (!title.includes(word) && !kw.includes(word)) return undefined;
         anywhere = true;
     }
     return anywhere ? Rank.Anywhere : Rank.WordStart;
@@ -141,11 +153,24 @@ function rank(choice: SymbolChoice, phrase: string, words: readonly string[]): R
 export function searchChoices(choices: readonly SymbolChoice[], query: string, language?: string): SymbolChoice[] {
     const words = searchWords(query, language);
     if (!words.length) return [...choices];
-    const phrase = words.join(" ");
     const ranked: SymbolChoice[][] = [[], [], [], [], [], []];
-    for (const choice of choices) {
-        const at = rank(choice, phrase, words);
-        if (at !== undefined) ranked[at]!.push(choice);
+    if (words.length === 1) {
+        const word = words[0]!;
+        const spaceWord = ` ${word}`;
+        for (let i = 0; i < choices.length; i++) {
+            const choice = choices[i]!;
+            const at = rankSingle(choice, word, spaceWord);
+            if (at !== undefined) ranked[at]!.push(choice);
+        }
+    } else {
+        const phrase = words.join(" ");
+        const spacePhrase = ` ${phrase}`;
+        const spaceWords = words.map((word) => ` ${word}`);
+        for (let i = 0; i < choices.length; i++) {
+            const choice = choices[i]!;
+            const at = rankMulti(choice, phrase, spacePhrase, words, spaceWords);
+            if (at !== undefined) ranked[at]!.push(choice);
+        }
     }
     return ranked.flat();
 }
