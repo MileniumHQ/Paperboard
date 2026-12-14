@@ -111,14 +111,14 @@ export function Example() {
             </PaperCode>
             <PaperText preset="body" as="p">
                 A pick fires <PaperCode>onInput</PaperCode> and then <PaperCode>onChange</PaperCode> once, and closes the picker.
-                The field's value is always the symbol, such as <PaperCode>"dns"</PaperCode>, <PaperCode>"emoji:🦊"</PaperCode>, or <PaperCode>"monogram:PB"</PaperCode>, so <PaperCode>e.currentTarget.value</PaperCode> and forms read it at any time.
-                The icon and emoji lists load the first time a picker opens. A value that is not a symbol is drawn as wrong.
+                The field renders as a combobox button with a hidden <PaperCode>input</PaperCode> carrying the symbol (such as <PaperCode>"dns"</PaperCode>, <PaperCode>"emoji:🦊"</PaperCode>, or <PaperCode>"monogram:PB"</PaperCode>), so <PaperCode>e.currentTarget.value</PaperCode> and forms read it at any time.
+                A field showing an icon or emoji loads that list on mount to look up its name; the other list loads the first time its tab opens. A value that is not a symbol or a known icon name is drawn as wrong.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="props">Props</PaperText>
             <PaperText preset="body" as="p">
                 PaperInputProps extends <PaperCode>JSX.InputHTMLAttributes&lt;HTMLInputElement&gt;</PaperCode> without <PaperCode>ref</PaperCode>.
-                Props not listed here, such as <PaperCode>placeholder</PaperCode>, <PaperCode>name</PaperCode>, <PaperCode>autocomplete</PaperCode>, <PaperCode>required</PaperCode>, <PaperCode>maxlength</PaperCode>, and <PaperCode>onKeyDown</PaperCode>, land on the <PaperCode>input</PaperCode> or <PaperCode>textarea</PaperCode> itself.{" "}
+                Props not listed here, such as <PaperCode>placeholder</PaperCode>, <PaperCode>name</PaperCode>, <PaperCode>autocomplete</PaperCode>, <PaperCode>required</PaperCode>, <PaperCode>maxlength</PaperCode>, and <PaperCode>onKeyDown</PaperCode>, land on the <PaperCode>input</PaperCode> or <PaperCode>textarea</PaperCode> itself (for <PaperCode>type="color"</PaperCode> and <PaperCode>type="symbol"</PaperCode>, <PaperCode>name</PaperCode> and <PaperCode>form</PaperCode> go on the hidden <PaperCode>input</PaperCode> and the rest on the combobox button).{" "}
                 <PaperCode>class</PaperCode> and <PaperCode>classList</PaperCode> land on the wrapper.
             </PaperText>
             <PaperTable>
@@ -231,7 +231,7 @@ export function Example() {
                         <td><PaperCode>ref</PaperCode></td>
                         <td>Solid ref</td>
                         <td>No default</td>
-                        <td>An element variable or a callback that receives the input, or the textarea when multiline.</td>
+                        <td>An element variable or a callback that receives the input, the textarea when multiline, or the combobox button for color and symbol fields.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>multiline</PaperCode></td>
