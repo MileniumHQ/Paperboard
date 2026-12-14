@@ -53,6 +53,8 @@ export interface ComputerInfo {
     board?: string;
     operator?: IdentityPart;
     icon: PaperSymbol;
+    /** the icon someone chose for it; absent while it shows its kind's */
+    customIcon?: PaperSymbol;
     arch?: string;
     isLocal?: boolean;
     status: ComputerStatus;

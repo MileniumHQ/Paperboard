@@ -78,8 +78,9 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
     // its answer is the last attempt's until it's tried from here
     createEffect(on(() => [props.computer?.id, props.computer?.status.error] as const, ([, error]) => reach.reset(error ?? null)));
 
-    const icon = createSavedValue<PaperSymbol | null>(
-        () => props.computer?.icon ?? null,
+    // the icon chosen for it, null while it shows its kind's
+    const chosen = createSavedValue<PaperSymbol | null>(
+        () => props.computer?.customIcon ?? null,
         async (next) => {
             const id = props.computer?.id;
             if (!id) return false;
@@ -89,18 +90,20 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
             return true;
         },
     );
-    const shownIcon = (fallback: PaperSymbol) => icon.value() ?? fallback;
+    const shownIcon = (computer: ComputerInfo) => chosen.value() ?? computer.icon;
     const saveIcon = (next: PaperSymbol | null) => {
-        if (next !== null && next === icon.value()) return;
-        void icon.set(next).catch((err) => showError(t("computerSettings.iconFailed"), err));
+        if (next === chosen.value()) return;
+        void chosen.set(next).catch((err) => showError(t("computerSettings.iconFailed"), err));
     };
+    // its icon is kept on the list every paired computer holds: one an earlier Paperboard paired is on none
+    const canChooseIcon = (computer: ComputerInfo) => computer.isLocal || computer.sharedId !== undefined;
 
     return (
         <PaperPage padding={props.compact ? "full" : undefined}>
             <Show when={props.computer}>
                 {(computer) => (
                     <>
-                        <PaperPageHeader icon={<PaperIcon symbol={shownIcon(computer().icon)} />} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
+                        <PaperPageHeader icon={<PaperIcon symbol={shownIcon(computer())} />} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
                             <PaperButton onClick={() => props.onChangeName()}>
                                 <PaperIcon>edit</PaperIcon>
                                 {t("computerSettings.changeName")}
@@ -124,27 +127,31 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
                                 />
                             </Show>
 
-                            <PaperSettingList autoHeight>
-                                <PaperSettingItem title={t("computerSettings.icon")} description={t("computerSettings.iconHint")}>
-                                    <PaperInput
-                                        type="symbol"
-                                        aria-label={t("computerSettings.icon")}
-                                        fullWidth={props.compact}
-                                        value={shownIcon(computer().icon)}
-                                        onChange={(e) => saveIcon(e.currentTarget.value)}
-                                        action={
-                                            <PaperButton
-                                                variant="outline"
-                                                title={t("computerSettings.resetIconLabel")}
-                                                aria-label={t("computerSettings.resetIconLabel")}
-                                                onClick={() => saveIcon(null)}
-                                            >
-                                                {t("computerSettings.resetIcon")}
-                                            </PaperButton>
-                                        }
-                                    />
-                                </PaperSettingItem>
-                            </PaperSettingList>
+                            <Show when={canChooseIcon(computer())}>
+                                <PaperSettingList autoHeight>
+                                    <PaperSettingItem title={t("computerSettings.icon")} description={t("computerSettings.iconHint")}>
+                                        <PaperInput
+                                            type="symbol"
+                                            aria-label={t("computerSettings.icon")}
+                                            fullWidth={props.compact}
+                                            value={shownIcon(computer())}
+                                            onChange={(e) => saveIcon(e.currentTarget.value)}
+                                            action={
+                                                chosen.value() !== null ? (
+                                                    <PaperButton
+                                                        variant="outline"
+                                                        title={t("computerSettings.resetIconLabel")}
+                                                        aria-label={t("computerSettings.resetIconLabel")}
+                                                        onClick={() => saveIcon(null)}
+                                                    >
+                                                        {t("computerSettings.resetIcon")}
+                                                    </PaperButton>
+                                                ) : undefined
+                                            }
+                                        />
+                                    </PaperSettingItem>
+                                </PaperSettingList>
+                            </Show>
 
                             <PaperFlex direction="column" gap="half" fullWidth>
                                 <PaperSectionHeader icon="info" title={t("computerSettings.system")} />
