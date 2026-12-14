@@ -91,10 +91,10 @@ function opener(): HTMLElement | null {
 }
 
 const FOCUSABLE =
-    'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+    'button:not(:disabled), [href], input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /** What Tab can reach in `root`, in document order. */
-function focusablesIn(root: HTMLElement): HTMLElement[] {
+export function focusablesIn(root: HTMLElement): HTMLElement[] {
     return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
         (el) =>
             !el.matches(":disabled") &&
@@ -226,13 +226,15 @@ export function ModalLayer(props: ModalLayerProps) {
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (local.concealed || openModals().at(-1) !== layer) return;
-            // a menu opened from the dialog has these keys while it has focus
+            // a menu or popover opened from the dialog has these keys while it has focus
             const inMenu = document.activeElement?.closest("[data-context-level]");
-            if (inMenu && e.key === "Escape") return;
+            const inPopover = document.activeElement?.closest("[data-paper-popover]");
+            if ((inMenu || inPopover) && e.key === "Escape") return;
+            if (inPopover && e.key === "Tab") return;
             if (inMenu && e.key === "Tab") {
                 // the menu closes and the browser moves on from where it was opened: back in, if that led out
                 requestAnimationFrame(() => {
-                    if (dialog && openModals().at(-1) === layer && !dialog.contains(document.activeElement) && !document.activeElement?.closest("[data-paper-toasts]")) dialog.focus({ preventScroll: true });
+                    if (dialog && openModals().at(-1) === layer && !dialog.contains(document.activeElement) && !document.activeElement?.closest("[data-paper-toasts], [data-paper-popover]")) dialog.focus({ preventScroll: true });
                 });
                 return;
             }
