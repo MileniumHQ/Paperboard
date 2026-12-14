@@ -481,9 +481,11 @@
     scrollbar-width: none;
 }
 
-/* a tab has no trailing controls, so its text sits evenly in its surface */
+/* a tab has no trailing controls or indent, so its text sits evenly in its
+   surface; its sides match the room its line gives the letters above and below */
 .PaperList.menu.horizontal .PaperListItem {
-    padding-right: var(--paper-uigap-threefourths);
+    padding-left: var(--paper-uigap);
+    padding-right: var(--paper-uigap);
 }
 
 .PaperList.menu.horizontal.embedded,
