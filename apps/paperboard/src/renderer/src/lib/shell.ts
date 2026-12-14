@@ -2,7 +2,7 @@
 // Every channel is the contract's (shared/shellContract.ts): calls, sends and
 // pushes are typed by it.
 import { onCleanup } from "solid-js";
-import { panelPath } from "@mileniumhq/paperapi";
+import { panelPath, type PaperSymbol } from "@mileniumhq/paperapi";
 import type { Question } from "../../../shared/question";
 import { createBrowserBridge, forgetBridgeKey, keyed } from "./browserBridge";
 import type {
@@ -135,6 +135,7 @@ export const computersApi = {
         shellIpc().invoke("computer-pair", { host, port, code }),
     /** whether to add the other computers a pairing asked about */
     answerPairing: (ask: string, yes: boolean) => shellIpc().invoke("computer-pair-answer", { ask, yes }),
+    setIcon: (id: string, icon: PaperSymbol | null) => shellIpc().invoke("computer-set-icon", { id, icon }),
     rename: (id: string, name: string) => shellIpc().invoke("computer-update", { id, name }),
     /** whether other computers can already reach this one */
     isOpen: () => shellIpc().invoke("computer-network"),

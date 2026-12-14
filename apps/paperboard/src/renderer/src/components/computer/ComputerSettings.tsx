@@ -80,7 +80,7 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
             <Show when={props.computer}>
                 {(computer) => (
                     <>
-                        <PaperPageHeader icon={computer().icon} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
+                        <PaperPageHeader icon={<PaperIcon symbol={computer().icon} />} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
                             <PaperButton onClick={() => props.onChangeName()}>
                                 <PaperIcon>edit</PaperIcon>
                                 {t("computerSettings.changeName")}
