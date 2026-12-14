@@ -1,0 +1,150 @@
+/* every tab is the same height, so the popover never jumps between them;
+   a short window shrinks the grid, never the controls around it */
+.page {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    height: calc(var(--paper-icon-size-large) * 13);
+    min-height: calc(var(--paper-icon-size-large) * 6);
+}
+
+.choices,
+.monogram {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-half);
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* the sections or the skin tones, as a row of buttons across the page */
+.strip {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--paper-icon-size-small);
+}
+
+.fill {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.grid {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border-radius: var(--paper-border-radius-half);
+}
+.grid:focus-visible {
+    outline: var(--paper-focus-ring);
+}
+
+/* the smallest a cell gets: the row takes as many as fit, then shares the rest */
+.cellProbe {
+    position: absolute;
+    width: calc(var(--paper-icon-size-large) + var(--paper-uigap));
+    height: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.rows {
+    position: relative;
+}
+
+.row,
+.heading {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+}
+
+.row {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), 1fr);
+    height: var(--cell);
+}
+
+.heading,
+.headingProbe {
+    box-sizing: border-box;
+    display: flex;
+    align-items: flex-end;
+    padding: var(--paper-uigap-half) var(--paper-uigap-onefourth) var(--paper-uigap-onefourth);
+}
+.heading {
+    height: var(--heading);
+    background: var(--paper-surface-raised);
+}
+.headingProbe {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--paper-icon-size-large);
+    color: var(--paper-text);
+    border-radius: var(--paper-border-radius-half);
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+    .cell:hover {
+        color: var(--paper-primary-ink);
+        background: color-mix(in srgb, var(--paper-primary) 8%, transparent);
+    }
+}
+@media (hover: none) {
+    .cell:active {
+        background: color-mix(in srgb, var(--paper-primary) 8%, transparent);
+    }
+}
+.cell[aria-selected="true"] {
+    color: var(--paper-primary-ink);
+    background: color-mix(in srgb, var(--paper-primary) 16%, transparent);
+}
+.cell:focus-visible {
+    outline: var(--paper-thickest-border-width) solid var(--paper-primary);
+    outline-offset: calc(-1 * var(--paper-thickest-border-width));
+}
+
+/* what the pointer or the focus is on, named under the grid */
+.footer {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    flex-shrink: 0;
+    min-width: 0;
+    height: var(--paper-icon-size-huge);
+    padding: var(--paper-uigap-half) var(--paper-uigap-onefourth) 0;
+    border-top: var(--paper-border-width) solid var(--paper-border);
+    color: var(--paper-text-subtle);
+}
+.footerIcon {
+    flex-shrink: 0;
+    font-size: var(--paper-icon-size-large);
+    color: var(--paper-text);
+}
+
+/* the monogram as it will look, drawn large */
+.preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    min-height: 0;
+    font-size: calc(var(--paper-icon-size-huge) * 3);
+    color: var(--paper-text);
+    background: var(--paper-surface-inset);
+    border-radius: var(--paper-border-radius);
+}

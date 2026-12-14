@@ -12,6 +12,10 @@ import {
     type JSX,
 } from "solid-js";
 import { ColorPicker } from "./ColorPicker";
+import { SymbolPicker } from "./SymbolPicker";
+import { symbolName } from "./symbolSearch";
+import { isSymbol, type PaperSymbol } from "../../symbols";
+import { showError } from "../../utils/toasts";
 import { parseHex, toHex } from "./color";
 import { PaperSwatch } from "../PaperSwatch";
 import { getVarCss } from "../../utils/theme";
@@ -66,6 +70,11 @@ export interface PaperInputProps extends Omit<JSX.InputHTMLAttributes<HTMLInputE
      * its border whether or not it has a label; `error` still goes under the field.
      */
     action?: JSX.Element;
+    /**
+     * type="color" picks a color in a popover; type="symbol" picks an icon,
+     * an emoji or a monogram, kept as a PaperSymbol, and shows it with its name.
+     */
+    type?: JSX.InputHTMLAttributes<HTMLInputElement>["type"] | "symbol";
     /** For type="color", allow transparency and emit #rrggbbaa. */
     alpha?: boolean;
     /** Hex colors in place of the theme palette. An empty list hides the row. */
@@ -128,10 +137,39 @@ export function PaperInput(props: PaperInputProps) {
     };
 
     const isColor = () => local.type === "color" && !local.multiline;
+    const isSymbolField = () => local.type === "symbol" && !local.multiline;
+    // a field whose value is chosen in a popover, not typed
+    const isPicker = () => isColor() || isSymbolField();
     const readOnly = () => rest.readOnly ?? rest.readonly;
     const [anchor, setAnchor] = createSignal<HTMLInputElement>();
     const [preview, setPreview] = createSignal<string>();
-    const displayed = () => isColor() ? preview() ?? currentValue() : currentValue();
+
+    // a symbol field shows its symbol's name: an emoji's comes with the emoji list
+    const [symbolText, setSymbolText] = createSignal("");
+    let naming = 0;
+    createEffect(on([isSymbolField, currentValue], ([symbolField, value]) => {
+        const mine = ++naming;
+        if (!symbolField) return;
+        if (!isSymbol(value)) {
+            setSymbolText(value);
+            return;
+        }
+        const name = symbolName(value);
+        if (typeof name === "string") {
+            setSymbolText(name);
+            return;
+        }
+        setSymbolText("");
+        name.then(
+            (text) => {
+                if (mine === naming) setSymbolText(text);
+            },
+            (err: unknown) => {
+                if (mine === naming) showError(t("symbolInput.emojiFailed"), err);
+            },
+        );
+    }));
+    const displayed = () => isColor() ? preview() ?? currentValue() : isSymbolField() ? symbolText() : currentValue();
     const swatch = () => {
         const color = parseHex(displayed(), !!local.alpha);
         return color && toHex(color, !!local.alpha);
@@ -142,12 +180,24 @@ export function PaperInput(props: PaperInputProps) {
         setPreview(undefined);
     };
     const togglePicker = (field: HTMLInputElement) => {
-        if (!isColor() || field.disabled || readOnly()) return;
+        if (!isPicker() || field.disabled || readOnly()) return;
         if (anchor()) closePicker();
         else setAnchor(field);
     };
-    createEffect(on([isColor, () => local.disabled, readOnly, currentValue], () => {
-        if (!isColor() || local.disabled || readOnly()) setAnchor(undefined);
+    // the picker hands the field the symbol, and the field's handlers read it
+    // there; then the field goes back to showing its name
+    const pickSymbol = (symbol: PaperSymbol) => {
+        const field = anchor();
+        if (field && symbol !== currentValue()) {
+            field.value = symbol;
+            field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+            field.dispatchEvent(new Event("change", { bubbles: true }));
+            field.value = displayed();
+        }
+        closePicker();
+    };
+    createEffect(on([isPicker, () => local.disabled, readOnly, currentValue], () => {
+        if (!isPicker() || local.disabled || readOnly()) setAnchor(undefined);
         setPreview(undefined);
     }, { defer: true }));
 
@@ -155,6 +205,7 @@ export function PaperInput(props: PaperInputProps) {
         if (local.error) return true;
         if (local.invalid !== undefined) return local.invalid;
         if (isColor() && currentValue() && !parseHex(currentValue(), !!local.alpha)) return true;
+        if (isSymbolField() && currentValue() && !isSymbol(currentValue())) return true;
         if (local.validate) return !local.validate(currentValue());
         return false;
     };
@@ -176,7 +227,8 @@ export function PaperInput(props: PaperInputProps) {
         const value = controlled();
         if (since !== typed || value === undefined) return;
         if (isColor()) setPreview(undefined);
-        if (field.value !== value) field.value = value;
+        const shown = isSymbolField() ? displayed() : value;
+        if (field.value !== shown) field.value = shown;
     };
 
     const queueResync = (field: Field, answer: unknown) => {
@@ -235,6 +287,8 @@ export function PaperInput(props: PaperInputProps) {
     // the field's own description first, then what is wrong with it
     const describedBy = () => [rest["aria-describedby"], local.error ? errorId : undefined].filter(Boolean).join(" ") || undefined;
 
+    // a symbol field draws its value, unless the value isn't a symbol
+    const fieldSymbol = () => (isSymbolField() && isSymbol(currentValue()) ? currentValue() : undefined);
     // width:fit-content assumes a single-line field; a textarea should fill the
     // frame it is given, and its resize handle must not be clipped.
     const className = () =>
@@ -242,7 +296,7 @@ export function PaperInput(props: PaperInputProps) {
             styles.PaperInput,
             styles[`size-${local.size ?? "medium"}`],
             local.fullWidth ? styles.fullWidth : "",
-            isColor() || icon() ? styles.hasIcon : "",
+            isColor() || fieldSymbol() || (!isPicker() && icon()) ? styles.hasIcon : "",
             local.label ? styles.labelled : "",
             isInvalid() ? styles.invalid : "",
             local.disabled ? styles.disabled : "",
@@ -269,7 +323,11 @@ export function PaperInput(props: PaperInputProps) {
                         style={{ "box-shadow": `inset 0 0 0 ${getVarCss("border-width")} ${getVarCss("border-strong")}` }} />
                 </span>
             </Show>
-            <Show when={!isColor() && icon()}>
+            <Show when={fieldSymbol()}>
+                {/* in a box of its own: the box's size would override an emoji's or a monogram's scale */}
+                {(symbol) => <span class={styles.inputIcon}><PaperIcon symbol={symbol()} /></span>}
+            </Show>
+            <Show when={!isPicker() && icon()}>
                 {typeof icon() === "string" ? (
                     <PaperIcon class={styles.inputIcon} zeroHeight>
                         {icon()}
@@ -284,18 +342,19 @@ export function PaperInput(props: PaperInputProps) {
                     <input
                         {...rest}
                         id={fieldId()}
-                        type={isColor() ? "text" : local.type ?? "text"}
-                        readOnly={isColor() || readOnly()}
-                        aria-label={rest["aria-label"] ?? (isColor() && !local.label ? t("colorInput.label") : undefined)}
-                        aria-haspopup={isColor() ? "dialog" : rest["aria-haspopup"]}
-                        aria-expanded={isColor() ? !!anchor() : rest["aria-expanded"]}
+                        type={isPicker() ? "text" : local.type ?? "text"}
+                        readOnly={isPicker() || readOnly()}
+                        aria-label={rest["aria-label"] ?? (local.label ? undefined
+                            : isColor() ? t("colorInput.label") : isSymbolField() ? t("symbolInput.label") : undefined)}
+                        aria-haspopup={isPicker() ? "dialog" : rest["aria-haspopup"]}
+                        aria-expanded={isPicker() ? !!anchor() : rest["aria-expanded"]}
                         onClick={(event) => {
                             callEventHandler(local.onClick, event);
                             if (!event.defaultPrevented) togglePicker(event.currentTarget);
                         }}
                         onKeyDown={(event) => {
                             callEventHandler(local.onKeyDown, event);
-                            if (!isColor() || event.defaultPrevented || !["Enter", " ", "ArrowDown"].includes(event.key)) return;
+                            if (!isPicker() || event.defaultPrevented || !["Enter", " ", "ArrowDown"].includes(event.key)) return;
                             event.preventDefault();
                             togglePicker(event.currentTarget);
                         }}
@@ -342,8 +401,10 @@ export function PaperInput(props: PaperInputProps) {
                 <Show when={action()}>{action()}</Show>
             </div>
             <Show when={anchor()} keyed>
-                {(field) => <ColorPicker anchor={field} value={currentValue()} displayed={displayed()} alpha={!!local.alpha}
-                    presets={local.presets} preview={setPreview} close={closePicker} />}
+                {(field) => isColor()
+                    ? <ColorPicker anchor={field} value={currentValue()} displayed={displayed()} alpha={!!local.alpha}
+                        presets={local.presets} preview={setPreview} close={closePicker} />
+                    : <SymbolPicker anchor={field} value={currentValue()} pick={pickSymbol} close={closePicker} />}
             </Show>
             <Show when={local.error}>
                 <span id={errorId} class={styles.error}>
