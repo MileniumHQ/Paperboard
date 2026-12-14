@@ -481,6 +481,11 @@
     scrollbar-width: none;
 }
 
+/* a tab has no trailing controls, so its text sits evenly in its surface */
+.PaperList.menu.horizontal .PaperListItem {
+    padding-right: var(--paper-uigap-threefourths);
+}
+
 .PaperList.menu.horizontal.embedded,
 .PaperList.menu.horizontal.borderless {
     border-bottom: 0;
