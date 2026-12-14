@@ -1,4 +1,4 @@
-import { createMemo, createSignal, createUniqueId, For, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Match, on, onCleanup, onMount, Show, Switch, untrack, type JSX } from "solid-js";
 import { t } from "../../lang";
 import { isMonogram, isSymbol, MONOGRAM_LENGTH, parseSymbol, type EmojiGroupId, type PaperSymbol } from "../../symbols";
 import { paperMobile } from "../../utils/mobileMode";
@@ -8,7 +8,7 @@ import { PaperError } from "../PaperError";
 import { PaperIcon } from "../PaperIcon";
 import { PaperList, PaperListItem } from "../PaperList";
 import { PaperLoader } from "../PaperLoader";
-import { PaperPopover } from "../PaperPopover";
+import { PaperPopover, type PaperPopoverCloseReason } from "../PaperPopover";
 import { PaperText } from "../PaperText";
 import { PaperInput } from "./index";
 import { SymbolGrid, type SymbolGridControl } from "./SymbolGrid";
@@ -45,18 +45,19 @@ const toneNames = () => [
 const [tone, setTone] = createSignal(0);
 
 interface PickerProps {
-    anchor: HTMLInputElement;
+    id: string;
+    anchor: HTMLButtonElement;
     value: string;
     pick: (symbol: PaperSymbol) => void;
-    close: () => void;
+    close: (reason: PaperPopoverCloseReason) => void;
 }
 
 /** The icon, emoji and monogram picker a symbol field opens. */
 export function SymbolPicker(props: PickerProps) {
     const current = () => (isSymbol(props.value) ? parseSymbol(props.value) : undefined);
-    const [tab, setTab] = createSignal<Tab>(current()?.kind ?? "icon");
+    const [tab, setTab] = createSignal<Tab>(untrack(current)?.kind ?? "icon");
     return (
-        <PaperPopover open anchor={props.anchor} onClose={props.close} aria-label={t("symbolInput.label")}>
+        <PaperPopover open id={props.id} anchor={props.anchor} onClose={props.close} aria-label={t("symbolInput.label")}>
             <PaperList variant="menu" name={`symbol-tabs-${createUniqueId()}`} horizontal embedded value={tab()}
                 onValueChange={(value) => setTab(value as Tab)}>
                 <PaperListItem value="icon">{t("symbolInput.tabs.icon")}</PaperListItem>
@@ -95,23 +96,23 @@ interface Loaded {
     /** every choice, in order, for a search */
     readonly all: readonly SymbolChoice[];
     /** the field's symbol's choice, when it is one of these */
-    readonly selected?: SymbolChoice;
+    find: (value: string) => SymbolChoice | undefined;
 }
 
 type Load = { status: "loading" } | { status: "ready"; loaded: Loaded } | { status: "failed"; error: unknown };
 
-function loadChoices(kind: "icon" | "emoji", value: string): Promise<Loaded> {
+function loadChoices(kind: "icon" | "emoji"): Promise<Loaded> {
     if (kind === "icon") {
         return loadIconChoices().then((all) => ({
             sections: [{ id: "icons", choices: all }],
             all,
-            selected: all.find((choice) => choice.symbol === value),
+            find: (value: string) => all.find((choice) => choice.symbol === value),
         }));
     }
     return loadEmojiChoices().then(({ sections, bySymbol }) => ({
         sections,
         all: sections.flatMap((section) => section.choices),
-        selected: bySymbol.get(value),
+        find: (value: string) => bySymbol.get(value),
     }));
 }
 
@@ -128,7 +129,7 @@ function ChoicesPage(props: ChoicesPageProps) {
     const start = () => {
         const mine = ++attempt;
         setLoad({ status: "loading" });
-        loadChoices(props.kind, props.value).then(
+        loadChoices(props.kind).then(
             (loaded) => {
                 if (mine === attempt) setLoad({ status: "ready", loaded });
             },
@@ -142,25 +143,23 @@ function ChoicesPage(props: ChoicesPageProps) {
     onCleanup(() => attempt++);
 
     const emoji = () => props.kind === "emoji";
-    // an emoji in a skin tone opens the picker in that tone
-    onMount(() => {
-        if (!emoji() || !isSymbol(props.value)) return;
-        const parts = parseSymbol(props.value);
-        if (parts.kind !== "emoji") return;
-        const at = TONES.findIndex((mark, index) => index > 0 && parts.emoji.includes(mark));
-        if (at > 0) setTone(at);
-    });
+    const [shown, setShown] = createSignal<SymbolChoice>();
     const draw = (choice: SymbolChoice) => (tone() && choice.tones ? choice.tones[tone() - 1]! : choice.symbol);
 
     const [query, setQuery] = createSignal("");
     const [section, setSection] = createSignal<SymbolSection["id"]>();
     const [tonesOpen, setTonesOpen] = createSignal(false);
     let toneButton: HTMLButtonElement | undefined;
-    const [shown, setShown] = createSignal<SymbolChoice>();
     const ready = () => {
         const state = load();
         return state.status === "ready" ? state.loaded : undefined;
     };
+    const selected = createMemo(() => ready()?.find(props.value));
+    // Match a controlled emoji’s tone without resetting the preference for unrelated emoji.
+    createEffect(on([() => props.value, selected], ([value, choice]) => {
+        setShown(undefined);
+        if (choice?.tones) setTone(choice.tones.indexOf(value) + 1);
+    }));
     const searching = () => query().trim() !== "";
     const sections = createMemo<readonly SymbolSection[]>(() => {
         const loaded = ready();
@@ -177,7 +176,7 @@ function ChoicesPage(props: ChoicesPageProps) {
     const pick = (choice: SymbolChoice) => props.pick(draw(choice));
     const onKeyDown: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (event) => {
         // a letter typed anywhere on the page goes to the search
-        if (event.defaultPrevented || event.target === search) return;
+        if (event.isComposing || event.keyCode === 229 || event.defaultPrevented || event.target === search) return;
         if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) search?.focus();
     };
 
@@ -193,6 +192,7 @@ function ChoicesPage(props: ChoicesPageProps) {
                 }}
                 onChange={(event) => event.stopPropagation()}
                 onKeyDown={(event) => {
+                    if (event.isComposing || event.keyCode === 229) return;
                     if (event.key === "ArrowDown") {
                         event.preventDefault();
                         grid?.focus();
@@ -246,16 +246,16 @@ function ChoicesPage(props: ChoicesPageProps) {
                 <Match when={ready() && !found()}>
                     <PaperEmptyState class={styles.fill} icon="search_off" title={t("symbolInput.noResults", { query: query().trim() })} />
                 </Match>
-                <Match when={ready()}>{(loaded) => (
+                <Match when={ready()}>
                     <SymbolGrid sections={sections()} label={emoji() ? t("symbolInput.tabs.emoji") : t("symbolInput.tabs.icon")}
                         heading={emoji() && !searching() ? (each) => SECTIONS[each.id as EmojiGroupId].name() : undefined}
-                        draw={draw} selected={loaded().selected} pick={pick}
+                        draw={draw} selected={selected()} pick={pick}
                         show={setShown} onSection={setSection} toSearch={() => search?.focus()}
                         control={(control) => (grid = control)} />
-                )}</Match>
+                </Match>
             </Switch>
             <div class={styles.footer} aria-hidden="true">
-                <Show when={shown() ?? ready()?.selected}>{(choice) => (
+                <Show when={shown() ?? (searching() ? undefined : selected())}>{(choice) => (
                     <>
                         <PaperIcon class={styles.footerIcon} symbol={draw(choice())} />
                         <PaperText size={2} weight={600} truncate>{choice().name}</PaperText>
@@ -273,8 +273,10 @@ interface MonogramPageProps {
 
 /** Up to three letters, typed, with the symbol they make. */
 function MonogramPage(props: MonogramPageProps) {
-    const parts = isSymbol(props.value) ? parseSymbol(props.value) : undefined;
-    const [text, setText] = createSignal(parts?.kind === "monogram" ? parts.text : "");
+    const [text, setText] = createSignal(untrack(() => {
+        const parts = isSymbol(props.value) ? parseSymbol(props.value) : undefined;
+        return parts?.kind === "monogram" ? parts.text : "";
+    }));
     const letters = () => text().trim();
     const valid = () => isMonogram(letters());
     const hintId = createUniqueId();
@@ -299,7 +301,7 @@ function MonogramPage(props: MonogramPageProps) {
                 }}
                 onChange={(event) => event.stopPropagation()}
                 onKeyDown={(event) => {
-                    if (event.key !== "Enter") return;
+                    if (event.isComposing || event.keyCode === 229 || event.key !== "Enter") return;
                     event.preventDefault();
                     use();
                 }}

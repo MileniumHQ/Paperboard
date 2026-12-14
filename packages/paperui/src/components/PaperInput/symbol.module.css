@@ -119,7 +119,7 @@
     color: var(--paper-primary-ink);
     background: color-mix(in srgb, var(--paper-primary) 16%, transparent);
 }
-.cell:focus-visible {
+.grid:focus-visible .cell[data-active] {
     outline: var(--paper-thickest-border-width) solid var(--paper-primary);
     outline-offset: calc(-1 * var(--paper-thickest-border-width));
 }
