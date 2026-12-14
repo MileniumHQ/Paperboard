@@ -144,7 +144,8 @@ export function PaperInput(props: PaperInputProps) {
     const [anchor, setAnchor] = createSignal<HTMLInputElement>();
     const [preview, setPreview] = createSignal<string>();
 
-    // a symbol field shows its symbol's name: an emoji's comes with the emoji list
+    // a symbol field holds its symbol and shows its name over it: an emoji's
+    // name comes with the emoji list. A value that isn't a symbol shows as is.
     const [symbolText, setSymbolText] = createSignal("");
     let naming = 0;
     createEffect(on([isSymbolField, currentValue], ([symbolField, value]) => {
@@ -169,7 +170,7 @@ export function PaperInput(props: PaperInputProps) {
             },
         );
     }));
-    const displayed = () => isColor() ? preview() ?? currentValue() : isSymbolField() ? symbolText() : currentValue();
+    const displayed = () => (isColor() ? preview() ?? currentValue() : currentValue());
     const swatch = () => {
         const color = parseHex(displayed(), !!local.alpha);
         return color && toHex(color, !!local.alpha);
@@ -184,15 +185,13 @@ export function PaperInput(props: PaperInputProps) {
         if (anchor()) closePicker();
         else setAnchor(field);
     };
-    // the picker hands the field the symbol, and the field's handlers read it
-    // there; then the field goes back to showing its name
+    // a pick is an edit of the field: its handlers read the symbol from it
     const pickSymbol = (symbol: PaperSymbol) => {
         const field = anchor();
         if (field && symbol !== currentValue()) {
             field.value = symbol;
             field.dispatchEvent(new InputEvent("input", { bubbles: true }));
             field.dispatchEvent(new Event("change", { bubbles: true }));
-            field.value = displayed();
         }
         closePicker();
     };
@@ -227,8 +226,7 @@ export function PaperInput(props: PaperInputProps) {
         const value = controlled();
         if (since !== typed || value === undefined) return;
         if (isColor()) setPreview(undefined);
-        const shown = isSymbolField() ? displayed() : value;
-        if (field.value !== shown) field.value = shown;
+        if (field.value !== value) field.value = value;
     };
 
     const queueResync = (field: Field, answer: unknown) => {
@@ -284,8 +282,11 @@ export function PaperInput(props: PaperInputProps) {
     const generatedId = createUniqueId();
     const fieldId = () => local.id ?? (local.label ? `paper-input-${generatedId}` : undefined);
     const errorId = `paper-input-error-${generatedId}`;
-    // the field's own description first, then what is wrong with it
-    const describedBy = () => [rest["aria-describedby"], local.error ? errorId : undefined].filter(Boolean).join(" ") || undefined;
+    const symbolNameId = `paper-input-symbol-${generatedId}`;
+    // the field's own description first, a symbol's name, then what is wrong with it
+    const describedBy = () =>
+        [rest["aria-describedby"], isSymbolField() ? symbolNameId : undefined, local.error ? errorId : undefined]
+            .filter(Boolean).join(" ") || undefined;
 
     // a symbol field draws its value, unless the value isn't a symbol
     const fieldSymbol = () => (isSymbolField() && isSymbol(currentValue()) ? currentValue() : undefined);
@@ -297,6 +298,7 @@ export function PaperInput(props: PaperInputProps) {
             styles[`size-${local.size ?? "medium"}`],
             local.fullWidth ? styles.fullWidth : "",
             isColor() || fieldSymbol() || (!isPicker() && icon()) ? styles.hasIcon : "",
+            isSymbolField() ? styles.symbolField : "",
             local.label ? styles.labelled : "",
             isInvalid() ? styles.invalid : "",
             local.disabled ? styles.disabled : "",
@@ -384,6 +386,12 @@ export function PaperInput(props: PaperInputProps) {
                     onChange={handleChange as never}
                     onBlur={handleBlur as never}
                 />
+            </Show>
+            <Show when={isSymbolField()}>
+                {/* drawn over the field, which holds the symbol itself; the field's description */}
+                <span id={symbolNameId} class={styles.symbolName} aria-hidden="true">
+                    <span>{symbolText()}</span>
+                </span>
             </Show>
         </div>
     );

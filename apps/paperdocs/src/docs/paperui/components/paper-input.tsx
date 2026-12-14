@@ -110,8 +110,8 @@ export function Example() {
 <PaperInput type="symbol" label="Badge" defaultValue="emoji:🦊" />`}
             </PaperCode>
             <PaperText preset="body" as="p">
-                A pick fires <PaperCode>onInput</PaperCode> and then <PaperCode>onChange</PaperCode> once, and closes the picker. The field shows the symbol's name, so read <PaperCode>e.currentTarget.value</PaperCode> before you update state: once the field redraws, it holds the name.
-                Read <PaperCode>e.currentTarget.value</PaperCode> in them for the symbol, such as <PaperCode>"dns"</PaperCode>, <PaperCode>"emoji:🦊"</PaperCode>, or <PaperCode>"monogram:PB"</PaperCode>; after them the field shows the name again.
+                A pick fires <PaperCode>onInput</PaperCode> and then <PaperCode>onChange</PaperCode> once, and closes the picker.
+                The field's value is always the symbol, such as <PaperCode>"dns"</PaperCode>, <PaperCode>"emoji:🦊"</PaperCode>, or <PaperCode>"monogram:PB"</PaperCode>, so <PaperCode>e.currentTarget.value</PaperCode> and forms read it at any time.
                 The icon and emoji lists load the first time a picker opens. A value that is not a symbol is drawn as wrong.
             </PaperText>
 

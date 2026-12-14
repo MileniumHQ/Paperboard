@@ -101,7 +101,8 @@
 }
 
 .PaperInput.hasIcon input,
-.PaperInput.hasIcon textarea {
+.PaperInput.hasIcon textarea,
+.PaperInput.hasIcon .symbolName {
     padding-left: calc(
         var(--paper-uigap-threefourths) + var(--paper-icon-size-medium) +
             var(--paper-uigap-onefourth)
@@ -109,7 +110,8 @@
 }
 
 .PaperInput.size-small input,
-.PaperInput.size-small textarea {
+.PaperInput.size-small textarea,
+.PaperInput.size-small .symbolName {
     padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
     font-size: var(--paper-text-size-2);
 }
@@ -121,7 +123,8 @@
 }
 
 .PaperInput.size-small.hasIcon input,
-.PaperInput.size-small.hasIcon textarea {
+.PaperInput.size-small.hasIcon textarea,
+.PaperInput.size-small.hasIcon .symbolName {
     padding-left: calc(
         var(--paper-uigap-half) + var(--paper-icon-size-small) +
             var(--paper-uigap-onefourth)
@@ -333,10 +336,48 @@
     height: var(--paper-field-size-large);
 }
 .PaperInput.size-large input,
-.PaperInput.size-large textarea {
+.PaperInput.size-large textarea,
+.PaperInput.size-large .symbolName {
     font-size: var(--paper-text-size-4);
 }
 
 .PaperInput input[aria-haspopup="dialog"]:read-only:not(:disabled) {
     cursor: pointer;
+}
+
+/* A symbol field holds the symbol itself, so its handlers and its form read
+   the symbol; the symbol's name is drawn over it, padded as the field is. */
+.symbolName {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0 var(--paper-uigap);
+    border: var(--paper-border-width) solid transparent;
+    font-family: var(--paper-font-family);
+    font-size: var(--paper-text-size-3);
+    color: var(--paper-text);
+    pointer-events: none;
+}
+.symbolName > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.PaperInput.symbolField input,
+.PaperInput.symbolField input:disabled {
+    color: transparent;
+    caret-color: transparent;
+}
+.PaperInput.symbolField input::selection {
+    background: transparent;
+}
+.PaperInput.invalid .symbolName {
+    color: var(--paper-danger-ink);
+}
+.PaperInput.disabled .symbolName {
+    color: var(--paper-text-faint);
 }
