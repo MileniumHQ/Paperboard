@@ -336,3 +336,7 @@
 .PaperInput.size-large textarea {
     font-size: var(--paper-text-size-4);
 }
+
+.PaperInput input[aria-haspopup="dialog"]:read-only:not(:disabled) {
+    cursor: pointer;
+}

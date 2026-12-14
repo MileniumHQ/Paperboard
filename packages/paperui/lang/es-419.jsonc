@@ -16,6 +16,14 @@
         "zoomIn": "Acercar",
         "zoomOut": "Alejar"
     },
+    "colorInput": {
+        "label": "Color",
+        "spectrum": "Saturación y brillo",
+        "levels": "{s}% de saturación, {b}% de brillo",
+        "hue": "Tono",
+        "opacity": "Opacidad",
+        "hex": "Hex"
+    },
     "button": {
         "done": "Listo"
     },

@@ -13,6 +13,7 @@ import {
 
 export default function PaperInputDoc() {
     const [name, setName] = createSignal("");
+    const [accent, setAccent] = createSignal("#8a3febaa");
 
     return (
         <PaperFlex direction="column" gap="double" fullWidth>
@@ -57,6 +58,33 @@ export function Example() {
 }`}
             </PaperCode>
 
+            <PaperText preset="subheader" as="h2" id="color">Color</PaperText>
+            <PaperText preset="body" as="p">
+                Set <PaperCode>type="color"</PaperCode> to show a swatch and its hex value.
+                Click the field or press Enter to open the picker. Move across the spectrum for saturation and up for brightness.
+                Each handle takes the arrow keys. You can also enter hex with or without the leading #. Escape closes the picker and returns focus to the field.
+            </PaperText>
+            <PaperCard data-docs-demo padding="double" surface="front">
+                <PaperFlex direction="row" gap="full" wrap>
+                    <PaperInput type="color" label="Accent" alpha value={accent()} onChange={(e) => setAccent(e.currentTarget.value)} />
+                    <PaperInput type="color" label="Outline" defaultValue="#059a46" presets={["#059a46", "#e7a203", "#e6293f"]} />
+                </PaperFlex>
+            </PaperCard>
+            <PaperCode block language="tsx">
+{`const [accent, setAccent] = createSignal("#8a3febaa");
+
+<PaperInput type="color" label="Accent" alpha
+    value={accent()} onChange={(e) => setAccent(e.currentTarget.value)} />
+
+<PaperInput type="color" label="Outline" defaultValue="#059a46"
+    presets={["#059a46", "#e7a203", "#e6293f"]} />`}
+            </PaperCode>
+            <PaperText preset="body" as="p">
+                Dragging previews the color in the field. On release, a changed color fires <PaperCode>onInput</PaperCode> and then <PaperCode>onChange</PaperCode> once.
+                Read <PaperCode>e.currentTarget.value</PaperCode> as <PaperCode>#rrggbb</PaperCode>, or <PaperCode>#rrggbbaa</PaperCode> with <PaperCode>alpha</PaperCode>.
+                Six digits with <PaperCode>alpha</PaperCode> give a fully opaque color.
+            </PaperText>
+
             <PaperText preset="subheader" as="h2" id="props">Props</PaperText>
             <PaperText preset="body" as="p">
                 PaperInputProps extends <PaperCode>JSX.InputHTMLAttributes&lt;HTMLInputElement&gt;</PaperCode> without <PaperCode>ref</PaperCode>.
@@ -98,10 +126,22 @@ export function Example() {
                         <td>The input type, such as <PaperCode>"password"</PaperCode>, <PaperCode>"number"</PaperCode>, or <PaperCode>"url"</PaperCode>. Ignored when multiline.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>alpha</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td><PaperCode>false</PaperCode></td>
+                        <td>Adds the opacity slider and two hex digits to a color field.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>presets</PaperCode></td>
+                        <td><PaperCode>readonly string[]</PaperCode></td>
+                        <td>PaperUI role colors</td>
+                        <td>Replaces the theme colors with your hex colors. An empty array hides the row.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>icon</PaperCode></td>
                         <td><PaperCode>JSX.Element | string</PaperCode></td>
                         <td>No default</td>
-                        <td>A leading icon: a string is a Material icon name. It is decoration and does not take clicks.</td>
+                        <td>A leading icon: a string is a Material icon name. A color field shows its swatch here instead.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>size</PaperCode></td>

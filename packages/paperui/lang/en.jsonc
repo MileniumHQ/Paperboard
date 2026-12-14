@@ -16,6 +16,14 @@
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out"
     },
+    "colorInput": {
+        "label": "Color",
+        "spectrum": "Saturation and brightness",
+        "levels": "{s}% saturation, {b}% brightness",
+        "hue": "Hue",
+        "opacity": "Opacity",
+        "hex": "Hex"
+    },
     "button": {
         // what a screen reader hears when a button flashes its check
         "done": "Done"

@@ -16,6 +16,14 @@
         "zoomIn": "Zoom avant",
         "zoomOut": "Zoom arrière"
     },
+    "colorInput": {
+        "label": "Couleur",
+        "spectrum": "Saturation et luminosité",
+        "levels": "Saturation de {s} %, luminosité de {b} %",
+        "hue": "Teinte",
+        "opacity": "Opacité",
+        "hex": "Hex"
+    },
     "button": {
         "done": "Fait"
     },

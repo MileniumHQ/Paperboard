@@ -11,6 +11,11 @@ import {
     onCleanup,
     type JSX,
 } from "solid-js";
+import { ColorPicker } from "./ColorPicker";
+import { parseHex, toHex } from "./color";
+import { PaperSwatch } from "../PaperSwatch";
+import { getVarCss } from "../../utils/theme";
+import { t } from "../../lang";
 import { PaperIcon } from "../PaperIcon";
 import { useSettingListText } from "../../contexts/settingList";
 import { callEventHandler } from "../../utils/events";
@@ -61,6 +66,10 @@ export interface PaperInputProps extends Omit<JSX.InputHTMLAttributes<HTMLInputE
      * its border whether or not it has a label; `error` still goes under the field.
      */
     action?: JSX.Element;
+    /** For type="color", allow transparency and emit #rrggbbaa. */
+    alpha?: boolean;
+    /** Hex colors in place of the theme palette. An empty list hides the row. */
+    presets?: readonly string[];
 }
 
 export function PaperInput(props: PaperInputProps) {
@@ -87,6 +96,10 @@ export function PaperInput(props: PaperInputProps) {
         "rows",
         "resize",
         "action",
+        "alpha",
+        "presets",
+        "onClick",
+        "onKeyDown",
     ]);
 
     const icon = children(() => local.icon);
@@ -114,9 +127,34 @@ export function PaperInput(props: PaperInputProps) {
         return fromList !== undefined ? String(fromList) : internalValue();
     };
 
+    const isColor = () => local.type === "color" && !local.multiline;
+    const readOnly = () => rest.readOnly ?? rest.readonly;
+    const [anchor, setAnchor] = createSignal<HTMLInputElement>();
+    const [preview, setPreview] = createSignal<string>();
+    const displayed = () => isColor() ? preview() ?? currentValue() : currentValue();
+    const swatch = () => {
+        const color = parseHex(displayed(), !!local.alpha);
+        return color && toHex(color, !!local.alpha);
+    };
+    const closePicker = () => {
+        anchor()?.focus({ preventScroll: true });
+        setAnchor(undefined);
+        setPreview(undefined);
+    };
+    const togglePicker = (field: HTMLInputElement) => {
+        if (!isColor() || field.disabled || readOnly()) return;
+        if (anchor()) closePicker();
+        else setAnchor(field);
+    };
+    createEffect(on([isColor, () => local.disabled, readOnly, currentValue], () => {
+        if (!isColor() || local.disabled || readOnly()) setAnchor(undefined);
+        setPreview(undefined);
+    }, { defer: true }));
+
     const isInvalid = () => {
         if (local.error) return true;
         if (local.invalid !== undefined) return local.invalid;
+        if (isColor() && currentValue() && !parseHex(currentValue(), !!local.alpha)) return true;
         if (local.validate) return !local.validate(currentValue());
         return false;
     };
@@ -137,6 +175,7 @@ export function PaperInput(props: PaperInputProps) {
     const showParentValue = (field: Field, since: number) => {
         const value = controlled();
         if (since !== typed || value === undefined) return;
+        if (isColor()) setPreview(undefined);
         if (field.value !== value) field.value = value;
     };
 
@@ -203,7 +242,7 @@ export function PaperInput(props: PaperInputProps) {
             styles.PaperInput,
             styles[`size-${local.size ?? "medium"}`],
             local.fullWidth ? styles.fullWidth : "",
-            icon() ? styles.hasIcon : "",
+            isColor() || icon() ? styles.hasIcon : "",
             local.label ? styles.labelled : "",
             isInvalid() ? styles.invalid : "",
             local.disabled ? styles.disabled : "",
@@ -224,7 +263,13 @@ export function PaperInput(props: PaperInputProps) {
                     {local.label}
                 </label>
             </Show>
-            <Show when={icon()}>
+            <Show when={isColor()}>
+                <span class={styles.inputIcon}>
+                    <PaperSwatch size="large" color={swatch()}
+                        style={{ "box-shadow": `inset 0 0 0 ${getVarCss("border-width")} ${getVarCss("border-strong")}` }} />
+                </span>
+            </Show>
+            <Show when={!isColor() && icon()}>
                 {typeof icon() === "string" ? (
                     <PaperIcon class={styles.inputIcon} zeroHeight>
                         {icon()}
@@ -239,10 +284,24 @@ export function PaperInput(props: PaperInputProps) {
                     <input
                         {...rest}
                         id={fieldId()}
-                        type={local.type ?? "text"}
+                        type={isColor() ? "text" : local.type ?? "text"}
+                        readOnly={isColor() || readOnly()}
+                        aria-label={rest["aria-label"] ?? (isColor() && !local.label ? t("colorInput.label") : undefined)}
+                        aria-haspopup={isColor() ? "dialog" : rest["aria-haspopup"]}
+                        aria-expanded={isColor() ? !!anchor() : rest["aria-expanded"]}
+                        onClick={(event) => {
+                            callEventHandler(local.onClick, event);
+                            if (!event.defaultPrevented) togglePicker(event.currentTarget);
+                        }}
+                        onKeyDown={(event) => {
+                            callEventHandler(local.onKeyDown, event);
+                            if (!isColor() || event.defaultPrevented || !["Enter", " ", "ArrowDown"].includes(event.key)) return;
+                            event.preventDefault();
+                            togglePicker(event.currentTarget);
+                        }}
                         disabled={local.disabled}
                         ref={local.ref as never}
-                        value={currentValue()}
+                        value={displayed()}
                         aria-invalid={isInvalid() ? "true" : undefined}
                         aria-describedby={describedBy()}
                         onInput={handleInput as never}
@@ -254,6 +313,8 @@ export function PaperInput(props: PaperInputProps) {
                 <textarea
                     {...(rest as unknown as JSX.TextareaHTMLAttributes<HTMLTextAreaElement>)}
                     id={fieldId()}
+                    onClick={local.onClick as never}
+                    onKeyDown={local.onKeyDown as never}
                     rows={local.rows ?? 4}
                     disabled={local.disabled}
                     ref={local.ref as never}
@@ -280,6 +341,10 @@ export function PaperInput(props: PaperInputProps) {
                 {box}
                 <Show when={action()}>{action()}</Show>
             </div>
+            <Show when={anchor()} keyed>
+                {(field) => <ColorPicker anchor={field} value={currentValue()} displayed={displayed()} alpha={!!local.alpha}
+                    presets={local.presets} preview={setPreview} close={closePicker} />}
+            </Show>
             <Show when={local.error}>
                 <span id={errorId} class={styles.error}>
                     {local.error}
