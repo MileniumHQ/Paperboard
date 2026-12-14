@@ -755,6 +755,11 @@
     },
     "computerSettings": {
         "changeName": "Change Name",
+        "icon": "Icon",
+        "iconHint": "Shown next to this computer across Paperboard",
+        "resetIcon": "Reset",
+        "resetIconLabel": "Reset to the detected icon",
+        "iconFailed": "Couldn't change the icon",
         "setUpAgain": "{name} needs to be set up again",
         "unreachable": "{name} can't be reached",
         "checking": "Checking…",

@@ -1,20 +1,23 @@
 import { type Component, createEffect, Index, on, Show } from "solid-js";
 import {
     createRead,
+    createSavedValue,
     PaperButton,
     PaperCopyButton,
     PaperError,
     PaperFlex,
     PaperIcon,
+    PaperInput,
     PaperPage,
     PaperPageHeader,
     PaperSectionHeader,
     PaperSettingItem,
     PaperSettingList,
     PaperText,
+    showError,
 } from "@mileniumhq/paperui";
-import { systemApi } from "@mileniumhq/paperapi";
-import type { ComputerInfo } from "../../lib/shell";
+import { systemApi, type PaperSymbol } from "@mileniumhq/paperapi";
+import { computersApi, type ComputerInfo } from "../../lib/shell";
 import { createReachCheck } from "../../lib/reachCheck";
 import ComputerPorts from "./ComputerPorts";
 import ComputerState, { computerState, earlierPaperboard, needsPairing } from "./ComputerState";
@@ -75,12 +78,29 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
     // its answer is the last attempt's until it's tried from here
     createEffect(on(() => [props.computer?.id, props.computer?.status.error] as const, ([, error]) => reach.reset(error ?? null)));
 
+    const icon = createSavedValue<PaperSymbol | null>(
+        () => props.computer?.icon ?? null,
+        async (next) => {
+            const id = props.computer?.id;
+            if (!id) return false;
+            if (!(await computersApi.setIcon(id, next))) {
+                throw new Error(t("renameComputer.unknown"));
+            }
+            return true;
+        },
+    );
+    const shownIcon = (fallback: PaperSymbol) => icon.value() ?? fallback;
+    const saveIcon = (next: PaperSymbol | null) => {
+        if (next !== null && next === icon.value()) return;
+        void icon.set(next).catch((err) => showError(t("computerSettings.iconFailed"), err));
+    };
+
     return (
         <PaperPage padding={props.compact ? "full" : undefined}>
             <Show when={props.computer}>
                 {(computer) => (
                     <>
-                        <PaperPageHeader icon={<PaperIcon symbol={computer().icon} />} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
+                        <PaperPageHeader icon={<PaperIcon symbol={shownIcon(computer().icon)} />} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
                             <PaperButton onClick={() => props.onChangeName()}>
                                 <PaperIcon>edit</PaperIcon>
                                 {t("computerSettings.changeName")}
@@ -103,6 +123,28 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
                                     action={{ label: reach.checking() ? t("computerSettings.checking") : t("common.tryAgain"), disabled: reach.checking(), onClick: () => void reach.check(computer()) }}
                                 />
                             </Show>
+
+                            <PaperSettingList autoHeight>
+                                <PaperSettingItem title={t("computerSettings.icon")} description={t("computerSettings.iconHint")}>
+                                    <PaperInput
+                                        type="symbol"
+                                        aria-label={t("computerSettings.icon")}
+                                        fullWidth={props.compact}
+                                        value={shownIcon(computer().icon)}
+                                        onChange={(e) => saveIcon(e.currentTarget.value)}
+                                        action={
+                                            <PaperButton
+                                                variant="outline"
+                                                title={t("computerSettings.resetIconLabel")}
+                                                aria-label={t("computerSettings.resetIconLabel")}
+                                                onClick={() => saveIcon(null)}
+                                            >
+                                                {t("computerSettings.resetIcon")}
+                                            </PaperButton>
+                                        }
+                                    />
+                                </PaperSettingItem>
+                            </PaperSettingList>
 
                             <PaperFlex direction="column" gap="half" fullWidth>
                                 <PaperSectionHeader icon="info" title={t("computerSettings.system")} />

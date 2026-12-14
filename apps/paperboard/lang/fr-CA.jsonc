@@ -746,6 +746,11 @@
     },
     "computerSettings": {
         "changeName": "Changer le nom",
+        "icon": "Icône",
+        "iconHint": "Affichée à côté de cet ordinateur dans Paperboard",
+        "resetIcon": "Réinitialiser",
+        "resetIconLabel": "Réinitialiser à l’icône détectée",
+        "iconFailed": "Impossible de changer l’icône",
         "setUpAgain": "{name} doit être configuré de nouveau",
         "unreachable": "{name} est injoignable",
         "checking": "Vérification…",
