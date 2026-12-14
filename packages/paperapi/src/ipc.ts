@@ -1,4 +1,5 @@
 // transport router, every channel rides the WebSocket
+import { computerIcon } from "./computerIcon";
 import { CraneTransport } from "./ws";
 import { debugErr } from "./debug";
 import { attachShared, dropAttachmentLedger, releaseAttachment, type Resource } from "./attachments";
@@ -214,7 +215,10 @@ export const RPC_ROUTES = {
     "backup-contents": route("backup:contents", (r) => r, { timeoutMs: null }),
     "backup-copy": route("backup:copy", (r) => r, { timeoutMs: null }),
     "backup-delete": route("backup:delete", done),
-    "backup-locations": route("backup:locations", (r) => r.locations),
+    "backup-locations": route("backup:locations", (r) => {
+        for (const location of r.locations) if (location.icon !== undefined) computerIcon(location.icon);
+        return r.locations;
+    }),
     "backup-locations-problem": route("backup:locations-problem", (r) => r.problem ?? null),
     "backup-locations-recover": route("backup:locations-recover", (r) => ({ keptAs: r.keptAs })),
     "backup-location-usage": route("backup:location-usage", (r) => r),
@@ -287,6 +291,7 @@ export const RPC_ROUTES = {
         if (service === undefined || version === undefined || ip === undefined) {
             throw new Error("Paperboard Server's answer to system:info doesn't fit: it doesn't say what it is, its version and its address");
         }
+        if (r.icon !== undefined) computerIcon(r.icon);
         return { ...r, service, version, ip };
     }),
     "system-gpus": route("system:gpus", (r) => r),

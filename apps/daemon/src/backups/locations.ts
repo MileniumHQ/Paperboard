@@ -18,7 +18,7 @@ import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { SerialQueue } from "@mileniumhq/paperapi/serialQueue";
 import { isComputerLocationId } from "@mileniumhq/paperapi/protocol";
 import type { BackupLocation, FoundDrive, NewBackupLocation } from "@mileniumhq/paperapi/backups";
-import type { ComputerIcon } from "@mileniumhq/paperapi";
+import type { PaperSymbol } from "@mileniumhq/paperapi";
 import {
     BACKUP_VAULT_OWNER,
     LOCAL_LOCATION_ID,
@@ -67,7 +67,7 @@ export type LocationPeers = Pick<Peers, "locations" | "knowsLocation" | "putLoca
 type SignedInLocation = Exclude<StoredLocation, { kind: "device" }>;
 type DeviceLocation = Extract<StoredLocation, { kind: "device" }>;
 
-type Location = { id: typeof LOCAL_LOCATION_ID; kind: "local"; label: string; icon: ComputerIcon | undefined } | { id: string; kind: "computer"; label: string; icon: ComputerIcon } | StoredLocation;
+type Location = { id: typeof LOCAL_LOCATION_ID; kind: "local"; label: string; icon: PaperSymbol | undefined } | { id: string; kind: "computer"; label: string; icon: PaperSymbol } | StoredLocation;
 
 export const conflict = (message: string) => new RpcError(ErrorCode.CONFLICT, message);
 export const notFound = (message: string) => new RpcError(ErrorCode.NOT_FOUND, message);

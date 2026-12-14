@@ -1,7 +1,7 @@
 // The daemon's servers: what one start builds (engine, auth, HTTP and
 // WebSocket listeners), how it ends (daemonLifecycle), and the port retry
 // that reclaims a port from this computer's own stale daemon.
-import type { ComputerIcon } from "@mileniumhq/paperapi";
+import type { PaperSymbol } from "@mileniumhq/paperapi";
 import * as http from "http";
 import * as https from "https";
 import * as path from "path";
@@ -104,7 +104,7 @@ interface DaemonConfig {
     // set off loopback: reachable from other computers = TLS with this
     // computer's pinned identity. Plaintext exists only on loopback.
     tlsIdentity: TlsIdentity | null;
-    icon: ComputerIcon;
+    icon: PaperSymbol;
 }
 
 // handshake file for local clients, written on every listen. Throws: a
@@ -287,6 +287,8 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         onChange: networkChanged,
     });
     const peers = new Peers({ dir: getLocalDir(), panels: new PanelSync(path.join(getPaperboardDir(), "sync")), auth, network, installed: () => engine.installedPanels(), icon: config.icon });
+    network.setIcon(peers.ownIcon());
+    peers.on("change", () => network.setIcon(peers.ownIcon()));
     backupServiceFor(engine).usePeers(peers);
     blockFilesFor(engine, () => new BlockFiles(path.join(getLocalDir(), "block-files"), () => peers.ownId())).open(peers);
     blockSecretsFor(engine, () => new BlockSecrets(() => peers.ownId())).open(peers);
@@ -614,7 +616,9 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
             // announce over mDNS, with who this daemon is: a loopback-only
             // daemon has no TLS identity and nothing to announce
             if (options.advertise !== false && tlsIdentity) {
-                lifecycle.advertise(advertisePaperCrane({ port: actualPort, host, fingerprint: certFingerprint(tlsIdentity.cert), icon: config.icon }));
+                const advertisement = advertisePaperCrane({ port: actualPort, host, fingerprint: certFingerprint(tlsIdentity.cert), icon: peers.ownIcon() });
+                if (advertisement) peers.on("change", () => advertisement.setIcon(peers.ownIcon()));
+                lifecycle.advertise(advertisement);
             }
 
             backupServiceFor(engine).locations.start();

@@ -55,6 +55,10 @@ export const peersRpc = rpcModule({
         await own(ctx, action).abandon(joined && { cert: joined.cert, where: { host: joined.host, address: joined.address, port: joined.port } });
         return { success: true };
     },
+    "peer:set-icon": ({ cert, icon }, ctx, action) => {
+        own(ctx, action).setIcon(cert, icon);
+        return { success: true };
+    },
     "peer:rename": ({ cert, name }, ctx, action) => {
         own(ctx, action).rename(cert, name);
         return { success: true };

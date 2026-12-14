@@ -9,7 +9,7 @@ import { getPaperboardDir } from "../core/paths";
 import pkg from "../../package.json";
 import { errorCode, errorMessage } from "@mileniumhq/paperapi/errors";
 import { mdnsHostName } from "../server/hostname";
-import type { ComputerIcon } from "@mileniumhq/paperapi";
+import type { PaperSymbol } from "@mileniumhq/paperapi";
 
 export const PAPERCRANE_MDNS_TYPE = "papercrane";
 // the daemon's package.json version, which sync-versions keeps equal to the app's
@@ -22,11 +22,12 @@ export interface AdvertiseOptions {
     /** the SHA-256 fingerprint of this daemon's TLS certificate: who it is,
      *  whatever its address, so a paired computer is found again by it */
     fingerprint: string;
-    /** what kind of computer it is, so it's drawn as itself before it's paired */
-    icon: ComputerIcon;
+    /** the chosen or detected symbol shown before pairing */
+    icon: PaperSymbol;
 }
 
 export interface AdvertisementHandle {
+    setIcon: (icon: PaperSymbol) => void;
     stop: () => void;
 }
 
@@ -90,6 +91,7 @@ export function advertisePaperCrane(
     const baseName = options.name || os.hostname();
     const id = paperCraneMachineId();
 
+    let icon = options.icon;
     let attempt = 0;
     // bumped by every retry, so an attempt given up on stays given up on
     let generation = 0;
@@ -113,6 +115,16 @@ export function advertisePaperCrane(
     };
 
     const handle: AdvertisementHandle = {
+        setIcon: (next) => {
+            if (stopped || next === icon) return;
+            icon = next;
+            generation++;
+            for (const timer of timers) clearTimeout(timer);
+            timers.clear();
+            stopCurrent();
+            attempt = 0;
+            start();
+        },
         stop: () => {
             stopped = true;
             for (const timer of timers) clearTimeout(timer);
@@ -162,7 +174,7 @@ export function advertisePaperCrane(
                     name: os.hostname(),
                     ver: PAPERCRANE_VERSION,
                     os: process.platform,
-                    icon: options.icon,
+                    icon,
                     fp: options.fingerprint,
                 },
             });

@@ -1,6 +1,6 @@
 // What kind of computer each is taken for, from what it is made of.
 import { expect, test } from "bun:test";
-import type { ComputerIcon } from "@mileniumhq/paperapi";
+import type { PaperSymbol } from "@mileniumhq/paperapi";
 import { identify, type SystemProbe } from "../src/system/identity";
 import { ask } from "../src/system/osInfo";
 
@@ -28,7 +28,7 @@ const BATTERY = { "/sys/class/power_supply": ["AC", "BAT0"] };
 // a wireless mouse's battery isn't the computer's
 const MOUSE = { "/sys/class/power_supply": ["hidpp_battery_0"] };
 
-const KINDS: [string, ComputerIcon, Made][] = [
+const KINDS: [string, PaperSymbol, Made][] = [
 	["a MacBook", "laptop_mac", { platform: "darwin", release: "25.0.0", battery: true }],
 	["a Mac mini", "desktop_mac", { platform: "darwin", release: "25.0.0", battery: false }],
 	["a Windows laptop", "laptop_windows", { platform: "win32", release: "10.0.26100", battery: true }],
