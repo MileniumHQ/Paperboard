@@ -4,6 +4,7 @@
 // PaperUI's tokens, coloured by blockStyles.ts, and every block shows its
 // icon before its text; one that runs on another computer than its
 // project's shows that computer's symbol after it.
+import { parseSymbol, type PaperSymbol } from "@mileniumhq/paperapi/symbol";
 import * as Blockly from "blockly";
 import { token, tokenPixels } from "./tokens";
 import { getVarCss } from "@mileniumhq/paperui";
@@ -64,12 +65,12 @@ export function paperTheme(): Blockly.Theme {
 }
 
 /**
- * A built-in block's symbol: a Material Symbol, as PaperIcon draws one. A
- * label, so zelos keeps it at the start of the row as it does text.
+ * Blockly draws the symbol as an SVG label, so zelos keeps it at the start
+ * of the row. Only Material names need the icon font.
  */
 class SymbolField extends Blockly.FieldLabel {
-    constructor(symbol: string) {
-        super(symbol, SYMBOL_CLASS);
+    constructor(symbol: PaperSymbol) {
+        super(symbol, parseSymbol(symbol).kind === "icon" ? SYMBOL_CLASS : undefined);
     }
 
     // the glyph's name draws the symbol, but isn't the block's text: a
@@ -79,11 +80,13 @@ class SymbolField extends Blockly.FieldLabel {
     }
 
     protected override getDisplayText_(): string {
-        return this.getValue()!;
+        const parts = parseSymbol(this.getValue()!);
+        return parts.kind === "icon" ? parts.name : parts.kind === "emoji" ? parts.emoji : parts.text;
     }
 
     protected override updateSize_(): void {
-        // a symbol is as wide as it is tall
+        if (parseSymbol(this.getValue()!).kind !== "icon") return super.updateSize_();
+        // a Material symbol is as wide as it is tall
         const size = tokenPixels(ICON_SIZE);
         this.size_ = new Blockly.utils.Size(size, size);
         this.textElement_!.setAttribute("x", "0");

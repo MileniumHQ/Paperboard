@@ -4,7 +4,7 @@ import { computerAway } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { createComputed, createMemo, onCleanup, type Accessor } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import type { ComputerIcon, PanelComputer } from "@mileniumhq/paperapi";
+import type { PaperSymbol, PanelComputer } from "@mileniumhq/paperapi";
 import type { ServersState, ServerSummary } from "../service";
 import { panelEverywhere } from "./api";
 
@@ -17,7 +17,7 @@ export type ServersComputer = PanelComputer<ServersState>;
 export interface PlacedServer extends ServerSummary {
     computer: string;
     computerName: string;
-    computerIcon: ComputerIcon;
+    computerIcon: PaperSymbol;
     /** its computer can't be asked: what is shown of it is what was last seen */
     away: boolean;
     /** what is shown of it was last seen, and its computer hasn't said it is so (yet): nothing can be asked of it */
