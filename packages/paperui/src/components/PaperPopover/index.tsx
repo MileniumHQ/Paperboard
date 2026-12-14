@@ -60,7 +60,7 @@ export function placePopover(
     viewport: { width: number; height: number },
     placement: PaperPopoverPlacement,
     gap: number,
-): { left: number; top: number; side: PaperPopoverPlacement; tail: number } {
+): { left: number; top: number; side: PaperPopoverPlacement; tail: number; maxHeight: number } {
     const center = (anchor.left + anchor.right) / 2;
     const maxLeft = Math.max(EDGE, viewport.width - box.width - EDGE);
     const left = Math.min(maxLeft, Math.max(EDGE, center - box.width / 2));
@@ -72,7 +72,8 @@ export function placePopover(
             : roomAbove < box.height && roomBelow > roomAbove ? "below" : "above";
     const top = side === "below" ? anchor.bottom + gap : anchor.top - gap - box.height;
     const tail = Math.min(box.width - TAIL_INSET, Math.max(TAIL_INSET, center - left));
-    return { left, top: Math.max(EDGE, top), side, tail };
+    const maxHeight = Math.max(0, side === "below" ? roomBelow : roomAbove);
+    return { left, top: Math.max(EDGE, top), side, tail, maxHeight };
 }
 
 /**
@@ -123,6 +124,11 @@ export function PaperPopover(props: ParentProps<PaperPopoverProps>) {
         const observer = new ResizeObserver(place);
         if (box) observer.observe(box);
         if (anchor) observer.observe(anchor);
+        const onScroll = (event: Event) => {
+            if (event.target instanceof Node && box?.contains(event.target)) return;
+            place();
+        };
+        window.addEventListener("scroll", onScroll, true);
         window.addEventListener("resize", place);
         const onKey = (e: KeyboardEvent) => {
             if (e.key === "Escape") local.onClose?.();
@@ -139,6 +145,7 @@ export function PaperPopover(props: ParentProps<PaperPopoverProps>) {
         requestAnimationFrame(place);
         onCleanup(() => {
             observer.disconnect();
+            window.removeEventListener("scroll", onScroll, true);
             window.removeEventListener("resize", place);
             window.removeEventListener("keydown", onKey);
             document.removeEventListener("pointerdown", onOutside, true);
@@ -164,6 +171,7 @@ export function PaperPopover(props: ParentProps<PaperPopoverProps>) {
                         {
                             left: `${position()?.left ?? 0}px`,
                             top: `${position()?.top ?? 0}px`,
+                            "max-height": position() ? `${position()!.maxHeight}px` : undefined,
                             "--popover-tail": `${position()?.tail ?? 0}px`,
                         },
                         local.style,
