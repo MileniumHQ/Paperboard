@@ -74,6 +74,9 @@ function iconIn(line: SharedLine): PaperSymbol {
     return facts.customIcon ?? facts.icon ?? ODD_ICON;
 }
 
+/** what a listing says of a computer's icon: the chosen one only when there is one */
+const icons = (icon: PaperSymbol, customIcon: PaperSymbol | null | undefined) => ({ icon, ...(customIcon ? { customIcon } : {}) });
+
 const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
 const ROUND_EVERY_MS = 60_000;
@@ -163,9 +166,9 @@ export class Peers extends EventEmitter {
     }
 
     /** every other computer, and the certificate fingerprints of those that are over */
-    peers(): { icon: PaperSymbol; peers: PeerRecord[]; over: string[] } {
+    peers(): { icon: PaperSymbol; customIcon?: PaperSymbol; peers: PeerRecord[]; over: string[] } {
         return {
-            icon: this.ownIcon(),
+            ...icons(this.ownIcon(), this.customIcon()),
             peers: this.others().map((line) => {
                 const print = printIn(line);
                 const { name, cert } = factsIn(line);
@@ -173,7 +176,7 @@ export class Peers extends EventEmitter {
                 return {
                     id: computerId(print),
                     name,
-                    icon: iconIn(line),
+                    ...icons(iconIn(line), factsIn(line).customIcon),
                     ...this.where(line),
                     cert,
                     token: this.tokensFor(cert).theirs,

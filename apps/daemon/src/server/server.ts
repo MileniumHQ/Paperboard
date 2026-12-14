@@ -339,6 +339,12 @@ interface DaemonParts {
 function daemonLifecycle(parts: DaemonParts) {
     const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, selfUpdater, removeHandshake } = parts;
     let advertisement: AdvertisementHandle | null = null;
+    const announceIcon = () => advertisement?.setIcon(peers.ownIcon());
+    const stopAdvertising = () => {
+        peers.off("change", announceIcon);
+        advertisement?.stop();
+        advertisement = null;
+    };
     let leavingWorkloads = false;
 
     const onExit = () => {
@@ -356,7 +362,7 @@ function daemonLifecycle(parts: DaemonParts) {
         leavingWorkloads = true;
         engine.releaseAllClients();
         try {
-            advertisement?.stop();
+            stopAdvertising();
         } catch (err) { logger.warn("[Paperboard Server] the mDNS advertisement did not stop:", err); }
         keeper.stop();
         selfUpdater?.stop();
@@ -385,10 +391,7 @@ function daemonLifecycle(parts: DaemonParts) {
         };
         step("saving the paired tokens", () => auth.flushTokenStore());
         step("closing the token store", () => auth.dispose());
-        step("stopping the mDNS advertisement", () => {
-            advertisement?.stop();
-            advertisement = null;
-        });
+        step("stopping the mDNS advertisement", stopAdvertising);
         step("leaving the panels as they are", () => keeper.stop());
         step("stopping its own updates", () => selfUpdater?.stop());
         step("leaving the backup locations as they are", () => backupServiceFor(engine).locations.stop());
@@ -445,8 +448,10 @@ function daemonLifecycle(parts: DaemonParts) {
                 process.once("SIGINT", onSignal);
             }
         },
+        /** announces this computer, its icon as it changes too, until the daemon stops */
         advertise(handle: AdvertisementHandle | null) {
             advertisement = handle;
+            if (handle) peers.on("change", announceIcon);
         },
         exitForUpdate() {
             process.off("SIGTERM", onSignal);
@@ -617,7 +622,6 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
             // daemon has no TLS identity and nothing to announce
             if (options.advertise !== false && tlsIdentity) {
                 const advertisement = advertisePaperCrane({ port: actualPort, host, fingerprint: certFingerprint(tlsIdentity.cert), icon: peers.ownIcon() });
-                if (advertisement) peers.on("change", () => advertisement.setIcon(peers.ownIcon()));
                 lifecycle.advertise(advertisement);
             }
 

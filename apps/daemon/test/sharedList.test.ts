@@ -137,21 +137,29 @@ describe("pairing two lists", () => {
 
 	test("a chosen symbol survives restarts and pairing, and a peer can change or reset it", async () => {
 		const first = computer(1);
+		expect(first.peers.peers()).not.toHaveProperty("customIcon");
 		first.peers.setIcon(undefined, "emoji:👩🏽‍💻");
 		first.peers.stop();
 		const a = computer(1, first.dir);
 		const b = computer(2);
 		expect(a.peers.ownIcon()).toBe("emoji:👩🏽‍💻");
+		expect(a.peers.peers()).toMatchObject({ icon: "emoji:👩🏽‍💻", customIcon: "emoji:👩🏽‍💻" });
 		await pair(a, b);
 		expect(b.peers.group()[0]?.icon).toBe("emoji:👩🏽‍💻");
+		expect(b.peers.peers().peers[0]).toMatchObject({ icon: "emoji:👩🏽‍💻", customIcon: "emoji:👩🏽‍💻" });
 		b.peers.setIcon(a.cert, "monogram:PB");
 		await sync(b, a);
 		a.peers.stop();
 		const again = computer(1, a.dir);
 		expect(again.peers.ownIcon()).toBe("monogram:PB");
+		expect(again.peers.peers().customIcon).toBe("monogram:PB");
 		b.peers.setIcon(a.cert, null);
 		await sync(b, again);
 		expect(again.peers.ownIcon()).toBe("dns");
+		// reset: it shows its kind's icon, and nobody is told one was chosen
+		expect(again.peers.peers()).not.toHaveProperty("customIcon");
+		expect(b.peers.peers().peers[0]).toMatchObject({ icon: "dns" });
+		expect(b.peers.peers().peers[0]).not.toHaveProperty("customIcon");
 	});
 
 	test("invalid or oversized computer symbols cannot enter through RPC or a peer", async () => {

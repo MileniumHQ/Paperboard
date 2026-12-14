@@ -168,7 +168,10 @@ export type SharedValues = Record<string, Record<string, unknown>>;
 
 /** A computer paired with this one: its certificate is who it is, its addresses only where. */
 export interface PeerRecord {
+    /** what it shows: the icon chosen for it, else the one its kind of computer has */
     icon: PaperSymbol;
+    /** the icon someone chose for it; absent while it shows its kind's */
+    customIcon?: PaperSymbol;
     id: string;
     name: string;
     host: string;
@@ -584,7 +587,7 @@ export interface RpcResults {
     "home:get": { layouts: Record<HomeLayoutName, unknown>; computerId: string };
     "home:set": Success;
     "computers:list": { computers: { id: string; name: string; icon: PaperSymbol; isThis: boolean }[] };
-    "peer:list": { icon: PaperSymbol; peers: PeerRecord[]; over: string[]; open: boolean };
+    "peer:list": { icon: PaperSymbol; customIcon?: PaperSymbol; peers: PeerRecord[]; over: string[]; open: boolean };
     "peer:invite": { lines: SharedLine[]; cert: string; id: string };
     "peer:code-show": { code: string; name: string; address: string; until: number };
     "peer:code-status": { waiting: boolean; paired: string | null };

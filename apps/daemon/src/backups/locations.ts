@@ -116,7 +116,8 @@ export class BackupLocations {
         this.peers = peers;
         let before = "";
         const settle = () => {
-            const now = JSON.stringify([peers.locations(), peers.computers().find((computer) => computer.isThis)?.name, peers.group()]);
+            const own = peers.computers().find((computer) => computer.isThis);
+            const now = JSON.stringify([peers.locations(), own?.name, own?.icon, peers.group()]);
             if (now !== before) this.changed(null);
             before = now;
             void this.catchUp();

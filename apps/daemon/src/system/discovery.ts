@@ -85,6 +85,7 @@ export function advertisePaperCrane(
     // the library's probe says nothing to us when the name is taken, so a
     // missing 'up' is the clash
     const UP_TIMEOUT_MS = 4000;
+    const ICON_SETTLES_MS = 1000;
     // it never gives up: a server nobody can find is the failure
     const RETRY_FIRST_MS = 2000;
     const RETRY_MAX_MS = 5 * 60_000;
@@ -114,19 +115,30 @@ export function advertisePaperCrane(
         current = null;
     };
 
+    // a new icon is announced once it settles: every announcement probes its name again
+    let iconTimer: ReturnType<typeof setTimeout> | null = null;
+    const reannounce = () => {
+        iconTimer = null;
+        if (stopped) return;
+        generation++;
+        for (const timer of timers) clearTimeout(timer);
+        timers.clear();
+        stopCurrent();
+        attempt = 0;
+        start();
+    };
+
     const handle: AdvertisementHandle = {
         setIcon: (next) => {
             if (stopped || next === icon) return;
             icon = next;
-            generation++;
-            for (const timer of timers) clearTimeout(timer);
-            timers.clear();
-            stopCurrent();
-            attempt = 0;
-            start();
+            if (iconTimer) clearTimeout(iconTimer);
+            iconTimer = setTimeout(reannounce, ICON_SETTLES_MS);
         },
         stop: () => {
             stopped = true;
+            if (iconTimer) clearTimeout(iconTimer);
+            iconTimer = null;
             for (const timer of timers) clearTimeout(timer);
             timers.clear();
             stopCurrent();
@@ -181,11 +193,13 @@ export function advertisePaperCrane(
         } catch (err) {
             return retry(`mDNS couldn't announce "${name}" (${errorMessage(err)})`);
         }
+        // its goodbye (the records again, with no time to live) goes out before the socket closes
         current = () => {
             try {
-                service.stop();
-            } finally {
+                service.stop(() => bonjour.destroy());
+            } catch (err) {
                 bonjour.destroy();
+                throw err;
             }
         };
 
