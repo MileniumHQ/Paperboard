@@ -217,12 +217,13 @@ export function SymbolGrid(props: SymbolGridProps) {
     createEffect(on([() => props.sections, () => props.selected, measured],
         ([sections, selected, ready], previous) => {
             if (!ready) return;
-            props.show(undefined);
             const { choices, rows, cellRows } = layout();
             const [oldSections, , wasReady] = previous ?? [];
             const newResults = wasReady && oldSections !== sections;
             const index = selected && !newResults && sections[0]?.id !== "results" ? choices.indexOf(selected) : -1;
             setActive(Math.max(0, index));
+            // the footer names what Enter would pick
+            props.show(choices[Math.max(0, index)]);
             if (index < 0) return scrollTo(0);
             const row = cellRows[cellRowOf(index)]!;
             const heading = props.heading ? rows.find((each) => each.section === row.section) : undefined;

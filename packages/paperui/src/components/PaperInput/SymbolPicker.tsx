@@ -157,7 +157,6 @@ function ChoicesPage(props: ChoicesPageProps) {
     const selected = createMemo(() => ready()?.find(props.value));
     // Match a controlled emoji’s tone without resetting the preference for unrelated emoji.
     createEffect(on([() => props.value, selected], ([value, choice]) => {
-        setShown(undefined);
         if (choice?.tones) setTone(choice.tones.indexOf(value) + 1);
     }));
     const searching = () => query().trim() !== "";
@@ -255,7 +254,7 @@ function ChoicesPage(props: ChoicesPageProps) {
                 </Match>
             </Switch>
             <div class={styles.footer} aria-hidden="true">
-                <Show when={shown() ?? (searching() ? undefined : selected())}>{(choice) => (
+                <Show when={shown()}>{(choice) => (
                     <>
                         <PaperIcon class={styles.footerIcon} symbol={draw(choice())} />
                         <PaperText size={2} weight={600} truncate>{choice().name}</PaperText>

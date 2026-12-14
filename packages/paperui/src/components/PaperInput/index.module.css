@@ -186,8 +186,9 @@
     color: var(--paper-text-faint);
     font-size: var(--paper-icon-size-medium);
 }
-/* `button .PaperIcon` pulls icons outward with negative margins; keep the field's icon aligned */
-.triggerIcon > * {
+/* `button .PaperIcon` pulls icons outward with negative margins, which would
+   eat the gap before the name; this has to outrank it */
+.trigger .triggerIcon > * {
     margin-left: 0;
     margin-right: 0;
 }
