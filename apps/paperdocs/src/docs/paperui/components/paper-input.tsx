@@ -14,6 +14,7 @@ import {
 export default function PaperInputDoc() {
     const [name, setName] = createSignal("");
     const [accent, setAccent] = createSignal("#8a3febaa");
+    const [symbol, setSymbol] = createSignal("dns");
 
     return (
         <PaperFlex direction="column" gap="double" fullWidth>
@@ -85,6 +86,35 @@ export function Example() {
                 Six digits with <PaperCode>alpha</PaperCode> give a fully opaque color.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="symbol">Symbol</PaperText>
+            <PaperText preset="body" as="p">
+                Set <PaperCode>type="symbol"</PaperCode> to pick an icon, an emoji, or a monogram, kept as one <PaperLink href="/docs/paperui/papericon/#symbols">PaperSymbol</PaperLink> string.
+                The field shows the symbol and its name. Click it or press Enter to open the picker on the tab that matches its value.
+                Icon and Emoji search by name and keywords as you type. The arrow keys move through the grid, Enter picks, and typing goes back to the search.
+                Emoji have a skin tone button beside the search and a row of buttons that jump to each section.
+                Monogram takes up to three letters or digits in any script.
+            </PaperText>
+            <PaperCard data-docs-demo padding="double" surface="front">
+                <PaperFlex direction="row" gap="full" wrap>
+                    <PaperInput type="symbol" label="Icon" value={symbol()} onChange={(e) => setSymbol(e.currentTarget.value)} />
+                    <PaperInput type="symbol" label="Badge" defaultValue="emoji:🦊" />
+                    <PaperInput type="symbol" label="Team" defaultValue="monogram:PB" />
+                </PaperFlex>
+            </PaperCard>
+            <PaperCode block language="tsx">
+{`const [symbol, setSymbol] = createSignal("dns");
+
+<PaperInput type="symbol" label="Icon"
+    value={symbol()} onChange={(e) => setSymbol(e.currentTarget.value)} />
+
+<PaperInput type="symbol" label="Badge" defaultValue="emoji:🦊" />`}
+            </PaperCode>
+            <PaperText preset="body" as="p">
+                A pick fires <PaperCode>onInput</PaperCode> and then <PaperCode>onChange</PaperCode> once, and closes the picker. The field shows the symbol's name, so read <PaperCode>e.currentTarget.value</PaperCode> before you update state: once the field redraws, it holds the name.
+                Read <PaperCode>e.currentTarget.value</PaperCode> in them for the symbol, such as <PaperCode>"dns"</PaperCode>, <PaperCode>"emoji:🦊"</PaperCode>, or <PaperCode>"monogram:PB"</PaperCode>; after them the field shows the name again.
+                The icon and emoji lists load the first time a picker opens. A value that is not a symbol is drawn as wrong.
+            </PaperText>
+
             <PaperText preset="subheader" as="h2" id="props">Props</PaperText>
             <PaperText preset="body" as="p">
                 PaperInputProps extends <PaperCode>JSX.InputHTMLAttributes&lt;HTMLInputElement&gt;</PaperCode> without <PaperCode>ref</PaperCode>.
@@ -123,7 +153,7 @@ export function Example() {
                         <td><PaperCode>type</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td><PaperCode>"text"</PaperCode></td>
-                        <td>The input type, such as <PaperCode>"password"</PaperCode>, <PaperCode>"number"</PaperCode>, or <PaperCode>"url"</PaperCode>. Ignored when multiline.</td>
+                        <td>The input type, such as <PaperCode>"password"</PaperCode>, <PaperCode>"number"</PaperCode>, or <PaperCode>"url"</PaperCode>. <PaperCode>"color"</PaperCode> and <PaperCode>"symbol"</PaperCode> open a picker; see <PaperLink href="#color">Color</PaperLink> and <PaperLink href="#symbol">Symbol</PaperLink>. Ignored when multiline.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>alpha</PaperCode></td>
@@ -141,7 +171,7 @@ export function Example() {
                         <td><PaperCode>icon</PaperCode></td>
                         <td><PaperCode>JSX.Element | string</PaperCode></td>
                         <td>No default</td>
-                        <td>A leading icon: a string is a Material icon name. A color field shows its swatch here instead.</td>
+                        <td>A leading icon: a string is a Material icon name. A color field shows its swatch here instead, and a symbol field its symbol.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>size</PaperCode></td>
