@@ -1,41 +1,24 @@
-// Desktop main-process Paperboard Cloud session manager & API proxy.
-//
-// - Reads Cloud origin ONLY from build-time config (shared/cloudConfig.ts).
-// - Persists desktop Bearer session securely in userData with 0600 permissions so
-//   users stay signed in across app restarts.
-// - Never exposes sessionToken or pollToken to the renderer process.
-// - Handles device-flow sign-in (opening verificationUrl in default browser;
-//   main alone polls Cloud and the renderer reads what it found), authenticated
-//   desktop actions, and linking this computer as part of signing in: the
-//   passkey that approves the sign-in in the browser signs the daemon's
-//   challenge too, and the daemon pins only that passkey. The link is the
-//   mesh's: every computer paired with this one links with it, and unlinking
-//   unlinks them all (daemon/cloud/meshLink.ts).
-
+// Main owns one sign-in attempt and the account bearer. Only the daemon
+// verifies link answers and changes mesh trust.
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import * as crypto from "crypto";
-import type {
-    CloudAccountState,
-    CloudDeviceApprovalPoll,
-    CloudDeviceApprovalStart,
-    CloudDeviceLinkProof,
-} from "@mileniumhq/paperapi/cloud";
+import {
+    bool, computerListing, credentialId, decode, deviceStartAnswer, endorsement, id, int, linkAnswer, list, nullable, object, oneOf,
+    optional, origin, readJsonResponse, text, type Codec, type DeviceStartAnswer, type LinkAnswer,
+} from "@mileniumhq/paperapi/cloud/trust";
 import { ensurePrivateDir, getLocalDir } from "daemon/core/paths";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "daemon/core/storage";
-import { logger } from "daemon/core/logger";
-import { PAPERCRANE_VERSION } from "daemon/system/discovery";
-import { getCloudConfig, type CloudConfig } from "../../shared/cloudConfig";
-import { cloudErrorMessage } from "../../shared/cloudErrors";
+import { billingUrl, getCloudConfig, type CloudConfig } from "../../shared/cloudConfig";
+import { cloudErrorMessage, errorCode } from "../../shared/cloudErrors";
 import { t } from "../../shared/lang";
 import type {
-    CloudActionAnswer,
+    CloudActionAnswer, ShellAccountState, LocalCloudState,
     CloudActionRequest,
     CloudSignInPollResult,
     CloudSignInStartResult,
 } from "../../shared/shellContract";
-import { checkCloudAnswer } from "../../shared/cloudAnswer";
+import { accountState, changedState, checkCloudAnswer, okAnswer, portalAnswer } from "../../shared/cloudAnswer";
 import connectionPool from "./papercrane/ConnectionPool";
 import { pushToShells } from "./shellPush";
 
@@ -52,21 +35,27 @@ interface StoredCloudSession {
     expiresAt: number;
 }
 
-interface PendingApproval {
-    approvalId: string;
-    pollToken: string;
+interface Attempt {
+    generation: number;
+    attemptId: string;
     expiresAt: number;
-    /** what main last heard from Cloud; an ended one stays readable until the code expires */
-    status: CloudSignInPollResult["status"];
-    /** why this computer didn't link, though the sign-in went through */
-    linkError?: string;
-    /** the computer whose link challenge the approval signs */
-    daemon: LocalDaemon;
-    /** the hash of the daemon token that computer links with; the token itself never leaves it */
-    daemonTokenHash: string;
-    timer: ReturnType<typeof setInterval> | null;
-    checking: boolean;
+    controller: AbortController;
+    expiry?: ReturnType<typeof setTimeout>;
+    poll?: ReturnType<typeof setTimeout>;
 }
+
+const startAnswer = object({ fragment: text(128), secretHash: id, meshId: id, userCode: text(9, 9), expiresAt: int(0) });
+const finishAnswer = object({ meshId: id, epoch: int(0), listing: computerListing, endorsement });
+const pollAnswer = object({
+    status: oneOf("approved", "denied", "pending", "expired"), sessionToken: optional(id), sessionId: optional(text(128)),
+    expiresAt: optional(int(0)), linkAnswer: optional(linkAnswer),
+});
+const localStatus = object({
+    linked: bool, connected: bool, computerId: id, identityPublicKey: id, meshId: id, meshPublicKey: id, epoch: int(0), linkId: id,
+    link: nullable(object({ cloudOrigin: origin, appOrigin: origin, accountId: text(64) })),
+    controllers: list(object({ credentialId }), 32), needsEndorsement: bool,
+    grants: list(object({ grantId: id, clientName: text(80), computerId: id, scopes: list(text(64), 32), expiresAt: int(0), credentialId, revoked: bool }), 1024),
+});
 
 /** The computer this app runs beside, as linking reaches it. */
 export interface LocalDaemon {
@@ -102,7 +91,7 @@ export interface DesktopCloudDeps {
     /** Optional app origin override for tests (defaults to the build's). */
     appOriginOverride?: string | null;
     /** Optional callback when account state changes (defaults to pushToShell). */
-    onStateChanged?: (state: CloudAccountState | null) => void;
+    onStateChanged?: (state: ShellAccountState | null) => void;
     /** How often main polls a sign-in (default 2s). */
     pollIntervalMs?: number;
     /** How long a Cloud request may take, body included (default 20s). */
@@ -124,9 +113,12 @@ async function poolDaemon(): Promise<LocalDaemon> {
 }
 
 export class DesktopCloudManager {
-    private readonly pending = new Map<string, PendingApproval>();
+    private generation = 0;
+    private sessionGeneration = 0;
+    private attempt?: Attempt;
+    private result?: { attemptId: string; value: CloudSignInPollResult };
     private readonly fetchImpl: typeof fetch;
-    private readonly onStateChanged: (state: CloudAccountState | null) => void;
+    private readonly onStateChanged: (state: ShellAccountState | null) => void;
 
     constructor(private readonly deps: DesktopCloudDeps) {
         this.fetchImpl = deps.fetchImpl ?? fetch;
@@ -137,15 +129,17 @@ export class DesktopCloudManager {
         return getCloudConfig(this.deps.originOverride, this.deps.appOriginOverride);
     }
 
-    /** A call to the local daemon's Cloud routes, with its own credential. */
-    private localFetch(daemon: LocalDaemon, route: string, init: RequestInit = {}): Promise<Response> {
-        const headers = new Headers(init.headers);
-        headers.set("Authorization", `Bearer ${daemon.token}`);
-        return this.fetchImpl(`http://127.0.0.1:${daemon.port}/cloud/${route}`, {
-            ...init,
-            headers,
-            signal: AbortSignal.timeout(LOCAL_TIMEOUT_MS),
+    private async local<T>(daemon: LocalDaemon, route: string, codec: Codec<T>, body?: object, signal?: AbortSignal): Promise<T> {
+        const timeout = AbortSignal.timeout(LOCAL_TIMEOUT_MS);
+        const response = await this.fetchImpl(`http://127.0.0.1:${daemon.port}/cloud/${route}`, {
+            method: body ? "POST" : "GET",
+            body: body && JSON.stringify(body),
+            headers: { Authorization: `Bearer ${daemon.token}`, "Content-Type": "application/json" },
+            redirect: "manual", signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
         });
+        const data = await readJsonResponse(response, 256 * 1024);
+        if (!response.ok) throw new Error(t("account.errors.computerStatus", { status: response.status }));
+        return decode(codec, data);
     }
 
     private requireOrigin(): string {
@@ -183,6 +177,7 @@ export class DesktopCloudManager {
         const file = this.sessionFilePath();
         ensurePrivateDir(path.dirname(file));
         writeJsonAtomicSync(file, session, { mode: 0o600 });
+        this.sessionGeneration++;
         if (process.platform !== "win32") {
             try {
                 fs.chmodSync(file, 0o600);
@@ -193,433 +188,265 @@ export class DesktopCloudManager {
     }
 
     private clearSession(): void {
-        const file = this.sessionFilePath();
-        try {
-            fs.unlinkSync(file);
-        } catch (err) {
-            if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
-                logger.warn("[Cloud] failed to remove session file:", err);
-            }
-        }
+        this.sessionGeneration++;
+        fs.rmSync(this.sessionFilePath(), { force: true });
     }
 
-    private async cloudFetch<T>(
-        endpointPath: string,
-        init: RequestInit & { requireAuth?: boolean } = {},
-    ): Promise<T> {
-        const origin = this.requireOrigin();
+    private async request<T>(codec: Codec<T>, path: string, init: RequestInit = {}, auth: "account" | "public" | StoredCloudSession = "account"): Promise<T> {
         const headers = new Headers(init.headers);
-        if (init.body && !headers.has("Content-Type")) {
-            headers.set("Content-Type", "application/json");
-        }
-        if (init.requireAuth !== false) {
-            const session = this.readSession();
-            if (!session) {
-                throw new Error(t("account.errors.signedOut"));
-            }
-            headers.set("Authorization", `Bearer ${session.sessionToken}`);
-        }
-        // one deadline covers the answer and its body
-        const signal = AbortSignal.timeout(this.deps.requestTimeoutMs ?? CLOUD_TIMEOUT_MS);
-        let res: Response;
-        try {
-            res = await this.fetchImpl(`${origin}${endpointPath}`, { ...init, headers, signal });
-        } catch (err) {
-            logger.warn("[Cloud] request failed:", err);
+        if (init.body) headers.set("Content-Type", "application/json");
+        const session = auth === "account" ? this.readSession() : auth === "public" ? null : auth;
+        if (auth === "account" && !session) throw new Error(t("account.errors.signedOut"));
+        if (session) headers.set("Authorization", `Bearer ${session.sessionToken}`);
+        const generation = this.sessionGeneration;
+        const timeout = AbortSignal.timeout(this.deps.requestTimeoutMs ?? CLOUD_TIMEOUT_MS);
+        const signal = init.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
+        const response = await this.fetchImpl(this.requireOrigin() + path, { ...init, headers, signal, redirect: "manual" }).catch(() => {
             throw new Error(t("account.errors.offline"));
-        }
-        if (!res.ok) {
-            let code = `http_${res.status}`;
-            try {
-                const body = (await res.json()) as { error?: string };
-                if (typeof body.error === "string" && body.error) code = body.error;
-            } catch {
-                // quiet: a body that isn't JSON is said by its status
-            }
-            // only the session ending signs out; another 401 (a passkey that didn't verify) is that request's error
-            if (res.status === 401 && code === "unauthenticated" && init.requireAuth !== false) {
+        });
+        const data = await readJsonResponse(response, 1024 * 1024).catch(() => {
+            throw new Error(signal.aborted ? t("account.errors.offline") : cloudErrorMessage(response.status, "unknown"));
+        });
+        if (auth === "account" && this.sessionGeneration !== generation) throw new Error(t("account.errors.signedOut"));
+        if (!response.ok) {
+            const code = errorCode(data);
+            if (response.status === 401 && code === "unauthenticated" && auth === "account") {
                 this.clearSession();
                 this.onStateChanged(null);
-                throw new Error(t("account.errors.signedOut"));
             }
-            throw new Error(cloudErrorMessage(res.status, code));
+            throw new Error(cloudErrorMessage(response.status, code));
         }
-        if (res.status === 204) return undefined as T;
         try {
-            return (await res.json()) as T;
-        } catch (err) {
-            if (!signal.aborted) throw err;
-            logger.warn("[Cloud] answer timed out:", err);
-            throw new Error(t("account.errors.offline"));
+            return decode(codec, data);
+        } catch {
+            // quiet: never include Cloud-supplied field names in an error
+            throw new Error(cloudErrorMessage(response.status, "unknown"));
         }
     }
 
-    private async accountFetch<T extends CloudAccountState | { state: CloudAccountState }>(
-        path: string, init: RequestInit,
-    ): Promise<T> {
-        const result = await this.cloudFetch<T>(path, init);
-        checkCloudAnswer(result);
-        return result;
+    private forShell({ meshes: _meshes, ...state }: ReturnType<typeof accountState>): ShellAccountState {
+        checkCloudAnswer(state);
+        return state;
     }
 
-    /** Fetches current CloudAccountState, or null if Cloud is disabled or user is signed out. */
-    async getState(): Promise<CloudAccountState | null> {
-        const cfg = this.getConfig();
-        if (!cfg.enabled || !cfg.origin) return null;
-        const session = this.readSession();
-        if (!session) return null;
+    async getState(): Promise<ShellAccountState | null> {
+        if (!this.readSession()) return null;
         try {
-            return await this.accountFetch<CloudAccountState>("/v1/account", { method: "GET" });
+            return this.forShell(await this.request(accountState, "/v1/account"));
         } catch (err) {
             if (!this.readSession()) return null;
             throw err;
         }
     }
 
-    /**
-     * Starts phishing-resistant device-flow sign-in and tries to open
-     * verificationUrl in the default browser; the sheet shows it too. The
-     * approval carries this computer's link challenge, so the passkey that
-     * approves it links the computer too.
-     */
-    async startSignIn(): Promise<CloudSignInStartResult> {
-        const origin = this.requireOrigin();
-        const daemon = await (this.deps.localDaemon ?? poolDaemon)();
-        const challengeRes = await this.localFetch(daemon, "link/challenge", { method: "POST" });
-        if (!challengeRes.ok) throw new Error(t("account.errors.computerStatus", { status: challengeRes.status }));
-        const { challenge, daemonTokenHash } = await challengeRes.json() as { challenge: string; daemonTokenHash: string };
-        const started = await this.cloudFetch<CloudDeviceApprovalStart>("/v1/auth/device/start", {
-            method: "POST",
-            requireAuth: false,
-            body: JSON.stringify({
-                deviceName: os.hostname(),
-                kind: "desktop",
-                linkChallenge: challenge,
-            }),
-        });
-
-        // Validate verificationUrl points to the build-time Cloud origin before opening it.
-        const parsedVerifyUrl = new URL(started.verificationUrl);
-        if (parsedVerifyUrl.origin !== origin) {
-            throw new Error(t("account.errors.wrongSignInPage"));
-        }
-
-        this.pruneApprovals();
-        const entry: PendingApproval = {
-            approvalId: started.approvalId,
-            pollToken: started.pollToken,
-            expiresAt: started.expiresAt,
-            status: "pending",
-            daemon,
-            daemonTokenHash,
-            timer: null,
-            checking: false,
-        };
-        this.pending.set(started.approvalId, entry);
-
-        // main alone asks Cloud, until approved, denied, or expired
-        entry.timer = setInterval(() => {
-            void this.checkApproval(entry).catch((err) => {
-                // quiet: a failed check is retried on the next tick, and the code's expiry ends them
-                logger.warn("[Cloud] sign-in check failed:", err instanceof Error ? err.message : String(err));
-            });
-        }, this.deps.pollIntervalMs ?? POLL_INTERVAL_MS);
-        unrefTimer(entry.timer);
-
-        await this.deps.openExternal(started.verificationUrl).catch((err) => {
-            // quiet: the sheet shows the link to open or copy when no browser opens
-            logger.warn("[Cloud] couldn't open the sign-in link:", err instanceof Error ? err.message : String(err));
-        });
-
-        return {
-            approvalId: started.approvalId,
-            userCode: started.userCode,
-            verificationUrl: started.verificationUrl,
-            expiresAt: started.expiresAt,
-        };
+    private invalidate(): void {
+        this.generation++;
+        const old = this.attempt;
+        this.attempt = undefined;
+        this.result = undefined;
+        clearTimeout(old?.poll);
+        clearTimeout(old?.expiry);
+        old?.controller.abort();
     }
 
-    private endApproval(entry: PendingApproval, status: CloudSignInPollResult["status"], linkError?: string): void {
-        if (entry.timer) clearInterval(entry.timer);
-        entry.timer = null;
-        entry.status = status;
-        entry.linkError = linkError;
+    private current(attempt: Attempt): boolean {
+        if (attempt.generation !== this.generation) return false;
+        if (Date.now() < attempt.expiresAt) return true;
+        this.invalidate();
+        return false;
     }
 
-    // ended sign-ins are kept until their code expires, so a late read still finds them
-    private pruneApprovals(): void {
-        const now = Date.now();
-        for (const [id, entry] of this.pending) {
-            if (entry.status !== "pending" && entry.expiresAt <= now) this.pending.delete(id);
-        }
+    private guard(attempt: Attempt): void {
+        if (!this.current(attempt)) throw new Error(t("account.signInExpired"));
     }
 
-    private async checkApproval(entry: PendingApproval): Promise<void> {
-        if (entry.checking || entry.status !== "pending") return;
-        if (entry.expiresAt <= Date.now()) {
-            this.endApproval(entry, "expired");
-            return;
-        }
-        // one check at a time, linking included: the session is handed out once
-        entry.checking = true;
+    async startSignIn(attemptId: string): Promise<CloudSignInStartResult> {
+        this.invalidate();
+        const attempt: Attempt = { attemptId, generation: this.generation, controller: new AbortController(), expiresAt: Date.now() + 600_000 };
+        this.attempt = attempt;
+        const { signal } = attempt.controller;
         try {
-            await this.checkApprovalOnce(entry);
-        } finally {
-            entry.checking = false;
-        }
-    }
-
-    private async checkApprovalOnce(entry: PendingApproval): Promise<void> {
-        const origin = this.requireOrigin();
-        const poll = await this.cloudFetch<CloudDeviceApprovalPoll>(
-            `/v1/auth/device/poll?approvalId=${encodeURIComponent(entry.approvalId)}`,
-            {
-                method: "GET",
-                requireAuth: false,
-                headers: { "X-Poll-Token": entry.pollToken },
-            },
-        );
-        // signed out or started over meanwhile
-        if (this.pending.get(entry.approvalId) !== entry || entry.status !== "pending") return;
-
-        if (poll.status === "approved") {
-            if (!poll.sessionToken || !poll.sessionId) throw new Error("Cloud approved the sign-in without a session");
-            this.saveSession({
-                version: 1,
-                origin,
-                sessionToken: poll.sessionToken,
-                sessionId: poll.sessionId,
-                expiresAt: poll.expiresAt ?? Date.now() + 30 * 24 * 60 * 60 * 1000,
+            const daemon = await (this.deps.localDaemon ?? poolDaemon)();
+            this.guard(attempt);
+            const local = await this.local(daemon, "link/start", startAnswer, { cloudOrigin: this.requireOrigin(), appOrigin: this.getConfig().appOrigin }, signal);
+            attempt.expiresAt = Math.min(attempt.expiresAt, local.expiresAt);
+            this.guard(attempt);
+            const started = await this.request(deviceStartAnswer, "/v1/auth/device/start", {
+                method: "POST", signal,
+                body: JSON.stringify({ deviceName: daemon.name || os.hostname(), kind: "desktop", secretHash: local.secretHash, meshId: local.meshId }),
+            }, "public");
+            attempt.expiresAt = Math.min(attempt.expiresAt, started.expiresAt);
+            this.guard(attempt);
+            attempt.expiry = setTimeout(() => {
+                if (attempt.generation === this.generation) this.invalidate();
+            }, attempt.expiresAt - Date.now());
+            unrefTimer(attempt.expiry);
+            const page = new URL("/auth/device", this.getConfig().appOrigin!);
+            page.searchParams.set("approvalId", started.approvalId);
+            page.hash = local.fragment;
+            await this.deps.openExternal(page.href).catch(() => {
+                // quiet: the sheet offers the link when no browser opens. Never log the fragment.
             });
-            let linkError: string | undefined;
-            try {
-                if (!poll.linkProof) throw new Error(t("account.errors.linkNotSigned"));
-                await this.linkComputer(entry, poll.linkProof);
-            } catch (err) {
-                // quiet: signed in either way; the sheet shows why the computer didn't link
-                linkError = err instanceof Error ? err.message : String(err);
-                logger.warn("[Cloud] couldn't link this computer after sign-in:", linkError);
-            }
-            if (this.pending.get(entry.approvalId) !== entry) return;
-            this.endApproval(entry, "approved", linkError);
-            try {
-                this.onStateChanged(await this.getState());
-            } catch (err) {
-                // quiet: signed in; the account menu loads the account itself and shows why it can't
-                logger.warn("[Cloud] failed to fetch state after sign-in:", err);
-            }
-            return;
-        }
-        if (poll.status === "denied" || poll.status === "expired") this.endApproval(entry, poll.status);
-    }
-
-    /** What main last heard about a sign-in; it never asks Cloud itself. */
-    pollSignIn(approvalId: string): CloudSignInPollResult {
-        const entry = this.pending.get(approvalId);
-        if (!entry) return { status: "expired" };
-        if (entry.status === "pending" && !entry.checking && entry.expiresAt <= Date.now()) this.endApproval(entry, "expired");
-        return { status: entry.status, ...(entry.linkError && { linkError: entry.linkError }) };
-    }
-
-    private dropApprovals(): void {
-        for (const entry of this.pending.values()) this.endApproval(entry, "expired");
-        this.pending.clear();
-    }
-
-    async signOut(): Promise<void> {
-        const session = this.readSession();
-        if (session && this.getConfig().enabled) {
-            try {
-                await this.cloudFetch<unknown>("/v1/auth/logout", { method: "POST" });
-            } catch (err) {
-                // quiet: always clear local session even if Cloud is unreachable
-                logger.warn("[Cloud] logout request failed (clearing local session anyway):", err);
-            }
-        }
-        this.dropApprovals();
-        this.clearSession();
-        this.onStateChanged(null);
-    }
-
-    async performAction(req: CloudActionRequest): Promise<CloudActionAnswer> {
-        const origin = this.requireOrigin();
-        switch (req.kind) {
-            case "billing.subscribe": {
-                const res = await this.accountFetch<{ state: CloudAccountState }>("/v1/billing/subscribe", {
-                    method: "POST",
-                    body: JSON.stringify({ planId: req.planId, revision: req.revision }),
-                });
-                this.onStateChanged(res.state);
-                return { state: res.state };
-            }
-            case "billing.cancel": {
-                const res = await this.accountFetch<{ state: CloudAccountState }>("/v1/billing/cancel", {
-                    method: "POST",
-                    body: JSON.stringify({ revision: req.revision }),
-                });
-                this.onStateChanged(res.state);
-                return { state: res.state };
-            }
-            case "billing.resume": {
-                const res = await this.accountFetch<{ state: CloudAccountState }>("/v1/billing/resume", {
-                    method: "POST",
-                    body: JSON.stringify({ revision: req.revision }),
-                });
-                this.onStateChanged(res.state);
-                return { state: res.state };
-            }
-            case "billing.paymentPortal": {
-                const res = await this.cloudFetch<{ url: string }>("/v1/billing/payment-portal", {
-                    method: "POST",
-                });
-                if (res.url) {
-                    const parsed = new URL(res.url);
-                    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-                        await this.deps.openExternal(res.url);
-                    }
-                }
-                return null;
-            }
-            case "session.rename": {
-                const res = await this.accountFetch<{ state: CloudAccountState }>(
-                    `/v1/account/sessions/${encodeURIComponent(req.sessionId)}`,
-                    {
-                        method: "PATCH",
-                        body: JSON.stringify({ name: req.name }),
-                    },
-                );
-                this.onStateChanged(res.state);
-                return { state: res.state };
-            }
-            case "session.revoke": {
-                const res = await this.accountFetch<{ state: CloudAccountState }>(
-                    `/v1/account/sessions/${encodeURIComponent(req.sessionId)}`,
-                    { method: "DELETE" },
-                );
-                this.onStateChanged(res.state);
-                return { state: res.state };
-            }
-            case "mesh.unlink": {
-                await this.cloudFetch<unknown>(`/v1/meshes/${encodeURIComponent(req.meshId)}`, { method: "DELETE" });
-                // this computer's mesh: its paired computers hear it from this one at once,
-                // and from Cloud's relay when it can't be reached
-                const daemon = await (this.deps.localDaemon ?? poolDaemon)();
-                const statusRes = await this.localFetch(daemon, "status");
-                if (!statusRes.ok) throw new Error(t("account.errors.computerStatus", { status: statusRes.status }));
-                const localStatus = (await statusRes.json()) as { meshId: string | null; cloudOrigin: string | null };
-                if (localStatus.meshId === req.meshId && localStatus.cloudOrigin === origin) {
-                    const unlinkRes = await this.localFetch(daemon, "unlink", { method: "POST" });
-                    if (!unlinkRes.ok) throw new Error(t("account.errors.computerStatus", { status: unlinkRes.status }));
-                }
-                this.onStateChanged(await this.getState());
-                return null;
-            }
-            case "mcp.revokeGrant": {
-                await this.cloudFetch<unknown>(
-                    `/v1/mcp/grants/${encodeURIComponent(req.grantId)}`,
-                    { method: "DELETE" },
-                );
-                const refreshed = await this.getState();
-                this.onStateChanged(refreshed);
-                return null;
-            }
-            case "openAccountInBrowser": {
-                const subpath = req.path && req.path.startsWith("/") ? req.path : "/";
-                await this.deps.openExternal(`${origin}${subpath}`);
-                return null;
-            }
-        }
-    }
-
-    /**
-     * Links the computer to the account just signed in, pinning only the
-     * passkey that signed its challenge as the owner approved the sign-in.
-     */
-    private async linkComputer(entry: PendingApproval, proof: CloudDeviceLinkProof): Promise<void> {
-        const { daemon } = entry;
-        const { assertion } = proof;
-        const origin = this.requireOrigin();
-        const appOrigin = this.getConfig().appOrigin ?? origin;
-        const currentSession = this.readSession();
-        const accountState = await this.accountFetch<CloudAccountState>("/v1/account", { method: "GET" });
-        const passkey = accountState.passkeys.find((key) => key.id === assertion.id);
-        if (!passkey) throw new Error(t("account.errors.noPasskeys"));
-
-        const statusRes = await this.localFetch(daemon, "status");
-        if (!statusRes.ok) {
-            throw new Error(t("account.errors.computerStatus", { status: statusRes.status }));
-        }
-        const daemonStatus = (await statusRes.json()) as {
-            identityPublicKey: string;
-            localComputerId: string;
-            accountId: string | null;
-            meshId: string | null;
-            cloudOrigin: string | null;
-        };
-
-        const computerId = daemonStatus.localComputerId;
-        // signing in again keeps the mesh; any other account or Cloud gets a new one
-        const keptMeshId = daemonStatus.accountId === accountState.account.id && daemonStatus.cloudOrigin === origin ? daemonStatus.meshId : null;
-        const meshId = keptMeshId ?? `m-${crypto.randomBytes(8).toString("hex")}`;
-        const name = daemon.name || os.hostname();
-
-        const linked = await this.cloudFetch<{ computerId: string }>(
-            "/v1/computers/link",
-            {
-                method: "POST",
-                body: JSON.stringify({
-                    computerId,
-                    name,
-                    os: process.platform,
-                    arch: process.arch,
-                    daemonVersion: PAPERCRANE_VERSION,
-                    identityPublicKey: daemonStatus.identityPublicKey,
-                    daemonTokenHash: entry.daemonTokenHash,
-                    pinnedPasskeyCount: 1,
-                    meshId,
-                }),
-            },
-        );
-
-        try {
-            if (!currentSession || this.readSession()?.sessionId !== currentSession.sessionId) throw new Error(t("account.errors.signedOut"));
-            if (linked.computerId !== computerId) throw new Error(t("account.errors.reauth"));
-            const pinRes = await this.localFetch(daemon, "link", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    computerId,
-                    accountId: accountState.account.id,
-                    cloudOrigin: origin,
-                    appOrigin,
-                    meshId,
-                    passkey: { id: passkey.id, publicKeyCose: passkey.publicKeyCose, algorithm: passkey.algorithm, name: passkey.name },
-                    assertion,
-                    approvalNonce: proof.nonce,
-                }),
-            });
-            if (!pinRes.ok) {
-                const errText = await pinRes.text().catch(() => {
-                    // quiet: body is best-effort context for the error thrown on the next line
-                    return "";
-                });
-                throw new Error(t("account.errors.pinFailed", { status: pinRes.status, detail: errText }));
-            }
+            this.guard(attempt);
+            this.schedule(attempt, daemon, started);
+            return { attemptId, verificationUrl: page.href, userCode: local.userCode, expiresAt: attempt.expiresAt };
         } catch (err) {
-            // a computer that was in no mesh and never took the new one: the
-            // account doesn't show one it can't reach
-            if (daemonStatus.accountId === null) {
-                await this.cloudFetch<unknown>(`/v1/meshes/${encodeURIComponent(meshId)}`, { method: "DELETE" }).catch((deleteErr) => {
-                    // quiet: the link's own failure is what the person sees; this one leaves an entry they can unlink
-                    logger.warn("[Cloud] couldn't take back a half-made link:", deleteErr);
-                });
-            }
+            if (attempt.generation === this.generation) this.invalidate();
             throw err;
         }
     }
 
+    private schedule(attempt: Attempt, daemon: LocalDaemon, started: DeviceStartAnswer): void {
+        attempt.poll = setTimeout(() => {
+            if (!this.current(attempt)) return;
+            void this.check(attempt, daemon, started).catch((err: unknown) => {
+                if (this.current(attempt)) this.finish(attempt, { status: "failed", error: err instanceof Error ? err.message : t("account.signInFailed") });
+            });
+        }, this.deps.pollIntervalMs ?? POLL_INTERVAL_MS);
+        unrefTimer(attempt.poll);
+    }
+
+    private finish(attempt: Attempt, value: CloudSignInPollResult): void {
+        if (!this.current(attempt)) return;
+        this.invalidate();
+        this.result = { attemptId: attempt.attemptId, value };
+    }
+
+    private async check(attempt: Attempt, daemon: LocalDaemon, started: DeviceStartAnswer): Promise<void> {
+        const { signal } = attempt.controller;
+        const poll = await this.request(pollAnswer, `/v1/auth/device/poll?approvalId=${started.approvalId}`, {
+            headers: { "X-Poll-Token": started.pollToken }, signal,
+        }, "public");
+        this.guard(attempt);
+        if (poll.status === "pending") return this.schedule(attempt, daemon, started);
+        if (poll.status !== "approved") return this.finish(attempt, { status: poll.status });
+        const { sessionToken, sessionId, expiresAt, linkAnswer } = poll;
+        if (!sessionToken || !sessionId || !expiresAt || expiresAt <= Date.now()) throw new Error(t("account.signInExpired"));
+        const session: StoredCloudSession = { version: 1, origin: this.requireOrigin(), sessionToken, sessionId, expiresAt };
+        const state = await this.request(accountState, "/v1/account", { signal }, session);
+        this.guard(attempt);
+        if (state.session.id !== sessionId) throw new Error(t("account.errors.signedOut"));
+        let linkError: string | undefined;
+        try {
+            if (!linkAnswer || linkAnswer.approvalId !== started.approvalId) throw new Error(t("account.errors.linkNotSigned"));
+            await this.link(attempt, daemon, session, state.account.id, linkAnswer);
+        } catch (err) {
+            // quiet: the signed-in account is usable. The sheet reports the separate link failure.
+            linkError = err instanceof Error ? err.message : t("account.linkFailed");
+        }
+        this.guard(attempt);
+        if (expiresAt <= Date.now()) throw new Error(t("account.signInExpired"));
+        this.saveSession(session);
+        this.finish(attempt, { status: "approved", ...(linkError && { linkError }) });
+        this.onStateChanged(this.forShell(state));
+    }
+
+    private async link(attempt: Attempt, daemon: LocalDaemon, session: StoredCloudSession, accountId: string, answer: LinkAnswer): Promise<void> {
+        const { signal } = attempt.controller;
+        const finished = await this.local(daemon, "link/finish", finishAnswer, {
+            answer, accountId, cloudOrigin: session.origin, appOrigin: this.getConfig().appOrigin,
+        }, signal);
+        this.guard(attempt);
+        const listed = await this.request(object({ computerId: id, linkId: id, meshId: id }), "/v1/computers/link", {
+            method: "POST", signal, body: JSON.stringify({ ...finished.listing, endorsement: finished.endorsement }),
+        }, session);
+        this.guard(attempt);
+        if (listed.computerId !== finished.listing.computerId || listed.linkId !== finished.listing.linkId || listed.meshId !== finished.meshId) {
+            throw new Error(t("account.errors.reauth"));
+        }
+    }
+
+    pollSignIn(attemptId: string): CloudSignInPollResult {
+        if (this.attempt?.attemptId === attemptId && this.current(this.attempt)) return { status: "pending" };
+        if (this.result?.attemptId !== attemptId) return { status: "expired" };
+        const { value } = this.result;
+        this.result = undefined;
+        return value;
+    }
+
+    cancelSignIn(attemptId: string): void {
+        if (this.attempt?.attemptId === attemptId || this.result?.attemptId === attemptId) this.invalidate();
+    }
+
+    async signOut(): Promise<void> {
+        this.invalidate();
+        const session = this.readSession();
+        this.clearSession();
+        this.onStateChanged(null);
+        if (session) await this.request(okAnswer, "/v1/auth/logout", { method: "POST" }, session);
+    }
+
+    async localState(): Promise<LocalCloudState> {
+        const daemon = await (this.deps.localDaemon ?? poolDaemon)();
+        const status = await this.local(daemon, "status", localStatus);
+        return {
+            meshId: status.meshId, linked: status.linked, needsEndorsement: status.needsEndorsement,
+            grants: status.grants.filter((g) => !g.revoked && g.expiresAt > Date.now()).map(({ grantId, clientName, expiresAt }) => ({ grantId, clientName, expiresAt })),
+        };
+    }
+
+    async performAction(req: CloudActionRequest): Promise<CloudActionAnswer> {
+        this.requireOrigin();
+        const app = this.getConfig().appOrigin!;
+        const generation = this.sessionGeneration;
+        const guard = () => {
+            if (this.sessionGeneration !== generation) throw new Error(t("account.errors.signedOut"));
+        };
+        switch (req.kind) {
+            case "billing.subscribe":
+            case "billing.cancel":
+            case "billing.resume":
+            case "session.rename":
+            case "session.revoke": {
+                const rename = req.kind === "session.rename";
+                const sessions = rename || req.kind === "session.revoke";
+                const path = sessions ? `/v1/account/sessions/${encodeURIComponent(req.sessionId)}` : `/v1/billing/${req.kind.slice(8)}`;
+                const { kind: _kind, ...fields } = req;
+                const result = await this.request(changedState, path, {
+                    method: sessions ? (rename ? "PATCH" : "DELETE") : "POST",
+                    body: sessions ? (rename ? JSON.stringify({ name: req.name }) : undefined) : JSON.stringify(fields),
+                });
+                guard();
+                const state = this.forShell(result.state);
+                this.onStateChanged(state);
+                return { state };
+            }
+            case "billing.paymentPortal": {
+                const result = await this.request(portalAnswer, "/v1/billing/payment-portal", { method: "POST" });
+                guard();
+                const url = billingUrl(result.url, [app], "portal");
+                if (!url) throw new Error(t("account.portalFailed"));
+                await this.deps.openExternal(url);
+                return null;
+            }
+            case "mesh.unlink": {
+                const daemon = await (this.deps.localDaemon ?? poolDaemon)();
+                const status = await this.local(daemon, "status", localStatus);
+                guard();
+                if (!status.linked || status.meshId !== req.meshId) throw new Error(t("account.errors.stale"));
+                const result = await this.local(daemon, "unlink", object({ ok: bool, cloud: object({ ok: bool, error: optional(text(500)) }) }), {});
+                if (!result.ok || !result.cloud.ok) throw new Error(t("account.errors.offline"));
+                return null;
+            }
+            case "mcp.revokeGrant": {
+                const daemon = await (this.deps.localDaemon ?? poolDaemon)();
+                guard();
+                await this.local(daemon, "grants/revoke", okAnswer, { grantId: id(req.grantId, "grantId") });
+                guard();
+                await this.request(okAnswer, `/v1/mcp/grants/${req.grantId}`, { method: "DELETE" });
+                return null;
+            }
+            case "openAccountInBrowser": {
+                const url = new URL(req.path || "/", app);
+                if (url.origin !== app || url.username || url.password) throw new Error(t("account.errors.wrongSignInPage"));
+                await this.deps.openExternal(url.href);
+                return null;
+            }
+        }
+    }
+
     dispose(): void {
-        this.dropApprovals();
+        this.invalidate();
     }
 }
 

@@ -1,13 +1,14 @@
+import type { ShellAccountState } from "../../../../shared/shellContract";
 import { createContext, useContext } from "solid-js";
-import type { CloudAccountState } from "@mileniumhq/paperapi/cloud";
+
 import type { CloudAccountHost } from "./host";
 
 export interface AccountContextValue {
     host: CloudAccountHost;
     /** the account as Cloud last said, its rows reconciled by id */
-    state: CloudAccountState;
+    state: ShellAccountState;
     /** takes the state an answer brought */
-    apply: (next: CloudAccountState) => void;
+    apply: (next: ShellAccountState) => void;
     reload: () => Promise<void>;
     /** the session signed out or the account went: the menu closes */
     onSignedOut: () => void;

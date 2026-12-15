@@ -166,15 +166,27 @@ export interface DataDirState {
     movable: boolean;
 }
 
+// Browser endorsements stay out of IPC. The member certificate and the
+// grant's credentialId are public identifiers, never bearer credentials.
+export type ShellAccountState = Omit<CloudAccountState, "meshes">;
+
+export interface LocalCloudState {
+    meshId: string;
+    linked: boolean;
+    needsEndorsement: boolean;
+    grants: { grantId: string; clientName: string; expiresAt: number }[];
+}
+
 export interface CloudSignInStartResult {
-    approvalId: string;
+    attemptId: string;
     userCode: string;
     verificationUrl: string;
     expiresAt: number;
 }
 
 export interface CloudSignInPollResult {
-    status: "pending" | "approved" | "denied" | "expired";
+    status: "pending" | "approved" | "denied" | "expired" | "failed";
+    error?: string;
     /** signed in, but this computer didn't link: why */
     linkError?: string;
 }
@@ -191,7 +203,7 @@ export type CloudActionRequest =
     | { kind: "openAccountInBrowser"; path?: string };
 
 /** the account as a change left it, or nothing to say */
-export type CloudActionAnswer = { state: CloudAccountState } | null;
+export type CloudActionAnswer = { state: ShellAccountState } | null;
 
 
 // ─── Channels ───────────────────────────────────────────────────────────────
@@ -227,8 +239,10 @@ export const SHELL_CALLS = {
     "issue-details": { browser: true },
     "issue-send": { browser: true },
     "cloud:config": { browser: true },
+    "cloud:local": { browser: true },
     "cloud:state": { browser: true },
     "cloud:startSignIn": { browser: true },
+    "cloud:cancelSignIn": { browser: true },
     "cloud:pollSignIn": { browser: true },
     "cloud:signOut": { browser: true },
     "cloud:action": { browser: true },
@@ -355,12 +369,14 @@ export interface ShellCallContract {
     // diagnostics stay in main: a body over the browser-mode bridge's cap is
     // refused, and the id makes what's sent the very text that was shown.
     "issue-send": { args: { text: string; detailsId: string | null }; answer: void };
+    "cloud:local": { args: void; answer: LocalCloudState };
     "cloud:config": { args: void; answer: CloudConfig };
     // `session` and `sessions` in an account are where it is signed in (names
     // and times) for the Devices list; the session token stays in main
-    "cloud:state": { args: void; answer: CloudAccountState | null };
-    "cloud:startSignIn": { args: void; answer: CloudSignInStartResult };
-    "cloud:pollSignIn": { args: { approvalId: string }; answer: CloudSignInPollResult };
+    "cloud:state": { args: void; answer: ShellAccountState | null };
+    "cloud:startSignIn": { args: { attemptId: string }; answer: CloudSignInStartResult };
+    "cloud:cancelSignIn": { args: { attemptId: string }; answer: void };
+    "cloud:pollSignIn": { args: { attemptId: string }; answer: CloudSignInPollResult };
     "cloud:signOut": { args: void; answer: void };
     "cloud:action": { args: CloudActionRequest; answer: CloudActionAnswer };
 
@@ -419,7 +435,7 @@ export interface ShellPushContract {
     "panel-permissions-changed": void;
     "quit-ask": { askId: string };
     "question-ask": { askId: string; question: Question };
-    "cloud-state-changed": CloudAccountState | null;
+    "cloud-state-changed": ShellAccountState | null;
 }
 
 export type CallArgs<K extends ShellCall> = ShellCallContract[K]["args"];

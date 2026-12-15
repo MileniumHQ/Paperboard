@@ -1,5 +1,5 @@
-import { createSignal, For, Show } from "solid-js";
-import { PaperBadge, PaperButton, PaperEmptyState, PaperFlex, PaperList, PaperListItem, PaperPage, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
+import { createResource, createSignal, For, Show } from "solid-js";
+import { PaperBadge, PaperButton, PaperError, PaperEmptyState, PaperFlex, PaperList, PaperListItem, PaperPage, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
 import { useAccount } from "../accountContext";
 import ConfirmModal from "../ConfirmModal";
 import { formatRelative } from "../format";
@@ -18,22 +18,21 @@ function formatOs(raw: string): string {
 /** The Account menu's Computers section: the computers linked to the account, which you reach from anywhere. */
 export default function ComputersSection() {
     const account = useAccount();
+    const [local, { refetch }] = createResource(() => account.host.service.local?.());
     const [unlinking, setUnlinking] = createSignal<string | null>(null);
-    // computers paired with each other are one mesh: they link and unlink together
     const meshIds = () => [...new Set(account.state.computers.map((c) => c.meshId))];
     const members = (meshId: string) => account.state.computers.filter((c) => c.meshId === meshId);
-    const unlinkingMembers = () => members(unlinking() ?? "");
-    const unlinkButton = (meshId: string) => (
-        <PaperButton size="small" onClick={() => setUnlinking(meshId)}>
-            {t("account.unlink")}
-        </PaperButton>
-    );
+    const current = () => !local.error && local()?.linked ? local()?.meshId : null;
 
     return (
         <PaperPage>
             <PaperSectionHeader icon="devices" title={t("account.sections.computers")}>
-                <Show when={meshIds().length === 1}>{unlinkButton(meshIds()[0]!)}</Show>
+                <Show when={current()}>
+                    {(meshId) => <PaperButton size="small" onClick={() => setUnlinking(meshId())}>{t("account.unlink")}</PaperButton>}
+                </Show>
             </PaperSectionHeader>
+            <Show when={local.error}>{(err) => <PaperError title={t("account.loadFailed")} error={String(err())} action={{ label: t("common.retry"), onClick: () => void refetch() }} />}</Show>
+            <Show when={!local.error && local()?.needsEndorsement}><PaperText preset="hint">{t("account.endorseAgain")}</PaperText></Show>
             <Show
                 when={account.state.computers.length > 0}
                 fallback={<PaperEmptyState icon="devices" title={t("account.noComputers")} description={account.host.signIn ? t("account.noComputersHint") : t("account.noComputersElsewhere")} />}
@@ -43,7 +42,6 @@ export default function ComputersSection() {
                         <>
                             <Show when={meshIds().length > 1}>
                                 <PaperSectionHeader title={t("account.meshTitle", { name: members(meshId)[0]?.name ?? "", count: members(meshId).length, more: members(meshId).length - 1 })}>
-                                    {unlinkButton(meshId)}
                                 </PaperSectionHeader>
                             </Show>
                             <PaperList selectable={false} standalone>
@@ -71,18 +69,22 @@ export default function ComputersSection() {
                 </For>
             </Show>
             <ConfirmModal
-                open={unlinkingMembers().length > 0}
+                open={!!unlinking()}
                 onClose={() => setUnlinking(null)}
-                title={t("account.unlinkTitle", { name: unlinkingMembers()[0]?.name ?? "", count: unlinkingMembers().length })}
+                title={t("account.unlinkLocal")}
                 confirm={t("account.unlink")}
-                failure={t("account.unlinkFailed", { count: unlinkingMembers().length })}
+                failure={t("account.unlinkFailed")}
                 danger
                 onConfirm={async () => {
-                    await account.host.service.unlinkMesh(unlinking()!);
+                    try {
+                        await account.host.service.unlinkMesh!(unlinking()!);
+                    } finally {
+                        await refetch();
+                    }
                     await account.reload();
                 }}
             >
-                <PaperText preset="text">{t("account.unlinkBody", { count: unlinkingMembers().length })}</PaperText>
+                <PaperText preset="text">{t("account.unlinkBody")}</PaperText>
             </ConfirmModal>
         </PaperPage>
     );

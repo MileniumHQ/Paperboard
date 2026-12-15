@@ -120,6 +120,7 @@ export interface CloudSessionInfo {
 
 export interface CloudComputer {
     id: string;
+    computerId: string;
     name: string;
     os: string;
     arch: string;

@@ -13,12 +13,18 @@ const SECRETS = [
     // where the Cloud account is signed in: names and times, never a token
     "call cloud:state.session",
     "call cloud:state.sessions",
+    "call cloud:state.computers.memberCert",
+    "call cloud:state.mcpGrants.credentialId",
     "call cloud:action.state.session",
     "call cloud:action.state.sessions",
+    "call cloud:action.state.computers.memberCert",
+    "call cloud:action.state.mcpGrants.credentialId",
     // a panel's own sign-in redirect, carrying its code, handed to that panel's frame
     "call panel-loopback-redirect.url",
     "push cloud-state-changed.session",
     "push cloud-state-changed.sessions",
+    "push cloud-state-changed.computers.memberCert",
+    "push cloud-state-changed.mcpGrants.credentialId",
 ];
 // what a field holding a credential is called
 const SECRET_NAME = /token|secret|password|passphrase|cookie|credential|private|cert|apikey|session/i;

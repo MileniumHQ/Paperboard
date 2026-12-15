@@ -54,7 +54,6 @@ const LEGACY: Record<string, string[]> = {
     "apps/daemon/src/cloud/trustStore.ts": ["raw-signing"],
     "apps/daemon/src/cloud/index.ts": ["trust-file"],
     "apps/daemon/test/cloud.test.ts": ["raw-signing"],
-    "apps/paperboard/src/renderer/src/components/account/passkeys.ts": ["raw-signing"],
     "packages/paperapi/src/cloud/e2e.ts": ["raw-signing"],
     "packages/paperapi/test/cloud.test.ts": ["raw-signing"],
 };

@@ -17,7 +17,7 @@ export default function CloudDoc() {
             <PaperText preset="subheader" as="h2" id="sign-in">Sign in</PaperText>
             <PaperText preset="body" as="p">
                 Choose <PaperCode>Account</PaperCode> beside Settings at the bottom of Paperboard, then <PaperCode>Sign in</PaperCode>.
-                Your browser opens app.paperboard.dev and Paperboard shows a code. Approve only if the browser shows the same code.
+                Your browser opens app.paperboard.dev and Paperboard shows a code. Approve only if the browser shows the same code. Keep the sign-in link private. Closing the sign-in window cancels the request.
             </PaperText>
             <PaperText preset="body" as="p">
                 There is no password. You sign in with a passkey: your phone, your computer's fingerprint or face sign-in, or a security key.
@@ -27,10 +27,10 @@ export default function CloudDoc() {
             <PaperText preset="subheader" as="h2" id="link">Linking computers</PaperText>
             <PaperText preset="body" as="p">
                 Signing in links the computer you sign in on, with the same passkey, and every computer paired with it links too. Paired computers are always linked together: a computer you pair later links as it joins, and one you remove from your computers is unlinked.
-                Your computers trust only the passkeys they were linked with. Adding a passkey to your account doesn't give it access to them.
+                Your computers trust only the passkeys they were linked with. To give another passkey access, sign out of the desktop app and sign back in with that passkey. Do this again after unpairing a computer to restore browser access.
             </PaperText>
             <PaperText preset="body" as="p">
-                Unlinking from <PaperCode>Account</PaperCode> › <PaperCode>Computers</PaperCode> unlinks a computer and every computer paired with it. Nothing on them is removed.
+                In the desktop app, unlinking from <PaperCode>Account</PaperCode> › <PaperCode>Computers</PaperCode> unlinks a computer and every computer paired with it. Nothing on them is removed.
             </PaperText>
             <PaperText preset="body" as="p">
                 Paired computers linked to the same account exchange encryption keys when they reach each other on your network.
@@ -55,7 +55,7 @@ export default function CloudDoc() {
                 <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and unlinking them.</li>
                 <li><PaperCode>Devices</PaperCode>: everywhere you're signed in. Rename one, sign it out, or sign out all others.</li>
                 <li><PaperCode>Passkeys</PaperCode>: add, rename and remove them. Your last passkey can't be removed.</li>
-                <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your Paperboard. Revoke one to cut it off.</li>
+                <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your Paperboard. Choose a computer and an expiry when you approve an app. Revoke access from the desktop app on any paired computer.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
                 Changing your email, deleting your account, and adding or removing passkeys ask for a passkey, so in the desktop app they open in your browser.

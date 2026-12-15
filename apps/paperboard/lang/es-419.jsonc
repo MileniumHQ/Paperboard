@@ -1420,7 +1420,6 @@
             "computerNotReady": "Esta computadora aún no está lista. Inténtalo de nuevo en un momento.",
             "computerStatus": "Esta computadora no respondió ({status}).",
             "linkNotSigned": "El inicio de sesión se aprobó sin tu llave de acceso, así que esta computadora no quedó vinculada.",
-            "pinFailed": "Esta computadora no pudo guardar tus llaves de acceso ({status}). {detail}",
             "unknown": "Paperboard Cloud respondió {code} ({status})."
         },
         "email": "Correo",
@@ -1461,21 +1460,10 @@
             "many": "{name} y {more} más",
             "other": "{name} y {more} más"
         },
-        "unlinkTitle": {
-            "one": "¿Desvincular {name}?",
-            "many": "¿Desvincular {count} computadoras?",
-            "other": "¿Desvincular {count} computadoras?"
-        },
-        "unlinkBody": {
-            "one": "No se podrá llegar a ella desde ningún lugar hasta que vuelvas a iniciar sesión en Paperboard. No se borra nada en ella.",
-            "many": "Se desvinculan juntas porque están vinculadas entre sí. No se podrá llegar a ellas desde ningún lugar hasta que vuelvas a iniciar sesión en Paperboard. No se borra nada en ellas.",
-            "other": "Se desvinculan juntas porque están vinculadas entre sí. No se podrá llegar a ellas desde ningún lugar hasta que vuelvas a iniciar sesión en Paperboard. No se borra nada en ellas."
-        },
-        "unlinkFailed": {
-            "one": "No se pudo desvincular la computadora",
-            "many": "No se pudieron desvincular las computadoras",
-            "other": "No se pudieron desvincular las computadoras"
-        },
+        "unlinkLocal": "¿Desvincular esta computadora y todas las emparejadas?",
+        "unlinkBody": "El acceso remoto se detendrá hasta que vuelvas a iniciar sesión.",
+        "unlinkFailed": "No se pudieron desvincular las computadoras",
+        "endorseAgain": "Cierra sesión y vuelve a iniciarla para restaurar el acceso desde el navegador.",
         "signOutOthers": "Cerrar sesión en los demás dispositivos",
         "signOutOthersFailed": "No se pudo cerrar sesión en los demás dispositivos",
         "onlyThisDevice": "Solo tienes la sesión iniciada aquí.",
@@ -1504,7 +1492,7 @@
         "removePasskey": "Quitar llave de acceso",
         "removePasskeyNamed": "Quitar {name}",
         "removePasskeyTitle": "¿Quitar {name}?",
-        "removePasskeyBody": "Se cierra la sesión en los dispositivos que la usaron, y tus computadoras dejan de confiar en ella.",
+        "removePasskeyBody": "Se cierra la sesión en los dispositivos que la usaron. Para quitar el acceso a tus computadoras, desvincúlalas.",
         "removePasskeyFailed": "No se pudo quitar la llave de acceso",
         "passkeys": {
             "unsupported": "Este navegador no puede usar llaves de acceso.",
@@ -1595,7 +1583,7 @@
         },
         "noApps": "Ninguna app conectada",
         "noAppsHint": "Aquí aparecen las apps a las que permites usar tu Paperboard.",
-        "grantUntil": "Acceso total hasta el {until}",
+        "grantUntil": "Acceso hasta el {until}",
         "revoke": "Revocar",
         "revokeNamed": "Revocar {name}",
         "revokeFailed": "No se pudo revocar el acceso",

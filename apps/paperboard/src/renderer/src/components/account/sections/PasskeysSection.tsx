@@ -28,8 +28,8 @@ export default function PasskeysSection() {
     const add = async (token: string) => {
         const api = account.host.api!;
         const name = defaultPasskeyName();
-        const { challengeId, options } = await api.registerOptions({ reauthToken: token, name });
-        account.apply(await api.registerVerify(challengeId, name, await createPasskey(options)));
+        const options = await api.registerOptions({ reauthToken: token });
+        account.apply(await api.registerVerify(options.challengeId, name, await createPasskey(options)));
     };
 
     return (

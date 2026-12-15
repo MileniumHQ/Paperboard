@@ -207,10 +207,12 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
             if (detailsId !== null) gathered.delete(detailsId);
         },
 
+        "cloud:local": () => cloud().localState(),
         "cloud:config": () => cloud().getConfig(),
         "cloud:state": () => cloud().getState(),
-        "cloud:startSignIn": () => cloud().startSignIn(),
-        "cloud:pollSignIn": ({ approvalId }) => cloud().pollSignIn(approvalId),
+        "cloud:startSignIn": ({ attemptId }) => cloud().startSignIn(attemptId),
+        "cloud:pollSignIn": ({ attemptId }) => cloud().pollSignIn(attemptId),
+        "cloud:cancelSignIn": ({ attemptId }) => cloud().cancelSignIn(attemptId),
         "cloud:signOut": () => cloud().signOut(),
         "cloud:action": (req) => cloud().performAction(req),
     };

@@ -1,5 +1,5 @@
 import { createSignal, Match, onCleanup, Switch } from "solid-js";
-import { createAction, createPolling, PaperButton, PaperCopyButton, PaperEffect, PaperFlex, PaperIcon, PaperLoader, PaperModal, PaperQuote, PaperText, showError } from "@mileniumhq/paperui";
+import { createAction, createPolling, PaperButton, PaperCopyButton, PaperEffect, PaperError, PaperFlex, PaperIcon, PaperLoader, PaperModal, PaperQuote, PaperText, showError } from "@mileniumhq/paperui";
 import type { CloudSignInStartResult } from "../../../../shared/shellContract";
 import type { CloudAccountHost } from "./host";
 import banner from "../../assets/cloud/plans-banner.svg";
@@ -8,7 +8,7 @@ import { t } from "../../../../shared/lang";
 
 const POLL_MS = 2000;
 
-type Step = { kind: "intro" } | { kind: "code"; started: CloudSignInStartResult } | { kind: "ended"; why: "denied" | "expired" };
+type Step = { kind: "failed"; error: string } | { kind: "intro" } | { kind: "code"; started: CloudSignInStartResult } | { kind: "ended"; why: "denied" | "expired" };
 
 // The desktop app's Paperboard Cloud sheet when it isn't signed in. Signing
 // in happens in the browser, where the passkey is: the app opens Cloud's
@@ -18,25 +18,45 @@ type Step = { kind: "intro" } | { kind: "code"; started: CloudSignInStartResult 
 export default function CloudSignIn(props: { open: boolean; onClose: () => void; host: CloudAccountHost; onSignedIn: () => void }) {
     const [step, setStep] = createSignal<Step>({ kind: "intro" });
     const start = createAction();
+    let active: string | undefined;
+    const cancel = () => {
+        const id = active;
+        active = undefined;
+        if (id) void props.host.signIn?.cancel(id).catch((err) => showError(t("account.signInFailed"), err));
+    };
+    onCleanup(cancel);
     const begin = () =>
         void start.run(t("account.signInFailed"), async () => {
             const signIn = props.host.signIn;
             if (!signIn) throw new Error(t("account.signInUnavailable"));
-            setStep({ kind: "code", started: await signIn.start() });
+            const id = active = crypto.randomUUID();
+            try {
+                const started = await signIn.start(id);
+                if (active === id) setStep({ kind: "code", started });
+            } catch (err) {
+                // quiet: closing this sheet also cancels a start in flight
+                if (active === id) throw err;
+            }
         });
     const code = () => {
         const now = step();
         return now.kind === "code" ? now.started : null;
+    };
+    const failure = () => {
+        const now = step();
+        return now.kind === "failed" ? now.error : null;
     };
     const ended = () => {
         const now = step();
         return now.kind === "ended" ? now.why : null;
     };
     const approved = () => {
+        active = undefined;
         setStep({ kind: "intro" });
         props.onSignedIn();
     };
     const close = () => {
+        cancel();
         setStep({ kind: "intro" });
         props.onClose();
     };
@@ -60,7 +80,10 @@ export default function CloudSignIn(props: { open: boolean; onClose: () => void;
                     </PaperFlex>
                 </Match>
                 <Match when={code()} keyed>
-                    {(started) => <Waiting started={started} host={props.host} onEnded={(why) => setStep({ kind: "ended", why })} onApproved={approved} />}
+                    {(started) => <Waiting started={started} host={props.host} onFailed={(error) => setStep({ kind: "failed", error })} onEnded={(why) => setStep({ kind: "ended", why })} onApproved={approved} />}
+                </Match>
+                <Match when={failure()}>
+                    {(failed) => <PaperError title={t("account.signInFailed")} error={failed()} action={{ label: t("account.signInAgain"), onClick: begin }} />}
                 </Match>
                 <Match when={ended()}>
                     {(why) => (
@@ -79,17 +102,18 @@ export default function CloudSignIn(props: { open: boolean; onClose: () => void;
     );
 }
 
-function Waiting(props: { started: CloudSignInStartResult; host: CloudAccountHost; onApproved: () => void; onEnded: (why: "denied" | "expired") => void }) {
+function Waiting(props: { started: CloudSignInStartResult; host: CloudAccountHost; onApproved: () => void; onFailed: (error: string) => void; onEnded: (why: "denied" | "expired") => void }) {
     let done = false;
     const stop = createPolling(async () => {
         if (done) return;
-        const { status, linkError } = await props.host.signIn!.poll(props.started.approvalId);
+        const { status, linkError, error } = await props.host.signIn!.poll(props.started.attemptId);
         if (done || status === "pending") return;
         done = true;
         stop();
         // signed in either way; a computer that didn't link says why
         if (linkError) showError(t("account.linkFailed"), linkError);
         if (status === "approved") props.onApproved();
+        else if (status === "failed") props.onFailed(error ?? t("account.signInFailed"));
         else props.onEnded(status);
     }, POLL_MS);
     onCleanup(() => {

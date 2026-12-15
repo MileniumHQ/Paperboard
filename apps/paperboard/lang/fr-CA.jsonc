@@ -1420,7 +1420,6 @@
             "computerNotReady": "Cet ordinateur n’est pas encore prêt. Réessayez dans un instant.",
             "computerStatus": "Cet ordinateur n’a pas répondu ({status}).",
             "linkNotSigned": "La connexion a été approuvée sans votre clé d’accès : cet ordinateur n’est donc pas lié.",
-            "pinFailed": "Cet ordinateur n’a pas pu enregistrer vos clés d’accès ({status}). {detail}",
             "unknown": "Paperboard Cloud a répondu {code} ({status})."
         },
         "email": "Courriel",
@@ -1461,21 +1460,10 @@
             "many": "{name} et {more} autres",
             "other": "{name} et {more} autres"
         },
-        "unlinkTitle": {
-            "one": "Délier {name}?",
-            "many": "Délier {count} ordinateurs?",
-            "other": "Délier {count} ordinateurs?"
-        },
-        "unlinkBody": {
-            "one": "Il ne sera plus joignable de nulle part tant que vous ne vous reconnecterez pas à Paperboard. Rien n’y est supprimé.",
-            "many": "Ils sont jumelés, alors ils se délient ensemble. Ils ne seront plus joignables de nulle part tant que vous ne vous reconnecterez pas à Paperboard. Rien n’y est supprimé.",
-            "other": "Ils sont jumelés, alors ils se délient ensemble. Ils ne seront plus joignables de nulle part tant que vous ne vous reconnecterez pas à Paperboard. Rien n’y est supprimé."
-        },
-        "unlinkFailed": {
-            "one": "Impossible de délier l’ordinateur",
-            "many": "Impossible de délier les ordinateurs",
-            "other": "Impossible de délier les ordinateurs"
-        },
+        "unlinkLocal": "Dissocier cet ordinateur et tous les ordinateurs jumelés?",
+        "unlinkBody": "L’accès à distance s’arrête jusqu’à votre prochaine connexion.",
+        "unlinkFailed": "Impossible de dissocier les ordinateurs",
+        "endorseAgain": "Déconnectez-vous et reconnectez-vous pour rétablir l’accès depuis le navigateur.",
         "signOutOthers": "Déconnecter tous les autres appareils",
         "signOutOthersFailed": "Impossible de déconnecter les autres appareils",
         "onlyThisDevice": "Vous êtes connecté seulement ici.",
@@ -1504,7 +1492,7 @@
         "removePasskey": "Retirer la clé d’accès",
         "removePasskeyNamed": "Retirer {name}",
         "removePasskeyTitle": "Retirer {name}?",
-        "removePasskeyBody": "Les appareils connectés avec elle sont déconnectés, et vos ordinateurs cessent de lui faire confiance.",
+        "removePasskeyBody": "Les appareils connectés avec cette clé sont déconnectés. Pour retirer l’accès à vos ordinateurs, dissociez-les.",
         "removePasskeyFailed": "Impossible de retirer la clé d’accès",
         "passkeys": {
             "unsupported": "Ce navigateur ne peut pas utiliser de clés d’accès.",
@@ -1595,7 +1583,7 @@
         },
         "noApps": "Aucune application connectée",
         "noAppsHint": "Les applications que vous autorisez à utiliser votre Paperboard s’affichent ici.",
-        "grantUntil": "Accès complet jusqu’au {until}",
+        "grantUntil": "Accès jusqu’au {until}",
         "revoke": "Révoquer",
         "revokeNamed": "Révoquer {name}",
         "revokeFailed": "Impossible de révoquer l’accès",

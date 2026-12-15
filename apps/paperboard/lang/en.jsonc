@@ -1431,7 +1431,6 @@
             "computerNotReady": "This computer isn't ready yet. Try again in a moment.",
             "computerStatus": "This computer didn't answer ({status}).",
             "linkNotSigned": "The sign-in was approved without your passkey, so this computer isn't linked.",
-            "pinFailed": "This computer couldn't save your passkeys ({status}). {detail}",
             "unknown": "Paperboard Cloud answered {code} ({status})."
         },
         "email": "Email",
@@ -1471,18 +1470,10 @@
             "one": "{name}",
             "other": "{name} and {more} more"
         },
-        "unlinkTitle": {
-            "one": "Unlink {name}?",
-            "other": "Unlink {count} computers?"
-        },
-        "unlinkBody": {
-            "one": "It can't be reached from anywhere until you sign in to Paperboard again. Nothing on it is removed.",
-            "other": "They're paired, so they unlink together. They can't be reached from anywhere until you sign in to Paperboard again. Nothing on them is removed."
-        },
-        "unlinkFailed": {
-            "one": "Couldn't unlink the computer",
-            "other": "Couldn't unlink the computers"
-        },
+        "unlinkLocal": "Unlink this computer and all paired computers?",
+        "unlinkBody": "Remote access stops until you sign in again.",
+        "unlinkFailed": "Couldn't unlink the computers",
+        "endorseAgain": "Sign out and sign back in to restore browser access.",
         "signOutOthers": "Sign out all other devices",
         "signOutOthersFailed": "Couldn't sign out the other devices",
         "onlyThisDevice": "You're signed in only here.",
@@ -1511,7 +1502,7 @@
         "removePasskey": "Remove passkey",
         "removePasskeyNamed": "Remove {name}",
         "removePasskeyTitle": "Remove {name}?",
-        "removePasskeyBody": "Devices signed in with it are signed out, and your computers stop trusting it.",
+        "removePasskeyBody": "Devices signed in with it are signed out. To remove computer access, unlink your computers.",
         "removePasskeyFailed": "Couldn't remove the passkey",
         "passkeys": {
             "unsupported": "This browser can't use passkeys.",
@@ -1600,7 +1591,7 @@
         },
         "noApps": "No connected apps",
         "noAppsHint": "Apps you allow to use your Paperboard show here.",
-        "grantUntil": "Full access until {until}",
+        "grantUntil": "Access until {until}",
         "revoke": "Revoke",
         "revokeNamed": "Revoke {name}",
         "revokeFailed": "Couldn't revoke access",
