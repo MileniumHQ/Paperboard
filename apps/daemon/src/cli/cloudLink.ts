@@ -8,6 +8,7 @@ import * as os from "os";
 import {
     CloudContractError,
     computerListing,
+    cutText,
     decode,
     deviceStartAnswer,
     endorsement,
@@ -102,7 +103,7 @@ export async function runCloudLink(flags: { cloud?: string; app?: string }, env:
     const start = await local("link/start", startAnswer, { cloudOrigin: opts.cloud, appOrigin: opts.app });
     const started = await cloud("/v1/auth/device/start", deviceStartAnswer, {
         method: "POST",
-        body: JSON.stringify({ deviceName: os.hostname().slice(0, 80) || "Paperboard", kind: "desktop", secretHash: start.secretHash, meshId: start.meshId }),
+        body: JSON.stringify({ deviceName: cutText(os.hostname(), 80), kind: "desktop", secretHash: start.secretHash, meshId: start.meshId }),
     });
     const page = new URL("/auth/device", opts.app);
     page.searchParams.set("approvalId", started.approvalId);

@@ -4,7 +4,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import {
-    bool, computerListing, credentialId, decode, deviceStartAnswer, endorsement, id, int, linkAnswer, list, nullable, object, oneOf,
+    bool, computerListing, credentialId, cutText, decode, deviceStartAnswer, endorsement, id, int, linkAnswer, list, nullable, object, oneOf,
     optional, origin, readJsonResponse, text, type Codec, type DeviceStartAnswer, type LinkAnswer, type Untrusted,
 } from "@mileniumhq/paperapi/cloud/trust";
 import { ensurePrivateDir, getLocalDir } from "daemon/core/paths";
@@ -287,7 +287,7 @@ export class DesktopCloudManager {
             this.guard(attempt);
             const started = await this.request(deviceStartAnswer, "/v1/auth/device/start", {
                 method: "POST", signal,
-                body: JSON.stringify({ deviceName: daemon.name || os.hostname(), kind: "desktop", secretHash: local.secretHash, meshId: local.meshId }),
+                body: JSON.stringify({ deviceName: cutText(daemon.name || os.hostname(), 80), kind: "desktop", secretHash: local.secretHash, meshId: local.meshId }),
             }, "public");
             attempt.expiresAt = Math.min(attempt.expiresAt, started.expiresAt);
             this.guard(attempt);
