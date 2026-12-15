@@ -209,7 +209,7 @@ export function PaperButton(props: PaperButtonProps) {
                     </Show>
                 )}
             </Show>
-            <span class={hidden.visuallyHidden} aria-live="polite">
+            <span class={hidden.liveRegion} aria-live="polite">
                 {flashing() ? (local.doneLabel ?? t("button.done")) : ""}
             </span>
         </Dynamic>

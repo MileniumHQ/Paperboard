@@ -181,6 +181,10 @@
                     "name": "PaperMarkdown",
                     "file": "paper-markdown"
                 },
+                "paperliveregion": {
+                    "name": "PaperLiveRegion",
+                    "file": "paper-live-region"
+                },
                 "papermediacard": {
                     "name": "PaperMediaCard",
                     "file": "paper-media-card"

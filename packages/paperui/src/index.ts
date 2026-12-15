@@ -30,6 +30,7 @@ export * from "./components/PaperLink";
 export * from "./components/PaperList";
 export * from "./components/PaperLoader";
 export * from "./components/PaperMarkdown";
+export * from "./components/PaperLiveRegion";
 export * from "./components/PaperMediaCard";
 export * from "./components/PaperMenuBar";
 export * from "./components/PaperModal";
