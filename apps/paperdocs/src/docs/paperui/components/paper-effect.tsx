@@ -106,6 +106,12 @@ export function Example() {
                         <td>Fills its row or grid cell, minus its own depth on the right, and the control it lifts fills it too.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>still</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td>No default (off)</td>
+                        <td>For a surface that isn't pressed, like a card or a stat tile: it keeps the depth and its color, without the hover and press motion, the pointer cursor, or the haptic.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>children</PaperCode></td>
                         <td><PaperCode>JSX.Element</PaperCode></td>
                         <td>No default</td>
@@ -124,7 +130,7 @@ export function Example() {
             <PaperTextList>
                 <li>The root is an inline-flex <PaperCode>div</PaperCode> sized to its content. It reserves a small margin on its bottom and right for the shadow, so the shadow does not overlap the next element. Stretched by its layout, such as a <PaperCode>PaperPageHeader</PaperCode>'s actions sharing a row, it stretches the control with it.</li>
                 <li>On hover the control lifts up and left and the shadow grows. On press it moves down to meet the shadow. The effect runs only on devices with hover, apart from the press.</li>
-                <li>It switches itself to the neutral shadow when the wrapped control is disabled, or when it is a <PaperCode>variant="text"</PaperCode> button. A text button gets a shadow only on hover and none at rest.</li>
+                <li>It switches itself to the neutral shadow when the wrapped control is disabled, or when its direct child is a <PaperCode>variant="text"</PaperCode> button. A text button gets a shadow only on hover and none at rest.</li>
                 <li>On touch, lifting a finger where it pressed plays a haptic. A press that became a scroll plays nothing, and neither does a disabled control.</li>
                 <li>With reduced motion on, by the system setting or Paperboard's Disable animations setting, the effect stops moving the control and leaves the shadow in place.</li>
                 <li>The shadow's depth is <PaperCode>--paper-effect-depth</PaperCode>, a quarter of <PaperCode>--paper-uigap</PaperCode> (3px). A theme that sets it to <PaperCode>0px</PaperCode> flattens every effect, and the control stays still. The effect takes the radius of what it wraps: <PaperCode>--paper-control-radius</PaperCode> around a button or field, <PaperCode>--paper-border-radius</PaperCode> otherwise.</li>
