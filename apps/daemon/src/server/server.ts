@@ -36,6 +36,7 @@ import { PanelSync } from "../peers/panelSync";
 import { PanelKeeper } from "../peers/panelKeeper";
 import { Peers } from "../peers/peers";
 import { blocksMcp, blocksMcpFor, type BlocksMcp } from "../mcp/server";
+import { DaemonCloud } from "../cloud/index";
 import { blocksTools } from "../mcp/tools";
 import { daemonComputers } from "../mcp/reach";
 import { PanelServicesManager } from "../panels/panelServices";
@@ -91,6 +92,8 @@ export interface ServerInstance {
     host: string;
     /** other computers can reach this daemon */
     isOpenToNetwork: () => boolean;
+    /** Paperboard Cloud remote access & mesh sync coordinator */
+    cloud: DaemonCloud;
     stop: () => Promise<void>;
 }
 
@@ -204,9 +207,10 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
     const sessions = new DavSessionStore();
     // made once the peers it reaches other computers through are
     let mcp: BlocksMcp | null = null;
+    let cloud: DaemonCloud | null = null;
     const onRequest = (req: http.IncomingMessage, res: http.ServerResponse, allowsHost: (authority: string | undefined) => boolean) => {
         try {
-            handleHttpRequest(engine, req, res, { auth, sessions, allowsHost, mcp });
+            handleHttpRequest(engine, req, res, { auth, sessions, allowsHost, mcp, cloud });
         } catch (err) {
             logger.error(`[Paperboard Server] ${req.method} ${req.url} failed (staying up):`, err);
             try {
@@ -294,6 +298,16 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
     blockSecretsFor(engine, () => new BlockSecrets(() => peers.ownId())).open(peers);
     const keeper = new PanelKeeper({ peers, engine, onRemoved: (panelId) => problemsFor(engine).clear(panelId) });
     mcp = blocksMcpFor(engine, () => blocksMcp(blocksTools(daemonComputers(engine, peers))));
+    cloud = new DaemonCloud({
+        dir: getLocalDir(),
+        peers,
+        mcp,
+        getLocalEndpoint: () => {
+            const addr = (localServer ?? server).address();
+            const localPort = addr && typeof addr === "object" ? addr.port : 0;
+            return { port: localPort, token: staticToken };
+        },
+    });
     setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
         staticToken,
@@ -302,7 +316,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
         networkOpen: () => network.current() !== null,
         exitForUpdate,
     });
-    return { server, localServer, wss, network, peers, keeper };
+    return { server, localServer, wss, network, peers, keeper, cloud };
 }
 
 interface DaemonParts {
@@ -315,6 +329,7 @@ interface DaemonParts {
     wss: WebSocketServer;
     peers: Peers;
     keeper: PanelKeeper;
+    cloud: DaemonCloud;
     /** the compiled papercrane's own updates; null in the desktop app, which updates itself */
     selfUpdater: SelfUpdater | null;
     removeHandshake: () => void;
@@ -337,7 +352,7 @@ interface DaemonParts {
 //   instead: their supervisors are tied to the app's process
 //   (--exit-with-parent) and stop them, with the same grace, once it is gone.
 function daemonLifecycle(parts: DaemonParts) {
-    const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, selfUpdater, removeHandshake } = parts;
+    const { config, engine, auth, panelServices, server, localServer, wss, peers, keeper, cloud, selfUpdater, removeHandshake } = parts;
     let advertisement: AdvertisementHandle | null = null;
     const announceIcon = () => advertisement?.setIcon(peers.ownIcon());
     const stopAdvertising = () => {
@@ -365,6 +380,7 @@ function daemonLifecycle(parts: DaemonParts) {
             stopAdvertising();
         } catch (err) { logger.warn("[Paperboard Server] the mDNS advertisement did not stop:", err); }
         keeper.stop();
+        cloud.stop();
         selfUpdater?.stop();
         await panelServices.stopAllServices();
         peers.stop();
@@ -393,6 +409,7 @@ function daemonLifecycle(parts: DaemonParts) {
         step("closing the token store", () => auth.dispose());
         step("stopping the mDNS advertisement", stopAdvertising);
         step("leaving the panels as they are", () => keeper.stop());
+        step("stopping Paperboard Cloud relay and mesh sync", () => cloud.stop());
         step("stopping its own updates", () => selfUpdater?.stop());
         step("leaving the backup locations as they are", () => backupServiceFor(engine).locations.stop());
         step("closing the network port", () => peers.stop());
@@ -518,7 +535,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 ? { host: NETWORK_HOST, port: open.port, secure: true }
                 : { host, port: (server.address() as { port: number }).port, secure: tlsIdentity !== null });
         };
-        const { server, localServer, wss, network, peers, keeper } = createListeners(config, engine, auth, networkChanged, () => lifecycle.exitForUpdate());
+        const { server, localServer, wss, network, peers, keeper, cloud } = createListeners(config, engine, auth, networkChanged, () => lifecycle.exitForUpdate());
         const handshakeFile = craneHandshakePath();
         const startId = crypto.randomUUID();
         // once a release of itself is in place it stops, when a service manager starts it again
@@ -529,13 +546,14 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
         };
         const selfUpdater = isCompiledCrane() ? new SelfUpdater({ engine, execPath: process.execPath, restart: restartForUpdate }) : null;
         const lifecycle = daemonLifecycle({
-            config, engine, auth, panelServices, server, localServer, wss, peers, keeper, selfUpdater,
+            config, engine, auth, panelServices, server, localServer, wss, peers, keeper, cloud, selfUpdater,
             removeHandshake: () => removeCraneHandshake(handshakeFile, startId),
         });
 
         // this attempt is over: nothing it built stays open
         const abandon = (err: unknown) => {
             try {
+                cloud.stop();
                 keeper.stop();
                 peers.stop();
                 for (const client of wss.clients) client.terminate();
@@ -628,6 +646,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
             backupServiceFor(engine).locations.start();
             peers.start().catch((err) => logger.error("[Paperboard Server] other computers can't reach this one: the network port did not open:", err));
             keeper.start();
+            cloud.start();
             selfUpdater?.start();
 
             if (!headless) {
@@ -667,7 +686,7 @@ function listenOnce(config: DaemonConfig, port: number): Promise<ServerInstance>
                 });
             }
 
-            resolve({ server, wss, engine, auth, port: actualPort, localPort, host, isOpenToNetwork: () => tlsIdentity !== null || network.current() !== null, stop: lifecycle.stop });
+            resolve({ server, wss, engine, auth, port: actualPort, localPort, host, isOpenToNetwork: () => tlsIdentity !== null || network.current() !== null, cloud, stop: lifecycle.stop });
         };
 
         const onListening = () => {

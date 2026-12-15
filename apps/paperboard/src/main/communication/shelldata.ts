@@ -114,6 +114,8 @@ export default function registerShellIpc(ipcMain: IpcMain) {
                 launchOptions: () => launchOptionsFromArgv(process.argv),
                 graphics: currentGraphics,
                 openPath: (dir) => shell.openPath(dir),
+                openExternal: (url) => shell.openExternal(url),
+                cloudSessionDir: () => app.getPath("userData"),
                 appSettingsChanged: applySavedAppSettings,
                 sendIssue: (text, details) => sendIssue(text, details, issueContext("window", app.getVersion(), process.getSystemVersion())),
             }),

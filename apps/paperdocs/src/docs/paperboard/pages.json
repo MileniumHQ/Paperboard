@@ -35,6 +35,10 @@
                 "ai-agents": {
                     "name": "Use Paperboard from an AI agent",
                     "index": 7
+                },
+                "cloud": {
+                    "name": "Paperboard Cloud",
+                    "index": 8
                 }
             }
         },

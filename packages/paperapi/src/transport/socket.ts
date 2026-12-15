@@ -47,7 +47,46 @@ const adapt: { [E in keyof SocketEvents]: (cb: SocketEvents[E], url: string) => 
     message: (cb) => (e) => cb(e instanceof MessageEvent ? e.data : undefined),
 };
 
+/** Opens the socket to a daemon address a host reaches its own way, or
+ * returns null for the runtime's WebSocket to dial it. */
+export type HostSocketFactory = (url: string) => TransportSocket | null;
+
+let hostSocketFactory: HostSocketFactory | null = null;
+
+/**
+ * For a host whose daemon isn't a WebSocket away (a page that reaches it
+ * through an end-to-end tunnel): every socket this document's transports open
+ * asks `factory` first. Set before the first connection; null gives the
+ * runtime's WebSocket back.
+ */
+export function setHostSocketFactory(factory: HostSocketFactory | null): void {
+    hostSocketFactory = factory;
+}
+
 export async function webSocketImpl(withHeaders = false): Promise<SocketConstructor> {
+    if (hostSocketFactory && !withHeaders) {
+        const factory: HostSocketFactory = hostSocketFactory;
+        const Runtime = await runtimeWebSocket(false);
+        // the host's socket, or the runtime's for an address the host leaves alone
+        return class HostSocket implements TransportSocket {
+            private _socket: TransportSocket;
+            constructor(url: string) {
+                this._socket = factory(url) ?? new Runtime(url);
+            }
+            get readyState() {
+                return this._socket.readyState;
+            }
+            send(data: string) {
+                this._socket.send(data);
+            }
+            close() {
+                this._socket.close();
+            }
+            on<E extends keyof SocketEvents>(event: E, cb: SocketEvents[E]) {
+                this._socket.on(event, cb);
+            }
+        };
+    }
     const Socket = await runtimeWebSocket(withHeaders);
     return "Bun" in globalThis ? afterEachRead(Socket) : Socket;
 }

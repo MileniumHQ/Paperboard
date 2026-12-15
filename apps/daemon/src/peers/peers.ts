@@ -9,7 +9,7 @@
 import { EventEmitter } from "events";
 import * as path from "path";
 import type { PaperSymbol } from "@mileniumhq/paperapi";
-import { isComputerIcon, HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
+import { isComputerIcon, HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerCloudKeys, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
@@ -197,6 +197,30 @@ export class Peers extends EventEmitter {
     /** what every paired computer knows this one by */
     ownId(): string {
         return computerId(this.ownPrint());
+    }
+
+    private cloud?: {
+        offer(): PeerCloudKeys | undefined;
+        exchange(peerId: string, keys: PeerCloudKeys): PeerCloudKeys | undefined;
+    };
+
+    setCloudExchange(exchange: Peers["cloud"]): void {
+        this.cloud = exchange;
+        if (exchange) this.round();
+    }
+
+    /** Snapshot of all shared mesh fact lines held by this computer. */
+    sharedLines(): SharedLine[] {
+        return this.list.all();
+    }
+
+    /** Merges verified peer shared mesh fact lines into this computer's shared list. */
+    mergeSharedLines(lines: readonly SharedLine[]): boolean {
+        const changed = this.list.take(lines);
+        if (changed) {
+            this.emit("change");
+        }
+        return changed;
     }
 
     /**
@@ -442,14 +466,15 @@ export class Peers extends EventEmitter {
     // ── keeping up ──
 
     /** Another computer says what it knows, and hears what this one does. */
-    sync(token: string, lines: SharedLine[], remoteAddress: string): { lines: SharedLine[] } {
+    sync(token: string, lines: SharedLine[], remoteAddress: string, cloud?: PeerCloudKeys): { lines: SharedLine[]; cloud?: PeerCloudKeys } {
         const line = this.lineOf(token);
         if (!line) throw new Refusal(t("pairing.notOnList"), ErrorCode.FORBIDDEN);
         const print = printIn(line);
         this.stand(print, { state: "paired" });
         this.learn(print, [seenAs(remoteAddress)]);
         // answered before it can end what carries the answer
-        const answer = { lines: this.list.all() };
+        const keys = cloud && this.cloud?.exchange(computerId(print), cloud);
+        const answer = { lines: this.list.all(), ...(keys && { cloud: keys }) };
         setImmediate(() => {
             try { this.take(lines); }
             catch (err) { logger.error("[peers] what another computer knows wasn't kept:", err); }
@@ -802,9 +827,21 @@ export class Peers extends EventEmitter {
         if (line.gone) return this.tell(print, line);
         let lines: SharedLine[];
         try {
-            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all() });
+            const exchange = this.cloud;
+            const offer = exchange?.offer();
+            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all(), cloud: offer });
             if (!this.running || !this.isPresent(line.key)) return;
-            lines = (answer as { lines?: SharedLine[] } | null)?.lines ?? [];
+            const reply = answer as { lines?: SharedLine[]; cloud?: PeerCloudKeys } | null;
+            lines = reply?.lines ?? [];
+            if (offer && exchange === this.cloud && reply?.cloud?.meshSecret) {
+                const keys = this.cloud?.exchange(computerId(print), reply.cloud);
+                // Only return the secret once this pinned peer confirmed the same account.
+                // The reverse direction may be unreachable behind a firewall.
+                if (keys && (keys.meshId !== reply.cloud.meshId || keys.meshSecret !== reply.cloud.meshSecret)) {
+                    await this.call(line, "peer:sync", { lines: [], cloud: keys });
+                    if (!this.running || !this.isPresent(line.key)) return;
+                }
+            }
             this.reached(print, line, host, port);
             this.stand(print, { state: "paired" });
         } catch (err) {

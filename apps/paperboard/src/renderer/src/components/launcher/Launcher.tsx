@@ -6,6 +6,7 @@ import { setPanelLaunch } from "../../motion/panelLaunch";
 import motion from "../../motion/launcher.module.css";
 import { versionLabel as formatVersionLabel } from "../../lib/versionLabel";
 import { followPanelProblems } from "../../lib/panelProblems";
+import AccountButton from "../account/AccountButton";
 import PanelTile from "../computer/PanelTile";
 import { earlierPaperboard, needsPairing } from "../computer/ComputerState";
 import HomeView from "../home/HomeView";
@@ -17,6 +18,8 @@ import styles from "./Launcher.module.css";
 import { t } from "../../../../shared/lang";
 
 export interface LauncherProps {
+    /** shows Paperboard Cloud's Account button (AppProps.cloud) */
+    cloud: boolean;
     computers: ComputerInfo[];
     /** the computers are known; until then `computers` is a placeholder */
     computersLoaded: boolean;
@@ -276,10 +279,15 @@ const Launcher: Component<LauncherProps> = (props) => {
                     </div>
                 </div>
                 <PaperText preset="hint" class={`${styles.version} ${motion.fades}`}>{versionLabel()}</PaperText>
-                <PaperButton size="tiny" variant="text" class={`${styles.settings} ${motion.fades}`} onClick={() => props.onOpenSettings()}>
-                    <PaperIcon>settings</PaperIcon>
-                    {t("launcher.settings")}
-                </PaperButton>
+                <div class={`${styles.settings} ${motion.fades}`}>
+                    <Show when={props.cloud}>
+                        <AccountButton />
+                    </Show>
+                    <PaperButton size="tiny" variant="text" onClick={() => props.onOpenSettings()}>
+                        <PaperIcon>settings</PaperIcon>
+                        {t("launcher.settings")}
+                    </PaperButton>
+                </div>
                 {/* the row of Home that peeks: pressing it raises Home, as scrolling does */}
                 <button type="button" class={styles.peek} tabindex="-1" aria-hidden="true" onClick={() => setRaised(true)} />
             </div>
