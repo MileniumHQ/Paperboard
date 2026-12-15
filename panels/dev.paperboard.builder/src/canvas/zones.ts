@@ -172,6 +172,8 @@ export function landingAt(doc: PageDocument, rects: ReadonlyMap<string, Rect>, p
         for (const child of container.children ?? []) {
             const rect = rects.get(child.id);
             if (child.children === undefined || child.id === dragging || !rect) continue;
+            // what holds only the node carried has no place in it but where it already is: the drop goes beside it instead
+            if (child.children.length > 0 && child.children.every((inner) => inner.id === dragging)) continue;
             // a side flush with the container's goes further in than the container's own
             const flush = (gap: number, inset: number) => (outer && Math.abs(gap) < 1 ? inset + EDGE : EDGE);
             const inner: Insets = {

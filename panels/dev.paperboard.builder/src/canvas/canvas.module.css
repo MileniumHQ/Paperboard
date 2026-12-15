@@ -137,8 +137,9 @@
     background: color-mix(in srgb, var(--paper-primary) 12%, transparent);
 }
 
-/* the node a drop beside pairs up with, in a new row or column */
+/* the node a drop beside pairs up with, in a new row or column: over the carried copy, as the marker is */
 .partner {
+    z-index: calc(var(--paper-z-ghost) + 1);
     border-radius: var(--paper-border-radius-half);
     background: color-mix(in srgb, var(--paper-primary) 8%, transparent);
     outline: var(--paper-border-width) solid color-mix(in srgb, var(--paper-primary) 50%, transparent);

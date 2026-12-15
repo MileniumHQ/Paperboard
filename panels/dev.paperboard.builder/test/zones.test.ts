@@ -74,6 +74,15 @@ describe("landingAt", () => {
         expect(target).toEqual({ kind: "after", of: text.id });
     });
 
+    it("lands beside a card that holds only the node being dragged, not in it", () => {
+        const { doc: start, card, rects } = page();
+        const only = createNode("text");
+        const doc = insertNode(start, only, { kind: "inside", of: card.id });
+        rects.set(only.id, { x: 20, y: 70, width: 360, height: 40 });
+        // in the card, under the node: the only place left there is beside the card
+        expect(nearestTarget(doc, rects, { x: 200, y: 240 }, only.id)).toEqual({ kind: "after", of: card.id });
+    });
+
     it("lands inside a page only while it is empty", () => {
         const { doc, rects } = page();
         expect(nearestTarget(doc, rects, { x: 200, y: 290 })!.of).not.toBe(doc.root.id);

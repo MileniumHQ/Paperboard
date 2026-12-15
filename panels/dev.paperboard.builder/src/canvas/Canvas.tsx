@@ -31,7 +31,7 @@ import styles from "./canvas.module.css";
 const DRAG_AFTER = 6;
 /** How long a finger rests on a node before it is picked up, in milliseconds. */
 const HOLD = 350;
-/** How near the top or bottom of the canvas a drag scrolls it, in CSS pixels, and how fast at the very edge. */
+/** How near the top or bottom of the canvas a drag scrolls it, in CSS pixels, and how fast at the edge and past it, per 60th of a second. */
 const SCROLL_EDGE = 48;
 const SCROLL_SPEED = 16;
 /** The most of the canvas what is carried covers, across and down: a bigger one is carried smaller, so the page under it shows. */
@@ -111,9 +111,9 @@ function Editing(): JSX.Element {
 
     // ─── Dragging: carried under the pointer, landing on the nearest place ──
 
-    /** the node a drag moves, faint where it was until it lands */
+    /** the node a drag moves, faint where it was until it lands or has flown back */
     const lifted = () => {
-        const drag = editor.drag();
+        const drag = editor.drag() ?? (landing() ? undefined : carried()?.drag);
         return drag?.kind === "move" ? drag.id : undefined;
     };
     /** where a drop now lands, and how that is shown */
@@ -338,16 +338,22 @@ function Editing(): JSX.Element {
         return { drag, id: node.id, source: { node: (id) => (id === node.id ? node : undefined), values: editor.values, editing: true }, width, maxWidth: content, grab };
     };
 
-    /** scrolls the canvas while a drag rests near its top or bottom; returns how to stop */
+    /** scrolls the canvas while a drag rests near its top or bottom, or past them; returns how to stop */
     const autoscroll = () => {
-        let frameId = requestAnimationFrame(function step() {
+        let last: number | undefined;
+        let frameId = requestAnimationFrame(function step(time) {
+            // as fast on any screen: the speed is per 60th of a second, whatever the frame rate
+            const frames = last === undefined ? 1 : Math.min(4, (time - last) / (1000 / 60));
+            last = time;
             if (pointer) {
                 const view = scroller.getBoundingClientRect();
                 const inside = pointer.x >= view.left && pointer.x <= view.right;
                 const up = pointer.y - view.top;
                 const down = view.bottom - pointer.y;
-                if (inside && up >= 0 && up < SCROLL_EDGE) scroller.scrollTop -= SCROLL_SPEED * (1 - up / SCROLL_EDGE);
-                else if (inside && down >= 0 && down < SCROLL_EDGE) scroller.scrollTop += SCROLL_SPEED * (1 - down / SCROLL_EDGE);
+                // fastest at the edge and beyond it
+                const pull = (near: number) => SCROLL_SPEED * frames * Math.min(1, 1 - near / SCROLL_EDGE);
+                if (inside && up < SCROLL_EDGE) scroller.scrollTop -= pull(up);
+                else if (inside && down < SCROLL_EDGE) scroller.scrollTop += pull(down);
             }
             frameId = requestAnimationFrame(step);
         });
@@ -627,8 +633,8 @@ function Editing(): JSX.Element {
             const el = id === undefined ? null : elementOf(id);
             if (el) next.push({ ...rectOf(el), class: cls, tag });
         };
-        // a drag shows only where it lands; a drop still settling shows nothing until the page holds still
-        if (!editor.drag() && !landing()) {
+        // a drag shows only where it lands; what is still settling or flying back shows nothing until the page holds still
+        if (!editor.drag() && !carried()) {
             const picked = editor.selected();
             const hover = hovered();
             const focus = focused();
