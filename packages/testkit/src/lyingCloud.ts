@@ -152,36 +152,42 @@ export interface RelayEnd {
 	send(frame: string): void;
 	/** frames the relay delivered to this end, in order */
 	received: string[];
-	onFrame(listener: (frame: string) => void): void;
+	/** an async listener's promise counts toward `idle` until it settles */
+	onFrame(listener: (frame: string) => void | Promise<unknown>): void;
 }
 
 /** an in-memory relay between a client end and a daemon end; delivery is a microtask later */
-export function lyingRelay(tamper: Tamper = tampers.honest()): { client: RelayEnd; daemon: RelayEnd } {
+export function lyingRelay(tamper: Tamper = tampers.honest()): { client: RelayEnd; daemon: RelayEnd; idle(): Promise<void> } {
 	const counts: Record<RelaySide, number> = { client: 0, daemon: 0 };
+	const inflight = new Set<Promise<unknown>>();
 	const make = (side: RelaySide) => {
-		const listeners: Array<(frame: string) => void> = [];
+		const listeners: Array<(frame: string) => void | Promise<unknown>> = [];
 		const end = {
 			received: [] as string[],
-			onFrame: (listener: (frame: string) => void) => {
+			onFrame: (listener: (frame: string) => void | Promise<unknown>) => {
 				listeners.push(listener);
 			},
 			deliver: (frame: string) => {
 				end.received.push(frame);
-				for (const listener of listeners) listener(frame);
+				return listeners.map((listener) => listener(frame));
 			},
 			send: (frame: string) => {
 				const out = tamper(frame, side, counts[side]++);
 				const to = side === "client" ? daemon : client;
-				queueMicrotask(() => {
-					for (const f of out) to.deliver(f);
-				});
+				const delivered = Promise.resolve().then(() => Promise.allSettled(out.flatMap((f) => to.deliver(f))));
+				inflight.add(delivered);
+				void delivered.then(() => inflight.delete(delivered));
 			},
 		};
 		return end;
 	};
 	const client = make("client");
 	const daemon = make("daemon");
-	return { client, daemon };
+	/** resolves once no frame is in flight and every async listener has settled, including frames those listeners sent */
+	const idle = async () => {
+		while (inflight.size > 0) await Promise.all([...inflight]);
+	};
+	return { client, daemon, idle };
 }
 
 // ---------------------------------------------------------------------------

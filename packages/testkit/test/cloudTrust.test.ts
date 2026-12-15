@@ -1,37 +1,44 @@
 // The Cloud trust contract end to end with real passkeys and a Cloud that
 // lies: a link pins exactly the passkey that was touched, through any lie the
 // Worker, D1 or the relay could tell; a browser reaches only a computer its
-// passkey linked; an MCP grant works only for its computer, scopes and time.
+// passkey linked, and a session carries nothing the relay changed; an MCP
+// grant works only for its computer, scopes and time.
 import { afterEach, describe, expect, test } from "bun:test";
-import { E2ETunnelCipher, base64UrlEncode, clientFinishHybrid, daemonRespondHybrid, generateHybridClientKeyPair } from "@mileniumhq/paperapi/cloud";
+import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import {
 	approveDevice,
 	CloudContractError,
-	type Controller,
-	createApprovalSecret,
 	decode,
-	deriveSessionKeys,
 	deviceApprovalInfo,
 	deviceStartAnswer,
 	MeshKey,
+	type MeshState,
+	PendingLink,
 	purposeChallenge,
 	readApprovalFragment,
 	readJsonResponse,
+	respondToSession,
+	type Session,
 	type SessionTranscript,
 	signSessionHello,
+	startSession,
 	untrusted,
 	Verified,
 	type VerifiedLinkApproval,
+	type VerifiedLinkRecord,
 	verifyComputer,
 	verifyLinkAnswer,
 	verifyMcpGrant,
 	verifySessionTouch,
 } from "@mileniumhq/paperapi/cloud/trust";
-import { everyLie, expectTrustUnchanged, installPasskeys, lies, lyingCloud, lyingRelay, tampers, type LyingCloud, VirtualPasskey } from "../src/lyingCloud";
+import { everyLie, expectTrustUnchanged, installPasskeys, lies, lyingCloud, lyingRelay, type LyingCloud, type Tamper, tampers, VirtualPasskey } from "../src/lyingCloud";
 
 const ORIGIN = "https://app.paperboard.dev";
+const CLOUD = "https://api.paperboard.dev";
 const RP = { rpId: "app.paperboard.dev", origins: [ORIGIN] };
+const NOW = 1_800_000_000_000;
 const fill = (byte: number) => base64UrlEncode(new Uint8Array(32).fill(byte));
+const recordOf = (r: VerifiedLinkRecord) => Verified.expect(r, "link_record").record;
 
 async function code(run: () => unknown): Promise<string> {
 	try {
@@ -43,11 +50,12 @@ async function code(run: () => unknown): Promise<string> {
 	throw new Error("expected a refusal");
 }
 
-/** a computer's trust, kept the only way the trust store may: from Verified proofs */
+/** a computer's trust, kept the only way the trust store may: from the mesh key's transitions */
 class Trust {
-	controllers: Controller[] = [];
-	pin(proof: VerifiedLinkApproval): void {
-		this.controllers.push(Verified.expect(proof, "link_approval").controller);
+	constructor(public state: MeshState) {}
+	read = () => recordOf(this.state.record);
+	async link(proof: VerifiedLinkApproval, accountId = "acct_1"): Promise<void> {
+		this.state = { ...this.state, record: await this.state.meshKey.link(this.state.record, proof, accountId) };
 	}
 }
 
@@ -82,18 +90,23 @@ const call = async (cloud: LyingCloud, route: string, body?: unknown) => {
 	return readJsonResponse(res, 64 * 1024);
 };
 
-/** the whole link: daemon start → desktop → page touch → poll → daemon check → pin */
-async function link(cloud: LyingCloud, trust: Trust, mesh: MeshKey): Promise<VerifiedLinkApproval> {
-	const local = await createApprovalSecret(mesh.meshId);
-	const started = decode(deviceStartAnswer, await call(cloud, "POST /v1/device/start", { deviceName: "Desk", kind: "desktop", secretHash: local.secretHash, meshId: mesh.meshId }));
+/** the link touch: daemon start → desktop → page touch → poll → the daemon's check */
+async function approve(cloud: LyingCloud, meshId: string, pending?: PendingLink): Promise<VerifiedLinkApproval> {
+	const local = pending ?? (await PendingLink.create({ meshId, cloudOrigin: CLOUD, appOrigin: ORIGIN, now: NOW }));
+	const started = decode(deviceStartAnswer, await call(cloud, "POST /v1/device/start", { deviceName: "Desk", kind: "desktop", secretHash: local.secretHash, meshId }));
 	// the page, opened at the URL the desktop built, with the secret in its fragment
 	const page = await readApprovalFragment(`#${local.fragment}`);
 	const info = decode(deviceApprovalInfo, await call(cloud, "GET /v1/device/info"));
 	const approved = await approveDevice({ approval: page, approvalId: started.approvalId, info, passkeys: (credentialId) => call(cloud, "POST /v1/device/passkeys", { credentialId }), rp: RP });
 	await call(cloud, "POST /v1/device/approve", { approvalId: started.approvalId, ...approved });
 	// the desktop hands the poll answer to its daemon untouched
-	const proof = await verifyLinkAnswer({ approval: local, answer: await call(cloud, "POST /v1/device/poll"), rp: RP });
-	trust.pin(proof);
+	return verifyLinkAnswer({ pending: local, answer: await call(cloud, "POST /v1/device/poll"), now: NOW });
+}
+
+/** the whole link, ending in the trust store's transition */
+async function link(cloud: LyingCloud, trust: Trust): Promise<VerifiedLinkApproval> {
+	const proof = await approve(cloud, trust.state.meshKey.meshId);
+	await trust.link(proof);
 	return proof;
 }
 
@@ -103,26 +116,26 @@ afterEach(async () => {
 	cleanups = [];
 });
 
+type Listed = { credentialId: string; publicKeyCose: string };
+
 async function setup(algorithm: "ES256" | "Ed25519" | "RS256" = "ES256") {
 	const passkey = await VirtualPasskey.create(algorithm, RP.rpId);
-	type Listed = { credentialId: string; publicKeyCose: string };
 	let listed: Listed[] = [{ credentialId: passkey.credentialId, publicKeyCose: passkey.publicKeyCose }];
 	const cloud = lyingCloud(deviceRoutes(() => listed));
 	cleanups.push(() => cloud.close(), installPasskeys([passkey], ORIGIN));
-	return { passkey, cloud, mesh: await MeshKey.create(), trust: new Trust(), list: (p: Listed[]) => (listed = p) };
+	return { passkey, cloud, trust: new Trust(await MeshKey.create()), list: (p: Listed[]) => (listed = p) };
 }
 
 describe("linking", () => {
 	test.each(["ES256", "Ed25519"] as const)("one %s touch pins exactly that passkey", async (algorithm) => {
-		const { passkey, cloud, mesh, trust } = await setup(algorithm);
-		await link(cloud, trust, mesh);
-		expect(trust.controllers).toEqual([{ credentialId: passkey.credentialId, publicKeyCose: passkey.publicKeyCose }]);
+		const { passkey, cloud, trust } = await setup(algorithm);
+		await link(cloud, trust);
+		expect(trust.read()).toMatchObject({ epoch: 1, linked: { cloudOrigin: CLOUD, appOrigin: ORIGIN, accountId: "acct_1" }, controllers: [{ credentialId: passkey.credentialId, publicKeyCose: passkey.publicKeyCose }] });
 	});
 
 	test("an RS256 passkey links nothing", async () => {
-		const { cloud, mesh, trust } = await setup("RS256");
-		expect(await code(() => link(cloud, trust, mesh))).toBe("unsupported_algorithm");
-		expect(trust.controllers).toEqual([]);
+		const { cloud, trust } = await setup("RS256");
+		expect(await expectTrustUnchanged(trust.read, () => link(cloud, trust))).toMatchObject({ code: "unsupported_algorithm" });
 	});
 
 	test("no lie in Cloud's poll answer changes what the computer trusts", async () => {
@@ -136,173 +149,377 @@ describe("linking", () => {
 			"assertion.response.signature": base64UrlEncode(new Uint8Array(64)),
 		};
 		for (const [name, lie] of everyLie(swaps)) {
-			const { cloud, mesh, trust } = await setup();
-			// an earlier genuine link on another computer, for the replay to reuse
-			await link(cloud, new Trust(), mesh);
+			const { cloud, trust } = await setup();
+			// an earlier genuine link on another mesh, for the replay to reuse
+			await link(cloud, new Trust(await MeshKey.create()));
 			cloud.lie("POST /v1/device/poll", lie);
-			const error = await expectTrustUnchanged(() => trust.controllers, () => link(cloud, trust, mesh));
+			const error = await expectTrustUnchanged(trust.read, () => link(cloud, trust));
 			expect(error, name).toBeInstanceOf(Error);
 		}
 	});
 
 	test("Cloud can't put its own key in by listing it for your passkey, or by answering with its own touch", async () => {
-		const { cloud, mesh, trust, passkey, list } = await setup();
+		const { cloud, trust, passkey, list } = await setup();
 		const attacker = await VirtualPasskey.create("ES256", RP.rpId);
 		// the page sees Cloud's key for your credential fail against your fresh touch
 		list([{ credentialId: passkey.credentialId, publicKeyCose: attacker.publicKeyCose }]);
-		expect(await expectTrustUnchanged(() => trust.controllers, () => link(cloud, trust, mesh))).toMatchObject({ code: "bad_signature" });
+		expect(await expectTrustUnchanged(trust.read, () => link(cloud, trust))).toMatchObject({ code: "bad_signature" });
 
 		const owner = { credentialId: passkey.credentialId, publicKeyCose: passkey.publicKeyCose };
 		const other = { credentialId: attacker.credentialId, publicKeyCose: attacker.publicKeyCose };
 		for (const response of [[other], [owner, other]]) {
 			list(response);
-			expect(await expectTrustUnchanged(() => trust.controllers, () => link(cloud, trust, mesh))).toMatchObject({ code: "wrong_target" });
+			expect(await expectTrustUnchanged(trust.read, () => link(cloud, trust))).toMatchObject({ code: "wrong_target" });
 		}
 
 		// Cloud makes a complete answer with its own passkey: it has no S, so no proof
 		const fresh = await setup();
+		const meshId = fresh.trust.state.meshKey.meshId;
 		fresh.cloud.lie("POST /v1/device/poll", async (honest) => {
 			const body = honest.body as { approvalId: string; nonce: string };
-			const local = await readApprovalFragment(`pb1.${fill(1)}.${fresh.mesh.meshId}`);
-			const challenge = await purposeChallenge({ kind: "link", approvalId: body.approvalId, nonce: body.nonce, secretHash: local.secretHash, meshId: fresh.mesh.meshId });
+			const local = await readApprovalFragment(`pb1.${fill(1)}.${meshId}`);
+			const challenge = await purposeChallenge({ kind: "link", approvalId: body.approvalId, nonce: body.nonce, secretHash: local.secretHash, meshId });
 			return { status: 200, body: { ...body, credentialId: attacker.credentialId, publicKeyCose: attacker.publicKeyCose, assertion: await attacker.assert(challenge, ORIGIN), proof: fill(3) } };
 		});
-		expect(await expectTrustUnchanged(() => fresh.trust.controllers, () => link(fresh.cloud, fresh.trust, fresh.mesh))).toMatchObject({ code: "bad_proof" });
+		expect(await expectTrustUnchanged(fresh.trust.read, () => link(fresh.cloud, fresh.trust))).toMatchObject({ code: "bad_proof" });
 	});
 
 	test("an approval Cloud swapped for another device is refused before any touch", async () => {
-		const { cloud, mesh, trust, passkey } = await setup();
+		const { cloud, trust, passkey } = await setup();
 		cloud.lie("GET /v1/device/info", lies.set("secretHash", fill(6)));
 		const before = passkey.signCount;
-		expect(await code(() => link(cloud, trust, mesh))).toBe("wrong_target");
+		expect(await expectTrustUnchanged(trust.read, () => link(cloud, trust))).toMatchObject({ code: "wrong_target" });
 		expect(passkey.signCount).toBe(before);
+	});
+
+	test("Cloud replaying a genuine answer gets nothing: the secret is used up", async () => {
+		const { cloud, trust } = await setup();
+		const pending = await PendingLink.create({ meshId: trust.state.meshKey.meshId, cloudOrigin: CLOUD, appOrigin: ORIGIN, now: NOW });
+		await trust.link(await approve(cloud, trust.state.meshKey.meshId, pending));
+		const answer = await call(cloud, "POST /v1/device/poll");
+		expect(await expectTrustUnchanged(trust.read, () => verifyLinkAnswer({ pending, answer, now: NOW }))).toMatchObject({ code: "bad_proof" });
+	});
+
+	test("a touch for one mesh can't link another", async () => {
+		const { cloud, trust } = await setup();
+		const proof = await approve(cloud, (await MeshKey.create()).meshKey.meshId);
+		expect(await expectTrustUnchanged(trust.read, () => trust.link(proof))).toMatchObject({ code: "wrong_target" });
+	});
+
+	test("another passkey at the same place adds to the controllers; another place replaces them", async () => {
+		const { cloud, trust, passkey, list } = await setup();
+		await link(cloud, trust);
+		const second = await VirtualPasskey.create("Ed25519", RP.rpId);
+		cleanups.push(installPasskeys([second], ORIGIN));
+		list([{ credentialId: second.credentialId, publicKeyCose: second.publicKeyCose }]);
+		await link(cloud, trust);
+		expect(trust.read().controllers.map((c) => c.credentialId).sort()).toEqual([passkey.credentialId, second.credentialId].sort());
+		expect(trust.read().epoch).toBe(2);
+
+		await trust.link(await approve(cloud, trust.state.meshKey.meshId), "acct_2");
+		expect(trust.read()).toMatchObject({ epoch: 3, linked: { accountId: "acct_2" }, controllers: [{ credentialId: second.credentialId }] });
 	});
 });
 
-test("a Cloud value can't stand in for a proof, at compile time or at run time", () => {
-	const trust = new Trust();
-	const lookalike = { controller: { credentialId: fill(1), publicKeyCose: fill(2) }, meshId: fill(3), endorsement: {} };
+test("a Cloud value can't stand in for a proof, at compile time or at run time", async () => {
+	const trust = new Trust(await MeshKey.create());
+	const lookalike = { controller: { credentialId: fill(1), publicKeyCose: fill(2) }, meshId: trust.state.meshKey.meshId, endorsement: {}, target: { cloudOrigin: CLOUD, appOrigin: ORIGIN } };
 	// @ts-expect-error a decoded Cloud answer isn't Verified
-	expect(() => trust.pin(lookalike)).toThrow(CloudContractError);
+	expect(await expectTrustUnchanged(trust.read, () => trust.link(lookalike))).toMatchObject({ code: "bad_proof" });
 	// @ts-expect-error an Untrusted value can't be read before a codec decodes it
 	expect(untrusted(lookalike).controller).toBeDefined();
-	expect(trust.controllers).toEqual([]);
 });
 
 describe("sessions", () => {
-	async function session(passkey: VirtualPasskey, mesh: MeshKey, endorsement: unknown) {
+	interface Ends {
+		client: Session;
+		daemon: Session;
+		/** what each end's dispatch got */
+		toDaemon: unknown[];
+		toClient: unknown[];
+		/** every receive on each end, settled to its value or error */
+		daemonReceives: Array<Promise<unknown>>;
+		clientReceives: Array<Promise<unknown>>;
+		relay: ReturnType<typeof lyingRelay>;
+	}
+
+	/** a linked computer: its identity, Cloud's listing of it and its mesh */
+	async function computer(passkey: VirtualPasskey, trust: Trust, endorsement: unknown) {
 		const identity = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
 		const daemonKey = base64UrlEncode(new Uint8Array(await crypto.subtle.exportKey("raw", identity.publicKey)));
+		const { meshKey } = trust.state;
 		const computerId = fill(6);
-		const transcript: SessionTranscript = {
-			computerId,
-			daemonKey,
-			daemonNonce: fill(8),
-			clientX25519: fill(9),
-			clientMlKem: base64UrlEncode(new Uint8Array(1184).fill(10)),
-			daemonX25519: fill(11),
-			mlKemCiphertext: base64UrlEncode(new Uint8Array(1088).fill(12)),
-		};
-		const computer = { computerId, meshId: mesh.meshId, identityPublicKey: daemonKey, memberCert: await mesh.certifyMember(computerId, daemonKey), name: "Desk", os: "linux", arch: "x64", online: true };
 		return {
-			transcript,
-			computer,
-			helloSignature: await signSessionHello(identity.privateKey, transcript),
-			assertion: await passkey.assert(await purposeChallenge({ kind: "session", transcript }), ORIGIN),
-			mesh: { meshId: mesh.meshId, meshPublicKey: mesh.publicKey, endorsements: [endorsement] },
+			computerId,
+			identity,
+			daemonKey,
+			listing: { computerId, meshId: meshKey.meshId, identityPublicKey: daemonKey, memberCert: await meshKey.certifyMember(computerId, daemonKey), name: "Desk", os: "linux", arch: "x64", online: true },
+			mesh: { meshId: meshKey.meshId, meshPublicKey: meshKey.publicKey, endorsements: [endorsement] },
 			passkeys: [{ credentialId: passkey.credentialId, publicKeyCose: passkey.publicKeyCose }],
 		};
 	}
 
+	/** both ends over a relay that may lie; resolves once both sessions exist */
+	async function open(trust: Trust, desk: Awaited<ReturnType<typeof computer>>, tamper: Tamper = tampers.honest()): Promise<Ends> {
+		const relay = lyingRelay(tamper);
+		const toDaemon: unknown[] = [];
+		const toClient: unknown[] = [];
+		const daemonReceives: Array<Promise<unknown>> = [];
+		const clientReceives: Array<Promise<unknown>> = [];
+		const send = (end: { send(frame: string): void }) => (message: object) => end.send(JSON.stringify(message));
+
+		const daemon = new Promise<Session>((resolve, reject) => {
+			let step: "hello" | "auth" | "frames" = "hello";
+			let pending: Awaited<ReturnType<typeof respondToSession>>["pending"];
+			let session: Session | null = null;
+			const early: string[] = [];
+			relay.daemon.onFrame(async (raw) => {
+				try {
+					if (step === "hello") {
+						step = "auth";
+						const answer = await respondToSession({ hello: untrusted(JSON.parse(raw)), computerId: desk.computerId, identityKey: desk.identity.privateKey, daemonKey: desk.daemonKey, record: trust.state.record });
+						pending = answer.pending;
+						send(relay.daemon)(answer.daemonHello);
+					} else if (step === "auth") {
+						step = "frames";
+						session = await pending.authenticate({ auth: untrusted(JSON.parse(raw)), record: trust.state.record, dispatch: (body) => toDaemon.push(body), transmit: send(relay.daemon), now: NOW });
+						for (const frame of early.splice(0)) daemonReceives.push(session.receive(untrusted(JSON.parse(frame)), NOW).catch((e) => e));
+						resolve(session);
+					} else if (session) {
+						daemonReceives.push(session.receive(untrusted(JSON.parse(raw)), NOW).catch((e) => e));
+					} else {
+						early.push(raw);
+					}
+				} catch (err) {
+					reject(err);
+				}
+			});
+		});
+
+		const { hello, pending } = await startSession(desk.computerId);
+		let session: Session | null = null;
+		const early: string[] = [];
+		const client = new Promise<Session>((resolve, reject) => {
+			let answered = false;
+			relay.client.onFrame(async (raw) => {
+				if (!answered) {
+					answered = true;
+					try {
+						session = await pending.finish({
+							daemonHello: untrusted(JSON.parse(raw)),
+							computer: untrusted(desk.listing),
+							mesh: untrusted(desk.mesh),
+							passkeys: untrusted(desk.passkeys),
+							rp: RP,
+							dispatch: (body) => toClient.push(body),
+							transmit: send(relay.client),
+							now: NOW,
+						});
+						for (const frame of early.splice(0)) await session.receive(untrusted(JSON.parse(frame)), NOW);
+						resolve(session);
+					} catch (err) {
+						reject(err);
+					}
+				} else if (session) {
+					clientReceives.push(session.receive(untrusted(JSON.parse(raw)), NOW).catch((e) => e));
+				} else {
+					early.push(raw);
+				}
+			});
+		});
+		send(relay.client)(hello);
+		const [c, d] = await Promise.all([client, daemon]);
+		return { client: c, daemon: d, toDaemon, toClient, daemonReceives, clientReceives, relay };
+	}
+
+	/** waits for every relay delivery and every receive it started */
+	const settle = async (ends: Ends) => {
+		await ends.relay.idle();
+		await Promise.all([...ends.daemonReceives, ...ends.clientReceives]);
+		await ends.relay.idle();
+	};
+
+	async function linked(algorithm: "ES256" | "Ed25519" = "Ed25519") {
+		const env = await setup(algorithm);
+		const proof = await link(env.cloud, env.trust);
+		const desk = await computer(env.passkey, env.trust, Verified.expect(proof, "link_approval").endorsement);
+		return { ...env, desk, proof };
+	}
+
+	test("messages and heartbeats go both ways once both ends are ready", async () => {
+		const { trust, desk } = await linked();
+		const ends = await open(trust, desk);
+		await settle(ends);
+		expect(ends.client.ready && ends.daemon.ready).toBe(true);
+		await ends.client.send({ id: "1", action: "files:list", params: { path: "/" } });
+		await ends.client.heartbeat(NOW + 1_000);
+		await ends.daemon.send({ id: "1", result: ["a.txt"] });
+		await ends.daemon.heartbeat(NOW + 1_000);
+		await settle(ends);
+		expect(ends.toDaemon).toEqual([{ id: "1", action: "files:list", params: { path: "/" } }]);
+		expect(ends.toClient).toEqual([{ id: "1", result: ["a.txt"] }]);
+		expect(ends.client.closed || ends.daemon.closed).toBe(false);
+		expect(ends.daemon.idle(NOW + 45_001)).toBe(true);
+		expect(ends.daemon.idle(NOW + 1_000)).toBe(false);
+	});
+
+	test("nothing is sent before the other end's ready", async () => {
+		const { trust, desk } = await linked();
+		// the relay drops everything the daemon sends after its hello: the client never hears its ready
+		const ends = await open(trust, desk, (frame, from, i) => (from === "daemon" && i > 0 ? [] : [frame]));
+		await settle(ends);
+		expect(ends.client.ready).toBe(false);
+		expect(await code(() => ends.client.send({ id: "1" }))).toBe("bad_proof");
+		expect(ends.toDaemon).toEqual([]);
+	});
+
+	// client frames through the relay: 0 hello, 1 auth, 2 ready, then messages from 3
+	test.each([
+		["reordered", tampers.swapWithNext("client", 3)],
+		["duplicated", tampers.duplicate("client", 3)],
+		["dropped", tampers.drop("client", 3)],
+		["injected", tampers.inject("client", 3, JSON.stringify({ type: "session:frame", seq: 1, ciphertext: base64UrlEncode(new Uint8Array(40)) }))],
+		["a dropped ready", tampers.drop("client", 2)],
+	] as const)("a %s frame closes the session for good", async (_, tamper) => {
+		const { trust, desk } = await linked();
+		const ends = await open(trust, desk, tamper);
+		await settle(ends);
+		const sent = [{ n: 0 }, { n: 1 }, { n: 2 }];
+		// a send may be refused once the session closes; what matters is what the daemon took
+		await Promise.allSettled(sent.map((body) => ends.client.send(body)));
+		await settle(ends);
+		expect(ends.daemon.closed).toBe(true);
+		expect(ends.toDaemon.length).toBeLessThan(sent.length);
+		// whatever got through came in order, once each
+		expect(ends.toDaemon).toEqual(sent.slice(0, ends.toDaemon.length));
+	});
+
+	test("frames decrypting at once are taken in order: a stale copy closes the session before the next frame counts", async () => {
+		const { trust, desk } = await linked();
+		// the relay holds the client's messages (from frame 3) so the test can deliver them all at once
+		const held: string[] = [];
+		const ends = await open(trust, desk, (frame, from, i) => (from === "client" && i >= 3 ? (held.push(frame), []) : [frame]));
+		await settle(ends);
+		await Promise.all([ends.client.send({ n: 0 }), ends.client.send({ n: 1 })]);
+		const [first, second] = held.map((f) => untrusted(JSON.parse(f)));
+		const results = await Promise.allSettled([ends.daemon.receive(first!, NOW), ends.daemon.receive(first!, NOW), ends.daemon.receive(second!, NOW)]);
+		expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected", "rejected"]);
+		expect(ends.toDaemon).toEqual([{ n: 0 }]);
+		expect(ends.daemon.closed).toBe(true);
+		expect(await code(() => ends.daemon.send({ n: 2 }))).toBe("bad_proof");
+	});
+
+	test("a corrupted frame and a good one behind it: neither is dispatched", async () => {
+		const { trust, desk } = await linked();
+		const corrupt = (frame: string) => {
+			const f = JSON.parse(frame) as { ciphertext: string };
+			return JSON.stringify({ ...f, ciphertext: base64UrlEncode(new Uint8Array(40).fill(1)) });
+		};
+		const ends = await open(trust, desk, tampers.rewrite("client", 3, corrupt));
+		await settle(ends);
+		await Promise.all([ends.client.send({ n: 0 }), ends.client.send({ n: 1 })]);
+		await settle(ends);
+		expect(ends.toDaemon).toEqual([]);
+		expect(ends.daemon.closed).toBe(true);
+	});
+
+	test("a daemon answers only a hello for itself, and only while its mesh is linked", async () => {
+		const { trust, desk } = await linked();
+		const { hello } = await startSession(fill(7));
+		expect(await code(() => respondToSession({ hello: untrusted(hello), computerId: desk.computerId, identityKey: desk.identity.privateKey, daemonKey: desk.daemonKey, record: trust.state.record }))).toBe("wrong_target");
+		const unlinked = await trust.state.meshKey.unlink(trust.state.record);
+		const own = await startSession(desk.computerId);
+		expect(await code(() => respondToSession({ hello: untrusted(own.hello), computerId: desk.computerId, identityKey: desk.identity.privateKey, daemonKey: desk.daemonKey, record: unlinked }))).toBe("wrong_target");
+	});
+
+	test("a session touch counts only for the mesh's current controllers", async () => {
+		const { trust, desk, passkey } = await linked();
+		const own = await startSession(desk.computerId);
+		const { daemonHello, pending } = await respondToSession({ hello: untrusted(own.hello), computerId: desk.computerId, identityKey: desk.identity.privateKey, daemonKey: desk.daemonKey, record: trust.state.record });
+		const transcript: SessionTranscript = {
+			computerId: desk.computerId,
+			daemonKey: desk.daemonKey,
+			daemonNonce: daemonHello.daemonNonce,
+			clientX25519: own.hello.x25519,
+			clientMlKem: own.hello.mlKem,
+			daemonX25519: daemonHello.x25519,
+			mlKemCiphertext: daemonHello.mlKemCiphertext,
+		};
+		const assertion = await passkey.assert(await purposeChallenge({ kind: "session", transcript }), ORIGIN);
+		// the passkey was unlinked between the hello and the touch
+		const unlinked = await trust.state.meshKey.unlink(trust.state.record);
+		const noop = { dispatch: () => undefined, transmit: () => undefined, now: NOW };
+		expect(await code(() => pending.authenticate({ auth: untrusted({ type: "session:auth", assertion }), record: unlinked, ...noop }))).toBe("wrong_target");
+		// a handshake is used once
+		expect(await code(() => pending.authenticate({ auth: untrusted({ type: "session:auth", assertion }), record: trust.state.record, ...noop }))).toBe("bad_proof");
+		expect(Verified.expect(await verifySessionTouch({ transcript, assertion: untrusted(assertion), record: trust.state.record }), "session").credentialId).toBe(passkey.credentialId);
+	});
+
+	test("a link touch never opens a session", async () => {
+		const { trust, desk, proof } = await linked("ES256");
+		const transcript: SessionTranscript = { computerId: desk.computerId, daemonKey: desk.daemonKey, daemonNonce: fill(8), clientX25519: fill(9), clientMlKem: base64UrlEncode(new Uint8Array(1184).fill(10)), daemonX25519: fill(11), mlKemCiphertext: base64UrlEncode(new Uint8Array(1088).fill(12)) };
+		const endorsement = Verified.expect(proof, "link_approval").endorsement;
+		expect(await code(() => verifySessionTouch({ transcript, assertion: untrusted(endorsement.assertion), record: trust.state.record }))).toBe("bad_signature");
+	});
+
 	test("a browser reaches the computer its passkey linked, and nothing Cloud swaps", async () => {
-		const { cloud, mesh, trust, passkey } = await setup("Ed25519");
-		const linked = await link(cloud, trust, mesh);
-		const endorsement = Verified.expect(linked, "link_approval").endorsement;
-		const s = await session(passkey, mesh, endorsement);
+		const { trust, desk, passkey } = await linked();
+		const transcript: SessionTranscript = { computerId: desk.computerId, daemonKey: desk.daemonKey, daemonNonce: fill(8), clientX25519: fill(9), clientMlKem: base64UrlEncode(new Uint8Array(1184).fill(10)), daemonX25519: fill(11), mlKemCiphertext: base64UrlEncode(new Uint8Array(1088).fill(12)) };
+		const s = {
+			transcript,
+			helloSignature: await signSessionHello(desk.identity.privateKey, transcript),
+			assertion: await passkey.assert(await purposeChallenge({ kind: "session", transcript }), ORIGIN),
+			mesh: desk.mesh as unknown,
+			computer: desk.listing as unknown,
+			passkeys: desk.passkeys as unknown,
+		};
 		const check = (over: Partial<typeof s>) => {
 			const o = { ...s, ...over };
 			return verifyComputer({ transcript: o.transcript, helloSignature: o.helloSignature, assertion: o.assertion, passkeys: untrusted(o.passkeys), mesh: untrusted(o.mesh), computer: untrusted(o.computer), rp: RP });
 		};
-		expect(Verified.expect(await check({}), "computer")).toMatchObject({ computerId: s.computer.computerId, meshId: mesh.meshId });
+		expect(Verified.expect(await check({}), "computer")).toMatchObject({ computerId: desk.computerId, meshId: trust.state.meshKey.meshId });
 
-		const otherMesh = await MeshKey.create();
+		const otherTrust = new Trust(await MeshKey.create());
 		const attacker = await VirtualPasskey.create("ES256", RP.rpId);
-		const impostor = await session(passkey, otherMesh, endorsement);
+		const impostor = await computer(passkey, otherTrust, desk.mesh.endorsements[0]);
+		const impostorHello = await signSessionHello(impostor.identity.privateKey, transcript);
 		for (const over of [
 			{ passkeys: [{ credentialId: passkey.credentialId, publicKeyCose: attacker.publicKeyCose }] },
-			{ mesh: { ...s.mesh, meshPublicKey: otherMesh.publicKey } },
-			{ mesh: { ...s.mesh, endorsements: [] } },
-			{ mesh: impostor.mesh, computer: impostor.computer },
-			{ computer: { ...s.computer, memberCert: impostor.computer.memberCert } },
-			{ helloSignature: impostor.helloSignature },
-			{ transcript: { ...s.transcript, daemonNonce: fill(99) } },
+			{ mesh: { ...desk.mesh, meshPublicKey: otherTrust.state.meshKey.publicKey } },
+			{ mesh: { ...desk.mesh, endorsements: [] } },
+			{ mesh: impostor.mesh, computer: impostor.listing },
+			{ computer: { ...desk.listing, memberCert: impostor.listing.memberCert } },
+			{ helloSignature: impostorHello },
+			{ transcript: { ...transcript, daemonNonce: fill(99) } },
 		]) {
 			expect(await check(over).then(() => "accepted", (e) => (e instanceof CloudContractError ? "refused" : String(e)))).toBe("refused");
 		}
-
-		// the daemon side: only its own controllers' session touches count
-		expect(Verified.expect(await verifySessionTouch({ transcript: s.transcript, assertion: untrusted(s.assertion), controllers: trust.controllers, rp: RP }), "session").credentialId).toBe(passkey.credentialId);
-		expect(await code(() => verifySessionTouch({ transcript: s.transcript, assertion: untrusted(s.assertion), controllers: [], rp: RP }))).toBe("wrong_target");
 	});
 
-	test("a link touch never opens a session, and a session touch never links", async () => {
-		const { cloud, mesh, trust, passkey } = await setup();
-		const linked = Verified.expect(await link(cloud, trust, mesh), "link_approval");
-		const s = await session(passkey, mesh, linked.endorsement);
-		expect(await code(() => verifySessionTouch({ transcript: s.transcript, assertion: untrusted(linked.endorsement.assertion), controllers: trust.controllers, rp: RP }))).toBe("bad_signature");
-	});
-
-	test("a lying relay's reordered, duplicated or injected frames are refused", async () => {
-		const client = await generateHybridClientKeyPair();
-		const daemon = await daemonRespondHybrid(client.x25519PublicKeyRaw, client.mlKemPublicKey);
-		const transcript: SessionTranscript = {
-			computerId: fill(6),
-			daemonKey: fill(7),
-			daemonNonce: fill(8),
-			clientX25519: base64UrlEncode(client.x25519PublicKeyRaw),
-			clientMlKem: base64UrlEncode(client.mlKemPublicKey),
-			daemonX25519: base64UrlEncode(daemon.daemonX25519PublicKeyRaw),
-			mlKemCiphertext: base64UrlEncode(daemon.mlKemCiphertext),
-		};
-		const clientKeys = await deriveSessionKeys(await clientFinishHybrid(client, daemon.daemonX25519PublicKeyRaw, daemon.mlKemCiphertext), transcript);
-		const daemonKeys = await deriveSessionKeys(daemon.sharedSecret, transcript);
-		for (const tamper of [tampers.swapWithNext("client", 0), tampers.duplicate("client", 0), tampers.drop("client", 0), tampers.inject("client", 1, JSON.stringify({ seq: 1, ciphertext: fill(1) }))]) {
-			const relay = lyingRelay(tamper);
-			const sender = new E2ETunnelCipher("client", clientKeys);
-			const receiver = new E2ETunnelCipher("daemon", daemonKeys);
-			const handled: unknown[] = [];
-			const failures: unknown[] = [];
-			const decrypting: Array<Promise<unknown>> = [];
-			relay.daemon.onFrame((frame) => {
-				const { seq, ciphertext } = JSON.parse(frame) as { seq: number; ciphertext: string };
-				decrypting.push(receiver.decryptJson(seq, ciphertext).then((m) => handled.push(m), (e) => failures.push(e)));
-			});
-			const frames = [JSON.stringify(await sender.encryptJson({ n: 0 })), JSON.stringify(await sender.encryptJson({ n: 1 }))];
-			for (const frame of frames) relay.client.send(frame);
-			// delivery is a queued microtask: one await lets it run, then every decrypt settles
-			await null;
-			await Promise.all(decrypting);
-			expect(failures.length).toBeGreaterThan(0);
-			expect(handled.length).toBeLessThan(2);
-		}
+	test("a lying Cloud listing its own key for your passkey opens no session", async () => {
+		const { trust, desk, passkey } = await linked();
+		const attacker = await VirtualPasskey.create("ES256", RP.rpId);
+		desk.passkeys = [{ credentialId: passkey.credentialId, publicKeyCose: attacker.publicKeyCose }];
+		await expect(open(trust, desk)).rejects.toMatchObject({ code: "bad_signature" });
 	});
 });
 
 describe("MCP grants", () => {
-	test("a grant works only for its computer, its time and a trusted passkey", async () => {
-		const { cloud, mesh, trust, passkey } = await setup();
-		await link(cloud, trust, mesh);
-		const now = 1_800_000_000_000;
-		const grant = { grantId: fill(5), meshId: mesh.meshId, computerId: fill(6), clientName: "Claude", scopes: ["files:read"], expiresAt: now + 86_400_000 };
+	test("a grant works only for its computer, its time and a passkey the mesh trusts now", async () => {
+		const { cloud, trust, passkey } = await setup();
+		await link(cloud, trust);
+		const meshId = trust.state.meshKey.meshId;
+		const grant = { grantId: fill(5), meshId, computerId: fill(6), clientName: "Claude", scopes: ["files:read"], expiresAt: NOW + 86_400_000 };
 		const signed = { grant, credentialId: passkey.credentialId, assertion: await passkey.assert(await purposeChallenge({ kind: "mcp_grant", grant }), ORIGIN) };
-		const check = (over: Partial<{ signed: unknown; computerId: string; now: number; controllers: Controller[] }> = {}) =>
-			verifyMcpGrant({ signed: untrusted(over.signed ?? signed), controllers: over.controllers ?? trust.controllers, meshId: mesh.meshId, computerId: over.computerId ?? fill(6), now: over.now ?? now, rp: RP });
+		const check = (over: Partial<{ signed: unknown; computerId: string; now: number; record: VerifiedLinkRecord }> = {}) =>
+			verifyMcpGrant({ signed: untrusted(over.signed ?? signed), record: over.record ?? trust.state.record, computerId: over.computerId ?? fill(6), now: over.now ?? NOW });
 		expect(Verified.expect(await check(), "mcp_grant").grant.scopes).toEqual(["files:read"]);
 		expect(await code(() => check({ computerId: fill(7) }))).toBe("wrong_target");
 		expect(await code(() => check({ now: grant.expiresAt }))).toBe("expired");
-		expect(await code(() => check({ controllers: [] }))).toBe("wrong_target");
+		const unlinked = await trust.state.meshKey.unlink(trust.state.record);
+		expect(await code(() => check({ record: unlinked }))).toBe("wrong_target");
 		expect(await code(() => check({ signed: { ...signed, grant: { ...grant, scopes: ["files:read", "files:write"] } } }))).toBe("bad_signature");
-		const forever = { ...grant, expiresAt: now + 91 * 86_400_000 };
+		const forever = { ...grant, expiresAt: NOW + 91 * 86_400_000 };
 		const signedForever = { grant: forever, credentialId: passkey.credentialId, assertion: await passkey.assert(await purposeChallenge({ kind: "mcp_grant", grant: forever }), ORIGIN) };
 		expect(await code(() => check({ signed: signedForever }))).toBe("malformed");
 	});
