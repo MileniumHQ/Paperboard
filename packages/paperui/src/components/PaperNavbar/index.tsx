@@ -36,6 +36,7 @@ export function PaperNavbar(props: PaperNavbarProps) {
         () => true,
         props.collapseBelow ?? PAPER_PANEL_COMPACT_WIDTH,
     );
+    const brand = children(() => props.brand);
     const links = children(() => props.links);
     const menu = children(() => props.menu);
     // a slot given nothing to draw (an empty list) is no slot
@@ -65,8 +66,8 @@ export function PaperNavbar(props: PaperNavbarProps) {
     return (
         <header ref={ref} class={cx(styles.navbar, narrow() ? styles.narrow : "", props.class)} style={props.style}>
             <div class={styles.bar}>
-                <Show when={props.brand}>
-                    <div class={styles.brand}>{props.brand}</div>
+                <Show when={given(brand())}>
+                    <div class={styles.brand}>{brand()}</div>
                 </Show>
                 <Show when={!narrow() && given(links())}>
                     <nav class={styles.links} aria-label={props.label}>
