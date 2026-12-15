@@ -46,15 +46,7 @@ export type OpenRemoteChannel = (
     principal: RemoteOperatorPrincipal,
 ) => RemoteRpcChannel;
 
-/** Top-level WS frame types denied to remote operators (prevents nested/proxied tunnels). */
-export const DENIED_REMOTE_FRAME_TYPES = new Set<string>(["remote:open", "remote:close", "tunnel"]);
-
-/** True when a raw WS frame `type` is denied to a remote operator principal. */
-export function isDeniedRemoteFrameType(type: unknown): boolean {
-    return typeof type === "string" && DENIED_REMOTE_FRAME_TYPES.has(type);
-}
-
-/** Human-readable refusal message for a denied remote action or frame type. */
+/** Human-readable refusal message for an action denied over Cloud. */
 export function remoteRefusalReason(actionOrType: string): string {
     return `${actionOrType} isn't available over Paperboard Cloud`;
 }

@@ -136,6 +136,14 @@ export async function handleAuth(action: unknown, params: unknown, ctx: AuthCont
         reply({ success: true });
         return true;
     }
+    // A tunnel a Cloud session opened narrows itself to what Cloud may ask,
+    // for good: the token it signed in with is a paired computer's, which
+    // could ask anything.
+    if (action === "auth:cloud") {
+        identity.viaCloud = true;
+        reply({ success: true });
+        return true;
+    }
     if (action === "auth:panel-token") {
         requireHost(identity.panelId, action);
         const { panelId, relayTo: servedBy } = readParams(action, params);

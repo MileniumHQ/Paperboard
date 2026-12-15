@@ -582,7 +582,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
 });
 
 describe("Remote operator dispatch (explicit principal, no host bearer, restricted asset HTTP)", () => {
-    test("denies credential minting, pairing, trust management, proxying and delegation with zero handler calls", async () => {
+    test("denies credential minting, pairing, trust management and delegation with zero handler calls, and tunnels only to the mesh", async () => {
         const dir = makeTempDir();
         const prevDir = process.env.PAPERBOARD_DIR;
         process.env.PAPERBOARD_DIR = dir;
@@ -630,7 +630,8 @@ describe("Remote operator dispatch (explicit principal, no host bearer, restrict
 
             // auth:verify succeeds without any bearer token
             channel.send(JSON.stringify({ id: "v1", action: "auth:verify", params: { token: "tunnel" } }));
-            // Nested tunnel / remote:open frames are refused
+            // a tunnel reaches only a computer of this mesh (remote.test.ts covers one that is), and a frame
+            // for a tunnel that isn't open goes nowhere
             channel.send(JSON.stringify({ id: "t1", type: "remote:open", computerId: "other-pc" }));
             channel.send(JSON.stringify({ id: "t2", type: "tunnel", payload: JSON.stringify({ action: "auth:pair" }) }));
             // auth:scope narrows permanently to panel-a
@@ -638,10 +639,10 @@ describe("Remote operator dispatch (explicit principal, no host bearer, restrict
             // Attempt to re-scope to panel-b is refused by normal panel scope checks
             channel.send(JSON.stringify({ id: "s2", action: "auth:scope", params: { panelId: "panel-b" } }));
             const byId = (id: string) => received.find((m) => m.id === id);
-            await waitFor("an answer to every frame", () => ["v1", "t1", "t2", "s1", "s2"].every(byId));
+            await waitFor("an answer to every frame", () => ["v1", "t1", "s1", "s2"].every(byId));
             expect((byId("v1")?.result as { success?: boolean })?.success).toBe(true);
-            expect(byId("t1")?.code).toBe("FORBIDDEN");
-            expect(byId("t2")?.code).toBe("FORBIDDEN");
+            expect(byId("t1")).toMatchObject({ type: "tunnel-closed", reason: "unknown-computer" });
+            expect(byId("t2")).toBeUndefined();
             expect((byId("s1")?.result as { success?: boolean })?.success).toBe(true);
             expect(byId("s2")?.code).toBe("FORBIDDEN");
             channel.close();

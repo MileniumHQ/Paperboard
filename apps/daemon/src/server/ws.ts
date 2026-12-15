@@ -10,7 +10,6 @@ import { getDetailedOsInfo } from "../system/osInfo";
 import { mdnsHostName } from "./hostname";
 import { requireHost } from "../security/principal";
 import {
-    isDeniedRemoteFrameType,
     remoteRefusalReason,
     type RemoteOperatorPrincipal,
     type RemoteRpcChannel,
@@ -39,7 +38,7 @@ import { DEVICES_EVENT, PANELS_EVENT, PEERS_EVENT, SHARED_EVENT } from "@mileniu
 import { devices } from "../system/devices";
 import { pagesRpc } from "../rpc/pages";
 import { PROTOCOL_VERSION, ErrorCode } from "../core/protocol";
-import { panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
+import { cloudAllows, panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
 import { invalidParams, rpcErrorCode } from "../rpc/errors";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { TrafficMonitor } from "./monitor";
@@ -257,6 +256,12 @@ export function setupWebSocketServer(
         monitor.clear();
     });
 
+    // tunnels reach the computers on the shared list, by the id every computer knows them by
+    const peers = options.peers;
+    const tunnelOptions: TunnelOptions = peers
+        ? { ...options, listed: (id) => peers.remote(id), down: (id) => peers.isDown(id), missed: (id, why) => peers.missed(id, why) }
+        : options;
+
     wss.on("connection", (ws, req) => {
         // Parser errors happen before a message event; contain them here.
         ws.on("error", (err) => {
@@ -293,12 +298,7 @@ export function setupWebSocketServer(
             if (!identity.authenticated) ws.close(4401, "Authentication timed out");
         }, HANDSHAKE_TIMEOUT_MS);
         handshakeTimer.unref?.();
-        const tunnels = socketTunnels(ws, identity, {
-            ...options,
-            listed: (id) => options.peers?.remote(id),
-            down: (id) => options.peers?.isDown(id) ?? false,
-            missed: (id, why) => options.peers?.missed(id, why),
-        });
+        const tunnels = socketTunnels(ws, identity, tunnelOptions);
 
         const sendEvent: RpcContext["sendEvent"] = (event, payload) => {
             if (!sendBounded(ws, JSON.stringify({ type: "event", event, payload }))) {
@@ -415,7 +415,7 @@ export function setupWebSocketServer(
                     callerPanelId: () => identity.panelId,
                     callerToken: () => identity.token,
                     isOwnHost,
-                    viaCloud: false,
+                    viaCloud: identity.viaCloud,
                     remoteAddress: String(req?.socket?.remoteAddress ?? ""),
                     peers: options.peers ?? null,
                     keeper: options.keeper ?? null,
@@ -439,6 +439,11 @@ export function setupWebSocketServer(
                     return;
                 }
 
+                // a tunnel a Cloud session opened asks only what Cloud may, auth included
+                if (identity.viaCloud && !cloudAllows(action)) {
+                    reply(null, remoteRefusalReason(String(action)), ErrorCode.FORBIDDEN);
+                    return;
+                }
                 if (await handleAuth(action, params, { ws, auth, identity, remoteAddress: req?.socket?.remoteAddress, certificate: () => servedCertificate(req), reply, revokeSockets, peers: options.peers })) return;
 
                 if (action === "events:subscribe") {
@@ -508,7 +513,9 @@ export function setupWebSocketServer(
 
     const openRemoteChannel: WebSocketServerHandle["openRemoteChannel"] = (peer, principal) => {
         // Explicit in-process channel for a passkey-authenticated remote operator:
-        // never holds a bearer token, is never isOwnHost(), and has no tunnel/proxy surface.
+        // never holds a bearer token and is never isOwnHost(). Its tunnels reach
+        // the mesh's other computers as panels' do, each narrowed to what Cloud
+        // may ask there too (auth:cloud), and to its panel when it has one.
         const emitter = new EventEmitter();
         let closed = false;
         let scopedPanelId: string | null = principal.panelId ?? null;
@@ -523,6 +530,7 @@ export function setupWebSocketServer(
             requests.clear();
             events.forget(virtualWs);
             engine.detachStreams(virtualWs);
+            tunnels.closeAll();
             if (blocksRegistry.handleSocketClose(virtualWs)) {
                 events.deliver("blocks:registry-updated", { type: "socket:closed" }, scopedPanelId);
             }
@@ -540,6 +548,7 @@ export function setupWebSocketServer(
                 teardown(typeof reason === "string" ? reason : reason?.toString("utf8") || "Remote channel closed");
             },
         }) as unknown as WebSocket & { readyState: number };
+        const tunnels = socketTunnels(virtualWs, { authenticated: true, get panelId() { return scopedPanelId; }, relayTo: null, viaCloud: true }, tunnelOptions);
 
         const sendEvent: RpcContext["sendEvent"] = (event, payload) => {
             if (!closed) peer.send(JSON.stringify({ type: "event", event, payload }));
@@ -561,19 +570,7 @@ export function setupWebSocketServer(
             try {
                 const maybe: unknown = JSON.parse(raw);
 
-                if (isRecord(maybe) && isDeniedRemoteFrameType(maybe.type)) {
-                    const refusedId = maybe.tunnelId ?? maybe.id ?? null;
-                    peer.send(
-                        JSON.stringify({
-                            type: "response",
-                            id: refusedId,
-                            result: null,
-                            error: remoteRefusalReason(String(maybe.type)),
-                            code: ErrorCode.FORBIDDEN,
-                        }),
-                    );
-                    return;
-                }
+                if (tunnels.handleFrame(maybe)) return;
 
                 if (isRecord(maybe) && maybe.type === "action_reply") {
                     if (typeof maybe.callId === "string") {

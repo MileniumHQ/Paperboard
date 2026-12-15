@@ -266,6 +266,8 @@ export const RPC = {
     "auth:pair": { params: object({ finish: shape.optional(shape.json()), clientName: shape.optional(shape.json()) }), cloud: "deny" },
     "auth:verify": { params: object({ token: shape.optional(shape.json()) }), cloud: "allow" },
     "auth:scope": { params: object({ panelId: panelId() }), cloud: "allow" },
+    // narrows this socket, for good, to what Paperboard Cloud may ask: a tunnel a Cloud session opens says it first
+    "auth:cloud": { params: nothing, cloud: "allow" },
     // relayTo names the computer that serves the panel; "local" is this one
     "auth:panel-token": { params: object({ panelId: panelId(), relayTo: shape.optional(text(128)) }), cloud: "deny" },
     "auth:revoke-self": { params: nothing, cloud: "deny" },
@@ -537,6 +539,7 @@ export interface RpcResults {
     "auth:pair": { success: boolean; token: string } & RpcSystemFacts;
     "auth:verify": { success: boolean; hostname?: string; os?: string; arch?: string } & RpcOsFacts & RpcNetworkFacts;
     "auth:scope": Ack;
+    "auth:cloud": Ack;
     /** computerId: what every paired computer knows this one by */
     "auth:panel-token": { token: string; computerId?: string };
     "auth:revoke-self": { revoked: boolean };
