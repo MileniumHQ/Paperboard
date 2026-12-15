@@ -166,5 +166,13 @@
         // a change to the open page that did not save; it goes back to what was saved
         "saveFailed": "Couldn't save the page",
         "valuesFailed": "Couldn't read the page's values"
+    },
+    "canvas": {
+        // what an empty page, card or list says while it is edited
+        "emptyPage": "Drag a component here",
+        "emptyCard": "Drag a component into the card",
+        "emptyList": "Choose a list value for its items",
+        // a video or audio with no address yet, while it is edited
+        "noAddress": "Add its address in Settings"
     }
 }

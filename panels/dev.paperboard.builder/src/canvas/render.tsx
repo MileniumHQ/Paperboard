@@ -1,0 +1,367 @@
+// A page drawn with the real PaperUI components: each node type to its
+// component, with its props. The editor's canvas, Preview and the library's
+// thumbnails all draw through here; only `editing` and the item box differ.
+// Rows are keyed on node ids, so a node keeps its view while the document
+// around it changes.
+import { createContext, createMemo, For, Index, Show, useContext, type Accessor, type Component, type JSX } from "solid-js";
+import { Dynamic } from "solid-js/web";
+import {
+    cx,
+    PaperAudio,
+    PaperAvatar,
+    PaperBadge,
+    PaperButton,
+    PaperCard,
+    PaperCode,
+    PaperEmptyState,
+    PaperFlex,
+    PaperIcon,
+    PaperLink,
+    PaperMarkdown,
+    PaperPageHeader,
+    PaperProgress,
+    PaperQuote,
+    PaperSectionHeader,
+    PaperSeparator,
+    PaperSpacer,
+    PaperStatTile,
+    PaperText,
+    PaperTextList,
+    PaperVideo,
+    type PaperBackgroundSurface,
+    type PaperButtonVariant,
+    type PaperCardSurface,
+    type PaperRole,
+    type PaperTextPreset,
+} from "@mileniumhq/paperui";
+import { STACK, type PageNode, type PropValue } from "../lib/contract";
+import { axisOf, createNode, type Axis } from "../lib/document";
+import { SPACING, specOf, type Align, type Background, type Spacing } from "../lib/components";
+import { holds, listOf, numberOf, textOf, type Values } from "./values";
+import { t } from "../lang";
+import styles from "./render.module.css";
+
+/** What one node's box is given: the canvas draws its own box around a node with these. */
+export interface ItemProps {
+    id: string;
+    /** the node's layout class (render.module.css): it takes its share of a row, or keeps its own size */
+    class: string;
+    /** its Show when doesn't hold now (only drawn while editing) */
+    unmet: boolean;
+    children: JSX.Element;
+}
+
+/** Where a page's nodes come from, and how it is drawn. */
+export interface PageSource {
+    /** the node with this id in what is drawn */
+    node(id: string): PageNode | undefined;
+    /** the page's values now */
+    values: Accessor<Values>;
+    /** drawn to be edited: every node shows, a node whose Show when doesn't hold set back, unset values by name, and empty containers say so */
+    editing: boolean;
+    /** each node's box; a plain one when not given */
+    Item?: Component<ItemProps>;
+    /** a button with an event was pressed; not given while editing */
+    fire?(event: string): void;
+}
+
+const Source = createContext<PageSource>();
+
+function useSource(): PageSource {
+    const source = useContext(Source);
+    if (!source) throw new Error("A page node is drawn outside PageView");
+    return source;
+}
+
+/** Draws a page from its root node down. */
+export function PageView(props: { source: PageSource; root: string }): JSX.Element {
+    return (
+        <Source.Provider value={props.source}>
+            <Show when={props.source.node(props.root)}>
+                <PageRoot id={props.root} />
+            </Show>
+        </Source.Provider>
+    );
+}
+
+const ALIGN: Record<Align, string> = { start: "flex-start", center: "center", end: "flex-end" };
+/** The page's own backgrounds as surfaces: "Panel" is the panel's own background. */
+const PAGE_BACKGROUND: Record<Background, PaperBackgroundSurface | "transparent"> = {
+    front: "surface",
+    frontest: "surface-raised",
+    back: "surface-app",
+    element: "surface-element",
+    transparent: "transparent",
+};
+
+function PageRoot(props: { id: string }): JSX.Element {
+    const source = useSource();
+    const node = () => source.node(props.id)!;
+    const spacing = () => (node().props.spacing as Spacing | undefined) ?? "normal";
+    return (
+        <PaperFlex
+            class={styles.page}
+            direction="column"
+            fullWidth
+            padding={SPACING[spacing()]}
+            gap={SPACING[spacing()]}
+            align={ALIGN[(node().props.align as Align | undefined) ?? "start"]}
+            background={PAGE_BACKGROUND[(node().props.background as Background | undefined) ?? "back"]}
+        >
+            <Children of={node} spacing={spacing()} empty={t("canvas.emptyPage")} />
+        </PaperFlex>
+    );
+}
+
+/** A container's children, keyed on their ids; while editing, an empty one says what to do. */
+function Children(props: { of: Accessor<PageNode>; spacing: Spacing; empty: string }): JSX.Element {
+    const source = useSource();
+    const ids = createMemo(() => props.of().children?.map((child) => child.id) ?? [], [], {
+        equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
+    });
+    const axis = () => axisOf(props.of());
+    return (
+        <Show when={ids().length > 0} fallback={<Show when={source.editing}>{<EmptyHint text={props.empty} />}</Show>}>
+            <For each={ids()}>{(id) => <Node id={id} spacing={props.spacing} axis={axis()} />}</For>
+        </Show>
+    );
+}
+
+function EmptyHint(props: { text: string }): JSX.Element {
+    return (
+        <PaperFlex fullWidth padding="full" align="center" justify="center">
+            <PaperText preset="hint" align="center">
+                {props.text}
+            </PaperText>
+        </PaperFlex>
+    );
+}
+
+/** Components that keep their own size in a row and follow Align in a column; everything else takes its share. */
+const INLINE = new Set(["button", "badge", "icon", "avatar", "link"]);
+
+function PlainItem(props: ItemProps): JSX.Element {
+    return (
+        <div class={props.class} data-node={props.id}>
+            {props.children}
+        </div>
+    );
+}
+
+/** One node in its box, drawn by its type. */
+function Node(props: { id: string; spacing: Spacing; axis: Axis }): JSX.Element {
+    const source = useSource();
+    const node = () => source.node(props.id);
+    const unmet = () => {
+        const condition = node()?.showWhen;
+        return condition !== undefined && !holds(condition, source.values());
+    };
+    const Item = source.Item ?? PlainItem;
+    return (
+        <Show when={node() && (source.editing || !unmet())}>
+            <Item id={props.id} unmet={unmet()} class={cx(styles.item, INLINE.has(node()!.type) ? styles.inline : styles.grow, unmet() && styles.unmet)}>
+                <Dynamic component={VIEWS[node()!.type] ?? Unknown} node={() => node()!} spacing={props.spacing} />
+            </Item>
+        </Show>
+    );
+}
+
+interface ViewProps {
+    node: Accessor<PageNode>;
+    /** the spacing of the container it is in, which a stack keeps */
+    spacing: Spacing;
+}
+
+/** A type this Builder doesn't have: the document came from a newer one. */
+function Unknown(props: ViewProps): JSX.Element {
+    // specOf throws, saying which type
+    return <>{specOf(props.node().type).label()}</>;
+}
+
+// ─── The views, by type ─────────────────────────────────────────────────────
+
+/** The node's props, with text resolved through the page's values. */
+function read(props: ViewProps) {
+    const source = useSource();
+    const prop = (key: string): PropValue | undefined => props.node().props[key];
+    return {
+        source,
+        prop,
+        text: (key: string) => textOf(prop(key), source.values(), source.editing),
+        /** a text prop, or undefined when it is empty */
+        optional: (key: string) => textOf(prop(key), source.values(), source.editing) || undefined,
+        choice: <T extends string>(key: string) => prop(key) as T,
+        /** an icon name, or undefined for none */
+        icon: () => (prop("icon") as string | undefined) || undefined,
+    };
+}
+
+const BUTTON: Record<string, PaperButtonVariant> = { primary: "primary", outline: "outline", text: "text", danger: "danger" };
+
+const VIEWS: Record<string, Component<ViewProps>> = {
+    header: (props) => {
+        const r = read(props);
+        return <PaperPageHeader title={r.text("title")} subtitle={r.optional("subtitle")} icon={r.icon()} />;
+    },
+    text: (props) => {
+        const r = read(props);
+        return (
+            <PaperText preset={r.choice<PaperTextPreset>("style")} align={r.choice<Align>("align")}>
+                {r.text("text")}
+            </PaperText>
+        );
+    },
+    sectionHeader: (props) => {
+        const r = read(props);
+        return <PaperSectionHeader title={r.text("title")} icon={r.icon()} />;
+    },
+    link: (props) => {
+        const r = read(props);
+        return (
+            <PaperLink href={(r.prop("url") as string) || undefined} external>
+                {r.text("text")}
+            </PaperLink>
+        );
+    },
+    quote: (props) => {
+        const r = read(props);
+        return (
+            <PaperQuote variant={r.choice<PaperRole>("tone")} title={r.optional("title")} icon={r.icon()}>
+                {r.text("text")}
+            </PaperQuote>
+        );
+    },
+    markdown: (props) => {
+        const r = read(props);
+        return <PaperMarkdown text={r.text("text")} />;
+    },
+    code: (props) => {
+        const r = read(props);
+        return <PaperCode block>{r.text("text")}</PaperCode>;
+    },
+    icon: (props) => {
+        const r = read(props);
+        return <PaperIcon>{r.icon() ?? specOf("icon").icon}</PaperIcon>;
+    },
+    avatar: (props) => {
+        const r = read(props);
+        return <PaperAvatar src={(r.prop("url") as string) || undefined} shape={r.choice<"circle" | "square">("shape")} size="large" />;
+    },
+    video: (props) => {
+        const r = read(props);
+        return (
+            <Show when={r.prop("url") as string} fallback={<NoMedia type="video" />}>
+                {(url) => <PaperVideo src={url()} />}
+            </Show>
+        );
+    },
+    audio: (props) => {
+        const r = read(props);
+        return (
+            <Show when={r.prop("url") as string} fallback={<NoMedia type="audio" />}>
+                {(url) => <PaperAudio src={url()} fullWidth />}
+            </Show>
+        );
+    },
+    button: (props) => {
+        const r = read(props);
+        const press = () => {
+            const event = props.node().event;
+            if (event !== undefined) r.source.fire?.(event);
+        };
+        return (
+            <PaperButton variant={BUTTON[r.choice<string>("style")]} onClick={press}>
+                <Show when={r.icon()}>{(icon) => <PaperIcon>{icon()}</PaperIcon>}</Show>
+                {r.text("label")}
+            </PaperButton>
+        );
+    },
+    stat: (props) => {
+        const r = read(props);
+        return <PaperStatTile label={r.text("label")} value={r.text("value")} icon={r.icon()} tone={r.choice<PaperRole>("tone")} />;
+    },
+    badge: (props) => {
+        const r = read(props);
+        return (
+            <PaperBadge variant={r.choice<PaperRole>("tone")} icon={r.icon()}>
+                {r.text("text")}
+            </PaperBadge>
+        );
+    },
+    progress: (props) => {
+        const r = read(props);
+        return <PaperProgress value={numberOf(r.prop("value"), r.source.values()) ?? 0} max={numberOf(r.prop("max"), r.source.values()) ?? 100} variant={r.choice<PaperRole>("tone")} />;
+    },
+    list: (props) => {
+        const r = read(props);
+        const items = () => listOf(r.prop("items"), r.source.values());
+        return (
+            <Show when={items().length > 0} fallback={<Show when={r.source.editing}>{<EmptyHint text={t("canvas.emptyList")} />}</Show>}>
+                <PaperTextList ordered={r.prop("ordered") === true}>
+                    <Index each={items()}>{(item) => <PaperTextList.Item>{item()}</PaperTextList.Item>}</Index>
+                </PaperTextList>
+            </Show>
+        );
+    },
+    emptyState: (props) => {
+        const r = read(props);
+        return <PaperEmptyState title={r.text("title")} description={r.optional("description")} icon={r.icon()} />;
+    },
+    card: (props) => {
+        const r = read(props);
+        const spacing = () => r.choice<Spacing>("spacing");
+        return (
+            <PaperCard surface={r.choice<PaperCardSurface>("background")} padding={SPACING[spacing()]}>
+                <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]}>
+                    <Children of={props.node} spacing={spacing()} empty={t("canvas.emptyCard")} />
+                </PaperFlex>
+            </PaperCard>
+        );
+    },
+    divider: () => <PaperSeparator />,
+    space: (props) => {
+        const r = read(props);
+        return <PaperSpacer size={SPACING[r.choice<Spacing>("size")]} />;
+    },
+    [STACK]: (props) => {
+        const row = () => axisOf(props.node()) === "row";
+        return (
+            <PaperFlex direction={row() ? "row" : "column"} gap={SPACING[props.spacing]} stackWhenNarrow={row()}>
+                <Children of={props.node} spacing={props.spacing} empty="" />
+            </PaperFlex>
+        );
+    },
+};
+
+/** A video or audio with no address yet: while editing, it says so; on the page, nothing. */
+function NoMedia(props: { type: "video" | "audio" }): JSX.Element {
+    const source = useSource();
+    const spec = specOf(props.type);
+    return (
+        <Show when={source.editing}>
+            <PaperEmptyState icon={spec.icon} title={spec.label()} description={t("canvas.noAddress")} />
+        </Show>
+    );
+}
+
+/**
+ * A component type drawn with its defaults, shrunk and inert: the library's
+ * live thumbnail. A container is drawn empty, as a new one starts.
+ */
+export function ComponentPreview(props: { type: string }): JSX.Element {
+    return (
+        <div class={styles.thumbnail} inert aria-hidden="true">
+            <Show when={props.type} keyed>
+                {(type) => {
+                    const node = createNode(type);
+                    const source: PageSource = { node: (id) => (id === node.id ? node : undefined), values: () => ({}), editing: false };
+                    return (
+                        <Source.Provider value={source}>
+                            <Node id={node.id} spacing="normal" axis="column" />
+                        </Source.Provider>
+                    );
+                }}
+            </Show>
+        </div>
+    );
+}

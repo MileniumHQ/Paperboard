@@ -1,0 +1,39 @@
+/* The layout glue between a page's nodes: each node sits in an item box.
+   PaperUI draws everything inside it. */
+
+.item {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* a block (a card, text, a stat) takes its share of a row and the whole
+   width of a column; an inline thing (a button, a badge) keeps its own size
+   and follows the container's Align */
+.grow {
+    flex: 1 1 0;
+    align-self: stretch;
+}
+
+.inline {
+    flex: 0 1 auto;
+}
+
+/* a node whose Show when doesn't hold now: still there to edit, set back */
+.unmet {
+    opacity: var(--paper-opacity-muted);
+}
+
+.page {
+    min-height: 100%;
+    box-sizing: border-box;
+}
+
+/* a library thumbnail: the component at its own size, shrunk, and inert */
+.thumbnail {
+    --builder-thumbnail-scale: 0.6;
+    zoom: var(--builder-thumbnail-scale);
+    pointer-events: none;
+    user-select: none;
+    width: 100%;
+}

@@ -157,5 +157,11 @@
     "editor": {
         "saveFailed": "No se pudo guardar la página",
         "valuesFailed": "No se pudieron leer los valores de la página"
+    },
+    "canvas": {
+        "emptyPage": "Arrastra un componente aquí",
+        "emptyCard": "Arrastra un componente a la tarjeta",
+        "emptyList": "Elige un valor de lista para sus elementos",
+        "noAddress": "Agrega su dirección en Configuración"
     }
 }

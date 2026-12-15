@@ -157,5 +157,11 @@
     "editor": {
         "saveFailed": "Impossible d’enregistrer la page",
         "valuesFailed": "Impossible de lire les valeurs de la page"
+    },
+    "canvas": {
+        "emptyPage": "Glissez un composant ici",
+        "emptyCard": "Glissez un composant dans la carte",
+        "emptyList": "Choisissez une valeur de liste pour ses éléments",
+        "noAddress": "Ajoutez son adresse dans Paramètres"
     }
 }
