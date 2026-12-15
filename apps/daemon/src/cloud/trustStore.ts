@@ -41,6 +41,7 @@ import {
     type RelyingParty,
     relyingPartyOf,
     MESH_PASSKEYS_MAX,
+    parseJson,
     settleMesh,
     type SignedLinkRecord,
     signedLinkRecord,
@@ -56,7 +57,7 @@ import {
 } from "@mileniumhq/paperapi/cloud/trust";
 import { base64UrlDecode, base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import { logger } from "../core/logger";
-import { readStateFileSync, writeJsonAtomicSync } from "../core/storage";
+import { writeJsonAtomicSync } from "../core/storage";
 import { ensurePrivateDir } from "../core/paths";
 
 export const CLOUD_TRUST_FILE = "cloud_trust.json";
@@ -64,11 +65,13 @@ export const CLOUD_TRUST_FILE = "cloud_trust.json";
 const LEFT_MAX = 64;
 const REVOKED_MAX = 1024;
 const GRANTS_MAX = 256;
+/** far past what the file holds at its limits; a bigger one isn't this file */
+const TRUST_FILE_MAX_BYTES = 16 * 1024 * 1024;
 
 /** Why a trust change was refused; `code` goes to the desktop as is. */
 export class TrustRefusal extends Error {
     constructor(
-        readonly code: "link_not_started" | "mesh_changed" | "not_linked" | "unknown_passkey" | "last_passkey" | "too_many_passkeys",
+        readonly code: "link_not_started" | "mesh_changed" | "not_linked" | "unknown_passkey" | "last_passkey" | "too_many_passkeys" | "trust_unreadable",
         message: string,
     ) {
         super(message);
@@ -220,7 +223,24 @@ export class CloudTrustStore {
     constructor(dir: string) {
         ensurePrivateDir(dir);
         this.filePath = path.join(dir, CLOUD_TRUST_FILE);
-        this.state = readStateFileSync<TrustState>(this.filePath, structuredClone(EMPTY_STATE), "cloud trust store", isTrustState);
+        try {
+            this.state = readTrustFile(this.filePath);
+        } catch (err) {
+            this.state = structuredClone(EMPTY_STATE);
+            this.unreadable = this.unreadableFile(err);
+        }
+    }
+
+    /**
+     * Why the trust file can't be used, once it's found unreadable. Only a
+     * missing file starts fresh: one that's there but won't read holds this
+     * computer's identity and mesh, so Cloud stays off and nothing writes over
+     * it until someone fixes or removes it.
+     */
+    private unreadable: TrustRefusal | null = null;
+
+    private unreadableFile(err: unknown): TrustRefusal {
+        return new TrustRefusal("trust_unreadable", `Paperboard Cloud is off: ${this.filePath} can't be read (${err instanceof Error ? err.message : String(err)})`);
     }
 
     /** Loads the identity key and the mesh, making each the first time. Everything else waits for it. */
@@ -232,6 +252,7 @@ export class CloudTrustStore {
     }
 
     private async load(): Promise<void> {
+        if (this.unreadable) throw this.unreadable;
         this.identity = await this.loadIdentity();
         this.ownComputerId = await computerIdOf(this.identity.publicKeyBase64Url);
         this.ownToken();
@@ -240,11 +261,11 @@ export class CloudTrustStore {
         if (stored) {
             try {
                 this.mesh = await meshFrom(stored);
-                return;
             } catch (err) {
-                // quiet: the file was written here; a mesh it can't read anymore gives way to a lone one, which paired computers hand theirs over to
-                logger.error("[CloudTrustStore] the kept mesh can't be read; starting a new one:", err);
+                this.unreadable = this.unreadableFile(err);
+                throw this.unreadable;
             }
+            return;
         }
         await this.#take({ ...(await MeshKey.create()), secret: freshSecret(), endorsed: false, left: [], rotatedHere: false });
     }
@@ -595,6 +616,7 @@ export class CloudTrustStore {
 
     /** Writes the next state, then takes it: a failed write leaves the old one in memory as on disk. */
     private commit(next: TrustState): void {
+        if (this.unreadable) throw this.unreadable;
         ensurePrivateDir(path.dirname(this.filePath));
         writeJsonAtomicSync(this.filePath, next, { mode: 0o600 });
         if (process.platform !== "win32") {
@@ -617,7 +639,13 @@ export class CloudTrustStore {
     private async loadIdentity(): Promise<DaemonIdentityKeyPair> {
         const kept = this.state.identityKey;
         if (kept) {
-            const privateKey = await crypto.subtle.importKey("pkcs8", base64UrlDecode(kept.privateKeyPkcs8), { name: "Ed25519" }, false, ["sign"]);
+            let privateKey: CryptoKey;
+            try {
+                privateKey = await crypto.subtle.importKey("pkcs8", base64UrlDecode(kept.privateKeyPkcs8), { name: "Ed25519" }, false, ["sign"]);
+            } catch (err) {
+                this.unreadable = this.unreadableFile(err);
+                throw this.unreadable;
+            }
             return { publicKeyRaw: base64UrlDecode(kept.publicKey), publicKeyBase64Url: kept.publicKey, privateKey };
         }
         const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
@@ -629,14 +657,17 @@ export class CloudTrustStore {
     }
 }
 
-function isTrustState(value: unknown): value is TrustState {
+/** the trust file as kept; a missing one is fresh, and one that won't read throws */
+function readTrustFile(file: string): TrustState {
+    let raw: string;
     try {
-        trustState(value, "trust");
-        return true;
-    } catch {
-        // quiet: readStateFileSync sets the unreadable file aside and says so
-        return false;
+        raw = fs.readFileSync(file, "utf8");
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return structuredClone(EMPTY_STATE);
+        throw err;
     }
+    // the codec holds version to 3
+    return { ...decode(trustState, parseJson(raw, TRUST_FILE_MAX_BYTES), "trust"), version: 3 };
 }
 
 async function meshFrom(stored: StoredMesh): Promise<Mesh> {

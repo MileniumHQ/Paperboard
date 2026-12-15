@@ -8,10 +8,12 @@ import { pairCranes } from "testkit/pairing";
 import { expectTrustUnchanged, installPasskeys, lies, lyingCloud, VirtualPasskey, type CloudRoute } from "testkit/lyingCloud";
 import { waitFor, TEST_TIMEOUT_MS } from "testkit/wait";
 import { describe, expect, test } from "bun:test";
+import * as fs from "fs";
 import * as path from "path";
 import { approveDevice, type McpGrant, passkeyAssert, readApprovalFragment, relyingPartyOf, untrusted } from "@mileniumhq/paperapi/cloud/trust";
 import type { ServerWebSocket } from "bun";
 import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
+import { CLOUD_TRUST_FILE } from "../src/cloud/trustStore";
 import { readTlsCert } from "../src/security/tlsIdentity";
 
 // paired computers hand the mesh on as it changes, not on their minute-long rounds
@@ -242,6 +244,22 @@ describe("Linking paired computers", () => {
             await fake.cloud.close();
         }
     }, TEST_TIMEOUT_MS * 2);
+
+    test("a trust file that won't read keeps Cloud off: every route answers why, and the file stays as it was", async () => {
+        const dir = dataDir();
+        const file = path.join(dir, "local", CLOUD_TRUST_FILE);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, "{\"version\": 3, \"identi");
+        const crane = await startCrane({ dataDir: dir });
+        try {
+            for (const [route, body] of [["status"], ["link/start", { cloudOrigin: "https://cloud.paperboard.test", appOrigin: "https://app.paperboard.test" }], ["grants/revoke", { grantId: fill(12) }]] as const) {
+                expect(await cloudRoute(crane, route, body)).toEqual({ status: 400, body: { error: "trust_unreadable", message: expect.stringContaining(CLOUD_TRUST_FILE) } });
+            }
+        } finally {
+            await crane.stop();
+        }
+        expect(fs.readFileSync(file, "utf8")).toBe("{\"version\": 3, \"identi");
+    }, TEST_TIMEOUT_MS);
 
     test("the local routes take only the host credential and refuse a link nobody started", async () => {
         const crane = await startCrane({ dataDir: dataDir() });

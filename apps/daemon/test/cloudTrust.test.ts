@@ -121,6 +121,38 @@ describe("linking", () => {
         expect((await reloaded.link())!.controllers.map((c) => c.credentialId).sort()).toEqual([owner.credentialId, laptop.credentialId].sort());
     });
 
+    test("a trust file that won't read keeps Cloud off and is never written over", async () => {
+        const unreadable = async (dir: string) => {
+            const file = path.join(dir, "local", CLOUD_TRUST_FILE);
+            const bytes = fs.readFileSync(file);
+            const store = new CloudTrustStore(path.join(dir, "local"));
+            expect(await refusalOf(() => store.ready())).toBe("trust_unreadable");
+            expect(await refusalOf(() => store.startLink({ cloudOrigin: APP, appOrigin: APP }))).toBe("trust_unreadable");
+            expect(() => store.revokeGrant(fill(12))).toThrow(TrustRefusal);
+            expect(fs.readFileSync(file)).toEqual(bytes);
+            expect(fs.readdirSync(path.join(dir, "local"))).toEqual([CLOUD_TRUST_FILE]);
+        };
+
+        // not JSON
+        const torn = dataDir();
+        await freshStore(torn);
+        fs.writeFileSync(path.join(torn, "local", CLOUD_TRUST_FILE), "{\"version\": 3, \"identi");
+        await unreadable(torn);
+
+        // JSON, but its mesh record isn't signed by its mesh key
+        const forged = dataDir();
+        const store = await freshStore(forged);
+        const file = path.join(forged, "local", CLOUD_TRUST_FILE);
+        const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+        kept.mesh.record.record.epoch += 1;
+        fs.writeFileSync(file, JSON.stringify(kept));
+        await unreadable(forged);
+        // and fixing the file brings the same computer back
+        kept.mesh.record.record.epoch -= 1;
+        fs.writeFileSync(file, JSON.stringify(kept));
+        expect((await freshStore(forged)).computerId()).toBe(store.computerId());
+    });
+
     test("the account Cloud names is only a label: another account never drops a passkey", async () => {
         const store = await freshStore();
         const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);

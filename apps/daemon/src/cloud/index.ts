@@ -109,8 +109,8 @@ export class DaemonCloud {
                 this.follow();
             })
             .catch((err) => {
-                // quiet: no one to tell at startup; Cloud stays off and the account shows the computer as not linked
-                logger.error("[DaemonCloud] this computer's Cloud trust didn't load:", err);
+                // quiet: the failure stands: Cloud stays off, and every /cloud/* route answers it to the app
+                logger.error("[DaemonCloud] this computer's Cloud trust didn't load; Cloud stays off:", err);
             });
     }
 
