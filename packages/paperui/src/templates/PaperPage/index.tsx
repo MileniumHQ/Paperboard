@@ -1,5 +1,5 @@
 import styles from "./index.module.css";
-import { createSignal, onCleanup, onMount, splitProps, type JSX, type ParentProps } from "solid-js";
+import { splitProps, type JSX, type ParentProps } from "solid-js";
 import { resolveSpacing } from "../../utils/theme";
 import {
     resolveLayoutStyles,
@@ -8,7 +8,7 @@ import {
 import type { PaperSpacing } from "../../types";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
-import { PAPER_PANEL_COMPACT_WIDTH } from "../PaperPanel";
+import { createElementNarrow } from "../../utils/elementNarrow";
 
 export type PaperPageWidth = "standard" | "wide" | "full";
 
@@ -56,24 +56,7 @@ export function PaperPage(props: ParentProps<PaperPageProps>) {
         "overflowY",
     ]);
 
-    const [narrow, setNarrow] = createSignal(
-        typeof window !== "undefined" && window.innerWidth < PAPER_PANEL_COMPACT_WIDTH,
-    );
-
-    onMount(() => {
-        if (!ref) return;
-        const measure = (width: number) => {
-            if (width > 0) setNarrow(width < PAPER_PANEL_COMPACT_WIDTH);
-        };
-        measure(ref.getBoundingClientRect().width);
-        if (typeof ResizeObserver === "undefined") return;
-        const observer = new ResizeObserver((items) => {
-            const w = items[0]?.borderBoxSize?.[0]?.inlineSize ?? ref?.getBoundingClientRect().width;
-            if (typeof w === "number") measure(w);
-        });
-        observer.observe(ref);
-        onCleanup(() => observer.disconnect());
-    });
+    const narrow = createElementNarrow(() => ref);
 
     const assignRef = (el: HTMLDivElement) => {
         ref = el;
