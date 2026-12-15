@@ -260,6 +260,22 @@ describe("pairing two lists", () => {
 		expect(done).toEqual(["reset"]);
 	});
 
+	// Inventory: Security — a computer removed while another was off isn't let in there before that one asked the others.
+	test("a starting computer lets no other in until its first round asked them what they know", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		await pair(a, b);
+		const presented = b.peers.peers().peers.find((p) => p.cert === a.cert)!.token;
+		a.peers.stop();
+		const again = computer(1, a.dir);
+		expect(again.auth.matchToken(presented)).toBeNull();
+		expect(again.auth.isHeldPeer(presented)).toBe(true);
+		await again.peers.start();
+		// b is asked (and is off): then it is let in, with the token it had
+		await waitFor("the first round to be over", () => again.auth.matchToken(presented) !== null);
+		expect(again.auth.isHeldPeer(presented)).toBe(false);
+		expect(again.letsIn()).toBe(1);
+	});
+
 	test("a removed computer hears it from any other, and is let in by none", async () => {
 		const [a, b, c] = [computer(1), computer(2), computer(3)];
 		await pair(a, b);

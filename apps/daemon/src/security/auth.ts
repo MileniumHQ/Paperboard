@@ -163,12 +163,47 @@ export class PaperCraneAuth extends EventEmitter {
     // exactly ONE constant-time secretsMatch against the found entry, so the
     // per-request work does not scale with vault size
     public matchToken(token?: unknown): AuthorizedToken | null {
+        const entry = this.findToken(token);
+        return entry && !(entry.peer && this.peersHeld) ? entry : null;
+    }
+
+    private findToken(token?: unknown): AuthorizedToken | null {
         if (typeof token !== "string" || !token) return null;
         const entry = this.tokenIndex.get(this.tokenHash(token));
         if (entry && !this.isOver(entry) && secretsMatch(entry.token, token)) {
             return entry;
         }
         return null;
+    }
+
+    // Another computer's token lets nothing in while this daemon starts: it
+    // first hears from the others whether one was removed while it was off.
+    private peersHeld: { over: Promise<void>; release: () => void } | null = null;
+
+    public holdPeers(): void {
+        if (this.peersHeld) return;
+        const { promise: over, resolve: release } = Promise.withResolvers<void>();
+        this.peersHeld = { over, release };
+    }
+
+    public releasePeers(): void {
+        this.peersHeld?.release();
+        this.peersHeld = null;
+    }
+
+    /** a computer's token that would let it in once this daemon has heard from the others */
+    public isHeldPeer(token?: unknown): boolean {
+        return this.peersHeld !== null && this.findToken(token)?.peer === true;
+    }
+
+    /** waits, when this token is held, until it's let in or taken back */
+    public async peerLetIn(token?: unknown): Promise<void> {
+        if (this.isHeldPeer(token)) await this.peersHeld!.over;
+    }
+
+    /** whether this exact token was let in, held or not */
+    public hasToken(token: string): boolean {
+        return this.authorizedTokens.has(token);
     }
 
     private isOver(entry: AuthorizedToken): boolean {

@@ -248,7 +248,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
     // network that brings no credential gets the pre-auth size, for good.
     const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer, network: boolean, done: (ws: WebSocket) => void) => {
         const presented = req.headers[UPGRADE_TOKEN_HEADER];
-        if (!network || auth.noAuth || (typeof presented === "string" && auth.matchToken(presented))) {
+        if (!network || auth.noAuth || (typeof presented === "string" && (auth.matchToken(presented) || auth.isHeldPeer(presented)))) {
             wss.handleUpgrade(req, socket, head, done);
             return;
         }

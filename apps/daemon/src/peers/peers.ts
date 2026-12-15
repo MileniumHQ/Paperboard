@@ -87,7 +87,8 @@ const icons = (icon: PaperSymbol, customIcon: PaperSymbol | null | undefined) =>
 const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
 const ROUND_EVERY_MS = 60_000;
-// how long a removal waits for the computers that stay to hear it before it names the ones that haven't
+// how long a removal waits for the computers that stay to hear it before it names the ones that haven't, and a
+// starting daemon for its first round before it lets the others in (one that's starting asks this one itself)
 const HEAR_WAIT_MS = 15_000;
 const TELL_AFTER_MS = 150;
 // what a pairing sends of the list fits the frame a socket takes before it
@@ -165,6 +166,9 @@ export class Peers extends EventEmitter {
         options.auth.on("revoked", this.onRevoked);
         options.auth.on("paired", this.onPaired);
         options.auth.on("pairingCancelled", this.codeOver);
+        // a computer removed while this one was off still holds a token here: none lets anything in until
+        // the first round asked the others what they know (start)
+        options.auth.holdPeers();
     }
 
     /** the daemon runs: the network port it had opens again, and the others are asked what's new */
@@ -173,6 +177,8 @@ export class Peers extends EventEmitter {
         // the removal of this computer was saved, and it ended before it left
         if (this.isRemoved() && this.others().length > 0) this.leave();
         else this.letInListed();
+        // the first round's answers, each within HEAR_WAIT_MS; those that are off don't hold the others up longer
+        const first = Promise.all(this.others().map((line) => this.heard(printIn(line))));
         try {
             if (this.options.network.isKept()) {
                 if (this.inUse()) await this.options.network.open();
@@ -180,6 +186,7 @@ export class Peers extends EventEmitter {
             }
         } finally {
             this.round();
+            void first.then(() => this.options.auth.releasePeers());
         }
     }
 
@@ -958,7 +965,7 @@ export class Peers extends EventEmitter {
         const listed = new Map(this.others().map((line) => [this.tokensFor(factsIn(line).cert).ours, factsIn(line).name]));
         for (const token of this.options.auth.peerGrants()) if (!listed.has(token)) this.options.auth.revokeToken(token);
         for (const [ours, name] of listed) {
-            if (this.options.auth.matchToken(ours)) continue;
+            if (this.options.auth.hasToken(ours)) continue;
             try { this.options.auth.grant(ours, name); }
             catch (err) { logger.error(`[peers] ${name} isn't let in:`, err); }
         }
