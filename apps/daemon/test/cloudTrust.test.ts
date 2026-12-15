@@ -298,7 +298,7 @@ describe("Cloud's answers never erase trust", () => {
 });
 
 describe("the mesh across paired computers", () => {
-    test("pairing hands over the whole mesh: a joiner takes the group's link, and an unlinked group takes a linked joiner's", async () => {
+    test("pairing hands over the whole mesh: a joiner takes the group's link, and an unlinked group takes a linked joiner's while it still can", async () => {
         const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
         const a = await freshStore();
         const b = await freshStore();
@@ -321,6 +321,20 @@ describe("the mesh across paired computers", () => {
         await hand(c, d, "sync");
         expect(c.meshView().meshId).toBe(e.meshView().meshId);
         expect(d.meshView().meshId).toBe(e.meshView().meshId);
+
+        // a group that unpaired someone can't take another mesh as it keeps up, so a linked joiner takes the group's
+        const f = await freshStore();
+        const g = await freshStore();
+        await hand(f, g, "join");
+        await f.rotateMesh();
+        await hand(f, g, "sync");
+        const h = await freshStore();
+        await linkGenuinely(h, owner);
+        expect(await hand(f, h, "join")).toBe(true);
+        expect(h.meshView().meshId).toBe(f.meshView().meshId);
+        expect(h.isLinked()).toBe(false);
+        expect(await hand(h, f, "sync")).toBe(false);
+        expect(g.meshView().meshId).toBe(f.meshView().meshId);
     });
 
     test("unlinking and removing a passkey spread to paired computers; the last passkey can't be removed", async () => {

@@ -472,12 +472,13 @@ export class CloudTrustStore {
      * A paired computer's mesh. A rotation, the same mesh or a sibling rotation
      * settle by the door's rule (settleMesh). Two unrelated meshes meet when
      * computers pair (`join`): the group's wins, unless only the joiner's is
-     * linked; the group then takes it as it keeps up. Keeping up (`sync`), only a
-     * mesh never linked or rotated (epoch 0) gives way to an unrelated one, as
-     * on computers that paired before they had one (the greater id between
-     * two of those): a computer taken out keeps its own key and its token at
-     * a computer that hasn't heard yet, and must not hand a mesh of its own
-     * through it. Whether anything changed.
+     * linked and the group's was never linked or rotated (epoch 0), so the
+     * group can still take it as it keeps up. Keeping up (`sync`), only a mesh
+     * at epoch 0 gives way to an unrelated one, as on computers that paired
+     * before they had one (the greater id between two of those): a computer
+     * taken out keeps its own key and its token at a computer that hasn't
+     * heard yet, and must not hand a mesh of its own through it. Whether
+     * anything changed.
      */
     takeMesh(handed: Untrusted, how: "join" | "sync"): Promise<boolean> {
         return this.serial(async () => {
@@ -497,7 +498,7 @@ export class CloudTrustStore {
                 || mineRecord.lineage.some((m) => theirRecord.lineage.includes(m));
             if (!related) {
                 const theirsWins = how === "join"
-                    ? theirRecord.linked !== null || mineRecord.linked === null
+                    ? !(mineRecord.linked !== null && theirRecord.linked === null && theirRecord.epoch === 0)
                     : mineRecord.epoch === 0 && (theirRecord.epoch > 0 || theirsId > mineId);
                 if (!theirsWins) return false;
                 await this.#take(offered);
