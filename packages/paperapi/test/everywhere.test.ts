@@ -34,8 +34,8 @@ afterEach(async () => {
 });
 
 const COMPUTERS = [
-    { id: "own", name: "Own", icon: "computer", isThis: true },
-    { id: "far", name: "Far", icon: "dns", isThis: false },
+    { id: "own", name: "Own", icon: "computer", isThis: true, online: true },
+    { id: "far", name: "Far", icon: "dns", isThis: false, online: true },
 ];
 const waitFor = async (what: string, check: () => boolean) => {
     const until = Date.now() + 10_000;
@@ -246,7 +246,7 @@ describe("another computer's mirror", () => {
     });
 
     test("what is kept fits in a config file: a list too big beside the others is left out", async () => {
-        const two = [...COMPUTERS, { id: "near", name: "Near", icon: "dns", isThis: false }];
+        const two = [...COMPUTERS, { id: "near", name: "Near", icon: "dns", isThis: false, online: true }];
         const { all, set } = await open(() => ({ items: ["small"], done: false }));
         set(two);
         server.emit(PEERS_EVENT, {});

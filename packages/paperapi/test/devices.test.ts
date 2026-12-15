@@ -21,8 +21,8 @@ afterEach(async () => {
     await server.close();
 });
 
-const OWN = { id: "own", name: "Own", icon: "computer", isThis: true };
-const FAR = { id: "far", name: "Far", icon: "dns", isThis: false };
+const OWN = { id: "own", name: "Own", icon: "computer", isThis: true, online: true };
+const FAR = { id: "far", name: "Far", icon: "dns", isThis: false, online: true };
 const device = (computer: string, name: string) => ({ computer, id: `storage-${name}`, kind: "storage", name, mount: `/media/${name}`, space: { total: 100, free: 40 } });
 
 const waitFor = async (what: string, check: () => boolean) => {

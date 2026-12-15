@@ -606,7 +606,7 @@ export interface RpcResults {
     /** each arrangement as it was last saved on any of them, null where none was; `computerId` is this computer's */
     "home:get": { layouts: Record<HomeLayoutName, unknown>; computerId: string };
     "home:set": Success;
-    "computers:list": { computers: { id: string; name: string; icon: PaperSymbol; isThis: boolean }[] };
+    "computers:list": { computers: { id: string; name: string; icon: PaperSymbol; isThis: boolean; online: boolean }[] };
     "peer:list": { icon: PaperSymbol; customIcon?: PaperSymbol; peers: PeerRecord[]; over: string[]; open: boolean };
     "peer:invite": { lines: SharedLine[]; cert: string; id: string };
     "peer:code-show": { code: string; name: string; address: string; until: number };

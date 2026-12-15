@@ -3,7 +3,8 @@
 // The actions the RPC table marks cloud: "deny" (credential minting, pairing,
 // trust management, proxying) and nested/tunneled frames are refused, normal panel
 // scope checks stay in force, and HTTP through the tunnel serves only
-// normalized panel asset reads with fixed headers and no redirects.
+// normalized panel asset reads with fixed headers and no redirects: this
+// computer's, or another computer's of the mesh, which it brings over.
 
 import * as fs from "fs";
 import * as path from "path";
@@ -14,6 +15,9 @@ import { isMissingPathError } from "../core/pathContainment";
 import { unrefTimer } from "../core/storage";
 import { decodePathSegments, resolveLocalPanelFile } from "../panels/panelAssets";
 import { buildPanelCsp } from "../panels/panelNet";
+import { pinnedRequest } from "../security/pinnedTls";
+import { remoteHosts, type RemoteEntry } from "../system/remotes";
+import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import type { CraneStream, CraneStreamPeer, RelayTunnelHandlers, TunnelHttpRequest, TunnelHttpResponse, TunnelRpcRequest, TunnelRpcResponse } from "./relayClient";
 
 /**
@@ -23,6 +27,9 @@ import type { CraneStream, CraneStreamPeer, RelayTunnelHandlers, TunnelHttpReque
 export const MAX_TUNNEL_HTTP_BODY = Math.floor(((SESSION_MAX_FRAME_BYTES - 8192) * 3) / 4);
 
 const REMOTE_RPC_TIMEOUT_MS = 30_000;
+const PEER_ASSET_TIMEOUT_MS = 30_000;
+// what passes from another computer's answer: what its own daemon set, never a cookie or a redirect
+const PEER_ASSET_HEADERS = ["content-type", "content-length", "cache-control", "etag", "last-modified", "content-security-policy"];
 const MAX_IF_NONE_MATCH_LENGTH = 512;
 
 /**
@@ -72,15 +79,22 @@ function readIfNoneMatch(headers: Record<string, string>): string | null {
     return null;
 }
 
+/** the mesh's other computers, as the shared list has them: the only ones panel files are brought from */
+export interface MeshComputers {
+    remote(id: string): RemoteEntry | undefined;
+}
+
 /**
  * Restricted HTTP asset handler for the E2E tunnel.
  * - Only GET and HEAD are allowed.
- * - Only normalized `/panel/<panelId>/<subpath>` routes are allowed (no query/hash, no traversal, no `/cloud/`, `/dav/`, `/mcp`, etc.).
+ * - Only normalized `/panel/<panelId>/<subpath>` routes are allowed (no query/hash, no traversal, no `/cloud/`, `/dav/`, `/mcp`, etc.),
+ *   and `/peer/<computerId>/panel/<panelId>/<subpath>` for a computer on the shared list.
  * - Only `if-none-match` is read from request headers; response headers are fixed.
  * - Reads directly from disk via `resolveLocalPanelFile` — no loopback proxy, no host bearer, no redirects.
  */
 export async function dispatchRemoteAssetHttp(
     panelsDir: string,
+    mesh: MeshComputers,
     req: TunnelHttpRequest,
 ): Promise<TunnelHttpResponse> {
     const method = (req.method || "").toUpperCase();
@@ -106,6 +120,9 @@ export async function dispatchRemoteAssetHttp(
     }
     if (url.origin !== "http://remote.invalid" || url.search !== "" || url.hash !== "") {
         return plainResponse(403, "Forbidden");
+    }
+    if (url.pathname.startsWith("/peer/")) {
+        return peerAsset(mesh, method, url.pathname.slice("/peer/".length));
     }
     if (!url.pathname.startsWith("/panel/")) {
         return plainResponse(403, "Forbidden");
@@ -192,6 +209,60 @@ export async function dispatchRemoteAssetHttp(
     }
 }
 
+/**
+ * A panel file of another computer of the mesh, read from its daemon's own
+ * `/panel/` route over its pinned certificate with the peer token, as the
+ * desktop app's panel protocol reads it. Only computers on the shared list are
+ * reached (never one only the app paired), the path is rebuilt from checked
+ * segments, nothing the browser sent is passed on, and only the file's own
+ * headers come back, with the CSP the serving computer derived for it.
+ */
+async function peerAsset(mesh: MeshComputers, method: string, encoded: string): Promise<TunnelHttpResponse> {
+    const parts = decodePathSegments(encoded);
+    if (!parts || parts.length < 3 || parts[1] !== "panel") return plainResponse(400, "Malformed panel file path");
+    const [computerId, , panelId, ...rest] = parts as [string, string, string, ...string[]];
+    if (!isPanelId(panelId)) return plainResponse(400, "Invalid panel id");
+    const subPath = rest.length === 0 || (rest.length === 1 && rest[0] === "") ? ["index.html"] : rest;
+    if (subPath.some((segment) => segment === "" || segment === "." || segment === ".." || segment.includes("\0"))) {
+        return plainResponse(403, "Forbidden");
+    }
+    const computer = mesh.remote(computerId);
+    if (!computer?.token) return plainResponse(404, "Unknown computer");
+
+    const route = `/panel/${[panelId, ...subPath].map(encodeURIComponent).join("/")}`;
+    let lastError: unknown;
+    for (const host of remoteHosts(computer)) {
+        const where = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+        let res: Awaited<ReturnType<typeof pinnedRequest>>;
+        try {
+            res = await pinnedRequest(`https://${where}:${computer.port}${route}`, computer.cert, {
+                method,
+                headers: { Authorization: `Bearer ${computer.token}` },
+                timeoutMs: PEER_ASSET_TIMEOUT_MS,
+                maxBytes: MAX_TUNNEL_HTTP_BODY,
+            });
+        } catch (err) {
+            // quiet: its next address is tried, and the last one's failure is answered
+            lastError = err;
+            continue;
+        }
+        if (res.status >= 300 && res.status < 400) return plainResponse(502, `${computer.name ?? computerId} answered with a redirect`);
+        const headers: Record<string, string> = { "x-content-type-options": "nosniff" };
+        for (const name of PEER_ASSET_HEADERS) {
+            const value = res.headers[name];
+            if (typeof value === "string") headers[name] = value;
+        }
+        if (!res.ok) headers["content-type"] = "text/plain";
+        return {
+            status: res.status,
+            headers,
+            bodyBase64: method === "GET" && res.body.length > 0 ? res.body.toString("base64") : undefined,
+        };
+    }
+    const why = lastError instanceof Error ? lastError.message : String(lastError);
+    return plainResponse(502, `${computer.name ?? computerId} didn't answer: ${why}`);
+}
+
 const rpcResponseCodec = object({
     type: optional(text(32)),
     id: (v: unknown) => v,
@@ -263,6 +334,8 @@ export interface CreateRemoteTunnelHandlersOptions {
     panelsDir: string;
     /** In-process remote channel opener returned by `setupWebSocketServer`. */
     openRemoteChannel: OpenRemoteChannel;
+    /** The mesh's other computers, whose panel files are brought over. */
+    mesh?: MeshComputers;
     /** Optional timeout for one-shot RPC calls. */
     rpcTimeoutMs?: number;
 }
@@ -276,6 +349,6 @@ export function createRemoteTunnelHandlers(opts: CreateRemoteTunnelHandlersOptio
     return {
         onCraneStream: (peer: CraneStreamPeer): CraneStream => opts.openRemoteChannel(peer, principal),
         onRpcRequest: (req: TunnelRpcRequest) => dispatchRemoteRpc(opts.openRemoteChannel, req, principal, opts.rpcTimeoutMs),
-        onHttpRequest: (req: TunnelHttpRequest) => dispatchRemoteAssetHttp(opts.panelsDir, req),
+        onHttpRequest: (req: TunnelHttpRequest) => dispatchRemoteAssetHttp(opts.panelsDir, opts.mesh, req),
     };
 }

@@ -233,9 +233,12 @@ export class Peers extends EventEmitter {
     }
 
     /** every computer as a panel sees it, this one first */
-    computers(): { id: string; name: string; icon: PaperSymbol; isThis: boolean }[] {
+    computers(): { id: string; name: string; icon: PaperSymbol; isThis: boolean; online: boolean }[] {
         const others = this.group().sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-        return [{ id: this.ownId(), name: this.ownName(), icon: this.ownIcon(), isThis: true }, ...others.map((other) => ({ ...other, isThis: false }))];
+        return [
+            { id: this.ownId(), name: this.ownName(), icon: this.ownIcon(), isThis: true, online: true },
+            ...others.map((other) => ({ ...other, isThis: false, online: !this.isDown(other.id) })),
+        ];
     }
 
     /** what every paired computer knows this one by */

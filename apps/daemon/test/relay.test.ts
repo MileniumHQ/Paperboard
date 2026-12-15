@@ -46,6 +46,10 @@ import { blocksMcp } from "../src/mcp/server";
 import type { BlocksTools } from "../src/mcp/tools";
 import { PaperCraneAuth } from "../src/security/auth";
 import { setupWebSocketServer } from "../src/server/ws";
+import { createTlsIdentity } from "../src/security/tlsIdentity";
+import type { RemoteEntry } from "../src/system/remotes";
+import * as https from "https";
+import type { AddressInfo } from "net";
 
 const CLOUD_ORIGIN = "https://cloud.paperboard.test";
 const APP_ORIGIN = "https://app.paperboard.test";
@@ -581,6 +585,29 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
     });
 });
 
+// a computer reached only through the app's own pairing is no computer of the mesh
+const noMesh = { remote: (): RemoteEntry | undefined => undefined };
+
+/** another computer of the mesh, serving its panel files to its peer token as its daemon's /panel/ route does */
+async function meshComputer() {
+    const identity = createTlsIdentity();
+    const token = "pc_peer_token";
+    const asked: Array<{ path: string; headers: Record<string, unknown> }> = [];
+    const server = https.createServer({ key: identity.key, cert: identity.cert }, (req, res) => {
+        asked.push({ path: req.url ?? "", headers: { ...req.headers } });
+        if (req.headers.authorization !== `Bearer ${token}`) return void res.writeHead(401).end("Unauthorized");
+        if (req.url === "/panel/demo-panel/index.html") {
+            res.writeHead(200, { "content-type": "text/html", "content-security-policy": "default-src 'self'", "set-cookie": "a=b", "x-far": "1" });
+            return void res.end("<h1>Far</h1>");
+        }
+        if (req.url === "/panel/demo-panel/moved.js") return void res.writeHead(302, { location: "https://elsewhere.example/" }).end();
+        res.writeHead(404, { "content-type": "text/plain" }).end("File Not Found");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const entry: RemoteEntry = { id: "far", name: "Far", host: "127.0.0.1", port: (server.address() as AddressInfo).port, cert: identity.cert, token };
+    return { entry, asked, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+}
+
 describe("Remote operator dispatch (explicit principal, no host bearer, restricted asset HTTP)", () => {
     test("denies credential minting, pairing, trust management and delegation with zero handler calls, and tunnels only to the mesh", async () => {
         const dir = makeTempDir();
@@ -665,6 +692,7 @@ describe("Remote operator dispatch (explicit principal, no host bearer, restrict
         const handlers = createRemoteTunnelHandlers({
             panelsDir,
             openRemoteChannel: () => ({ send: () => undefined, close: () => undefined }),
+            mesh: noMesh,
         });
 
         // Valid GET asset
@@ -680,7 +708,7 @@ describe("Remote operator dispatch (explicit principal, no host bearer, restrict
         expect(Buffer.from(ok.bodyBase64!, "base64").toString("utf8")).toBe("<h1>Hello</h1>");
 
         // ETag conditional read returns 304
-        const notModified = await dispatchRemoteAssetHttp(panelsDir, {
+        const notModified = await dispatchRemoteAssetHttp(panelsDir, noMesh, {
             id: "h2",
             method: "GET",
             path: "/panel/demo-panel/index.html",
@@ -690,7 +718,7 @@ describe("Remote operator dispatch (explicit principal, no host bearer, restrict
         expect(notModified.bodyBase64).toBeUndefined();
 
         // Denied methods and routes
-        const post = await dispatchRemoteAssetHttp(panelsDir, {
+        const post = await dispatchRemoteAssetHttp(panelsDir, noMesh, {
             id: "h3",
             method: "POST",
             path: "/panel/demo-panel/index.html",
@@ -707,7 +735,7 @@ describe("Remote operator dispatch (explicit principal, no host bearer, restrict
             "/panel/demo-panel/index.html?token=1",
             "/panel/demo-panel/../../secret.txt",
         ]) {
-            const denied = await dispatchRemoteAssetHttp(panelsDir, {
+            const denied = await dispatchRemoteAssetHttp(panelsDir, noMesh, {
                 id: `bad-${badPath}`,
                 method: "GET",
                 path: badPath,
@@ -715,6 +743,60 @@ describe("Remote operator dispatch (explicit principal, no host bearer, restrict
             });
             expect(denied.status).toBeGreaterThanOrEqual(400);
             expect(denied.status).toBeLessThan(500);
+        }
+    });
+});
+
+describe("Mesh panel files through the tunnel", () => {
+    test("another computer's panel files come only from the shared list, over its pinned certificate, with only their own headers", async () => {
+        const panelsDir = path.join(makeTempDir(), "panels");
+        const far = await meshComputer();
+        // the same address, but a certificate that isn't the one paired
+        const impostor = { ...far.entry, id: "impostor", cert: createTlsIdentity().cert };
+        const mesh = { remote: (id: string) => [far.entry, impostor].find((entry) => entry.id === id) };
+        const get = (p: string, method = "GET") => dispatchRemoteAssetHttp(panelsDir, mesh, { id: p, method, path: p, headers: { authorization: "Bearer browser", cookie: "c=d", "x-evil": "1" } });
+        try {
+            const ok = await get("/peer/far/panel/demo-panel/index.html");
+            expect(ok.status).toBe(200);
+            expect(Buffer.from(ok.bodyBase64!, "base64").toString("utf8")).toBe("<h1>Far</h1>");
+            expect(ok.headers["content-security-policy"]).toBe("default-src 'self'");
+            expect(ok.headers["x-content-type-options"]).toBe("nosniff");
+            expect(ok.headers["set-cookie"]).toBeUndefined();
+            expect(ok.headers["x-far"]).toBeUndefined();
+            // the computer's root is its index, and nothing the browser sent went along: only the peer token
+            expect((await get("/peer/far/panel/demo-panel/")).status).toBe(200);
+            expect(far.asked.map((a) => a.path)).toEqual(["/panel/demo-panel/index.html", "/panel/demo-panel/index.html"]);
+            for (const { headers } of far.asked) {
+                expect(headers.authorization).toBe(`Bearer ${far.entry.token}`);
+                expect(headers.cookie).toBeUndefined();
+                expect(headers["x-evil"]).toBeUndefined();
+            }
+            expect((await get("/peer/far/panel/demo-panel/index.html", "HEAD")).bodyBase64).toBeUndefined();
+
+            far.asked.length = 0;
+            // a redirect isn't followed, and a pinned certificate that doesn't match gets nothing asked
+            expect((await get("/peer/far/panel/demo-panel/moved.js")).status).toBe(502);
+            expect((await get("/peer/impostor/panel/demo-panel/index.html")).status).toBe(502);
+            expect((await get("/peer/far/panel/demo-panel/missing.js")).status).toBe(404);
+            expect(far.asked.map((a) => a.path)).toEqual(["/panel/demo-panel/moved.js", "/panel/demo-panel/missing.js"]);
+
+            far.asked.length = 0;
+            for (const [bad, status] of [
+                ["/peer/paired-only/panel/demo-panel/index.html", 404],
+                ["/peer/far/panel/demo-panel/%2E%2E/%2E%2E/secret.txt", 400],
+                ["/peer/far/panel/demo-panel/a%2Fb", 400],
+                ["/peer/far/panel/Not%20A%20Panel/index.html", 400],
+                ["/peer/far/dav/session", 400],
+                ["/peer/far/panel/demo-panel/index.html?x=1", 403],
+            ] as const) {
+                expect({ bad, status: (await get(bad)).status }).toEqual({ bad, status });
+            }
+            expect((await get("/peer/far/panel/demo-panel/index.html", "POST")).status).toBe(405);
+            expect(far.asked).toEqual([]);
+            // a computer with no mesh behind it reaches none
+            expect((await dispatchRemoteAssetHttp(panelsDir, noMesh, { id: "n", method: "GET", path: "/peer/far/panel/demo-panel/index.html", headers: {} })).status).toBe(404);
+        } finally {
+            await far.close();
         }
     });
 });

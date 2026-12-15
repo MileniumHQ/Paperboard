@@ -68,7 +68,7 @@ export class DaemonCloud {
 
         this.relay = new CloudRelayClient({
             trustStore: this.trustStore,
-            handlers: createRemoteTunnelHandlers({ panelsDir: opts.panelsDir, openRemoteChannel: opts.openRemoteChannel }),
+            handlers: createRemoteTunnelHandlers({ panelsDir: opts.panelsDir, openRemoteChannel: opts.openRemoteChannel, mesh: opts.peers }),
             mcp: opts.mcp,
         });
 
