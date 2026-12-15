@@ -100,7 +100,7 @@ export function subscribeRevisioned<T extends { revision: number }>(
 // wire names (when it serves panels elsewhere) or /_panel/<computerId>/<panelId>/
 // on the shell's own origin, with the bridge key that a panel's page needs.
 export function panelUrl(computerId: string, panelId: string, subpath = ""): string {
-    const rest = subpath.replace(/^\.?\//, "");
+    const rest = subpath.replace(/^\.?\/+/, "");
     if (!isBrowserShell()) return `panel://${computerId}.${panelId}/${rest}`;
     const folder = window.paperboardShell?.panelFolder;
     if (folder) return `${folder(computerId, panelId)}${rest}`;
