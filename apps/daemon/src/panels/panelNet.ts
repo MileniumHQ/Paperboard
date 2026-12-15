@@ -20,7 +20,8 @@ export function buildPanelCsp(): string {
         // blob: and data: are bytes the panel already holds (a file it read, a
         // model's embedded buffer), which a preview reads back with fetch
         "connect-src 'self' panel: blob: data: ws://127.0.0.1:* ws://localhost:* http://127.0.0.1:* http://localhost:* https:",
-        "media-src 'self' panel: blob:",
+        // like img-src: video and audio a panel plays from the web (a page's player given an address)
+        "media-src 'self' panel: blob: https:",
         // a local web page shown in a panel (a page its service serves on loopback); it gets its own origin
         "frame-src 'self' panel: http://127.0.0.1:* http://localhost:* http://*.localhost:*",
     ].join("; ");
