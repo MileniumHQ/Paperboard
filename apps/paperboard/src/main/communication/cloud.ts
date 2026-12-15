@@ -8,8 +8,9 @@
 //   main alone polls Cloud and the renderer reads what it found), authenticated
 //   desktop actions, and linking this computer as part of signing in: the
 //   passkey that approves the sign-in in the browser signs the daemon's
-//   challenge too, and the daemon pins only that passkey. The daemon then
-//   links the computers paired with it (daemon/cloud/peerLink.ts).
+//   challenge too, and the daemon pins only that passkey. The link is the
+//   mesh's: every computer paired with this one links with it, and unlinking
+//   unlinks them all (daemon/cloud/meshLink.ts).
 
 import * as fs from "fs";
 import * as os from "os";
@@ -498,28 +499,19 @@ export class DesktopCloudManager {
                 this.onStateChanged(res.state);
                 return { state: res.state };
             }
-            case "computer.unlink": {
-                await this.cloudFetch<unknown>(
-                    `/v1/computers/${encodeURIComponent(req.computerId)}`,
-                    { method: "DELETE" },
-                );
-                // If unlinking this local computer, also clear its local trust store.
-                try {
-                    const creds = connectionPool.getClient("local").getLocalCredentials();
-                    if (creds) {
-                        const statusRes = await this.localFetch(creds, "status");
-                        if (statusRes.ok) {
-                            const localStatus = (await statusRes.json()) as { computerId?: string | null };
-                            if (localStatus.computerId === req.computerId) {
-                                await this.localFetch(creds, "unlink", { method: "POST" });
-                            }
-                        }
-                    }
-                } catch (err) {
-                    logger.warn("[Cloud] failed to clear local daemon trust after unlink:", err);
+            case "mesh.unlink": {
+                await this.cloudFetch<unknown>(`/v1/meshes/${encodeURIComponent(req.meshId)}`, { method: "DELETE" });
+                // this computer's mesh: its paired computers hear it from this one at once,
+                // and from Cloud's relay when it can't be reached
+                const daemon = await (this.deps.localDaemon ?? poolDaemon)();
+                const statusRes = await this.localFetch(daemon, "status");
+                if (!statusRes.ok) throw new Error(t("account.errors.computerStatus", { status: statusRes.status }));
+                const localStatus = (await statusRes.json()) as { meshId: string | null; cloudOrigin: string | null };
+                if (localStatus.meshId === req.meshId && localStatus.cloudOrigin === origin) {
+                    const unlinkRes = await this.localFetch(daemon, "unlink", { method: "POST" });
+                    if (!unlinkRes.ok) throw new Error(t("account.errors.computerStatus", { status: unlinkRes.status }));
                 }
-                const refreshed = await this.getState();
-                this.onStateChanged(refreshed);
+                this.onStateChanged(await this.getState());
                 return null;
             }
             case "mcp.revokeGrant": {
@@ -561,17 +553,15 @@ export class DesktopCloudManager {
             identityPublicKey: string;
             localComputerId: string;
             accountId: string | null;
-            meshId?: string | null;
+            meshId: string | null;
+            cloudOrigin: string | null;
         };
 
         const computerId = daemonStatus.localComputerId;
-        const existingMeshId =
-            (daemonStatus.accountId === accountState.account.id && daemonStatus.meshId) ||
-            accountState.computers.find((c) => c.meshId)?.meshId ||
-            `m-${crypto.randomBytes(8).toString("hex")}`;
+        // signing in again keeps the mesh; any other account or Cloud gets a new one
+        const keptMeshId = daemonStatus.accountId === accountState.account.id && daemonStatus.cloudOrigin === origin ? daemonStatus.meshId : null;
+        const meshId = keptMeshId ?? `m-${crypto.randomBytes(8).toString("hex")}`;
         const name = daemon.name || os.hostname();
-        // a computer the account already had keeps its Cloud link if this one fails
-        const wasLinked = accountState.computers.some((c) => c.id === computerId);
 
         const linked = await this.cloudFetch<{ computerId: string }>(
             "/v1/computers/link",
@@ -586,7 +576,7 @@ export class DesktopCloudManager {
                     identityPublicKey: daemonStatus.identityPublicKey,
                     daemonTokenHash: entry.daemonTokenHash,
                     pinnedPasskeyCount: 1,
-                    meshId: existingMeshId,
+                    meshId,
                 }),
             },
         );
@@ -602,7 +592,7 @@ export class DesktopCloudManager {
                     accountId: accountState.account.id,
                     cloudOrigin: origin,
                     appOrigin,
-                    meshId: existingMeshId,
+                    meshId,
                     passkey: { id: passkey.id, publicKeyCose: passkey.publicKeyCose, algorithm: passkey.algorithm, name: passkey.name },
                     assertion,
                     approvalNonce: proof.nonce,
@@ -616,30 +606,16 @@ export class DesktopCloudManager {
                 throw new Error(t("account.errors.pinFailed", { status: pinRes.status, detail: errText }));
             }
         } catch (err) {
-            // a paired computer linked this new one meanwhile: it is linked after all
-            if (!wasLinked && await this.forgetHalfLink(daemon, linked.computerId, accountState.account.id)) return;
+            // a computer that was in no mesh and never took the new one: the
+            // account doesn't show one it can't reach
+            if (daemonStatus.accountId === null) {
+                await this.cloudFetch<unknown>(`/v1/meshes/${encodeURIComponent(meshId)}`, { method: "DELETE" }).catch((deleteErr) => {
+                    // quiet: the link's own failure is what the person sees; this one leaves an entry they can unlink
+                    logger.warn("[Cloud] couldn't take back a half-made link:", deleteErr);
+                });
+            }
             throw err;
         }
-    }
-
-    // Cloud listed a computer that never took its link: take it back off, so
-    // the account doesn't show one it can't reach. Unlike unlinking it by
-    // hand, its paired computers may still link it. A paired computer may have
-    // linked it meanwhile: then it stays, and this says true. One that links
-    // it between the check and the delete heals itself: the relay hears the
-    // refusal, the computer unlinks, and the peer links it again.
-    private async forgetHalfLink(daemon: LocalDaemon, computerId: string, accountId: string): Promise<boolean> {
-        try {
-            const statusRes = await this.localFetch(daemon, "status");
-            if (!statusRes.ok) throw new Error(t("account.errors.computerStatus", { status: statusRes.status }));
-            const status = (await statusRes.json()) as { linked: boolean; computerId: string | null; accountId: string | null };
-            if (status.linked && status.computerId === computerId && status.accountId === accountId) return true;
-            await this.cloudFetch<unknown>(`/v1/computers/${encodeURIComponent(computerId)}?unfinished=1`, { method: "DELETE" });
-        } catch (err) {
-            // quiet: the link's own failure is what the person sees; this one only leaves a stale entry to remove
-            logger.warn("[Cloud] couldn't take back a half-made computer link:", err);
-        }
-        return false;
     }
 
     dispose(): void {

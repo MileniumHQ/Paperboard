@@ -1456,10 +1456,26 @@
         "offline": "Sin conexión",
         "computerSeen": "{os}, vista {when}",
         "unlink": "Desvincular",
-        "unlinkNamed": "Desvincular {name}",
-        "unlinkTitle": "¿Desvincular {name}?",
-        "unlinkBody": "No se podrá llegar a ella desde ningún lugar hasta que vuelvas a iniciar sesión en Paperboard. No se borra nada en ella.",
-        "unlinkFailed": "No se pudo desvincular la computadora",
+        "meshTitle": {
+            "one": "{name}",
+            "many": "{name} y {more} más",
+            "other": "{name} y {more} más"
+        },
+        "unlinkTitle": {
+            "one": "¿Desvincular {name}?",
+            "many": "¿Desvincular {count} computadoras?",
+            "other": "¿Desvincular {count} computadoras?"
+        },
+        "unlinkBody": {
+            "one": "No se podrá llegar a ella desde ningún lugar hasta que vuelvas a iniciar sesión en Paperboard. No se borra nada en ella.",
+            "many": "Se desvinculan juntas porque están vinculadas entre sí. No se podrá llegar a ellas desde ningún lugar hasta que vuelvas a iniciar sesión en Paperboard. No se borra nada en ellas.",
+            "other": "Se desvinculan juntas porque están vinculadas entre sí. No se podrá llegar a ellas desde ningún lugar hasta que vuelvas a iniciar sesión en Paperboard. No se borra nada en ellas."
+        },
+        "unlinkFailed": {
+            "one": "No se pudo desvincular la computadora",
+            "many": "No se pudieron desvincular las computadoras",
+            "other": "No se pudieron desvincular las computadoras"
+        },
         "signOutOthers": "Cerrar sesión en los demás dispositivos",
         "signOutOthersFailed": "No se pudo cerrar sesión en los demás dispositivos",
         "onlyThisDevice": "Solo tienes la sesión iniciada aquí.",

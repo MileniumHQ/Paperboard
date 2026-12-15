@@ -197,7 +197,7 @@ export function createCloudApi(options: CloudApiOptions) {
         paymentPortal: () => request<{ url: string }>("POST", "/v1/billing/payment-portal").then((got) => got.url),
 
         computers: () => request<{ computers: CloudComputer[] }>("GET", "/v1/computers").then((got) => got.computers),
-        unlinkComputer: (id: string) => request<{ ok: true }>("DELETE", `/v1/computers/${encodeURIComponent(id)}`),
+        unlinkMesh: (meshId: string) => request<{ ok: true }>("DELETE", `/v1/meshes/${encodeURIComponent(meshId)}`),
 
         mcpGrants: () => request<{ grants: McpGrantSummary[] }>("GET", "/v1/mcp/grants").then((got) => got.grants),
         revokeMcpGrant: (id: string) => request<{ ok: true }>("DELETE", `/v1/mcp/grants/${encodeURIComponent(id)}`),

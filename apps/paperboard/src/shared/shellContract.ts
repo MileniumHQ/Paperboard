@@ -186,7 +186,7 @@ export type CloudActionRequest =
     | { kind: "billing.paymentPortal" }
     | { kind: "session.rename"; sessionId: string; name: string }
     | { kind: "session.revoke"; sessionId: string }
-    | { kind: "computer.unlink"; computerId: string }
+    | { kind: "mesh.unlink"; meshId: string }
     | { kind: "mcp.revokeGrant"; grantId: string }
     | { kind: "openAccountInBrowser"; path?: string };
 

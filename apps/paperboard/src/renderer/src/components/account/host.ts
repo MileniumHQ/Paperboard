@@ -21,7 +21,8 @@ export interface AccountService {
     paymentPortal: () => Promise<void>;
     renameSession: (id: string, name: string) => Promise<CloudAccountState>;
     revokeSession: (id: string) => Promise<CloudAccountState>;
-    unlinkComputer: (id: string) => Promise<void>;
+    /** unlinks every computer in the mesh at once */
+    unlinkMesh: (meshId: string) => Promise<void>;
     revokeMcpGrant: (id: string) => Promise<void>;
     signOut: () => Promise<void>;
 }
@@ -95,7 +96,7 @@ export async function startDesktopCloud(): Promise<void> {
         paymentPortal: async () => void (await action({ kind: "billing.paymentPortal" })),
         renameSession: async (sessionId, name) => stateOf(await action({ kind: "session.rename", sessionId, name })),
         revokeSession: async (sessionId) => stateOf(await action({ kind: "session.revoke", sessionId })),
-        unlinkComputer: async (computerId) => void (await action({ kind: "computer.unlink", computerId })),
+        unlinkMesh: async (meshId) => void (await action({ kind: "mesh.unlink", meshId })),
         revokeMcpGrant: async (grantId) => void (await action({ kind: "mcp.revokeGrant", grantId })),
         signOut: () => ipc.invoke("cloud:signOut"),
     };
@@ -134,7 +135,7 @@ export function apiService(api: CloudApi, signOut: () => Promise<void>, open: (u
         paymentPortal: async () => open(await api.paymentPortal()),
         renameSession: (id, name) => api.renameSession(id, name),
         revokeSession: (id) => api.revokeSession(id),
-        unlinkComputer: async (id) => void (await api.unlinkComputer(id)),
+        unlinkMesh: async (id) => void (await api.unlinkMesh(id)),
         revokeMcpGrant: async (id) => void (await api.revokeMcpGrant(id)),
         signOut,
     };

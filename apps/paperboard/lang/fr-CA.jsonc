@@ -1456,10 +1456,26 @@
         "offline": "Hors ligne",
         "computerSeen": "{os}, vu {when}",
         "unlink": "Délier",
-        "unlinkNamed": "Délier {name}",
-        "unlinkTitle": "Délier {name}?",
-        "unlinkBody": "Il ne sera plus joignable de nulle part tant que vous ne vous reconnecterez pas à Paperboard. Rien n’y est supprimé.",
-        "unlinkFailed": "Impossible de délier l’ordinateur",
+        "meshTitle": {
+            "one": "{name}",
+            "many": "{name} et {more} autres",
+            "other": "{name} et {more} autres"
+        },
+        "unlinkTitle": {
+            "one": "Délier {name}?",
+            "many": "Délier {count} ordinateurs?",
+            "other": "Délier {count} ordinateurs?"
+        },
+        "unlinkBody": {
+            "one": "Il ne sera plus joignable de nulle part tant que vous ne vous reconnecterez pas à Paperboard. Rien n’y est supprimé.",
+            "many": "Ils sont jumelés, alors ils se délient ensemble. Ils ne seront plus joignables de nulle part tant que vous ne vous reconnecterez pas à Paperboard. Rien n’y est supprimé.",
+            "other": "Ils sont jumelés, alors ils se délient ensemble. Ils ne seront plus joignables de nulle part tant que vous ne vous reconnecterez pas à Paperboard. Rien n’y est supprimé."
+        },
+        "unlinkFailed": {
+            "one": "Impossible de délier l’ordinateur",
+            "many": "Impossible de délier les ordinateurs",
+            "other": "Impossible de délier les ordinateurs"
+        },
         "signOutOthers": "Déconnecter tous les autres appareils",
         "signOutOthersFailed": "Impossible de déconnecter les autres appareils",
         "onlyThisDevice": "Vous êtes connecté seulement ici.",

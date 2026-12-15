@@ -1467,10 +1467,22 @@
         "offline": "Offline",
         "computerSeen": "{os}, seen {when}",
         "unlink": "Unlink",
-        "unlinkNamed": "Unlink {name}",
-        "unlinkTitle": "Unlink {name}?",
-        "unlinkBody": "It can't be reached from anywhere until you sign in to Paperboard again. Nothing on it is removed.",
-        "unlinkFailed": "Couldn't unlink the computer",
+        "meshTitle": {
+            "one": "{name}",
+            "other": "{name} and {more} more"
+        },
+        "unlinkTitle": {
+            "one": "Unlink {name}?",
+            "other": "Unlink {count} computers?"
+        },
+        "unlinkBody": {
+            "one": "It can't be reached from anywhere until you sign in to Paperboard again. Nothing on it is removed.",
+            "other": "They're paired, so they unlink together. They can't be reached from anywhere until you sign in to Paperboard again. Nothing on them is removed."
+        },
+        "unlinkFailed": {
+            "one": "Couldn't unlink the computer",
+            "other": "Couldn't unlink the computers"
+        },
         "signOutOthers": "Sign out all other devices",
         "signOutOthersFailed": "Couldn't sign out the other devices",
         "onlyThisDevice": "You're signed in only here.",
