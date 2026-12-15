@@ -1,0 +1,376 @@
+// What crosses Cloud, as types and the strict codecs that read it. Every
+// signed value here is checked by the signing door (./door), never by its
+// reader; a decoded value is only well formed.
+import type { CloudSensitiveAction, WebAuthnAssertionPayload } from "../types";
+import { b64, b64_32, bool, CloudContractError, type Codec, int, list, nullable, object, oneOf, optional, origin, sortedSet, text } from "./codec";
+
+// ---------------------------------------------------------------------------
+// Error vocabulary: the codes the Worker answers with, the only ones clients map
+// ---------------------------------------------------------------------------
+
+export const CLOUD_ERROR_CODES = [
+    "account_exists",
+    "account_not_found",
+    "already_cancelled",
+    "already_current_email",
+    "already_handled",
+    "billing_issue_active",
+    "billing_not_configured",
+    "computer_already_linked",
+    "computer_offline",
+    "csrf_failed",
+    "email_delivery_failed",
+    "email_in_use",
+    "email_not_configured",
+    "forbidden",
+    "grant_expired",
+    "grant_mismatch",
+    "internal",
+    "invalid_action",
+    "invalid_challenge",
+    "invalid_client",
+    "invalid_client_metadata",
+    "invalid_code",
+    "invalid_daemon_token",
+    "invalid_email",
+    "invalid_envelope",
+    "invalid_grant",
+    "invalid_grant_signature",
+    "invalid_json",
+    "invalid_origin",
+    "invalid_passkey",
+    "invalid_plan",
+    "invalid_poll_token",
+    "invalid_redirect_uri",
+    "invalid_request",
+    "invalid_scope",
+    "invalid_signup_token",
+    "invalid_token",
+    "last_passkey",
+    "mcp_relay_failed",
+    "mesh_mismatch",
+    "no_passkeys",
+    "not_allowed",
+    "not_found",
+    "not_scheduled_to_cancel",
+    "passkey_exists",
+    "passkey_management_restricted",
+    "rate_limited",
+    "reauth_required",
+    "recovery_session_restricted",
+    "stale_revision",
+    "stale_version",
+    "too_large",
+    "unauthenticated",
+    "unsupported_grant_type",
+    "unsupported_media_type",
+    "webauthn_failed",
+] as const;
+export type CloudErrorCode = (typeof CLOUD_ERROR_CODES)[number];
+
+/** the body of every Worker error */
+export const cloudError = object({ error: oneOf(...CLOUD_ERROR_CODES), message: optional(text(500)) });
+
+// ---------------------------------------------------------------------------
+// Shared pieces
+// ---------------------------------------------------------------------------
+
+/** a 32-byte id: computers, meshes, approvals, links, grants, nonces */
+export const id = b64_32;
+/** an Ed25519 public key */
+export const ed25519Key = b64_32;
+/** an Ed25519 signature */
+export const ed25519Signature = b64(64);
+/** a WebAuthn credential id (the spec allows up to 1023 bytes) */
+export const credentialId = b64([16, 1023]);
+/** a COSE public key; RSA keys are the largest */
+export const publicKeyCose = b64([32, 600]);
+
+export const SENSITIVE_ACTIONS = ["add_passkey", "remove_passkey", "change_email", "revoke_other_sessions", "delete_account", "approve_mcp"] as const satisfies readonly CloudSensitiveAction[];
+
+export const webAuthnAssertion: Codec<WebAuthnAssertionPayload> = object({
+    id: text(1400),
+    rawId: credentialId,
+    type: oneOf("public-key"),
+    response: object({
+        clientDataJSON: b64([32, 2048]),
+        authenticatorData: b64([37, 1024]),
+        signature: b64([64, 512]),
+        userHandle: optional(nullable(b64([1, 64]))),
+    }),
+});
+
+/** a passkey as Cloud lists it: which key it claims a credential has */
+export interface ReportedPasskey {
+    credentialId: string;
+    publicKeyCose: string;
+}
+export const reportedPasskey: Codec<ReportedPasskey> = object({ credentialId, publicKeyCose });
+export const reportedPasskeys = list(reportedPasskey, 64);
+
+/** a passkey a computer accepts: pinned locally, ES256 or Ed25519 only */
+export interface Controller {
+    credentialId: string;
+    publicKeyCose: string;
+}
+
+// ---------------------------------------------------------------------------
+// Device approval (desktop link and mobile sign-in)
+// ---------------------------------------------------------------------------
+
+export const DEVICE_KINDS = ["desktop", "mobile"] as const;
+
+export interface DeviceStartRequest {
+    deviceName: string;
+    kind: (typeof DEVICE_KINDS)[number];
+    /** H(["pb-link-secret-v1", S]); S never leaves the device and the page */
+    secretHash: string;
+    /** the mesh a desktop links; absent for mobile */
+    meshId?: string;
+}
+export const deviceStartRequest: Codec<DeviceStartRequest> = object({
+    deviceName: text(80),
+    kind: oneOf(...DEVICE_KINDS),
+    secretHash: b64_32,
+    meshId: optional(id),
+});
+
+export interface DeviceStartAnswer {
+    approvalId: string;
+    pollToken: string;
+    expiresAt: number;
+}
+export const deviceStartAnswer: Codec<DeviceStartAnswer> = object({ approvalId: id, pollToken: b64_32, expiresAt: int(0) });
+
+/** what the approval page shows; checked against the fragment before any touch */
+export interface DeviceApprovalInfo {
+    approvalId: string;
+    deviceName: string;
+    kind: (typeof DEVICE_KINDS)[number];
+    nonce: string;
+    expiresAt: number;
+    meshId: string | null;
+    secretHash: string;
+}
+export const deviceApprovalInfo: Codec<DeviceApprovalInfo> = object({
+    approvalId: id,
+    deviceName: text(80),
+    kind: oneOf(...DEVICE_KINDS),
+    nonce: id,
+    expiresAt: int(0),
+    meshId: nullable(id),
+    secretHash: b64_32,
+});
+
+/** the link part the page adds: the touched passkey's key, bound to S by `proof` */
+export interface LinkPart {
+    credentialId: string;
+    publicKeyCose: string;
+    /** HMAC(S, ["pb-link-proof-v1", ...]) */
+    proof: string;
+}
+export const linkPart: Codec<LinkPart> = object({ credentialId, publicKeyCose, proof: b64_32 });
+
+export interface DeviceApproveRequest {
+    approvalId: string;
+    assertion: WebAuthnAssertionPayload;
+    link?: LinkPart;
+}
+export const deviceApproveRequest: Codec<DeviceApproveRequest> = object({
+    approvalId: id,
+    assertion: webAuthnAssertion,
+    link: optional(linkPart),
+});
+
+/** what a desktop's poll hands its daemon untouched: the daemon checks all of it */
+export interface LinkAnswer {
+    approvalId: string;
+    nonce: string;
+    credentialId: string;
+    publicKeyCose: string;
+    assertion: WebAuthnAssertionPayload;
+    proof: string;
+}
+export const linkAnswer: Codec<LinkAnswer> = object({
+    approvalId: id,
+    nonce: id,
+    credentialId,
+    publicKeyCose,
+    assertion: webAuthnAssertion,
+    proof: b64_32,
+});
+
+// ---------------------------------------------------------------------------
+// Mesh: key, member certificates, endorsements, the link record
+// ---------------------------------------------------------------------------
+
+/** a link touch Cloud keeps for browsers: the passkey certified this mesh */
+export interface Endorsement {
+    approvalId: string;
+    nonce: string;
+    secretHash: string;
+    meshId: string;
+    credentialId: string;
+    assertion: WebAuthnAssertionPayload;
+}
+export const endorsement: Codec<Endorsement> = object({
+    approvalId: id,
+    nonce: id,
+    secretHash: b64_32,
+    meshId: id,
+    credentialId,
+    assertion: webAuthnAssertion,
+});
+
+/** what Cloud serves about a mesh; a browser checks every piece */
+export interface MeshInfo {
+    meshId: string;
+    meshPublicKey: string;
+    endorsements: Endorsement[];
+}
+export const meshInfo: Codec<MeshInfo> = object({ meshId: id, meshPublicKey: ed25519Key, endorsements: list(endorsement, 64) });
+
+export interface LinkTarget {
+    cloudOrigin: string;
+    appOrigin: string;
+    /** a routing label only: it grants nothing */
+    accountId: string;
+}
+
+/**
+ * The mesh's link state, signed by the mesh key. The highest epoch wins; on a
+ * tie the greater record digest does. Unlinked means `linked: null` and no
+ * controllers.
+ */
+export interface LinkRecord {
+    meshId: string;
+    epoch: number;
+    linked: LinkTarget | null;
+    /** sorted by credentialId, unique */
+    controllers: Controller[];
+}
+export interface SignedLinkRecord {
+    record: LinkRecord;
+    signature: string;
+}
+const controller: Codec<Controller> = object({ credentialId, publicKeyCose });
+export const linkRecord: Codec<LinkRecord> = (value, path) => {
+    const record = object({
+        meshId: id,
+        epoch: int(0),
+        linked: nullable(object({ cloudOrigin: origin, appOrigin: origin, accountId: text(64) })),
+        controllers: list(controller, 32),
+    })(value, path);
+    const ids = record.controllers.map((c) => c.credentialId);
+    sortedSet(credentialId, 32)(ids, `${path}.controllers`);
+    if (record.linked === null && record.controllers.length > 0) throw new CloudContractError("malformed", `${path}.controllers`, "an unlinked record has no controllers");
+    return record;
+};
+export const signedLinkRecord: Codec<SignedLinkRecord> = object({ record: linkRecord, signature: ed25519Signature });
+
+/** a computer's Cloud listing, sent with its daemon token; Cloud's answer grants nothing */
+export interface ComputerListing {
+    computerId: string;
+    /** a fresh id for each binding, so Cloud fences the old socket */
+    linkId: string;
+    identityPublicKey: string;
+    meshId: string;
+    meshPublicKey: string;
+    memberCert: string;
+    daemonTokenHash: string;
+    controllerCount: number;
+    name: string;
+    os: string;
+    arch: string;
+    daemonVersion: string;
+}
+export const computerListing: Codec<ComputerListing> = object({
+    computerId: id,
+    linkId: id,
+    identityPublicKey: ed25519Key,
+    meshId: id,
+    meshPublicKey: ed25519Key,
+    memberCert: ed25519Signature,
+    daemonTokenHash: b64_32,
+    controllerCount: int(0, 32),
+    name: text(80),
+    os: text(32),
+    arch: text(32),
+    daemonVersion: text(32),
+});
+
+/** a computer as Cloud lists it to a browser: every key is checked against the mesh */
+export interface ListedComputer {
+    computerId: string;
+    meshId: string;
+    identityPublicKey: string;
+    memberCert: string;
+    name: string;
+    os: string;
+    arch: string;
+    online: boolean;
+}
+export const listedComputer: Codec<ListedComputer> = object({
+    computerId: id,
+    meshId: id,
+    identityPublicKey: ed25519Key,
+    memberCert: ed25519Signature,
+    name: text(80),
+    os: text(32),
+    arch: text(32),
+    online: bool,
+});
+export const listedComputers = list(listedComputer, 256);
+
+// ---------------------------------------------------------------------------
+// MCP grants: one computer each, signed by the owner's passkey
+// ---------------------------------------------------------------------------
+
+/** the longest a grant may live */
+export const MCP_GRANT_MAX_MS = 90 * 24 * 60 * 60 * 1000;
+
+const scope = (value: unknown, path: string) => {
+    const s = text(64)(value, path);
+    if (!/^[a-z][a-z0-9_:.-]*$/.test(s)) throw new CloudContractError("malformed", path, "bad scope");
+    return s;
+};
+
+export interface McpGrant {
+    grantId: string;
+    meshId: string;
+    computerId: string;
+    clientName: string;
+    /** sorted, unique */
+    scopes: string[];
+    expiresAt: number;
+}
+export const mcpGrant: Codec<McpGrant> = object({
+    grantId: id,
+    meshId: id,
+    computerId: id,
+    clientName: text(80),
+    scopes: sortedSet(scope, 32),
+    expiresAt: int(1),
+});
+
+export interface SignedMcpGrant {
+    grant: McpGrant;
+    credentialId: string;
+    assertion: WebAuthnAssertionPayload;
+}
+export const signedMcpGrant: Codec<SignedMcpGrant> = object({ grant: mcpGrant, credentialId, assertion: webAuthnAssertion });
+
+/** one MCP call Cloud forwards to a computer */
+export interface McpForward {
+    kind: "mcp_request";
+    id: string;
+    grant: SignedMcpGrant;
+    payload: unknown;
+}
+export const mcpForward: Codec<McpForward> = object({
+    kind: oneOf("mcp_request"),
+    id,
+    grant: signedMcpGrant,
+    // the MCP request itself: its own handler decodes it
+    payload: (value) => value,
+});

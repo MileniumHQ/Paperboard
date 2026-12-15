@@ -35,6 +35,7 @@
         "./blocksSchema": "./src/blocksSchema.ts",
         "./channels": "./src/channels.ts",
         "./cloud": "./src/cloud/index.ts",
+        "./cloud/trust": "./src/cloud/trust/index.ts",
         "./config": "./src/config.ts",
         "./dataDir": "./src/dataDir.ts",
         "./endpointManifest": "./src/endpointManifest.ts",
