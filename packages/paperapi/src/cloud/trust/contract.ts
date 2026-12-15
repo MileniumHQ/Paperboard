@@ -1,7 +1,7 @@
 // What crosses Cloud, as types and the strict codecs that read it. Every
 // signed value here is checked by the signing door (./door), never by its
 // reader; a decoded value is only well formed.
-import type { CloudSensitiveAction, WebAuthnAssertionPayload } from "../types";
+import type { CloudMeshFactEnvelope, CloudSensitiveAction, WebAuthnAssertionPayload } from "../types";
 import { b64, b64_32, bool, CloudContractError, type Codec, int, list, nullable, object, oneOf, optional, origin, sortedSet, text } from "./codec";
 
 // ---------------------------------------------------------------------------
@@ -406,4 +406,23 @@ export const mcpForward: Codec<McpForward> = object({
     grant: signedMcpGrant,
     // the MCP request itself: its own handler decodes it
     payload: (value) => value,
+});
+
+// ---------------------------------------------------------------------------
+// Mesh facts: what each computer of a mesh leaves with Cloud for the others
+// ---------------------------------------------------------------------------
+
+/** the most a computer's sealed facts may hold, before sealing */
+export const MESH_FACTS_MAX_BYTES = 384 * 1024;
+
+/** sealed and signed by the door (`sealMeshFacts`): Cloud can't read, forge or change one */
+export const meshFactEnvelope: Codec<CloudMeshFactEnvelope> = object({
+    meshId: id,
+    computerId: id,
+    version: int(1),
+    updatedAt: int(0),
+    iv: b64(12),
+    // AES-GCM adds a 16-byte tag
+    ciphertext: b64([16, MESH_FACTS_MAX_BYTES + 16]),
+    signature: ed25519Signature,
 });

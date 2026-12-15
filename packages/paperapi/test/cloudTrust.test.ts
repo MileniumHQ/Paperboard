@@ -16,7 +16,10 @@ import {
     MeshKey,
     type MeshState,
     mcpGrant,
+    meshFactEnvelope,
+    MESH_FACTS_MAX_BYTES,
     meshIdOf,
+    openMeshFacts,
     object,
     optional,
     PendingLink,
@@ -26,6 +29,7 @@ import {
     readJsonResponse,
     relyingPartyOf,
     sessionDigest,
+    sealMeshFacts,
     settleMesh,
     text,
     untrusted,
@@ -421,6 +425,40 @@ describe("sessions", () => {
         const b = await signSessionHello(pair.privateKey, { ...transcript, daemonNonce: fill(99) });
         expect(a).not.toBe(b);
         expect(base64UrlDecode(a)).toHaveLength(64);
+    });
+});
+
+describe("mesh facts", () => {
+    const facts = { version: 1, lines: ["drive", "gameserver"] };
+    async function sealed() {
+        const identity = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+        const signerKey = base64UrlEncode(new Uint8Array(await crypto.subtle.exportKey("raw", identity.publicKey)));
+        const meshSecret = crypto.getRandomValues(new Uint8Array(32));
+        const envelope = await sealMeshFacts({ meshId: MESH_ID, computerId: fill(4), version: 7, now: 1_000, meshSecret, identityKey: identity.privateKey, facts });
+        return { envelope, open: { meshId: MESH_ID, meshSecret, signerKey } };
+    }
+
+    test("a sealed envelope opens only for its mesh, signer and secret", async () => {
+        const { envelope, open } = await sealed();
+        expect(decode(meshFactEnvelope, untrusted(envelope))).toEqual(envelope);
+        expect(await openMeshFacts({ envelope, ...open })).toEqual(facts as never);
+        expect(await refusal(() => openMeshFacts({ envelope, ...open, meshId: fill(5) }))).toBe("wrong_target");
+        expect(await refusal(() => openMeshFacts({ envelope, ...open, signerKey: fill(9) }))).toBe("bad_signature");
+        expect(await refusal(() => openMeshFacts({ envelope, ...open, meshSecret: new Uint8Array(32) }))).toBe("bad_signature");
+    });
+
+    test("Cloud can't change a field, swap the sender or move it to another mesh", async () => {
+        const { envelope, open } = await sealed();
+        for (const lie of [{ version: 8 }, { updatedAt: 2_000 }, { computerId: fill(6) }, { iv: fill(1, 12) }, { meshId: fill(5) }]) {
+            const told = { ...envelope, ...lie };
+            expect(await refusal(() => openMeshFacts({ envelope: told, ...open, meshId: told.meshId }))).toBe("bad_signature");
+        }
+    });
+
+    test("facts past the limit aren't sealed", async () => {
+        const identity = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+        const facts = "x".repeat(MESH_FACTS_MAX_BYTES);
+        expect(await refusal(() => sealMeshFacts({ meshId: MESH_ID, computerId: fill(4), version: 1, now: 0, meshSecret: new Uint8Array(32), identityKey: identity.privateKey, facts }))).toBe("too_large");
     });
 });
 

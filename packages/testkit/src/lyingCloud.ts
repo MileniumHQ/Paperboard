@@ -255,8 +255,15 @@ export class VirtualPasskey {
 		return new VirtualPasskey(algorithm, rpId, id, base64UrlEncode(cose), pair.privateKey);
 	}
 
+	#fixedCount: number | null = null;
+
+	/** answers with this count every time, as a synced passkey does; null counts up again */
+	pinSignCount(count: number | null): void {
+		this.#fixedCount = count;
+	}
+
 	private async authenticatorData(extra: Uint8Array = new Uint8Array()): Promise<Uint8Array> {
-		this.signCount++;
+		this.signCount = this.#fixedCount ?? this.signCount + 1;
 		const count = new Uint8Array(4);
 		new DataView(count.buffer).setUint32(0, this.signCount);
 		// user present + user verified, plus attested credential data when `extra` holds it

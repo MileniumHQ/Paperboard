@@ -11,14 +11,9 @@
 // own past every number it used, whatever Cloud says it holds.
 
 import * as path from "path";
-import {
-    decryptMeshFactEnvelope,
-    encryptMeshFactEnvelope,
-    type CloudMeshFactEnvelope,
-} from "@mileniumhq/paperapi/cloud";
-import { b64, decode, ed25519Signature, id, int, list, object, readJsonResponse } from "@mileniumhq/paperapi/cloud/trust";
+import type { CloudMeshFactEnvelope } from "@mileniumhq/paperapi/cloud";
+import { bool, type Codec, decode, int, list, meshFactEnvelope, object, openMeshFacts, optional, readJsonResponse, sealMeshFacts, text } from "@mileniumhq/paperapi/cloud/trust";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
-import { base64UrlDecode } from "@mileniumhq/paperapi/cloud";
 import { logger } from "../core/logger";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
 import { ensurePrivateDir } from "../core/paths";
@@ -28,25 +23,22 @@ import type { CloudTrustStore } from "./trustStore";
 export const MESH_FACTS_FILE = "mesh_facts.json";
 const DEFAULT_SYNC_INTERVAL_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
-const CIPHERTEXT_MAX_BYTES = 384 * 1024;
 const ENVELOPES_MAX = 256;
 const ANSWER_MAX_BYTES = 32 * 1024 * 1024;
 
 export interface MeshFactsPayload {
-    version: 1;
     lines: SharedLine[];
 }
 
-const envelopeCodec = object({
-    meshId: id,
-    computerId: id,
-    version: int(1),
-    updatedAt: int(0),
-    iv: b64(12),
-    ciphertext: b64([16, CIPHERTEXT_MAX_BYTES]),
-    signature: ed25519Signature,
-});
-const pullAnswer = object({ envelopes: list(envelopeCodec, ENVELOPES_MAX) });
+const pullAnswer = object({ envelopes: list(meshFactEnvelope, ENVELOPES_MAX) });
+
+// a line's shape; whether it can stand is the shared list's to judge (SharedList.allows)
+const lineFields = object({ key: text(256), value: (value) => value, by: text(128, 0), count: int(1), life: int(1), gone: optional(bool) });
+const sharedLine: Codec<SharedLine> = (value, path) => {
+    const { gone, ...line } = lineFields(value, path);
+    return gone ? { ...line, gone: true } : line;
+};
+const payloadCodec: Codec<MeshFactsPayload> = object({ lines: list(sharedLine, 2000) });
 
 interface Versions {
     /** the highest version this computer numbered its own facts with */
@@ -133,13 +125,14 @@ export class CloudMeshSync {
         const link = await this.opts.trustStore.link();
         if (!link) throw new Error("This computer isn't linked to Paperboard Cloud");
         const identity = await this.opts.trustStore.getIdentityKeyPair();
-        const payload: MeshFactsPayload = { version: 1, lines: this.opts.getLocalFacts() };
-        return encryptMeshFactEnvelope({
+        const payload: MeshFactsPayload = { lines: this.opts.getLocalFacts() };
+        return sealMeshFacts({
             meshId: link.meshId,
             computerId: link.computerId,
             version: this.nextVersion(),
+            now: Date.now(),
             meshSecret: this.opts.trustStore.meshSecretBytes(),
-            daemonEd25519PrivateKey: identity.privateKey,
+            identityKey: identity.privateKey,
             facts: payload,
         });
     }
@@ -178,15 +171,10 @@ export class CloudMeshSync {
             if (envelope.computerId === link.computerId) continue;
             if (envelope.version <= (this.versions.peers[envelope.computerId] ?? 0)) continue;
             try {
-                if (envelope.meshId !== link.meshId) throw new Error("an envelope of another mesh");
-                const key = await this.opts.peerIdentityKey(envelope.computerId);
-                if (!key) throw new Error("not a computer of this mesh");
-                const payload = await decryptMeshFactEnvelope<unknown>({
-                    envelope,
-                    meshSecret: this.opts.trustStore.meshSecretBytes(),
-                    daemonEd25519PublicKeyRaw: base64UrlDecode(key),
-                });
-                if (!isPayload(payload)) throw new Error("not mesh facts");
+                const signerKey = await this.opts.peerIdentityKey(envelope.computerId);
+                if (!signerKey) throw new Error("not a computer of this mesh");
+                const opened = await openMeshFacts({ envelope, meshId: link.meshId, meshSecret: this.opts.trustStore.meshSecretBytes(), signerKey });
+                const payload = decode(payloadCodec, opened, "facts");
                 // the mesh changed while this one was opened: the next pull reads the new one
                 if (generation !== this.generation || this.opts.trustStore.meshView().meshId !== link.meshId) break;
                 this.save({ ...this.versions, peers: { ...this.versions.peers, [envelope.computerId]: envelope.version } });
@@ -205,8 +193,4 @@ export class CloudMeshSync {
         await this.pushNow();
         return this.pullNow();
     }
-}
-
-function isPayload(value: unknown): value is MeshFactsPayload {
-    return isRecord(value) && value.version === 1 && Array.isArray(value.lines);
 }

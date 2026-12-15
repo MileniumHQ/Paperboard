@@ -63,8 +63,6 @@ const OTHER_DOMAINS: Record<string, string> = {
 // moves to the door; an entry that no longer matches fails the gate.
 const LEGACY: Record<string, string[]> = {
     "apps/paperboard/src/main/cloudSignIn.ts": ["cloud-json"],
-    "packages/paperapi/src/cloud/e2e.ts": ["raw-signing", "cloud-json", "json-cast"],
-    "packages/paperapi/test/cloud.test.ts": ["raw-signing"],
 };
 
 // `crypto.subtle.<op>(` for these is hashing, ciphers and keys; anything else on `subtle` signs or aliases it

@@ -5,7 +5,7 @@
 // Whatever a check here accepts comes out `Verified`, which nothing outside
 // this file can make; trust only ever changes from a `Verified` value.
 // scripts/gate/check-trust-door.ts keeps raw signing primitives out of the rest of the repo.
-import type { CloudSensitiveAction, WebAuthnAssertionPayload, WebAuthnRegistrationPayload } from "../types";
+import type { CloudMeshFactEnvelope, CloudSensitiveAction, WebAuthnAssertionPayload, WebAuthnRegistrationPayload } from "../types";
 import {
     base64UrlDecode,
     base64UrlEncode,
@@ -15,7 +15,7 @@ import {
     type VerifiedRegistration,
 } from "../webauthn";
 import { canonBytes, canonDigest, canonDigestB64 } from "./canon";
-import { CloudContractError, decode, origin as originCodec, type Untrusted } from "./codec";
+import { CloudContractError, decode, origin as originCodec, parseJson, type Untrusted } from "./codec";
 import {
     type Controller,
     type Endorsement,
@@ -27,6 +27,7 @@ import {
     linkRecord as linkRecordCodec,
     listedComputer as listedComputerCodec,
     MCP_GRANT_MAX_MS,
+    MESH_FACTS_MAX_BYTES,
     MESH_PASSKEYS_MAX,
     MESH_REMOVED_MAX,
     type McpGrant,
@@ -932,4 +933,56 @@ export async function verifyMcpGrant(opts: { signed: Untrusted; record: Verified
     if (!controller || signed.assertion.rawId !== signed.credentialId) throw new CloudContractError("wrong_target", "grant.credentialId", "not a passkey this computer trusts");
     await checkAssertion({ purpose: { kind: "mcp_grant", grant }, assertion: signed.assertion, publicKeyCose: controller.publicKeyCose, rp, path: "grant.assertion" });
     return mint("mcp_grant", { grant, credentialId: controller.credentialId });
+}
+
+// ---------------------------------------------------------------------------
+// Mesh facts through Cloud: sealed with the mesh secret, signed by the computer
+// ---------------------------------------------------------------------------
+
+async function meshFactsKey(meshSecret: Uint8Array, meshId: string): Promise<CryptoKey> {
+    const ikm = await crypto.subtle.importKey("raw", Uint8Array.from(meshSecret), "HKDF", false, ["deriveKey"]);
+    const salt = canonBytes("pb-mesh-facts-key-v1", [meshId]);
+    return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: new Uint8Array() }, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+const meshFactsAad = (meshId: string, computerId: string, version: number) => canonBytes("pb-mesh-facts-aad-v1", [meshId, computerId, version]);
+const meshFactsSigned = (e: Omit<CloudMeshFactEnvelope, "signature">) => canonBytes("pb-mesh-facts-v1", [e.meshId, e.computerId, e.version, e.updatedAt, e.iv, e.ciphertext]);
+
+/** seals what this computer says to its mesh with the mesh secret, and signs the envelope with its identity key */
+export async function sealMeshFacts(opts: {
+    meshId: string;
+    computerId: string;
+    version: number;
+    now: number;
+    meshSecret: Uint8Array;
+    identityKey: CryptoKey;
+    facts: unknown;
+}): Promise<CloudMeshFactEnvelope> {
+    const plain = new TextEncoder().encode(JSON.stringify(opts.facts));
+    if (plain.length > MESH_FACTS_MAX_BYTES) throw new CloudContractError("too_large", "facts");
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await meshFactsKey(opts.meshSecret, opts.meshId);
+    const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: meshFactsAad(opts.meshId, opts.computerId, opts.version) }, key, plain));
+    const sealed = { meshId: opts.meshId, computerId: opts.computerId, version: opts.version, updatedAt: opts.now, iv: base64UrlEncode(iv), ciphertext: base64UrlEncode(ciphertext) };
+    const signature = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, opts.identityKey, meshFactsSigned(sealed)));
+    return { ...sealed, signature: base64UrlEncode(signature) };
+}
+
+/**
+ * Opens a peer's envelope: it is of this mesh, `signerKey` (the peer's identity
+ * key, from this computer's own list) signed it, and it opens with the mesh
+ * secret. What it says is still only `Untrusted` until a codec reads it.
+ */
+export async function openMeshFacts(opts: { envelope: CloudMeshFactEnvelope; meshId: string; meshSecret: Uint8Array; signerKey: string }): Promise<Untrusted> {
+    const e = opts.envelope;
+    if (e.meshId !== opts.meshId) throw new CloudContractError("wrong_target", "envelope.meshId", "an envelope of another mesh");
+    await ed25519Verify(opts.signerKey, e.signature, meshFactsSigned(e), "envelope.signature");
+    const key = await meshFactsKey(opts.meshSecret, e.meshId);
+    let plain: Uint8Array;
+    try {
+        plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: base64UrlDecode(e.iv), additionalData: meshFactsAad(e.meshId, e.computerId, e.version) }, key, base64UrlDecode(e.ciphertext)));
+    } catch {
+        throw new CloudContractError("bad_signature", "envelope.ciphertext", "doesn't open with this mesh's secret");
+    }
+    return parseJson(new TextDecoder("utf-8", { fatal: true }).decode(plain), MESH_FACTS_MAX_BYTES, "facts");
 }

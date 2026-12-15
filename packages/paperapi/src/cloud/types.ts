@@ -248,6 +248,6 @@ export interface CloudMeshFactEnvelope {
     iv: string;
     /** Base64url AES-256-GCM ciphertext (includes authenticated tag). */
     ciphertext: string;
-    /** Base64url Ed25519 signature by the uploading daemon's identity key over (meshId|computerId|version|iv|ciphertext). */
+    /** Base64url Ed25519 signature by the uploading daemon's identity key over every field above (trust door `sealMeshFacts`). */
     signature: string;
 }
