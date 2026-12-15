@@ -24,10 +24,10 @@ export default function CloudDoc() {
                 A new account starts with your email, a code sent to it, and a passkey.
             </PaperText>
 
-            <PaperText preset="subheader" as="h2" id="link">Link a computer</PaperText>
+            <PaperText preset="subheader" as="h2" id="link">Linking computers</PaperText>
             <PaperText preset="body" as="p">
-                On the computer you want to reach, choose <PaperCode>Account</PaperCode> › <PaperCode>Computers</PaperCode> › <PaperCode>Link this computer</PaperCode>.
-                Confirm with your passkey. This computer trusts only the passkey you use here. Adding a passkey to your account doesn't give it access to this computer.
+                Signing in links the computer you sign in on, with the same passkey. The computers paired with it link too, right away or when they next reach it, and so do computers you pair later.
+                Your computers trust only the passkey you signed in with. Adding a passkey to your account doesn't give it access to them.
             </PaperText>
             <PaperText preset="body" as="p">
                 Paired computers linked to the same account exchange encryption keys when they reach each other on your network.
