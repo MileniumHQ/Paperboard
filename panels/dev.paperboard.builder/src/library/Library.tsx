@@ -1,13 +1,10 @@
-// The library, Blocks' sibling: a rail of categories (then the page's
-// Values), and beside it a flyout with the category's name, how many it
-// holds, a search over every component, and the components as cards to
-// drag onto the page. Pressing a card without dragging adds it after the
-// selection, or at the end of the page. Picking the open category again
-// folds the flyout away.
+// The library, Blocks' sibling: a rail of the Pages, the categories and the
+// page's Values, and beside it a flyout with the section's name, a search
+// over every component, and the components as cards to drag onto the page.
+// Pressing a card without dragging adds it after the selection, or at the
+// end of the page. Picking the open section again folds the flyout away.
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import {
-    PaperBadge,
-    PaperCard,
     PaperEmptyState,
     PaperFlex,
     PaperGrid,
@@ -24,11 +21,12 @@ import type { PageDocument } from "../lib/contract";
 import { createNode, findNode, insertNode, type DropTarget } from "../lib/document";
 import { ComponentPreview } from "../canvas/render";
 import { followPress } from "./press";
+import { NewPageButton, PagesList } from "./Pages";
 import { NewValueButton, ValuesList } from "./Values";
 import { t } from "../lang";
 import styles from "./Library.module.css";
 
-type Section = Category | "values";
+type Section = "pages" | Category | "values";
 
 const CATEGORY_ICONS: Record<Category, string> = {
     common: "star",
@@ -45,22 +43,18 @@ export function Library() {
     const [open, setOpen] = createSignal(true);
     const [search, setSearch] = createSignal("");
     const query = () => search().trim().toLocaleLowerCase();
-    const searching = () => section() !== "values" && query() !== "";
+    const listing = () => section() === "pages" || section() === "values";
+    const searching = () => !listing() && query() !== "";
     const shown = createMemo(() => {
         const now = section();
         if (searching()) return COMPONENTS.filter((spec) => spec.label().toLocaleLowerCase().includes(query()));
-        return now === "values" ? [] : componentsIn(now);
+        return now === "pages" || now === "values" ? [] : componentsIn(now);
     });
-    const count = () => (section() === "values" ? (editor.document()?.values.length ?? 0) : shown().length);
     const title = () => {
         const now = section();
         if (searching()) return t("library.search");
+        if (now === "pages") return t("regions.pages");
         return now === "values" ? t("values.title") : categoryLabel(now);
-    };
-    const icon = () => {
-        const now = section();
-        if (searching()) return "search";
-        return now === "values" ? "data_object" : CATEGORY_ICONS[now];
     };
 
     const choose = (next: Section) => {
@@ -90,6 +84,8 @@ export function Library() {
         <PaperFlex direction="row" fullHeight minHeight={0}>
             <div class={styles.rail}>
                 <PaperRail name="builder-library" value={open() ? section() : ""} onValueChange={(value) => choose(value as Section)} showLabels>
+                    <PaperRailItem value="pages" icon="web_stories" label={t("regions.pages")} showLabel />
+                    <PaperSeparator direction="horizontal" class={styles.railSeparator} />
                     <For each={CATEGORIES}>{(category) => <PaperRailItem value={category} icon={CATEGORY_ICONS[category]} label={categoryLabel(category)} showLabel />}</For>
                     <PaperSeparator direction="horizontal" class={styles.railSeparator} />
                     <PaperRailItem value="values" icon="data_object" label={t("values.title")} showLabel />
@@ -99,23 +95,27 @@ export function Library() {
                 <PaperFlex direction="column" width="card-min" fullHeight minHeight={0} class={styles.flyout}>
                     <PaperFlex direction="column" gap="half" padding="full">
                         <PaperFlex direction="row" align="center" justify="space-between" gap="half">
-                            <PaperFlex direction="row" align="center" gap="half" minWidth={0}>
-                                <PaperIcon>{icon()}</PaperIcon>
-                                <PaperText preset="heading" truncate>
-                                    {title()}
-                                </PaperText>
-                                <PaperBadge variant="monochrome">{count()}</PaperBadge>
-                            </PaperFlex>
-                            <Show when={section() === "values"}>
-                                <NewValueButton />
-                            </Show>
+                            <PaperText preset="heading" truncate>
+                                {title()}
+                            </PaperText>
+                            <Switch>
+                                <Match when={section() === "pages"}>
+                                    <NewPageButton />
+                                </Match>
+                                <Match when={section() === "values"}>
+                                    <NewValueButton />
+                                </Match>
+                            </Switch>
                         </PaperFlex>
-                        <Show when={section() !== "values"}>
+                        <Show when={!listing()}>
                             <PaperInput fullWidth size="small" icon="search" placeholder={t("library.searchPlaceholder")} aria-label={t("library.searchPlaceholder")} value={search()} onInput={(e) => setSearch(e.currentTarget.value)} />
                         </Show>
                     </PaperFlex>
                     <PaperFlex direction="column" flex minHeight={0} scrollable="y">
                         <Switch>
+                            <Match when={section() === "pages"}>
+                                <PagesList />
+                            </Match>
                             <Match when={section() === "values"}>
                                 <ValuesList />
                             </Match>
@@ -143,14 +143,14 @@ function ComponentCard(props: { spec: ComponentSpec; onAdd: () => void }) {
     const editor = useEditor();
     let dragged = () => false;
     return (
-        <PaperCard
+        <PaperFlex
+            direction="column"
             role="button"
             tabIndex={0}
             aria-label={t("library.add", { component: props.spec.label() })}
             title={props.spec.label()}
             class={styles.card}
-            gap="half"
-            padding="half"
+            gap="onefourth"
             onPointerDown={(e: PointerEvent) => {
                 if (e.button !== 0) return;
                 dragged = followPress(e, props.spec.type, editor);
@@ -164,7 +164,7 @@ function ComponentCard(props: { spec: ComponentSpec; onAdd: () => void }) {
                 props.onAdd();
             }}
         >
-            <PaperFlex direction="column" justify="center" background="surface-sunken" padding="half" class={styles.thumb}>
+            <PaperFlex direction="column" justify="center" padding="half" class={styles.thumb}>
                 <Show
                     when={!props.spec.iconTile}
                     fallback={
@@ -176,9 +176,9 @@ function ComponentCard(props: { spec: ComponentSpec; onAdd: () => void }) {
                     <ComponentPreview type={props.spec.type} />
                 </Show>
             </PaperFlex>
-            <PaperText preset="caption" align="center" truncate>
+            <PaperText preset="caption" color="text-subtle" align="center" truncate>
                 {props.spec.label()}
             </PaperText>
-        </PaperCard>
+        </PaperFlex>
     );
 }

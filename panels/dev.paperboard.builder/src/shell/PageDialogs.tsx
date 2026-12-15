@@ -1,4 +1,4 @@
-// The page tabs' two dialogs. Rename stays open until the service has the
+// The pages' two dialogs, from the top bar and the Pages list. Rename stays open until the service has the
 // new name, so a refusal is a toast over it and the name typed is still
 // there to retry (as Terminal's does). Delete asks first, because a page
 // deleted is gone with everything on it.

@@ -107,14 +107,14 @@ const pageDocument = shape.object({
 export type PageDocument = Infer<typeof pageDocument>;
 
 const pageSummary = shape.object({ id: shape.text(), name: shape.text() });
-/** A page as its tab shows it. */
+/** A page as the Pages list shows it. */
 export type PageSummary = Infer<typeof pageSummary>;
 
 const byId = shape.object({ id: shape.text() });
 
 export const builderContract = defineContract(PANEL_ID, {
     calls: {
-        /** makes an empty page at the end of the tabs; its id */
+        /** makes an empty page at the end of the list; its id */
         createPage: { input: shape.object({ name: shape.text() }), output: shape.text() },
         renamePage: { input: shape.object({ id: shape.text(), name: shape.text() }), output: shape.nothing() },
         /** removes the page, its document and its values */
@@ -134,7 +134,7 @@ export const builderContract = defineContract(PANEL_ID, {
     },
     state: {
         shape: shape.object({
-            /** every page, in tab order */
+            /** every page, in order */
             pages: shape.list(pageSummary),
         }),
         initial: { pages: [] },

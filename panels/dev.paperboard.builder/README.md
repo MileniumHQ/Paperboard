@@ -18,10 +18,10 @@ The Blocks panel and a page talk two ways, each one way only. Blocks sets a page
 - `src/lib/contract.ts` - the page document, values and conditions, and the calls between the page and the service (`builderContract`). Everything else codes against it.
 - `src/lib/document.ts` - pure document operations: make, insert at a drop target, move, remove, update, the path to a node, and the drop targets around one. The layout rules live here.
 - `src/lib/components.ts` - the library: the PaperUI components a page can hold, their categories, defaults and settings. Data only.
-- `src/App.tsx` - the panel's layout: top bar, page tabs, then the library, canvas and inspector.
-- `src/shell/` - the top bar, the page tabs and the layout around them.
-- `src/library/` - the rail and the component library.
-- `src/canvas/` - the renderer (each component type to its PaperUI component), drop zones, selection and the breadcrumb.
+- `src/App.tsx` - the panel's layout: the top bar, then the library, canvas and inspector.
+- `src/shell/` - the top bar with its menus, the pages and what can be done to them, and the layout around them.
+- `src/library/` - the rail: the Pages list, the component library and the page's values.
+- `src/canvas/` - the renderer (each component type to its PaperUI component), drop zones and selection.
 - `src/inspector/` - a selected node's settings.
 - `src/service.ts` and `src/service/` - the service: pages and their documents, values, and events.
 - `src/blocks.ts` - Builder's blocks: Set page value, Clear page value, Page value, List pages, and the When a page button is pressed trigger.

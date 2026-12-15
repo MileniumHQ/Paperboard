@@ -193,6 +193,21 @@
     // the top bar
     "shell": {
         "preview": "Preview",
+        "exitPreview": "Exit preview",
+        // the page goes live on the web; not built yet
+        "publish": "Publish",
+        "publishSoon": "Publishing is coming soon",
+        "selectParent": "Select parent",
+        // keys as the menus name them
+        "escapeKey": "Esc",
+        "deleteKey": "Del",
+        "menu": {
+            "file": "File",
+            "edit": "Edit",
+            "view": "View",
+            // opens another page
+            "open": "Open"
+        },
         // the width a page is shown at
         "device": {
             "label": "Width",
@@ -238,8 +253,6 @@
         "content": "Content",
         "more": "More settings",
         "pressed": "When pressed",
-        "event": "Event name",
-        "eventHint": "The flow it runs lives in Blocks: start it with “When a page button is pressed” and this event name.",
         "iconPlaceholder": "Icon",
         // a number setting shows a fixed number or one of the page's number values
         "fixedNumber": "Fixed number",

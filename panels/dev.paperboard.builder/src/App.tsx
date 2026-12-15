@@ -1,5 +1,5 @@
-// Builder's layout: the top bar, the page tabs below it, then the library
-// rail, the canvas and the inspector side by side. Each region is filled by
+// Builder's layout: the top bar, then the library rail (with the pages),
+// the canvas and the inspector side by side. Each region is filled by
 // its own part (see README.md): src/shell/, src/library/, src/canvas/ and
 // src/inspector/.
 import { Show } from "solid-js";

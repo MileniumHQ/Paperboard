@@ -1,8 +1,8 @@
-// The pages, as the tabs show them, and what can be done to them: make,
-// rename, delete and reorder, each through the service. The open page is
-// the editor's; when it goes (deleted here or in another window), the tab
-// beside it opens.
-import { createEffect, on, untrack } from "solid-js";
+// The pages, as the library's Pages list shows them, and what can be done to
+// them: make, rename, delete and reorder, each through the service. The open
+// page is the editor's; when it goes (deleted here or in another window), the
+// one beside it opens.
+import { createContext, createEffect, on, untrack, useContext } from "solid-js";
 import { createRead, showError } from "@mileniumhq/paperui";
 import { builder, type Editor } from "../editor";
 import type { PageSummary } from "../lib/contract";
@@ -10,12 +10,34 @@ import { t } from "../lang";
 
 export type Pages = ReturnType<typeof createPages>;
 
+/** The pages and what the top bar and the Pages list do to them; the shell gives it. */
+export interface PageActions {
+    /** every page in order; undefined until the first answer */
+    pages: () => readonly PageSummary[] | undefined;
+    /** Makes a page at the end and opens it. */
+    create: () => void;
+    /** Asks for a new name. */
+    rename: (id: string) => void;
+    /** Asks, then deletes; resolves whether it was deleted. */
+    remove: (id: string) => Promise<boolean>;
+    reorder: (ids: string[]) => void;
+}
+
+export const PageActionsContext = createContext<PageActions>();
+
+/** The shell's page actions; only inside the shell. */
+export function usePageActions(): PageActions {
+    const actions = useContext(PageActionsContext);
+    if (!actions) throw new Error("The page actions are used outside the shell");
+    return actions;
+}
+
 /** Call it in a component, which owns it. */
 export function createPages(editor: Editor) {
     const read = createRead(() => builder.state.refresh(), {
         follow: (land) => builder.state.subscribe((state) => land(state)),
     });
-    /** every page in tab order; undefined until the first answer */
+    /** every page in order; undefined until the first answer */
     const pages = () => read.value()?.pages;
 
     // where the open page was, so the one that takes its place when it goes is its neighbor
@@ -46,11 +68,11 @@ export function createPages(editor: Editor) {
         /** why the pages couldn't be read, until they are */
         error: read.error,
         reload: read.reload,
-        /** Makes a page at the end of the tabs and opens it. */
+        /** Makes a page at the end and opens it. */
         create: async () => {
             try {
                 const id = await builder.calls.createPage({ name: freshName() });
-                // its tab may not have arrived yet: the pages read again first, so it doesn't count as gone
+                // it may not have arrived yet: the pages read again first, so it doesn't count as gone
                 await read.reload();
                 editor.open(id);
             } catch (err) {

@@ -33,7 +33,7 @@ export function ValuesList() {
     const declared = () => editor.document()?.values ?? [];
     return (
         <Show when={declared().length > 0} fallback={<PaperEmptyState icon="data_object" title={t("values.none")} description={t("values.noneHint")} />}>
-            <PaperList name="builder-values" fullWidth borderless selectable={false}>
+            <PaperList name="builder-values" fullWidth borderless background="transparent" selectable={false}>
                 <For each={declared()}>
                     {(value) => (
                         <PaperListItem value={value.name} icon={TYPE_ICONS[value.type]} title={value.name} description={describe(editor.values()[value.name])}>

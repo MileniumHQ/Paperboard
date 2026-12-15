@@ -6,8 +6,6 @@
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior-y: contain;
-    background: var(--paper-surface-raised);
-    border-right: var(--paper-border-width) solid var(--paper-border);
     scrollbar-width: none;
     user-select: none;
 }
@@ -40,6 +38,7 @@
     cursor: grab;
     touch-action: pan-y;
     min-width: 0;
+    border-radius: var(--paper-border-radius-half);
 }
 
 .card:focus-visible {
@@ -47,8 +46,18 @@
     outline-offset: var(--paper-focus-offset);
 }
 
+/* the component itself, on the page's own ground, with a hairline around it */
 .thumb {
     aspect-ratio: 4 / 3; /* paper-literal-ok: a thumbnail's shape, not a size */
     overflow: hidden;
+    border: var(--paper-border-width) solid var(--paper-border);
     border-radius: var(--paper-border-radius-half);
+    background: var(--paper-surface);
+    transition: border-color var(--paper-short-transition);
+}
+
+@media (hover: hover) {
+    .card:hover .thumb {
+        border-color: var(--paper-primary);
+    }
 }

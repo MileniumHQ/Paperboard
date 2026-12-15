@@ -40,7 +40,7 @@ function wrongType(type: ValueData["type"], name: string) {
 export class Pages {
     private readonly pages = new Map<string, Page>();
     private readonly writes = new KeyedQueue();
-    private readonly tabs = new SerialQueue();
+    private readonly listing = new SerialQueue();
     private created = 0;
 
     constructor(private readonly ctx: ContractContext<typeof builderContract>) {}
@@ -99,7 +99,7 @@ export class Pages {
     }
 
     create(name: string) {
-        return this.tabs.run(async () => {
+        return this.listing.run(async () => {
             const id = crypto.randomUUID();
             const page = { name: pageName(name), created: ++this.created, document: createDocument(), values: {} };
             await config.set(page, PANEL_ID, filename(id));
@@ -111,7 +111,7 @@ export class Pages {
     }
 
     close(id: string) {
-        return this.writes.run(id, () => this.tabs.run(async () => {
+        return this.writes.run(id, () => this.listing.run(async () => {
             this.page(id);
             await config.set(null, PANEL_ID, filename(id));
             this.pages.delete(id);
@@ -121,7 +121,7 @@ export class Pages {
     }
 
     reorder(ids: string[]) {
-        return this.tabs.run(async () => {
+        return this.listing.run(async () => {
             if (ids.length !== this.pages.size || new Set(ids).size !== ids.length || ids.some((id) => !this.pages.has(id))) throw new Error(t("service.order"));
             await config.set(ids, PANEL_ID, ORDER);
             for (const id of ids) {

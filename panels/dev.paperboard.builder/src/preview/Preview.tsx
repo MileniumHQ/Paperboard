@@ -8,11 +8,13 @@ import type { PageNode } from "../lib/contract";
 import { deviceWidth, setPreviewing } from "../shell/view";
 import { DeviceFrame } from "./DeviceFrame";
 
-/** Mounted in place of the whole editing workspace, under the page tabs. */
+/** Mounted in place of the whole editing workspace, under the top bar. */
 export function Preview() {
     const editor = useEditor();
     const escape = (event: KeyboardEvent) => {
         if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+        // an Escape on the top bar's menus closes the menu, not Preview
+        if (event.target instanceof Element && event.target.closest("[role='menu'], [role='menubar']")) return;
         event.preventDefault();
         setPreviewing(false);
     };
