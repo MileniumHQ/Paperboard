@@ -338,8 +338,9 @@ export interface ShellCallContract {
     "computer-code-hide": { args: void; answer: void };
     "computer-set-icon": { args: { id: string; icon: PaperSymbol | null }; answer: boolean };
     "computer-update": { args: { id: string; name: string }; answer: boolean };
-    // untold: why a computer paired before Unity couldn't be told, so it still lets this one in
-    "computer-remove": { args: { id: string }; answer: { untold: string | null } };
+    // untold: why a computer paired before Unity couldn't be told, so it still lets this one in;
+    // unheard: the computers that stay and weren't told yet, which the removed one can still reach
+    "computer-remove": { args: { id: string }; answer: { untold: string | null; unheard: string[] } };
     "discovery-list": { args: void; answer: DiscoveredComputer[] };
     // whether an SSH server answers for host (an address or ~/.ssh/config alias)
     "computer-ssh-check": { args: { host: string }; answer: { ssh: boolean } };

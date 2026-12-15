@@ -33,7 +33,13 @@
         "panelRemoved": "{name} se eliminó",
         "unknownComputer": "Paperboard ya no reconoce esta computadora.",
         "forgetUntoldTitle": "{name} sigue permitiendo el acceso a esta computadora",
-        "forgetUntoldMessage": "Se eliminó aquí, pero no se le pudo avisar. Elimina esta computadora también en su configuración. {reason}"
+        "forgetUntoldMessage": "Se eliminó aquí, pero no se le pudo avisar. Elimina esta computadora también en su configuración. {reason}",
+        "forgetUnheardTitle": {
+            "one": "Una computadora aún no se enteró",
+            "other": "{count} computadoras aún no se enteraron",
+            "many": "{count} de computadoras aún no se enteraron"
+        },
+        "forgetUnheardMessage": "{name} todavía puede acceder a {computers} hasta que se enteren de que se eliminó. Se enterarán la próxima vez que estén encendidas."
     },
     "shell": {
         "openFolder": "Abrir carpeta",

@@ -87,6 +87,8 @@ const icons = (icon: PaperSymbol, customIcon: PaperSymbol | null | undefined) =>
 const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
 const ROUND_EVERY_MS = 60_000;
+// how long a removal waits for the computers that stay to hear it before it names the ones that haven't
+const HEAR_WAIT_MS = 15_000;
 const TELL_AFTER_MS = 150;
 // what a pairing sends of the list fits the frame a socket takes before it
 // signs in, beside the certificate and the rest of the call
@@ -137,6 +139,8 @@ export class Peers extends EventEmitter {
     private readonly tokens = new Map<string, PeerTokens>();
     // computers being asked, and those to ask again once that's done
     private asking = new Map<string, boolean>();
+    // removals waiting on a computer to be handed the list: each ask that starts after one waits answers it
+    private readonly hearing = new Map<string, ((heard: boolean) => void)[]>();
     private timer: ReturnType<typeof setTimeout> | null = null;
     private running = false;
     private telling: ReturnType<typeof setTimeout> | null = null;
@@ -764,9 +768,39 @@ export class Peers extends EventEmitter {
         if (this.list.set(line.key, { ...factsIn(line), ...change }, this.ownPrint())) this.settle();
     }
 
-    /** Takes a computer off the list: out at once here, out everywhere as the others hear of it, itself included. */
-    remove(cert: string): void {
-        this.takeOut(printOf(cert), true);
+    /**
+     * Takes a computer off the list: out at once here, out everywhere as the others hear of it, itself included.
+     * Resolves with the names of the computers that stay and weren't handed the list in time: until they
+     * hear it from one that was, they still let the removed computer in.
+     */
+    async remove(cert: string): Promise<{ unheard: string[] }> {
+        const print = printOf(cert);
+        if (!this.isPresent(computerKey(print))) return { unheard: [] };
+        const staying = this.others().filter((line) => printIn(line) !== print);
+        // a daemon that stopped tells nobody
+        if (!this.running) {
+            this.takeOut(print, true);
+            return { unheard: staying.map((line) => factsIn(line).name) };
+        }
+        // waiting before it's taken out: the round that takes it out is the one that tells them
+        const heard = staying.map((line) => this.heard(printIn(line)));
+        this.takeOut(print, true);
+        const told = await Promise.all(heard);
+        return { unheard: staying.filter((_, i) => !told[i]).map((line) => factsIn(line).name) };
+    }
+
+    // whether the next ask of this computer hands it this computer's list, within HEAR_WAIT_MS
+    private heard(print: string): Promise<boolean> {
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(false), HEAR_WAIT_MS);
+            unrefTimer(timer);
+            const waiting = this.hearing.get(print) ?? [];
+            waiting.push((heard) => {
+                clearTimeout(timer);
+                resolve(heard);
+            });
+            this.hearing.set(print, waiting);
+        });
     }
 
     /** A computer asked to be forgotten. */
@@ -961,6 +995,19 @@ export class Peers extends EventEmitter {
     }
 
     private async askOnce(print: string): Promise<void> {
+        // the removals waiting when this ask starts: it carries the list they wrote
+        const waiting = this.hearing.get(print) ?? [];
+        this.hearing.delete(print);
+        let heard = false;
+        try {
+            await this.syncWith(print, () => { heard = true; });
+        } finally {
+            for (const answer of waiting) answer(heard);
+        }
+    }
+
+    // hands a computer this computer's list and takes what it knows; handed() once it took the list
+    private async syncWith(print: string, handed: () => void): Promise<void> {
         const line = this.list.get(computerKey(print));
         if (!line || !this.running) return;
         if (line.gone) return this.tell(print, line);
@@ -968,6 +1015,7 @@ export class Peers extends EventEmitter {
         let mesh: unknown;
         try {
             const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all(), ...this.meshField() });
+            handed();
             if (!this.running || !this.isPresent(line.key)) return;
             lines = (answer as { lines?: SharedLine[] } | null)?.lines ?? [];
             mesh = (answer as { mesh?: unknown } | null)?.mesh;

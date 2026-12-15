@@ -616,7 +616,8 @@ export interface RpcResults {
     "peer:abandon": Success;
     "peer:set-icon": Success;
     "peer:rename": Success;
-    "peer:remove": Success;
+    // unheard: the names of the computers that stay and weren't told in time, which still let it in until they hear
+    "peer:remove": { unheard: string[] };
     "peer:moved": Success;
     "peer:group": { computers: { id: string; name: string; icon: PaperSymbol }[] };
     "peer:join": { lines: SharedLine[]; fresh?: boolean; mesh?: unknown };

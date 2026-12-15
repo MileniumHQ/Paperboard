@@ -35,7 +35,12 @@
         "panelRemoved": "{name} was removed",
         "unknownComputer": "Paperboard doesn't know this computer anymore.",
         "forgetUntoldTitle": "{name} still lets this computer in",
-        "forgetUntoldMessage": "It was removed here, but couldn't be told. Remove this computer in its settings too. {reason}"
+        "forgetUntoldMessage": "It was removed here, but couldn't be told. Remove this computer in its settings too. {reason}",
+        "forgetUnheardTitle": {
+            "one": "A computer hasn't heard yet",
+            "other": "{count} computers haven't heard yet"
+        },
+        "forgetUnheardMessage": "{name} can still reach {computers} until they hear it was removed. They hear it the next time they're on."
     },
     "shell": {
         "openFolder": "Open folder",

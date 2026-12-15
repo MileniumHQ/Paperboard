@@ -221,8 +221,11 @@ const App: Component<AppProps> = (props) => {
         const computer = computers().find(({ id }) => id === compId);
         if (!computer) throw new Error(t("app.unknownComputer"));
         const { name } = computer;
-        const { untold } = await computersApi.remove(compId);
+        const { untold, unheard } = await computersApi.remove(compId);
         if (untold !== null) showToast({ title: t("app.forgetUntoldTitle", { name }), message: t("app.forgetUntoldMessage", { reason: untold }), variant: "warning", duration: 30_000 });
+        if (unheard.length > 0) {
+            showToast({ title: t("app.forgetUnheardTitle", { count: unheard.length }), message: t("app.forgetUnheardMessage", { name, computers: unheard.join(", ") }), variant: "warning", duration: 30_000 });
+        }
         await refreshComputers();
     };
 

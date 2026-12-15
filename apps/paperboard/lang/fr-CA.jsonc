@@ -33,7 +33,13 @@
         "panelRemoved": "{name} a été retiré",
         "unknownComputer": "Paperboard ne reconnaît plus cet ordinateur.",
         "forgetUntoldTitle": "{name} autorise toujours cet ordinateur",
-        "forgetUntoldMessage": "Il a été retiré ici, mais n’a pas pu en être informé. Retirez aussi cet ordinateur dans ses paramètres. {reason}"
+        "forgetUntoldMessage": "Il a été retiré ici, mais n’a pas pu en être informé. Retirez aussi cet ordinateur dans ses paramètres. {reason}",
+        "forgetUnheardTitle": {
+            "one": "Un ordinateur n’est pas encore au courant",
+            "other": "{count} ordinateurs ne sont pas encore au courant",
+            "many": "{count} d’ordinateurs ne sont pas encore au courant"
+        },
+        "forgetUnheardMessage": "{name} peut encore accéder à {computers} jusqu’à ce qu’ils apprennent son retrait. Ils l’apprendront la prochaine fois qu’ils seront allumés."
     },
     "shell": {
         "openFolder": "Ouvrir le dossier",

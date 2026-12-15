@@ -765,15 +765,19 @@ export class ConnectionPool extends EventEmitter {
     /**
      * Removes a paired computer: gone from here at once, its access with it.
      * This computer's daemon tells the others, and it, as it reaches them.
-     * One paired before Unity is told here: resolves with why it couldn't be,
-     * for it still lets this computer in until it removes it. Else null.
+     * unheard names the computers that stay and weren't told in time: the
+     * removed one can still reach them until they hear. One paired before
+     * Unity is told here: untold is why it couldn't be, for it still lets this
+     * computer in until it removes it. Else null.
      */
-    public async unpairComputer(id: string): Promise<string | null> {
+    public async unpairComputer(id: string): Promise<{ untold: string | null; unheard: string[] }> {
         let untold: string | null = null;
+        let unheard: string[] = [];
         if (id === "local") throw new Error(t("connection.cannotForgetLocal"));
         const comp = this.computers.get(id);
         if (!comp) throw new Error(t("connection.unknownComputer"));
-        if (comp.peer && comp.cert) await this.getClient("local").call("peer:remove", { cert: comp.cert });
+        // the daemon waits on the others to hear it, a while for one that's off
+        if (comp.peer && comp.cert) ({ unheard } = await this.getClient("local").call("peer:remove", { cert: comp.cert }, 30_000));
         else if (comp.token) {
             // paired before Unity, one way
             try {
@@ -795,7 +799,7 @@ export class ConnectionPool extends EventEmitter {
         this.emit("change");
         // a look at the list from before it was removed doesn't bring it back
         this.lookAtPeers();
-        return untold;
+        return { untold, unheard };
     }
 
     // the machine woke or the network changed: recheck every computer now

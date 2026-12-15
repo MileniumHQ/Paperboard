@@ -137,6 +137,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
             </PaperText>
             <PaperText preset="body" as="p">
                 It and all of your other computers stop reaching each other. One that's off hears it when it's back on.
+                Paperboard names any that haven't heard yet: until they do, the removed computer can still reach them.
                 Panels on that computer keep running. To use it again, pair it again.
             </PaperText>
 

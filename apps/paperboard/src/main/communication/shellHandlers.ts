@@ -127,7 +127,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         },
         "computer-set-icon": ({ id, icon }) => connectionPool.setComputerIcon(id, icon),
         "computer-update": ({ id, name }) => connectionPool.renameComputer(id, name),
-        "computer-remove": async ({ id }) => ({ untold: await connectionPool.unpairComputer(id) }),
+        "computer-remove": ({ id }) => connectionPool.unpairComputer(id),
 
         "discovery-list": () => connectionPool.addable(discovery.look()),
         "computer-ssh-check": async ({ host }) => ({ ssh: await sshAnswers(host) }),

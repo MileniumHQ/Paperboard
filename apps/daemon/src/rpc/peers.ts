@@ -63,10 +63,7 @@ export const peersRpc = rpcModule({
         own(ctx, action).rename(cert, name);
         return { success: true };
     },
-    "peer:remove": ({ cert }, ctx, action) => {
-        own(ctx, action).remove(cert);
-        return { success: true };
-    },
+    "peer:remove": ({ cert }, ctx, action) => own(ctx, action).remove(cert),
     "peer:moved": ({ cert, host, address, port }, ctx, action) => {
         own(ctx, action).moved(cert, { host, address, port });
         return { success: true };
