@@ -6,14 +6,15 @@ import {
     PaperInput,
     PaperSelectMenu,
     PaperSelectMenuItem,
+    PaperCheckbox,
     PaperSwatch,
     PaperText,
-    PaperToggle,
     type PaperColor,
 } from "@mileniumhq/paperui";
 import { ALIGNS, BACKGROUNDS, SPACINGS, type Choice, type PropSpec } from "../lib/components";
 import type { PropValue, ValueDefinition } from "../lib/contract";
 import { RichTextField } from "../fields/RichTextField";
+import { IconField } from "../fields/IconField";
 import { Segmented } from "./Segmented";
 import { t } from "../lang";
 
@@ -67,6 +68,8 @@ export function PropControl(props: {
     set: (value: PropValue) => void;
     /** the page's values, for a setting that can show one */
     values: readonly ValueDefinition[];
+    /** what a new component of this kind starts with here: an icon that starts empty can go back to none */
+    initial: PropValue | undefined;
 }) {
     const name = () => `${props.nodeId}-${props.spec.key}`;
     const label = () => props.spec.label();
@@ -80,14 +83,7 @@ export function PropControl(props: {
                 <PaperInput fullWidth label={label()} placeholder={label()} value={text()} onInput={(e) => props.set(e.currentTarget.value)} />
             </Match>
             <Match when={props.spec.control === "icon"}>
-                <PaperInput
-                    fullWidth
-                    label={label()}
-                    placeholder={t("inspector.iconPlaceholder")}
-                    icon={text() || undefined}
-                    value={text()}
-                    onInput={(e) => props.set(e.currentTarget.value.trim())}
-                />
+                <IconField name={name()} label={label()} value={text()} optional={props.initial === ""} onChange={props.set} />
             </Match>
             <Match when={props.spec.control === "choice" && props.spec.choices}>
                 {(choices) => (
@@ -133,10 +129,7 @@ export function PropControl(props: {
                 </Labelled>
             </Match>
             <Match when={props.spec.control === "toggle"}>
-                <PaperFlex direction="row" align="center" justify="space-between" gap="half">
-                    <PaperText preset="caption">{label()}</PaperText>
-                    <PaperToggle aria-label={label()} checked={props.value === true} onChange={(checked) => props.set(checked)} />
-                </PaperFlex>
+                <PaperCheckbox label={label()} checked={props.value === true} onChange={(checked) => props.set(checked)} />
             </Match>
             <Match when={props.spec.control === "number"}>
                 <NumberControl name={name()} label={label()} value={props.value} set={props.set} values={props.values} />

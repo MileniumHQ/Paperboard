@@ -1,9 +1,9 @@
-// Editor for a node's optional Show when condition.
-// Off: "Add condition" button (or a short Blocks hint when the page has no values).
-// On: one sentence-like row — [value] [operator] [comparison] [remove].
+// A node's optional Show when condition, as its own inspector group.
+// Off: the group's name with an add button (or a short Blocks hint when the
+// page has no values). On: the value it reads, then how it compares and to
+// what; the button beside the name removes it.
 import { createEffect, createMemo, createSignal, createUniqueId, For, on, Show } from "solid-js";
 import {
-    cx,
     PaperButton,
     PaperIcon,
     PaperInput,
@@ -12,6 +12,7 @@ import {
     PaperText,
 } from "@mileniumhq/paperui";
 import type { Condition, ConditionOp, ValueDefinition, ValueType } from "../lib/contract";
+import { Section } from "../inspector/Section";
 import { t } from "../lang";
 import { allowedConditionOps, coerceConditionForValue, defaultConditionForValue } from "./condition";
 import styles from "./ShowWhenField.module.css";
@@ -21,7 +22,6 @@ export interface ShowWhenFieldProps {
     onChange: (next: Condition | null) => void;
     /** The page's declared values. */
     values: readonly ValueDefinition[];
-    class?: string;
 }
 
 function opLabel(op: ConditionOp, type: ValueType | undefined): string {
@@ -158,116 +158,80 @@ export function ShowWhenField(props: ShowWhenFieldProps) {
         }
     };
 
+    // one button beside the group's name: add a condition, or remove the one there is
+    const action = (
+        <Show
+            when={props.value}
+            fallback={
+                <Show when={props.values.length > 0}>
+                    <PaperButton size="tiny" icon variant="text" type="button" title={t("fields.showWhen.add")} onClick={addCondition}>
+                        <PaperIcon aria-hidden="true">add</PaperIcon>
+                    </PaperButton>
+                </Show>
+            }
+        >
+            <PaperButton size="tiny" icon variant="text" type="button" title={t("fields.showWhen.remove")} onClick={() => props.onChange(null)}>
+                <PaperIcon aria-hidden="true">close</PaperIcon>
+            </PaperButton>
+        </Show>
+    );
+
     return (
-        <div class={cx(styles.root, props.class)}>
+        <Section title={t("fields.showWhen.groupLabel")} action={action}>
             <Show
                 when={props.value}
                 fallback={
-                    <Show
-                        when={props.values.length > 0}
-                        fallback={
-                            <PaperText preset="caption" color="text-subtle">
-                                {t("fields.noValues")}
-                            </PaperText>
-                        }
-                    >
-                        <div>
-                            <PaperButton
-                                size="small"
-                                variant="outline"
-                                type="button"
-                                onClick={addCondition}
-                            >
-                                <PaperIcon aria-hidden="true">
-                                    add
-                                </PaperIcon>
-                                {t("fields.showWhen.add")}
-                            </PaperButton>
-                        </div>
+                    <Show when={props.values.length === 0}>
+                        <PaperText preset="hint">{t("fields.noValues")}</PaperText>
                     </Show>
                 }
             >
                 {(cond) => (
-                    <div class={styles.row} role="group" aria-label={t("fields.showWhen.groupLabel")}>
-                        <div class={styles.valuePicker}>
-                            <PaperSelectMenu
-                                name={`builder-show-when-value-${uid}`}
-                                fullWidth
-                                compact
-                                value={cond().value}
-                                onValueChange={handleValueChange}
-                                aria-label={t("fields.showWhen.valueLabel")}
-                            >
-                                <Show when={isMissingValue()}>
-                                    <PaperSelectMenuItem value={cond().value} disabled>
-                                        {cond().value}
+                    <div class={styles.condition} role="group" aria-label={t("fields.showWhen.groupLabel")}>
+                        <PaperSelectMenu
+                            name={`builder-show-when-value-${uid}`}
+                            fullWidth
+                            value={cond().value}
+                            onValueChange={handleValueChange}
+                            aria-label={t("fields.showWhen.valueLabel")}
+                        >
+                            <Show when={isMissingValue()}>
+                                <PaperSelectMenuItem value={cond().value} disabled>
+                                    {cond().value}
+                                </PaperSelectMenuItem>
+                            </Show>
+                            <For each={props.values}>
+                                {(def) => (
+                                    <PaperSelectMenuItem value={def.name} icon="data_object">
+                                        {def.name}
                                     </PaperSelectMenuItem>
-                                </Show>
-                                <For each={props.values}>
-                                    {(def) => (
-                                        <PaperSelectMenuItem value={def.name} icon="data_object">
-                                            {def.name}
-                                        </PaperSelectMenuItem>
-                                    )}
-                                </For>
-                            </PaperSelectMenu>
-                        </div>
-
-                        <div class={styles.opPicker}>
+                                )}
+                            </For>
+                        </PaperSelectMenu>
+                        <div class={styles.compare}>
                             <PaperSelectMenu
                                 name={`builder-show-when-op-${uid}`}
                                 fullWidth
-                                compact
                                 value={cond().op}
                                 onValueChange={handleOpChange}
                                 aria-label={t("fields.showWhen.opLabel")}
                             >
-                                <For each={ops()}>
-                                    {(op) => (
-                                        <PaperSelectMenuItem value={op}>
-                                            {opLabel(op, selectedType())}
-                                        </PaperSelectMenuItem>
-                                    )}
-                                </For>
+                                <For each={ops()}>{(op) => <PaperSelectMenuItem value={op}>{opLabel(op, selectedType())}</PaperSelectMenuItem>}</For>
                             </PaperSelectMenu>
-                        </div>
-
-                        <div class={styles.toInput}>
                             <PaperInput
                                 fullWidth
                                 type="text"
                                 inputMode={selectedType() === "number" ? "decimal" : undefined}
-                                value={
-                                    selectedType() === "number"
-                                        ? formatNumberDraft(numberDraft(), cond().to)
-                                        : String(cond().to)
-                                }
-                                placeholder={
-                                    selectedType() === "number"
-                                        ? t("fields.showWhen.numberPlaceholder")
-                                        : t("fields.showWhen.textPlaceholder")
-                                }
+                                value={selectedType() === "number" ? formatNumberDraft(numberDraft(), cond().to) : String(cond().to)}
+                                placeholder={selectedType() === "number" ? t("fields.showWhen.numberPlaceholder") : t("fields.showWhen.textPlaceholder")}
                                 aria-label={t("fields.showWhen.compareLabel")}
                                 onInput={(e) => handleTextInput(e.currentTarget.value)}
                                 onBlur={handleToBlur}
                             />
                         </div>
-
-                        <PaperButton
-                            class={styles.remove}
-                            size="medium"
-                            icon
-                            variant="text"
-                            type="button"
-                            aria-label={t("fields.showWhen.remove")}
-                            title={t("fields.showWhen.remove")}
-                            onClick={() => props.onChange(null)}
-                        >
-                            <PaperIcon aria-hidden="true">close</PaperIcon>
-                        </PaperButton>
                     </div>
                 )}
             </Show>
-        </div>
+        </Section>
     );
 }

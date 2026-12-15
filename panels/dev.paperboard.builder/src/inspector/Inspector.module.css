@@ -3,6 +3,18 @@
     border-bottom: var(--paper-border-width) solid var(--paper-border);
 }
 
+/* the component's icon on a soft tile, as the library shows it */
+.badge {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: var(--paper-field-size-small);
+    height: var(--paper-field-size-small);
+    border-radius: var(--paper-border-radius-half);
+    background: var(--paper-surface-element);
+    color: var(--paper-text-subtle);
+}
+
 .settings {
     padding-bottom: var(--paper-uigap-double);
 }
