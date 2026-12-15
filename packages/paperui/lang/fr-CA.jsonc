@@ -46,6 +46,11 @@
     },
     "modal": {
         "close": "Fermer la fenêtre"
+    "tokenInput": {
+        "none": "Rien à ajouter pour l’instant",
+        "noMatches": "Aucun résultat",
+        "missing": "« {name} » n’est plus disponible"
+    },
     },
     "quote": {
         "dismiss": "Ignorer"
