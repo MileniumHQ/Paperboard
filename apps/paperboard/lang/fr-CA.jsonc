@@ -1412,7 +1412,6 @@
             "stale": "Votre compte a changé ailleurs. Vérifiez-le et réessayez.",
             "lastPasskey": "C’est votre seule clé d’accès. Ajoutez-en une autre avant de la retirer.",
             "badCode": "Ce code est erroné ou expiré.",
-            "codeMismatch": "Les codes ne correspondent pas.",
             "rateLimited": "Trop d’essais. Attendez une minute et réessayez.",
             "recovery": "Connectez-vous avec une clé d’accès pour faire ceci.",
             "wrongSignInPage": "Paperboard Cloud a envoyé une page de connexion d’un autre site, alors elle n’a pas été ouverte.",

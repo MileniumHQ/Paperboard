@@ -1423,7 +1423,6 @@
             "stale": "Your account changed somewhere else. Look it over and try again.",
             "lastPasskey": "This is your only passkey. Add another before removing it.",
             "badCode": "That code is wrong or expired.",
-            "codeMismatch": "The codes don't match.",
             "rateLimited": "Too many tries. Wait a minute and try again.",
             "recovery": "Sign in with a passkey to do this.",
             "wrongSignInPage": "Paperboard Cloud sent a sign-in page on another site, so it wasn't opened.",

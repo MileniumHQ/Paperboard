@@ -47,6 +47,7 @@ async function fixture(deps: Partial<DesktopCloudDeps> = {}) {
 		"POST /cloud/link/start": () => ({ fragment: approval.fragment, secretHash: approval.secretHash, meshId, userCode: approval.userCode, expiresAt }),
 		"POST /cloud/link/finish": async (body) => {
 			const answer = (body as { answer: unknown }).answer;
+			// quiet: the test daemon reports rejected proofs as a bad_proof response below
 			const proof = await verifyLinkAnswer({ pending, answer: untrusted(answer), now: Date.now() }).catch(() => null);
 			if (!proof) return { error: "bad_proof" };
 			pins.push(proof.value.controller.credentialId);

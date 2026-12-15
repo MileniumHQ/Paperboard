@@ -1412,7 +1412,6 @@
             "stale": "Tu cuenta cambió en otro lugar. Revísala e inténtalo de nuevo.",
             "lastPasskey": "Es tu única llave de acceso. Agrega otra antes de quitarla.",
             "badCode": "Ese código es incorrecto o ya venció.",
-            "codeMismatch": "Los códigos no coinciden.",
             "rateLimited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
             "recovery": "Inicia sesión con una llave de acceso para hacer esto.",
             "wrongSignInPage": "Paperboard Cloud envió una página de inicio de sesión de otro sitio, así que no se abrió.",

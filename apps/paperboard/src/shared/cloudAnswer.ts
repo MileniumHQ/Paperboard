@@ -3,13 +3,14 @@ import { meshInfo, ed25519Signature, bool, credentialId, id, int, list, nullable
 
 // The contract audit checks declared fields. Cloud can also return undeclared
 // fields in JSON, including inside the session metadata handed to the shell.
-export function checkCloudAnswer(value: unknown): void {
+export function checkCloudAnswer(value: unknown, path: string[] = []): void {
     if (!value || typeof value !== "object") return;
     for (const [key, child] of Object.entries(value)) {
-        if (key !== "credentialId" && /token|secret|password|passphrase|cookie|credential|private|apikey/i.test(key)) {
+        const publicId = key === "credentialId" && path.length === 2 && path[0] === "mcpGrants" && /^\d+$/.test(path[1]!);
+        if (!publicId && /token|secret|password|passphrase|cookie|credential|private|apikey/i.test(key)) {
             throw new Error("Unexpected credential in Cloud account response");
         }
-        checkCloudAnswer(child);
+        checkCloudAnswer(child, [...path, key]);
     }
 }
 

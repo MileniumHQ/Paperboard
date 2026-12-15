@@ -93,7 +93,8 @@ test("the secrets the shell contract hands the renderer are exactly the ones it 
 test("Cloud account answers reject extra credentials even inside session metadata", () => {
     const session = { id: "desktop", passkeyId: null, current: true };
     expect(() => checkCloudAnswer({ session, sessions: [session] })).not.toThrow();
-    for (const field of ["token", "sessionToken", "pollToken", "daemonToken", "meshSecret"]) {
+    expect(() => checkCloudAnswer({ mcpGrants: [{ credentialId: "public" }] })).not.toThrow();
+    for (const field of ["credentialId", "token", "sessionToken", "pollToken", "daemonToken", "meshSecret"]) {
         const bad = { ...session, [field]: "forbidden" };
         for (const answer of [bad, { session: bad }, { state: { sessions: [bad] } }]) {
             expect(() => checkCloudAnswer(answer)).toThrow("Unexpected credential");
