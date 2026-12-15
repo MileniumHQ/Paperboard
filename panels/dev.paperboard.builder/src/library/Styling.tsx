@@ -210,7 +210,9 @@ export function StylingPane() {
                                     </Setting>
                                 </Group>
                                 <Group title={t("styling.groups.shape")}>
-                                    <RadiusRange value={style().radius ?? CORNER_RADIUS[style().corners]} onInput={(radius) => show({ radius })} onChange={(radius) => settle({ radius })} />
+                                    <Setting label={t("styling.radius")}>
+                                        <RadiusRange value={style().radius ?? CORNER_RADIUS[style().corners]} onInput={(radius) => show({ radius })} onChange={(radius) => settle({ radius })} />
+                                    </Setting>
                                     <Setting label={t("styling.shadows")}>
                                         <PaperButtonGroup size="small" fullWidth aria-label={t("styling.shadows")}>
                                             <For each={SHADOWS}>
@@ -377,16 +379,14 @@ function FontMenu(props: { name: string; value: string | undefined; empty: strin
 }
 
 function RadiusRange(props: { value: number; onInput: (radius: number) => void; onChange: (radius: number) => void }) {
-    const px = (value: number) => t("styling.pixels", { value });
     return (
         <PaperRange
-            label={t("styling.radius")}
+            aria-label={t("styling.radius")}
             value={props.value}
             min={0}
             max={MAX_RADIUS}
             step={1}
-            formatValue={px}
-            valueText={px}
+            valueText={(value) => t("styling.pixels", { value })}
             onInput={props.onInput}
             onChange={props.onChange}
         />
@@ -397,7 +397,7 @@ function RadiusRange(props: { value: number; onInput: (radius: number) => void; 
 function Group(props: { title: string; children: JSX.Element }) {
     return (
         <PaperFlex direction="column" gap="half">
-            <PaperText preset="section" color="text-subtle">{props.title}</PaperText>
+            <PaperText preset="heading">{props.title}</PaperText>
             {props.children}
         </PaperFlex>
     );
