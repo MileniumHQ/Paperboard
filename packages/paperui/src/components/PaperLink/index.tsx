@@ -5,10 +5,12 @@ import { cx } from "../../utils/cx";
 
 export interface PaperLinkProps extends JSX.AnchorHTMLAttributes<HTMLAnchorElement> {
     external?: boolean;
+    /** The open-in-new icon after an external link's text; `false` keeps a new-tab link unmarked, such as in a site's top bar. */
+    marker?: boolean;
 }
 
 export function PaperLink(props: ParentProps<PaperLinkProps>) {
-    const [local, rest] = splitProps(props, ["external", "class", "classList", "children", "target", "rel"]);
+    const [local, rest] = splitProps(props, ["external", "marker", "class", "classList", "children", "target", "rel"]);
 
     const isExternal = () => local.external ?? Boolean(rest.href?.startsWith("http"));
 
@@ -21,7 +23,7 @@ export function PaperLink(props: ParentProps<PaperLinkProps>) {
             classList={local.classList}
         >
             {local.children}
-            <Show when={isExternal()}>
+            <Show when={isExternal() && local.marker !== false}>
                 <PaperIcon class={styles.externalIcon} zeroHeight>
                     open_in_new
                 </PaperIcon>

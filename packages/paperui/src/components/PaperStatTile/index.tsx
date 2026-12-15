@@ -23,6 +23,8 @@ export interface PaperStatTileProps extends JSX.HTMLAttributes<HTMLDivElement> {
     tone?: PaperRole;
     /** optional meter under the value */
     meter?: PaperStatTileMeter;
+    /** drops the outline, keeping the tile's size, for a tile that sits on its own surface */
+    borderless?: boolean;
 }
 
 /**
@@ -37,6 +39,7 @@ export function PaperStatTile(props: PaperStatTileProps) {
         "value",
         "tone",
         "meter",
+        "borderless",
         "class",
         "classList",
         "style",
@@ -48,7 +51,7 @@ export function PaperStatTile(props: PaperStatTileProps) {
         isPaperRole(local.tone) ? roleVars(local.tone) : {};
 
     const className = () =>
-        cx(styles.PaperStatTile, local.class);
+        cx(styles.PaperStatTile, local.borderless && styles.borderless, local.class);
 
     const iconClass = () =>
         cx(styles.icon, isPaperRole(local.tone) ? styles.tone : "");

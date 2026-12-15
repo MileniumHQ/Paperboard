@@ -92,6 +92,12 @@ export function Example() {
                         <td>A <PaperLink href="/docs/paperui/paperprogress/">PaperProgress</PaperLink> bar under the label. See PaperStatTileMeter.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>borderless</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td><PaperCode>false</PaperCode></td>
+                        <td>Drops the outline. The tile keeps its size, so it still lines up with outlined tiles beside it.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode>, <PaperCode>style</PaperCode></td>
                         <td>Solid props</td>
                         <td>No default</td>
