@@ -9,7 +9,7 @@ import { everyLie, expectTrustUnchanged, lies, lyingCloud, VirtualPasskey, insta
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as fs from "fs";
 import * as path from "path";
-import { approveDevice, CloudContractError, readApprovalFragment, relyingPartyOf, sealMeshFacts, untrusted, type Untrusted } from "@mileniumhq/paperapi/cloud/trust";
+import { approveDevice, CloudContractError, readApprovalFragment, readPublishedRecord, relyingPartyOf, sealMeshFacts, untrusted, type Untrusted } from "@mileniumhq/paperapi/cloud/trust";
 import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { CLOUD_TRUST_FILE, CloudTrustStore, TrustRefusal } from "../src/cloud/trustStore";
@@ -286,9 +286,12 @@ describe("Cloud's answers never erase trust", () => {
         }
         link.stop();
         expect(await trustOf(await freshStore(dir))).toEqual(await trustOf(store));
-        const [sent] = listed as Array<{ computers: Array<{ computerId: string; memberCert: string; meshId: string }> }>;
+        const [sent] = listed as Array<{ computers: Array<{ computerId: string; memberCert: string; meshId: string; meshPublicKey: string }>; record: unknown }>;
         expect(sent!.computers.map((c) => c.computerId)).toEqual([store.computerId()]);
         expect(sent!.computers[0]!.meshId).toBe(store.meshView().meshId);
+        // the mesh's signed record goes along, so browsers can read which meshes it replaced
+        const view = store.meshView();
+        expect(await readPublishedRecord({ signed: untrusted(sent!.record), meshId: view.meshId, meshPublicKey: view.meshPublicKey })).toEqual({ epoch: view.epoch, lineage: [] });
     });
 });
 

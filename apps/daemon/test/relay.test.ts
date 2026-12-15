@@ -10,6 +10,8 @@ import {
     type ListedComputer,
     type McpGrant,
     type MeshInfo,
+    readListings,
+    type VerifiedListing,
     passkeyAssert,
     readApprovalFragment,
     relyingPartyOf,
@@ -74,6 +76,7 @@ interface LinkedFixture {
     endorsement: Endorsement;
     computer: ListedComputer;
     mesh: MeshInfo;
+    listing: VerifiedListing;
     passkeys: Array<{ credentialId: string; publicKeyCose: string }>;
     readTrust: () => Promise<unknown>;
 }
@@ -122,7 +125,7 @@ async function createLinkedFixture(extraPasskeys: VirtualPasskey[] = []): Promis
 
     const link = (await store.link())!;
     const identity = await store.getIdentityKeyPair();
-    const memberCert = await store.memberCert(link.computerId, identity.publicKeyBase64Url);
+    const memberCert = await store.memberCert(link.computerId, identity.publicKeyBase64Url, "Test Computer");
     const computer: ListedComputer = {
         computerId: link.computerId,
         meshId: link.meshId,
@@ -136,8 +139,10 @@ async function createLinkedFixture(extraPasskeys: VirtualPasskey[] = []): Promis
     const mesh: MeshInfo = {
         meshId: link.meshId,
         meshPublicKey: link.meshPublicKey,
+        linkRecord: Verified.expect(link.record, "link_record"),
         endorsements,
     };
+    const [listing] = (await readListings({ computers: untrusted([computer]), meshes: untrusted([mesh]), superseded: [] })).listings;
     const passkeys = allPasskeys.map((p) => ({ credentialId: p.credentialId, publicKeyCose: p.publicKeyCose }));
 
     const readTrust = async () => {
@@ -153,7 +158,7 @@ async function createLinkedFixture(extraPasskeys: VirtualPasskey[] = []): Promis
         };
     };
 
-    return { dir, store, passkey, endorsement: endorsements[0]!, computer, mesh, passkeys, readTrust };
+    return { dir, store, passkey, endorsement: endorsements[0]!, computer, mesh, listing: listing!, passkeys, readTrust };
 }
 
 async function signMcpGrantWithPasskey(
@@ -245,8 +250,7 @@ async function connectOverLyingRelay(
     try {
         clientSession = await pending.finish({
             daemonHello: untrusted(daemonReply),
-            computer: untrusted(fixture.computer),
-            mesh: untrusted(fixture.mesh),
+            listing: fixture.listing,
             passkeys: untrusted(fixture.passkeys),
             rp: RP,
             dispatch: (body) => clientInbox.push(body),

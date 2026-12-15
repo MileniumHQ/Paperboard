@@ -22,6 +22,7 @@ import {
     b64_32,
     bool,
     canonDigestB64,
+    computerIdOf,
     CloudContractError,
     type Controller,
     credentialId as credentialIdCodec,
@@ -354,9 +355,9 @@ export class CloudTrustStore {
         return base64UrlDecode(this.current().secret);
     }
 
-    /** the mesh key's certificate that `identityPublicKey` is computer `computerId` of this mesh */
-    memberCert(computerId: string, identityPublicKey: string): Promise<string> {
-        return this.current().meshKey.certifyMember(computerId, identityPublicKey);
+    /** the mesh key's certificate that `identityPublicKey` is computer `computerId` of this mesh, named `name` */
+    memberCert(computerId: string, identityPublicKey: string, name: string): Promise<string> {
+        return this.current().meshKey.certifyMember(computerId, identityPublicKey, name);
     }
 
     /** a computer's Cloud binding for the record as it stands */
@@ -779,11 +780,6 @@ function mergeLeft(a: readonly string[], b: readonly string[], add: readonly str
 
 function freshSecret(): string {
     return base64UrlEncode(randomBytes(32));
-}
-
-/** a computer's Cloud id: a hash of its identity key, so no one can pick it */
-export function computerIdOf(identityPublicKey: string): Promise<string> {
-    return canonDigestB64("pb-computer-id-v1", [identityPublicKey]);
 }
 
 /** a computer's binding for one link record: new with every record, so Cloud fences the old socket */

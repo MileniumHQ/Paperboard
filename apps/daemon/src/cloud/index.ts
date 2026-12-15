@@ -5,7 +5,7 @@
 // no longer linked to, and serves the local host-authenticated /cloud/*
 // routes the desktop app links, unlinks and inspects trust with.
 
-import { CloudContractError, type Codec, decode, id, object, origin, parseJson, text, type Untrusted, Verified, untrusted } from "@mileniumhq/paperapi/cloud/trust";
+import { CloudContractError, type Codec, computerIdOf, decode, id, object, origin, parseJson, text, type Untrusted, Verified, untrusted } from "@mileniumhq/paperapi/cloud/trust";
 import type * as http from "http";
 import { logger } from "../core/logger";
 import type { PaperCraneAuth } from "../security/auth";
@@ -13,7 +13,7 @@ import { isMainBearer } from "../server/davAuth";
 import type { BlocksMcp } from "../mcp/server";
 import type { CloudFacts } from "../peers/cloudLine";
 import type { Peers } from "../peers/peers";
-import { CloudTrustStore, TrustRefusal, computerIdOf } from "./trustStore";
+import { CloudTrustStore, TrustRefusal } from "./trustStore";
 import { CloudRelayClient } from "./relayClient";
 import { createRemoteTunnelHandlers, type OpenRemoteChannel } from "./remoteDispatch";
 import { CloudMeshSync, type Listing } from "./meshSync";

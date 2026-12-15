@@ -7,11 +7,11 @@
 // only through Cloud move too.
 // Cloud's answer grants nothing and takes nothing: a refusal is tried again
 // later, and never changes what this computer trusts.
-import { cloudError, decode, readJsonResponse, type ComputerListing, type SealedRotation, Verified } from "@mileniumhq/paperapi/cloud/trust";
+import { cloudError, computerIdOf, computerName, decode, readJsonResponse, type ComputerListing, type SealedRotation, Verified } from "@mileniumhq/paperapi/cloud/trust";
 import { logger } from "../core/logger";
 import { unrefTimer } from "../core/storage";
 import type { CloudFacts } from "../peers/cloudLine";
-import { computerIdOf, type CloudTrustStore, type LinkView } from "./trustStore";
+import type { CloudTrustStore, LinkView } from "./trustStore";
 
 const CLOUD_TIMEOUT_MS = 20_000;
 const RETRY_FIRST_MS = 5_000;
@@ -148,16 +148,17 @@ export class CloudMeshLink {
 
     private async listing(link: LinkView, computerId: string, name: string, cloud: CloudFacts): Promise<ComputerListing> {
         const { trustStore } = this.opts;
+        const listedName = computerName(name.slice(0, 80), "name");
         return {
             computerId,
             linkId: await trustStore.linkIdFor(computerId),
             identityPublicKey: cloud.identityPublicKey,
             meshId: link.meshId,
             meshPublicKey: link.meshPublicKey,
-            memberCert: await trustStore.memberCert(computerId, cloud.identityPublicKey),
+            memberCert: await trustStore.memberCert(computerId, cloud.identityPublicKey, listedName),
             daemonTokenHash: cloud.daemonTokenHash,
             controllerCount: link.controllers.length,
-            name: name.slice(0, 80),
+            name: listedName,
             os: cloud.os.slice(0, 32),
             arch: cloud.arch.slice(0, 32),
             daemonVersion: cloud.daemonVersion.slice(0, 32),
@@ -173,9 +174,11 @@ export class CloudMeshLink {
         computers.sort((a, b) => (a.computerId < b.computerId ? -1 : 1));
         removed.sort();
         // each seal is fresh, so the listing and who it's sealed to say whether anything is new
-        const sending = `${link.target.cloudOrigin}\n${link.meshId}\n${JSON.stringify({ computers, removed, sealTo: [...sealTo].sort() })}`;
+        // the mesh's signed record, so browsers can tell a mesh an unpair replaced
+        const record = Verified.expect(link.record, "link_record");
+        const sending = `${link.target.cloudOrigin}\n${link.meshId}\n${JSON.stringify({ computers, removed, record, sealTo: [...sealTo].sort() })}`;
         if (sending === this.sent) return;
-        const body = JSON.stringify({ computers, removed, rotations: await this.rotations(link, sealTo) });
+        const body = JSON.stringify({ computers, removed, record, rotations: await this.rotations(link, sealTo) });
 
         const res = await (this.opts.fetchImpl ?? fetch)(`${link.target.cloudOrigin}/v1/meshes/${encodeURIComponent(link.meshId)}/computers`, {
             method: "POST",
