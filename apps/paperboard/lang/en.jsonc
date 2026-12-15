@@ -1472,6 +1472,7 @@
         "unlinkLocal": "Unlink this computer and all paired computers?",
         "unlinkBody": "Remote access stops until you sign in again.",
         "unlinkFailed": "Couldn't unlink the computers",
+        "rotationFailed": "Couldn't lock out the removed computer",
         "endorseAgain": "Sign out and sign back in to restore browser access.",
         "signOutOthers": "Sign out all other devices",
         "signOutOthersFailed": "Couldn't sign out the other devices",

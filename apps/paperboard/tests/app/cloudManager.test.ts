@@ -53,7 +53,7 @@ async function fixture(deps: Partial<DesktopCloudDeps> = {}) {
 			pins.push(proof.value.controller.credentialId);
 			return { meshId, epoch: 1, listing, endorsement: proof.value.endorsement };
 		},
-		"GET /cloud/status": () => ({ linked: true, connected: true, meshId, epoch: 1, computerId: listing.computerId, identityPublicKey: listing.identityPublicKey, meshPublicKey: listing.meshPublicKey, linkId: listing.linkId, link: null, controllers: [{ credentialId }], needsEndorsement: false, grants: [] }),
+		"GET /cloud/status": () => ({ linked: true, connected: true, meshId, epoch: 1, computerId: listing.computerId, identityPublicKey: listing.identityPublicKey, meshPublicKey: listing.meshPublicKey, linkId: listing.linkId, link: null, controllers: [{ credentialId }], needsEndorsement: false, rotationProblem: null, grants: [] }),
 		"POST /cloud/unlink": () => ({ ok: true, cloud: { ok: true } }),
 		"POST /cloud/passkeys/remove": () => ({ ok: true, epoch: 2 }),
 		"POST /cloud/grants/revoke": () => ({ ok: true }),

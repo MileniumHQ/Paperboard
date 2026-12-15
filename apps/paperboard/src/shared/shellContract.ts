@@ -174,6 +174,8 @@ export interface LocalCloudState {
     meshId: string;
     linked: boolean;
     needsEndorsement: boolean;
+    /** the mesh key wasn't replaced after a computer was taken out, and why; null when nothing's owed */
+    rotationProblem: string | null;
     controllers: string[];
     grants: { grantId: string; clientName: string; expiresAt: number }[];
 }

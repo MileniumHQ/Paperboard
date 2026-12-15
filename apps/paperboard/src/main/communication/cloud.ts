@@ -53,7 +53,7 @@ const pollAnswer = object({
 const localStatus = object({
     linked: bool, connected: bool, computerId: id, identityPublicKey: id, meshId: id, meshPublicKey: id, epoch: int(0), linkId: id,
     link: nullable(object({ cloudOrigin: origin, appOrigin: origin, accountId: text(64) })),
-    controllers: list(object({ credentialId }), 32), needsEndorsement: bool,
+    controllers: list(object({ credentialId }), 32), needsEndorsement: bool, rotationProblem: nullable(text(4096)),
     grants: list(object({ grantId: id, clientName: text(80), computerId: id, scopes: list(text(64), 32), expiresAt: int(0), credentialId, revoked: bool }), 1024),
 });
 
@@ -380,7 +380,7 @@ export class DesktopCloudManager {
         const daemon = await (this.deps.localDaemon ?? poolDaemon)();
         const status = await this.local(daemon, "status", localStatus);
         return {
-            meshId: status.meshId, linked: status.linked, needsEndorsement: status.needsEndorsement,
+            meshId: status.meshId, linked: status.linked, needsEndorsement: status.needsEndorsement, rotationProblem: status.rotationProblem,
             controllers: status.controllers.map((c) => c.credentialId),
             grants: status.grants.filter((g) => !g.revoked && g.expiresAt > Date.now()).map(({ grantId, clientName, expiresAt }) => ({ grantId, clientName, expiresAt })),
         };

@@ -32,6 +32,7 @@ export default function ComputersSection() {
                 </Show>
             </PaperSectionHeader>
             <Show when={local.error}>{(err) => <PaperError title={t("account.loadFailed")} error={String(err())} action={{ label: t("common.retry"), onClick: () => void refetch() }} />}</Show>
+            <Show when={!local.error && local()?.rotationProblem}>{(problem) => <PaperError title={t("account.rotationFailed")} error={problem()} />}</Show>
             <Show when={!local.error && local()?.needsEndorsement}><PaperText preset="hint">{t("account.endorseAgain")}</PaperText></Show>
             <Show
                 when={account.state.computers.length > 0}

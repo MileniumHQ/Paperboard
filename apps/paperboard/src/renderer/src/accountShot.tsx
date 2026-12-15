@@ -26,7 +26,7 @@ export function openAccountShot(section: AccountSectionId | "signin") {
         kind: "desktop", webOrigin: "https://example.org", api: null, signedIn: () => section !== "signin", open: done,
         service: {
             state: read, subscribe: read, cancel: read, resume: read, renameSession: read, revokeSession: read, paymentPortal: done, signOut: done,
-            local: async () => ({ meshId: "home", linked: true, needsEndorsement: false, controllers: ["passkey"], grants: [{ grantId: "app", clientName: "Assistant", expiresAt }] }),
+            local: async () => ({ meshId: "home", linked: true, needsEndorsement: false, rotationProblem: null, controllers: ["passkey"], grants: [{ grantId: "app", clientName: "Assistant", expiresAt }] }),
             revokeMcpGrant: done, unlinkMesh: done,
         },
         signIn: {
