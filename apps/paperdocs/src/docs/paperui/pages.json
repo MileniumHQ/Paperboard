@@ -113,6 +113,10 @@
                     "name": "PaperColorChip",
                     "file": "paper-color-chip"
                 },
+                "papercolorpicker": {
+                    "name": "PaperColorPicker",
+                    "file": "paper-color-picker"
+                },
                 "paperconsole": {
                     "name": "PaperConsole",
                     "file": "paper-console"
