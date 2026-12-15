@@ -1,4 +1,33 @@
 {
+    "blocks": {
+        "page": "Page",
+        "name": "Nom de la valeur",
+        "value": "Nouvelle valeur",
+        "event": "Événement du bouton",
+        "set": "Définir la valeur de la page",
+        "setText": "Sur {page}, définir {name} à {value}",
+        "clear": "Effacer la valeur de la page",
+        "clearText": "Sur {page}, effacer {name}",
+        "read": "Valeur de la page",
+        "readText": "Valeur de {name} sur {page}",
+        "pressed": "Au clic sur un bouton de page",
+        "pressedText": "Au clic sur le bouton {event} de {page}",
+        "list": "Lister les pages",
+        "pageName": "Nom de la page"
+    },
+    "service": {
+        "page": "Aucune page ne porte l’identifiant « {id} ».",
+        "name": "Entrez un nom de page.",
+        "order": "Incluez chaque page une seule fois.",
+        "event": "Aucun bouton de cette page ne déclenche « {event} ».",
+        "value": "Cette page n’a aucune valeur nommée « {name} ».",
+        "number": "« {name} » exige un nombre.",
+        "text": "« {name} » exige du texte.",
+        "list": "« {name} » exige une liste de textes.",
+        "names": "Donnez un nom unique à chaque valeur.",
+        "node": "Composant « {type} » non valide ({id}).",
+        "prop": "Paramètre « {key} » non valide pour « {type} »."
+    },
     "start": {
         "failed": "Builder n’a pas pu démarrer",
         "reload": "Recharger"

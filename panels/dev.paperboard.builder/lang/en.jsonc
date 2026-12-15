@@ -1,4 +1,33 @@
 {
+    "blocks": {
+        "page": "Page",
+        "name": "Value name",
+        "value": "New value",
+        "event": "Button event",
+        "set": "Set page value",
+        "setText": "On {page} set {name} to {value}",
+        "clear": "Clear page value",
+        "clearText": "On {page} clear {name}",
+        "read": "Page value",
+        "readText": "Value of {name} on {page}",
+        "pressed": "When a page button is pressed",
+        "pressedText": "When {page} button {event} is pressed",
+        "list": "List pages",
+        "pageName": "Page name"
+    },
+    "service": {
+        "page": "No page has the ID “{id}”.",
+        "name": "Enter a page name.",
+        "order": "Include each page exactly once.",
+        "event": "No button on this page fires “{event}”.",
+        "value": "This page has no value named “{name}”.",
+        "number": "“{name}” needs a number.",
+        "text": "“{name}” needs text.",
+        "list": "“{name}” needs a list of text.",
+        "names": "Give each value a unique name.",
+        "node": "Invalid component “{type}” ({id}).",
+        "prop": "Invalid setting “{key}” on “{type}”."
+    },
     "start": {
         "failed": "Builder could not start",
         "reload": "Reload"

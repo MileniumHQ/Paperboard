@@ -1,4 +1,33 @@
 {
+    "blocks": {
+        "page": "Página",
+        "name": "Nombre del valor",
+        "value": "Nuevo valor",
+        "event": "Evento del botón",
+        "set": "Establecer valor de página",
+        "setText": "En {page}, establecer {name} en {value}",
+        "clear": "Borrar valor de página",
+        "clearText": "En {page}, borrar {name}",
+        "read": "Valor de página",
+        "readText": "Valor de {name} en {page}",
+        "pressed": "Al presionar un botón de página",
+        "pressedText": "Al presionar el botón {event} de {page}",
+        "list": "Listar páginas",
+        "pageName": "Nombre de la página"
+    },
+    "service": {
+        "page": "No hay una página con el ID “{id}”.",
+        "name": "Escribe un nombre de página.",
+        "order": "Incluye cada página una sola vez.",
+        "event": "Ningún botón de esta página activa “{event}”.",
+        "value": "Esta página no tiene un valor llamado “{name}”.",
+        "number": "“{name}” requiere un número.",
+        "text": "“{name}” requiere texto.",
+        "list": "“{name}” requiere una lista de textos.",
+        "names": "Dale un nombre único a cada valor.",
+        "node": "Componente “{type}” no válido ({id}).",
+        "prop": "Ajuste “{key}” no válido en “{type}”."
+    },
     "start": {
         "failed": "Builder no pudo iniciar",
         "reload": "Volver a cargar"
