@@ -49,7 +49,7 @@ test("pairing a computer answers the shell with its id and nothing else", async 
     try {
         const handlers = createShellInvokeHandlers({
             appVersion: () => "0.0.0",
-            launchOptions: () => ({ mobile: false }),
+            launchOptions: () => ({ mobile: false, cloud: false }),
             graphics: () => ({ gpu: true }),
             openPath: async () => "",
             appSettingsChanged: async () => null,

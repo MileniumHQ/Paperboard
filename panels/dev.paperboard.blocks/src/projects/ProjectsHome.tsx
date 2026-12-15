@@ -130,7 +130,7 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                                         banner={<CanvasPreview preview={project.preview} />}
                                         // with one computer, nothing says which one anything is on
                                         overline={props.projects.several() ? project.computerName : undefined}
-                                        overlineIcon={project.computerIcon}
+                                        overlineIcon={<PaperIcon symbol={project.computerIcon} />}
                                         // as it was last seen: nothing can be asked of it until its computer is back
                                         disabled={held(project)}
                                         interactive={!held(project)}

@@ -56,6 +56,8 @@ function ensureBrowserHost(onServing: () => void): Promise<BrowserHost> {
             // the page is drawn by the browser it's open in, not by this process
             graphics: () => ({ gpu: true }),
             openPath: (dir) => shell.openPath(dir),
+            openExternal: (url) => shell.openExternal(url),
+            cloudSessionDir: () => app.getPath("userData"),
             appSettingsChanged: applySavedAppSettings,
             sendIssue: (text, details) => sendIssue(text, details, issueContext("browser", app.getVersion(), process.getSystemVersion())),
         });

@@ -69,7 +69,7 @@ export default function GeneralSettings(props: { page: AppSettingsPage }) {
                     </PaperSettingItem>
                 </Show>
                 <Show when={signsOut(props.page)}>
-                    <PaperSettingItem title={t("general.signOutTitle")} description={t("general.signOutHint")}>
+                    <PaperSettingItem title={t("general.signOutTitle")}>
                         <PaperButton onClick={signOut}>
                             <PaperIcon>logout</PaperIcon>
                             {t("general.signOut")}

@@ -76,6 +76,10 @@ export interface AppProps {
     /** the shell lists only paired computers: the desktop app's phone mock
      * runs no panels of its own. Default false. */
     hidesThisComputer?: boolean;
+    /** the launcher shows Paperboard Cloud's Account button: always on
+     * app.paperboard.dev, and in the desktop app only with --cloud while Cloud
+     * is in development. Default false. */
+    cloud?: boolean;
 }
 
 const App: Component<AppProps> = (props) => {
@@ -337,6 +341,7 @@ const App: Component<AppProps> = (props) => {
                     >
                     <Launcher
                         mobile={mobile()}
+                        cloud={props.cloud ?? false}
                         away={nav.open()}
                         raised={homeRaised()}
                         onRaisedChange={setHomeRaised}

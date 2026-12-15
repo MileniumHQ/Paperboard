@@ -61,8 +61,12 @@
        column crushes the input into its own text */
     min-height: max-content;
 }
+.PaperInput.picker {
+    min-width: var(--paper-size-field);
+}
 .PaperInput.fullWidth {
     width: 100%;
+    min-width: 0;
 }
 .PaperInput::after {
     content: "";
@@ -110,15 +114,23 @@
             var(--paper-uigap-onefourth)
     );
 }
+.PaperInput.hasIcon .trigger {
+    padding-left: var(--paper-uigap-threefourths);
+}
 
 .PaperInput.size-small input,
-.PaperInput.size-small textarea {
+.PaperInput.size-small textarea,
+.PaperInput.size-small .trigger {
     padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
     font-size: var(--paper-text-size-2);
 }
 
 .PaperInput.size-small .inputIcon {
     left: var(--paper-uigap-half);
+    font-size: var(--paper-icon-size-small);
+    line-height: 0.9;
+}
+.PaperInput.size-small .triggerIcon {
     font-size: var(--paper-icon-size-small);
     line-height: 0.9;
 }
@@ -130,9 +142,13 @@
             var(--paper-uigap-onefourth)
     );
 }
+.PaperInput.size-small.hasIcon .trigger {
+    padding-left: var(--paper-uigap-half);
+}
 
 .PaperInput input,
-.PaperInput textarea {
+.PaperInput textarea,
+.PaperInput .trigger {
     font-family: var(--paper-font-family);
     padding: var(--paper-uigap-threefourths) var(--paper-uigap);
     border-radius: var(--paper-control-radius);
@@ -152,9 +168,57 @@
     box-sizing: border-box;
 }
 
+.PaperInput .trigger {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-onefourth);
+    min-width: 0;
+    margin: 0;
+    text-align: left;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.PaperInput .trigger[aria-readonly="true"]:not(:disabled) {
+    cursor: default;
+}
+
+.triggerIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--paper-text-faint);
+    font-size: var(--paper-icon-size-medium);
+}
+/* `button .PaperIcon` pulls icons outward with negative margins, which would
+   eat the gap before the name; this has to outrank it */
+.trigger .triggerIcon > * {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.triggerText {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.placeholder {
+    font-family: var(--paper-font-family-rounded);
+    color: var(--paper-text-faint);
+    font-weight: var(--paper-weight-bold);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
 @media (hover: hover) {
     .PaperInput input:focus-visible,
-    .PaperInput textarea:focus-visible {
+    .PaperInput textarea:focus-visible,
+    .PaperInput .trigger:focus-visible {
         border-color: var(--paper-primary);
         outline: var(--paper-focus-ring);
         outline-offset: var(--paper-focus-offset);
@@ -162,17 +226,23 @@
 }
 
 .PaperInput input:focus,
-.PaperInput textarea:focus {
+.PaperInput textarea:focus,
+.PaperInput .trigger:focus {
     cursor: text;
     border: var(--paper-border-width) solid var(--paper-border-emphasis);
     outline: none;
 }
+.PaperInput .trigger:focus {
+    cursor: pointer;
+}
 
 .PaperInput:has(input:focus)::after,
-.PaperInput:has(textarea:focus)::after {
+.PaperInput:has(textarea:focus)::after,
+.PaperInput:has(.trigger:focus)::after {
     height: var(--paper-thickest-border-width);
 }
-.PaperInput.size-small:has(input:focus)::after {
+.PaperInput.size-small:has(input:focus)::after,
+.PaperInput.size-small:has(.trigger:focus)::after {
     height: var(--paper-thick-border-width);
 }
 
@@ -192,7 +262,8 @@
 .PaperInput.invalid input,
 .PaperInput input:invalid,
 .PaperInput.invalid textarea,
-.PaperInput textarea:invalid {
+.PaperInput textarea:invalid,
+.PaperInput.invalid .trigger {
     color: var(--paper-danger-ink);
     border: var(--paper-border-width) solid var(--paper-danger);
 }
@@ -200,7 +271,9 @@
 .PaperInput input:disabled,
 .PaperInput.disabled input,
 .PaperInput textarea:disabled,
-.PaperInput.disabled textarea {
+.PaperInput.disabled textarea,
+.PaperInput .trigger:disabled,
+.PaperInput.disabled .trigger {
     background: var(--paper-surface-inset);
     color: var(--paper-text-faint);
     cursor: not-allowed;
@@ -284,10 +357,13 @@
 }
 .PaperInput.labelled input,
 .PaperInput.labelled textarea,
+.PaperInput.labelled .trigger,
 .PaperInput.labelled input:focus,
 .PaperInput.labelled textarea:focus,
+.PaperInput.labelled .trigger:focus,
 .PaperInput.labelled input:disabled,
-.PaperInput.labelled textarea:disabled {
+.PaperInput.labelled textarea:disabled,
+.PaperInput.labelled .trigger:disabled {
     position: relative;
     background: transparent;
     border-color: transparent;
@@ -309,6 +385,7 @@
 }
 .PaperInput.labelled.invalid input,
 .PaperInput.labelled.invalid textarea,
+.PaperInput.labelled.invalid .trigger,
 .PaperInput.labelled input:invalid,
 .PaperInput.labelled textarea:invalid {
     border-color: transparent;
@@ -323,21 +400,114 @@
    A multiline field keeps its padding and grows with its rows. */
 .PaperInput.size-small input,
 .PaperInput.size-medium input,
-.PaperInput.size-large input {
+.PaperInput.size-large input,
+.PaperInput.size-small .trigger,
+.PaperInput.size-medium .trigger,
+.PaperInput.size-large .trigger {
     box-sizing: border-box;
     padding-top: 0;
     padding-bottom: 0;
 }
-.PaperInput.size-small input {
+.PaperInput.size-small input,
+.PaperInput.size-small .trigger {
     height: var(--paper-field-size-small);
 }
-.PaperInput.size-medium input {
+.PaperInput.size-medium input,
+.PaperInput.size-medium .trigger {
     height: var(--paper-field-size-medium);
 }
-.PaperInput.size-large input {
+.PaperInput.size-large input,
+.PaperInput.size-large .trigger {
     height: var(--paper-field-size-large);
 }
 .PaperInput.size-large input,
-.PaperInput.size-large textarea {
+.PaperInput.size-large textarea,
+.PaperInput.size-large .trigger {
     font-size: var(--paper-text-size-4);
+}
+
+/* A one-time code: a box a digit, drawn under one input whose own text and
+   caret are hidden, so the field reads, pastes and autofills as one. The
+   boxes show what is typed and light where the caret or selection is, which
+   is the field's focus ring: nothing is drawn around the row. */
+.code {
+    position: relative;
+    width: fit-content;
+    max-width: 100%;
+}
+.code.fullWidth {
+    width: 100%;
+}
+.codeBoxes {
+    display: grid;
+    grid-template-columns: repeat(var(--paper-input-code-length), minmax(0, var(--paper-field-size-large)));
+    gap: var(--paper-uigap-half);
+    justify-content: center;
+}
+.codeBox {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 5 / 6;
+    min-height: var(--paper-field-size-large);
+    box-sizing: border-box;
+    border-radius: var(--paper-control-radius);
+    border: var(--paper-border-width) solid var(--paper-border);
+    background: var(--paper-field);
+    color: var(--paper-text);
+    font-family: var(--paper-font-family-rounded);
+    font-weight: var(--paper-weight-bold);
+    font-size: var(--paper-text-size-6);
+    font-variant-numeric: tabular-nums;
+    transition:
+        var(--paper-short-transition) border-color,
+        var(--paper-short-transition) box-shadow;
+}
+.codeBox[data-filled="true"] {
+    border-color: var(--paper-border-emphasis);
+}
+.codeBox[data-lit="true"] {
+    border-color: var(--paper-primary);
+    box-shadow: inset 0 0 0 var(--paper-border-width) var(--paper-primary);
+}
+.code.invalid .codeBox {
+    border-color: var(--paper-danger);
+    color: var(--paper-danger-ink);
+}
+.code.disabled .codeBox {
+    background: var(--paper-surface-inset);
+    color: var(--paper-text-faint);
+    border-color: var(--paper-border);
+}
+/* the input lies over the boxes: it takes the presses, the keys and the
+   selection, and draws nothing of its own */
+.codeField {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: transparent;
+    caret-color: transparent;
+    font-size: var(--paper-text-size-6);
+    letter-spacing: 0;
+    cursor: text;
+    -webkit-user-select: text;
+    user-select: text;
+}
+.codeField::selection {
+    background: transparent;
+    color: transparent;
+}
+.codeField:disabled {
+    cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+    .codeBox {
+        transition: none;
+    }
 }

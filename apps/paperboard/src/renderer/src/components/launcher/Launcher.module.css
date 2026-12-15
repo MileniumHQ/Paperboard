@@ -212,6 +212,11 @@
     height: var(--paper-control-size-small);
 }
 
+/* Account and Settings: one foot, side by side */
+.settings > * {
+    height: 100%;
+}
+
 .version {
     left: 0;
     right: 0;
@@ -247,5 +252,11 @@
 
     .tile {
         width: calc(var(--paper-uigap) * 8.5);
+    }
+
+    /* too narrow to center between Account and Settings: it takes the other corner */
+    .version {
+        left: var(--paper-uigap);
+        justify-content: flex-start;
     }
 }

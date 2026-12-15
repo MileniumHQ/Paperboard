@@ -16,6 +16,50 @@
         "zoomIn": "Zoom avant",
         "zoomOut": "Zoom arrière"
     },
+    "colorInput": {
+        "label": "Couleur",
+        "spectrum": "Saturation et luminosité",
+        "levels": "Saturation de {s} %, luminosité de {b} %",
+        "hue": "Teinte",
+        "opacity": "Opacité",
+        "hex": "Hex"
+    },
+    "symbolInput": {
+        "label": "Icône",
+        "tabs": {
+            "icon": "Icône",
+            "emoji": "Émoji",
+            "monogram": "Monogramme"
+        },
+        "search": "Rechercher",
+        "noResults": "Rien ne correspond à « {query} »",
+        "iconsFailed": "Impossible de charger les icônes",
+        "emojiFailed": "Impossible de charger les émojis",
+        "sectionsLabel": "Sections",
+        "sections": {
+            "smileys": "Émoticônes et émotions",
+            "people": "Personnes et corps",
+            "animals": "Animaux et nature",
+            "food": "Nourriture et boissons",
+            "travel": "Voyages et lieux",
+            "activities": "Activités",
+            "objects": "Objets",
+            "symbols": "Symboles",
+            "flags": "Drapeaux"
+        },
+        "tone": "Teint",
+        "tones": {
+            "default": "Par défaut",
+            "light": "Clair",
+            "mediumLight": "Moyennement clair",
+            "medium": "Moyen",
+            "mediumDark": "Moyennement foncé",
+            "dark": "Foncé"
+        },
+        "letters": "Lettres",
+        "lettersHint": "Utilisez jusqu’à {count} lettres ou chiffres",
+        "use": "Utiliser"
+    },
     "button": {
         "done": "Fait"
     },

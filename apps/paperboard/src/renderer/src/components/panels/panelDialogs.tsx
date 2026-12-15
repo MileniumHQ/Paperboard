@@ -1,6 +1,6 @@
 import { createMemo, createSignal } from "solid-js";
 import { showError, useContextMenuState } from "@mileniumhq/paperui";
-import { panelsApi, type ComputerIcon, type PanelItem } from "@mileniumhq/paperapi";
+import { panelsApi, type PaperSymbol, type PanelItem } from "@mileniumhq/paperapi";
 import type { ComputerInfo } from "../../lib/shell";
 import { reached } from "../launcher/launcherPanels";
 import DisablePanelModal, { type DisableTarget } from "./DisablePanelModal";
@@ -16,7 +16,7 @@ export interface PanelPlace {
     name: string;
     /** the computer as a sentence names it ("Studio", "this computer"), or nothing with one computer */
     on: string;
-    icon: ComputerIcon;
+    icon: PaperSymbol;
     connected: boolean;
     disabled: boolean;
     panel: PanelItem;

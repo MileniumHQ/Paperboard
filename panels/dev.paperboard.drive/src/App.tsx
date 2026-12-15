@@ -354,7 +354,7 @@ export default function App() {
     const entry = (place: PlacedPlace) => (
         <PaperListItem
             value={place.key}
-            icon={placeIcon(place, places.several())}
+            icon={<PaperIcon symbol={placeIcon(place, places.several())} />}
             description={note(place)}
             onContextMenu={(e) => placeMenu(e, place)}
             class={entryDrop.isOver("", place.key) ? styles.dropHere : undefined}

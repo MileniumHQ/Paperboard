@@ -13,7 +13,8 @@ import { getTransport } from "./ipc";
 import { createPackageApi } from "./package";
 import { createPortApi } from "./ports";
 import { createSecretsApi } from "./secrets";
-import { computerIcon, createSystemApi, type ComputerIcon } from "./system";
+import { computerIcon } from "./computerIcon";
+import { createSystemApi, type PaperSymbol } from "./system";
 import { createTerminalApi } from "./terminal";
 import { whenChanged } from "./transport/whenChanged";
 
@@ -21,7 +22,7 @@ import { whenChanged } from "./transport/whenChanged";
 export interface Computer {
     id: string;
     name: string;
-    icon: ComputerIcon;
+    icon: PaperSymbol;
     /** the one this document is connected to */
     isThis: boolean;
 }
@@ -33,9 +34,10 @@ export const computersApi = {
     /** every paired computer, this one first */
     list: async (): Promise<Computer[]> => {
         const { computers } = await getTransport(CONNECTED).call("computers:list", {});
+        for (const computer of computers) computerIcon(computer.icon);
         const own = computers.find((computer) => computer.isThis);
         if (own) learnThisComputer(own.id);
-        return computers.map((computer) => ({ ...computer, icon: computerIcon(computer.icon) }));
+        return computers;
     },
 
     /** Hears that the computers changed (one added, removed, renamed), and that the connection came back, when they may have. */

@@ -34,6 +34,7 @@
         "./blocks": "./src/blocks.ts",
         "./blocksSchema": "./src/blocksSchema.ts",
         "./channels": "./src/channels.ts",
+        "./cloud": "./src/cloud/index.ts",
         "./config": "./src/config.ts",
         "./dataDir": "./src/dataDir.ts",
         "./endpointManifest": "./src/endpointManifest.ts",
@@ -52,6 +53,7 @@
         "./registryFetch": "./src/registryFetch.ts",
         "./serialQueue": "./src/serialQueue.ts",
         "./strings": "./src/strings.ts",
+        "./symbol": "./src/symbol.ts",
         "./jsonc": { "types": "./src/jsonc.d.ts" },
         "./vite": {
             "bun": "./src/vite.ts",
@@ -82,6 +84,7 @@
         "vite-plugin-dts": "^5.1.2"
     },
     "dependencies": {
+        "@noble/post-quantum": "^0.8.0",
         "commander": "^15.1.0",
         "tar": "^7.5.23",
         "ws": "^8.23.0"

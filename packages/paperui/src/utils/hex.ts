@@ -6,12 +6,13 @@
  * (without `under`, a see-through color comes out as itself, fully opaque).
  * For code that takes only hex, such as Blockly or xterm: a derived token
  * computes to color(srgb …), which getVar returns as it is. The name takes
- * getVar's forms. Throws when the token isn't set, when it or `under` isn't a
+ * getVar's forms. Supply a scope to read a provider's local theme.
+ * Throws when the token isn't set, when it or `under` isn't a
  * color a canvas can read, or when there's no canvas to work it out on.
  */
-export function getVarHex(name: string, under?: string): string {
+export function getVarHex(name: string, under?: string, scope?: Element): string {
     const varName = name.startsWith("--") ? name : name.startsWith("paper-") ? `--${name}` : `--paper-${name}`;
-    const color = getComputedStyle(document.documentElement).getPropertyValue(varName).trim() || getComputedStyle(document.body).getPropertyValue(varName).trim();
+    const color = getComputedStyle(scope ?? document.documentElement).getPropertyValue(varName).trim() || getComputedStyle(document.body).getPropertyValue(varName).trim();
     if (!color) throw new Error(`The color ${varName} isn't set`);
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;

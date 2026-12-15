@@ -1,13 +1,15 @@
 import { createMemo, createUniqueId, For, Show } from "solid-js";
 import { t } from "../../lang";
+import { PaperIcon } from "../../components/PaperIcon";
 import { PaperSelectMenu, PaperSelectMenuItem } from "../../components/PaperSelectMenu";
+import type { PaperSymbol } from "../../symbols";
 
 /** A paired computer as a panel knows it (PaperAPI's everywhere()). */
 export interface PaperComputerOption {
     id: string;
     name: string;
     /** what kind it is, as PaperAPI says it */
-    icon: string;
+    icon: PaperSymbol;
     /** only a connected one can be chosen */
     status: "connecting" | "connected" | "off" | "outdated" | "missing" | "disabled";
 }
@@ -61,7 +63,7 @@ export function PaperComputerSelect(props: PaperComputerSelectProps) {
                         return (
                             <PaperSelectMenuItem
                                 value={id}
-                                icon={computer().icon}
+                                icon={<PaperIcon symbol={computer().icon} />}
                                 disabled={status() !== "connected"}
                                 description={status() === "connected" ? undefined : whyNot(status() as Exclude<PaperComputerOption["status"], "connected">)}
                             >

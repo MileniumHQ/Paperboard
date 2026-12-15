@@ -194,7 +194,7 @@ export default function ServersHome(props: {
                                     icon={<PaperAvatar size="large" shape="square" src={server.icon ?? gameFor(server.game).art.icon} alt="" fallbackIcon={gameFor(server.game).icon} />}
                                     // with one computer, nothing says which one anything is on
                                     overline={several() ? server.computerName : undefined}
-                                    overlineIcon={server.computerIcon}
+                                    overlineIcon={<PaperIcon symbol={server.computerIcon} />}
                                     subtitle={serverSubtitle(gameFor(server.game), { software: server.state.serverSoftware, version: server.state.serverVersion })}
                                     description={
                                         (restorable(server) ? t("serversHome.backupsCanBringBack") : undefined) ??

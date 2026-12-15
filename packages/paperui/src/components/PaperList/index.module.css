@@ -481,6 +481,13 @@
     scrollbar-width: none;
 }
 
+/* a tab has no trailing controls or indent, so its text sits evenly in its
+   surface; its sides match the room its line gives the letters above and below */
+.PaperList.menu.horizontal .PaperListItem {
+    padding-left: var(--paper-uigap);
+    padding-right: var(--paper-uigap);
+}
+
 .PaperList.menu.horizontal.embedded,
 .PaperList.menu.horizontal.borderless {
     border-bottom: 0;

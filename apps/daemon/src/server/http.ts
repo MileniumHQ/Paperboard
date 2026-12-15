@@ -18,6 +18,7 @@ import { handlePanelFileRequest, PANEL_FILES_PREFIX } from "../panels/panelFiles
 import { BLOCK_FILES_PATH } from "@mileniumhq/paperapi/blocksSchema";
 import { blockFilesFor, handleBlockFileRequest } from "./blockFiles";
 import { MCP_PATH, type BlocksMcp } from "../mcp/server";
+import { CLOUD_HTTP_PREFIX, type DaemonCloud } from "../cloud/index";
 
 export interface HttpContext {
     auth: PaperCraneAuth;
@@ -25,6 +26,8 @@ export interface HttpContext {
     allowsHost?: (authority: string | undefined) => boolean;
     /** the Blocks MCP, once the daemon's peers are up */
     mcp?: BlocksMcp | null;
+    /** Paperboard Cloud remote access & mesh sync coordinator */
+    cloud?: DaemonCloud | null;
 }
 
 const allowsLoopbackHost = createHostAuthorityCheck();
@@ -103,6 +106,16 @@ export function handleHttpRequest(
             return;
         }
         ctx.mcp.serveHttp(req, res);
+        return;
+    }
+
+    if (pathname.startsWith(CLOUD_HTTP_PREFIX)) {
+        if (!ctx.cloud) {
+            res.writeHead(503, { "Content-Type": "text/plain" });
+            res.end("Paperboard is still starting");
+            return;
+        }
+        ctx.cloud.serveLocalHttp(ctx.auth, req, res, pathname);
         return;
     }
 

@@ -171,7 +171,7 @@ export function Example() {
                 <li>It is centered on its anchor and kept inside the window. The tail keeps pointing at the anchor's center when the bubble has to move.</li>
                 <li>It sits above the window's chrome, so a popover can point at a button in the top bar.</li>
                 <li>A press on the anchor does not close it: the anchor's own click decides, so the button that opens it also closes it.</li>
-                <li>Content taller than the window scrolls inside the bubble.</li>
+                <li>The bubble follows its anchor as the page scrolls. When the content needs more room than either side has, it scrolls inside the bubble.</li>
                 <li>It fades and scales in from its tail. Under reduced motion it appears at once.</li>
             </PaperTextList>
 
