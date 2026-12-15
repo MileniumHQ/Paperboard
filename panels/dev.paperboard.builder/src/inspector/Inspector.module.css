@@ -1,0 +1,8 @@
+/* the selected node's name heads its settings, ruled off from them */
+.header {
+    border-bottom: var(--paper-border-width) solid var(--paper-border);
+}
+
+.settings {
+    padding-bottom: var(--paper-uigap-double);
+}

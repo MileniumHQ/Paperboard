@@ -4,14 +4,16 @@
 // settings folded away, what a button does when pressed, and Show when.
 // Every change applies to the page at once (the editor saves it).
 import { createMemo, For, Show, type JSX } from "solid-js";
-import { PaperButton, PaperCollapsible, PaperFlex, PaperIcon, PaperInput, PaperSeparator, PaperText } from "@mileniumhq/paperui";
+import { PaperButton, PaperCollapsible, PaperFlex, PaperIcon, PaperInput, PaperText } from "@mileniumhq/paperui";
 import { useEditor } from "../editor";
+import { deleteSelected } from "../editor/selection";
 import { specOf, type PropSpec } from "../lib/components";
 import { STACK, type PropValue } from "../lib/contract";
-import { labelOf, pathTo, removeNode, updateNode } from "../lib/document";
+import { labelOf, pathTo, updateNode } from "../lib/document";
 import { PropControl } from "./controls";
 import { ShowWhenField } from "../fields/ShowWhenField";
 import { t } from "../lang";
+import styles from "./Inspector.module.css";
 
 /** The plain-word settings, which sit together after a node's content. */
 const PLAIN = new Set<PropSpec["control"]>(["spacing", "align", "background"]);
@@ -29,17 +31,15 @@ export function Inspector() {
     );
 }
 
+/** A group of settings: space sets it apart, not a rule. */
 function Section(props: { title?: string; children: JSX.Element }) {
     return (
-        <>
-            <PaperSeparator flush />
-            <PaperFlex direction="column" gap="full" padding="full">
-                <Show when={props.title}>
-                    <PaperText preset="section">{props.title}</PaperText>
-                </Show>
-                {props.children}
-            </PaperFlex>
-        </>
+        <PaperFlex direction="column" gap="full" paddingX="full">
+            <Show when={props.title}>
+                <PaperText preset="heading">{props.title}</PaperText>
+            </Show>
+            {props.children}
+        </PaperFlex>
     );
 }
 
@@ -71,11 +71,11 @@ function NodeSettings(props: { id: string }) {
                 const control = (prop: PropSpec) => <PropControl nodeId={props.id} spec={prop} value={shown().props[prop.key]} set={set(prop.key)} values={values()} />;
 
                 return (
-                    <>
-                        <PaperFlex direction="row" align="center" gap="half" padding="full">
+                    <PaperFlex direction="column" gap="double" class={styles.settings}>
+                        <PaperFlex direction="row" align="center" gap="half" padding="full" class={styles.header}>
                             <PaperIcon>{spec.icon}</PaperIcon>
                             <PaperFlex direction="column" flex minWidth={0}>
-                                <PaperText preset="heading" truncate>
+                                <PaperText preset="label" truncate>
                                     {labelOf(shown())}
                                 </PaperText>
                                 <Show when={!isPage()}>
@@ -85,7 +85,7 @@ function NodeSettings(props: { id: string }) {
                                 </Show>
                             </PaperFlex>
                             <Show when={!isPage()}>
-                                <PaperButton size="tiny" icon variant="danger" title={t("inspector.delete")} onClick={() => editor.apply((doc) => removeNode(doc, props.id))}>
+                                <PaperButton size="tiny" icon variant="danger" title={t("inspector.delete")} onClick={() => deleteSelected(editor)}>
                                     <PaperIcon>delete</PaperIcon>
                                 </PaperButton>
                             </Show>
@@ -114,15 +114,14 @@ function NodeSettings(props: { id: string }) {
                             <Section title={t("inspector.pressed")}>
                                 <PaperInput
                                     fullWidth
-                                    label={t("inspector.event")}
-                                    placeholder={t("inspector.event")}
+                                    label={t("blocks.event")}
+                                    placeholder={t("blocks.event")}
                                     value={shown().event ?? ""}
                                     onInput={(e) => {
                                         const event = e.currentTarget.value;
                                         editor.apply((doc) => updateNode(doc, props.id, { event: event === "" ? null : event }));
                                     }}
                                 />
-                                <PaperText preset="hint">{t("inspector.eventHint")}</PaperText>
                             </Section>
                         </Show>
                         <Show when={!isPage()}>
@@ -134,7 +133,7 @@ function NodeSettings(props: { id: string }) {
                                 />
                             </Section>
                         </Show>
-                    </>
+                    </PaperFlex>
                 );
             }}
         </Show>
