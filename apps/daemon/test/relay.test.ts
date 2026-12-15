@@ -21,6 +21,7 @@ import {
     Verified,
 } from "@mileniumhq/paperapi/cloud/trust";
 import { expectTrustUnchanged, installPasskeys, lyingRelay, type Tamper, tampers, VirtualPasskey } from "testkit/lyingCloud";
+import { waitFor } from "testkit/wait";
 import { CloudTrustStore } from "../src/cloud/trustStore";
 import {
     CloudRelayClient,
@@ -168,22 +169,6 @@ async function signMcpGrantWithPasskey(
     }
 }
 
-/** Wait until `predicate()` becomes true, polling with a hard deadline. */
-async function waitUntil(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
-    const deadline = Date.now() + timeoutMs;
-    while (!predicate()) {
-        if (Date.now() > deadline) throw new Error("Timed out waiting for condition");
-        await Bun.sleep(5);
-    }
-}
-
-/** Drain queued microtasks and macrotasks for in-memory lyingRelay deliveries. */
-async function flush(turns = 6): Promise<void> {
-    for (let i = 0; i < turns; i++) {
-        await Bun.sleep(2);
-    }
-}
-
 interface RelayPair {
     clientSession: Session;
     daemonSession: DaemonRelaySession;
@@ -220,7 +205,8 @@ async function connectOverLyingRelay(
     relay.daemon.onFrame((raw) => {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         const { clientId: _cid, ...payload } = parsed;
-        void daemonSession.handleMessage(untrusted(payload));
+        // returned, so relay.idle() waits for the daemon to finish with it
+        return daemonSession.handleMessage(untrusted(payload));
     });
 
     const { hello, pending } = await startSession(fixture.computer.computerId);
@@ -236,17 +222,17 @@ async function connectOverLyingRelay(
         const { clientId: _cid, ...payload } = parsed;
         if (payload.type === "session:daemon_hello" || payload.type === "session:refused") {
             resolveDaemonHello(payload);
-            return;
+            return undefined;
         }
-        if (payload.type === "session:frame") {
-            if (clientSession) {
-                void clientSession.receive(untrusted(payload), now()).catch(() => {
-                    // quiet: tampered daemon frames are expected to fail receive
-                });
-            } else {
-                earlyDaemonFrames.push(payload);
-            }
+        if (payload.type !== "session:frame") return undefined;
+        // returned, so relay.idle() waits for the client to finish with it
+        if (clientSession) {
+            return clientSession.receive(untrusted(payload), now()).catch(() => {
+                // quiet: tampered daemon frames are expected to fail receive
+            });
         }
+        earlyDaemonFrames.push(payload);
+        return undefined;
     });
 
     relay.client.send(JSON.stringify({ ...hello, clientId }));
@@ -274,7 +260,7 @@ async function connectOverLyingRelay(
     for (const f of earlyDaemonFrames.splice(0)) {
         await clientSession.receive(untrusted(f), now());
     }
-    await flush();
+    await relay.idle();
 
     return { clientSession, daemonSession, clientInbox, relay };
 }
@@ -306,7 +292,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
         }
 
         await clientSession.send({ kind: "rpc_request", id: "r1", method: "system:ip", params: {} });
-        await flush();
+        await waitFor("the answer to r1", () => clientInbox.length > 0);
 
         expect(rpcCalls).toBe(1);
         expect(clientInbox).toEqual([{ kind: "rpc_response", id: "r1", result: { echo: "system:ip", params: {} } }]);
@@ -343,7 +329,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
 
         // Client frame indices: 0 = session:hello, 1 = session:auth, 2 = ready (seq 0), 3 = msg1 (seq 1), 4 = msg2 (seq 2)
         await expectTrustUnchanged(fixture.readTrust, async () => {
-            const { clientSession, daemonSession } = await connectOverLyingRelay(fixture, {
+            const { clientSession, daemonSession, relay } = await connectOverLyingRelay(fixture, {
                 tamper: tampers.swapWithNext("client", 3),
                 handlers: {
                     onRpcRequest: async () => {
@@ -356,7 +342,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
 
             await clientSession.send({ kind: "rpc_request", id: "r1", method: "system:ip" });
             await clientSession.send({ kind: "rpc_request", id: "r2", method: "system:ip" });
-            await flush();
+            await relay.idle();
 
             expect(daemonSession.getState()).toBe("closed");
             expect(handlerCalls).toBe(0);
@@ -370,7 +356,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
 
         // Duplicate client frame 3 (first app message, seq 1)
         await expectTrustUnchanged(fixture.readTrust, async () => {
-            const { clientSession, daemonSession } = await connectOverLyingRelay(fixture, {
+            const { clientSession, daemonSession, relay } = await connectOverLyingRelay(fixture, {
                 tamper: tampers.duplicate("client", 3),
                 handlers: {
                     onRpcRequest: async () => {
@@ -381,7 +367,8 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
             });
 
             await clientSession.send({ kind: "rpc_request", id: "r1", method: "system:ip" });
-            await flush();
+            await relay.idle();
+            await waitFor("the first copy to run", () => handlerCalls === 1);
 
             expect(handlerCalls).toBe(1);
             expect(daemonSession.getState()).toBe("closed");
@@ -395,7 +382,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
 
         // Case 1: relay drops client's ready frame (index 2); next frame has seq 1 → rejected immediately
         await expectTrustUnchanged(fixture.readTrust, async () => {
-            const { clientSession, daemonSession } = await connectOverLyingRelay(fixture, {
+            const { clientSession, daemonSession, relay } = await connectOverLyingRelay(fixture, {
                 tamper: tampers.drop("client", 2),
                 handlers: {
                     onRpcRequest: async () => {
@@ -407,7 +394,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
             expect(daemonSession.getState()).toBe("awaiting_ready");
 
             await clientSession.send({ kind: "rpc_request", id: "r1", method: "system:ip" });
-            await flush();
+            await relay.idle();
 
             expect(daemonSession.getState()).toBe("closed");
             expect(handlerCalls).toBe(0);
@@ -427,7 +414,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
                 },
             });
             expect(daemonSession.getState()).toBe("awaiting_ready");
-            await waitUntil(() => daemonSession.getState() === "closed", 1000);
+            await waitFor("the handshake to time out", () => daemonSession.getState() === "closed");
             expect(daemonSession.getState()).toBe("closed");
             expect(handlerCalls).toBe(0);
             clientSession.close();
@@ -464,7 +451,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
                 const { hello } = await startSession(fixture.computer.computerId);
                 client.handleRawFrame(JSON.stringify({ ...hello, clientId: `partial-${i}` }), (m) => outbound.push(m));
             }
-            await flush(20);
+            await waitFor("an answer to every hello", () => outbound.length === total);
 
             const refused = outbound.filter((m) => (m as { type?: string; code?: string }).type === "session:refused");
             const hellos = outbound.filter((m) => (m as { type?: string }).type === "session:daemon_hello");
@@ -513,7 +500,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
         expect(daemonSession.getState()).toBe("ready");
 
         clock += SESSION_IDLE_MS + 1000;
-        await waitUntil(() => daemonSession.getState() === "closed", 1000);
+        await waitFor("the idle session to close", () => daemonSession.getState() === "closed");
         expect(daemonSession.getState()).toBe("closed");
         clientSession.close();
     });
@@ -568,9 +555,8 @@ describe("Remote operator dispatch (explicit principal, no host bearer, restrict
             channel.send(JSON.stringify({ id: "s1", action: "auth:scope", params: { panelId: "panel-a" } }));
             // Attempt to re-scope to panel-b is refused by normal panel scope checks
             channel.send(JSON.stringify({ id: "s2", action: "auth:scope", params: { panelId: "panel-b" } }));
-            await flush(15);
-
             const byId = (id: string) => received.find((m) => m.id === id);
+            await waitFor("an answer to every frame", () => ["v1", "t1", "t2", "s1", "s2"].every(byId));
             expect((byId("v1")?.result as { success?: boolean })?.success).toBe(true);
             expect(byId("t1")?.code).toBe("FORBIDDEN");
             expect(byId("t2")?.code).toBe("FORBIDDEN");
@@ -859,7 +845,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
                     payload: { jsonrpc: "2.0", id: "q2", method: "tools/call", params: { name: "block_choices", arguments: {} } },
                 }),
             );
-            await flush(5);
+            await waitFor("q2 to queue behind q1", () => dispatcher.callsInFlight() === 2);
 
             // Revoke the grant while q2 is queued
             fixture.store.revokeGrant(grantId);
@@ -940,14 +926,13 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
                     payload: { jsonrpc: "2.0", id: "req-1", method: "tools/call", params: { name: "read_block", arguments: {} } },
                 }),
             );
-            await flush(10);
+            await waitFor("both calls to start", () => started.length === 2);
 
             expect(started.sort()).toEqual(["read_block", "search_blocks"]);
             expect(dispatcher.activeSessionCount()).toBe(2);
 
             // Revoking grant A aborts A's session only; B's signal stays unaborted and completes normally
             fixture.store.revokeGrant(grantAId);
-            await flush(5);
             const callA = calls.find((c) => c.name === "search_blocks")!;
             const callB = calls.find((c) => c.name === "read_block")!;
             expect(callA.signal.aborted).toBe(true);

@@ -279,6 +279,11 @@ export class McpGrantDispatcher {
         }
     }
 
+    /** Calls running or queued behind another, across every grant (for diagnostics/tests). */
+    callsInFlight(): number {
+        return this.inFlight;
+    }
+
     /** Number of active per-grant MCP sessions (for diagnostics/tests). */
     activeSessionCount(): number {
         return this.sessions.size;
