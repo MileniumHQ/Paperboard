@@ -123,9 +123,10 @@ describe("landingAt", () => {
         // below the row, and just above it, is the page
         expect(nearestTarget(doc, rects, { x: 150, y: 250 })).toEqual({ kind: "after", of: row.id });
         expect(nearestTarget(doc, rects, { x: 150, y: 8 })).toEqual({ kind: "before", of: row.id });
-        // on the row's edge it is still beside the row; further in, it stacks on the title
+        // on the row's edge it is still beside the row; further in, it joins the row beside the title
         expect(nearestTarget(doc, rects, { x: 150, y: 46 })).toEqual({ kind: "after", of: row.id });
-        expect(nearestTarget(doc, rects, { x: 150, y: 40 })).toEqual({ kind: "after", of: title.id });
+        expect(nearestTarget(doc, rects, { x: 100, y: 30 })).toEqual({ kind: "left", of: title.id });
+        expect(nearestTarget(doc, rects, { x: 250, y: 30 })).toEqual({ kind: "right", of: title.id });
     });
 
     it("lands in the innermost container, however near an outer place is", () => {
@@ -156,6 +157,26 @@ describe("landingAt", () => {
         expect(nearestTarget(doc, rects, { x: 200, y: 127 })).toEqual({ kind: "after", of: card.id });
     });
 
+    it("pairs up with a wide node anywhere in the quarter nearest its side, and nowhere else over it", () => {
+        const { doc, text, rects } = page();
+        // the text is 380 wide: its last quarter starts at 295
+        expect(nearestTarget(doc, rects, { x: 300, y: 30 })).toEqual({ kind: "right", of: text.id });
+        expect(nearestTarget(doc, rects, { x: 40, y: 30 })).toEqual({ kind: "left", of: text.id });
+        expect(nearestTarget(doc, rects, { x: 200, y: 30 })?.kind).toBe("before");
+        // near its top, even in that quarter, it goes above it
+        expect(nearestTarget(doc, rects, { x: 300, y: 12 })).toEqual({ kind: "before", of: text.id });
+    });
+
+    it("keeps the place shown until another is clearly nearer", () => {
+        const { doc, text, rects } = page();
+        // a little past the text's middle: below it is nearer, but not by much
+        const point = { x: 200, y: 34 };
+        expect(nearestTarget(doc, rects, point)).toEqual({ kind: "after", of: text.id });
+        expect(landingAt(doc, rects, point, undefined, { kind: "before", of: text.id })?.target).toEqual({ kind: "before", of: text.id });
+        // further down, it moves
+        expect(landingAt(doc, rects, { x: 200, y: 45 }, undefined, { kind: "before", of: text.id })?.target).toEqual({ kind: "after", of: text.id });
+    });
+
     it("skips a node that wasn't drawn", () => {
         const { doc, text, rects } = page();
         rects.delete(text.id);
@@ -169,7 +190,7 @@ describe("landingAt", () => {
         expect(nearestTarget(doc, rects, { x: 220, y: 70 })).toEqual({ kind: "right", of: buttons[4].id });
         expect(markerAt(doc, rects, { x: 220, y: 70 })).toEqual({ kind: "along", x: 230, y: 50, length: 40 });
         // at the start of the second line: before its first button, not on the first line
-        expect(nearestTarget(doc, rects, { x: 8, y: 70 })).toEqual({ kind: "left", of: buttons[3].id });
+        expect(nearestTarget(doc, rects, { x: 18, y: 70 })).toEqual({ kind: "left", of: buttons[3].id });
     });
 
     it("stacks a row drawn stacked: above and below join it, nothing pairs up", () => {
@@ -179,8 +200,8 @@ describe("landingAt", () => {
         expect(nearestTarget(doc, rects, { x: 50, y: 45 })).toEqual({ kind: "right", of: buttons[0].id });
         expect(markerAt(doc, rects, { x: 50, y: 45 })).toEqual({ kind: "across", x: 0, y: 45, length: 100 });
         // beside a button is still above or below it, never a new column with it
-        expect(nearestTarget(doc, rects, { x: 102, y: 8 })?.kind).not.toBe("before");
-        expect(nearestTarget(doc, rects, { x: 102, y: 8 })?.kind).not.toBe("after");
+        expect(nearestTarget(doc, rects, { x: 102, y: 20 })?.kind).not.toBe("before");
+        expect(nearestTarget(doc, rects, { x: 102, y: 20 })?.kind).not.toBe("after");
     });
 
     it("keeps a band for a container drawn flush with the one it is in", () => {
@@ -201,11 +222,11 @@ describe("landingAt", () => {
             [other.id, { x: 120, y: 10, width: 100, height: 40 }],
         ]);
         // on the card's edge: above the card, on the page
-        expect(nearestTarget(doc, rects, { x: 300, y: 13 })).toEqual({ kind: "before", of: card.id });
+        expect(nearestTarget(doc, rects, { x: 200, y: 15 })).toEqual({ kind: "before", of: card.id });
         // a little further in: above the row, in the card
-        expect(nearestTarget(doc, rects, { x: 300, y: 19 })).toEqual({ kind: "before", of: row.id });
+        expect(nearestTarget(doc, rects, { x: 200, y: 25 })).toEqual({ kind: "before", of: row.id });
         // further in: in the row
-        expect(nearestTarget(doc, rects, { x: 300, y: 30 })).toEqual({ kind: "right", of: other.id });
+        expect(nearestTarget(doc, rects, { x: 200, y: 30 })).toEqual({ kind: "right", of: other.id });
     });
 });
 
