@@ -266,11 +266,13 @@ export function createEditor(service: EditorService): Editor {
         settled: () =>
             new Promise<void>((resolve) =>
                 createRoot((dispose) =>
-                    createEffect(() => {
-                        if (pending() > 0) return;
-                        dispose();
-                        resolve();
-                    }),
+                    createEffect(
+                        on(pending, (count) => {
+                            if (count > 0) return;
+                            dispose();
+                            resolve();
+                        }),
+                    ),
                 ),
             ),
         preview: (owner, change) => {
