@@ -425,21 +425,23 @@ export async function approveDevice(opts: {
     approvalId: string;
     /** Cloud's approval info for this id: its secretHash and meshId must match the fragment */
     info: { approvalId: string; nonce: string; secretHash: string; meshId: string | null };
-    /** the account's passkeys as Cloud lists them */
-    passkeys: Untrusted;
+    /** The account list, or a signed-out lookup for exactly the credential touched. */
+    passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>);
     rp: RelyingParty;
 }): Promise<{ assertion: WebAuthnAssertionPayload; link?: LinkPart }> {
     const { approval, info } = opts;
     if (info.approvalId !== opts.approvalId || info.secretHash !== approval.secretHash || info.meshId !== approval.meshId) {
         throw new CloudContractError("wrong_target", "approval", "this approval isn't the one the link was made for");
     }
-    const passkeys = decode(reportedPasskeysCodec, opts.passkeys, "passkeys");
     if (approval.meshId === null) {
         const assertion = await touch({ kind: "device", approvalId: info.approvalId, nonce: info.nonce, secretHash: approval.secretHash }, opts.rp.rpId);
         return { assertion };
     }
     const purpose: Purpose = { kind: "link", approvalId: info.approvalId, nonce: info.nonce, secretHash: approval.secretHash, meshId: approval.meshId };
     const assertion = await touch(purpose, opts.rp.rpId);
+    const lookup = opts.passkeys;
+    const passkeys = decode(reportedPasskeysCodec, typeof lookup === "function" ? await lookup(assertion.rawId) : lookup, "passkeys");
+    if (typeof lookup === "function" && passkeys.length !== 1) throw new CloudContractError("wrong_target", "passkeys");
     const reported = passkeys.find((p) => p.credentialId === assertion.rawId);
     if (!reported) throw new CloudContractError("wrong_target", "passkeys", "Cloud doesn't list the passkey you used");
     checkPinnable(reported.publicKeyCose, "passkeys");

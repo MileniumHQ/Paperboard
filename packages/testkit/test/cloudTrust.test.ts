@@ -61,7 +61,7 @@ function deviceRoutes(passkeys: () => Array<{ credentialId: string; publicKeyCos
 			return { approvalId: approval.approvalId, pollToken: fill(5), expiresAt: Date.now() + 600_000 };
 		},
 		"GET /v1/device/info": () => ({ approvalId: approval!.approvalId, deviceName: approval!.deviceName, kind: approval!.meshId ? "desktop" : "mobile", nonce: approval!.nonce, expiresAt: Date.now() + 600_000, meshId: approval!.meshId, secretHash: approval!.secretHash }),
-		"GET /v1/passkeys": () => passkeys(),
+		"POST /v1/device/passkeys": () => passkeys(),
 		"POST /v1/device/approve": (body: unknown) => {
 			const { assertion, link } = body as { assertion: unknown; link: { credentialId: string; publicKeyCose: string; proof: string } };
 			approval!.assertion = assertion;
@@ -89,7 +89,7 @@ async function link(cloud: LyingCloud, trust: Trust, mesh: MeshKey): Promise<Ver
 	// the page, opened at the URL the desktop built, with the secret in its fragment
 	const page = await readApprovalFragment(`#${local.fragment}`);
 	const info = decode(deviceApprovalInfo, await call(cloud, "GET /v1/device/info"));
-	const approved = await approveDevice({ approval: page, approvalId: started.approvalId, info, passkeys: await call(cloud, "GET /v1/passkeys"), rp: RP });
+	const approved = await approveDevice({ approval: page, approvalId: started.approvalId, info, passkeys: (credentialId) => call(cloud, "POST /v1/device/passkeys", { credentialId }), rp: RP });
 	await call(cloud, "POST /v1/device/approve", { approvalId: started.approvalId, ...approved });
 	// the desktop hands the poll answer to its daemon untouched
 	const proof = await verifyLinkAnswer({ approval: local, answer: await call(cloud, "POST /v1/device/poll"), rp: RP });
@@ -151,6 +151,13 @@ describe("linking", () => {
 		// the page sees Cloud's key for your credential fail against your fresh touch
 		list([{ credentialId: passkey.credentialId, publicKeyCose: attacker.publicKeyCose }]);
 		expect(await expectTrustUnchanged(() => trust.controllers, () => link(cloud, trust, mesh))).toMatchObject({ code: "bad_signature" });
+
+		const owner = { credentialId: passkey.credentialId, publicKeyCose: passkey.publicKeyCose };
+		const other = { credentialId: attacker.credentialId, publicKeyCose: attacker.publicKeyCose };
+		for (const response of [[other], [owner, other]]) {
+			list(response);
+			expect(await expectTrustUnchanged(() => trust.controllers, () => link(cloud, trust, mesh))).toMatchObject({ code: "wrong_target" });
+		}
 
 		// Cloud makes a complete answer with its own passkey: it has no S, so no proof
 		const fresh = await setup();
