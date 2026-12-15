@@ -57,6 +57,13 @@ function meshCloud() {
                 listings.set(meshId, [...(listings.get(meshId) ?? []), body as never]);
                 return { computers: {} };
             };
+            // Cloud keeps each computer's latest sealed facts, and hands them all back
+            const facts = new Map<string, unknown>();
+            routes[`PUT /v1/mesh/${meshId}/facts`] ??= (body) => {
+                facts.set((body as { computerId: string }).computerId, body);
+                return { ok: true };
+            };
+            routes[`GET /v1/mesh/${meshId}/facts`] ??= () => ({ envelopes: [...facts.values()] });
             routes[`DELETE /v1/meshes/${meshId}`] ??= () => {
                 deleted.push(meshId);
                 return { ok: true };
@@ -191,9 +198,16 @@ describe("Linking paired computers", () => {
             const relinked = await fake.link(a, owner, "home", front.url);
             expect(relinked.status).toBe(200);
             await waitFor("b to take the endorsed mesh", async () => !(await statusOf(b)).needsEndorsement, AT_ONCE);
+            const before = fake.cloud.requests.length;
             const unlinked = await cloudRoute<{ ok: boolean; cloud: { ok: boolean } }>(b, "unlink", {});
             expect(unlinked.body).toEqual({ ok: true, cloud: { ok: true } });
             expect(fake.deleted).toEqual([relinked.body.meshId]);
+            // the unlinked record is left for computers that meet only through Cloud, before Cloud forgets the mesh
+            const bId = (await statusOf(b)).computerId;
+            const after = fake.cloud.requests.slice(before);
+            const pushed = after.findIndex((r) => r.route === `PUT /v1/mesh/${relinked.body.meshId}/facts` && (r.body as { computerId?: string }).computerId === bId);
+            expect(pushed).toBeGreaterThanOrEqual(0);
+            expect(pushed).toBeLessThan(after.findIndex((r) => r.route === `DELETE /v1/meshes/${relinked.body.meshId}`));
             await waitFor("both to unlink", async () => (await Promise.all([a, b].map(statusOf))).every((s) => !s.linked), AT_ONCE);
         } finally {
             for (const crane of cranes) await crane.stop();

@@ -177,6 +177,8 @@ export class DaemonCloud {
             link: link && { cloudOrigin: link.target.cloudOrigin, appOrigin: link.target.appOrigin, accountId: link.target.accountId },
             controllers: (link?.controllers ?? []).map((c) => ({ credentialId: c.credentialId })),
             needsEndorsement: this.trustStore.needsEndorsement(),
+            // the mesh key wasn't rotated after a computer was taken out; it stands until a rotation goes through
+            rotationProblem: this.opts.peers.rotationProblem(),
             grants: this.trustStore.grants(),
         };
     }
@@ -199,12 +201,16 @@ export class DaemonCloud {
 
     /**
      * Unlinks every paired computer at once. The unlink stands whatever Cloud
-     * says; Cloud is then asked to forget the mesh, and its answer is only reported.
+     * says; the unlinked record is left with Cloud for computers that only meet
+     * there, then Cloud is asked to forget the mesh. Cloud's answers are only reported.
      */
     private async unlink(): Promise<{ ok: true; cloud: { ok: true } | { ok: false; error: string } }> {
         const before = await this.trustStore.link();
         await this.trustStore.unlink();
         if (!before) return { ok: true, cloud: { ok: true } };
+        const failed: string[] = [];
+        const report = (err: unknown) => failed.push(err instanceof Error ? err.message : String(err));
+        await this.meshSync.pushNow(before.target.cloudOrigin).catch(report);
         try {
             const res = await this.fetchImpl(`${before.target.cloudOrigin}/v1/meshes/${encodeURIComponent(before.meshId)}`, {
                 method: "DELETE",
@@ -214,10 +220,10 @@ export class DaemonCloud {
             });
             if (!res.ok) throw await cloudRefusal(res);
             await res.body?.cancel();
-            return { ok: true, cloud: { ok: true } };
         } catch (err) {
-            return { ok: true, cloud: { ok: false, error: err instanceof Error ? err.message : String(err) } };
+            report(err);
         }
+        return { ok: true, cloud: failed.length === 0 ? { ok: true } : { ok: false, error: failed.join(" ") } };
     }
 
     /** Handles local host-authenticated HTTP control routes under /cloud/*. */
