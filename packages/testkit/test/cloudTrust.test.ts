@@ -21,7 +21,6 @@ import {
 	settleMesh,
 	type Session,
 	type SessionTranscript,
-	signSessionHello,
 	startSession,
 	untrusted,
 	Verified,
@@ -556,11 +555,26 @@ describe("sessions", () => {
 
 	test("a browser reaches the computer its passkey linked, and nothing Cloud swaps", async () => {
 		const { trust, desk, passkey } = await linked();
-		const transcript: SessionTranscript = { computerId: desk.computerId, daemonKey: desk.daemonKey, daemonNonce: fill(8), clientX25519: fill(9), clientMlKem: base64UrlEncode(new Uint8Array(1184).fill(10)), daemonX25519: fill(11), mlKemCiphertext: base64UrlEncode(new Uint8Array(1088).fill(12)) };
+		// a real handshake for desk, answered by whichever identity key holds the line
+		const handshake = async (identityKey: CryptoKey) => {
+			const own = await startSession(desk.computerId);
+			const { daemonHello } = await respondToSession({ hello: untrusted(own.hello), computerId: desk.computerId, identityKey, daemonKey: desk.daemonKey, record: trust.state.record });
+			const transcript: SessionTranscript = {
+				computerId: desk.computerId,
+				daemonKey: desk.daemonKey,
+				daemonNonce: daemonHello.daemonNonce,
+				clientX25519: own.hello.x25519,
+				clientMlKem: own.hello.mlKem,
+				daemonX25519: daemonHello.x25519,
+				mlKemCiphertext: daemonHello.mlKemCiphertext,
+			};
+			return { transcript, helloSignature: daemonHello.signature, assertion: await passkey.assert(await purposeChallenge({ kind: "session", transcript }), ORIGIN) };
+		};
+		const { transcript, helloSignature, assertion } = await handshake(desk.identity.privateKey);
 		const s = {
 			transcript,
-			helloSignature: await signSessionHello(desk.identity.privateKey, transcript),
-			assertion: await passkey.assert(await purposeChallenge({ kind: "session", transcript }), ORIGIN),
+			helloSignature,
+			assertion,
 			mesh: desk.mesh as unknown,
 			computer: desk.listing as unknown,
 			passkeys: desk.passkeys as unknown,
@@ -574,14 +588,15 @@ describe("sessions", () => {
 		const otherTrust = new Trust(await MeshKey.create());
 		const attacker = await VirtualPasskey.create("ES256", RP.rpId);
 		const impostor = await computer(passkey, otherTrust, desk.mesh.endorsements[0]);
-		const impostorHello = await signSessionHello(impostor.identity.privateKey, transcript);
+		// the impostor answers desk's hello with its own identity key; the touch covers its transcript
+		const impostorHello = await handshake(impostor.identity.privateKey);
 		for (const over of [
 			{ passkeys: [{ credentialId: passkey.credentialId, publicKeyCose: attacker.publicKeyCose }] },
 			{ mesh: { ...desk.mesh, meshPublicKey: otherTrust.state.meshKey.publicKey } },
 			{ mesh: { ...desk.mesh, endorsements: [] } },
 			{ mesh: impostor.mesh, computer: impostor.listing },
 			{ computer: { ...desk.listing, memberCert: impostor.listing.memberCert } },
-			{ helloSignature: impostorHello },
+			impostorHello,
 			{ transcript: { ...transcript, daemonNonce: fill(99) } },
 		]) {
 			expect(await check(over).then(() => "accepted", (e) => (e instanceof CloudContractError ? "refused" : String(e)))).toBe("refused");

@@ -20,13 +20,13 @@ import {
     object,
     optional,
     PendingLink,
+    passkeyAssert,
     purposeChallenge,
     readApprovalFragment,
     readJsonResponse,
     relyingPartyOf,
     sessionDigest,
     settleMesh,
-    signSessionHello,
     text,
     untrusted,
     Verified,
@@ -36,6 +36,7 @@ import {
     type SessionTranscript,
     type VerifiedLinkRecord,
 } from "../src/cloud/trust";
+import { signSessionHello } from "../src/cloud/trust/door";
 import { base64UrlDecode, base64UrlEncode } from "../src/cloud/webauthn";
 
 const fill = (byte: number, length = 32) => base64UrlEncode(new Uint8Array(length).fill(byte));
@@ -408,6 +409,12 @@ describe("the merge rule", () => {
 });
 
 describe("sessions", () => {
+    test("a page can't ask for a session touch on its own", async () => {
+        // the type refuses it; the runtime refuses a cast before any prompt
+        const session = { kind: "session", transcript } as unknown as Parameters<typeof passkeyAssert>[0];
+        expect(await refusal(() => passkeyAssert(session, { rpId: "app.paperboard.dev" }))).toBe("wrong_target");
+    });
+
     test("the daemon's hello signature covers the whole transcript", async () => {
         const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
         const a = await signSessionHello(pair.privateKey, transcript);

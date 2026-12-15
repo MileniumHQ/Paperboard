@@ -266,7 +266,12 @@ export async function verifyRegistration(opts: { nonce: string; payload: WebAuth
 // Passkeys in a browser
 // ---------------------------------------------------------------------------
 
-type AssertPurpose = Exclude<Purpose, { kind: "register" | "device" | "link" }>;
+/**
+ * What a page may ask a passkey to sign on its own. A session touch is only
+ * ever made by `sessionTouch` (./session's handshake, over a transcript it
+ * built itself), so no caller can hand in a transcript Cloud supplied.
+ */
+type AssertPurpose = Extract<Purpose, { kind: "account" | "reauth" | "mcp_grant" }>;
 
 // WebAuthn's browser API, typed here so the door builds without the DOM library (daemon, Worker)
 interface Credential {
@@ -320,7 +325,18 @@ async function touch(purpose: Purpose, rpId: string, allow?: string[]): Promise<
 
 /** one touch for `purpose`; `allow` limits which passkeys may answer */
 export function passkeyAssert(purpose: AssertPurpose, opts: { rpId: string; allow?: string[] }): Promise<WebAuthnAssertionPayload> {
+    const kind: string = purpose.kind;
+    if (kind !== "account" && kind !== "reauth" && kind !== "mcp_grant") throw new CloudContractError("wrong_target", "purpose", "not a touch a page asks for on its own");
     return touch(purpose, opts.rpId, opts.allow);
+}
+
+/**
+ * A session's touch, for ./session's client handshake only: it isn't exported
+ * from the package (trust/index.ts), so only a transcript the handshake built
+ * from its own fresh keys is ever signed.
+ */
+export function sessionTouch(transcript: SessionTranscript, opts: { rpId: string; allow: string[] }): Promise<WebAuthnAssertionPayload> {
+    return touch({ kind: "session", transcript }, opts.rpId, opts.allow);
 }
 
 /** makes a passkey (ES256 or Ed25519, so every computer can pin it) */
@@ -838,7 +854,7 @@ function anchors(record: VerifiedLinkRecord, path: string): { meshId: string; co
 // Remote sessions (./session runs them; these are its signatures)
 // ---------------------------------------------------------------------------
 
-/** the daemon's half of a session: its identity key signs the session digest */
+/** the daemon's half of a session, for ./session's `respondToSession` only (not exported from the package): its identity key signs the session digest */
 export async function signSessionHello(identityKey: CryptoKey, transcript: SessionTranscript): Promise<string> {
     const digest = base64UrlEncode(await sessionDigest(transcript));
     return base64UrlEncode(new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, identityKey, canonBytes("pb-session-daemon-v1", [digest]))));

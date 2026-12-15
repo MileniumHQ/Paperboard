@@ -9,10 +9,10 @@ import { base64UrlDecode, base64UrlEncode, concatBytes } from "../webauthn";
 import { b64, b64_32, CloudContractError, type Codec, decode, int, list, object, oneOf, parseJson, text, type Untrusted, untrusted } from "./codec";
 import { credentialId, ed25519Signature, id, listedComputer, webAuthnAssertion } from "./contract";
 import {
-    passkeyAssert,
     type RelyingParty,
     sessionDigest,
     type SessionTranscript,
+    sessionTouch,
     signSessionHello,
     Verified,
     type VerifiedComputer,
@@ -375,7 +375,7 @@ export class PendingClientSession {
         const daemonHello = decode(sessionDaemonHello, opts.daemonHello, "daemonHello");
         const listed = decode(listedComputer, opts.computer, "computer");
         const transcript = transcriptOf(this.#hello, daemonHello, listed.identityPublicKey);
-        const assertion = await passkeyAssert({ kind: "session", transcript }, { rpId: opts.rp.rpId, allow: daemonHello.controllerIds });
+        const assertion = await sessionTouch(transcript, { rpId: opts.rp.rpId, allow: daemonHello.controllerIds });
         const proof = await verifyComputer({ transcript, helloSignature: daemonHello.signature, assertion, passkeys: opts.passkeys, mesh: opts.mesh, computer: opts.computer, rp: opts.rp });
         const x25519Bits = await x25519Shared(this.#x25519, daemonHello.x25519);
         const kemSecret = ml_kem768.decapsulate(base64UrlDecode(daemonHello.mlKemCiphertext), this.#mlKem);
