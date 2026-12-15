@@ -1,6 +1,7 @@
 // The editor store's saves: a change shows at once, saves run in the order
 // they were made, a failed save puts the last saved document back and says
-// so, and a late load of a page switched away from is dropped.
+// so, a late load of a page switched away from is dropped, a page switched
+// back to reads its own last change, and a preview shows without saving.
 import { describe, expect, it, mock } from "bun:test";
 import { createEffect, createRoot, createSignal, on, type Accessor } from "solid-js";
 import type { KeyedState } from "@mileniumhq/paperapi";
@@ -138,6 +139,70 @@ describe("the editor", () => {
             await until(() => errors().length > 0);
             expect(count(editor.document())).toBe(1);
             expect(errors()).toHaveLength(1);
+        });
+    });
+
+    it("reads a page switched back to after its waiting save, so the next change keeps it", async () => {
+        const s = service();
+        // what the service holds: a load answers with what is there when it arrives, a save keeps its page once answered
+        const held = new Map([["p1", createDocument()], ["p2", createDocument()]]);
+        const api = {
+            ...s.api,
+            loadPage: async ({ id }: { id: string }) => {
+                const doc = held.get(id)!;
+                await new Promise((resolve) => setTimeout(resolve, 5));
+                return doc;
+            },
+            savePage: async (input: { id: string; document: PageDocument }) => {
+                await s.saves.call(input);
+                held.set(input.id, input.document);
+            },
+        };
+        await createRoot(async (dispose) => {
+            const editor = createEditor(api);
+            const loaded = (id: string) => until(() => editor.page() === id && editor.document()?.root.id === held.get(id)!.root.id);
+            editor.open("p1");
+            await loaded("p1");
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
+            expect(editor.unsaved()).toBe(true);
+            const first = await s.saves.next();
+            editor.open("p2");
+            await loaded("p2");
+            // back before the first save landed: its read waits for it
+            editor.open("p1");
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(editor.document()).toBeUndefined();
+            first.resolve();
+            await until(() => count(editor.document()) === 1);
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "after", of: doc.root.children![0].id }));
+            (await s.saves.next()).resolve();
+            await until(() => !editor.unsaved());
+            expect(count(held.get("p1"))).toBe(2);
+            dispose();
+        });
+    });
+
+    it("shows a preview without saving it, until it is applied or dropped", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            const owner = {};
+            const restyle = (accent: "green" | "pink") => (doc: PageDocument) => ({ ...doc, style: { ...doc.style, accent } });
+            editor.preview(owner, restyle("green"));
+            expect(editor.document()?.style.accent).toBe("green");
+            expect(editor.unsaved()).toBe(false);
+            // someone else's drop leaves it
+            editor.discard({});
+            expect(editor.document()?.style.accent).toBe("green");
+            editor.discard(owner);
+            expect(editor.document()?.style.accent).toBe("blue");
+            editor.preview(owner, restyle("green"));
+            editor.apply(restyle("pink"));
+            expect(editor.document()?.style.accent).toBe("pink");
+            const save = await s.saves.next();
+            expect(save.input.document.style.accent).toBe("pink");
+            save.resolve();
+            await until(() => !editor.unsaved());
+            expect(s.saves.made).toHaveLength(1);
         });
     });
 

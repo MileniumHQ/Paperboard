@@ -1,7 +1,10 @@
 // The open page's editing state, in one place: the canvas, the library and
 // the inspector all read and change the page through it. A change is a pure
 // function from lib/document.ts; it shows at once and saves in order, and a
-// save that fails puts the last saved document back.
+// save that fails puts the last saved document back. A page's load waits for
+// its own saves made before it, so a page read again has every change made to it.
+// A preview (a color being dragged) shows without saving until it is applied
+// or dropped.
 import { batch, createEffect, createMemo, createRoot, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
 import { SerialQueue, type KeyedState } from "@mileniumhq/paperapi";
 import { createLatest, createSavedValue, createStateSignal, keepUnchanged, showError, type SavedValue } from "@mileniumhq/paperui/headless";
@@ -43,6 +46,21 @@ export interface Editor {
     apply(change: (doc: PageDocument) => PageDocument): void;
     /** a change of the open page is saving or waiting to */
     saving: Accessor<boolean>;
+    /** a change of any page is saving or waiting to: leaving now would lose it */
+    unsaved: Accessor<boolean>;
+    /** Resolves once every save made so far has landed or failed. */
+    settled(): Promise<void>;
+    /**
+     * Shows `change` of the open page's saved document without saving it,
+     * over any preview before it: what a drag shows before it is let go.
+     * `apply` replaces it, and it goes when another page opens or `discard`
+     * is called with the same `owner`. Throws when no page is open, or what
+     * `change` throws. Use createPreview, which drops its own when its
+     * owner goes.
+     */
+    preview(owner: object, change: (doc: PageDocument) => PageDocument): void;
+    /** Drops the preview `owner` shows, if it is still the one shown. */
+    discard(owner: object): void;
     /** the selected node's id; cleared by itself once the document no longer has it */
     selected: Accessor<string | undefined>;
     /** Selects a node by id, or nothing. */
@@ -69,14 +87,20 @@ interface Opened {
 /** Makes the editor's state. Call it in a component or root, which owns it. */
 export function createEditor(service: EditorService): Editor {
     // every page's saves wait in one line, so switching pages never reorders them
-    const queue = new SerialQueue().run;
+    const line = new SerialQueue();
+    const queue = line.run;
+    /** each page's newest save, until it lands or fails: what a load of that page waits for */
+    const lastSave = new Map<string, Promise<void>>();
     const [page, setPage] = createSignal<string>();
     const [opened, setOpened] = createSignal<Opened>();
     const [loadError, setLoadError] = createSignal<unknown>();
     const loads = createLatest();
     const [selectedId, setSelectedId] = createSignal<string>();
+    /** a change shown and not saved, and who shows it */
+    const [draft, setDraft] = createSignal<{ owner: object; doc: PageDocument }>();
 
     function openDocument(id: string, doc: PageDocument): Opened {
+        // a root of its own: disposed when another page opens, or the editor goes
         return createRoot((dispose) => {
             const [stored, store] = createStateSignal(doc);
             const saved = createSavedValue(stored, async (next: PageDocument) => {
@@ -90,17 +114,20 @@ export function createEditor(service: EditorService): Editor {
     function load(id: string): void {
         const current = loads();
         setLoadError(undefined);
-        service.loadPage({ id }).then(
-            (doc) => {
-                if (!current()) return;
-                const now = untrack(opened);
-                if (now?.id === id) now.store(keepUnchanged(untrack(now.stored), doc));
-                else setOpened(openDocument(id, doc));
-            },
-            (err: unknown) => {
-                if (current()) setLoadError(err);
-            },
-        );
+        // after the page's own saves: a page switched away from and back reads its last change
+        Promise.resolve(lastSave.get(id))
+            .then(() => service.loadPage({ id }))
+            .then(
+                (doc) => {
+                    if (!current()) return;
+                    const now = untrack(opened);
+                    if (now?.id === id) now.store(keepUnchanged(untrack(now.stored), doc));
+                    else setOpened(openDocument(id, doc));
+                },
+                (err: unknown) => {
+                    if (current()) setLoadError(err);
+                },
+            );
     }
 
     createEffect(
@@ -108,6 +135,7 @@ export function createEditor(service: EditorService): Editor {
             batch(() => {
                 untrack(opened)?.dispose();
                 setOpened(undefined);
+                setDraft(undefined);
                 setLoadError(undefined);
                 setSelectedId(undefined);
             });
@@ -124,7 +152,12 @@ export function createEditor(service: EditorService): Editor {
         }),
     );
 
-    const document = createMemo(() => opened()?.saved.value());
+    onCleanup(() => untrack(opened)?.dispose());
+
+    const document = createMemo(() => draft()?.doc ?? opened()?.saved.value());
+
+    /** saves of any page made and not yet landed or failed */
+    const [pending, setPending] = createSignal(0);
 
     const selected = createMemo(() => {
         const id = selectedId();
@@ -163,17 +196,52 @@ export function createEditor(service: EditorService): Editor {
         apply: (change) => {
             const now = untrack(opened);
             if (!now) throw new Error("No page is open to change");
-            const before = now.saved.value();
+            const before = untrack(now.saved.value);
             const next = change(before);
-            if (next === before) return;
-            now.saved.set(next).catch((err: unknown) => showError(t("editor.saveFailed"), err));
+            batch(() => {
+                setDraft(undefined);
+                if (next === before) return;
+                setPending((count) => count + 1);
+                const done: Promise<void> = now.saved
+                    .set(next)
+                    .catch((err: unknown) => void showError(t("editor.saveFailed"), err))
+                    .finally(() => {
+                        setPending((count) => count - 1);
+                        if (lastSave.get(now.id) === done) lastSave.delete(now.id);
+                    });
+                lastSave.set(now.id, done);
+            });
         },
         saving: () => opened()?.saved.saving() ?? false,
+        unsaved: () => pending() > 0,
+        settled: () => line.settled(),
+        preview: (owner, change) => {
+            const now = untrack(opened);
+            if (!now) throw new Error("No page is open to change");
+            setDraft({ owner, doc: change(untrack(now.saved.value)) });
+        },
+        discard: (owner) => {
+            if (untrack(draft)?.owner === owner) setDraft(undefined);
+        },
         selected,
         select: (id) => setSelectedId(id),
         drag,
         startDrag: (next) => setDrag(next),
         endDrag: () => setDrag(undefined),
         values,
+    };
+}
+
+/**
+ * A preview of the open page owned by the calling component: `show` shows a
+ * change without saving it, `drop` takes it away, and it goes by itself when
+ * the component does. Call it in a component.
+ */
+export function createPreview(editor: Editor): { show(change: (doc: PageDocument) => PageDocument): void; drop(): void } {
+    const owner = {};
+    onCleanup(() => editor.discard(owner));
+    return {
+        show: (change) => editor.preview(owner, change),
+        drop: () => editor.discard(owner),
     };
 }

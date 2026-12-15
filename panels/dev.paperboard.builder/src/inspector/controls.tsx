@@ -1,5 +1,6 @@
 // One setting of a node, drawn by its control kind (lib/components.ts). A
-// change goes to `set`, which applies it to the page at once.
+// change goes to `set`, which applies it to the page at once; a color being
+// dragged goes to `show`, which shows it without saving until it's let go.
 import { createEffect, createSignal, For, Index, Match, on, onCleanup, Show, Switch, type JSX } from "solid-js";
 import {
     cx,
@@ -70,6 +71,10 @@ export function PropControl(props: {
     spec: PropSpec;
     value: PropValue | undefined;
     set: (value: PropValue) => void;
+    /** shows a value without saving it (a color being dragged), until `set` or `drop` */
+    show: (value: PropValue) => void;
+    /** drops what `show` shows */
+    drop: () => void;
     /** the page's values, for a setting that can show one */
     values: readonly ValueDefinition[];
     /** what a new component of this kind starts with here: an icon or image that starts empty can go back to none */
@@ -121,7 +126,7 @@ export function PropControl(props: {
                 </Labelled>
             </Match>
             <Match when={props.spec.control === "background"}>
-                <BackgroundControl label={label()} value={props.value} set={props.set} />
+                <BackgroundControl label={label()} value={props.value} set={props.set} show={props.show} drop={props.drop} />
             </Match>
             <Match when={props.spec.control === "links"}>
                 <LinksControl label={label()} value={isNavLinks(props.value) ? props.value : []} set={props.set} />
@@ -219,7 +224,7 @@ const GRADIENT_STEP = 0.14;
  * gradient, or a picture. A picture is saved once one is chosen; until then
  * the setting keeps what it had.
  */
-function BackgroundControl(props: { label: string; value: PropValue | undefined; set: (value: PropValue) => void }) {
+function BackgroundControl(props: { label: string; value: PropValue | undefined; set: (value: PropValue) => void; show: (value: PropValue) => void; drop: () => void }) {
     const editor = useEditor();
     const fill = () => (isFill(props.value) ? props.value : undefined);
     // Image picked while the fill is still a color or gradient: shown, saved with its picture
@@ -298,8 +303,9 @@ function BackgroundControl(props: { label: string; value: PropValue | undefined;
                                         value={on().color}
                                         start={() => on().color}
                                         swatches={swatches()}
-                                        onInput={(color) => props.set({ color })}
+                                        onInput={(color) => props.show({ color })}
                                         onChange={(color) => props.set({ color })}
+                                        onClose={props.drop}
                                     />
                                 )}
                             </Match>
@@ -312,8 +318,9 @@ function BackgroundControl(props: { label: string; value: PropValue | undefined;
                                                 value={on().from}
                                                 start={() => on().from}
                                                 swatches={swatches()}
-                                                onInput={(from) => props.set({ ...on(), from })}
+                                                onInput={(from) => props.show({ ...on(), from })}
                                                 onChange={(from) => props.set({ ...on(), from })}
+                                                onClose={props.drop}
                                             />
                                         </Labelled>
                                         <Labelled label={t("inspector.fill.to")}>
@@ -322,8 +329,9 @@ function BackgroundControl(props: { label: string; value: PropValue | undefined;
                                                 value={on().to}
                                                 start={() => on().to}
                                                 swatches={swatches()}
-                                                onInput={(to) => props.set({ ...on(), to })}
+                                                onInput={(to) => props.show({ ...on(), to })}
                                                 onChange={(to) => props.set({ ...on(), to })}
+                                                onClose={props.drop}
                                             />
                                         </Labelled>
                                         <Labelled label={t("inspector.fill.direction")}>

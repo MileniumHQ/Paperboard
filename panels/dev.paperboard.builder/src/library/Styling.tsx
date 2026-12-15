@@ -17,8 +17,8 @@ import {
     PaperSwatch,
     PaperText,
 } from "@mileniumhq/paperui";
-import { useEditor } from "../editor";
-import { accentHex, ACCENT_ROLES, backgroundSwatches, draftStyle, isPresetAccent, lighten } from "../canvas/look";
+import { createPreview, useEditor } from "../editor";
+import { accentHex, ACCENT_ROLES, backgroundSwatches, isPresetAccent, lighten } from "../canvas/look";
 import { ensureFontPreviews, previewStack } from "../canvas/fonts";
 import { GOOGLE_FONTS } from "../lib/fonts";
 import { ColorField, ColorPopover } from "../fields/ColorField";
@@ -76,21 +76,15 @@ function restyle(style: PageStyle, change: Partial<PageStyle>): PageStyle {
 
 export function StylingPane() {
     const editor = useEditor();
-    const save = (change: Partial<PageStyle>) => {
-        const style = editor.document()?.style;
-        if (!style) return;
-        const next = restyle(style, change);
-        if (JSON.stringify(next) !== JSON.stringify(style)) editor.apply((doc) => ({ ...doc, style: restyle(doc.style, change) }));
-    };
-    // a color being dragged shows on the page, and is saved once it's let go
-    const show = (change: Partial<PageStyle>) => {
-        const style = editor.document()?.style;
-        if (style) draftStyle(restyle(style, change));
-    };
-    const settle = (change: Partial<PageStyle>) => {
-        save(change);
-        draftStyle(undefined);
-    };
+    // a change that leaves the look as it was saves nothing
+    const save = (change: Partial<PageStyle>) =>
+        editor.apply((doc) => {
+            const style = restyle(doc.style, change);
+            return JSON.stringify(style) === JSON.stringify(doc.style) ? doc : { ...doc, style };
+        });
+    // a color or radius being dragged shows on the page, and is saved once it's let go
+    const preview = createPreview(editor);
+    const show = (change: Partial<PageStyle>) => preview.show((doc) => ({ ...doc, style: restyle(doc.style, change) }));
     return (
         <Show when={editor.document()?.style}>
             {(style) => {
@@ -102,7 +96,7 @@ export function StylingPane() {
                 return (
                     <PaperFlex direction="column" gap="full">
                         <Setting label={t("styling.accent")}>
-                            <AccentPicker style={style()} onPreset={(accent) => save({ accent })} onInput={(accent) => show({ accent })} onChange={(accent) => settle({ accent })} />
+                            <AccentPicker style={style()} onPreset={(accent) => save({ accent })} onInput={(accent) => show({ accent })} onChange={(accent) => save({ accent })} onClose={preview.drop} />
                         </Setting>
                         <Setting label={t("styling.corners")}>
                             <PaperButtonGroup size="small" fullWidth aria-label={t("styling.corners")}>
@@ -153,8 +147,8 @@ export function StylingPane() {
                                             start={() => getVar("surface-app")}
                                             swatches={backgrounds()}
                                             onInput={(page) => show({ surfaces: { ...style().surfaces, page } })}
-                                            onChange={(page) => settle({ surfaces: { ...style().surfaces, page } })}
-                                            onClose={() => draftStyle(undefined)}
+                                            onChange={(page) => save({ surfaces: { ...style().surfaces, page } })}
+                                            onClose={preview.drop}
                                             clear={{ label: t("styling.useTheme"), onClear: () => save({ surfaces: undefined }) }}
                                         />
                                     </Setting>
@@ -168,8 +162,8 @@ export function StylingPane() {
                                                     start={() => lighten(surfaces().page, 0.04)}
                                                     swatches={cards()}
                                                     onInput={(cards) => show({ surfaces: { page: surfaces().page, cards } })}
-                                                    onChange={(cards) => settle({ surfaces: { page: surfaces().page, cards } })}
-                                                    onClose={() => draftStyle(undefined)}
+                                                    onChange={(cards) => save({ surfaces: { page: surfaces().page, cards } })}
+                                                    onClose={preview.drop}
                                                     clear={{ label: t("styling.useTheme"), onClear: () => save({ surfaces: { page: surfaces().page } }) }}
                                                 />
                                             </Setting>
@@ -197,7 +191,7 @@ export function StylingPane() {
                                 </Group>
                                 <Group title={t("styling.groups.shape")}>
                                     <Setting label={t("styling.radius")}>
-                                        <RadiusRange value={style().radius ?? CORNER_RADIUS[style().corners]} onInput={(radius) => show({ radius })} onChange={(radius) => settle({ radius })} />
+                                        <RadiusRange value={style().radius ?? CORNER_RADIUS[style().corners]} onInput={(radius) => show({ radius })} onChange={(radius) => save({ radius })} />
                                     </Setting>
                                     <Setting label={t("styling.shadows")}>
                                         <PaperButtonGroup size="small" fullWidth aria-label={t("styling.shadows")}>
@@ -239,6 +233,8 @@ function AccentPicker(props: {
     onPreset: (accent: (typeof ACCENTS)[number]) => void;
     onInput: (accent: HexColor) => void;
     onChange: (accent: HexColor) => void;
+    /** the picker closed: a drag it still shows is dropped */
+    onClose: () => void;
 }) {
     const [anchor, setAnchor] = createSignal<HTMLButtonElement>();
     const [open, setOpen] = createSignal(false);
@@ -269,7 +265,7 @@ function AccentPicker(props: {
                 onChange={props.onChange}
                 onClose={() => {
                     // a drag still showing when the picker closes is dropped, not saved
-                    draftStyle(undefined);
+                    props.onClose();
                     setOpen(false);
                 }}
             />

@@ -1,10 +1,12 @@
 // The editor the whole panel shares: made once by EditorProvider, read
 // anywhere below it with useEditor().
-import { createContext, useContext, type JSX } from "solid-js";
+import { createContext, createEffect, on, onCleanup, useContext, type JSX } from "solid-js";
+import { setUnsavedChanges } from "@mileniumhq/paperapi";
 import { builder } from "./client";
 import { createEditor, type Editor } from "./store";
 
 export type { Drag, Editor } from "./store";
+export { createPreview } from "./store";
 export { builder } from "./client";
 
 const EditorContext = createContext<Editor>();
@@ -17,6 +19,13 @@ export function EditorProvider(props: { children: JSX.Element }): JSX.Element {
         onChanged: builder.onChanged,
         values: builder.keyed.values,
     });
+    // a save still waiting keeps Paperboard from closing the page under it: it is let go once the saves land
+    const confirmLeave = async () => {
+        await editor.settled();
+        return true;
+    };
+    createEffect(on(editor.unsaved, (unsaved) => setUnsavedChanges(unsaved ? confirmLeave : null)));
+    onCleanup(() => setUnsavedChanges(null));
     return <EditorContext.Provider value={editor}>{props.children}</EditorContext.Provider>;
 }
 

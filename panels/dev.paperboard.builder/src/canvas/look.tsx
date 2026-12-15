@@ -2,7 +2,7 @@
 // around the page alone, with its own theme and tokens over PaperUI's.
 // The canvas and Preview both wrap the page in it, so the editor around the
 // page keeps Paperboard's look while the page shows its own.
-import { createContext, createEffect, createSignal, on, useContext, type Accessor, type JSX } from "solid-js";
+import { createContext, createEffect, on, useContext, type Accessor, type JSX } from "solid-js";
 import {
     contrastRatio,
     cx,
@@ -171,17 +171,12 @@ export function lookTokens(style: PageStyle): PaperTokens {
     return tokens;
 }
 
-// A look being picked (a color dragged) shows on the page before it is saved.
-const [draft, setDraft] = createSignal<PageStyle>();
-/** Shows `style` on the page until it's saved, or the pick is dropped with undefined. */
-export const draftStyle = setDraft;
-
 /** The look the page is drawn in now, for what is drawn on a fill to work it out again. */
 const Look = createContext<Accessor<PageStyle | undefined>>(() => undefined);
 
 /** The page, in its own look. Without a style yet (a page still loading), PaperUI's. */
 export function PageLook(props: { style: PageStyle | undefined; class?: string; children: JSX.Element }) {
-    const style = () => draft() ?? props.style;
+    const style = () => props.style;
     createEffect(
         on(
             () => [style()?.headingFont, style()?.bodyFont] as const,

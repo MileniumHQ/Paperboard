@@ -5,10 +5,10 @@
 // Every change applies to the page at once (the editor saves it).
 import { createMemo, For, Show } from "solid-js";
 import { PaperButton, PaperCollapsible, PaperFlex, PaperIcon, PaperInput, PaperText } from "@mileniumhq/paperui";
-import { useEditor } from "../editor";
+import { createPreview, useEditor } from "../editor";
 import { deleteSelected } from "../editor/selection";
 import { specOf, type PropSpec } from "../lib/components";
-import type { PropValue } from "../lib/contract";
+import type { PageDocument, PropValue } from "../lib/contract";
 import { labelOf, pathTo, updateNode } from "../lib/document";
 import { PropControl } from "./controls";
 import { Section } from "./Section";
@@ -40,6 +40,8 @@ function NodeSettings(props: { id: string }) {
     });
     const node = () => path()?.at(-1);
     const values = () => editor.document()?.values ?? [];
+    // a color dragged in a setting shows on the page until it's let go, and goes with these settings
+    const preview = createPreview(editor);
 
     return (
         <Show when={node()}>
@@ -56,10 +58,21 @@ function NodeSettings(props: { id: string }) {
                 const plain = spec.props.filter((prop) => !prop.more && PLAIN.has(prop.control));
                 const more = spec.props.filter((prop) => prop.more);
 
-                const set = (key: string) => (value: PropValue) => editor.apply((doc) => updateNode(doc, props.id, { props: { [key]: value } }));
+                const change = (key: string, value: PropValue) => (doc: PageDocument) => updateNode(doc, props.id, { props: { [key]: value } });
+                const set = (key: string) => (value: PropValue) => editor.apply(change(key, value));
+                const show = (key: string) => (value: PropValue) => preview.show(change(key, value));
                 const initial = spec.defaults();
                 const control = (prop: PropSpec) => (
-                    <PropControl nodeId={props.id} spec={prop} value={shown().props[prop.key]} set={set(prop.key)} values={values()} initial={initial[prop.key]} />
+                    <PropControl
+                        nodeId={props.id}
+                        spec={prop}
+                        value={shown().props[prop.key]}
+                        set={set(prop.key)}
+                        show={show(prop.key)}
+                        drop={preview.drop}
+                        values={values()}
+                        initial={initial[prop.key]}
+                    />
                 );
 
                 return (
@@ -114,7 +127,8 @@ function NodeSettings(props: { id: string }) {
                                     value={shown().event ?? ""}
                                     onInput={(e) => {
                                         const event = e.currentTarget.value;
-                                        editor.apply((doc) => updateNode(doc, props.id, { event: event === "" ? null : event }));
+                                        // only spaces is no event: the service refuses a blank one
+                                        editor.apply((doc) => updateNode(doc, props.id, { event: event.trim() === "" ? null : event }));
                                     }}
                                 />
                             </Section>
