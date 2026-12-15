@@ -49,7 +49,10 @@ export function PaperNavbar(props: PaperNavbarProps) {
         on(open, (isOpen) => {
             if (!isOpen) return;
             const onKeyDown = (event: KeyboardEvent) => {
-                if (event.key === "Escape") setOpen(false);
+                if (event.key !== "Escape" || event.defaultPrevented) return;
+                // the Escape closed the menu: whatever is behind the bar (a dialog, a preview) stays
+                event.preventDefault();
+                setOpen(false);
             };
             const onPointerDown = (event: PointerEvent) => {
                 if (!ref?.contains(event.target as Node)) setOpen(false);

@@ -32,7 +32,8 @@ function readHex(text: string): string | undefined {
  * Any color: a saturation and brightness square, a hue bar, the color as hex
  * to read or type, and quick picks. A drag reports each step through
  * `onInput` and the color it ends on through `onChange`, so a caller can show
- * a drag as it goes and save once.
+ * a drag as it goes and save once. A drag the browser calls off (pointercancel)
+ * goes back to where it began through `onInput`, and never reaches `onChange`.
  */
 export function PaperColorPicker(props: PaperColorPickerProps) {
     const [local, rest] = splitProps(props, ["value", "onInput", "onChange", "swatches", "class"]);
@@ -76,18 +77,27 @@ export function PaperColorPicker(props: PaperColorPickerProps) {
             const y = box.height > 0 ? clamp01((event.clientY - box.top) / box.height) : 0;
             move(at(x, y), settled);
         };
+        const start = hsv();
         step(e, false);
         const onMove = (event: PointerEvent) => step(event, false);
-        const onUp = (event: PointerEvent) => {
+        const end = (event: PointerEvent) => {
             el.removeEventListener("pointermove", onMove);
             el.removeEventListener("pointerup", onUp);
-            el.removeEventListener("pointercancel", onUp);
-            el.releasePointerCapture?.(event.pointerId);
+            el.removeEventListener("pointercancel", onCancel);
+            if (el.hasPointerCapture?.(event.pointerId)) el.releasePointerCapture(event.pointerId);
+        };
+        const onUp = (event: PointerEvent) => {
+            end(event);
             step(event, true);
+        };
+        // the browser took the pointer away (a scroll, a lost touch): the drag is called off, back where it began
+        const onCancel = (event: PointerEvent) => {
+            end(event);
+            move(start, false);
         };
         el.addEventListener("pointermove", onMove);
         el.addEventListener("pointerup", onUp);
-        el.addEventListener("pointercancel", onUp);
+        el.addEventListener("pointercancel", onCancel);
     };
 
     const areaKey = (e: KeyboardEvent) => {

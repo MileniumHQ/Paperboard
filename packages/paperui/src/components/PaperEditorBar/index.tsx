@@ -87,7 +87,8 @@ function NameField(props: { name: string; label: string; maxLength?: number; dis
         try {
             await props.onRename(name);
         } catch (err) {
-            setDraft(props.name);
+            // the name goes back, unless they have started typing another
+            if (!editing()) setDraft(props.name);
             showError(t("editorBar.renameFailed"), err);
         }
     };
