@@ -181,6 +181,7 @@ export function Example() {
                 <li>A disabled button is dimmed and ignores clicks. Hover and press styling do not apply.</li>
                 <li>Keyboard focus shows a focus ring on devices with hover.</li>
                 <li>A <PaperCode>tiny</PaperCode> button with <PaperCode>aria-pressed="true"</PaperCode> draws its role fill, so a tiny button can act as a toggle.</li>
+                <li>In a <PaperLink href="/docs/paperui/paperbuttongroup/">PaperButtonGroup</PaperLink>, a button takes the group's size and look instead of its own <PaperCode>size</PaperCode> and <PaperCode>variant</PaperCode>.</li>
                 <li>Handlers are your own: PaperButton does not catch errors thrown by <PaperCode>onClick</PaperCode>. Show a failed action to the user in the handler.</li>
             </PaperTextList>
 

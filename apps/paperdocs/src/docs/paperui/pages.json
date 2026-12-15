@@ -81,6 +81,10 @@
                     "name": "PaperButton",
                     "file": "paper-button"
                 },
+                "paperbuttongroup": {
+                    "name": "PaperButtonGroup",
+                    "file": "paper-button-group"
+                },
                 "papercard": {
                     "name": "PaperCard",
                     "file": "paper-card"

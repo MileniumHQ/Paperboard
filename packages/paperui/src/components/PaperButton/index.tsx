@@ -10,12 +10,13 @@ import type { PaperButtonVariant } from "../../types";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
 import { t } from "../../lang";
+import { usePaperButtonGroup } from "../PaperButtonGroup/context";
 
 export type PaperButtonSize = "tiny" | "small" | "medium" | "large";
 
 export interface PaperButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
     icon?: boolean;
-    /** medium is the default; large is the hero CTA, tiny a low-emphasis control */
+    /** medium is the default; large is the hero CTA, tiny a low-emphasis control. In a PaperButtonGroup, the group's size. */
     size?: PaperButtonSize;
     variant?: PaperButtonVariant;
     /** stretches across its container, like PaperInput's fullWidth */
@@ -137,6 +138,10 @@ export function PaperButton(props: PaperButtonProps) {
     // busy can't be pressed, or followed as a link
     const disabled = () => Boolean(local.disabled) || spinning();
 
+    // in a group, it is one of the group's segments, at the group's size
+    const group = usePaperButtonGroup();
+    const size = () => (group ? group.size() : (local.size ?? "medium"));
+
     const content = children(() => local.children);
     // an icon button given its glyph's name as text
     const glyph = () => {
@@ -151,7 +156,8 @@ export function PaperButton(props: PaperButtonProps) {
     const className = () =>
         cx(
             styles.PaperButton,
-            styles[`size-${local.size ?? "medium"}`],
+            styles[`size-${size()}`],
+            group ? styles.grouped : "",
             local.variant === "text" ? styles.text : "",
             local.variant === "outline" ? styles.outline : "",
             disabled() ? styles.disabled : "",

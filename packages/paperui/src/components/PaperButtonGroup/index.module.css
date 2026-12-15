@@ -1,0 +1,43 @@
+/* The track the buttons sit on. Each size is its PaperButton's height, so a
+   group lines up with a button or a field of the same size beside it; the
+   buttons fill the track inside its inset (PaperButton's .grouped). */
+.PaperButtonGroup {
+    --paper-button-group-inset: var(--paper-thick-border-width);
+    display: inline-flex;
+    align-items: stretch;
+    gap: var(--paper-button-group-inset);
+    padding: var(--paper-button-group-inset);
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100%;
+    flex-shrink: 0;
+    background: var(--paper-surface-inset);
+    border-radius: var(--paper-control-radius);
+}
+
+.size-tiny {
+    height: var(--paper-control-size-tiny);
+    border-radius: var(--paper-border-radius-half);
+}
+
+.size-small {
+    height: var(--paper-field-size-small);
+}
+
+.size-medium {
+    height: var(--paper-field-size-medium);
+}
+
+.size-large {
+    height: var(--paper-field-size-large);
+}
+
+.fullWidth {
+    display: flex;
+    width: 100%;
+}
+
+.fullWidth > * {
+    flex: 1 1 0;
+    min-width: 0;
+}

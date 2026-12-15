@@ -5,6 +5,7 @@ export * from "./components/PaperAvatar";
 export * from "./components/PaperBadge";
 export * from "./components/PaperBreadcrumbs";
 export * from "./components/PaperButton";
+export * from "./components/PaperButtonGroup";
 export * from "./components/PaperCard";
 export * from "./components/PaperChart";
 export * from "./components/PaperCheckbox";
