@@ -44,6 +44,17 @@
         // the button standing in for the folders a long path hides
         "between": "Places between"
     },
+    // PaperColorPicker: any color, from a square, a hue bar and hex
+    "colorPicker": {
+        // the square's screen-reader name: saturation left to right, brightness bottom to top
+        "area": "Saturation and brightness",
+        // what a screen reader says the square is at; each is a percentage
+        "areaValue": "Saturation {saturation}%, brightness {brightness}%",
+        "hue": "Hue",
+        // the field that shows and takes the color as #rrggbb
+        "hex": "Hex",
+        "invalid": "Use six hex digits, like #3e89f7"
+    },
     "selectMenu": {
         "placeholder": "Select…",
         "search": "Search",

@@ -13,6 +13,7 @@ export * from "./components/PaperChip";
 export * from "./components/PaperCode";
 export * from "./components/PaperCollapsible";
 export * from "./components/PaperColorChip";
+export * from "./components/PaperColorPicker";
 export * from "./components/PaperConsole";
 export * from "./components/PaperContextMenu";
 export * from "./components/PaperCopyButton";
@@ -95,6 +96,7 @@ export {
 
 export * from "./utils/theme";
 export * from "./utils/hex";
+export * from "./utils/colorMath";
 export * from "./utils/ansi";
 export * from "./utils/cx";
 export * from "./utils/clipboard";

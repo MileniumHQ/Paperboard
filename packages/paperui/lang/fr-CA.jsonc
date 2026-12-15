@@ -41,6 +41,13 @@
     "breadcrumbs": {
         "between": "Dossiers intermédiaires"
     },
+    "colorPicker": {
+        "area": "Saturation et luminosité",
+        "areaValue": "Saturation {saturation} %, luminosité {brightness} %",
+        "hue": "Teinte",
+        "hex": "Hex",
+        "invalid": "Utilisez six chiffres hexadécimaux, comme #3e89f7"
+    },
     "selectMenu": {
         "placeholder": "Sélectionner…",
         "search": "Rechercher",
