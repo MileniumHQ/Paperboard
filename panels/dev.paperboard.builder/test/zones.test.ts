@@ -76,6 +76,23 @@ describe("nearestZones", () => {
         expect(zones).toEqual([{ target: { kind: "inside", of: empty.root.id }, distance: 0 }]);
     });
 
+    it("measures a side in its container across the whole container", () => {
+        // a short button under a wide card: below the button, off to the side, is still below it
+        let doc: PageDocument = createDocument();
+        const card = createNode("card");
+        const button = createNode("button");
+        doc = insertNode(doc, card, { kind: "inside", of: doc.root.id });
+        doc = insertNode(doc, button, { kind: "after", of: card.id });
+        const rects = new Map<string, Rect>([
+            [doc.root.id, { x: 0, y: 0, width: 400, height: 300 }],
+            [card.id, { x: 10, y: 10, width: 380, height: 100 }],
+            [button.id, { x: 10, y: 120, width: 80, height: 30 }],
+        ]);
+        expect(nearestZones(doc, rects, { x: 300, y: 200 })[0].target).toEqual({ kind: "after", of: button.id });
+        // beside it, across its container, a side keeps the button's own height
+        expect(nearestZones(doc, rects, { x: 95, y: 135 })[0].target).toEqual({ kind: "right", of: button.id });
+    });
+
     it("skips a node that wasn't drawn", () => {
         const { doc, text, rects } = page();
         rects.delete(text.id);
