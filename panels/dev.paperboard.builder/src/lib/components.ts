@@ -24,7 +24,7 @@ export const categoryLabel = (category: Category): string =>
  * How a prop is edited:
  * - text: one line of plain text (a link's address)
  * - richText: text mixed with values (RichText)
- * - icon: a Material Symbols name
+ * - icon: a PaperSymbol (an icon, an emoji or a monogram), or empty for none
  * - choice: one of `choices` (a style, a tone)
  * - spacing / align / background: the plain-word settings (SPACING, ALIGNS, BACKGROUNDS)
  * - toggle: on or off

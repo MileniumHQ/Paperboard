@@ -1,9 +1,11 @@
 // The layout rules a page document keeps: dropping beside makes a row, a row
 // left with one child dissolves, no empty stacks are left over, and a node
 // can't be moved into itself. A value renamed is renamed everywhere the page
-// names it, and one the page names can't be deleted.
+// names it, and one the page names can't be deleted. A saved page's icons
+// are symbols: an icon, an emoji or a monogram, or none.
 import { describe, expect, it } from "bun:test";
 import { STACK, type PageDocument, type PageNode } from "../src/lib/contract";
+import { validateDocument } from "../src/service/document";
 import { createDocument, createNode, dropTargets, insertNode, moveNode, pathTo, removeNode, removeValue, renameValue, updateNode, usesValue } from "../src/lib/document";
 
 /** The tree as types, stacks with their direction: compact enough to compare whole. */
@@ -214,5 +216,21 @@ describe("values", () => {
         }
         expect(usesValue(doc, "Spare")).toBe(false);
         expect(removeValue(doc, "Spare").values.map((value) => value.name)).toEqual(["Title", "Count", "Names"]);
+    });
+});
+
+describe("icons", () => {
+    const withIcon = (icon: string): PageDocument => {
+        const doc = createDocument();
+        const button = createNode("button");
+        return updateNode(insertNode(doc, button, { kind: "inside", of: doc.root.id }), button.id, { props: { icon } });
+    };
+
+    it("saves an icon, an emoji, a monogram or none", () => {
+        for (const icon of ["", "star", "emoji:🦊", "monogram:PB"]) expect(() => validateDocument(withIcon(icon))).not.toThrow();
+    });
+
+    it("refuses an icon that is no symbol", () => {
+        for (const icon of ["Star", "emoji:PB", "monogram:ABCD", "star icon"]) expect(() => validateDocument(withIcon(icon))).toThrow();
     });
 });
