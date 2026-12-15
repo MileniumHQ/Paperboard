@@ -97,10 +97,11 @@ async function shoot(patterns: string[]): Promise<void> {
     // each panel's scenes on a stage of their own, so what one prepare()
     // writes (Home, the home folder) is never another's; and each language
     // on its own, since a stage signs in one browser
-    const groups = [...new Set(scenes.map((s) => s.shots))];
+    const staged = scenes.map(withSceneData);
+    const groups = [...new Set(staged.map((s) => s.shots))];
     for (const locale of locales) {
         for (const shots of groups) {
-            const group = scenes.filter((s) => s.shots === shots);
+            const group = staged.filter((s) => s.shots === shots);
             console.error(`shotkit: starting a stage for ${group[0]!.group} (${locale})…`);
             const stage = await startStage({ now, locale, shots, onOutput: flags.verbose ? (line) => console.error(`  ${line}`) : undefined });
             try {
@@ -137,11 +138,29 @@ async function shoot(patterns: string[]): Promise<void> {
     console.error(`shotkit: ${taken.length} screenshot${taken.length === 1 ? "" : "s"}${flags.store ? "" : ` in ${out}`}`);
 }
 
+// The camera groups by Shots identity. Give a scene with its own seed a
+// separate stage so its changes never reach the rest of the group.
+function withSceneData(found: FoundScene): FoundScene {
+    const { shots, scene } = found;
+    if (!scene.prepare) return found;
+    return {
+        ...found,
+        shots: {
+            ...shots,
+            async prepare(stage) {
+                await shots.prepare?.(stage);
+                await scene.prepare?.(stage);
+            },
+        },
+    };
+}
+
 async function stay(patterns: string[]): Promise<void> {
     if (patterns.length !== 1) fail("say whose stage: a panel's group (`bun run stage terminal`) or app");
     const picked = pickScenes(await findScenes(), patterns);
-    const shots = picked[0]!.shots;
-    if (picked.some((found) => found.shots !== shots)) fail("a stage is one group's: name one");
+    const first = picked[0]!;
+    const shots = patterns[0] === first.name ? withSceneData(first).shots : first.shots;
+    if (picked.some((found) => found.shots !== first.shots)) fail("a stage is one group's: name one");
     if (locales.length !== 1) fail("a stage is in one language: --locale names one");
     const stage = await startStage({ now, locale: locales[0]!, shots, onOutput: flags.verbose ? (line) => console.error(`  ${line}`) : undefined });
     console.log(`Stage up in ${stage.dataDir}`);

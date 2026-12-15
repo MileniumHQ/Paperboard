@@ -2,6 +2,7 @@
 // own blocks name their styles (logic_blocks, loop_blocks...), so they take
 // the same look as this panel's. Each panel gets a colour of its own, and its
 // blocks show its icon; a built-in block shows its own symbol.
+import type { PaperSymbol } from "@mileniumhq/paperapi/symbol";
 import * as Blockly from "blockly";
 import { tokenHex } from "./tokens";
 import { BUILTIN_SECTIONS } from "./blockDefs";
@@ -120,8 +121,7 @@ export function setPanelIcons(resolve: (panelId: string, blockType: string) => B
 /** A computer as a block that runs there shows it. */
 export interface ComputerLook {
     name: string;
-    /** a Material Symbols name */
-    icon: string;
+    icon: PaperSymbol;
 }
 
 /** What a block shows of a computer that is no longer paired. */

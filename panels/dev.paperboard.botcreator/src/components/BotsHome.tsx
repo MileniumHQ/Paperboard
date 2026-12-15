@@ -138,7 +138,7 @@ export default function BotsHome(props: { bots: BotsState; onOpen: (bot: BotRef)
                                         icon={botImage(bot)}
                                         // with one computer, nothing says which one anything is on
                                         overline={several() ? bot.computerName : undefined}
-                                        overlineIcon={bot.computerIcon}
+                                        overlineIcon={<PaperIcon symbol={bot.computerIcon} />}
                                         // as it was last seen: nothing can be asked of it until its computer is back
                                         disabled={held(bot)}
                                         interactive={!held(bot)}

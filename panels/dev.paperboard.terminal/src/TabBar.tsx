@@ -6,7 +6,7 @@ import { PaperButton, PaperFlex, PaperIcon, PaperList, PaperListItem, type Loade
 import type { MenuState } from "./Menus";
 import { sessionTitle, shortTitle, shownFolder, tabTitle } from "./lib/tabs";
 import styles from "./Terminal.module.css";
-import type { ComputerIcon } from "@mileniumhq/paperapi";
+import type { PaperSymbol } from "@mileniumhq/paperapi";
 import type { LiveSession, TerminalSession } from "./lib/contract";
 import type { PlacedTab } from "./lib/placed";
 import { t } from "./lang";
@@ -15,7 +15,7 @@ import { t } from "./lang";
 export interface TabPlace {
     name: string;
     isThis: boolean;
-    icon: ComputerIcon;
+    icon: PaperSymbol;
     /** another computer shows the same icon, so its name is said too */
     alike: boolean;
     /** the home folder of the shells there */
@@ -127,7 +127,7 @@ export function TabBar(props: {
                     return (
                     <>
                         <PaperListItem
-                            icon={icon()}
+                            icon={<PaperIcon symbol={icon()} />}
                             loaderStatus={props.status(tab.id)}
                             value={tab.id}
                             title={props.vertical ? hint(tab, tab) : hint(tab, tab, tabTitle(tab, props.live))}

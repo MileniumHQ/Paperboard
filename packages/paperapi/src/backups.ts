@@ -18,7 +18,7 @@ import { getTransport, RPC_ROUTES } from "./ipc";
 import { BACKUP_TARGET_RE, type BackupStatusAnswer } from "./protocol";
 import { BACKUP_PROGRESS_EVENT, BACKUPS_EVENT } from "./channels";
 import { requirePanelId } from "./panelIdentity";
-import type { ComputerIcon } from "./system";
+import type { PaperSymbol } from "./system";
 import { requestShell } from "./shellRequest";
 import { whenChanged } from "./transport/whenChanged";
 import { errorCode } from "./errors";
@@ -99,8 +99,8 @@ export interface BackupLocation {
     /** "local" is the computer's own folder, "computer" another paired one's, by its id; "device" a storage device of one of them */
     kind: "local" | "computer" | "device" | "s3" | "gdrive" | "onedrive" | "dropbox";
     label: string;
-    /** what kind of computer it is, for one that is a computer */
-    icon?: ComputerIcon;
+    /** the chosen or detected symbol for a computer location */
+    icon?: PaperSymbol;
     /** where it is, for people: a folder, a bucket, an account */
     detail: string;
     /** false for computers, which are locations by being paired */

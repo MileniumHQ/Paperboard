@@ -1,5 +1,6 @@
 import { type Component, createSignal, createEffect, createMemo, on, Show, For, Index, onCleanup, batch } from "solid-js";
 import {
+    PaperIcon,
     PaperWizard,
     PaperWizardStep,
     PaperSelector,
@@ -496,7 +497,7 @@ export const ComputerSetupWizard: Component<ComputerSetupWizardProps> = (
                                 {(s) => (
                                     <PaperSelectorItem
                                         value={suggestionKey(s)}
-                                        icon={s.icon}
+                                        icon={<PaperIcon symbol={s.icon} />}
                                         description={`${s.host}:${s.port}`}
                                     >
                                         {s.name.replace(/\.local$/i, "")}

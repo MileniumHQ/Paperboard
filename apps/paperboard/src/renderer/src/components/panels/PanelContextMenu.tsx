@@ -1,5 +1,5 @@
 import { Index, Show, type Component } from "solid-js";
-import { PaperContextMenu, PaperContextMenuItem, PaperContextMenuSub, useContextMenuState } from "@mileniumhq/paperui";
+import { PaperIcon, PaperContextMenu, PaperContextMenuItem, PaperContextMenuSub, useContextMenuState } from "@mileniumhq/paperui";
 import type { PanelPlace } from "./panelDialogs";
 import { t } from "../../../../shared/lang";
 
@@ -31,7 +31,7 @@ const PanelContextMenu: Component<PanelContextMenuProps> = (props) => (
             <PaperContextMenuSub icon="power_off" label={t("panels.disableOn")}>
                 <Index each={props.places}>
                     {(place) => (
-                        <PaperContextMenuItem icon={place().icon} checked={place().disabled} disabled={!place().connected} onClick={() => props.onToggle(place())}>
+                        <PaperContextMenuItem icon={<PaperIcon symbol={place().icon} />} checked={place().disabled} disabled={!place().connected} onClick={() => props.onToggle(place())}>
                             {place().name}
                         </PaperContextMenuItem>
                     )}

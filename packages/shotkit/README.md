@@ -119,6 +119,10 @@ names them in `alongside`, and their `prepare` runs first: Blocks' flows use
 Bot Creator's bots and Terminal's saved commands, so it has
 `alongside: ["dev.paperboard.botcreator", "dev.paperboard.terminal"]`.
 
+For data that belongs to just one scene, put `prepare` on that scene. It runs
+after the group’s `prepare` on a separate stage shared by the scene’s themes.
+Use `bun run stage app/settings-computer` to explore one such stage.
+
 ### Other computers
 
 A group whose screens show more than one computer lists them in

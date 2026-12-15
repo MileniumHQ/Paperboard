@@ -15,7 +15,7 @@ import { advertisePaperCrane, type AdvertisementHandle } from "../system/discove
 import { certFingerprint } from "../security/pinnedTls";
 import { loadOrCreateTlsIdentity } from "../security/tlsIdentity";
 import { errorCode } from "@mileniumhq/paperapi/errors";
-import type { ComputerIcon } from "@mileniumhq/paperapi";
+import type { PaperSymbol } from "@mileniumhq/paperapi";
 
 export const NETWORK_HOST = "::";
 
@@ -35,8 +35,8 @@ export interface NetworkPortOptions {
     own: () => NetworkAddress | null;
     /** why this daemon never opens to the network, when it doesn't */
     refusal: string | null;
-    /** what kind of computer it is, which it's announced on the network as; null: it isn't announced */
-    advertise: ComputerIcon | null;
+    /** the symbol announced on the network, or null to skip advertising */
+    advertise: PaperSymbol | null;
     /** the address other computers use changed; null: none */
     onChange: (address: NetworkAddress | null) => void;
 }
@@ -62,6 +62,12 @@ export class NetworkPort {
     /** the person said so on an earlier run */
     isKept(): boolean {
         return fs.existsSync(this.file);
+    }
+
+    setIcon(icon: PaperSymbol): void {
+        if (this.options.advertise === null) return;
+        this.options.advertise = icon;
+        this.advertisement?.setIcon(icon);
     }
 
     open(): Promise<NetworkAddress> {

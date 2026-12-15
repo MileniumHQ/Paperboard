@@ -200,12 +200,12 @@ export default function TypographyDoc() {
                 <tbody>
                     <tr>
                         <td><PaperCode>--paper-font-family</PaperCode></td>
-                        <td>Nunito Sans, then the system sans-serif fonts</td>
+                        <td>Nunito Sans, then the system sans-serif and emoji fonts</td>
                         <td>All text. The provider and <PaperCode>panel.css</PaperCode> set it on the document.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>--paper-font-family-rounded</PaperCode></td>
-                        <td>Nunito, then the system sans-serif fonts</td>
+                        <td>Nunito, then the system sans-serif and emoji fonts</td>
                         <td>Friendly display text: PaperText <PaperCode>rounded</PaperCode>, buttons, and fields.</td>
                     </tr>
                     <tr>
@@ -217,6 +217,11 @@ export default function TypographyDoc() {
                         <td><PaperCode>--paper-font-family-code</PaperCode></td>
                         <td>SUSE Mono, then <PaperCode>monospace</PaperCode></td>
                         <td>Code, terminals, and numbers that align: PaperText <PaperCode>family="code"</PaperCode>.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>--paper-font-family-emoji</PaperCode></td>
+                        <td>Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji</td>
+                        <td>Emoji in color. The text fonts above include it; PaperIcon <PaperCode>emoji</PaperCode> draws with it alone.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>--paper-icon-font-family</PaperCode></td>
@@ -269,6 +274,7 @@ export default function TypographyDoc() {
                     <tr><td><PaperCode>--paper-link-font-scale</PaperCode></td><td>0.85em</td></tr>
                     <tr><td><PaperCode>--paper-inline-icon-scale</PaperCode></td><td>1.15em</td></tr>
                     <tr><td><PaperCode>--paper-icon-font-scale</PaperCode></td><td>0.56em</td></tr>
+                    <tr><td><PaperCode>--paper-icon-emoji-scale</PaperCode></td><td>0.76em</td></tr>
                     <tr><td><PaperCode>--paper-kbd-min-width</PaperCode></td><td>1.6em</td></tr>
                     <tr><td><PaperCode>--paper-code-padding-x</PaperCode></td><td>0.35em</td></tr>
                     <tr><td><PaperCode>--paper-code-padding-y</PaperCode></td><td>0.15em</td></tr>

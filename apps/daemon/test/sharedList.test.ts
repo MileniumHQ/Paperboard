@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { SharedLine } from "@mileniumhq/paperapi/protocol";
+import { readParams, type SharedLine } from "@mileniumhq/paperapi/protocol";
 import { computerKey, printOf } from "../src/peers/computerLine";
 import { selectNetworkIp } from "../src/core/util";
 import { NetworkPort } from "../src/peers/networkPort";
@@ -133,6 +133,48 @@ describe("pairing two lists", () => {
 		// they never spoke, and each lets the other in
 		await sync(b, d);
 		expect([a, b, c, d].map((x) => x.letsIn())).toEqual([3, 3, 3, 3]);
+	});
+
+	test("a chosen symbol survives restarts and pairing, and a peer can change or reset it", async () => {
+		const first = computer(1);
+		expect(first.peers.peers()).not.toHaveProperty("customIcon");
+		first.peers.setIcon(undefined, "emoji:👩🏽‍💻");
+		first.peers.stop();
+		const a = computer(1, first.dir);
+		const b = computer(2);
+		expect(a.peers.ownIcon()).toBe("emoji:👩🏽‍💻");
+		expect(a.peers.peers()).toMatchObject({ icon: "emoji:👩🏽‍💻", customIcon: "emoji:👩🏽‍💻" });
+		await pair(a, b);
+		expect(b.peers.group()[0]?.icon).toBe("emoji:👩🏽‍💻");
+		expect(b.peers.peers().peers[0]).toMatchObject({ icon: "emoji:👩🏽‍💻", customIcon: "emoji:👩🏽‍💻" });
+		b.peers.setIcon(a.cert, "monogram:PB");
+		await sync(b, a);
+		a.peers.stop();
+		const again = computer(1, a.dir);
+		expect(again.peers.ownIcon()).toBe("monogram:PB");
+		expect(again.peers.peers().customIcon).toBe("monogram:PB");
+		b.peers.setIcon(a.cert, null);
+		await sync(b, again);
+		expect(again.peers.ownIcon()).toBe("dns");
+		// reset: it shows its kind's icon, and nobody is told one was chosen
+		expect(again.peers.peers()).not.toHaveProperty("customIcon");
+		expect(b.peers.peers().peers[0]).toMatchObject({ icon: "dns" });
+		expect(b.peers.peers().peers[0]).not.toHaveProperty("customIcon");
+	});
+
+	test("invalid or oversized computer symbols cannot enter through RPC or a peer", async () => {
+		const a = computer(1);
+		const b = computer(2);
+		const { lines } = await a.peers.invite();
+		const line = lines.find((l) => l.key === a.key)!;
+		for (const icon of ["emoji:abc", "monogram:ABCD", "emoji:🦊" + "\u0301".repeat(121), 42]) {
+			expect(() => readParams("peer:set-icon", { icon })).toThrow();
+			for (const field of ["icon", "customIcon"]) {
+				const bad = { ...line, value: { ...line.value as object, [field]: icon } };
+				expect(() => b.peers.join(a.cert, [bad], "127.0.0.1")).toThrow();
+			}
+		}
+		expect(b.others()).toEqual([]);
 	});
 
 	test("a computer named before it pairs keeps the name, and pairs under it", async () => {

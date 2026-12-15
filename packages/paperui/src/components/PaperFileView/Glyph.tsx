@@ -111,7 +111,7 @@ export function Glyph(props: GlyphProps) {
                     </Show>
                 }
             >
-                <PaperIcon class={styles.folder}>{props.entry.icon ?? "folder"}</PaperIcon>
+                <PaperIcon class={styles.folder} symbol={props.entry.icon ?? "folder"} />
                 <Show when={!small() && !props.entry.icon}>
                     <Show
                         when={props.entry.folderSymbol}

@@ -52,6 +52,7 @@
         "./registryFetch": "./src/registryFetch.ts",
         "./serialQueue": "./src/serialQueue.ts",
         "./strings": "./src/strings.ts",
+        "./symbol": "./src/symbol.ts",
         "./jsonc": { "types": "./src/jsonc.d.ts" },
         "./vite": {
             "bun": "./src/vite.ts",

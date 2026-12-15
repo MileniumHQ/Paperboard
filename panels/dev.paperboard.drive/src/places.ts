@@ -3,7 +3,7 @@
 // its way to each. Each is asked of, and changed on, the computer it is on.
 import { createComputed, createMemo, onCleanup } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import type { ComputerIcon, PanelComputer, StateOf } from "@mileniumhq/paperapi";
+import type { PaperSymbol, PanelComputer, StateOf } from "@mileniumhq/paperapi";
 import { computerAway, type PaperComputerAwayReason } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { driveEverywhere } from "./client";
@@ -20,7 +20,7 @@ export interface PlacedPlace extends Place {
     key: string;
     computer: string;
     computerName: string;
-    computerIcon: ComputerIcon;
+    computerIcon: PaperSymbol;
     /** what it's called here: each computer's own drive has the computer's name, when there are several */
     title: string;
     /** where label prefix: includes the computer name for linked folders and disks when several computers are paired */
@@ -49,7 +49,7 @@ export const whereOf = (place: PlacedPlace, path: string) => [place.whereTitle, 
 const PLACE_ICONS: Record<Place["kind"], string> = { own: "home_storage", disk: "hard_drive", folder: "folder" };
 
 /** A place's symbol: with several computers, each one's own files wear its computer's. */
-export const placeIcon = (place: PlacedPlace, several: boolean): string => (place.kind === "own" && several ? place.computerIcon : PLACE_ICONS[place.kind]);
+export const placeIcon = (place: PlacedPlace, several: boolean): PaperSymbol => (place.kind === "own" && several ? place.computerIcon : PLACE_ICONS[place.kind]);
 
 export const placeKey = (computer: string, place: string) => `${computer}/${place}`;
 /** Which place a key names. */

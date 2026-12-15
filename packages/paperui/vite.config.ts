@@ -32,19 +32,23 @@ function threeDecoders(): Plugin {
     };
 }
 
-// pdf.js, its fonts and three ship inside the build: their licenses go with them
+// pdf.js, its fonts, three, the icon font and the symbol picker's data ship
+// inside the build: their licenses go with them
 function thirdPartyLicenses(): Plugin {
     const licenses: Record<string, string> = {
-        "pdfjs/LICENSE": "pdfjs-dist/LICENSE",
-        "pdfjs/LICENSE_FOXIT": "pdfjs-dist/standard_fonts/LICENSE_FOXIT",
-        "pdfjs/LICENSE_LIBERATION": "pdfjs-dist/standard_fonts/LICENSE_LIBERATION",
-        "three/LICENSE": "three/LICENSE",
+        "pdfjs/LICENSE": "node_modules/pdfjs-dist/LICENSE",
+        "pdfjs/LICENSE_FOXIT": "node_modules/pdfjs-dist/standard_fonts/LICENSE_FOXIT",
+        "pdfjs/LICENSE_LIBERATION": "node_modules/pdfjs-dist/standard_fonts/LICENSE_LIBERATION",
+        "three/LICENSE": "node_modules/three/LICENSE",
+        "symbols/LICENSE_MATERIAL_SYMBOLS": "src/symbols/licenses/LICENSE_MATERIAL_SYMBOLS",
+        "symbols/LICENSE_EMOJIBASE": "src/symbols/licenses/LICENSE_EMOJIBASE",
+        "symbols/LICENSE_UNICODE": "src/symbols/licenses/LICENSE_UNICODE",
     };
     return {
         name: "paperui:third-party-licenses",
         generateBundle() {
             for (const [fileName, from] of Object.entries(licenses)) {
-                this.emitFile({ type: "asset", fileName, source: readFileSync(path.resolve(import.meta.dirname, "node_modules", from)) });
+                this.emitFile({ type: "asset", fileName, source: readFileSync(path.resolve(import.meta.dirname, from)) });
             }
         },
     };

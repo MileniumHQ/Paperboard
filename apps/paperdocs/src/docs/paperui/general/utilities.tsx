@@ -95,8 +95,8 @@ const width = getVarCss("size-panel-small");`}
 
             <PaperText preset="subheader" as="h3" id="getvarhex">getVarHex</PaperText>
             <PaperText preset="body" as="p">
-                <PaperCode>getVarHex(name: string, under?: string): string</PaperCode> reads a color token as <PaperCode>#rrggbb</PaperCode>, for code that takes only hex, such as Blockly or xterm.
-                getVar can return a derived color, such as <PaperCode>--paper-primary-deep</PaperCode>, as <PaperCode>color(srgb …)</PaperCode>; getVarHex always gives hex.
+                <PaperCode>getVarHex(name: string, under?: string, scope?: Element): string</PaperCode> reads a color token as <PaperCode>#rrggbb</PaperCode>, for code that takes only hex, such as Blockly or xterm.
+                getVar can return a derived color, such as <PaperCode>--paper-primary-deep</PaperCode>, as <PaperCode>color(srgb …)</PaperCode>; getVarHex always gives hex. Pass an element as <PaperCode>scope</PaperCode> to read its local theme and token overrides.
                 A see-through color is laid over <PaperCode>under</PaperCode>; without it, the color comes out fully opaque.
                 It throws when the token is not set, or when it or the color under it is not one a canvas can read.
             </PaperText>

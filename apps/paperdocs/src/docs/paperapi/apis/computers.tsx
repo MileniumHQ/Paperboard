@@ -51,8 +51,8 @@ interface Computer {
     /** the id every paired computer knows it by */
     id: string;
     name: string;
-    /** the Material symbol of its kind */
-    icon: ComputerIcon;
+    /** the chosen icon, emoji or monogram, or the detected icon when none was chosen */
+    icon: PaperSymbol;
     /** the one this document is connected to */
     isThis: boolean;
 }

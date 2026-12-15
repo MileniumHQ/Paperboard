@@ -3,7 +3,7 @@
 // it and announces it.
 import { createComputed, createMemo, onCleanup } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { onComputer, type ComputerIcon, type PanelComputer } from "@mileniumhq/paperapi";
+import { onComputer, type PaperSymbol, type PanelComputer } from "@mileniumhq/paperapi";
 import { computerAway } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { byCreation, createBotId, newTokenName, PANEL_ID, tokenName, type BotSummary, type BotsServiceState } from "./bots";
@@ -26,7 +26,7 @@ export interface PlacedBot extends BotSummary, BotRef {
     /** what it is known by here: its computer and its id */
     key: string;
     computerName: string;
-    computerIcon: ComputerIcon;
+    computerIcon: PaperSymbol;
     /** its computer can't be asked: what is shown of it is what was last seen */
     away: boolean;
     /** what is shown of it was last seen, and its computer hasn't said it is so (yet): nothing can be asked of it */

@@ -18,8 +18,8 @@ import { PaperCraneClient } from "./PaperCraneClient";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import { PEERS_EVENT } from "@mileniumhq/paperapi/channels";
-import { computerIcon, type PeerRecord, type RpcResult } from "@mileniumhq/paperapi/protocol";
-import type { ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
+import { computerIcon, isComputerIcon, type PeerRecord, type RpcResult } from "@mileniumhq/paperapi/protocol";
+import type { PaperSymbol, IdentityPart } from "@mileniumhq/paperapi";
 import type { ComputerInfo, ComputerProbeResult, ComputerReachResult, DiscoveredComputer, PairingState } from "../../../shared/shellContract";
 import { semverGt } from "@mileniumhq/release";
 import { PAPERCRANE_VERSION } from "daemon/system/discovery";
@@ -44,7 +44,9 @@ export interface StoredComputer {
     machine?: IdentityPart;
     board?: string;
     operator?: IdentityPart;
-    icon?: ComputerIcon;
+    icon?: PaperSymbol;
+    /** the icon someone chose for it, on the list every paired computer holds; absent while it shows its kind's */
+    customIcon?: PaperSymbol;
     arch?: string;
     isLocal?: boolean;
     /** paired both ways: on the list this computer's daemon shares with the others, which says what it's called and when it's over */
@@ -88,6 +90,13 @@ export function classifyProbeError(err: any): string {
     return msg || t("connection.unreachable");
 }
 
+
+/** A computer's icon and the one chosen for it, as a daemon lists them; none from a daemon too old to list icons. Throws on one that isn't an icon. */
+function listedIcons(listed: { icon?: unknown; customIcon?: unknown }): Pick<StoredComputer, "icon" | "customIcon"> | null {
+    // TODO(remove after v0.7): a v0.5 daemon lists no icons
+    if (listed.icon === undefined) return null;
+    return { icon: computerIcon(listed.icon), customIcon: listed.customIcon === undefined ? undefined : computerIcon(listed.customIcon) };
+}
 
 const isUnknownAction = (err: unknown) => /^Unknown action/.test(errorMessage(err));
 const ownTooOld = (err: unknown): never => {
@@ -184,6 +193,10 @@ export class ConnectionPool extends EventEmitter {
                 if (!id) continue;
                 if (typeof c.host !== "string" || !c.host) continue;
                 if (typeof c.port !== "number" || !Number.isFinite(c.port)) continue;
+                if (![c.icon, c.customIcon].every((icon) => icon === undefined || isComputerIcon(icon))) {
+                    logger.warn(`[ConnectionPool] ${id} was left out: its saved icon isn't one`);
+                    continue;
+                }
                 // a pairing kept before hosts were stored bare may say "[::1]"
                 this.computers.set(id, { ...c, id, host: bareHost(c.host) });
             }
@@ -205,6 +218,7 @@ export class ConnectionPool extends EventEmitter {
         const localComp: StoredComputer = {
             id: "local",
             // a name the person gave this computer outlives the refresh
+            icon: this.computers.get("local")?.icon,
             name: this.computers.get("local")?.name || LOCAL_COMPUTER_NAME,
             host: "127.0.0.1",
             port: DEFAULT_PORT,
@@ -213,7 +227,7 @@ export class ConnectionPool extends EventEmitter {
         };
         this.computers.set("local", localComp);
         return getDetailedOsInfo().then((info) => {
-            Object.assign(localComp, osFactsOf(info));
+            Object.assign(localComp, osFactsOf(info), { icon: localComp.icon ?? info.icon });
             return null;
         }, (err) => errorMessage(err));
     }
@@ -228,6 +242,8 @@ export class ConnectionPool extends EventEmitter {
         // a daemon too old to answer with facts keeps what pairing recorded
         if (!comp || !facts.os) return;
         const next = osFactsOf(facts);
+        // The shared list can have a newer choice than the computer signing in.
+        if (comp.peer) next.icon = comp.icon;
         if (JSON.stringify(osFactsOf(comp)) === JSON.stringify(next)) return;
         Object.assign(comp, next);
         this.emit("change");
@@ -449,7 +465,7 @@ export class ConnectionPool extends EventEmitter {
             // another machine can use; remote hosts are already the address
             // they were paired with. Computed per call: it follows the network.
             const known = c.isLocal ? own : c.peer ? cert : undefined;
-            return { ...c, icon: computerIcon(c.icon), status, ...(known ? { sharedId: computerId(printOf(known)) } : {}), ...(c.id === "local" ? { networkAddress: getNetworkIp() } : {}) };
+            return { ...c, icon: c.icon ?? "indeterminate_question_box", status, ...(known ? { sharedId: computerId(printOf(known)) } : {}), ...(c.id === "local" ? { networkAddress: getNetworkIp() } : {}) };
         });
     }
 
@@ -506,32 +522,34 @@ export class ConnectionPool extends EventEmitter {
     }
 
     private async look(look: number): Promise<void> {
-        let peers: PeerRecord[];
-        let over: Set<string>;
+        let listed: RpcResult<"peer:list">;
         try {
-            const listed = await this.getClient("local").call("peer:list", {});
-            peers = listed.peers;
-            over = new Set(listed.over);
+            listed = await this.getClient("local").call("peer:list", {});
         } catch (err) {
             // TODO(remove after v0.6): a server daemon of this computer's own from before pairing both ways
             if (isUnknownAction(err)) return;
             throw err;
         }
         if (look !== this.peersLook) return this.looking;
+        // all of them checked before any is taken
+        const own = listedIcons(listed);
+        const peers = listed.peers.map((peer) => ({ peer, icons: listedIcons(peer) }));
+        const over = new Set(listed.over);
         const kept = new Set<string>();
         const retarget: string[] = [];
-        let changed = false;
-        for (const peer of peers) {
+        const local = this.computers.get("local")!;
+        let changed = own !== null && this.takeIcons(local, own);
+        for (const { peer, icons } of peers) {
             const fingerprint = certFingerprint(peer.cert);
             const known = this.byFingerprint(fingerprint);
             kept.add(known?.id ?? peer.id);
             if (known?.peer && known.token === peer.token) {
-                changed = this.followList(known, peer) || changed;
+                changed = this.followList(known, peer, icons) || changed;
                 continue;
             }
             const { name, host, address, port, cert, token } = peer;
             // paired before Unity, or not here yet: from here on it's dialed as the list has it
-            this.computers.set(known?.id ?? peer.id, { ...known, id: known?.id ?? peer.id, name, host, address, port, cert, token, isLocal: false, peer: true });
+            this.computers.set(known?.id ?? peer.id, { ...known, id: known?.id ?? peer.id, name, ...icons, host, address, port, cert, token, isLocal: false, peer: true });
             if (known) retarget.push(known.id);
             changed = true;
         }
@@ -551,8 +569,8 @@ export class ConnectionPool extends EventEmitter {
     }
 
     /** A computer already listed: its name, and where its daemon answers when its own address doesn't. */
-    private followList(known: StoredComputer, peer: PeerRecord): boolean {
-        let changed = false;
+    private followList(known: StoredComputer, peer: PeerRecord, icons: Pick<StoredComputer, "icon" | "customIcon"> | null): boolean {
+        let changed = icons !== null && this.takeIcons(known, icons);
         if (known.name !== peer.name) {
             known.name = peer.name;
             changed = true;
@@ -567,6 +585,14 @@ export class ConnectionPool extends EventEmitter {
             changed = true;
         }
         return changed;
+    }
+
+    /** whether the icons a daemon listed for a computer were new */
+    private takeIcons(comp: StoredComputer, icons: Pick<StoredComputer, "icon" | "customIcon">): boolean {
+        if (comp.icon === icons.icon && comp.customIcon === icons.customIcon) return false;
+        comp.icon = icons.icon;
+        comp.customIcon = icons.customIcon;
+        return true;
     }
 
     private lookAtPeers(): void {
@@ -686,7 +712,7 @@ export class ConnectionPool extends EventEmitter {
             await this.syncPeers();
             const comp = this.byFingerprint(certFingerprint(cert));
             if (!comp) throw new Error(t("connection.leftAgain"));
-            Object.assign(comp, osFactsOf(pairRes), { arch: pairRes.arch });
+            Object.assign(comp, osFactsOf(pairRes), { icon: comp.icon, arch: pairRes.arch });
             this.saveLearned("OS details");
             this.emit("change");
             // the other way, tried now: a firewall is easier to open while it's on the person's mind
@@ -703,6 +729,20 @@ export class ConnectionPool extends EventEmitter {
             }
             throw err;
         }
+    }
+
+    // the icon every paired computer shows, kept on their shared list: this
+    // computer's own is kept before it pairs too. One paired before Unity is
+    // on no list, so it has none to choose; false for a computer that's gone
+    public async setComputerIcon(id: string, icon: PaperSymbol | null): Promise<boolean> {
+        const comp = this.computers.get(id);
+        if (!comp) return false;
+        if (!comp.isLocal && !comp.peer) throw new Error(t("connection.iconNotShared"));
+        await this.getClient("local").call("peer:set-icon", { cert: comp.cert, icon }).catch((err) => {
+            throw isUnknownAction(err) ? new Error(t("connection.iconTooOld"), { cause: err }) : err;
+        });
+        await this.syncPeers();
+        return true;
     }
 
     // the name every paired computer shows; false for a computer that's gone

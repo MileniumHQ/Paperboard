@@ -561,7 +561,7 @@ export default function Editor(props: {
                             {/* where it runs, as its card says: with one computer there's nowhere else */}
                             <Show when={props.projects.several()}>
                                 <PaperFlex direction="row" align="center" gap="onefourth" title={t("editor.runsOn", { computer: props.project().computerName })}>
-                                    <PaperIcon>{props.project().computerIcon}</PaperIcon>
+                                    <PaperIcon symbol={props.project().computerIcon} />
                                     <PaperText preset="section">{props.project().computerName}</PaperText>
                                 </PaperFlex>
                             </Show>
