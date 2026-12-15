@@ -24,6 +24,8 @@ export interface AccountService {
     local?: () => Promise<LocalCloudState>;
     /** unlinks every computer in the mesh at once */
     unlinkMesh?: (meshId: string) => Promise<void>;
+    /** removes a passkey controller from this computer's mesh */
+    removeLocalPasskey?: (credentialId: string) => Promise<void>;
     revokeMcpGrant?: (id: string) => Promise<void>;
     signOut: () => Promise<void>;
 }
@@ -100,6 +102,7 @@ export async function startDesktopCloud(): Promise<void> {
         revokeSession: async (sessionId) => stateOf(await action({ kind: "session.revoke", sessionId })),
         local: () => ipc.invoke("cloud:local"),
         unlinkMesh: async (meshId) => void (await action({ kind: "mesh.unlink", meshId })),
+        removeLocalPasskey: async (credentialId) => void (await action({ kind: "passkey.remove", credentialId })),
         revokeMcpGrant: async (grantId) => void (await action({ kind: "mcp.revokeGrant", grantId })),
         signOut: () => ipc.invoke("cloud:signOut"),
     };

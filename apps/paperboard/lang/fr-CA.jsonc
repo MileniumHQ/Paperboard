@@ -1492,6 +1492,8 @@
         "removePasskeyNamed": "Retirer {name}",
         "removePasskeyTitle": "Retirer {name}?",
         "removePasskeyBody": "Les appareils connectés avec cette clé sont déconnectés. Pour retirer l’accès à vos ordinateurs, dissociez-les.",
+        "removeLocalPasskeyBody": "Cette clé d’accès ne déverrouillera plus vos ordinateurs.",
+        "localPasskey": "Clé d’accès ({id})",
         "removePasskeyFailed": "Impossible de retirer la clé d’accès",
         "passkeys": {
             "unsupported": "Ce navigateur ne peut pas utiliser de clés d’accès.",

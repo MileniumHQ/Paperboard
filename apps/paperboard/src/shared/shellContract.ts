@@ -174,6 +174,7 @@ export interface LocalCloudState {
     meshId: string;
     linked: boolean;
     needsEndorsement: boolean;
+    controllers: string[];
     grants: { grantId: string; clientName: string; expiresAt: number }[];
 }
 
@@ -199,6 +200,7 @@ export type CloudActionRequest =
     | { kind: "session.rename"; sessionId: string; name: string }
     | { kind: "session.revoke"; sessionId: string }
     | { kind: "mesh.unlink"; meshId: string }
+    | { kind: "passkey.remove"; credentialId: string }
     | { kind: "mcp.revokeGrant"; grantId: string }
     | { kind: "openAccountInBrowser"; path?: string };
 

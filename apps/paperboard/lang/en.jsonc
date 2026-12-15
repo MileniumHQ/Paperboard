@@ -1502,6 +1502,8 @@
         "removePasskeyNamed": "Remove {name}",
         "removePasskeyTitle": "Remove {name}?",
         "removePasskeyBody": "Devices signed in with it are signed out. To remove computer access, unlink your computers.",
+        "removeLocalPasskeyBody": "This passkey will no longer unlock your computers.",
+        "localPasskey": "Passkey ({id})",
         "removePasskeyFailed": "Couldn't remove the passkey",
         "passkeys": {
             "unsupported": "This browser can't use passkeys.",

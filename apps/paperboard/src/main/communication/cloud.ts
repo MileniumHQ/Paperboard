@@ -381,6 +381,7 @@ export class DesktopCloudManager {
         const status = await this.local(daemon, "status", localStatus);
         return {
             meshId: status.meshId, linked: status.linked, needsEndorsement: status.needsEndorsement,
+            controllers: status.controllers.map((c) => c.credentialId),
             grants: status.grants.filter((g) => !g.revoked && g.expiresAt > Date.now()).map(({ grantId, clientName, expiresAt }) => ({ grantId, clientName, expiresAt })),
         };
     }
@@ -426,6 +427,14 @@ export class DesktopCloudManager {
                 if (!status.linked || status.meshId !== req.meshId) throw new Error(t("account.errors.stale"));
                 const result = await this.local(daemon, "unlink", object({ ok: bool, cloud: object({ ok: bool, error: optional(text(500)) }) }), {});
                 if (!result.ok || !result.cloud.ok) throw new Error(t("account.errors.offline"));
+                return null;
+            }
+            case "passkey.remove": {
+                const daemon = await (this.deps.localDaemon ?? poolDaemon)();
+                guard();
+                await this.local(daemon, "passkeys/remove", object({ ok: bool, epoch: int(0) }), {
+                    credentialId: credentialId(req.credentialId, "credentialId"),
+                });
                 return null;
             }
             case "mcp.revokeGrant": {

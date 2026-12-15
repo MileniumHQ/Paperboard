@@ -1,5 +1,5 @@
-import { createSignal, For, Show } from "solid-js";
-import { PaperButton, PaperList, PaperListItem, PaperPage, PaperQuote, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
+import { createMemo, createResource, createSignal, For, Index, Show } from "solid-js";
+import { PaperButton, PaperError, PaperList, PaperListItem, PaperPage, PaperQuote, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
 import type { CloudPasskey } from "@mileniumhq/paperapi/cloud";
 import { useAccount } from "../accountContext";
 import ConfirmModal from "../ConfirmModal";
@@ -12,18 +12,27 @@ import { t } from "../../../../../shared/lang";
 /** a security key you plug in or tap, rather than one your phone or computer keeps (and syncs) */
 const physical = (passkey: CloudPasskey) => !passkey.backedUp || passkey.transports.some((how) => how === "usb" || how === "nfc" || how === "ble");
 
+type RemovingTarget = { id: string; name: string; local: boolean };
+
 /** The Account menu's Passkeys section: what signs in to the account, and what your computers trust. */
 export default function PasskeysSection() {
     const account = useAccount();
-    const [removing, setRemoving] = createSignal<CloudPasskey | null>(null);
+    const [local, { refetch }] = createResource(() => account.host.service.local?.());
+    const [removing, setRemoving] = createSignal<RemovingTarget | null>(null);
     // passkeys are changed only from a browser signed in with one
     const manage = () => account.host.api !== null && account.state.canManagePasskeys;
-    // any passkey but the last can go; the apps send you to the browser to do it
-    const removable = () => account.state.passkeys.length > 1;
+    const localControllers = createMemo(() => new Set(local()?.linked ? local()!.controllers : []));
+    const extraControllers = createMemo(() => {
+        const known = new Set(account.state.passkeys.map((p) => p.id));
+        return [...localControllers()].filter((id) => !known.has(id));
+    });
+    const isLocalController = (id: string) => Boolean(account.host.service.removeLocalPasskey) && localControllers().has(id);
+    const canRemove = (id: string) => (isLocalController(id) ? localControllers().size > 1 : account.state.passkeys.length > 1);
     const recovery = () => account.state.session.kind === "recovery";
-    const remove = (passkey: CloudPasskey) => {
+    const remove = (id: string, name: string) => {
+        if (isLocalController(id)) return setRemoving({ id, name, local: true });
         if (!account.host.api) return account.host.open(`${account.host.webOrigin}/account#passkeys`);
-        setRemoving(passkey);
+        setRemoving({ id, name, local: false });
     };
     const add = async (token: string) => {
         const api = account.host.api!;
@@ -42,6 +51,9 @@ export default function PasskeysSection() {
             <Show when={!manage()}>
                 <PaperQuote icon="info">{t("account.passkeysElsewhere")}</PaperQuote>
             </Show>
+            <Show when={local.error}>
+                {(err) => <PaperError title={t("account.loadFailed")} error={String(err())} action={{ label: t("common.retry"), onClick: () => void refetch() }} />}
+            </Show>
             <PaperList selectable={false} standalone>
                 <For each={account.state.passkeys}>
                     {(passkey) => (
@@ -54,14 +66,22 @@ export default function PasskeysSection() {
                                     : t("account.passkeyUsed", { when: formatDate(passkey.createdAt), used: formatRelative(passkey.lastUsedAt) })
                             }
                             actions={
-                                <Show when={removable()}>
+                                <Show when={canRemove(passkey.id)}>
                                     <PaperButton
                                         icon
                                         size="tiny"
-                                        disabled={recovery()}
-                                        title={recovery() ? t("account.recovery.needsPasskey") : !account.host.api ? t("account.passkeys.opensBrowser") : t("account.removePasskey")}
+                                        disabled={!isLocalController(passkey.id) && recovery()}
+                                        title={
+                                            isLocalController(passkey.id)
+                                                ? t("account.removePasskey")
+                                                : recovery()
+                                                    ? t("account.recovery.needsPasskey")
+                                                    : !account.host.api
+                                                        ? t("account.passkeys.opensBrowser")
+                                                        : t("account.removePasskey")
+                                        }
                                         aria-label={t("account.removePasskeyNamed", { name: passkey.name })}
-                                        onClick={() => remove(passkey)}
+                                        onClick={() => remove(passkey.id, passkey.name)}
                                     >
                                         delete
                                     </PaperButton>
@@ -79,6 +99,32 @@ export default function PasskeysSection() {
                         </PaperListItem>
                     )}
                 </For>
+                <Index each={extraControllers()}>
+                    {(controllerId) => {
+                        const label = () => t("account.localPasskey", { id: controllerId().slice(0, 8) });
+                        return (
+                            <PaperListItem
+                                value={controllerId()}
+                                icon="passkey"
+                                actions={
+                                    <Show when={localControllers().size > 1}>
+                                        <PaperButton
+                                            icon
+                                            size="tiny"
+                                            title={t("account.removePasskey")}
+                                            aria-label={t("account.removePasskeyNamed", { name: label() })}
+                                            onClick={() => remove(controllerId(), label())}
+                                        >
+                                            delete
+                                        </PaperButton>
+                                    </Show>
+                                }
+                            >
+                                {label()}
+                            </PaperListItem>
+                        );
+                    }}
+                </Index>
             </PaperList>
             <ConfirmModal
                 open={removing() !== null}
@@ -87,17 +133,25 @@ export default function PasskeysSection() {
                 confirm={t("account.removePasskey")}
                 failure={t("account.removePasskeyFailed")}
                 danger
-                onConfirm={() => {
-                    const id = removing()!.id;
+                onConfirm={async () => {
+                    const target = removing()!;
+                    if (target.local) {
+                        try {
+                            await account.host.service.removeLocalPasskey!(target.id);
+                        } finally {
+                            await refetch();
+                        }
+                        return;
+                    }
                     return withPasskey(account, "remove_passkey", async (token) => {
-                        const next = await account.host.api!.removePasskey(id, token);
+                        const next = await account.host.api!.removePasskey(target.id, token);
                         // it was the passkey this browser signed in with, so it's signed out now
                         if (next === null) account.onSignedOut();
                         else account.apply(next);
                     });
                 }}
             >
-                <PaperText preset="text">{t("account.removePasskeyBody")}</PaperText>
+                <PaperText preset="text">{removing()?.local ? t("account.removeLocalPasskeyBody") : t("account.removePasskeyBody")}</PaperText>
             </ConfirmModal>
         </PaperPage>
     );

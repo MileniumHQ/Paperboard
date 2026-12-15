@@ -53,8 +53,9 @@ async function fixture(deps: Partial<DesktopCloudDeps> = {}) {
 			pins.push(proof.value.controller.credentialId);
 			return { meshId, epoch: 1, listing, endorsement: proof.value.endorsement };
 		},
-		"GET /cloud/status": () => ({ linked: true, connected: true, meshId, epoch: 1, computerId: listing.computerId, identityPublicKey: listing.identityPublicKey, meshPublicKey: listing.meshPublicKey, linkId: listing.linkId, link: null, controllers: [], needsEndorsement: false, grants: [] }),
+		"GET /cloud/status": () => ({ linked: true, connected: true, meshId, epoch: 1, computerId: listing.computerId, identityPublicKey: listing.identityPublicKey, meshPublicKey: listing.meshPublicKey, linkId: listing.linkId, link: null, controllers: [{ credentialId }], needsEndorsement: false, grants: [] }),
 		"POST /cloud/unlink": () => ({ ok: true, cloud: { ok: true } }),
+		"POST /cloud/passkeys/remove": () => ({ ok: true, epoch: 2 }),
 		"POST /cloud/grants/revoke": () => ({ ok: true }),
 	});
 	const started = { approvalId, pollToken: fill(13), expiresAt };
@@ -210,4 +211,20 @@ test("a hanging Cloud request fails as offline", async () => {
 	const f = await fixture({ requestTimeoutMs: 100 });
 	f.cloud.lie(startRoute, () => Promise.withResolvers<Response>().promise);
 	await expect(f.made.startSignIn("current")).rejects.toThrow(t("account.errors.offline"));
+});
+
+test("localState preserves controllers and passkey.remove calls the local daemon and fails loudly on error", async () => {
+	const f = await fixture();
+	f.seed();
+	const local = await f.made.localState();
+	expect(local.controllers).toEqual([f.credentialId]);
+
+	await f.made.performAction({ kind: "passkey.remove", credentialId: f.credentialId });
+	const removeReq = f.daemon.requests.at(-1);
+	expect(removeReq?.route).toBe("POST /cloud/passkeys/remove");
+	expect(removeReq?.body).toEqual({ credentialId: f.credentialId });
+	expect(f.cloud.requests).toEqual([]);
+
+	f.daemon.lie("POST /cloud/passkeys/remove", lies.status(400, { error: "last_passkey", message: "Cannot remove last passkey" }));
+	await expect(f.made.performAction({ kind: "passkey.remove", credentialId: f.credentialId })).rejects.toThrow();
 });

@@ -1492,6 +1492,8 @@
         "removePasskeyNamed": "Quitar {name}",
         "removePasskeyTitle": "¿Quitar {name}?",
         "removePasskeyBody": "Se cierra la sesión en los dispositivos que la usaron. Para quitar el acceso a tus computadoras, desvincúlalas.",
+        "removeLocalPasskeyBody": "Esta llave de acceso ya no desbloqueará tus computadoras.",
+        "localPasskey": "Llave de acceso ({id})",
         "removePasskeyFailed": "No se pudo quitar la llave de acceso",
         "passkeys": {
             "unsupported": "Este navegador no puede usar llaves de acceso.",
