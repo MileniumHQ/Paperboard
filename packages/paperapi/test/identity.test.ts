@@ -93,6 +93,11 @@ describe("a sibling panel's asset is beside the panel's own folder", () => {
         // outside a panel folder it's the granted computer's panel:// address
         g.location = { protocol: "https:", host: "panels.example", pathname: "/" };
         expect(panelAssetUrl("dev.other", "icon.svg")).toBe("panel://local.dev.other/icon.svg");
+
+        // a grant that names no computer is refused even where the path would do
+        g.location = { protocol: "https:", host: "panels.example", pathname: panelPath(cloudId, "dev.picker", "index.html") };
+        g.__PAPERBOARD_CRANE = { panelId: "dev.picker" };
+        expect(() => panelAssetUrl("dev.other", "icon.svg")).toThrow("Paperboard computer identity was not injected");
     });
 
     test("a computer's path segment may start with _ or -, never be a dot segment", () => {

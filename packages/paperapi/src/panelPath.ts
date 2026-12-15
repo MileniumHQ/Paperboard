@@ -1,5 +1,6 @@
 // Where a browser host (the desktop's browser mode, Paperboard web) puts a
-// panel: /_panel/<computerId>/<panelId>/ on the shell's own origin. Electron
+// panel: /_panel/<computerId>/<panelId>/ on its panel origin (the desktop's
+// browser mode on the shell's own, Paperboard web on its panels one). Electron
 // serves each panel from its own panel://<computerId>.<panelId>/ origin
 // instead. Panels load their assets by relative URLs, so they resolve under
 // the folder.

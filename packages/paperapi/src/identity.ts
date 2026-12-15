@@ -54,6 +54,7 @@ export function resolveDefaultPanelId(optsPanelId: string | undefined): string {
 // beside this panel's own; otherwise the granted computer, never assumed.
 export function panelAssetUrl(panelId: string, subpath = ""): string {
     const target = requirePanelId(panelId);
+    const computerId = grantedComputerId();
     const rest = subpath.replace(/^\.?\/+/, "");
     const own = resolvePanelId();
     const loc = (globalThis as any).location as Location | undefined;
@@ -63,5 +64,5 @@ export function panelAssetUrl(panelId: string, subpath = ""): string {
             return `${loc.protocol}//${loc.host}${panelPath(folder.computerId, target, rest)}`;
         }
     }
-    return `panel://${grantedComputerId()}.${target}/${rest}`;
+    return `panel://${computerId}.${target}/${rest}`;
 }
