@@ -28,10 +28,6 @@
     isolation: isolate;
 }
 
-.frame > * {
-    flex: 1;
-}
-
 .frame:focus-visible,
 .frame [data-node]:focus-visible {
     outline: none;
@@ -132,14 +128,4 @@
 
 .zoneInside {
     border-radius: var(--paper-border-radius-half);
-}
-
-.announce {
-    /* paper-literal-ok: screen readers skip a live region with no size */
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
 }

@@ -13,8 +13,7 @@ export function Preview() {
     const editor = useEditor();
     const escape = (event: KeyboardEvent) => {
         if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-        // an Escape on the top bar's menus closes the menu, not Preview
-        if (event.target instanceof Element && event.target.closest("[role='menu'], [role='menubar']")) return;
+        // a menu or dialog that used the Escape marked it handled: it closes that, not Preview
         event.preventDefault();
         setPreviewing(false);
     };

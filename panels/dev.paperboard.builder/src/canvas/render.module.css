@@ -64,11 +64,15 @@
     margin-inline: auto;
 }
 
-/* a library thumbnail: the component at its own size, shrunk, and inert */
+/* a library thumbnail: the component at its own size, shrunk, inert, and
+   centered in its tile, whatever its width */
 .thumbnail {
     --builder-thumbnail-scale: 0.6;
     zoom: var(--builder-thumbnail-scale);
     pointer-events: none;
     user-select: none;
     width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 }

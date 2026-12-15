@@ -331,6 +331,8 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         category: "data",
         label: () => t("components.emptyState"),
         icon: "inbox",
+        // drawn small, its message is one stray word: its icon says more
+        iconTile: true,
         defaults: () => ({ title: rich(t("defaults.title")), description: rich(""), icon: "inbox" }),
         props: [
             { key: "title", label: () => t("props.title"), control: "richText" },

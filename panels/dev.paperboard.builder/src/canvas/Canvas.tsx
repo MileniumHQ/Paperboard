@@ -7,7 +7,7 @@
 // (zones.ts), so the room the page makes never moves the target under the
 // pointer.
 import { batch, createEffect, createMemo, createSignal, Index, Match, on, onCleanup, onMount, Show, Switch, untrack, type JSX } from "solid-js";
-import { cx, PaperError, PaperFlex, PaperLoader } from "@mileniumhq/paperui";
+import { cx, PaperError, PaperFlex, PaperLiveRegion, PaperLoader } from "@mileniumhq/paperui";
 import { PAGE, type PageDocument, type PageNode } from "../lib/contract";
 import { createNode, labelOf, insertNode, moveNode, pathTo, type DropTarget } from "../lib/document";
 import { specOf } from "../lib/components";
@@ -530,9 +530,7 @@ function Editing(): JSX.Element {
                     </div>
                 </div>
             </div>
-            <div class={styles.announce} aria-live="polite">
-                {said()}
-            </div>
+            <PaperLiveRegion>{said()}</PaperLiveRegion>
         </PaperFlex>
     );
 }
