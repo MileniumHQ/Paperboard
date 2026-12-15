@@ -222,13 +222,6 @@ export const endorsement: Codec<Endorsement> = object({
     assertion: webAuthnAssertion,
 });
 
-/** what Cloud serves about a mesh; a browser checks every piece */
-export interface MeshInfo {
-    meshId: string;
-    meshPublicKey: string;
-    endorsements: Endorsement[];
-}
-export const meshInfo: Codec<MeshInfo> = object({ meshId: id, meshPublicKey: ed25519Key, endorsements: list(endorsement, 64) });
 
 export interface LinkTarget {
     cloudOrigin: string;
@@ -301,6 +294,18 @@ export const linkRecord: Codec<LinkRecord> = (value, path) => {
 };
 export const signedLinkRecord: Codec<SignedLinkRecord> = object({ record: linkRecord, signature: ed25519Signature });
 
+/** what Cloud serves about a mesh: its key, the link record a computer of it last listed, and the passkeys' endorsements; a browser checks every piece */
+export interface MeshInfo {
+    meshId: string;
+    meshPublicKey: string;
+    linkRecord: SignedLinkRecord;
+    endorsements: Endorsement[];
+}
+export const meshInfo: Codec<MeshInfo> = object({ meshId: id, meshPublicKey: ed25519Key, linkRecord: signedLinkRecord, endorsements: list(endorsement, 64) });
+
+/** a computer's name as it is listed and certified */
+export const computerName = text(80);
+
 /** a computer's Cloud listing, sent with its daemon token; Cloud's answer grants nothing */
 export interface ComputerListing {
     computerId: string;
@@ -326,7 +331,7 @@ export const computerListing: Codec<ComputerListing> = object({
     memberCert: ed25519Signature,
     daemonTokenHash: b64_32,
     controllerCount: int(0, 32),
-    name: text(80),
+    name: computerName,
     os: text(32),
     arch: text(32),
     daemonVersion: text(32),
@@ -348,7 +353,7 @@ export const listedComputer: Codec<ListedComputer> = object({
     meshId: id,
     identityPublicKey: ed25519Key,
     memberCert: ed25519Signature,
-    name: text(80),
+    name: computerName,
     os: text(32),
     arch: text(32),
     online: bool,

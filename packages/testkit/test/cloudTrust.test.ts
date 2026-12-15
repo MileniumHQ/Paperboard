@@ -8,6 +8,7 @@ import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import {
 	approveDevice,
 	CloudContractError,
+	computerIdOf,
 	decode,
 	deviceApprovalInfo,
 	deviceStartAnswer,
@@ -18,6 +19,7 @@ import {
 	purposeChallenge,
 	readApprovalFragment,
 	readJsonResponse,
+	readListings,
 	respondToSession,
 	SealKey,
 	sealMeshRotation,
@@ -342,15 +344,25 @@ describe("sessions", () => {
 		const identity = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
 		const daemonKey = base64UrlEncode(new Uint8Array(await crypto.subtle.exportKey("raw", identity.publicKey)));
 		const { meshKey } = trust.state;
-		const computerId = fill(6);
+		const computerId = await computerIdOf(daemonKey);
 		return {
 			computerId,
 			identity,
 			daemonKey,
-			listing: { computerId, meshId: meshKey.meshId, identityPublicKey: daemonKey, memberCert: await meshKey.certifyMember(computerId, daemonKey), name: "Desk", os: "linux", arch: "x64", online: true },
-			mesh: { meshId: meshKey.meshId, meshPublicKey: meshKey.publicKey, endorsements: [endorsement] },
+			listing: { computerId, meshId: meshKey.meshId, identityPublicKey: daemonKey, memberCert: await meshKey.certifyMember(computerId, daemonKey, "Desk"), name: "Desk", os: "linux", arch: "x64", online: true },
+			mesh: { meshId: meshKey.meshId, meshPublicKey: meshKey.publicKey, linkRecord: Verified.expect(trust.state.record, "link_record"), endorsements: [endorsement] },
 			passkeys: [{ credentialId: passkey.credentialId, publicKeyCose: passkey.publicKeyCose }],
 		};
+	}
+
+	/** what a browser reads of Cloud's listing: only what the door certified */
+	async function listed(computers: unknown[], meshes: unknown[], superseded: string[] = []) {
+		return readListings({ computers: untrusted(computers), meshes: untrusted(meshes), superseded });
+	}
+	async function listingOf(desk: { listing: unknown; mesh: unknown }) {
+		const [listing] = (await listed([desk.listing], [desk.mesh])).listings;
+		if (!listing) throw new Error("not listed");
+		return listing;
 	}
 
 	/** both ends over a relay that may lie; resolves once both sessions exist */
@@ -401,8 +413,7 @@ describe("sessions", () => {
 					try {
 						session = await pending.finish({
 							daemonHello: untrusted(JSON.parse(raw)),
-							computer: untrusted(desk.listing),
-							mesh: untrusted(desk.mesh),
+							listing: await listingOf(desk),
 							passkeys: untrusted(desk.passkeys),
 							rp: RP,
 							dispatch: (body) => toClient.push(body),
@@ -582,11 +593,13 @@ describe("sessions", () => {
 			computer: desk.listing as unknown,
 			passkeys: desk.passkeys as unknown,
 		};
-		const check = (over: Partial<typeof s>) => {
+		const check = async (over: Partial<typeof s>) => {
 			const o = { ...s, ...over };
-			return verifyComputer({ transcript: o.transcript, helloSignature: o.helloSignature, assertion: o.assertion, passkeys: untrusted(o.passkeys), mesh: untrusted(o.mesh), computer: untrusted(o.computer), rp: RP });
+			const [listing] = (await listed([o.computer], [o.mesh])).listings;
+			if (!listing) throw new CloudContractError("wrong_target", "computer", "not listed");
+			return verifyComputer({ transcript: o.transcript, helloSignature: o.helloSignature, assertion: o.assertion, passkeys: untrusted(o.passkeys), listing, rp: RP });
 		};
-		expect(Verified.expect(await check({}), "computer")).toMatchObject({ computerId: desk.computerId, meshId: trust.state.meshKey.meshId });
+		expect(Verified.expect(await check({}), "computer")).toMatchObject({ computerId: desk.computerId, name: "Desk", meshId: trust.state.meshKey.meshId });
 
 		const otherTrust = new Trust(await MeshKey.create());
 		const attacker = await VirtualPasskey.create("ES256", RP.rpId);
@@ -599,11 +612,43 @@ describe("sessions", () => {
 			{ mesh: { ...desk.mesh, endorsements: [] } },
 			{ mesh: impostor.mesh, computer: impostor.listing },
 			{ computer: { ...desk.listing, memberCert: impostor.listing.memberCert } },
+			{ computer: { ...desk.listing, name: "Server" } },
+			{ mesh: { ...desk.mesh, linkRecord: impostor.mesh.linkRecord } },
 			impostorHello,
 			{ transcript: { ...transcript, daemonNonce: fill(99) } },
 		]) {
 			expect(await check(over).then(() => "accepted", (e) => (e instanceof CloudContractError ? "refused" : String(e)))).toBe("refused");
 		}
+	});
+
+	test("a browser offers only names and ids the mesh key certified", async () => {
+		const { trust, desk, passkey } = await linked();
+		const server = await computer(passkey, trust, desk.mesh.endorsements[0]);
+		const serverListing = { ...server.listing, name: "Server", memberCert: await trust.state.meshKey.certifyMember(server.computerId, server.daemonKey, "Server") };
+		const both = await listed([desk.listing, serverListing], [desk.mesh]);
+		expect(both.listings.map((l) => Verified.expect(l, "listing").computer.name)).toEqual(["Desk", "Server"]);
+		// Cloud swapping the labels, or naming one computer with another's key, is a lie the door refuses
+		expect(await code(() => listed([{ ...desk.listing, name: "Server" }, { ...serverListing, name: "Desk" }], [desk.mesh]))).toBe("bad_signature");
+		expect(await code(() => listed([{ ...serverListing, computerId: desk.computerId }], [desk.mesh]))).toBe("wrong_target");
+		// a certificate is for one key's own computer
+		expect(await code(() => trust.state.meshKey.certifyMember(desk.computerId, server.daemonKey, "Desk"))).toBe("wrong_target");
+	});
+
+	test("a mesh an unpair replaced is never offered again, even when Cloud lists it alone", async () => {
+		const { trust, desk, passkey } = await linked();
+		const old = { ...desk };
+		// the others rotate after an unpair; the removed computer keeps the old mesh's key and listing
+		const rotated = new Trust(await trust.state.meshKey.rotate(trust.state.record));
+		const stays = await computer(passkey, rotated, desk.mesh.endorsements[0]);
+		const both = await listed([old.listing, stays.listing], [old.mesh, stays.mesh]);
+		expect(both.listings.map((l) => Verified.expect(l, "listing").mesh.meshId)).toEqual([rotated.state.meshKey.meshId]);
+		expect(both.superseded).toEqual([trust.state.meshKey.meshId]);
+		// later, Cloud shows only the old mesh: the browser remembers
+		expect((await listed([old.listing], [old.mesh], both.superseded)).listings).toEqual([]);
+		expect((await listed([old.listing], [old.mesh])).listings).toHaveLength(1);
+		// a record that isn't the mesh's own can't add a lineage, or hide one
+		const forged = { ...stays.mesh, linkRecord: old.mesh.linkRecord };
+		expect(await code(() => listed([stays.listing], [forged]))).toBe("wrong_target");
 	});
 
 	test("a lying Cloud listing its own key for your passkey opens no session", async () => {

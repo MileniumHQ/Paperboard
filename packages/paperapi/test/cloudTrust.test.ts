@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import {
     b64,
     CloudContractError,
+    computerIdOf,
     decode,
     deviceApprovalInfo,
     LINK_SECRET_MS,
@@ -145,7 +146,9 @@ describe("vectors", () => {
 
     test("mesh signatures are deterministic Ed25519 over the canonical bytes", async () => {
         const mesh = await MeshKey.fromPairing(MESH_PKCS8);
-        expect(await mesh.certifyMember(fill(6), fill(7))).toBe("nHHK-yperNU4ddEPNDiTD9RNpVFvvO3fzjHt5icnv5FxIxw3VMC24tLK5W0kMYLnWNY_8txHIEKwODA4jETOBg");
+        expect(await mesh.certifyMember(await computerIdOf(fill(7)), fill(7), "Desk")).toBe("GmiKm-J7zCYsyuYoE9cR52etpfTfCiZIswH9xb8ESBXwDJHNI3AC9ao6T6iScMh98VtAMflz24wRWubu6jicAg");
+        // a computer's id is its key's; a certificate for another key's id is refused
+        await expect(mesh.certifyMember(fill(6), fill(7), "Desk")).rejects.toMatchObject({ code: "wrong_target" });
         const { meshKey, record: verified } = await meshAt(record, RECORD_SIGNATURE);
         expect(signatureOf(await meshKey.unlink(verified))).toBe(UNLINKED_SIGNATURE);
     });

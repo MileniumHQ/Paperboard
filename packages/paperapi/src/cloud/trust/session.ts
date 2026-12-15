@@ -6,7 +6,7 @@
 // bad frame closes it for good.
 import { base64UrlDecode, base64UrlEncode, concatBytes } from "../webauthn";
 import { b64, b64_32, CloudContractError, type Codec, decode, int, list, object, oneOf, parseJson, text, type Untrusted, untrusted } from "./codec";
-import { credentialId, ed25519Signature, id, listedComputer, webAuthnAssertion } from "./contract";
+import { credentialId, ed25519Signature, id, webAuthnAssertion } from "./contract";
 import {
     type RelyingParty,
     sessionDigest,
@@ -16,6 +16,7 @@ import {
     Verified,
     type VerifiedComputer,
     type VerifiedLinkRecord,
+    type VerifiedListing,
     type VerifiedSession,
     verifyComputer,
     verifySessionTouch,
@@ -351,9 +352,8 @@ export class PendingClientSession {
     async finish(
         opts: {
             daemonHello: Untrusted;
-            /** Cloud's listing of the computer, its mesh info and the account's passkeys (or a lookup) */
-            computer: Untrusted;
-            mesh: Untrusted;
+            /** the computer the person chose, as `readListings` read it, and the account's passkeys as Cloud lists them (or a lookup) */
+            listing: VerifiedListing;
             passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>);
             rp: RelyingParty;
         } & SessionOptions,
@@ -361,10 +361,10 @@ export class PendingClientSession {
         if (this.#used) throw new CloudContractError("bad_proof", "session", "this handshake was already used");
         this.#used = true;
         const daemonHello = decode(sessionDaemonHello, opts.daemonHello, "daemonHello");
-        const listed = decode(listedComputer, opts.computer, "computer");
-        const transcript = transcriptOf(this.#hello, daemonHello, listed.identityPublicKey);
+        const { computer } = Verified.expect(opts.listing, "listing");
+        const transcript = transcriptOf(this.#hello, daemonHello, computer.identityPublicKey);
         const assertion = await sessionTouch(transcript, { rpId: opts.rp.rpId, allow: daemonHello.controllerIds });
-        const proof = await verifyComputer({ transcript, helloSignature: daemonHello.signature, assertion, passkeys: opts.passkeys, mesh: opts.mesh, computer: opts.computer, rp: opts.rp });
+        const proof = await verifyComputer({ transcript, helloSignature: daemonHello.signature, assertion, passkeys: opts.passkeys, listing: opts.listing, rp: opts.rp });
         const x25519Bits = await x25519Shared(this.#x25519, daemonHello.x25519);
         const kemSecret = ml_kem768.decapsulate(base64UrlDecode(daemonHello.mlKemCiphertext), this.#mlKem);
         const keys = await sessionKeys(concatBytes(x25519Bits, kemSecret), transcript, { computer: proof });

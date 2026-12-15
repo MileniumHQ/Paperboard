@@ -16,8 +16,9 @@ import {
     type VerifiedRegistration,
 } from "../webauthn";
 import { canonBytes, canonDigest, canonDigestB64 } from "./canon";
-import { b64, b64_32, CloudContractError, decode, object, origin as originCodec, parseJson, type Untrusted, untrusted } from "./codec";
+import { b64, b64_32, CloudContractError, decode, list, object, origin as originCodec, parseJson, type Untrusted, untrusted } from "./codec";
 import {
+    computerName,
     type Controller,
     type Endorsement,
     endorsement as endorsementCodec,
@@ -27,6 +28,7 @@ import {
     type LinkPart,
     type LinkRecord,
     linkRecord as linkRecordCodec,
+    type ListedComputer,
     listedComputer as listedComputerCodec,
     MCP_GRANT_MAX_MS,
     MESH_FACTS_MAX_BYTES,
@@ -34,6 +36,7 @@ import {
     MESH_REMOVED_MAX,
     MESH_SEAL_MAX_BYTES,
     type McpGrant,
+    type MeshInfo,
     meshInfo as meshInfoCodec,
     type RemovedPasskey,
     removedKey,
@@ -55,7 +58,7 @@ import { ml_kem768, x25519Pair, x25519Shared } from "./hybrid";
 // Verified: proof that a check in this file passed
 // ---------------------------------------------------------------------------
 
-export type VerifiedKind = "passkey" | "registration" | "link_approval" | "link_record" | "session" | "computer" | "mcp_grant" | "mesh_rotation";
+export type VerifiedKind = "passkey" | "registration" | "link_approval" | "link_record" | "listing" | "session" | "computer" | "mcp_grant" | "mesh_rotation";
 
 // only this module holds it, so only this module can construct a Verified, even through a cast
 const MINT_TOKEN: unique symbol = Symbol("verified-mint");
@@ -108,7 +111,9 @@ export type VerifiedLinkRecord = Verified<"link_record", SignedLinkRecord>;
 /** a remote session's touch by one of this computer's controllers */
 export type VerifiedSession = Verified<"session", { credentialId: string; sessionDigest: string }>;
 /** the computer a browser reached is in a mesh its owner's passkey endorsed, and signed this session */
-export type VerifiedComputer = Verified<"computer", { computerId: string; daemonKey: string; meshId: string; controller: Controller; sessionDigest: string }>;
+/** a computer a browser may offer by name: its mesh's key certified its id, key and name, and no newer mesh replaced that mesh */
+export type VerifiedListing = Verified<"listing", { computer: ListedComputer; mesh: MeshInfo }>;
+export type VerifiedComputer = Verified<"computer", { computerId: string; name: string; daemonKey: string; meshId: string; controller: Controller; sessionDigest: string }>;
 export type VerifiedMcpGrant = Verified<"mcp_grant", { grant: McpGrant; credentialId: string }>;
 /** a controller of mesh `from` endorsed rotation `meshId`, sealed to this computer */
 export type VerifiedMeshRotation = Verified<"mesh_rotation", { from: string; meshId: string; credentialId: string }>;
@@ -611,6 +616,11 @@ export function meshIdOf(meshPublicKey: string): Promise<string> {
     return canonDigestB64("pb-mesh-id-v1", [meshPublicKey]);
 }
 
+/** a computer's id: a hash of its identity key, so no listing names one computer with another's key */
+export function computerIdOf(identityPublicKey: string): Promise<string> {
+    return canonDigestB64("pb-computer-id-v1", [identityPublicKey]);
+}
+
 /** how many earlier mesh ids a record remembers */
 export const MESH_LINEAGE_MAX = 16;
 
@@ -695,9 +705,10 @@ export class MeshKey {
         return base64UrlEncode(new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, this.#privateKey, canonBytes(tag, fields))));
     }
 
-    /** certifies that `daemonKey` is computer `computerId` of this mesh */
-    certifyMember(computerId: string, daemonKey: string): Promise<string> {
-        return this.#sign("pb-member-v1", [this.meshId, computerId, daemonKey]);
+    /** certifies that `daemonKey` is computer `computerId` of this mesh, named `name`; a renamed computer is certified again */
+    async certifyMember(computerId: string, daemonKey: string, name: string): Promise<string> {
+        if (computerId !== (await computerIdOf(daemonKey))) throw new CloudContractError("wrong_target", "computerId", "not this key's computer");
+        return this.#sign("pb-member-v2", memberFields(this.meshId, computerId, daemonKey, computerName(name, "name")));
     }
 
     async #signRecord(record: LinkRecord): Promise<VerifiedLinkRecord> {
@@ -802,6 +813,8 @@ export interface MeshState {
     record: VerifiedLinkRecord;
 }
 
+const memberFields = (meshId: string, computerId: string, daemonKey: string, name: string) => [meshId, computerId, daemonKey, name];
+
 /** checks a link record a peer sent, or Cloud stored, against this mesh's own key */
 export async function verifyLinkRecord(opts: { signed: Untrusted; meshKey: MeshKey }): Promise<VerifiedLinkRecord> {
     const signed = decode(signedLinkRecordCodec, opts.signed, "linkRecord");
@@ -880,11 +893,61 @@ export async function verifySessionTouch(opts: { transcript: SessionTranscript; 
     return mint("session", { credentialId: controller.credentialId, sessionDigest: base64UrlEncode(await sessionDigest(opts.transcript)) });
 }
 
+/** how many replaced mesh ids a browser keeps */
+export const SUPERSEDED_MAX = 1024;
+
+/**
+ * A mesh's link record as Cloud serves it, checked against the mesh's own
+ * key: what Cloud keeps the newest of, and what a browser reads a mesh's
+ * lineage from. Grants no trust; nothing here can become a controller.
+ */
+export async function readPublishedRecord(opts: { signed: Untrusted; meshId: string; meshPublicKey: string }): Promise<{ epoch: number; lineage: readonly string[] }> {
+    if (opts.meshId !== (await meshIdOf(opts.meshPublicKey))) throw new CloudContractError("wrong_target", "mesh.meshId", "not its key's mesh");
+    const signed = decode(signedLinkRecordCodec, opts.signed, "linkRecord");
+    if (signed.record.meshId !== opts.meshId) throw new CloudContractError("wrong_target", "linkRecord.meshId", "a record of another mesh");
+    await ed25519Verify(opts.meshPublicKey, signed.signature, canonBytes("pb-link-record-v1", linkRecordFields(signed.record)), "linkRecord.signature");
+    return { epoch: signed.record.epoch, lineage: signed.record.lineage };
+}
+
+/**
+ * The computers a browser may offer, from Cloud's listing: each one's id,
+ * key and name certified by its mesh's key. A mesh that a newer mesh's
+ * signed lineage names was replaced (an unpair rotated it), so its listings
+ * are left out, and so are listings in a mesh Cloud serves nothing for.
+ * `superseded` is every mesh id this browser has seen replaced; the answer
+ * adds what this listing showed, to keep for next time, so a mesh once seen
+ * replaced never comes back. A certificate that doesn't check is Cloud lying.
+ */
+export async function readListings(opts: { computers: Untrusted; meshes: Untrusted; superseded: readonly string[] }): Promise<{ listings: VerifiedListing[]; superseded: string[] }> {
+    const meshes = decode(list(meshInfoCodec, 256), opts.meshes, "meshes");
+    const computers = decode(list(listedComputerCodec, 256), opts.computers, "computers");
+    const replaced = new Set(opts.superseded.map((m, i) => idCodec(m, `superseded[${i}]`)));
+    const learned: string[] = [];
+    for (const mesh of meshes) {
+        const { lineage } = await readPublishedRecord({ signed: untrusted(mesh.linkRecord), meshId: mesh.meshId, meshPublicKey: mesh.meshPublicKey });
+        for (const old of lineage) {
+            if (!replaced.has(old)) learned.push(old);
+            replaced.add(old);
+        }
+    }
+    const live = new Map(meshes.filter((m) => !replaced.has(m.meshId)).map((m) => [m.meshId, m]));
+    const listings: VerifiedListing[] = [];
+    for (const [i, computer] of computers.entries()) {
+        const mesh = live.get(computer.meshId);
+        if (!mesh) continue;
+        const path = `computers[${i}]`;
+        if (computer.computerId !== (await computerIdOf(computer.identityPublicKey))) throw new CloudContractError("wrong_target", `${path}.computerId`, "not its key's computer");
+        await ed25519Verify(mesh.meshPublicKey, computer.memberCert, canonBytes("pb-member-v2", memberFields(mesh.meshId, computer.computerId, computer.identityPublicKey, computer.name)), `${path}.memberCert`);
+        listings.push(mint("listing", { computer, mesh }));
+    }
+    return { listings, superseded: [...learned, ...opts.superseded].slice(0, SUPERSEDED_MAX) };
+}
+
 /**
  * The browser's check, after its own session touch and before it sends
  * anything else: the key Cloud says is its passkey made that touch, that
- * passkey endorsed this mesh, the mesh key certified this computer, and the
- * computer signed this session.
+ * passkey endorsed the listing's mesh, and the computer the listing
+ * certified signed this session.
  */
 export async function verifyComputer(opts: {
     transcript: SessionTranscript;
@@ -893,18 +956,17 @@ export async function verifyComputer(opts: {
     assertion: WebAuthnAssertionPayload;
     /** the account's passkeys as Cloud lists them, or a lookup for exactly the one touched */
     passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>);
-    /** Cloud's mesh info and its listing of this computer */
-    mesh: Untrusted;
-    computer: Untrusted;
+    /** the computer the person chose, as `readListings` read it */
+    listing: VerifiedListing;
     /** this page's own site */
     rp: RelyingParty;
 }): Promise<VerifiedComputer> {
     const { transcript } = opts;
+    const { computer, mesh } = Verified.expect(opts.listing, "listing");
+    if (computer.computerId !== transcript.computerId || computer.identityPublicKey !== transcript.daemonKey) throw new CloudContractError("wrong_target", "computer");
     const passkey = await reportedPasskey(opts.passkeys, opts.assertion.rawId, "passkeys");
     await checkAssertion({ purpose: { kind: "session", transcript }, assertion: opts.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: "assertion" });
 
-    const mesh = decode(meshInfoCodec, opts.mesh, "mesh");
-    if (mesh.meshId !== (await meshIdOf(mesh.meshPublicKey))) throw new CloudContractError("wrong_target", "mesh.meshId");
     const endorsement = mesh.endorsements.find((e) => e.credentialId === passkey.credentialId && e.meshId === mesh.meshId);
     if (!endorsement) throw new CloudContractError("wrong_target", "mesh.endorsements", "your passkey never linked this computer");
     if (endorsement.assertion.rawId !== endorsement.credentialId) throw new CloudContractError("wrong_target", "mesh.endorsement.credentialId");
@@ -916,14 +978,9 @@ export async function verifyComputer(opts: {
         path: "mesh.endorsement",
     });
 
-    const computer = decode(listedComputerCodec, opts.computer, "computer");
-    if (computer.meshId !== mesh.meshId || computer.computerId !== transcript.computerId || computer.identityPublicKey !== transcript.daemonKey) {
-        throw new CloudContractError("wrong_target", "computer");
-    }
-    await ed25519Verify(mesh.meshPublicKey, computer.memberCert, canonBytes("pb-member-v1", [mesh.meshId, computer.computerId, computer.identityPublicKey]), "computer.memberCert");
     const digest = base64UrlEncode(await sessionDigest(transcript));
     await ed25519Verify(transcript.daemonKey, opts.helloSignature, canonBytes("pb-session-daemon-v1", [digest]), "helloSignature");
-    return mint("computer", { computerId: computer.computerId, daemonKey: computer.identityPublicKey, meshId: mesh.meshId, controller: passkey, sessionDigest: digest });
+    return mint("computer", { computerId: computer.computerId, name: computer.name, daemonKey: computer.identityPublicKey, meshId: mesh.meshId, controller: passkey, sessionDigest: digest });
 }
 
 // ---------------------------------------------------------------------------
