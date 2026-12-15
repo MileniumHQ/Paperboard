@@ -165,7 +165,16 @@ function ComponentCard(props: { spec: ComponentSpec; onAdd: () => void }) {
             }}
         >
             <PaperFlex direction="column" justify="center" background="surface-sunken" padding="half" class={styles.thumb}>
-                <ComponentPreview type={props.spec.type} />
+                <Show
+                    when={!props.spec.iconTile}
+                    fallback={
+                        <PaperText size={10} color="text-subtle" align="center">
+                            <PaperIcon>{props.spec.icon}</PaperIcon>
+                        </PaperText>
+                    }
+                >
+                    <ComponentPreview type={props.spec.type} />
+                </Show>
             </PaperFlex>
             <PaperText preset="caption" align="center" truncate>
                 {props.spec.label()}

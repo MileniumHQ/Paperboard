@@ -64,6 +64,8 @@ export interface ComponentSpec {
     children?: true;
     /** fires its node's named event when pressed */
     fires?: true;
+    /** its library tile shows its icon: at its defaults it draws nothing, or too little to see */
+    iconTile?: true;
 }
 
 // ─── The plain-word settings ────────────────────────────────────────────────
@@ -207,6 +209,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         common: true,
         label: () => t("components.icon"),
         icon: "star",
+        iconTile: true,
         defaults: () => ({ icon: "star" }),
         props: [icon],
     },
@@ -234,6 +237,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         category: "media",
         label: () => t("components.video"),
         icon: "movie",
+        iconTile: true,
         defaults: () => ({ url: "" }),
         props: [{ key: "url", label: () => t("props.videoUrl"), control: "text" }],
     },
@@ -242,6 +246,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         category: "media",
         label: () => t("components.audio"),
         icon: "music_note",
+        iconTile: true,
         defaults: () => ({ url: "" }),
         props: [{ key: "url", label: () => t("props.audioUrl"), control: "text" }],
     },
@@ -314,6 +319,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         common: true,
         label: () => t("components.list"),
         icon: "format_list_bulleted",
+        iconTile: true,
         defaults: () => ({ ordered: false }),
         props: [
             { key: "items", label: () => t("props.items"), control: "valueList" },
@@ -358,6 +364,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         category: "layout",
         label: () => t("components.space"),
         icon: "expand",
+        iconTile: true,
         defaults: () => ({ size: "normal" }),
         props: [{ key: "size", label: () => t("props.size"), control: "spacing" }],
     },
