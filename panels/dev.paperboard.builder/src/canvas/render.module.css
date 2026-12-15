@@ -7,7 +7,7 @@
     min-width: 0;
 }
 
-/* In a column, a block (a card, text, a stat) takes the whole width and an
+/* In a column, a block (a card, text) takes the whole width and an
    inline thing (a button, a badge) keeps its own size and follows the
    container's Align. In a row, blocks share the width evenly: a container
    (a card, a column) fills the row's height so cards side by side line up,
@@ -17,6 +17,11 @@
    top. */
 .block {
     align-self: stretch;
+}
+
+/* a tile (a stat) is a tile's width in a column, and follows Align */
+.tile {
+    width: min(100%, var(--paper-size-card-min));
 }
 
 .blockInRow {
@@ -32,6 +37,12 @@
     flex: 1 1 auto;
 }
 
+/* in a row that wraps, a tile is at least half a tile wide: four share a
+   page's row, two share a phone's */
+.wrapRow > .blockInRow {
+    flex-basis: calc(var(--paper-size-card-min) / 2);
+}
+
 .inlineInRow {
     flex: 0 1 auto;
     align-self: flex-start;
@@ -45,6 +56,12 @@
 .page {
     min-height: 100%;
     box-sizing: border-box;
+}
+
+.content {
+    width: 100%;
+    max-width: var(--paper-page-width);
+    margin-inline: auto;
 }
 
 /* a library thumbnail: the component at its own size, shrunk, and inert */

@@ -17,6 +17,8 @@ import {
     PaperFlex,
     PaperIcon,
     PaperLink,
+    PaperList,
+    PaperListItem,
     PaperMarkdown,
     PaperPageHeader,
     PaperProgress,
@@ -26,7 +28,6 @@ import {
     PaperSpacer,
     PaperStatTile,
     PaperText,
-    PaperTextList,
     PaperVideo,
     type PaperBackgroundSurface,
     type PaperButtonVariant,
@@ -66,6 +67,8 @@ export interface PageSource {
 }
 
 const Source = createContext<PageSource>();
+/** Drawn inside a card: what has a card of its own drops it, so no box sits in a box. */
+const InCard = createContext(false);
 
 function useSource(): PageSource {
     const source = useContext(Source);
@@ -105,11 +108,12 @@ function PageRoot(props: { id: string }): JSX.Element {
             direction="column"
             fullWidth
             padding={SPACING[spacing()]}
-            gap={SPACING[spacing()]}
-            align={ALIGN[align()]}
             background={PAGE_BACKGROUND[(node().props.background as Background | undefined) ?? "back"]}
         >
-            <Children of={node} spacing={spacing()} align={align()} empty={t("canvas.emptyPage")} />
+            {/* a page on a wide screen reads like one: its content keeps to a page's width */}
+            <PaperFlex class={styles.content} direction="column" gap={SPACING[spacing()]} align={ALIGN[align()]}>
+                <Children of={node} spacing={spacing()} align={align()} empty={t("canvas.emptyPage")} />
+            </PaperFlex>
         </PaperFlex>
     );
 }
@@ -140,12 +144,15 @@ function EmptyHint(props: { text: string }): JSX.Element {
 
 /** Components that keep their own size in a row and follow Align in a column; everything else takes its share. */
 const INLINE = new Set(["button", "badge", "icon", "avatar", "link"]);
+/** Components that are tiles: a tile's width in a column, following Align, and their share in a row. */
+const TILE = new Set(["stat"]);
 
 /** A node's share of its container: see render.module.css. */
 function layout(type: string, axis: Axis): string | undefined {
     const inline = INLINE.has(type);
     if (axis === "row") return inline ? styles.inlineInRow : specOf(type).children ? styles.containerInRow : styles.blockInRow;
-    return inline ? undefined : styles.block;
+    if (inline) return undefined;
+    return TILE.has(type) ? styles.tile : styles.block;
 }
 
 function PlainItem(props: ItemProps): JSX.Element {
@@ -210,7 +217,7 @@ const BUTTON: Record<string, PaperButtonVariant> = { primary: "primary", outline
 const VIEWS: Record<string, Component<ViewProps>> = {
     header: (props) => {
         const r = read(props);
-        return <PaperPageHeader title={r.text("title")} subtitle={r.optional("subtitle")} icon={r.icon()} />;
+        return <PaperPageHeader title={r.text("title")} subtitle={r.optional("subtitle")} icon={r.icon()} flat={useContext(InCard)} />;
     },
     text: (props) => {
         const r = read(props);
@@ -315,9 +322,16 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         };
         return (
             <Show when={items().length > 0} fallback={<Show when={r.source.editing}>{<EmptyHint text={hint()} />}</Show>}>
-                <PaperTextList preset="body" ordered={r.prop("ordered") === true}>
-                    <Index each={items()}>{(item) => <PaperTextList.Item>{item()}</PaperTextList.Item>}</Index>
-                </PaperTextList>
+                {/* rows, as PaperUI lists are; an ordered one numbers them */}
+                <PaperList name={`list-${props.node().id}`} selectable={false} standalone fullWidth>
+                    <Index each={items()}>
+                        {(item, index) => (
+                            <PaperListItem value={index} title={item()} icon={r.prop("ordered") === true ? <PaperText preset="label">{index + 1}</PaperText> : undefined}>
+                                {item()}
+                            </PaperListItem>
+                        )}
+                    </Index>
+                </PaperList>
             </Show>
         );
     },
@@ -331,7 +345,9 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         return (
             <PaperCard surface={r.choice<PaperCardSurface>("background")} padding={SPACING[spacing()]}>
                 <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]}>
-                    <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
+                    <InCard.Provider value={true}>
+                        <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
+                    </InCard.Provider>
                 </PaperFlex>
             </PaperCard>
         );
@@ -343,8 +359,18 @@ const VIEWS: Record<string, Component<ViewProps>> = {
     },
     [STACK]: (props) => {
         const row = () => axisOf(props.node()) === "row";
+        // a row of buttons, badges and tiles wraps when narrow, as words do (tiles two to a line on a
+        // phone); a row with anything bigger stacks
+        const wraps = () => props.node().children!.every((child) => INLINE.has(child.type) || TILE.has(child.type));
         return (
-            <PaperFlex direction={row() ? "row" : "column"} gap={SPACING[props.spacing]} align={row() ? undefined : ALIGN[props.align]} stackWhenNarrow={row()}>
+            <PaperFlex
+                class={row() && wraps() ? styles.wrapRow : undefined}
+                direction={row() ? "row" : "column"}
+                gap={SPACING[props.spacing]}
+                align={row() ? undefined : ALIGN[props.align]}
+                wrap={row() && wraps()}
+                stackWhenNarrow={row() && !wraps()}
+            >
                 <Children of={props.node} spacing={props.spacing} align={props.align} empty="" />
             </PaperFlex>
         );
