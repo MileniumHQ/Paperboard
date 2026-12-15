@@ -9,7 +9,7 @@ import { everyLie, expectTrustUnchanged, lies, lyingCloud, VirtualPasskey, insta
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as fs from "fs";
 import * as path from "path";
-import { approveDevice, CloudContractError, readApprovalFragment, readPublishedRecord, relyingPartyOf, sealMeshFacts, untrusted, type Untrusted } from "@mileniumhq/paperapi/cloud/trust";
+import { approveDevice, CloudContractError, MCP_GRANT_MAX_MS, readApprovalFragment, readPublishedRecord, relyingPartyOf, sealMeshFacts, untrusted, type Untrusted } from "@mileniumhq/paperapi/cloud/trust";
 import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { CLOUD_TRUST_FILE, CloudTrustStore, TrustRefusal } from "../src/cloud/trustStore";
@@ -660,6 +660,22 @@ describe("trust through Cloud alone", () => {
         await syncA.pushNow(cloudOrigin);
         expect(await syncB.pullNow()).toMatchObject({ applied: 1, changed: true });
         expect(b.isLinked()).toBe(false);
+    });
+
+    test("a flood of revocations through Cloud never lets one go unseen: past the limit every grant is refused", async () => {
+        const { a, b, dirB, kept, syncB, sayAsA } = await overCloud();
+        const start = Date.now();
+        b.revokeGrant(fill(14));
+        setSystemTime(new Date(start + 60_000));
+        // a's own keys, as a computer taken out with the old ones could: more revocations than b keeps, all outlasting b's own
+        const flood = Array.from({ length: 1024 }, () => ({ grantId: base64UrlEncode(crypto.getRandomValues(new Uint8Array(32))), until: Date.now() + MCP_GRANT_MAX_MS }));
+        kept.set(a.computerId(), await sayAsA({ lines: [], record: a.handover()!.record, revokedGrants: flood }));
+        expect(await syncB.pullNow()).toMatchObject({ applied: 1, rejected: 0, changed: true });
+        expect(b.grantsRefusedUntil()).toBe(start + MCP_GRANT_MAX_MS);
+        expect((await freshStore(dirB)).grantsRefusedUntil()).toBe(start + MCP_GRANT_MAX_MS);
+        // once b's revocation would have run out, grants are judged one by one again
+        setSystemTime(new Date(start + MCP_GRANT_MAX_MS));
+        expect(b.grantsRefusedUntil()).toBeNull();
     });
 
     test("Cloud can't hold back, replay or forge its way past a removal", async () => {

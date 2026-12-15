@@ -78,7 +78,7 @@ const TRUST_FILE_MAX_BYTES = 16 * 1024 * 1024;
 /** Why a trust change was refused; `code` goes to the desktop as is. */
 export class TrustRefusal extends Error {
     constructor(
-        readonly code: "link_not_started" | "mesh_changed" | "not_linked" | "unknown_passkey" | "last_passkey" | "too_many_passkeys" | "trust_unreadable",
+        readonly code: "link_not_started" | "mesh_changed" | "not_linked" | "unknown_passkey" | "last_passkey" | "too_many_passkeys" | "too_many_grants" | "trust_unreadable",
         message: string,
     ) {
         super(message);
@@ -129,6 +129,8 @@ interface TrustState {
     mesh: StoredMesh | null;
     grants: StoredGrant[];
     revokedGrants: RevokedGrant[];
+    /** a live revocation past REVOKED_MAX was let go: every grant is refused until it would have run out */
+    grantsRefusedUntil: number;
 }
 
 const revokedGrant = object({ grantId: id, until: int(0) });
@@ -147,9 +149,10 @@ const trustState = object({
     })),
     grants: list(object({ grant: mcpGrant, credentialId: credentialIdCodec }), GRANTS_MAX),
     revokedGrants: list(revokedGrant, REVOKED_MAX),
+    grantsRefusedUntil: int(0),
 });
 
-const EMPTY_STATE: TrustState = { version: 3, identityKey: null, sealKey: null, daemonToken: null, mesh: null, grants: [], revokedGrants: [] };
+const EMPTY_STATE: TrustState = { version: 3, identityKey: null, sealKey: null, daemonToken: null, mesh: null, grants: [], revokedGrants: [], grantsRefusedUntil: 0 };
 
 /** What one paired computer hands another: the mesh, key and all. Pairing is full trust. */
 export interface MeshHandover {
@@ -207,7 +210,7 @@ export interface GrantView {
     scopes: string[];
     expiresAt: number;
     credentialId: string;
-    /** revoked on some computer of the mesh; kept until it would have expired */
+    /** revoked on some computer of the mesh */
     revoked: boolean;
 }
 
@@ -559,15 +562,22 @@ export class CloudTrustStore {
 
     // ── MCP grants ──
 
-    /** Keeps a grant the door verified, so the owner can see and revoke it. */
+    /**
+     * Keeps a grant the door verified, so the owner can see and revoke it.
+     * Expired and revoked grants make room; past that a new grant is refused,
+     * since one the owner can't see is one they can't revoke.
+     */
     recordGrant(proof: VerifiedMcpGrant): void {
         const { grant, credentialId } = Verified.expect(proof, "mcp_grant");
         if (this.isRevoked(grant.grantId)) return;
         const known = this.state.grants.find((g) => g.grant.grantId === grant.grantId);
         if (known && JSON.stringify(known.grant) === JSON.stringify(grant) && known.credentialId === credentialId) return;
         const now = Date.now();
-        const grants = [...this.state.grants.filter((g) => g.grant.grantId !== grant.grantId && g.grant.expiresAt > now), { grant: structuredClone(grant), credentialId }]
-            .slice(-GRANTS_MAX);
+        const kept = this.state.grants.filter((g) => g.grant.grantId !== grant.grantId && g.grant.expiresAt > now && !this.isRevoked(g.grant.grantId));
+        if (kept.length >= GRANTS_MAX) {
+            throw new TrustRefusal("too_many_grants", `This computer already has ${GRANTS_MAX} MCP grants: revoke one before adding another`);
+        }
+        const grants = [...kept, { grant: structuredClone(grant), credentialId }];
         this.commit({ ...this.state, grants });
         this.changed();
     }
@@ -585,6 +595,11 @@ export class CloudTrustStore {
     isRevoked(grantId: string): boolean {
         const now = Date.now();
         return this.state.revokedGrants.some((r) => r.grantId === grantId && r.until > now);
+    }
+
+    /** Until when every grant is refused, because a live revocation had to be let go; null while grants are judged one by one. */
+    grantsRefusedUntil(): number | null {
+        return this.state.grantsRefusedUntil > Date.now() ? this.state.grantsRefusedUntil : null;
     }
 
     /** Revokes a grant on every computer of the mesh, the one it's for included, as they hear it. */
@@ -617,8 +632,12 @@ export class CloudTrustStore {
             added = true;
         }
         if (!added) return false;
-        const revokedGrants = [...merged].map(([grantId, until]) => ({ grantId, until })).sort((a, b) => a.until - b.until).slice(-REVOKED_MAX);
-        this.commit({ ...this.state, revokedGrants });
+        const revokedGrants = [...merged].map(([grantId, until]) => ({ grantId, until })).sort((a, b) => a.until - b.until);
+        // never forget a revocation that still counts: past the limit, the
+        // soonest to run out are let go and every grant is refused until they would have
+        const letGo = revokedGrants.splice(0, Math.max(0, revokedGrants.length - REVOKED_MAX));
+        const grantsRefusedUntil = Math.max(this.state.grantsRefusedUntil, letGo.at(-1)?.until ?? 0);
+        this.commit({ ...this.state, revokedGrants, grantsRefusedUntil });
         this.changed();
         return true;
     }

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -9,6 +9,7 @@ import {
     type Endorsement,
     type ListedComputer,
     type McpGrant,
+    MCP_GRANT_MAX_MS,
     type MeshInfo,
     readListings,
     type VerifiedListing,
@@ -998,6 +999,105 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
             const [, resB] = await Promise.all([pA, pB]);
             expect((resB.payload as { result?: { content: Array<{ text: string }> } }).result?.content[0]?.text).toBe("done:read_block");
         } finally {
+            dispatcher.close();
+        }
+    });
+
+    /** one tools/list call under `grant`, answered as the agent would see it */
+    const listTools = (dispatcher: McpGrantDispatcher, grant: unknown) =>
+        dispatcher
+            .handleForward(untrusted({ kind: "mcp_request", id: randomB64_32(), grant, payload: { jsonrpc: "2.0", id: "l", method: "tools/list" } }))
+            .then((res) => res.payload as { result?: unknown; error?: { code: number; message: string } });
+
+    test("a call waiting for a slot is refused before its grant is checked", async () => {
+        const fixture = await createLinkedFixture();
+        const link = (await fixture.store.link())!;
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        const calls: Array<{ name: string; signal: AbortSignal }> = [];
+        const dispatcher = new McpGrantDispatcher({ trustStore: fixture.store, mcp: blocksMcp(makeMockTools(calls, () => gate)), maxInFlight: 1 });
+        try {
+            const grant = await signMcpGrantWithPasskey(fixture.passkey, {
+                grantId: randomB64_32(), meshId: link.meshId, computerId: link.computerId, clientName: "Agent", scopes: ["discover"], expiresAt: Date.now() + 60_000,
+            });
+            const first = dispatcher.handleForward(untrusted({
+                kind: "mcp_request", id: randomB64_32(), grant, payload: { jsonrpc: "2.0", id: "1", method: "tools/call", params: { name: "search_blocks", arguments: {} } },
+            }));
+            await waitFor("the first call to run", () => calls.length === 1);
+            // a grant that would fail its check is turned away for the slot, not the signature
+            const forged = { ...grant, grant: { ...grant.grant, clientName: "Other Agent" } };
+            expect((await listTools(dispatcher, forged)).error).toMatchObject({ code: -32000, message: "Too many concurrent MCP requests" });
+            release();
+            await first;
+            expect(dispatcher.callsInFlight()).toBe(0);
+            expect((await listTools(dispatcher, forged)).error?.code).toBe(MCP_GRANT_INVALID);
+            expect(dispatcher.callsInFlight()).toBe(0);
+        } finally {
+            dispatcher.close();
+        }
+    });
+
+    test("a full grant list refuses a new grant, and every kept grant stays listed and revocable", async () => {
+        const fixture = await createLinkedFixture();
+        const link = (await fixture.store.link())!;
+        const dispatcher = new McpGrantDispatcher({ trustStore: fixture.store, mcp: blocksMcp(makeMockTools([])), maxSessions: 512 });
+        const grantFor = (grantId: string) => signMcpGrantWithPasskey(fixture.passkey, {
+            grantId, meshId: link.meshId, computerId: link.computerId, clientName: "Agent", scopes: ["discover"], expiresAt: Date.now() + 60_000,
+        });
+        try {
+            const ids = Array.from({ length: 256 }, () => randomB64_32());
+            for (const grantId of ids) expect((await listTools(dispatcher, await grantFor(grantId))).result).toBeDefined();
+
+            const extra = await grantFor(randomB64_32());
+            const refused = await listTools(dispatcher, extra);
+            expect(refused.error?.code).toBe(MCP_GRANT_FORBIDDEN);
+            expect(refused.error?.message).toContain("revoke one");
+            expect(fixture.store.grants().map((g) => g.grantId).sort()).toEqual([...ids].sort());
+
+            // the oldest is still the owner's to revoke, and that makes room
+            fixture.store.revokeGrant(ids[0]!);
+            expect((await listTools(dispatcher, await grantFor(ids[0]!))).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+            expect((await listTools(dispatcher, extra)).result).toBeDefined();
+            expect(fixture.store.grants()).toHaveLength(256);
+        } finally {
+            dispatcher.close();
+        }
+    });
+
+    test("a flood of relayed revocations never brings a revoked grant back: past the limit every grant is refused", async () => {
+        const fixture = await createLinkedFixture();
+        const link = (await fixture.store.link())!;
+        const start = Date.now();
+        const dispatcher = new McpGrantDispatcher({ trustStore: fixture.store, mcp: blocksMcp(makeMockTools([])) });
+        const grantFor = (grantId: string) => signMcpGrantWithPasskey(fixture.passkey, {
+            grantId, meshId: link.meshId, computerId: link.computerId, clientName: "Agent", scopes: ["discover"], expiresAt: start + 7 * 24 * 60 * 60_000,
+        });
+        try {
+            const revokedId = randomB64_32();
+            const revoked = await grantFor(revokedId);
+            expect((await listTools(dispatcher, revoked)).result).toBeDefined();
+            fixture.store.revokeGrant(revokedId);
+            expect((await listTools(dispatcher, revoked)).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+
+            // the mesh's own record, carrying revocations that all outlast this one, as facts relayed through Cloud
+            setSystemTime(new Date(start + 60_000));
+            const record = untrusted(fixture.store.handover()!.record);
+            const flood = (n: number) => Array.from({ length: n }, () => ({ grantId: randomB64_32(), until: Date.now() + MCP_GRANT_MAX_MS }));
+            expect(await fixture.store.takeRecord(record, untrusted(flood(1000)))).toBe(true);
+            expect(fixture.store.grantsRefusedUntil()).toBeNull();
+            expect(await fixture.store.takeRecord(record, untrusted(flood(100)))).toBe(true);
+
+            const until = fixture.store.grantsRefusedUntil();
+            expect(until).not.toBeNull();
+            for (const grant of [revoked, await grantFor(randomB64_32())]) {
+                const answer = await listTools(dispatcher, grant);
+                expect(answer.error?.code).toBe(MCP_GRANT_FORBIDDEN);
+                expect(answer.error?.message).toContain(new Date(until!).toISOString());
+            }
+            // it holds across a restart
+            expect(new CloudTrustStore(fixture.dir).grantsRefusedUntil()).toBe(until);
+        } finally {
+            setSystemTime();
             dispatcher.close();
         }
     });

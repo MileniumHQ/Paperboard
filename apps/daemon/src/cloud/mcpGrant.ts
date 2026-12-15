@@ -18,7 +18,7 @@ import {
     verifyMcpGrant as doorVerifyMcpGrant,
 } from "@mileniumhq/paperapi/cloud/trust";
 import type { BlocksMcp, McpSession } from "../mcp/server";
-import type { CloudTrustStore } from "./trustStore";
+import { type CloudTrustStore, TrustRefusal } from "./trustStore";
 
 export const MCP_TOOL_REQUIRED_SCOPE: Record<string, McpScope> = {
     search_blocks: "discover",
@@ -106,20 +106,21 @@ export async function verifyMcpGrant(
         throw new McpGrantError(err instanceof Error ? err.message : "MCP grant verification failed", MCP_GRANT_INVALID);
     }
 
-    const { grant } = Verified.expect(proof, "mcp_grant");
-    if (!grant.scopes.every(isMcpScope)) {
-        throw new McpGrantError("MCP grant contains an unknown scope", MCP_GRANT_FORBIDDEN);
+    const refused = checkGrantStillValid(proof, trustStore, now);
+    if (refused) throw refused;
+    try {
+        trustStore.recordGrant(proof);
+    } catch (err) {
+        if (err instanceof TrustRefusal) throw new McpGrantError(err.message, MCP_GRANT_FORBIDDEN);
+        throw err;
     }
-    if (trustStore.isRevoked(grant.grantId)) {
-        throw new McpGrantError("MCP grant has been revoked", MCP_GRANT_FORBIDDEN);
-    }
-    trustStore.recordGrant(proof);
     return proof;
 }
 
 /**
- * Synchronously re-checks whether a previously verified grant is still valid
- * right before dispatching a queued call. Returns null when valid, or an error.
+ * Whether a grant the door verified still holds here: the one check a new
+ * call, a queued call right before dispatch and the session sweep all use.
+ * Returns null when it holds, or the error to answer with.
  */
 export function checkGrantStillValid(
     proof: VerifiedMcpGrant,
@@ -140,6 +141,13 @@ export function checkGrantStillValid(
     }
     if (trustStore.isRevoked(grant.grantId)) {
         return new McpGrantError("MCP grant has been revoked", MCP_GRANT_FORBIDDEN);
+    }
+    const refusedUntil = trustStore.grantsRefusedUntil();
+    if (refusedUntil !== null) {
+        return new McpGrantError(
+            `This computer holds more MCP grant revocations than it can keep, so it refuses every grant until ${new Date(refusedUntil).toISOString()}`,
+            MCP_GRANT_FORBIDDEN,
+        );
     }
     if (grant.expiresAt <= now) {
         return new McpGrantError("MCP grant has expired", MCP_GRANT_INVALID);
@@ -224,11 +232,7 @@ export interface McpGrantDispatcherOptions {
 }
 
 interface GrantSessionEntry {
-    grantId: string;
-    credentialId: string;
-    meshId: string;
-    expiresAt: number;
-    scopes: readonly string[];
+    proof: VerifiedMcpGrant;
     session: McpSession | null;
     queue: Promise<unknown>;
     queued: number;
@@ -261,21 +265,8 @@ export class McpGrantDispatcher {
     /** Closes and removes any per-grant session whose grant is no longer valid. */
     sweepInvalidSessions(): void {
         const now = this.now();
-        const linked = this.opts.trustStore.isLinked();
-        const view = linked ? this.opts.trustStore.meshView() : null;
-        const controllers = view ? Verified.expect(view.record, "link_record").record.controllers : [];
         for (const [grantId, entry] of [...this.sessions]) {
-            const invalid =
-                !linked ||
-                !view ||
-                view.meshId !== entry.meshId ||
-                !controllers.some((c) => c.credentialId === entry.credentialId) ||
-                this.opts.trustStore.isRevoked(grantId) ||
-                entry.expiresAt <= now;
-            if (invalid) {
-                this.sessions.delete(grantId);
-                entry.session?.close();
-            }
+            if (checkGrantStillValid(entry.proof, this.opts.trustStore, now)) this.evictSession(grantId);
         }
     }
 
@@ -316,35 +307,43 @@ export class McpGrantDispatcher {
             return reply(mcpRpcError(forward.payload, MCP_GRANT_INVALID, "MCP dispatcher is closed"));
         }
 
+        // the slot is taken before the signature is checked, so checks count against the limit too
+        if (this.inFlight >= this.maxInFlight) {
+            return reply(mcpRpcError(forward.payload, -32000, "Too many concurrent MCP requests"));
+        }
+        this.inFlight++;
+        try {
+            return reply(await this.verifyAndRun(forward));
+        } finally {
+            this.inFlight--;
+        }
+    }
+
+    private async verifyAndRun(forward: McpForward): Promise<unknown> {
         let proof: VerifiedMcpGrant;
         try {
             proof = await verifyMcpGrant(untrusted(forward.grant), this.opts.trustStore, this.now());
         } catch (err) {
             const code = err instanceof McpGrantError ? err.code : MCP_GRANT_INVALID;
-            return reply(mcpRpcError(forward.payload, code, err instanceof Error ? err.message : "MCP grant invalid"));
+            return mcpRpcError(forward.payload, code, err instanceof Error ? err.message : "MCP grant invalid");
         }
 
-        const { grant, credentialId } = Verified.expect(proof, "mcp_grant");
+        const { grant } = Verified.expect(proof, "mcp_grant");
         const earlyRefusal = refuseMcpRequest(forward.payload, grant, this.now());
         if (earlyRefusal) {
-            return reply(earlyRefusal);
+            return earlyRefusal;
         }
 
-        if (this.inFlight >= this.maxInFlight) {
-            return reply(mcpRpcError(forward.payload, -32000, "Too many concurrent MCP requests"));
-        }
-
-        const entry = this.getOrCreateSession(grant, credentialId);
+        const entry = this.getOrCreateSession(proof);
         if (!entry) {
-            return reply(mcpRpcError(forward.payload, -32000, "Too many active MCP grant sessions"));
+            return mcpRpcError(forward.payload, -32000, "Too many active MCP grant sessions");
         }
         if (entry.queued >= this.maxQueuedPerGrant) {
-            return reply(mcpRpcError(forward.payload, -32000, "Too many queued MCP requests for this grant"));
+            return mcpRpcError(forward.payload, -32000, "Too many queued MCP requests for this grant");
         }
 
         entry.queued++;
         entry.lastUsedAt = this.now();
-        this.inFlight++;
 
         const run = async (): Promise<unknown> => {
             try {
@@ -375,7 +374,6 @@ export class McpGrantDispatcher {
                 return mcpRpcError(forward.payload, -32603, err instanceof Error ? err.message : "MCP handler failed");
             } finally {
                 entry.queued--;
-                this.inFlight--;
             }
         };
 
@@ -383,10 +381,11 @@ export class McpGrantDispatcher {
         entry.queue = result.catch(() => {
             // quiet: errors are converted into JSON-RPC error payloads above
         });
-        return reply(await result);
+        return result;
     }
 
-    private getOrCreateSession(grant: McpGrant, credentialId: string): GrantSessionEntry | null {
+    private getOrCreateSession(proof: VerifiedMcpGrant): GrantSessionEntry | null {
+        const { grant } = Verified.expect(proof, "mcp_grant");
         const existing = this.sessions.get(grant.grantId);
         if (existing) return existing;
 
@@ -400,18 +399,14 @@ export class McpGrantDispatcher {
                 }
             }
             if (!oldestIdle) return null;
-            this.evictSession(oldestIdle.grantId);
+            this.evictSession(Verified.expect(oldestIdle.proof, "mcp_grant").grant.grantId);
         }
 
         const session = this.opts.mcp
             ? this.opts.mcp.grantSession((name) => isMcpToolAllowedByScopes(name, grant.scopes))
             : null;
         const entry: GrantSessionEntry = {
-            grantId: grant.grantId,
-            credentialId,
-            meshId: grant.meshId,
-            expiresAt: grant.expiresAt,
-            scopes: grant.scopes,
+            proof,
             session,
             queue: Promise.resolve(),
             queued: 0,
