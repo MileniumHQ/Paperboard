@@ -426,3 +426,29 @@ export const meshFactEnvelope: Codec<CloudMeshFactEnvelope> = object({
     ciphertext: b64([16, MESH_FACTS_MAX_BYTES + 16]),
     signature: ed25519Signature,
 });
+
+// ---------------------------------------------------------------------------
+// Mesh rotation through Cloud: the new mesh sealed to each computer's seal key
+// ---------------------------------------------------------------------------
+
+/** a computer's seal key as it publishes it: X25519 (32 bytes), then ML-KEM-768 (1184) */
+export const sealPublicKey = b64(32 + 1184);
+
+/** the most a sealed rotation may hold, before sealing */
+export const MESH_SEAL_MAX_BYTES = 192 * 1024;
+
+/** a new mesh sealed by the door (`sealMeshRotation`) to one computer; `meshId` is the new mesh's, in the clear so a stale one is skipped unopened */
+export interface SealedRotation {
+    meshId: string;
+    x25519: string;
+    mlKemCiphertext: string;
+    iv: string;
+    ciphertext: string;
+}
+export const sealedRotation: Codec<SealedRotation> = object({
+    meshId: id,
+    x25519: b64_32,
+    mlKemCiphertext: b64(1088),
+    iv: b64(12),
+    ciphertext: b64([17, MESH_SEAL_MAX_BYTES + 16]),
+});

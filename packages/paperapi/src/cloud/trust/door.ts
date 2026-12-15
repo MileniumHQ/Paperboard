@@ -9,16 +9,18 @@ import type { CloudMeshFactEnvelope, CloudSensitiveAction, WebAuthnAssertionPayl
 import {
     base64UrlDecode,
     base64UrlEncode,
+    concatBytes,
     decodeCbor,
     verifyWebAuthnAssertion,
     verifyWebAuthnRegistration,
     type VerifiedRegistration,
 } from "../webauthn";
 import { canonBytes, canonDigest, canonDigestB64 } from "./canon";
-import { CloudContractError, decode, origin as originCodec, parseJson, type Untrusted } from "./codec";
+import { b64, b64_32, CloudContractError, decode, object, origin as originCodec, parseJson, type Untrusted, untrusted } from "./codec";
 import {
     type Controller,
     type Endorsement,
+    endorsement as endorsementCodec,
     id as idCodec,
     type LinkAnswer,
     linkAnswer as linkAnswerCodec,
@@ -30,12 +32,16 @@ import {
     MESH_FACTS_MAX_BYTES,
     MESH_PASSKEYS_MAX,
     MESH_REMOVED_MAX,
+    MESH_SEAL_MAX_BYTES,
     type McpGrant,
     meshInfo as meshInfoCodec,
     type RemovedPasskey,
     removedKey,
     type ReportedPasskey,
     reportedPasskeys as reportedPasskeysCodec,
+    sealPublicKey as sealPublicKeyCodec,
+    type SealedRotation,
+    sealedRotation as sealedRotationCodec,
     type SignedLinkRecord,
     signedLinkRecord as signedLinkRecordCodec,
     type SignedMcpGrant,
@@ -43,12 +49,13 @@ import {
     signedMcpGrant as signedMcpGrantCodec,
     webAuthnAssertion as webAuthnAssertionCodec,
 } from "./contract";
+import { ml_kem768, x25519Pair, x25519Shared } from "./hybrid";
 
 // ---------------------------------------------------------------------------
 // Verified: proof that a check in this file passed
 // ---------------------------------------------------------------------------
 
-export type VerifiedKind = "passkey" | "registration" | "link_approval" | "link_record" | "session" | "computer" | "mcp_grant";
+export type VerifiedKind = "passkey" | "registration" | "link_approval" | "link_record" | "session" | "computer" | "mcp_grant" | "mesh_rotation";
 
 // only this module holds it, so only this module can construct a Verified, even through a cast
 const MINT_TOKEN: unique symbol = Symbol("verified-mint");
@@ -103,6 +110,8 @@ export type VerifiedSession = Verified<"session", { credentialId: string; sessio
 /** the computer a browser reached is in a mesh its owner's passkey endorsed, and signed this session */
 export type VerifiedComputer = Verified<"computer", { computerId: string; daemonKey: string; meshId: string; controller: Controller; sessionDigest: string }>;
 export type VerifiedMcpGrant = Verified<"mcp_grant", { grant: McpGrant; credentialId: string }>;
+/** a controller of mesh `from` endorsed rotation `meshId`, sealed to this computer */
+export type VerifiedMeshRotation = Verified<"mesh_rotation", { from: string; meshId: string; credentialId: string }>;
 
 // ---------------------------------------------------------------------------
 // Purposes: every challenge a passkey ever signs
@@ -985,4 +994,124 @@ export async function openMeshFacts(opts: { envelope: CloudMeshFactEnvelope; mes
         throw new CloudContractError("bad_signature", "envelope.ciphertext", "doesn't open with this mesh's secret");
     }
     return parseJson(new TextDecoder("utf-8", { fatal: true }).decode(plain), MESH_FACTS_MAX_BYTES, "facts");
+}
+
+// ---------------------------------------------------------------------------
+// Mesh rotation through Cloud: sealed to each computer that stays, endorsed by a passkey
+// ---------------------------------------------------------------------------
+
+const X25519_PKCS8_BYTES = 48;
+const ML_KEM_SEED_BYTES = 64;
+let sealSecrets: (key: SealKey) => { x25519: CryptoKey; mlKem: Uint8Array };
+
+/**
+ * A computer's own seal key, X25519 and ML-KEM-768: made once and kept with
+ * its trust. Its public half goes out in the computer's signed facts; a
+ * rotation sealed to it opens only on this computer.
+ */
+export class SealKey {
+    readonly #x25519: CryptoKey;
+    readonly #mlKem: Uint8Array;
+    readonly #stored: string;
+    private constructor(x25519: CryptoKey, mlKem: Uint8Array, stored: string, readonly publicKey: string) {
+        this.#x25519 = x25519;
+        this.#mlKem = mlKem;
+        this.#stored = stored;
+    }
+
+    static async create(): Promise<SealKey> {
+        const pair = (await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])) as CryptoKeyPair;
+        const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+        return SealKey.fromStored(base64UrlEncode(concatBytes(pkcs8, crypto.getRandomValues(new Uint8Array(ML_KEM_SEED_BYTES)))));
+    }
+
+    /** the key as `export` gave it */
+    static async fromStored(stored: string): Promise<SealKey> {
+        const raw = base64UrlDecode(stored);
+        if (raw.length !== X25519_PKCS8_BYTES + ML_KEM_SEED_BYTES) throw new CloudContractError("malformed", "sealKey");
+        const x25519 = await crypto.subtle.importKey("pkcs8", raw.slice(0, X25519_PKCS8_BYTES), { name: "X25519" }, true, ["deriveBits"]);
+        // WebCrypto has no public-from-private for X25519; the JWK carries both
+        const jwk = await crypto.subtle.exportKey("jwk", x25519);
+        if (!jwk.x) throw new CloudContractError("malformed", "sealKey", "no public half");
+        const kem = ml_kem768.keygen(raw.slice(X25519_PKCS8_BYTES));
+        return new SealKey(x25519, kem.secretKey, stored, base64UrlEncode(concatBytes(base64UrlDecode(jwk.x), kem.publicKey)));
+    }
+
+    /** for the trust file only */
+    export(): string {
+        return this.#stored;
+    }
+
+    static {
+        sealSecrets = (key) => ({ x25519: key.#x25519, mlKem: key.#mlKem });
+    }
+}
+
+/** what a sealed rotation holds: the new mesh whole, and the touch that endorsed it */
+const rotationContents = object({ key: b64(48), secret: b64_32, record: signedLinkRecordCodec, endorsement: endorsementCodec });
+
+async function rotationKey(shared: Uint8Array, sealed: Pick<SealedRotation, "meshId" | "x25519" | "mlKemCiphertext">, to: string): Promise<CryptoKey> {
+    const ikm = await crypto.subtle.importKey("raw", Uint8Array.from(shared), "HKDF", false, ["deriveKey"]);
+    const salt = canonBytes("pb-mesh-rotation-v1", [to, sealed.meshId, sealed.x25519, sealed.mlKemCiphertext]);
+    return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: new Uint8Array() }, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+/**
+ * Seals a mesh this computer rotated to, with its secret and the passkey
+ * touch that endorsed it, to one computer's published seal key (`to`).
+ */
+export async function sealMeshRotation(opts: { to: string; mesh: MeshState; secret: string; endorsement: Endorsement }): Promise<SealedRotation> {
+    const signed = Verified.expect(opts.mesh.record, "link_record");
+    const meshId = opts.mesh.meshKey.meshId;
+    if (signed.record.meshId !== meshId || opts.endorsement.meshId !== meshId) throw new CloudContractError("wrong_target", "mesh", "an endorsement or record of another mesh");
+    const to = sealPublicKeyCodec(opts.to, "to");
+    const raw = base64UrlDecode(to);
+    const own = await x25519Pair();
+    const x25519Bits = await x25519Shared(own.privateKey, base64UrlEncode(raw.slice(0, 32)));
+    const { cipherText, sharedSecret } = ml_kem768.encapsulate(raw.slice(32));
+    const head = { meshId, x25519: own.publicKey, mlKemCiphertext: base64UrlEncode(cipherText) };
+    const plain = new TextEncoder().encode(JSON.stringify({ key: await opts.mesh.meshKey.exportForPairing(), secret: opts.secret, record: signed, endorsement: opts.endorsement }));
+    if (plain.length > MESH_SEAL_MAX_BYTES) throw new CloudContractError("too_large", "rotation");
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await rotationKey(concatBytes(x25519Bits, sharedSecret), head, to);
+    const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain));
+    return { ...head, iv: base64UrlEncode(iv), ciphertext: base64UrlEncode(ciphertext) };
+}
+
+/**
+ * Opens a rotation sealed to this computer, as Cloud handed it over: the new
+ * mesh verifies under its own key, and one of the passkeys this computer's
+ * mesh (`current`) trusts endorsed exactly that mesh. Which mesh to keep is
+ * still settleMesh's rule; this only says the offer is real.
+ */
+export async function openMeshRotation(opts: { sealed: Untrusted; sealKey: SealKey; current: VerifiedLinkRecord }): Promise<{
+    rotation: VerifiedMeshRotation;
+    mesh: MeshState;
+    secret: string;
+    endorsement: Endorsement;
+}> {
+    const { meshId: from, controllers, rp } = anchors(opts.current, "current");
+    const sealed = decode(sealedRotationCodec, opts.sealed, "rotation");
+    const own = sealSecrets(opts.sealKey);
+    const x25519Bits = await x25519Shared(own.x25519, sealed.x25519);
+    const kemSecret = ml_kem768.decapsulate(base64UrlDecode(sealed.mlKemCiphertext), own.mlKem);
+    const key = await rotationKey(concatBytes(x25519Bits, kemSecret), sealed, opts.sealKey.publicKey);
+    let plain: Uint8Array;
+    try {
+        plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: base64UrlDecode(sealed.iv) }, key, base64UrlDecode(sealed.ciphertext)));
+    } catch {
+        throw new CloudContractError("bad_signature", "rotation.ciphertext", "wasn't sealed to this computer");
+    }
+    const contents = decode(rotationContents, parseJson(new TextDecoder("utf-8", { fatal: true }).decode(plain), MESH_SEAL_MAX_BYTES, "rotation"), "rotation");
+    const meshKey = await MeshKey.fromPairing(contents.key);
+    if (meshKey.meshId !== sealed.meshId) throw new CloudContractError("wrong_target", "rotation.meshId");
+    const record = await verifyLinkRecord({ signed: untrusted(contents.record), meshKey });
+
+    const e = contents.endorsement;
+    if (e.meshId !== meshKey.meshId || e.assertion.rawId !== e.credentialId) throw new CloudContractError("wrong_target", "rotation.endorsement", "an endorsement of another mesh");
+    const controller = controllers.find((c) => c.credentialId === e.credentialId);
+    if (!controller) throw new CloudContractError("wrong_target", "rotation.endorsement", "not a passkey this computer trusts");
+    const purpose: Purpose = { kind: "link", approvalId: e.approvalId, nonce: e.nonce, secretHash: e.secretHash, meshId: e.meshId };
+    await checkAssertion({ purpose, assertion: e.assertion, publicKeyCose: controller.publicKeyCose, rp, path: "rotation.endorsement" });
+    return { rotation: mint("mesh_rotation", { from, meshId: meshKey.meshId, credentialId: e.credentialId }), mesh: { meshKey, record }, secret: contents.secret, endorsement: e };
 }

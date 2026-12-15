@@ -4,7 +4,6 @@
 // session, and only after the door has verified its digest; a session hands
 // nothing to its `dispatch` before the peer's encrypted ready, and the first
 // bad frame closes it for good.
-import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import { base64UrlDecode, base64UrlEncode, concatBytes } from "../webauthn";
 import { b64, b64_32, CloudContractError, type Codec, decode, int, list, object, oneOf, parseJson, text, type Untrusted, untrusted } from "./codec";
 import { credentialId, ed25519Signature, id, listedComputer, webAuthnAssertion } from "./contract";
@@ -21,6 +20,7 @@ import {
     verifyComputer,
     verifySessionTouch,
 } from "./door";
+import { ml_kem768, x25519Pair, x25519Shared } from "./hybrid";
 
 /** the largest encrypted frame either side accepts, before base64url */
 export const SESSION_MAX_FRAME_BYTES = 1024 * 1024;
@@ -98,18 +98,6 @@ interface SessionKeys {
 
 const C2D = 1;
 const D2C = 2;
-
-async function x25519Pair(): Promise<{ privateKey: CryptoKey; publicKey: string }> {
-    const pair = (await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])) as CryptoKeyPair;
-    return { privateKey: pair.privateKey, publicKey: base64UrlEncode(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))) };
-}
-
-async function x25519Shared(privateKey: CryptoKey, peer: string): Promise<Uint8Array> {
-    const peerKey = await crypto.subtle.importKey("raw", base64UrlDecode(peer), { name: "X25519" }, false, []);
-    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: peerKey }, privateKey, 256));
-    if (bits.every((b) => b === 0)) throw new CloudContractError("bad_proof", "x25519", "a small-order key");
-    return bits;
-}
 
 /** the two directions' AES-256-GCM keys, salted with the session digest the door verified */
 async function sessionKeys(sharedSecret: Uint8Array, transcript: SessionTranscript, proof: { session: VerifiedSession } | { computer: VerifiedComputer }): Promise<SessionKeys> {
