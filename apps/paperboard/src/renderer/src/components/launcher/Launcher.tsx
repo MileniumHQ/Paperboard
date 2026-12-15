@@ -18,6 +18,8 @@ import styles from "./Launcher.module.css";
 import { t } from "../../../../shared/lang";
 
 export interface LauncherProps {
+    /** shows Paperboard Cloud's Account button (AppProps.cloud) */
+    cloud: boolean;
     computers: ComputerInfo[];
     /** the computers are known; until then `computers` is a placeholder */
     computersLoaded: boolean;
@@ -278,7 +280,9 @@ const Launcher: Component<LauncherProps> = (props) => {
                 </div>
                 <PaperText preset="hint" class={`${styles.version} ${motion.fades}`}>{versionLabel()}</PaperText>
                 <div class={`${styles.settings} ${motion.fades}`}>
-                    <AccountButton />
+                    <Show when={props.cloud}>
+                        <AccountButton />
+                    </Show>
                     <PaperButton size="tiny" variant="text" onClick={() => props.onOpenSettings()}>
                         <PaperIcon>settings</PaperIcon>
                         {t("launcher.settings")}
