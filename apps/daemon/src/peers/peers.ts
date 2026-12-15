@@ -54,6 +54,8 @@ interface Kept {
     untold: string[];
     /** removals here the mesh key hasn't rotated past yet; each rotation pays those owed when it began */
     rotationsOwed: number;
+    /** this computer left its computers, and its mesh hasn't been reset to a lone one since */
+    resetOwed: boolean;
     /** this computer's name, given before it had a list to say it in */
     name?: string;
     customIcon?: PaperSymbol | null;
@@ -69,6 +71,7 @@ const isPrints = (value: unknown) => value === undefined || (Array.isArray(value
 const isKept = (read: unknown) =>
     isRecord(read) && isPrints(read.over) && isPrints(read.untold)
     && (read.rotationsOwed === undefined || (typeof read.rotationsOwed === "number" && Number.isSafeInteger(read.rotationsOwed) && read.rotationsOwed >= 0))
+    && (read.resetOwed === undefined || typeof read.resetOwed === "boolean")
     && (read.reach === undefined || (isRecord(read.reach) && Object.values(read.reach).every(isRecord)))
     && (read.customIcon === undefined || read.customIcon === null || isComputerIcon(read.customIcon))
     && (read.name === undefined || typeof read.name === "string");
@@ -138,8 +141,8 @@ export class Peers extends EventEmitter {
     private running = false;
     private telling: ReturnType<typeof setTimeout> | null = null;
     private mesh: MeshPort | null = null;
-    private rotating = false;
-    private rotationError: string | null = null;
+    private paying: Promise<void> | null = null;
+    private meshError: string | null = null;
 
     constructor(private readonly options: PeersOptions) {
         super();
@@ -152,6 +155,7 @@ export class Peers extends EventEmitter {
             over: kept.over ?? [],
             untold: kept.untold ?? [],
             rotationsOwed: kept.rotationsOwed ?? 0,
+            resetOwed: kept.resetOwed ?? false,
             ...(kept.name ? { name: kept.name } : {}),
         };
         options.auth.on("revoked", this.onRevoked);
@@ -241,12 +245,12 @@ export class Peers extends EventEmitter {
     /** Hands the shared mesh to pairing; set once, by Cloud. */
     useMesh(port: MeshPort): void {
         this.mesh = port;
-        this.payRotation();
+        this.startPayingMesh();
     }
 
-    /** why the mesh key still hasn't rotated past a computer taken out here, while it hasn't; retried every round */
+    /** why the mesh still isn't renewed after a computer was taken out here, or this one left, while it isn't; retried every round */
     rotationProblem(): string | null {
-        return this.rotationError;
+        return this.meshError;
     }
 
     /** The mesh changed here: every computer is told now, not at the next round. */
@@ -344,6 +348,8 @@ export class Peers extends EventEmitter {
         if (stands.gone) throw leftAgain();
         // it was removed from these computers' list, or this one from its: the old ones are over
         if (answer.fresh) this.leave();
+        // the mesh this one left is gone before another is joined, or a later reset would undo the join
+        await this.payMesh();
         // the group's mesh, or this one's when only this one is linked: before anything of theirs is kept
         if (answer.mesh !== undefined && this.mesh) await this.mesh.take(answer.mesh, "join");
         this.joined(print);
@@ -786,32 +792,52 @@ export class Peers extends EventEmitter {
         this.save({ rotationsOwed: this.kept.rotationsOwed + 1, ...(tell ? { untold: [...this.kept.untold, print].slice(-OVER_MAX) } : {}) });
         this.list.end(key, this.ownPrint());
         this.settle();
-        this.payRotation();
+        this.startPayingMesh();
     }
 
-    /** Rotates the mesh key while a removal here is owed one: on the removal, once the mesh is handed in, and every round until it's done. */
-    private payRotation(): void {
-        const owed = this.kept.rotationsOwed;
-        if (!owed || !this.mesh || this.rotating) return;
-        this.rotating = true;
-        this.mesh.rotate().then(
-            () => {
-                this.rotating = false;
+    /**
+     * Renews the mesh while it's owed: a lone one after this computer left,
+     * then a new key for removals here. On a change, once the mesh is handed
+     * in, and every round until it's done; one payment runs at a time.
+     */
+    private payMesh(): Promise<void> {
+        if (this.mesh && !this.paying && this.owesMesh()) this.paying = this.payOwed(this.mesh);
+        return this.paying ?? Promise.resolve();
+    }
+
+    private owesMesh(): boolean {
+        return this.kept.resetOwed || this.kept.rotationsOwed > 0;
+    }
+
+    // runs only while something is owed, and lets go in the same step that finds nothing more is: what's owed after starts a new payment
+    private async payOwed(mesh: MeshPort): Promise<void> {
+        try {
+            do {
+                if (this.kept.resetOwed) {
+                    await mesh.reset();
+                    this.save({ resetOwed: false });
+                    continue;
+                }
+                const owed = this.kept.rotationsOwed;
+                await mesh.rotate();
                 // a removal while it ran is owed a rotation of its own
                 this.save({ rotationsOwed: Math.max(0, this.kept.rotationsOwed - owed) });
-                const wasFailing = this.rotationError !== null;
-                this.rotationError = null;
-                if (wasFailing) this.emit("change");
-                this.payRotation();
-            },
-            (err) => {
-                this.rotating = false;
-                // quiet: the failure stands in rotationProblem() and the next round tries again
-                logger.error("[peers] the mesh key wasn't rotated after a computer was taken out:", err);
-                this.rotationError = err instanceof Error ? err.message : String(err);
-                this.emit("change");
-            },
-        );
+            } while (this.owesMesh());
+        } catch (err) {
+            this.paying = null;
+            this.meshError = errorMessage(err);
+            this.emit("change");
+            throw err;
+        }
+        this.paying = null;
+        if (this.meshError === null) return;
+        this.meshError = null;
+        this.emit("change");
+    }
+
+    private startPayingMesh(): void {
+        // quiet: the failure stands in rotationProblem() and the next round tries again
+        this.payMesh().catch((err) => logger.error("[peers] the mesh wasn't renewed:", err));
     }
 
     private meshField(): { mesh?: unknown } {
@@ -856,16 +882,15 @@ export class Peers extends EventEmitter {
     // computer starts a lone, unlinked one.
     private leave(): void {
         const left = this.others();
+        // owed before anything is dropped, and paid until it's done: a crash never keeps the group's mesh key here
+        this.save({ rotationsOwed: 0, resetOwed: true });
         const key = computerKey(this.ownPrint());
         const own = this.list.get(key);
         if (own) this.save({ customIcon: factsIn(own).customIcon ?? null });
         this.list.end(key, this.ownPrint());
         this.list.keepOnly([key, ...this.list.all().filter((line) => isLocationLine(line) || isHomeLine(line)).map((line) => line.key)]);
-        // a lone mesh of its own: no removal is owed a rotation anymore
-        this.save({ rotationsOwed: 0 });
-        this.rotationError = null;
-        this.mesh?.reset().catch((err) => logger.error("[peers] this computer's mesh wasn't reset after it left:", err));
         this.settle(left);
+        this.startPayingMesh();
     }
 
     // The list changed: exactly its computers are let in, the app hears, and
@@ -912,7 +937,7 @@ export class Peers extends EventEmitter {
         catch (err) { logger.error("[peers] where this computer is wasn't kept:", err); }
         for (const line of this.others()) this.ask(printIn(line));
         for (const print of this.kept.untold) this.ask(print);
-        this.payRotation();
+        this.startPayingMesh();
     }
 
     private ask(print: string): void {
