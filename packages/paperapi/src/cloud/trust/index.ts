@@ -13,6 +13,7 @@ export {
     MESH_LINEAGE_MAX,
     MeshKey,
     type MeshState,
+    type SettlingMesh,
     meshIdOf,
     openMeshFacts,
     openMeshRotation,

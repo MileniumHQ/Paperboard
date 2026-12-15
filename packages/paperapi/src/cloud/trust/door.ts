@@ -782,13 +782,13 @@ export class MeshKey {
     async merge(a: VerifiedLinkRecord, b: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
         const ra = this.#current(a);
         const rb = this.#current(b);
-        if (ra.epoch !== rb.epoch) return ra.epoch > rb.epoch ? this.absorb(a, b) : this.absorb(b, a);
+        if (ra.epoch !== rb.epoch) return ra.epoch > rb.epoch ? this.absorb(a, rb.removed) : this.absorb(b, ra.removed);
         const da = hex(await canonDigest("pb-link-record-v1", linkRecordFields(ra)));
         const db = hex(await canonDigest("pb-link-record-v1", linkRecordFields(rb)));
         if (da === db) return a;
         if (ra.linked === null || rb.linked === null) {
-            if (ra.linked === null && rb.linked === null) return da > db ? this.absorb(a, b) : this.absorb(b, a);
-            return ra.linked === null ? this.absorb(a, b) : this.absorb(b, a);
+            if (ra.linked === null && rb.linked === null) return da > db ? this.absorb(a, rb.removed) : this.absorb(b, ra.removed);
+            return ra.linked === null ? this.absorb(a, rb.removed) : this.absorb(b, ra.removed);
         }
         const highRecord = da > db ? ra : rb;
         const shared = ra.controllers.filter((c) => rb.controllers.some((d) => sameAdd(c, d)));
@@ -796,13 +796,12 @@ export class MeshKey {
     }
 
     /**
-     * `kept`, which won over `other` (of this mesh or one it rotated from),
-     * with `other`'s removals too: itself when it has them all already. The
-     * new epoch is past every removal it holds, `other`'s too.
+     * `kept` with `removals` too: itself when it has them all already. The
+     * new epoch is past every removal it holds.
      */
-    async absorb(kept: VerifiedLinkRecord, other: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
+    async absorb(kept: VerifiedLinkRecord, removals: readonly RemovedPasskey[]): Promise<VerifiedLinkRecord> {
         const record = this.#current(kept);
-        const removed = removedUnion(record.removed, Verified.expect(other, "link_record").record.removed);
+        const removed = removedUnion(record.removed, removals);
         if (removed.length === record.removed.length) return kept;
         const epoch = Math.max(record.epoch, ...removed.map((r) => r.since)) + 1;
         return this.#signRecord({ ...without(record, [], removed), epoch });
@@ -813,6 +812,16 @@ export class MeshKey {
 export interface MeshState {
     meshKey: MeshKey;
     record: VerifiedLinkRecord;
+}
+
+/**
+ * A mesh offered to settle, with the passkeys its computer removed itself.
+ * Only those cross to another mesh: a computer taken out keeps the old key,
+ * so a removal it signed there and a lagging computer heard says nothing for
+ * the mesh that replaced it.
+ */
+export interface SettlingMesh extends MeshState {
+    removedHere: readonly RemovedPasskey[];
 }
 
 const memberFields = (meshId: string, computerId: string, daemonKey: string, name: string) => [meshId, computerId, daemonKey, name];
@@ -837,11 +846,12 @@ export async function verifyLinkRecord(opts: { signed: Untrusted; meshKey: MeshK
  *   epoch, then the greater mesh id. `lostRotation` says the current one lost:
  *   a computer whose own unpair was in it rotates again from the winner.
  * - unrelated meshes: refused; joining is pairing's own rule.
- * The winner always takes the loser's removed passkeys too (`MeshKey.absorb`),
- * so a removal on a mesh that lost still holds; `kept` is "merged" when that
- * made a new record.
+ * The same mesh keeps both records' removals. Across meshes, the winner
+ * takes the passkeys the loser's computer removed itself (`removedHere`), so
+ * a removal made on a mesh that lost still holds, and one only heard there
+ * stays there. `kept` is "merged" when that made a new record.
  */
-export async function settleMesh(current: MeshState, offered: MeshState): Promise<MeshState & { kept: "current" | "offered" | "merged"; lostRotation: boolean }> {
+export async function settleMesh(current: SettlingMesh, offered: SettlingMesh): Promise<MeshState & { kept: "current" | "offered" | "merged"; lostRotation: boolean }> {
     const own = (state: MeshState, path: string) => {
         const record = Verified.expect(state.record, "link_record").record;
         if (record.meshId !== state.meshKey.meshId) throw new CloudContractError("wrong_target", path, "a record of another mesh than its key");
@@ -849,8 +859,8 @@ export async function settleMesh(current: MeshState, offered: MeshState): Promis
     };
     const c = own(current, "current");
     const o = own(offered, "offered");
-    const win = async (winner: MeshState, loser: MeshState, lostRotation: boolean) => {
-        const record = await winner.meshKey.absorb(winner.record, loser.record);
+    const win = async (winner: SettlingMesh, loser: SettlingMesh, lostRotation: boolean) => {
+        const record = await winner.meshKey.absorb(winner.record, loser.removedHere);
         const kept = record === current.record ? "current" : record === offered.record ? "offered" : "merged";
         return { meshKey: winner.meshKey, record, kept, lostRotation } as const;
     };
@@ -879,12 +889,13 @@ export async function settleMesh(current: MeshState, offered: MeshState): Promis
  */
 export async function settleRelayedRecord(current: MeshState, relayed: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
     const mine = Verified.expect(current.record, "link_record").record;
-    const settled = await settleMesh(current, { meshKey: current.meshKey, record: relayed });
+    // the same mesh: what either side removed itself doesn't come into it
+    const settled = await settleMesh({ ...current, removedHere: [] }, { meshKey: current.meshKey, record: relayed, removedHere: [] });
     const next = Verified.expect(settled.record, "link_record").record;
     const sameTarget = next.linked === null || (mine.linked !== null && next.linked.cloudOrigin === mine.linked.cloudOrigin
         && next.linked.appOrigin === mine.linked.appOrigin && next.linked.accountId === mine.linked.accountId);
     const takesAway = sameTarget && next.controllers.every((c) => mine.controllers.some((d) => sameAdd(c, d)));
-    return takesAway ? settled.record : current.meshKey.absorb(current.record, relayed);
+    return takesAway ? settled.record : current.meshKey.absorb(current.record, Verified.expect(relayed, "link_record").record.removed);
 }
 
 /** a linked record's controllers and passkey site; an unlinked mesh trusts no passkey */

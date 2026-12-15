@@ -379,9 +379,10 @@ describe("the merge rule", () => {
 
     test("a rotation wins over the mesh it came from, however far that one went on", async () => {
         const current = await meshAt(three, THREE_SIGNATURE);
-        const rotated = await current.meshKey.rotate(current.record);
-        // a computer that missed the rotation kept changing the old mesh
-        const stale = { meshKey: current.meshKey, record: await current.meshKey.removePasskey(await current.meshKey.removePasskey(current.record, fill(2)), fill(3)) };
+        const rotated = { ...(await current.meshKey.rotate(current.record)), removedHere: [] };
+        // a computer that missed the rotation kept changing the old mesh, removing two passkeys itself
+        const record = await current.meshKey.removePasskey(await current.meshKey.removePasskey(current.record, fill(2)), fill(3));
+        const stale = { meshKey: current.meshKey, record, removedHere: recordOf(record).removed };
         expect(recordOf(stale.record).epoch).toBeGreaterThan(recordOf(rotated.record).epoch);
         // its removals still hold in the rotation, the same record on both sides
         const onStale = await settleMesh(stale, rotated);
@@ -391,13 +392,22 @@ describe("the merge rule", () => {
         expect(recordOf(onStale.record)).toMatchObject({ meshId: rotated.meshKey.meshId, epoch: 5, controllers: [three.controllers[2]] });
         expect(signatureOf(onStale.record)).toBe(signatureOf(onRotated.record));
         // a rotation already holding them is kept as it is
-        expect(await settleMesh(onStale, stale)).toMatchObject({ kept: "current", record: onStale.record });
+        expect(await settleMesh({ ...onStale, removedHere: [] }, stale)).toMatchObject({ kept: "current", record: onStale.record });
+    });
+
+    test("a removal the old mesh only heard stays there: what the old key signs can't unlink the rotation", async () => {
+        const current = await meshAt(three, THREE_SIGNATURE);
+        const rotated = { ...(await current.meshKey.rotate(current.record)), removedHere: [] };
+        // a computer taken out still holds the old key: it unlinks the old mesh, and a computer that missed the rotation hears it
+        const heard = { meshKey: current.meshKey, record: await current.meshKey.unlink(current.record), removedHere: [] };
+        expect(await settleMesh(heard, rotated)).toMatchObject({ kept: "offered", meshKey: rotated.meshKey, record: rotated.record });
+        expect(await settleMesh(rotated, heard)).toMatchObject({ kept: "current", meshKey: rotated.meshKey, record: rotated.record });
     });
 
     test("two rotations of one mesh settle on the same one everywhere, and the loser knows", async () => {
         const start = await meshAt(record, RECORD_SIGNATURE);
-        const x = await start.meshKey.rotate(start.record);
-        const y = await start.meshKey.rotate(start.record);
+        const x = { ...(await start.meshKey.rotate(start.record)), removedHere: [] };
+        const y = { ...(await start.meshKey.rotate(start.record)), removedHere: [] };
         const onX = await settleMesh(x, y);
         const onY = await settleMesh(y, x);
         expect(onX.meshKey.meshId).toBe(onY.meshKey.meshId);
@@ -407,11 +417,12 @@ describe("the merge rule", () => {
     test("the same mesh merges, and an unrelated mesh is refused", async () => {
         const { meshKey, record: start } = await meshAt(three, THREE_SIGNATURE);
         const unlinked = await meshKey.unlink(start);
-        expect(await settleMesh({ meshKey, record: start }, { meshKey, record: unlinked })).toMatchObject({ kept: "offered", record: unlinked });
+        const settling = (state: MeshState) => ({ ...state, removedHere: [] });
+        expect(await settleMesh(settling({ meshKey, record: start }), settling({ meshKey, record: unlinked }))).toMatchObject({ kept: "offered", record: unlinked });
         const stranger = await MeshKey.create();
-        expect(await refusal(() => settleMesh({ meshKey, record: start }, stranger))).toBe("wrong_target");
+        expect(await refusal(() => settleMesh(settling({ meshKey, record: start }), settling(stranger)))).toBe("wrong_target");
         // a record paired with a key it doesn't belong to
-        expect(await refusal(() => settleMesh({ meshKey, record: start }, { meshKey: stranger.meshKey, record: start }))).toBe("wrong_target");
+        expect(await refusal(() => settleMesh(settling({ meshKey, record: start }), settling({ meshKey: stranger.meshKey, record: start })))).toBe("wrong_target");
     });
 });
 

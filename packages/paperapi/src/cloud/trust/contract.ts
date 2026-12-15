@@ -266,7 +266,7 @@ export interface SignedLinkRecord {
     signature: string;
 }
 const trustedPasskey: Codec<TrustedPasskey> = object({ credentialId, publicKeyCose, since: int(1) });
-const removedPasskey: Codec<RemovedPasskey> = object({ credentialId, since: int(1) });
+export const removedPasskey: Codec<RemovedPasskey> = object({ credentialId, since: int(1) });
 /** the order removals are kept in: by credential, then by when it was added */
 export const removedKey = (r: RemovedPasskey) => `${r.credentialId}.${String(r.since).padStart(16, "0")}`;
 export const linkRecord: Codec<LinkRecord> = (value, path) => {

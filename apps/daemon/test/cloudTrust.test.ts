@@ -637,9 +637,10 @@ describe("trust through Cloud alone", () => {
                 peerIdentityKey: async (id) => keys.get(id) ?? null,
                 fetchImpl: toFacts as typeof fetch,
             });
-        /** an envelope a's own keys seal, as if a said it: only a's computer could make one */
+        /** an envelope a's own keys seal on this mesh, as if a said it: only a computer that holds them could make one */
+        const meshSecret = a.meshSecretBytes();
         const sayAsA = async (facts: unknown) =>
-            sealMeshFacts({ meshId, computerId: a.computerId(), version: Date.now() + 1_000_000, now: Date.now(), meshSecret: a.meshSecretBytes(), identityKey: (await a.getIdentityKeyPair()).privateKey, facts });
+            sealMeshFacts({ meshId, computerId: a.computerId(), version: Date.now() + 1_000_000, now: Date.now(), meshSecret, identityKey: (await a.getIdentityKeyPair()).privateKey, facts });
         return { a, b, dirB, owner, laptop, device, kept, rotations, facts, meshId, cloudOrigin: device.cloud.url, syncA: sync(dirA, a), syncB: sync(dirB, b), sayAsA };
     }
     const controllersOf = async (store: CloudTrustStore) => (await store.link())?.controllers.map((c) => c.credentialId).sort() ?? null;
@@ -662,20 +663,67 @@ describe("trust through Cloud alone", () => {
         expect(b.isLinked()).toBe(false);
     });
 
-    test("a flood of revocations through Cloud never lets one go unseen: past the limit every grant is refused", async () => {
-        const { a, b, dirB, kept, syncB, sayAsA } = await overCloud();
+    test("a flood of revocations from the old key holds grants back only until the rotation reaches the computer", async () => {
+        const { a, b, dirB, owner, device, kept, rotations, syncB, sayAsA } = await overCloud();
+        const gone = await freshStore();
+        await hand(a, gone, "join");
+        await a.rotateMesh();
+        await linkGenuinely(a, owner, device);
         const start = Date.now();
         b.revokeGrant(fill(14));
         setSystemTime(new Date(start + 60_000));
-        // a's own keys, as a computer taken out with the old ones could: more revocations than b keeps, all outlasting b's own
+        // the old mesh's keys, as the computer taken out still holds them: more revocations than b keeps, all outlasting b's own
         const flood = Array.from({ length: 1024 }, () => ({ grantId: base64UrlEncode(crypto.getRandomValues(new Uint8Array(32))), until: Date.now() + MCP_GRANT_MAX_MS }));
-        kept.set(a.computerId(), await sayAsA({ lines: [], record: a.handover()!.record, revokedGrants: flood }));
+        kept.set(a.computerId(), await sayAsA({ lines: [], record: gone.handover()!.record, revokedGrants: flood }));
         expect(await syncB.pullNow()).toMatchObject({ applied: 1, rejected: 0, changed: true });
+        // on the old mesh, none goes unseen: past the limit every grant is refused
         expect(b.grantsRefusedUntil()).toBe(start + MCP_GRANT_MAX_MS);
         expect((await freshStore(dirB)).grantsRefusedUntil()).toBe(start + MCP_GRANT_MAX_MS);
-        // once b's revocation would have run out, grants are judged one by one again
-        setSystemTime(new Date(start + MCP_GRANT_MAX_MS));
+        // a grant of the old mesh never holds on the new one, so neither do its revocations
+        rotations.push(await a.sealRotation(b.sealPublicKey()));
+        expect(await syncB.takeRotations()).toBe(true);
         expect(b.grantsRefusedUntil()).toBeNull();
+        expect(b.handover()!.revokedGrants).toEqual([]);
+        expect((await freshStore(dirB)).grantsRefusedUntil()).toBeNull();
+        // and the new mesh's own still travel
+        a.revokeGrant(fill(15));
+        expect(await hand(a, b, "sync")).toBe(true);
+        expect(b.isRevoked(fill(15))).toBe(true);
+    });
+
+    test("what the old key removes stays on the old mesh; what a computer that missed the rotation removed itself comes along", async () => {
+        const { a, b, owner, laptop, device, rotations, syncB } = await overCloud();
+        const gone = await freshStore();
+        await hand(a, gone, "join");
+        await a.rotateMesh();
+        await linkGenuinely(a, owner, device);
+        // taken out, it still holds the old key: it removes the laptop's passkey there, and b, which missed the rotation, hears it
+        await gone.removePasskey(laptop.credentialId);
+        expect(await b.takeRecord(untrusted(gone.handover()!.record), untrusted([]))).toBe(true);
+        expect(await controllersOf(b)).toEqual([owner.credentialId]);
+        // handed to the rotated mesh over pairing, it stays behind
+        await expectTrustUnchanged(() => trustOf(a), () => hand(b, a, "sync"));
+        // and when the rotation reaches b, b moves to the rotated mesh as it is
+        rotations.push(await a.sealRotation(b.sealPublicKey()));
+        expect(await syncB.takeRotations()).toBe(true);
+        expect(await controllersOf(b)).toEqual([owner.credentialId, laptop.credentialId].sort());
+        expect(b.handover()!.record).toEqual(a.handover()!.record);
+
+        // a removal b made itself while it missed a rotation is the owner's: it holds on the rotated mesh, either way it travels
+        for (const via of ["pairing", "cloud"] as const) {
+            const { a, b, owner, laptop, device, rotations, syncB } = await overCloud();
+            await a.rotateMesh();
+            await linkGenuinely(a, owner, device);
+            await b.removePasskey(laptop.credentialId);
+            if (via === "pairing") await hand(b, a, "sync");
+            else {
+                rotations.push(await a.sealRotation(b.sealPublicKey()));
+                expect(await syncB.takeRotations()).toBe(true);
+                await hand(b, a, "sync");
+            }
+            expect(await controllersOf(a)).toEqual([owner.credentialId]);
+            expect(await controllersOf(b)).toEqual([owner.credentialId]);
+        }
     });
 
     test("Cloud can't hold back, replay or forge its way past a removal", async () => {

@@ -286,7 +286,7 @@ describe("removed passkeys", () => {
 		for (let i = 0; i < 3; i++) {
 			await expectTrustUnchanged(trust.read, async () => {
 				const record = await verifyLinkRecord({ signed: await call(cloud, "GET /v1/mesh/record"), meshKey: trust.state.meshKey });
-				const settled = await settleMesh(trust.state, { meshKey: trust.state.meshKey, record });
+				const settled = await settleMesh({ ...trust.state, removedHere: [] }, { meshKey: trust.state.meshKey, record, removedHere: [] });
 				expect(settled.kept).toBe("current");
 				trust.state = settled;
 			});
@@ -698,7 +698,7 @@ describe("mesh rotation through Cloud", () => {
 		const sealed = await sealMeshRotation({ to: sealKey.publicKey, mesh: rotator.state, secret: SECRET, endorsement });
 		const take = async (box: unknown, on: Trust = stays) => {
 			const opened = await openMeshRotation({ sealed: untrusted(box), sealKey, current: on.state.record });
-			const settled = await settleMesh(on.state, opened.mesh);
+			const settled = await settleMesh({ ...on.state, removedHere: [] }, { ...opened.mesh, removedHere: [] });
 			on.state = { meshKey: settled.meshKey, record: settled.record };
 			return opened;
 		};
