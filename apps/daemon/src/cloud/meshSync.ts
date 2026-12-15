@@ -68,6 +68,7 @@ export interface MeshFactsPayload {
     /** the mesh's signed link record as this computer holds it */
     record: unknown;
     revokedGrants: unknown;
+    grantsRefusedUntil: unknown;
 }
 
 const pullAnswer = object({ envelopes: list(meshFactEnvelope, ENVELOPES_MAX) });
@@ -85,6 +86,7 @@ const payloadCodec: Codec<MeshFactsPayload> = object({
     // checked by the trust store, the way a paired computer's handover is
     record: (value) => value,
     revokedGrants: (value) => value,
+    grantsRefusedUntil: (value) => value,
 });
 
 /** a Cloud this computer is listed with, and the mesh it was listed in there */
@@ -230,7 +232,7 @@ export class CloudMeshSync {
         // everything below is read at once, so the record, id and secret are of one mesh
         const own = this.opts.trustStore.handover();
         if (!own) throw new Error("This computer's Cloud trust isn't loaded");
-        const payload: MeshFactsPayload = { lines: this.opts.getLocalFacts(), record: own.record, revokedGrants: own.revokedGrants };
+        const payload: MeshFactsPayload = { lines: this.opts.getLocalFacts(), record: own.record, revokedGrants: own.revokedGrants, grantsRefusedUntil: own.grantsRefusedUntil };
         return sealMeshFacts({
             meshId: this.opts.trustStore.meshView().meshId,
             computerId: this.opts.trustStore.computerId(),
@@ -286,7 +288,7 @@ export class CloudMeshSync {
                 const payload = decode(payloadCodec, opened, "facts");
                 // the mesh changed while this one was opened: the next pull reads the new one
                 if (generation !== this.generation || this.opts.trustStore.meshView().meshId !== link.meshId) break;
-                const meshChanged = await this.opts.trustStore.takeRecord(untrusted(payload.record), untrusted(payload.revokedGrants));
+                const meshChanged = await this.opts.trustStore.takeRecord(untrusted(payload.record), untrusted(payload.revokedGrants), untrusted(payload.grantsRefusedUntil));
                 this.save({ ...this.versions, peers: { ...this.versions.peers, [envelope.computerId]: envelope.version } });
                 if (this.opts.mergePeerFacts(payload.lines) || meshChanged) result.changed = true;
                 result.applied++;

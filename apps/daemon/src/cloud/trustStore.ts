@@ -171,6 +171,8 @@ export interface MeshHandover {
     removedHere: RemovedPasskey[];
     /** of the handed mesh; taken only when this computer keeps that mesh */
     revokedGrants: RevokedGrant[];
+    /** until when the handing computer refuses every grant of that mesh, for revocations it had to let go; 0 for none */
+    grantsRefusedUntil: number;
 }
 const meshHandover = object({
     key: b64(ED25519_PKCS8_BYTES),
@@ -180,6 +182,7 @@ const meshHandover = object({
     endorsement: nullable(endorsementCodec),
     removedHere: list(removedPasskey, MESH_REMOVED_MAX),
     revokedGrants: list(revokedGrant, REVOKED_MAX),
+    grantsRefusedUntil: int(0),
 });
 
 // ---------------------------------------------------------------------------
@@ -390,6 +393,7 @@ export class CloudTrustStore {
             endorsement: stored.endorsement && structuredClone(stored.endorsement),
             removedHere: structuredClone(stored.removedHere),
             revokedGrants: this.liveRevocations(),
+            grantsRefusedUntil: this.grantsRefusedUntil() ?? 0,
         };
     }
 
@@ -488,7 +492,7 @@ export class CloudTrustStore {
                     : mineRecord.epoch === 0 && (theirRecord.epoch > 0 || theirsId > mineId);
                 if (!theirsWins) return false;
                 await this.#take(offered);
-                this.takeRevocations(h.revokedGrants);
+                this.takeRevocations(h.revokedGrants, h.grantsRefusedUntil);
                 return true;
             }
 
@@ -498,14 +502,14 @@ export class CloudTrustStore {
                 // an endorsement counts only for the mesh it endorsed, and is heard even when the record stays
                 const endorsement = mine.endorsement ?? (theirsId === mineId ? offered.endorsement : null);
                 // revocations of the same mesh; one that lost to this mesh has no grant that holds here
-                const revoked = theirsId === mineId && this.takeRevocations(h.revokedGrants);
+                const revoked = theirsId === mineId && this.takeRevocations(h.revokedGrants, h.grantsRefusedUntil);
                 if (settled.kept === "current" && endorsement === mine.endorsement) return revoked;
                 await this.#take({ ...mine, record: settled.record, endorsement });
                 return true;
             }
             // a rotation of this mesh, or a sibling rotation that won over this one
             await this.#take({ ...offered, record: settled.record, removedHere: mine.removedHere });
-            this.takeRevocations(h.revokedGrants);
+            this.takeRevocations(h.revokedGrants, h.grantsRefusedUntil);
             // this computer's own unpair was in the rotation that lost: it holds only if the winner rotates again
             if (settled.lostRotation && mine.rotatedHere) await this.rotateNow();
             return true;
@@ -513,15 +517,16 @@ export class CloudTrustStore {
     }
 
     /**
-     * A computer of this same mesh's signed record and revocations, as they
-     * reached here through Cloud: the record must verify under this mesh's
-     * key, and settles as a paired computer's does. Whether anything changed.
+     * A computer of this same mesh's signed record and revocations (with until
+     * when it refuses every grant), as they reached here through Cloud: the
+     * record must verify under this mesh's key, and settles as a paired
+     * computer's does. Whether anything changed.
      */
-    takeRecord(signed: Untrusted, revoked: Untrusted): Promise<boolean> {
+    takeRecord(signed: Untrusted, revoked: Untrusted, refusedUntil: Untrusted): Promise<boolean> {
         return this.serial(async () => {
             const mine = this.current();
             const record = await verifyLinkRecord({ signed, meshKey: mine.meshKey });
-            const changed = this.takeRevocations(decode(list(revokedGrant, REVOKED_MAX), revoked, "revokedGrants"));
+            const changed = this.takeRevocations(decode(list(revokedGrant, REVOKED_MAX), revoked, "revokedGrants"), decode(int(0), refusedUntil, "grantsRefusedUntil"));
             const next = await settleRelayedRecord(mine, record);
             if (next === mine.record) return changed;
             await this.#take({ ...mine, record: next });
@@ -644,8 +649,8 @@ export class CloudTrustStore {
         return (this.state.mesh?.revokedGrants ?? []).filter((r) => r.until > now).map((r) => ({ ...r }));
     }
 
-    /** revocations of the mesh this computer holds */
-    private takeRevocations(handed: readonly RevokedGrant[]): boolean {
+    /** revocations of the mesh this computer holds, and until when a computer of it refuses every grant */
+    private takeRevocations(handed: readonly RevokedGrant[], refusedUntil = 0): boolean {
         if (this.unreadable) throw this.unreadable;
         const mesh = this.state.mesh;
         if (!mesh) throw new Error("The Cloud trust store isn't loaded yet");
@@ -666,12 +671,14 @@ export class CloudTrustStore {
             merged.set(r.grantId, until);
             added = true;
         }
-        if (!added) return false;
+        // a peer let go of revocations this computer may never have heard: it refuses as long
+        const refused = Math.min(refusedUntil, horizon);
+        if (!added && (refused <= now || refused <= mesh.grantsRefusedUntil)) return false;
         const revokedGrants = [...merged].map(([grantId, until]) => ({ grantId, until })).sort((a, b) => a.until - b.until);
         // never forget a revocation that still counts: past the limit, the
         // soonest to run out are let go and every grant is refused until they would have
         const letGo = revokedGrants.splice(0, Math.max(0, revokedGrants.length - REVOKED_MAX));
-        const grantsRefusedUntil = Math.max(mesh.grantsRefusedUntil, letGo.at(-1)?.until ?? 0);
+        const grantsRefusedUntil = Math.max(mesh.grantsRefusedUntil, letGo.at(-1)?.until ?? 0, refused);
         this.commit({ ...this.state, mesh: { ...mesh, revokedGrants, grantsRefusedUntil } });
         this.changed();
         return true;

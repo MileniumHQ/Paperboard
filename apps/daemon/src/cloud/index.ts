@@ -5,7 +5,7 @@
 // no longer linked to, and serves the local host-authenticated /cloud/*
 // routes the desktop app links, unlinks and inspects trust with.
 
-import { CloudContractError, type Codec, computerIdOf, decode, id, object, origin, parseJson, text, type Untrusted, Verified, untrusted } from "@mileniumhq/paperapi/cloud/trust";
+import { CloudContractError, type Codec, computerIdOf, credentialId, decode, id, object, origin, parseJson, text, type Untrusted, Verified, untrusted } from "@mileniumhq/paperapi/cloud/trust";
 import type * as http from "http";
 import { logger } from "../core/logger";
 import type { PaperCraneAuth } from "../security/auth";
@@ -30,7 +30,7 @@ const LEAVE_RETRY_MAX_MS = 30 * 60_000;
 // what the desktop sends each local route; the link answer is Cloud's and stays Untrusted
 const startBody = object({ cloudOrigin: origin, appOrigin: origin });
 const finishBody = object({ answer: ((value) => untrusted(value)) as Codec<Untrusted>, accountId: text(200) });
-const removeBody = object({ credentialId: text(1024) });
+const removeBody = object({ credentialId });
 const revokeBody = object({ grantId: id });
 const emptyBody = object({});
 

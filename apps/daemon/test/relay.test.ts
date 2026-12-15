@@ -1079,9 +1079,9 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
             setSystemTime(new Date(start + 60_000));
             const record = untrusted(fixture.store.handover()!.record);
             const flood = (n: number) => Array.from({ length: n }, () => ({ grantId: randomB64_32(), until: Date.now() + MCP_GRANT_MAX_MS }));
-            expect(await fixture.store.takeRecord(record, untrusted(flood(1000)))).toBe(true);
+            expect(await fixture.store.takeRecord(record, untrusted(flood(1000)), untrusted(0))).toBe(true);
             expect(fixture.store.grantsRefusedUntil()).toBeNull();
-            expect(await fixture.store.takeRecord(record, untrusted(flood(100)))).toBe(true);
+            expect(await fixture.store.takeRecord(record, untrusted(flood(100)), untrusted(0))).toBe(true);
 
             const until = fixture.store.grantsRefusedUntil();
             expect(until).not.toBeNull();
