@@ -15,9 +15,10 @@ import { isMissingPathError } from "../core/pathContainment";
 import { unrefTimer } from "../core/storage";
 import { decodePathSegments, resolveLocalPanelFile } from "../panels/panelAssets";
 import { buildPanelCsp } from "../panels/panelNet";
-import { pinnedRequest } from "../security/pinnedTls";
+import { pinnedRequest, type PinnedResponse } from "../security/pinnedTls";
 import { remoteHosts, type RemoteEntry } from "../system/remotes";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
+import { errorMessage } from "@mileniumhq/paperapi/errors";
 import type { CraneStream, CraneStreamPeer, RelayTunnelHandlers, TunnelHttpRequest, TunnelHttpResponse, TunnelRpcRequest, TunnelRpcResponse } from "./relayClient";
 
 /**
@@ -27,7 +28,10 @@ import type { CraneStream, CraneStreamPeer, RelayTunnelHandlers, TunnelHttpReque
 export const MAX_TUNNEL_HTTP_BODY = Math.floor(((SESSION_MAX_FRAME_BYTES - 8192) * 3) / 4);
 
 const REMOTE_RPC_TIMEOUT_MS = 30_000;
-const PEER_ASSET_TIMEOUT_MS = 30_000;
+// within the browser's own 30 s for the request, the hops to the computer the tunnel reaches included
+const PEER_ASSET_TIMEOUT_MS = 20_000;
+// an address that hasn't answered by then doesn't hold up the next
+const PEER_ASSET_STAGGER_MS = 1_500;
 // what passes from another computer's answer: what its own daemon set, never a cookie or a redirect
 const PEER_ASSET_HEADERS = ["content-type", "content-length", "cache-control", "etag", "last-modified", "content-security-policy"];
 const MAX_IF_NONE_MATCH_LENGTH = 512;
@@ -230,37 +234,72 @@ async function peerAsset(mesh: MeshComputers, method: string, encoded: string): 
     if (!computer?.token) return plainResponse(404, "Unknown computer");
 
     const route = `/panel/${[panelId, ...subPath].map(encodeURIComponent).join("/")}`;
-    let lastError: unknown;
-    for (const host of remoteHosts(computer)) {
-        const where = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
-        let res: Awaited<ReturnType<typeof pinnedRequest>>;
-        try {
-            res = await pinnedRequest(`https://${where}:${computer.port}${route}`, computer.cert, {
+    let res: PinnedResponse;
+    try {
+        res = await firstAnswer(remoteHosts(computer), (host, signal) => {
+            const where = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+            return pinnedRequest(`https://${where}:${computer.port}${route}`, computer.cert, {
                 method,
                 headers: { Authorization: `Bearer ${computer.token}` },
                 timeoutMs: PEER_ASSET_TIMEOUT_MS,
                 maxBytes: MAX_TUNNEL_HTTP_BODY,
+                signal,
             });
-        } catch (err) {
-            // quiet: its next address is tried, and the last one's failure is answered
-            lastError = err;
-            continue;
-        }
-        if (res.status >= 300 && res.status < 400) return plainResponse(502, `${computer.name ?? computerId} answered with a redirect`);
-        const headers: Record<string, string> = { "x-content-type-options": "nosniff" };
-        for (const name of PEER_ASSET_HEADERS) {
-            const value = res.headers[name];
-            if (typeof value === "string") headers[name] = value;
-        }
-        if (!res.ok) headers["content-type"] = "text/plain";
-        return {
-            status: res.status,
-            headers,
-            bodyBase64: method === "GET" && res.body.length > 0 ? res.body.toString("base64") : undefined,
-        };
+        });
+    } catch (err) {
+        return plainResponse(502, `${computer.name ?? computerId} didn't answer: ${errorMessage(err)}`);
     }
-    const why = lastError instanceof Error ? lastError.message : String(lastError);
-    return plainResponse(502, `${computer.name ?? computerId} didn't answer: ${why}`);
+    if (res.status >= 300 && res.status < 400) return plainResponse(502, `${computer.name ?? computerId} answered with a redirect`);
+    const headers: Record<string, string> = { "x-content-type-options": "nosniff" };
+    for (const name of PEER_ASSET_HEADERS) {
+        const value = res.headers[name];
+        if (typeof value === "string") headers[name] = value;
+    }
+    if (!res.ok) headers["content-type"] = "text/plain";
+    return {
+        status: res.status,
+        headers,
+        bodyBase64: method === "GET" && res.body.length > 0 ? res.body.toString("base64") : undefined,
+    };
+}
+
+/**
+ * The first answer from any of a computer's addresses, within
+ * PEER_ASSET_TIMEOUT_MS: the next address is asked too once one fails or
+ * hasn't answered in PEER_ASSET_STAGGER_MS, and the rest are ended once one
+ * answers (any answer is that computer's: its certificate is pinned).
+ */
+function firstAnswer(hosts: readonly string[], ask: (host: string, signal: AbortSignal) => Promise<PinnedResponse>): Promise<PinnedResponse> {
+    const all = [...new Set(hosts)];
+    if (all.length === 0) return Promise.reject(new Error("it has no address"));
+    const stop = new AbortController();
+    return new Promise<PinnedResponse>((resolve, reject) => {
+        let next = 0;
+        let pending = 0;
+        let stagger: ReturnType<typeof setTimeout> | undefined;
+        const deadline = setTimeout(() => done(new Error("it took too long")), PEER_ASSET_TIMEOUT_MS);
+        const done = (outcome: PinnedResponse | Error) => {
+            clearTimeout(deadline);
+            clearTimeout(stagger);
+            stop.abort();
+            if (outcome instanceof Error) reject(outcome);
+            else resolve(outcome);
+        };
+        const askNext = () => {
+            clearTimeout(stagger);
+            if (stop.signal.aborted || next >= all.length) return;
+            const host = all[next++]!;
+            pending++;
+            ask(host, stop.signal).then(done, (err: unknown) => {
+                // quiet: the next address is asked, and the last failure is answered
+                pending--;
+                if (next < all.length) askNext();
+                else if (pending === 0) done(err instanceof Error ? err : new Error(String(err)));
+            });
+            if (next < all.length) stagger = setTimeout(askNext, PEER_ASSET_STAGGER_MS);
+        };
+        askNext();
+    });
 }
 
 const rpcResponseCodec = object({

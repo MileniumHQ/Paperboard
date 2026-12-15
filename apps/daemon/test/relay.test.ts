@@ -49,6 +49,7 @@ import { setupWebSocketServer } from "../src/server/ws";
 import { createTlsIdentity } from "../src/security/tlsIdentity";
 import type { RemoteEntry } from "../src/system/remotes";
 import * as https from "https";
+import * as net from "net";
 import type { AddressInfo } from "net";
 
 const CLOUD_ORIGIN = "https://cloud.paperboard.test";
@@ -796,6 +797,33 @@ describe("Mesh panel files through the tunnel", () => {
             // a computer with no mesh behind it reaches none
             expect((await dispatchRemoteAssetHttp(panelsDir, noMesh, { id: "n", method: "GET", path: "/peer/far/panel/demo-panel/index.html", headers: {} })).status).toBe(404);
         } finally {
+            await far.close();
+        }
+    });
+});
+
+describe("Mesh panel files from a computer with an address that stalls", () => {
+    test("an address that takes the connection and never answers doesn't hold up the next past the browser's wait", async () => {
+        const panelsDir = path.join(makeTempDir(), "panels");
+        const far = await meshComputer();
+        // the first address it was paired at takes connections and says nothing, as a stale one can
+        const held: net.Socket[] = [];
+        const stalled = net.createServer((socket) => void held.push(socket));
+        await new Promise<void>((resolve, reject) => {
+            stalled.once("error", reject);
+            stalled.listen(far.entry.port, "::1", resolve);
+        });
+        const mesh = { remote: (id: string) => (id === "far" ? { ...far.entry, host: "::1", address: "127.0.0.1" } : undefined) };
+        try {
+            const started = Date.now();
+            const ok = await dispatchRemoteAssetHttp(panelsDir, mesh, { id: "s", method: "GET", path: "/peer/far/panel/demo-panel/index.html", headers: {} });
+            expect(ok.status).toBe(200);
+            expect(Buffer.from(ok.bodyBase64!, "base64").toString("utf8")).toBe("<h1>Far</h1>");
+            expect(Date.now() - started).toBeLessThan(10_000);
+            expect(held.length).toBe(1);
+        } finally {
+            for (const socket of held) socket.destroy();
+            await new Promise<void>((resolve) => stalled.close(() => resolve()));
             await far.close();
         }
     });
