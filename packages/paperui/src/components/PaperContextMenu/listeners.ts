@@ -88,31 +88,38 @@ export function installMenuKeyboard(menu: OpenMenu) {
         menu.setHighlightedItem(id);
     };
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-        const root = menu.panel();
-        if (!root) {
-            if (menu.closeOnEsc() && e.key === "Escape") menu.close();
-            return;
-        }
-
+    const levelOf = (root: Element) => {
         const currentHighlight = menu.highlightedItem();
         const current = currentHighlight === null ? null : menu.findItem(currentHighlight);
-        const level = current?.closest(LEVEL_SELECTOR) ?? root;
+        return { current, level: current?.closest(LEVEL_SELECTOR) ?? root };
+    };
+
+    // Escape is the menu's first, before anything else on the page hears it:
+    // it climbs out of a submenu or closes the menu, and is marked handled,
+    // so a listener under it (a dialog, an editor's own Escape) leaves it be
+    const handleEscape = (e: KeyboardEvent) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        const root = menu.panel();
+        const level = root ? levelOf(root).level : null;
+        if (root && level && level !== root) {
+            e.preventDefault();
+            leaveLevel(level);
+        } else if (menu.closeOnEsc()) {
+            e.preventDefault();
+            menu.close();
+        }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+        const root = menu.panel();
+        if (!root || e.key === "Escape") return;
+
+        const { current, level } = levelOf(root);
         const inSub = level !== root;
 
         // Tab leaves the menu: focus is back where it was by the time the browser moves it on
         if (e.key === "Tab") {
             if (!e.defaultPrevented) menu.close();
-            return;
-        }
-
-        if (e.key === "Escape") {
-            if (inSub) {
-                e.preventDefault();
-                leaveLevel(level);
-            } else if (menu.closeOnEsc()) {
-                menu.close();
-            }
             return;
         }
 
@@ -159,8 +166,12 @@ export function installMenuKeyboard(menu: OpenMenu) {
         }
     };
 
+    window.addEventListener("keydown", handleEscape, true);
     window.addEventListener("keydown", handleKeyDown);
-    onCleanup(() => window.removeEventListener("keydown", handleKeyDown));
+    onCleanup(() => {
+        window.removeEventListener("keydown", handleEscape, true);
+        window.removeEventListener("keydown", handleKeyDown);
+    });
 }
 
 /**

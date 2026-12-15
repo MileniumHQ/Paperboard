@@ -24,6 +24,8 @@ interface MenuBarContextType {
     setTabStop: (id: string) => void;
     register: (id: string) => () => void;
     isFirst: (id: string) => boolean;
+    /** the labels' size, unless a menu sets its own */
+    size: () => PaperButtonSize;
 }
 
 const MenuBarContext = createContext<MenuBarContextType>();
@@ -38,11 +40,14 @@ function useMenuBar(): MenuBarContextType {
 
 const TRIGGER_SELECTOR = "[data-menubar-trigger]:not(:disabled)";
 
-export interface PaperMenuBarProps extends JSX.HTMLAttributes<HTMLDivElement> {}
+export interface PaperMenuBarProps extends JSX.HTMLAttributes<HTMLDivElement> {
+    /** Every label's size, unless a menu sets its own: small by default, tiny for a bar under a title. */
+    size?: PaperButtonSize;
+}
 
 export function PaperMenuBar(props: ParentProps<PaperMenuBarProps>) {
     let barRef: HTMLDivElement | undefined;
-    const [local, rest] = splitProps(props, ["class", "classList", "children"]);
+    const [local, rest] = splitProps(props, ["class", "classList", "children", "size"]);
 
     const [openId, setOpenId] = createSignal<string | null>(null);
     const [tabStopId, setTabStopId] = createSignal<string | null>(null);
@@ -136,6 +141,7 @@ export function PaperMenuBar(props: ParentProps<PaperMenuBarProps>) {
             return () => setRegistered((prev) => prev.filter((other) => other !== id));
         },
         isFirst: (id) => registered()[0] === id,
+        size: () => local.size ?? "small",
     };
 
     return (
@@ -160,7 +166,7 @@ export interface PaperMenuBarMenuProps
     /** The text on the bar. */
     label: JSX.Element | string;
     disabled?: boolean;
-    /** The label's size: small by default, tiny for a bar under a title. */
+    /** The label's size: the bar's by default. */
     size?: PaperButtonSize;
     /** The dropdown opens as a compact menu: smaller items for a dense toolbar. */
     compact?: boolean;
@@ -216,7 +222,7 @@ export function PaperMenuBarMenu(props: PaperMenuBarMenuProps) {
                 ref={setTrigger}
                 id={`${id}-trigger`}
                 variant="text"
-                size={local.size ?? "small"}
+                size={local.size ?? bar.size()}
                 role="menuitem"
                 aria-haspopup="menu"
                 aria-expanded={isOpen()}

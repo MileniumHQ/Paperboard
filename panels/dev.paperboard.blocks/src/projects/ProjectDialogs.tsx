@@ -6,63 +6,6 @@ import { MAX_PROJECT_NAME } from "../lib/projects";
 import { t } from "../lang";
 import type { PlacedProject } from "./state";
 
-
-/** The project's name in the editor's top bar, renamed in place: Enter or
- * leaving the field saves it, Escape puts it back. A name the service
- * refuses goes back too, and the reason goes to `onFailed`. */
-export function ProjectNameField(props: {
-    name: string;
-    onRename: (name: string) => Promise<unknown>;
-    onFailed: (err: unknown) => void;
-}) {
-    const [draft, setDraft] = createSignal(props.name);
-    const [editing, setEditing] = createSignal(false);
-    // a name announced while nobody is typing is the one to show
-    createEffect(on(() => props.name, (name) => {
-        if (!editing()) setDraft(name);
-    }));
-    const commit = async () => {
-        if (!editing()) return;
-        const name = draft().trim();
-        setEditing(false);
-        if (!name || name === props.name) {
-            setDraft(props.name);
-            return;
-        }
-        try {
-            await props.onRename(name);
-        } catch (err) {
-            setDraft(props.name);
-            props.onFailed(err);
-        }
-    };
-    return (
-        <PaperInput
-            size="small"
-            aria-label={t("projectDialogs.nameLabel")}
-            title={t("common.rename")}
-            maxLength={MAX_PROJECT_NAME}
-            value={draft()}
-            onFocus={() => setEditing(true)}
-            onInput={(e) => {
-                setEditing(true);
-                setDraft(e.currentTarget.value);
-            }}
-            onBlur={() => void commit()}
-            onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                    void commit();
-                    e.currentTarget.blur();
-                } else if (e.key === "Escape") {
-                    setEditing(false);
-                    setDraft(props.name);
-                    e.currentTarget.blur();
-                }
-            }}
-        />
-    );
-}
-
 export function RenameProjectModal(props: {
     /** the project being renamed; closed when null */
     project: PlacedProject | null;

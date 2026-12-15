@@ -30,6 +30,7 @@ const textTokens: Array<{ token: string; light: string; dark: string; use: strin
     { token: "text-faint", light: "#626a78", dark: "#959595", use: "The quietest readable text: placeholders and timestamps." },
     { token: "contrast", light: "#000000", dark: "#ffffff", use: "The tone opposite the background, for tints and mixes." },
     { token: "on-color", light: "#ffffff", dark: "#ffffff", use: "Text and icons on a solid role fill." },
+    { token: "on-primary", light: "#ffffff", dark: "#ffffff", use: "Text and icons on the action color. Follows on-color; a theme with a light action color sets it dark." },
 ];
 
 const osColors: Array<{ name: string; value: string }> = [
@@ -324,7 +325,7 @@ export default function ColorsDoc() {
             <PaperTextList>
                 <li>Pick a role by meaning. Success means healthy, danger means broken or destructive, and a role never carries a second meaning in the same panel.</li>
                 <li>Never convey state by color alone. Pair the color with a label or an icon.</li>
-                <li>Text on a solid role fill is <PaperCode>on-color</PaperCode>. Components do this for you.</li>
+                <li>Text on a solid role fill is <PaperCode>on-color</PaperCode>, and on the action color <PaperCode>on-primary</PaperCode>. Components do this for you.</li>
                 <li>Never write a hex value. Use a role, or read the variable with <PaperCode>getVarCss()</PaperCode>.</li>
             </PaperTextList>
         </PaperFlex>

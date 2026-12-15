@@ -1,0 +1,202 @@
+/* The canvas's own chrome: the ground the page sits on, the selection,
+   the hover outline, the name tag, and a drag's marker and what it
+   carries. The page itself is PaperUI (render.tsx). */
+
+.scroller {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background-color: var(--paper-surface-sunken);
+}
+
+.stage {
+    position: relative;
+    display: flex;
+    min-height: 100%;
+    box-sizing: border-box;
+    padding: var(--paper-uigap-double);
+}
+
+.dragging {
+    cursor: grabbing;
+}
+
+/* the page's frame (DeviceFrame) sets its width; the page fills it, under
+   the overlay, with nothing picked as text */
+.frame {
+    user-select: none;
+    isolation: isolate;
+}
+
+.frame:focus-visible,
+.frame [data-node]:focus-visible {
+    outline: none;
+}
+
+/* While edited, a press lands on a node's box, never on what is in it: no
+   link, button or player inside reacts, and the press picks the innermost
+   node under it (the page, when it lands between nodes). */
+.stage [data-node] * {
+    pointer-events: none;
+}
+
+.stage [data-node] {
+    pointer-events: auto;
+}
+
+/* the node a drag moves, faint where it was until it lands */
+.lifted {
+    opacity: var(--paper-opacity-faint);
+    transition: opacity var(--paper-mid-transition) var(--paper-ease-standard);
+}
+
+.overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.box {
+    position: absolute;
+    box-sizing: border-box;
+    /* how far an outline stands off what it outlines, so it never sits on its edge */
+    --builder-outline-gap: var(--paper-uigap-onefourth);
+}
+
+.hover::before,
+.selection::before,
+.focus::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--builder-outline-gap));
+    border-radius: calc(var(--paper-border-radius-half) + var(--builder-outline-gap));
+}
+
+.hover::before {
+    border: var(--paper-border-width) solid var(--paper-primary);
+    opacity: var(--paper-opacity-soft);
+}
+
+.selection::before {
+    border: var(--paper-thick-border-width) solid var(--paper-primary);
+}
+
+/* a focused node that isn't the selected one */
+.focus::before {
+    border: var(--paper-focus-ring);
+    opacity: var(--paper-opacity-soft);
+}
+
+.tag {
+    position: absolute;
+    bottom: calc(100% + var(--builder-outline-gap));
+    left: calc(-1 * var(--builder-outline-gap));
+    padding: 0 var(--paper-uigap-half);
+    border-radius: var(--paper-border-radius-half) var(--paper-border-radius-half) 0 0;
+    background: var(--paper-primary);
+    color: var(--paper-on-color);
+    font-family: var(--paper-font-family);
+    font-size: var(--paper-text-size-1);
+    font-weight: var(--paper-weight-semibold);
+    line-height: var(--paper-leading-normal);
+    white-space: nowrap;
+}
+
+/* Where a drag lands: a bar in a slot, or an empty container filled. It
+   slides between places of one shape, and fades in as a new one. It is
+   drawn over what is carried (nothing between them stacks on its own), so
+   a copy that reaches the place aimed at never hides it; the canvas still
+   clips it. The slide is quick, so the bar is where the pointer is. */
+.marker {
+    z-index: calc(var(--paper-z-ghost) + 1);
+    transition-property: left, top, width, height;
+    transition-duration: var(--paper-tiny-transition);
+    transition-timing-function: var(--paper-ease-standard);
+    animation: builder-marker-in var(--paper-short-transition) var(--paper-ease-standard);
+}
+
+/* a bar is its border: as thick as one, centered on the line it marks */
+.across,
+.along {
+    border-radius: var(--paper-border-radius-pill);
+    box-shadow: 0 0 0 var(--paper-thick-border-width) color-mix(in srgb, var(--paper-primary) 25%, transparent);
+}
+
+.across {
+    margin-top: calc(var(--paper-uigap-onefourth) / -2);
+    border-top: var(--paper-uigap-onefourth) solid var(--paper-primary);
+}
+
+.along {
+    margin-left: calc(var(--paper-uigap-onefourth) / -2);
+    border-left: var(--paper-uigap-onefourth) solid var(--paper-primary);
+}
+
+.inside {
+    border: var(--paper-thick-border-width) solid var(--paper-primary);
+    border-radius: var(--paper-border-radius-half);
+    background: color-mix(in srgb, var(--paper-primary) 12%, transparent);
+}
+
+/* the node a drop beside pairs up with, in a new row or column: over the carried copy, as the marker is */
+.partner {
+    z-index: calc(var(--paper-z-ghost) + 1);
+    border-radius: var(--paper-border-radius-half);
+    background: color-mix(in srgb, var(--paper-primary) 8%, transparent);
+    outline: var(--paper-border-width) solid color-mix(in srgb, var(--paper-primary) 50%, transparent);
+    outline-offset: var(--builder-outline-gap);
+    transition-property: left, top, width, height;
+    transition-duration: var(--paper-short-transition);
+    transition-timing-function: var(--paper-ease-standard);
+    animation: builder-marker-in var(--paper-short-transition) var(--paper-ease-standard);
+}
+
+@keyframes builder-marker-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* What a drag carries: over everything, following the pointer, with the
+   page's own look. The flight is what lifts and fades; inside it the page's
+   node, drawn smaller when it is tall. */
+.carried {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--paper-z-ghost);
+    pointer-events: none;
+}
+
+.flight {
+    position: relative;
+}
+
+.scaler {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: max-content;
+    transform-origin: 0 0;
+}
+
+.lift {
+    /* its width is the node's own, and the padding goes around it */
+    box-sizing: content-box;
+    padding: var(--paper-uigap-half);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
+    border-radius: var(--paper-border-radius);
+    box-shadow: var(--paper-lifted-shadow);
+    animation: builder-lift var(--paper-short-transition) var(--paper-ease-emphasized);
+}
+
+/* no wider than a small copy, laid out anew there so it reads at its own size */
+.narrow {
+    max-width: var(--paper-size-split-side);
+}
+
+@keyframes builder-lift {
+    from {
+        box-shadow: none;
+    }
+}

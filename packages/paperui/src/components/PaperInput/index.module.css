@@ -5,6 +5,7 @@
     flex-direction: column;
     gap: var(--paper-uigap-onefourth);
     width: fit-content;
+    max-width: 100%;
     min-width: 0;
 }
 .field.fullWidth {
@@ -50,6 +51,8 @@
 .PaperInput {
     position: relative;
     width: fit-content;
+    max-width: 100%;
+    min-width: 0;
     border-radius: var(--paper-control-radius);
     overflow: hidden;
     display: flex;
@@ -161,6 +164,8 @@
         var(--paper-medium-transition) border,
         var(--paper-medium-transition) color;
     width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 
 .PaperInput .trigger {

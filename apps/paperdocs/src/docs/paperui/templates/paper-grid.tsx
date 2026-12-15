@@ -112,8 +112,8 @@ export function Example() {
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
             <PaperTextList>
                 <li>The grid is a CSS grid with a gap of <PaperCode>--paper-uigap</PaperCode> (12 pixels), full width of its parent, with no padding.</li>
-                <li>The default uses <PaperCode>repeat(auto-fill, minmax(min, 1fr))</PaperCode>. Rows size to their tallest cell, and a short last row leaves empty tracks instead of stretching its cells.</li>
-                <li>With <PaperCode>fit</PaperCode> it uses <PaperCode>repeat(auto-fit, minmax(min, 1fr))</PaperCode>: a single row of fewer items than fit shares the whole width. Once the items fill more than one row, it looks the same as the default.</li>
+                <li>The default uses <PaperCode>repeat(auto-fill, minmax(min(100%, min), 1fr))</PaperCode>. Rows size to their tallest cell, a short last row leaves empty tracks instead of stretching its cells, and a container narrower than <PaperCode>min</PaperCode> stays one column without overflowing.</li>
+                <li>With <PaperCode>fit</PaperCode> it uses <PaperCode>repeat(auto-fit, minmax(min(100%, min), 1fr))</PaperCode>: a single row of fewer items than fit shares the whole width. Once the items fill more than one row, it looks the same as the default.</li>
                 <li>Children are not wrapped. Put a <PaperCode>PaperCard</PaperCode> or <PaperCode>PaperStatTile</PaperCode> directly inside.</li>
                 <li>The grid has no role, no scrolling, and no empty state. Render a <PaperLink href="/docs/paperui/paperemptystate/">PaperEmptyState</PaperLink> instead of an empty grid.</li>
             </PaperTextList>

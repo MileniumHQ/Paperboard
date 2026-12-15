@@ -1,0 +1,106 @@
+/* Three columns: the name and its menus, the middle, the actions. The
+   sides share what is left equally, so the middle stays on the bar's
+   center line. */
+.PaperEditorBar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--paper-uigap);
+    padding: var(--paper-uigap-half) var(--paper-uigap);
+    background: var(--paper-surface);
+    border-bottom: var(--paper-border-width) solid var(--paper-border);
+    font-family: var(--paper-font-family);
+    box-sizing: border-box;
+}
+
+.start,
+.end {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    min-width: 0;
+}
+
+.end {
+    justify-content: flex-end;
+}
+
+.center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+}
+
+.center:empty {
+    display: none;
+}
+
+/* the name over the menus; the name's text and the first menu's label
+   start on one line, the inset of a tiny button */
+.heading {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+}
+
+.title {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    max-width: 100%;
+    min-width: 0;
+}
+
+/* the name reads as a title, and turns into a field on hover and focus */
+.name {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: var(--paper-uigap-sixth) var(--paper-uigap-threefourths);
+    border: var(--paper-border-width) solid transparent;
+    border-radius: var(--paper-border-radius-half);
+    background: transparent;
+    color: var(--paper-text);
+    font-family: var(--paper-font-family-display);
+    font-size: var(--paper-text-size-4);
+    font-weight: var(--paper-weight-bold);
+    letter-spacing: var(--paper-tracking-display);
+    line-height: var(--paper-leading-snug);
+    field-sizing: content;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+    transition:
+        border-color var(--paper-short-transition),
+        background var(--paper-short-transition);
+}
+
+/* without field-sizing, a field keeps a usable width */
+@supports not (field-sizing: content) {
+    input.name {
+        width: var(--paper-size-field-wide);
+    }
+}
+
+@media (hover: hover) {
+    input.name:hover:not(:disabled) {
+        border-color: var(--paper-border);
+    }
+}
+
+input.name:focus {
+    outline: none;
+    border-color: var(--paper-primary);
+    background: var(--paper-field);
+}
+
+.plain {
+    border-color: transparent;
+}
+
+.menus {
+    max-width: 100%;
+}

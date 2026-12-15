@@ -70,7 +70,7 @@ export function Example(props: { onNew: () => void; onOpen: () => void; onDelete
             <PaperText preset="subheader" as="h2" id="props">Props</PaperText>
             <PaperText preset="subheader" as="h3" id="bar-props">PaperMenuBar</PaperText>
             <PaperText preset="body" as="p">
-                PaperMenuBarProps extends <PaperCode>JSX.HTMLAttributes&lt;HTMLDivElement&gt;</PaperCode> and adds none of its own.
+                PaperMenuBarProps extends <PaperCode>JSX.HTMLAttributes&lt;HTMLDivElement&gt;</PaperCode> and adds <PaperCode>size</PaperCode>: a <PaperCode>PaperButtonSize</PaperCode> for every label in the bar, <PaperCode>"small"</PaperCode> by default.
                 The element has <PaperCode>role="menubar"</PaperCode> and <PaperCode>aria-orientation="horizontal"</PaperCode>.
                 Set <PaperCode>aria-label</PaperCode> to name the bar. <PaperCode>class</PaperCode> and <PaperCode>classList</PaperCode> are added to the bar.
             </PaperText>
@@ -106,7 +106,7 @@ export function Example(props: { onNew: () => void; onOpen: () => void; onDelete
                         <td><PaperCode>size</PaperCode></td>
                         <td><PaperCode>PaperButtonSize</PaperCode></td>
                         <td><PaperCode>"small"</PaperCode></td>
-                        <td>The label's button size. Use <PaperCode>"tiny"</PaperCode> for a bar under a title.</td>
+                        <td>The label's button size: the bar's <PaperCode>size</PaperCode> unless set here.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>compact</PaperCode></td>
@@ -197,42 +197,9 @@ export function Example(props: { onNew: () => void; onOpen: () => void; onDelete
             <PaperText preset="subheader" as="h2" id="examples">Examples</PaperText>
             <PaperText preset="subheader" as="h3" id="editor-bar">Editor bar under a title</PaperText>
             <PaperText preset="body" as="p">
-                The Blocks panel puts a tiny bar under the project name, with Project, File, and Backup menus.
-                Dangerous items sit below a separator, in the danger color.
+                For a tiny bar under the name of what is open, as in the Blocks and Builder panels, use <PaperLink href="/docs/paperui/papereditorbar/">PaperEditorBar</PaperLink>.
+                It draws the name, renames it in place, and lays out the menus with the editor's own controls.
             </PaperText>
-            <PaperCode block language="tsx">
-{`import {
-    PaperContextMenuItem,
-    PaperFlex,
-    PaperMenuBar,
-    PaperMenuBarMenu,
-    PaperSeparator,
-    PaperText,
-} from "@mileniumhq/paperui";
-
-export function ProjectHeader(props: {
-    name: string;
-    onRename: () => void;
-    onDelete: () => void;
-    onExport: () => void;
-}) {
-    return (
-        <PaperFlex direction="column" align="flex-start" gap="onefourth">
-            <PaperText preset="label" as="h2">{props.name}</PaperText>
-            <PaperMenuBar aria-label={props.name}>
-                <PaperMenuBarMenu label="Project" size="tiny">
-                    <PaperContextMenuItem icon="edit" onClick={props.onRename}>Rename</PaperContextMenuItem>
-                    <PaperSeparator role="separator" />
-                    <PaperContextMenuItem icon="delete" danger onClick={props.onDelete}>Delete</PaperContextMenuItem>
-                </PaperMenuBarMenu>
-                <PaperMenuBarMenu label="File" size="tiny">
-                    <PaperContextMenuItem icon="file_export" onClick={props.onExport}>Export</PaperContextMenuItem>
-                </PaperMenuBarMenu>
-            </PaperMenuBar>
-        </PaperFlex>
-    );
-}`}
-            </PaperCode>
         </PaperFlex>
     );
 }

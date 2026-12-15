@@ -71,7 +71,7 @@ export function Example() {
                     <tr>
                         <td><PaperCode>padding</PaperCode></td>
                         <td><PaperCode>PaperSpacing</PaperCode></td>
-                        <td><PaperCode>"double"</PaperCode></td>
+                        <td><PaperCode>"double"</PaperCode> (<PaperCode>"full"</PaperCode> below 520px)</td>
                         <td>Inner space on all sides.</td>
                     </tr>
                     <tr>
@@ -99,7 +99,7 @@ export function Example() {
             <PaperTextList>
                 <li>The page is a column that is 100% wide, centered with auto margins, and grows to fill its parent's height, so an empty state under a header can sit in the middle of what is left.</li>
                 <li>It does not scroll by itself. Inside a page item of an interface group the item scrolls. Elsewhere give it <PaperCode>scrollable</PaperCode> and a bounded height, such as <PaperCode>fullHeight</PaperCode>.</li>
-                <li>The default padding is large for a desktop window. A panel that is mostly cards usually passes <PaperCode>padding="full"</PaperCode>.</li>
+                <li>The default padding is <PaperCode>double</PaperCode> in a wide container and drops to <PaperCode>full</PaperCode> when the page is narrower than 520px. Passing <PaperCode>padding</PaperCode> fixes it at that spacing at every width.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="examples">Examples</PaperText>

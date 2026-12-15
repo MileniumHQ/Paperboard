@@ -77,7 +77,7 @@ export function Example() {
                         <td><PaperCode>icon</PaperCode></td>
                         <td><PaperCode>JSX.Element | string</PaperCode></td>
                         <td>No default (no icon)</td>
-                        <td>A leading icon. A string is a Material icon name. An element is placed unchanged.</td>
+                        <td>A leading icon. A string is a <PaperCode>PaperSymbol</PaperCode>: an icon name, an emoji, or a monogram. An element is placed unchanged.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>tone</PaperCode></td>
@@ -90,6 +90,12 @@ export function Example() {
                         <td><PaperCode>PaperStatTileMeter</PaperCode></td>
                         <td>No default (no meter)</td>
                         <td>A <PaperLink href="/docs/paperui/paperprogress/">PaperProgress</PaperLink> bar under the label. See PaperStatTileMeter.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>borderless</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td><PaperCode>false</PaperCode></td>
+                        <td>Drops the outline. The tile keeps its size, so it still lines up with outlined tiles beside it.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode>, <PaperCode>style</PaperCode></td>

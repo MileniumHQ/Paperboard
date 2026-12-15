@@ -74,7 +74,7 @@ export function Example() {
                         <td><PaperCode>icon</PaperCode></td>
                         <td><PaperCode>JSX.Element | string</PaperCode></td>
                         <td>No default</td>
-                        <td>A string is a Material icon name drawn before the label. An element is rendered as is.</td>
+                        <td>A string is a <PaperCode>PaperSymbol</PaperCode> (an icon name, an emoji, or a monogram) drawn before the label. An element is rendered as is.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>children</PaperCode></td>

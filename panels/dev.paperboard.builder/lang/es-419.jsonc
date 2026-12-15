@@ -1,0 +1,409 @@
+{
+    "phone": {
+        "title": "Builder aún no está disponible en teléfonos",
+        "description": "Abre Builder en una computadora para crear y editar páginas."
+    },
+    "blocks": {
+        "page": "Página",
+        "name": "Nombre del valor",
+        "value": "Nuevo valor",
+        "event": "Evento del botón",
+        "set": "Establecer valor de página",
+        "setText": "En {page}, establecer {name} en {value}",
+        "clear": "Borrar valor de página",
+        "clearText": "En {page}, borrar {name}",
+        "read": "Valor de página",
+        "readText": "Valor de {name} en {page}",
+        "pressed": "Al presionar un botón de página",
+        "pressedText": "Al presionar el botón {event} de {page}",
+        "list": "Listar páginas",
+        "pageName": "Nombre de la página"
+    },
+    "service": {
+        "page": "No hay una página con el ID “{id}”.",
+        "name": "Escribe un nombre de página.",
+        "order": "Incluye cada página una sola vez.",
+        "event": "Ningún botón de esta página activa “{event}”.",
+        "value": "Esta página no tiene un valor llamado “{name}”.",
+        "number": "“{name}” requiere un número.",
+        "text": "“{name}” requiere texto.",
+        "list": "“{name}” requiere una lista de textos.",
+        "names": "Dale un nombre único a cada valor.",
+        "node": "Componente “{type}” no válido ({id}).",
+        "prop": "Ajuste “{key}” no válido en “{type}”.",
+        "image": "Builder no tiene una imagen con ese nombre.",
+        "imageTooBig": "Una imagen puede tener hasta {size} MB.",
+        "unreadable": "No se pudo leer el archivo de esta página: {error}",
+        "unreadableName": "Página ilegible"
+    },
+    "start": {
+        "failed": "Builder no pudo iniciar",
+        "reload": "Volver a cargar"
+    },
+    "regions": {
+        "topBar": "Builder",
+        "pages": "Páginas",
+        "library": "Componentes",
+        "canvas": "Página",
+        "inspector": "Configuración"
+    },
+    "pages": {
+        "none": "Aún no hay páginas",
+        "noneHint": "Crea una página y luego arrastra componentes a ella.",
+        "new": "Nueva página",
+        "numbered": "Página {number}",
+        "rename": "Cambiar nombre de la página",
+        "name": "Nombre de la página",
+        "delete": "Eliminar página",
+        "deleteAsk": "¿Eliminar “{name}”?",
+        "deleteHint": "Se eliminará la página con todo lo que tiene. No se puede deshacer.",
+        "loadFailed": "No se pudieron cargar las páginas",
+        "createFailed": "No se pudo crear una página",
+        "renameFailed": "No se pudo cambiar el nombre de la página",
+        "deleteFailed": "No se pudo eliminar la página",
+        "reorderFailed": "No se pudo mover la página",
+        "broken": "No se puede leer"
+    },
+    "images": {
+        // the kind of file the picker asks for
+        "kind": "Imágenes",
+        "failed": "No se pudo mostrar la imagen",
+        "pickFailed": "No se pudo elegir la imagen",
+        "dropFailed": "No se pudo agregar la imagen",
+        "notPicture": "Suelta una imagen PNG, JPEG, GIF, WebP o AVIF.",
+        "tooBig": "Elige una imagen de {size} MB o menos."
+    },
+    "styling": {
+        "title": "Estilo",
+        "accent": "Color de acento",
+        "accents": {
+            "blue": "Azul",
+            "purple": "Morado",
+            "green": "Verde",
+            "orange": "Naranja",
+            "pink": "Rosa",
+            "teal": "Verde azulado"
+        },
+        "corners": "Esquinas",
+        "cornerChoices": {
+            "sharp": "Rectas",
+            "normal": "Normales",
+            "round": "Redondas"
+        },
+        "font": "Fuente",
+        "fonts": {
+            "standard": "Estándar",
+            "rounded": "Redondeada",
+            "mono": "Monoespaciada"
+        },
+        "mode": "Apariencia",
+        "modes": {
+            "auto": "Automática",
+            "light": "Clara",
+            "dark": "Oscura"
+        },
+        "autoHint": "Sigue el modo claro u oscuro de cada visitante",
+        "customColor": "Color personalizado",
+        "more": "Más",
+        "groups": {
+            "colors": "Colores",
+            "type": "Tipografía",
+            "shape": "Forma",
+            "spacing": "Espaciado"
+        },
+        "background": "Fondo",
+        "themeBackground": "Según la apariencia",
+        "cards": "Tarjetas",
+        "autoCards": "Según el fondo",
+        "useTheme": "Restablecer color",
+        "headingFont": "Fuente de títulos",
+        "bodyFont": "Fuente del texto",
+        "sameAsBody": "Igual que el texto",
+        "searchFonts": "Buscar fuentes",
+        "headingSpacing": "Espaciado de títulos",
+        "headingSpacings": {
+            "tight": "Estrecho",
+            "normal": "Normal",
+            "wide": "Amplio"
+        },
+        "radius": "Radio",
+        "pixels": "{value} px",
+        "shadows": "Sombras",
+        "shadowChoices": {
+            "flat": "Planas",
+            "soft": "Suaves",
+            "raised": "Elevadas"
+        },
+        "density": "Densidad",
+        "densities": {
+            "compact": "Compacta",
+            "normal": "Normal",
+            "roomy": "Amplia"
+        },
+        "fontFailed": "No se pudo cargar la fuente {family}",
+        "previewsFailed": "No se pudieron mostrar las fuentes"
+    },
+    "categories": {
+        "common": "Comunes",
+        "text": "Texto",
+        "media": "Multimedia",
+        "inputs": "Controles",
+        "data": "Datos",
+        "layout": "Diseño"
+    },
+    "components": {
+        "header": "Encabezado",
+        "text": "Texto",
+        "sectionHeader": "Encabezado de sección",
+        "link": "Enlace",
+        "quote": "Aviso",
+        "markdown": "Markdown",
+        "code": "Código",
+        "icon": "Ícono",
+        "image": "Imagen",
+        "video": "Video",
+        "audio": "Audio",
+        "button": "Botón",
+        "stat": "Estadística",
+        "badge": "Insignia",
+        "progress": "Barra de progreso",
+        "list": "Lista",
+        "emptyState": "Mensaje vacío",
+        "card": "Tarjeta",
+        "section": "Sección",
+        "navbar": "Barra de navegación",
+        "divider": "Separador",
+        "space": "Espacio",
+        "page": "Página",
+        "row": "Fila",
+        "column": "Columna"
+    },
+    "defaults": {
+        "title": "Título",
+        "text": "Texto",
+        "link": "Enlace",
+        "code": "Código",
+        "button": "Botón",
+        "label": "Etiqueta",
+        "value": "Valor",
+        "badge": "Insignia"
+    },
+    "props": {
+        "title": "Título",
+        "subtitle": "Subtítulo",
+        "text": "Texto",
+        "label": "Etiqueta",
+        "value": "Valor",
+        "description": "Descripción",
+        "icon": "Ícono",
+        "style": "Estilo",
+        "tone": "Color",
+        "url": "Dirección del enlace",
+        "image": "Imagen",
+        "videoUrl": "Dirección del video",
+        "audioUrl": "Dirección del audio",
+        "max": "Máximo",
+        "items": "Elementos",
+        "ordered": "Numerada",
+        "raised": "En relieve",
+        "border": "Borde",
+        "marker": "Ícono de pestaña nueva",
+        "logo": "Logo",
+        "links": "Enlaces",
+        "size": "Tamaño",
+        "direction": "Organizar"
+    },
+    "settings": {
+        "spacing": {
+            "label": "Espaciado",
+            "tight": "Compacto",
+            "normal": "Normal",
+            "roomy": "Amplio"
+        },
+        "align": {
+            "label": "Alinear",
+            "start": "Inicio",
+            "center": "Centro",
+            "end": "Final"
+        },
+        "background": {
+            "label": "Fondo",
+            "front": "Tarjeta",
+            "frontest": "Elevado",
+            "back": "Panel",
+            "element": "Tenue",
+            "transparent": "Ninguno"
+        },
+        "tone": {
+            "primary": "Azul",
+            "success": "Verde",
+            "warning": "Amarillo",
+            "danger": "Rojo"
+        },
+        "textStyle": {
+            "headline": "Titular",
+            "title": "Título",
+            "subheading": "Subtítulo",
+            "heading": "Encabezado",
+            "body": "Cuerpo",
+            "caption": "Leyenda"
+        },
+        "buttonStyle": {
+            "primary": "Relleno",
+            "outline": "Contorno",
+            "text": "Texto",
+            "danger": "Peligro"
+        },
+        "direction": {
+            "column": "Apilados",
+            "row": "Lado a lado"
+        }
+    },
+    "preview": {
+        "fireFailed": "No se pudo enviar el evento del botón a Bloques"
+    },
+    "editor": {
+        "saveFailed": "No se pudo guardar la página",
+        "valuesFailed": "No se pudieron leer los valores de la página"
+    },
+    "common": {
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "saving": "Guardando…",
+        "tryAgain": "Reintentar"
+    },
+    "shell": {
+        "preview": "Vista previa",
+        "exitPreview": "Salir de la vista previa",
+        "publish": "Publicar",
+        "publishSoon": "Publicar llegará pronto",
+        "publishSoonHint": "Mientras tanto, la vista previa muestra la página tal como la verán los visitantes.",
+        "selectParent": "Seleccionar el contenedor",
+        "escapeKey": "Esc",
+        "deleteKey": "Supr",
+        "menu": {
+            "page": "Página",
+            "edit": "Editar",
+            "view": "Ver",
+            "open": "Abrir"
+        },
+        "device": {
+            "label": "Ancho",
+            "desktop": "Escritorio",
+            "tablet": "Tableta",
+            "phone": "Teléfono"
+        }
+    },
+    "library": {
+        "search": "Buscar",
+        "searchPlaceholder": "Buscar componentes",
+        "noMatch": "Ningún componente coincide",
+        "noMatchHint": "Prueba con otra palabra.",
+        "add": "Agregar {component}"
+    },
+    "values": {
+        "title": "Valores",
+        "new": "Nuevo valor",
+        "name": "Nombre",
+        "type": "Tipo",
+        "text": "Texto",
+        "number": "Número",
+        "list": "Lista",
+        "none": "Aún no hay valores",
+        "noneHint": "Un flujo en Bloques define cada valor, y la página lo muestra.",
+        "unset": "Sin definir",
+        "items": {
+            "one": "{count} elemento",
+            "many": "{count} de elementos",
+            "other": "{count} elementos"
+        },
+        "nameTaken": "Otro valor ya tiene este nombre.",
+        "create": "Crear",
+        "nameNeeded": "Escribe un nombre.",
+        "rename": "Cambiar nombre del valor",
+        "delete": "Eliminar valor",
+        "actions": "Acciones del valor",
+        "deleteFailed": "No se pudo eliminar el valor",
+        "deleteAsk": "¿Eliminar “{name}”?",
+        "deleteHint": "Se eliminará el valor con lo que Bloques definió en él. No se puede deshacer.",
+        "renameFailed": "No se pudo cambiar el nombre del valor",
+        "inUse": "La página todavía muestra “{name}”. Quítalo de la página primero."
+    },
+    "inspector": {
+        "in": "en {path}",
+        "delete": "Eliminar",
+        "more": "Más ajustes",
+        "pressed": "Al presionar",
+        "fixedNumber": "Número fijo",
+        "pickList": "Elige un valor de lista",
+        "noLists": "Primero crea un valor de lista en Valores.",
+        "noIcon": "Sin ícono",
+        "removeIcon": "Quitar ícono",
+        "chooseImage": "Elegir imagen",
+        "dropImage": "o suelta una aquí",
+        "replaceImage": "Reemplazar imagen",
+        "removeImage": "Quitar imagen",
+        "eventPlaceholder": "Nombre del evento",
+        "links": {
+            "add": "Agregar enlace",
+            "remove": "Quitar enlace",
+            "label": "Texto del enlace",
+            "url": "Dirección del enlace"
+        },
+        "fill": {
+            "custom": "Personalizado",
+            "kind": "Relleno",
+            "color": "Color",
+            "gradient": "Degradado",
+            "image": "Imagen",
+            "from": "Desde",
+            "to": "Hasta",
+            "direction": "Dirección",
+            "directions": {
+                "down": "Hacia abajo",
+                "across": "Horizontal",
+                "diagonal": "Diagonal"
+            }
+        }
+    },
+    "fields": {
+        "valueType": {
+            "text": "Texto",
+            "number": "Número",
+            "list": "Lista"
+        },
+        "richText": {
+            "pickerLabel": "Valores de la página"
+        },
+        "showWhen": {
+            "add": "Agregar condición",
+            "remove": "Quitar condición",
+            "groupLabel": "Mostrar cuando",
+            "valueLabel": "Valor",
+            "opLabel": "Comparación",
+            "compareLabel": "Comparar con",
+            "textPlaceholder": "Texto",
+            "numberPlaceholder": "Número",
+            "op": {
+                "is": "es",
+                "isNot": "no es",
+                "more": "mayor que",
+                "less": "menor que",
+                "contains": "contiene",
+                "notContains": "no contiene"
+            }
+        }
+    },
+    "canvas": {
+        "emptyPage": "Arrastra un componente aquí",
+        "emptyCard": "Arrastra un componente a la tarjeta",
+        "emptySection": "Arrastra un componente a la sección",
+        "emptyList": "Elige un valor de lista para sus elementos",
+        "noItems": "Aún no hay elementos en {name}",
+        "noAddress": "Agrega su dirección en Configuración",
+        "noImage": "Elige una en Configuración",
+        "layout": "Diseño de la página",
+        "selected": "Selección: {name}",
+        "loadFailed": "No se pudo cargar esta página"
+    }
+}

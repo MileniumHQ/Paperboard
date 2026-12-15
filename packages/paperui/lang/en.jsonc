@@ -68,6 +68,15 @@
         // what a screen reader hears when a button flashes its check
         "done": "Done"
     },
+    "editorBar": {
+        "renameFailed": "Couldn't rename"
+    },
+    "image": {
+        // {name} is what the image shows, as its alt text says
+        "open": "Open {name} larger",
+        "failed": "This image couldn't be shown",
+        "failedNamed": "{name} couldn't be shown"
+    },
     "copyButton": {
         "copy": "Copy",
         "failed": "Couldn't copy"
@@ -83,10 +92,34 @@
         // the button standing in for the folders a long path hides
         "between": "Places between"
     },
+    // PaperColorPicker: any color, from a square, a hue bar and hex
+    "colorPicker": {
+        // the square's screen-reader name: saturation left to right, brightness bottom to top
+        "area": "Saturation and brightness",
+        // what a screen reader says the square is at; each is a percentage
+        "areaValue": "Saturation {saturation}%, brightness {brightness}%",
+        "hue": "Hue",
+        // the field that shows and takes the color as #rrggbb
+        "hex": "Hex",
+        "invalid": "Use six hex digits, like #3e89f7"
+    },
     "selectMenu": {
         "placeholder": "Select…",
         "search": "Search",
         "noMatches": "No matches"
+    },
+    // PaperTokenInput: a text field that holds tokens, typed with "{"
+    "tokenInput": {
+        // the "{" list when there is nothing to put in
+        "none": "Nothing to add yet",
+        "noMatches": "No matches",
+        // the tooltip on a token that is no longer one of the field's choices; {name} is the token
+        "missing": "“{name}” isn't available anymore"
+    },
+    // the button that shows a narrow navbar's links
+    "navbar": {
+        "open": "Open menu",
+        "close": "Close menu"
     },
     "pagination": {
         "label": "Pagination",

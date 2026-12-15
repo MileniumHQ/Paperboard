@@ -1,0 +1,71 @@
+.PaperImage {
+    display: inline-flex;
+    max-width: 100%;
+    min-width: 0;
+    vertical-align: middle;
+}
+
+.fullWidth {
+    display: flex;
+    width: 100%;
+}
+
+.img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--paper-border-radius);
+    object-fit: cover;
+}
+
+.fullWidth .img,
+.fullWidth .open {
+    width: 100%;
+}
+
+/* the image is the button: no chrome of its own, a zoom cursor and the
+   focus ring around its corners */
+.open {
+    display: block;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: var(--paper-border-radius);
+    background: none;
+    cursor: zoom-in;
+    transition: opacity var(--paper-short-transition);
+}
+
+@media (hover: hover) {
+    .open:hover {
+        opacity: var(--paper-opacity-soft);
+    }
+}
+
+.open:focus-visible {
+    outline: var(--paper-focus-ring);
+    outline-offset: var(--paper-focus-offset);
+}
+
+.failed {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--paper-uigap-half);
+    box-sizing: border-box;
+    min-width: var(--paper-size-field-wide);
+    max-width: 100%;
+    padding: var(--paper-uigap-double);
+    border: var(--paper-border-width) dashed var(--paper-border-strong);
+    border-radius: var(--paper-border-radius);
+    color: var(--paper-text-subtle);
+    font-family: var(--paper-font-family);
+    font-size: var(--paper-text-size-2);
+    text-align: center;
+}
+
+.fullWidth .failed {
+    width: 100%;
+}

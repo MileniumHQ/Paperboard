@@ -40,7 +40,7 @@ export function PaperGrid(props: ParentProps<PaperGridProps>) {
         {
             "grid-template-columns": local.columns
                 ? `repeat(${local.columns}, minmax(0, 1fr))`
-                : `repeat(${local.fit ? "auto-fit" : "auto-fill"}, minmax(${local.min ? resolveSize(local.min) : getVarCss("grid-min")}, 1fr))`,
+                : `repeat(${local.fit ? "auto-fit" : "auto-fill"}, minmax(min(100%, ${local.min ? resolveSize(local.min) : getVarCss("grid-min")}), 1fr))`,
         },
         local.style,
     );

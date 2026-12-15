@@ -97,6 +97,7 @@ export const textColors = [
     "danger-ink",
     "contrast",
     "on-color",
+    "on-primary",
 ] as const;
 
 export type PaperTextColor = (typeof textColors)[number];

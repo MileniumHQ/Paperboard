@@ -446,6 +446,7 @@ menu.setPlacement(placement: ContextMenuPlacement): void;`}
                 <li>Items have <PaperCode>role="menuitem"</PaperCode>, and an item with <PaperCode>checked</PaperCode> has <PaperCode>role="menuitemcheckbox"</PaperCode> and <PaperCode>aria-checked</PaperCode>. A submenu row has <PaperCode>aria-haspopup="menu"</PaperCode> and <PaperCode>aria-expanded</PaperCode>. A closed, kept-mounted menu has <PaperCode>aria-hidden</PaperCode>.</li>
                 <li>Pointer hover highlights an item. Pressing and dragging across items highlights as you move, so a menu opened on press can be released over an item.</li>
                 <li>A text field inside the menu keeps its own Space, Home, End, Left, and Right keys.</li>
+                <li>An Escape the menu uses is marked handled (<PaperCode>event.defaultPrevented</PaperCode>) before anything else on the page sees it. A page shortcut on Escape should skip a handled one, so one press closes the menu and nothing more.</li>
                 <li>A submenu opens on hover, on tap, or with the Right arrow. It flips to the left or upward when it has no room.</li>
             </PaperTextList>
 

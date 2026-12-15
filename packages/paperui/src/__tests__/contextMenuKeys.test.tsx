@@ -43,3 +43,20 @@ test.each(["Tab", "Escape"])("%s in a menu opened from a dialog closes the menu 
     expect([open(), dialog()]).toEqual([false, true]);
     expect(document.activeElement).toBe(more);
 });
+
+test("Escape that closes a menu reaches the page marked as handled, so page shortcuts leave it alone", () => {
+    const [open, setOpen] = createSignal(true);
+    render(() => (
+        <PaperContextMenu open={open()} x={0} y={0} onClose={() => setOpen(false)}>
+            <PaperContextMenuItem>Restart</PaperContextMenuItem>
+        </PaperContextMenu>
+    ));
+    let handled: boolean | undefined;
+    const seen = (e: KeyboardEvent) => (handled = e.defaultPrevented);
+    window.addEventListener("keydown", seen);
+    screen.getByRole("menu").focus();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    window.removeEventListener("keydown", seen);
+    expect(open()).toBe(false);
+    expect(handled).toBe(true);
+});

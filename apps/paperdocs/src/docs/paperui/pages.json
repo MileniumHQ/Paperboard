@@ -81,6 +81,10 @@
                     "name": "PaperButton",
                     "file": "paper-button"
                 },
+                "paperbuttongroup": {
+                    "name": "PaperButtonGroup",
+                    "file": "paper-button-group"
+                },
                 "papercard": {
                     "name": "PaperCard",
                     "file": "paper-card"
@@ -109,6 +113,10 @@
                     "name": "PaperColorChip",
                     "file": "paper-color-chip"
                 },
+                "papercolorpicker": {
+                    "name": "PaperColorPicker",
+                    "file": "paper-color-picker"
+                },
                 "paperconsole": {
                     "name": "PaperConsole",
                     "file": "paper-console"
@@ -121,6 +129,10 @@
                     "name": "PaperCopyButton",
                     "file": "paper-copy-button"
                 },
+                "paperdropzone": {
+                    "name": "PaperDropZone",
+                    "file": "paper-drop-zone"
+                },
                 "papereditor": {
                     "name": "PaperEditor",
                     "file": "paper-editor"
@@ -128,6 +140,10 @@
                 "papereffect": {
                     "name": "PaperEffect",
                     "file": "paper-effect"
+                },
+                "papereditorbar": {
+                    "name": "PaperEditorBar",
+                    "file": "paper-editor-bar"
                 },
                 "paperemptystate": {
                     "name": "PaperEmptyState",
@@ -144,6 +160,10 @@
                 "papericon": {
                     "name": "PaperIcon",
                     "file": "paper-icon"
+                },
+                "paperimage": {
+                    "name": "PaperImage",
+                    "file": "paper-image"
                 },
                 "paperinlinechip": {
                     "name": "PaperInlineChip",
@@ -169,6 +189,10 @@
                     "name": "PaperList",
                     "file": "paper-list"
                 },
+                "paperliveregion": {
+                    "name": "PaperLiveRegion",
+                    "file": "paper-live-region"
+                },
                 "paperloader": {
                     "name": "PaperLoader",
                     "file": "paper-loader"
@@ -192,6 +216,10 @@
                 "papermodel": {
                     "name": "PaperModel",
                     "file": "paper-model"
+                },
+                "papernavbar": {
+                    "name": "PaperNavbar",
+                    "file": "paper-navbar"
                 },
                 "paperpageheader": {
                     "name": "PaperPageHeader",
@@ -224,6 +252,10 @@
                 "paperrange": {
                     "name": "PaperRange",
                     "file": "paper-range"
+                },
+                "papertokeninput": {
+                    "name": "PaperTokenInput",
+                    "file": "paper-token-input"
                 },
                 "paperprose": {
                     "name": "PaperProse",
@@ -366,6 +398,10 @@
                 "papercomputerselect": {
                     "name": "PaperComputerSelect",
                     "file": "paper-computer-select"
+                },
+                "paperdesktoponly": {
+                    "name": "PaperDesktopOnly",
+                    "file": "paper-desktop-only"
                 },
                 "paperlayeredicon": {
                     "name": "PaperLayeredIcon",

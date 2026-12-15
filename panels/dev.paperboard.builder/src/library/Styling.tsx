@@ -1,0 +1,333 @@
+// The library's Styling: how the open page looks to its visitors, over
+// PaperUI's own look. Each choice applies at once to the canvas and to
+// Preview (canvas/look.tsx), never to the editor around them. The presets
+// come first; More holds the finer choices, each of which, once made,
+// takes over from its preset until the preset is picked again.
+import { createSignal, For, Show, type JSX } from "solid-js";
+import {
+    getVar,
+    PaperButton,
+    PaperButtonGroup,
+    PaperCollapsible,
+    PaperFlex,
+    PaperIcon,
+    PaperRange,
+    PaperSelectMenu,
+    PaperSelectMenuItem,
+    PaperSwatch,
+    PaperText,
+} from "@mileniumhq/paperui";
+import { createPreview, useEditor } from "../editor";
+import { accentHex, ACCENT_ROLES, backgroundSwatches, isPresetAccent, lighten } from "../canvas/look";
+import { ensureFontPreviews, previewStack } from "../canvas/fonts";
+import { GOOGLE_FONTS } from "../lib/fonts";
+import { ColorField, ColorPopover } from "../fields/ColorField";
+import { ACCENTS, CORNERS, DENSITIES, FONTS, HEADING_SPACINGS, MAX_RADIUS, MODES, SHADOWS, type HexColor, type PageStyle } from "../lib/contract";
+import { t } from "../lang";
+
+const ACCENT_LABELS: Record<(typeof ACCENTS)[number], () => string> = {
+    blue: () => t("styling.accents.blue"),
+    purple: () => t("styling.accents.purple"),
+    green: () => t("styling.accents.green"),
+    orange: () => t("styling.accents.orange"),
+    pink: () => t("styling.accents.pink"),
+    teal: () => t("styling.accents.teal"),
+};
+const CORNER_LABELS: Record<PageStyle["corners"], () => string> = {
+    sharp: () => t("styling.cornerChoices.sharp"),
+    normal: () => t("styling.cornerChoices.normal"),
+    round: () => t("styling.cornerChoices.round"),
+};
+/** The radius each corners preset draws at PaperUI's own spacing, for the Radius slider to start from. */
+const CORNER_RADIUS: Record<PageStyle["corners"], number> = { sharp: 4, normal: 12, round: 24 };
+const FONT_LABELS: Record<PageStyle["font"], () => string> = {
+    standard: () => t("styling.fonts.standard"),
+    rounded: () => t("styling.fonts.rounded"),
+    mono: () => t("styling.fonts.mono"),
+};
+const MODE_LABELS: Record<PageStyle["mode"], () => string> = {
+    auto: () => t("styling.modes.auto"),
+    light: () => t("styling.modes.light"),
+    dark: () => t("styling.modes.dark"),
+};
+const MODE_ICONS: Record<PageStyle["mode"], string> = { auto: "brightness_auto", light: "light_mode", dark: "dark_mode" };
+const SPACING_LABELS: Record<(typeof HEADING_SPACINGS)[number], () => string> = {
+    tight: () => t("styling.headingSpacings.tight"),
+    normal: () => t("styling.headingSpacings.normal"),
+    wide: () => t("styling.headingSpacings.wide"),
+};
+const SHADOW_LABELS: Record<(typeof SHADOWS)[number], () => string> = {
+    flat: () => t("styling.shadowChoices.flat"),
+    soft: () => t("styling.shadowChoices.soft"),
+    raised: () => t("styling.shadowChoices.raised"),
+};
+const DENSITY_LABELS: Record<(typeof DENSITIES)[number], () => string> = {
+    compact: () => t("styling.densities.compact"),
+    normal: () => t("styling.densities.normal"),
+    roomy: () => t("styling.densities.roomy"),
+};
+
+/** `style` with `change` over it; a field changed to undefined is left out, as a saved page leaves it. */
+function restyle(style: PageStyle, change: Partial<PageStyle>): PageStyle {
+    const next: Record<string, unknown> = { ...style, ...change };
+    for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+    return next as PageStyle;
+}
+
+export function StylingPane() {
+    const editor = useEditor();
+    // a change that leaves the look as it was saves nothing
+    const save = (change: Partial<PageStyle>) =>
+        editor.apply((doc) => {
+            const style = restyle(doc.style, change);
+            return JSON.stringify(style) === JSON.stringify(doc.style) ? doc : { ...doc, style };
+        });
+    // a color or radius being dragged shows on the page, and is saved once it's let go
+    const preview = createPreview(editor);
+    const show = (change: Partial<PageStyle>) => preview.show((doc) => ({ ...doc, style: restyle(doc.style, change) }));
+    return (
+        <Show when={editor.document()?.style}>
+            {(style) => {
+                const backgrounds = () => backgroundSwatches(style().accent);
+                const cards = () => {
+                    const page = style().surfaces?.page;
+                    return page ? [-0.06, -0.03, 0.03, 0.06].map((by) => lighten(page, by)) : [];
+                };
+                return (
+                    <PaperFlex direction="column" gap="full">
+                        <Setting label={t("styling.accent")}>
+                            <AccentPicker style={style()} onPreset={(accent) => save({ accent })} onInput={(accent) => show({ accent })} onChange={(accent) => save({ accent })} onClose={preview.drop} />
+                        </Setting>
+                        <Setting label={t("styling.corners")}>
+                            <PaperButtonGroup size="small" fullWidth aria-label={t("styling.corners")}>
+                                <For each={CORNERS}>
+                                    {(corners) => (
+                                        <PaperButton aria-pressed={style().radius === undefined && style().corners === corners} onClick={() => save({ corners, radius: undefined })}>
+                                            {CORNER_LABELS[corners]()}
+                                        </PaperButton>
+                                    )}
+                                </For>
+                            </PaperButtonGroup>
+                        </Setting>
+                        <Setting label={t("styling.font")}>
+                            <PaperButtonGroup size="small" fullWidth aria-label={t("styling.font")}>
+                                <For each={FONTS}>
+                                    {(font) => (
+                                        <PaperButton aria-pressed={!style().bodyFont && style().font === font} onClick={() => save({ font, bodyFont: undefined })}>
+                                            {FONT_LABELS[font]()}
+                                        </PaperButton>
+                                    )}
+                                </For>
+                            </PaperButtonGroup>
+                        </Setting>
+                        <Setting label={t("styling.mode")}>
+                            <PaperButtonGroup size="small" fullWidth aria-label={t("styling.mode")}>
+                                <For each={MODES}>
+                                    {(mode) => (
+                                        <PaperButton
+                                            aria-pressed={!style().surfaces && style().mode === mode}
+                                            title={mode === "auto" ? t("styling.autoHint") : undefined}
+                                            onClick={() => save({ mode, surfaces: undefined })}
+                                        >
+                                            <PaperIcon>{MODE_ICONS[mode]}</PaperIcon>
+                                            {MODE_LABELS[mode]()}
+                                        </PaperButton>
+                                    )}
+                                </For>
+                            </PaperButtonGroup>
+                        </Setting>
+                        <PaperCollapsible title={t("styling.more")} onOpenChange={(open) => open && ensureFontPreviews()}>
+                            <PaperFlex direction="column" gap="full">
+                                <Group title={t("styling.groups.colors")}>
+                                    <Setting label={t("styling.background")}>
+                                        <ColorField
+                                            label={t("styling.background")}
+                                            value={style().surfaces?.page}
+                                            empty={t("styling.themeBackground")}
+                                            start={() => getVar("surface-app")}
+                                            swatches={backgrounds()}
+                                            onInput={(page) => show({ surfaces: { ...style().surfaces, page } })}
+                                            onChange={(page) => save({ surfaces: { ...style().surfaces, page } })}
+                                            onClose={preview.drop}
+                                            clear={{ label: t("styling.useTheme"), onClear: () => save({ surfaces: undefined }) }}
+                                        />
+                                    </Setting>
+                                    <Show when={style().surfaces}>
+                                        {(surfaces) => (
+                                            <Setting label={t("styling.cards")}>
+                                                <ColorField
+                                                    label={t("styling.cards")}
+                                                    value={surfaces().cards}
+                                                    empty={t("styling.autoCards")}
+                                                    start={() => lighten(surfaces().page, 0.04)}
+                                                    swatches={cards()}
+                                                    onInput={(cards) => show({ surfaces: { page: surfaces().page, cards } })}
+                                                    onChange={(cards) => save({ surfaces: { page: surfaces().page, cards } })}
+                                                    onClose={preview.drop}
+                                                    clear={{ label: t("styling.useTheme"), onClear: () => save({ surfaces: { page: surfaces().page } }) }}
+                                                />
+                                            </Setting>
+                                        )}
+                                    </Show>
+                                </Group>
+                                <Group title={t("styling.groups.type")}>
+                                    <Setting label={t("styling.headingFont")}>
+                                        <FontMenu name="headingFont" value={style().headingFont} empty={t("styling.sameAsBody")} onChange={(headingFont) => save({ headingFont })} />
+                                    </Setting>
+                                    <Setting label={t("styling.bodyFont")}>
+                                        <FontMenu name="bodyFont" value={style().bodyFont} empty={FONT_LABELS[style().font]()} onChange={(bodyFont) => save({ bodyFont })} />
+                                    </Setting>
+                                    <Setting label={t("styling.headingSpacing")}>
+                                        <PaperButtonGroup size="small" fullWidth aria-label={t("styling.headingSpacing")}>
+                                            <For each={HEADING_SPACINGS}>
+                                                {(spacing) => (
+                                                    <PaperButton aria-pressed={(style().headingSpacing ?? "normal") === spacing} onClick={() => save({ headingSpacing: spacing === "normal" ? undefined : spacing })}>
+                                                        {SPACING_LABELS[spacing]()}
+                                                    </PaperButton>
+                                                )}
+                                            </For>
+                                        </PaperButtonGroup>
+                                    </Setting>
+                                </Group>
+                                <Group title={t("styling.groups.shape")}>
+                                    <Setting label={t("styling.radius")}>
+                                        <RadiusRange value={style().radius ?? CORNER_RADIUS[style().corners]} onInput={(radius) => show({ radius })} onChange={(radius) => save({ radius })} />
+                                    </Setting>
+                                    <Setting label={t("styling.shadows")}>
+                                        <PaperButtonGroup size="small" fullWidth aria-label={t("styling.shadows")}>
+                                            <For each={SHADOWS}>
+                                                {(shadows) => (
+                                                    <PaperButton aria-pressed={(style().shadows ?? "flat") === shadows} onClick={() => save({ shadows: shadows === "flat" ? undefined : shadows })}>
+                                                        {SHADOW_LABELS[shadows]()}
+                                                    </PaperButton>
+                                                )}
+                                            </For>
+                                        </PaperButtonGroup>
+                                    </Setting>
+                                </Group>
+                                <Group title={t("styling.groups.spacing")}>
+                                    <Setting label={t("styling.density")}>
+                                        <PaperButtonGroup size="small" fullWidth aria-label={t("styling.density")}>
+                                            <For each={DENSITIES}>
+                                                {(density) => (
+                                                    <PaperButton aria-pressed={(style().density ?? "normal") === density} onClick={() => save({ density: density === "normal" ? undefined : density })}>
+                                                        {DENSITY_LABELS[density]()}
+                                                    </PaperButton>
+                                                )}
+                                            </For>
+                                        </PaperButtonGroup>
+                                    </Setting>
+                                </Group>
+                            </PaperFlex>
+                        </PaperCollapsible>
+                    </PaperFlex>
+                );
+            }}
+        </Show>
+    );
+}
+
+/** The preset accents, and one more for any color, which opens a picker. */
+function AccentPicker(props: {
+    style: PageStyle;
+    onPreset: (accent: (typeof ACCENTS)[number]) => void;
+    onInput: (accent: HexColor) => void;
+    onChange: (accent: HexColor) => void;
+    /** the picker closed: a drag it still shows is dropped */
+    onClose: () => void;
+}) {
+    const [anchor, setAnchor] = createSignal<HTMLButtonElement>();
+    const [open, setOpen] = createSignal(false);
+    const custom = () => (isPresetAccent(props.style.accent) ? undefined : props.style.accent);
+    return (
+        <>
+            <PaperButtonGroup size="small" fullWidth aria-label={t("styling.accent")}>
+                <For each={ACCENTS}>
+                    {(accent) => (
+                        <PaperButton icon title={ACCENT_LABELS[accent]()} aria-label={ACCENT_LABELS[accent]()} aria-pressed={props.style.accent === accent} onClick={() => props.onPreset(accent)}>
+                            <PaperSwatch size="large" color={ACCENT_ROLES[accent]} />
+                        </PaperButton>
+                    )}
+                </For>
+                <PaperButton ref={setAnchor} icon title={t("styling.customColor")} aria-label={t("styling.customColor")} aria-pressed={!!custom()} aria-expanded={open()} onClick={() => setOpen(!open())}>
+                    <Show when={custom()} fallback={<PaperIcon>colorize</PaperIcon>}>
+                        {(color) => <PaperSwatch size="large" color={color()} />}
+                    </Show>
+                </PaperButton>
+            </PaperButtonGroup>
+            <ColorPopover
+                open={open()}
+                anchor={anchor()}
+                title={t("styling.accent")}
+                value={accentHex(props.style.accent)}
+                swatches={ACCENTS.map((accent) => getVar(ACCENT_ROLES[accent]))}
+                onInput={props.onInput}
+                onChange={props.onChange}
+                onClose={() => {
+                    // a drag still showing when the picker closes is dropped, not saved
+                    props.onClose();
+                    setOpen(false);
+                }}
+            />
+        </>
+    );
+}
+
+/** Builder's fonts, each name in its own font, searchable; the first choice keeps the page's own. */
+function FontMenu(props: { name: string; value: string | undefined; empty: string; onChange: (family: string | undefined) => void }) {
+    const NONE = "";
+    return (
+        <PaperSelectMenu
+            name={props.name}
+            fullWidth
+            searchable
+            searchPlaceholder={t("styling.searchFonts")}
+            value={props.value ?? NONE}
+            onValueChange={(value) => props.onChange(value === NONE ? undefined : String(value))}
+        >
+            <PaperSelectMenuItem value={NONE}>{props.empty}</PaperSelectMenuItem>
+            <For each={GOOGLE_FONTS}>
+                {(font) => (
+                    <PaperSelectMenuItem value={font.family} keywords={font.category}>
+                        <span style={{ "font-family": previewStack(font.family) }}>{font.family}</span>
+                    </PaperSelectMenuItem>
+                )}
+            </For>
+        </PaperSelectMenu>
+    );
+}
+
+function RadiusRange(props: { value: number; onInput: (radius: number) => void; onChange: (radius: number) => void }) {
+    return (
+        <PaperRange
+            aria-label={t("styling.radius")}
+            value={props.value}
+            min={0}
+            max={MAX_RADIUS}
+            step={1}
+            valueText={(value) => t("styling.pixels", { value })}
+            onInput={props.onInput}
+            onChange={props.onChange}
+        />
+    );
+}
+
+/** A group of More's settings under its name. */
+function Group(props: { title: string; children: JSX.Element }) {
+    return (
+        <PaperFlex direction="column" gap="half">
+            <PaperText preset="heading">{props.title}</PaperText>
+            {props.children}
+        </PaperFlex>
+    );
+}
+
+/** A setting's name over its choices. */
+function Setting(props: { label: string; children: JSX.Element }) {
+    return (
+        <PaperFlex direction="column" gap="onefourth" minWidth={0}>
+            <PaperText preset="caption">{props.label}</PaperText>
+            {props.children}
+        </PaperFlex>
+    );
+}
