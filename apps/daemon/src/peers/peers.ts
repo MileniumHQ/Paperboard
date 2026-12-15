@@ -803,14 +803,19 @@ export class Peers extends EventEmitter {
     // whether the next ask of this computer hands it this computer's list, within HEAR_WAIT_MS
     private heard(print: string): Promise<boolean> {
         return new Promise((resolve) => {
-            const timer = setTimeout(() => resolve(false), HEAR_WAIT_MS);
-            unrefTimer(timer);
-            const waiting = this.hearing.get(print) ?? [];
-            waiting.push((heard) => {
+            const told = (heard: boolean) => {
                 clearTimeout(timer);
                 resolve(heard);
-            });
-            this.hearing.set(print, waiting);
+            };
+            // one that never answers isn't waited on past it, nor kept
+            const timer = setTimeout(() => {
+                const left = (this.hearing.get(print) ?? []).filter((one) => one !== told);
+                if (left.length > 0) this.hearing.set(print, left);
+                else this.hearing.delete(print);
+                resolve(false);
+            }, HEAR_WAIT_MS);
+            unrefTimer(timer);
+            this.hearing.set(print, [...(this.hearing.get(print) ?? []), told]);
         });
     }
 

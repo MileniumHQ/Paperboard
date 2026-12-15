@@ -191,6 +191,11 @@ export class PaperCraneAuth extends EventEmitter {
         this.peersHeld = null;
     }
 
+    /** resolves once the other computers' tokens let them in again (at once when they aren't held) */
+    public async peersLetIn(): Promise<void> {
+        await this.peersHeld?.over;
+    }
+
     /** a computer's token that would let it in once this daemon has heard from the others */
     public isHeldPeer(token?: unknown): boolean {
         return this.peersHeld !== null && this.findToken(token)?.peer === true;

@@ -290,14 +290,21 @@ export function setupWebSocketServer(
                 return;
             }
         }
+        let handshakeTimer: ReturnType<typeof setTimeout> | undefined;
         const identity = new SocketIdentity(ws, identities, Boolean(auth.noAuth), () => {
             clearTimeout(handshakeTimer);
             releasePreAuth?.();
         });
-        const handshakeTimer = setTimeout(() => {
-            if (!identity.authenticated) ws.close(4401, "Authentication timed out");
-        }, HANDSHAKE_TIMEOUT_MS);
-        handshakeTimer.unref?.();
+        // the handshake window is the caller's: while this daemon starts and
+        // holds the other computers' tokens, its own wait doesn't count against
+        // them (a 4401 tells a computer its credential was refused, and it stops)
+        void auth.peersLetIn().then(() => {
+            if (identity.authenticated || ws.readyState !== WebSocket.OPEN) return;
+            handshakeTimer = setTimeout(() => {
+                if (!identity.authenticated) ws.close(4401, "Authentication timed out");
+            }, HANDSHAKE_TIMEOUT_MS);
+            handshakeTimer.unref?.();
+        });
         const tunnels = socketTunnels(ws, identity, tunnelOptions);
 
         const sendEvent: RpcContext["sendEvent"] = (event, payload) => {
