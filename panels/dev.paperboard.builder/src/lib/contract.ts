@@ -56,13 +56,48 @@ export type Condition = Infer<typeof condition>;
 
 // ─── The page document ──────────────────────────────────────────────────────
 
-const propValue = shape.either(shape.text(), shape.number(), shape.boolean(), shape.list(textSegment), valueRef);
+/** A color as #rrggbb, in lowercase. */
+export type HexColor = `#${string}`;
+const isHexColor = (value: unknown): value is HexColor => typeof value === "string" && /^#[\da-f]{6}$/.test(value);
+
+const hexColor = shape.read((value): HexColor => {
+    if (!isHexColor(value)) throw new Error("expected a color as #rrggbb");
+    return value;
+});
+const imageName = shape.read((value): string => {
+    if (typeof value !== "string" || !isImageName(value)) throw new Error("expected a picture's name");
+    return value;
+});
+
+/** Which way a gradient runs: top to bottom, left to right, or corner to corner. */
+export const GRADIENT_DIRECTIONS = ["down", "across", "diagonal"] as const;
+
+const fill = shape.either(
+    shape.object({ color: hexColor }),
+    shape.object({ from: hexColor, to: hexColor, direction: shape.oneOf(...GRADIENT_DIRECTIONS) }),
+    shape.object({ image: imageName }),
+);
+/** A background of the owner's own, over a surface: one color, a gradient of two, or a picture. */
+export type Fill = Infer<typeof fill>;
+
+const propValue = shape.either(shape.text(), shape.number(), shape.boolean(), shape.list(textSegment), valueRef, fill);
 /**
- * One prop's value: literal text, a number, a toggle, rich text, or a value
- * (a number prop showing a number value, a list prop showing a list value).
- * Which one a prop takes is its control's (lib/components.ts).
+ * One prop's value: literal text, a number, a toggle, rich text, a value
+ * (a number prop showing a number value, a list prop showing a list value),
+ * or a background of the owner's own. Which one a prop takes is its
+ * control's (lib/components.ts).
  */
 export type PropValue = Infer<typeof propValue>;
+
+const isObject = (value: PropValue | undefined): value is Exclude<PropValue, string | number | boolean | unknown[]> =>
+    typeof value === "object" && !Array.isArray(value);
+/** A prop showing a value, by its name. */
+export const isValueRef = (value: PropValue | undefined): value is ValueRef => isObject(value) && "value" in value;
+/** Rich text: every piece literal text or a value (an empty list is either). */
+export const isRichText = (value: PropValue | undefined): value is RichText =>
+    Array.isArray(value) && value.every((part) => "text" in part || "value" in part);
+/** A prop holding a background of the owner's own. */
+export const isFill = (value: PropValue | undefined): value is Fill => isObject(value) && !("value" in value);
 
 // ─── Images ─────────────────────────────────────────────────────────────────
 // An Image node names a picture the owner chose: the page copies it into the
@@ -133,14 +168,6 @@ export const HEADING_SPACINGS = ["tight", "normal", "wide"] as const;
 /** the most a custom corner radius can be, in pixels */
 export const MAX_RADIUS = 32;
 
-/** A color as #rrggbb, in lowercase. */
-export type HexColor = `#${string}`;
-const isHexColor = (value: unknown): value is HexColor => typeof value === "string" && /^#[\da-f]{6}$/.test(value);
-
-const hexColor = shape.read((value): HexColor => {
-    if (!isHexColor(value)) throw new Error("expected a color as #rrggbb");
-    return value;
-});
 const fontName = shape.read((value): string => {
     if (typeof value !== "string" || !googleFont(value)) throw new Error("expected one of Builder's Google Fonts");
     return value;

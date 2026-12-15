@@ -145,6 +145,76 @@
     padding-inline: var(--builder-page-padding);
 }
 
+/* A fill of the owner's own (look.tsx) takes its owner's place: a page's
+   fills the frame, a card's keeps the card's rounded corners. */
+.pageFill {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.cardFill {
+    border-radius: var(--paper-border-radius);
+    overflow: hidden;
+}
+
+/* A section is a band of the page: its spacing around its content, twice
+   as much above and below. Inside a column it is a rounded box. */
+.section {
+    box-sizing: border-box;
+    padding-block: calc(2 * var(--builder-section-gap));
+    padding-inline: var(--builder-section-gap);
+}
+
+.section,
+.sectionFill {
+    border-radius: var(--paper-border-radius);
+    overflow: hidden;
+}
+
+.sectionContent {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* On the page itself, a section runs edge to edge across it, past the
+   page's own spacing, and its content keeps to the page's width. Sections
+   back to back meet, and the first and last meet the page's top and bottom. */
+.item.bleed {
+    max-width: none;
+    width: 100cqi;
+    align-self: center;
+}
+
+.content > .bleed:first-child {
+    margin-block-start: calc(-1 * var(--builder-page-padding));
+}
+
+.content > .bleed:last-child {
+    margin-block-end: calc(-1 * var(--builder-page-padding));
+}
+
+.bleed + .bleed {
+    margin-block-start: calc(-1 * var(--builder-gap));
+}
+
+.bleed > .section,
+.bleed > .sectionFill,
+.bleed > .sectionFill > .section {
+    border-radius: 0;
+}
+
+.bleed > .section,
+.bleed > .sectionFill > .section {
+    padding-inline: var(--builder-page-padding);
+}
+
+.bleed > .section > .sectionContent,
+.bleed > .sectionFill > .section > .sectionContent {
+    max-width: var(--paper-page-width);
+    margin-inline: auto;
+}
+
 /* a library thumbnail: the component at its own size, shrunk, inert, and
    centered in its tile. What has no width of its own (a line, a bar, a
    card) is drawn across the tile instead. */

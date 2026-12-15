@@ -165,6 +165,7 @@
         "list": "Liste",
         "emptyState": "Message vide",
         "card": "Carte",
+        "section": "Section",
         "divider": "Séparateur",
         "space": "Espace",
         "page": "Page",
@@ -325,7 +326,22 @@
         "dropImage": "ou déposez-en une ici",
         "replaceImage": "Remplacer l’image",
         "removeImage": "Retirer l’image",
-        "eventPlaceholder": "Nom de l’événement"
+        "eventPlaceholder": "Nom de l’événement",
+        "fill": {
+            "custom": "Personnalisé",
+            "kind": "Remplissage",
+            "color": "Couleur",
+            "gradient": "Dégradé",
+            "image": "Image",
+            "from": "De",
+            "to": "À",
+            "direction": "Direction",
+            "directions": {
+                "down": "Vers le bas",
+                "across": "Horizontal",
+                "diagonal": "Diagonale"
+            }
+        }
     },
     "fields": {
         "valueType": {
@@ -358,6 +374,7 @@
     "canvas": {
         "emptyPage": "Glissez un composant ici",
         "emptyCard": "Glissez un composant dans la carte",
+        "emptySection": "Glissez un composant dans la section",
         "emptyList": "Choisissez une valeur de liste pour ses éléments",
         "noItems": "Aucun élément dans {name} pour l’instant",
         "noAddress": "Ajoutez son adresse dans Paramètres",

@@ -153,14 +153,16 @@ test("pictures read back whole by their own names only, and the ones no page sho
     const page = await create("Gallery");
     const images = join(dir, "files", PANEL_ID, "images");
     mkdirSync(images, { recursive: true });
-    const [shown, dropped] = [crypto.randomUUID(), crypto.randomUUID()];
+    const [shown, behind, dropped] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     const bytes = Buffer.alloc(IMAGE_PIECE_BYTES + 10, 7);
     writeFileSync(join(images, shown), bytes);
+    writeFileSync(join(images, behind), "a section's fill");
     writeFileSync(join(images, dropped), "old");
     writeFileSync(join(images, "notes.txt"), "not Builder's");
     const document = createDocument();
     const image = createNode("image");
-    document.root.children = [{ ...image, props: { ...image.props, image: shown } }];
+    const section = createNode("section");
+    document.root.children = [{ ...image, props: { ...image.props, image: shown } }, { ...section, props: { ...section.props, background: { image: behind } } }];
     await call("savePage", { id: page, document });
     const pieces = [await call("readImage", { name: shown, offset: 0 }), await call("readImage", { name: shown, offset: IMAGE_PIECE_BYTES })];
     expect(pieces.map((piece) => piece.size)).toEqual([bytes.length, bytes.length]);
@@ -168,9 +170,15 @@ test("pictures read back whole by their own names only, and the ones no page sho
     await expect(call("readImage", { name: `../page-${page}.json`, offset: 0 })).rejects.toThrow();
     const escaping = { ...document, root: { ...document.root, children: [{ ...image, props: { ...image.props, image: "../notes.txt" } }] } };
     await expect(call("savePage", { id: page, document: escaping })).rejects.toThrow();
+    // a fill is one of Builder's own: a color it can read, or a picture of its own
+    for (const background of [{ color: "red" }, { image: "../notes.txt" }, { from: "#000000", to: "#ffffff", direction: "up" }]) {
+        const filled = { ...document, root: { ...document.root, props: { ...document.root.props, background } } };
+        await expect(call("savePage", { id: page, document: filled })).rejects.toThrow();
+    }
     await stop();
     await start();
     expect(existsSync(join(images, shown))).toBe(true);
+    expect(existsSync(join(images, behind))).toBe(true);
     expect(existsSync(join(images, dropped))).toBe(false);
     expect(existsSync(join(images, "notes.txt"))).toBe(true);
     await call("closePage", { id: page });

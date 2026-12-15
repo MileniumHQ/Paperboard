@@ -6,15 +6,11 @@
 import { createSignal, For, Show, type JSX } from "solid-js";
 import {
     getVar,
-    hexToOklch,
-    oklchToHex,
     PaperButton,
     PaperButtonGroup,
     PaperCollapsible,
-    PaperColorPicker,
     PaperFlex,
     PaperIcon,
-    PaperPopover,
     PaperRange,
     PaperSelectMenu,
     PaperSelectMenuItem,
@@ -22,9 +18,10 @@ import {
     PaperText,
 } from "@mileniumhq/paperui";
 import { useEditor } from "../editor";
-import { ACCENT_ROLES, draftStyle, isPresetAccent } from "../canvas/look";
+import { accentHex, ACCENT_ROLES, backgroundSwatches, draftStyle, isPresetAccent, lighten } from "../canvas/look";
 import { ensureFontPreviews, previewStack } from "../canvas/fonts";
 import { GOOGLE_FONTS } from "../lib/fonts";
+import { ColorField, ColorPopover } from "../fields/ColorField";
 import { ACCENTS, CORNERS, DENSITIES, FONTS, HEADING_SPACINGS, MAX_RADIUS, MODES, SHADOWS, type HexColor, type PageStyle } from "../lib/contract";
 import { t } from "../lang";
 
@@ -77,15 +74,6 @@ function restyle(style: PageStyle, change: Partial<PageStyle>): PageStyle {
     return next as PageStyle;
 }
 
-/** The accent as a color, for the picker to start from: its own, or its preset's in Paperboard's theme. */
-const accentHex = (accent: PageStyle["accent"]) => (isPresetAccent(accent) ? getVar(ACCENT_ROLES[accent]) : accent);
-
-/** `color` lighter by `by` in OKLCH lightness. */
-function lighten(color: string, by: number): string {
-    const { l, c, h } = hexToOklch(color);
-    return oklchToHex({ l: Math.min(1, Math.max(0, l + by)), c, h });
-}
-
 export function StylingPane() {
     const editor = useEditor();
     const save = (change: Partial<PageStyle>) => {
@@ -106,11 +94,7 @@ export function StylingPane() {
     return (
         <Show when={editor.document()?.style}>
             {(style) => {
-                // backgrounds tinted with the accent, two light and two dark, as quick picks
-                const backgrounds = () => {
-                    const { c, h } = hexToOklch(accentHex(style().accent));
-                    return [0.985, 0.95, 0.24, 0.17].map((l) => oklchToHex({ l, c: Math.min(c, 0.03), h }));
-                };
+                const backgrounds = () => backgroundSwatches(style().accent);
                 const cards = () => {
                     const page = style().surfaces?.page;
                     return page ? [-0.06, -0.03, 0.03, 0.06].map((by) => lighten(page, by)) : [];
@@ -162,7 +146,7 @@ export function StylingPane() {
                             <PaperFlex direction="column" gap="full">
                                 <Group title={t("styling.groups.colors")}>
                                     <Setting label={t("styling.background")}>
-                                        <ColorButton
+                                        <ColorField
                                             label={t("styling.background")}
                                             value={style().surfaces?.page}
                                             empty={t("styling.themeBackground")}
@@ -170,13 +154,14 @@ export function StylingPane() {
                                             swatches={backgrounds()}
                                             onInput={(page) => show({ surfaces: { ...style().surfaces, page } })}
                                             onChange={(page) => settle({ surfaces: { ...style().surfaces, page } })}
-                                            onClear={() => save({ surfaces: undefined })}
+                                            onClose={() => draftStyle(undefined)}
+                                            clear={{ label: t("styling.useTheme"), onClear: () => save({ surfaces: undefined }) }}
                                         />
                                     </Setting>
                                     <Show when={style().surfaces}>
                                         {(surfaces) => (
                                             <Setting label={t("styling.cards")}>
-                                                <ColorButton
+                                                <ColorField
                                                     label={t("styling.cards")}
                                                     value={surfaces().cards}
                                                     empty={t("styling.autoCards")}
@@ -184,7 +169,8 @@ export function StylingPane() {
                                                     swatches={cards()}
                                                     onInput={(cards) => show({ surfaces: { page: surfaces().page, cards } })}
                                                     onChange={(cards) => settle({ surfaces: { page: surfaces().page, cards } })}
-                                                    onClear={() => save({ surfaces: { page: surfaces().page } })}
+                                                    onClose={() => draftStyle(undefined)}
+                                                    clear={{ label: t("styling.useTheme"), onClear: () => save({ surfaces: { page: surfaces().page } }) }}
                                                 />
                                             </Setting>
                                         )}
@@ -281,76 +267,13 @@ function AccentPicker(props: {
                 swatches={ACCENTS.map((accent) => getVar(ACCENT_ROLES[accent]))}
                 onInput={props.onInput}
                 onChange={props.onChange}
-                onClose={() => setOpen(false)}
+                onClose={() => {
+                    // a drag still showing when the picker closes is dropped, not saved
+                    draftStyle(undefined);
+                    setOpen(false);
+                }}
             />
         </>
-    );
-}
-
-/** A color setting: its color and hex, opening a picker; with a way back to the theme's own. */
-function ColorButton(props: {
-    label: string;
-    value: HexColor | undefined;
-    /** what it says with no color of its own */
-    empty: string;
-    /** the color the picker starts from with none of its own */
-    start: () => string;
-    swatches: readonly string[];
-    onInput: (color: HexColor) => void;
-    onChange: (color: HexColor) => void;
-    onClear: () => void;
-}) {
-    const [anchor, setAnchor] = createSignal<HTMLButtonElement>();
-    const [open, setOpen] = createSignal(false);
-    return (
-        <PaperFlex direction="row" gap="onefourth" align="center">
-            <PaperButton ref={setAnchor} size="small" variant="outline" fullWidth aria-expanded={open()} onClick={() => setOpen(!open())}>
-                <PaperSwatch size="large" color={props.value ?? props.start()} />
-                {props.value ?? props.empty}
-            </PaperButton>
-            <Show when={props.value}>
-                <PaperButton size="small" variant="text" icon title={t("styling.useTheme")} aria-label={t("styling.useTheme")} onClick={() => props.onClear()}>
-                    <PaperIcon>format_color_reset</PaperIcon>
-                </PaperButton>
-            </Show>
-            <ColorPopover
-                open={open()}
-                anchor={anchor()}
-                title={props.label}
-                value={props.value ?? props.start()}
-                swatches={props.swatches}
-                onInput={props.onInput}
-                onChange={props.onChange}
-                onClose={() => setOpen(false)}
-            />
-        </PaperFlex>
-    );
-}
-
-function ColorPopover(props: {
-    open: boolean;
-    anchor: HTMLElement | undefined;
-    title: string;
-    value: string;
-    swatches: readonly string[];
-    onInput: (color: HexColor) => void;
-    onChange: (color: HexColor) => void;
-    onClose: () => void;
-}) {
-    const close = () => {
-        // a drag still showing when the picker closes is dropped, not saved
-        draftStyle(undefined);
-        props.onClose();
-    };
-    return (
-        <PaperPopover open={props.open} anchor={props.anchor} placement="below" title={props.title} onClose={close}>
-            <PaperColorPicker
-                value={props.value}
-                swatches={props.swatches}
-                onInput={(color) => props.onInput(color as HexColor)}
-                onChange={(color) => props.onChange(color as HexColor)}
-            />
-        </PaperPopover>
     );
 }
 

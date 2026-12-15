@@ -74,3 +74,48 @@ export function useImageUrl(name: Accessor<string | undefined>): Accessor<string
     );
     return url;
 }
+
+/** The side of the small copy a picture is averaged over: enough to weigh every part of it. */
+const SAMPLE = 16;
+
+/** A picture's average color, as #rrggbb. */
+function averageOf(image: HTMLImageElement): string {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = SAMPLE;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("This browser can't draw pictures to measure them");
+    context.drawImage(image, 0, 0, SAMPLE, SAMPLE);
+    const { data } = context.getImageData(0, 0, SAMPLE, SAMPLE);
+    const sum = [0, 0, 0];
+    let weight = 0;
+    for (let at = 0; at < data.length; at += 4) {
+        const alpha = data[at + 3] / 255;
+        for (let channel = 0; channel < 3; channel++) sum[channel] += data[at + channel] * alpha;
+        weight += alpha;
+    }
+    if (weight === 0) throw new Error("The picture is see-through everywhere");
+    return `#${sum.map((total) => Math.round(total / weight).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * The average color of the picture at `url`, once it has loaded: what a
+ * background picture's text is worked out against. Undefined until then.
+ */
+export function useAverageColor(url: Accessor<string | undefined>): Accessor<string | undefined> {
+    const [color, setColor] = createSignal<string>();
+    createEffect(
+        on(url, (current) => {
+            setColor(undefined);
+            if (!current) return;
+            let active = true;
+            onCleanup(() => (active = false));
+            const image = new Image();
+            image.src = current;
+            image.decode().then(
+                () => active && setColor(averageOf(image)),
+                (err: unknown) => active && showError(t("images.failed"), err),
+            );
+        }),
+    );
+    return color;
+}

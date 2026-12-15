@@ -17,10 +17,13 @@ import {
     type PaperColor,
 } from "@mileniumhq/paperui";
 import { ALIGNS, BACKGROUNDS, SPACINGS, type Choice, type PropSpec } from "../lib/components";
-import type { PropValue, ValueDefinition } from "../lib/contract";
+import { GRADIENT_DIRECTIONS, isFill, isRichText, isValueRef, type HexColor, type PropValue, type ValueDefinition } from "../lib/contract";
 import { isPicture, keepImage, pickImage, useImageUrl } from "../editor/images";
 import { RichTextField } from "../fields/RichTextField";
 import { IconField } from "../fields/IconField";
+import { ColorField } from "../fields/ColorField";
+import { accentHex, backgroundSwatches, isDark as isDarkColor, lighten } from "../canvas/look";
+import { useEditor } from "../editor";
 import { Segmented } from "./Segmented";
 import { t } from "../lang";
 import styles from "./Inspector.module.css";
@@ -36,7 +39,6 @@ const BACKGROUND_COLORS: Record<string, PaperColor | undefined> = {
     transparent: undefined,
 };
 
-const isRef = (value: PropValue | undefined): value is { value: string } => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A setting's name over its control, for the controls with no label of their own. */
 function Labelled(props: { label: string; children: JSX.Element }) {
@@ -79,7 +81,7 @@ export function PropControl(props: {
     return (
         <Switch>
             <Match when={props.spec.control === "richText"}>
-                <RichTextField label={label()} value={Array.isArray(props.value) ? props.value : []} values={props.values} onChange={props.set} />
+                <RichTextField label={label()} value={isRichText(props.value) ? props.value : []} values={props.values} onChange={props.set} />
             </Match>
             <Match when={props.spec.control === "text"}>
                 <PaperInput fullWidth label={label()} value={text()} onInput={(e) => props.set(e.currentTarget.value)} />
@@ -119,19 +121,7 @@ export function PropControl(props: {
                 </Labelled>
             </Match>
             <Match when={props.spec.control === "background"}>
-                <Labelled label={label()}>
-                    <Segmented
-                        label={label()}
-                        iconOnly
-                        segments={BACKGROUNDS.map((choice) => {
-                            const color = BACKGROUND_COLORS[choice.value];
-                            // no surface has nothing to draw, so it shows the "no fill" sign
-                            return color ? { value: choice.value, label: choice.label(), picture: <PaperSwatch size="large" color={color} /> } : { value: choice.value, label: choice.label(), icon: "format_color_reset" };
-                        })}
-                        value={text()}
-                        onChange={props.set}
-                    />
-                </Labelled>
+                <BackgroundControl label={label()} value={props.value} set={props.set} />
             </Match>
             <Match when={props.spec.control === "toggle"}>
                 <PaperCheckbox label={label()} checked={(props.value ?? props.initial) === true} onChange={(checked) => props.set(checked)} />
@@ -153,7 +143,7 @@ export function PropControl(props: {
                         fullWidth
                         label={label()}
                         placeholder={t("inspector.pickList")}
-                        value={isRef(props.value) ? props.value.value : undefined}
+                        value={isValueRef(props.value) ? props.value.value : undefined}
                         onValueChange={(value) => props.set({ value: String(value) })}
                     >
                         <For each={props.values.filter((value) => value.type === "list")}>
@@ -170,12 +160,168 @@ export function PropControl(props: {
     );
 }
 
+/** The Background setting's choice that is none of the surfaces: a fill of the owner's own. */
+const CUSTOM = "custom";
+type FillKind = "color" | "gradient" | "image";
+const FILL_KINDS: readonly { value: FillKind; label: () => string; icon: string }[] = [
+    { value: "color", label: () => t("inspector.fill.color"), icon: "format_color_fill" },
+    { value: "gradient", label: () => t("inspector.fill.gradient"), icon: "gradient" },
+    { value: "image", label: () => t("inspector.fill.image"), icon: "image" },
+];
+const DIRECTIONS: Record<(typeof GRADIENT_DIRECTIONS)[number], { label: () => string; icon: string }> = {
+    down: { label: () => t("inspector.fill.directions.down"), icon: "south" },
+    across: { label: () => t("inspector.fill.directions.across"), icon: "east" },
+    diagonal: { label: () => t("inspector.fill.directions.diagonal"), icon: "south_east" },
+};
+/** How far apart a new gradient's two colors start, in OKLCH lightness. */
+const GRADIENT_STEP = 0.14;
+
+/**
+ * A surface of the page's, or a fill of the owner's own: one color, a
+ * gradient, or a picture. A picture is saved once one is chosen; until then
+ * the setting keeps what it had.
+ */
+function BackgroundControl(props: { label: string; value: PropValue | undefined; set: (value: PropValue) => void }) {
+    const editor = useEditor();
+    const fill = () => (isFill(props.value) ? props.value : undefined);
+    // Image picked while the fill is still a color or gradient: shown, saved with its picture
+    const [picked, setPicked] = createSignal<FillKind>();
+    createEffect(on(() => props.value, () => setPicked(undefined), { defer: true }));
+    const kind = (): FillKind | undefined => {
+        const on = fill();
+        if (!on) return undefined;
+        return picked() ?? ("color" in on ? "color" : "from" in on ? "gradient" : "image");
+    };
+    const accent = () => editor.document()?.style.accent ?? "blue";
+    const swatches = () => [accentHex(accent()), ...backgroundSwatches(accent())];
+    /** the fill's own color, for another kind to start from */
+    const base = (): HexColor => {
+        const on = fill();
+        if (on && "color" in on) return on.color;
+        if (on && "from" in on) return on.from;
+        return accentHex(accent()) as HexColor;
+    };
+    const choose = (value: string) => {
+        if (value !== CUSTOM) return props.set(value);
+        if (!fill()) props.set({ color: base() });
+    };
+    const switchTo = (next: FillKind) => {
+        if (next === kind()) return;
+        if (next === "image") return setPicked("image");
+        if (next === "color") return props.set({ color: base() });
+        const from = base();
+        const to = lighten(from, isDarkColor(from) ? GRADIENT_STEP : -GRADIENT_STEP) as HexColor;
+        props.set({ from, to, direction: "diagonal" });
+    };
+    const color = () => {
+        const on = fill();
+        return on && "color" in on ? on : undefined;
+    };
+    const gradient = () => {
+        const on = fill();
+        return on && "from" in on ? on : undefined;
+    };
+    const image = () => {
+        const on = fill();
+        return on && "image" in on ? on.image : "";
+    };
+    return (
+        <PaperFlex direction="column" gap="half" minWidth={0}>
+            <Labelled label={props.label}>
+                <Segmented
+                    label={props.label}
+                    iconOnly
+                    segments={[
+                        ...BACKGROUNDS.map((choice) => {
+                            const color = BACKGROUND_COLORS[choice.value];
+                            // no surface has nothing to draw, so it shows the "no fill" sign
+                            return color ? { value: choice.value, label: choice.label(), picture: <PaperSwatch size="large" color={color} /> } : { value: choice.value, label: choice.label(), icon: "format_color_reset" };
+                        }),
+                        { value: CUSTOM, label: t("inspector.fill.custom"), icon: "palette" },
+                    ]}
+                    value={fill() ? CUSTOM : typeof props.value === "string" ? props.value : undefined}
+                    onChange={choose}
+                />
+            </Labelled>
+            <Show when={kind()}>
+                {(current) => (
+                    <>
+                        <Segmented
+                            label={t("inspector.fill.kind")}
+                            segments={FILL_KINDS.map((each) => ({ value: each.value, label: each.label(), icon: each.icon }))}
+                            value={current()}
+                            onChange={(next) => switchTo(next as FillKind)}
+                        />
+                        <Switch>
+                            <Match when={current() === "color" && color()}>
+                                {(on) => (
+                                    <ColorField
+                                        label={t("inspector.fill.color")}
+                                        value={on().color}
+                                        start={() => on().color}
+                                        swatches={swatches()}
+                                        onInput={(color) => props.set({ color })}
+                                        onChange={(color) => props.set({ color })}
+                                    />
+                                )}
+                            </Match>
+                            <Match when={current() === "gradient" && gradient()}>
+                                {(on) => (
+                                    <>
+                                        <Labelled label={t("inspector.fill.from")}>
+                                            <ColorField
+                                                label={t("inspector.fill.from")}
+                                                value={on().from}
+                                                start={() => on().from}
+                                                swatches={swatches()}
+                                                onInput={(from) => props.set({ ...on(), from })}
+                                                onChange={(from) => props.set({ ...on(), from })}
+                                            />
+                                        </Labelled>
+                                        <Labelled label={t("inspector.fill.to")}>
+                                            <ColorField
+                                                label={t("inspector.fill.to")}
+                                                value={on().to}
+                                                start={() => on().to}
+                                                swatches={swatches()}
+                                                onInput={(to) => props.set({ ...on(), to })}
+                                                onChange={(to) => props.set({ ...on(), to })}
+                                            />
+                                        </Labelled>
+                                        <Labelled label={t("inspector.fill.direction")}>
+                                            <Segmented
+                                                label={t("inspector.fill.direction")}
+                                                iconOnly
+                                                segments={GRADIENT_DIRECTIONS.map((direction) => ({ value: direction, label: DIRECTIONS[direction].label(), icon: DIRECTIONS[direction].icon }))}
+                                                value={on().direction}
+                                                onChange={(direction) => props.set({ ...on(), direction: direction as (typeof GRADIENT_DIRECTIONS)[number] })}
+                                            />
+                                        </Labelled>
+                                    </>
+                                )}
+                            </Match>
+                            <Match when={current() === "image"}>
+                                <ImageControl
+                                    label={t("inspector.fill.image")}
+                                    value={image()}
+                                    optional={false}
+                                    set={(image) => props.set({ image })}
+                                />
+                            </Match>
+                        </Switch>
+                    </>
+                )}
+            </Show>
+        </PaperFlex>
+    );
+}
+
 const FIXED = "";
 
 /** A fixed number, or one of the page's number values. */
 function NumberControl(props: { name: string; label: string; value: PropValue | undefined; set: (value: PropValue) => void; values: readonly ValueDefinition[] }) {
     const numbers = () => props.values.filter((value) => value.type === "number");
-    const source = () => (isRef(props.value) ? props.value.value : FIXED);
+    const source = () => (isValueRef(props.value) ? props.value.value : FIXED);
     return (
         <PaperFlex direction="column" gap="half">
             <Show when={numbers().length > 0}>

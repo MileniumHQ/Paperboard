@@ -2,7 +2,7 @@
 // place, a number or list a prop takes from a value, and whether a Show when
 // condition holds. Pure, so a page and its tests read values the same way.
 import { currentLanguage } from "@mileniumhq/paperapi/strings";
-import type { Condition, PropValue, ValueData } from "../lib/contract";
+import { isRichText, isValueRef, type Condition, type PropValue, type ValueData } from "../lib/contract";
 
 /** A number as words, in Paperboard's language. */
 export const numberText = (value: number): string => value.toLocaleString(currentLanguage());
@@ -19,8 +19,8 @@ export function textOf(value: PropValue | undefined, values: Values, editing: bo
     if (value === undefined || typeof value === "boolean") return "";
     if (typeof value === "string") return value;
     if (typeof value === "number") return numberText(value);
-    if (Array.isArray(value)) return value.map((segment) => ("text" in segment ? segment.text : wordsOf(segment.value, values, editing))).join("");
-    return wordsOf(value.value, values, editing);
+    if (isRichText(value)) return value.map((segment) => ("text" in segment ? segment.text : wordsOf(segment.value, values, editing))).join("");
+    return isValueRef(value) ? wordsOf(value.value, values, editing) : "";
 }
 
 function wordsOf(name: string, values: Values, editing: boolean): string {
@@ -34,7 +34,7 @@ function wordsOf(name: string, values: Values, editing: boolean): string {
 /** A number prop: its own number, or what the number value it names holds now; undefined when that isn't set. */
 export function numberOf(value: PropValue | undefined, values: Values): number | undefined {
     if (typeof value === "number") return value;
-    if (value && typeof value === "object" && !Array.isArray(value)) {
+    if (isValueRef(value)) {
         const data = Object.hasOwn(values, value.value) ? values[value.value] : undefined;
         return data?.type === "number" ? data.value : undefined;
     }
@@ -43,7 +43,7 @@ export function numberOf(value: PropValue | undefined, values: Values): number |
 
 /** A list prop: what the list value it names holds now; empty when it names none or that isn't set. */
 export function listOf(value: PropValue | undefined, values: Values): string[] {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+    if (!isValueRef(value)) return [];
     const data = Object.hasOwn(values, value.value) ? values[value.value] : undefined;
     return data?.type === "list" ? data.value : [];
 }

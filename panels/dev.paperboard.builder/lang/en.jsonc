@@ -184,6 +184,7 @@
         "list": "List",
         "emptyState": "Empty message",
         "card": "Card",
+        "section": "Section",
         "divider": "Divider",
         "space": "Space",
         // the page itself, as the breadcrumb and the inspector name it
@@ -364,7 +365,23 @@
         "replaceImage": "Replace image",
         "removeImage": "Remove image",
         // what the When pressed field holds: the event a Blocks flow listens for
-        "eventPlaceholder": "Event name"
+        "eventPlaceholder": "Event name",
+        // the Background setting's own fill: one color, two colors blending in a direction, or a picture
+        "fill": {
+            "custom": "Custom",
+            "kind": "Fill",
+            "color": "Color",
+            "gradient": "Gradient",
+            "image": "Image",
+            "from": "From",
+            "to": "To",
+            "direction": "Direction",
+            "directions": {
+                "down": "Down",
+                "across": "Across",
+                "diagonal": "Diagonal"
+            }
+        }
     },
     // rich text and show-when condition inputs
     "fields": {
@@ -399,6 +416,7 @@
         // what an empty page, card or list says while it is edited
         "emptyPage": "Drag a component here",
         "emptyCard": "Drag a component into the card",
+        "emptySection": "Drag a component into the section",
         "emptyList": "Choose a list value for its items",
         // a list whose list value has nothing in it yet; {name} is the value's name in braces
         "noItems": "No items in {name} yet",

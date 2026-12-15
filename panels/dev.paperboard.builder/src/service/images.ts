@@ -9,7 +9,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { files } from "@mileniumhq/paperapi";
 import { t } from "../lang";
-import { IMAGE_PIECE_BYTES, IMAGES, isImageName, PANEL_ID, type PageDocument, type PageNode } from "../lib/contract";
+import { IMAGE_PIECE_BYTES, IMAGES, isFill, isImageName, PANEL_ID, type PageDocument, type PageNode } from "../lib/contract";
+import { specOf } from "../lib/components";
 
 async function fileOf(name: string) {
     if (!isImageName(name)) throw new Error(t("service.image"));
@@ -66,7 +67,12 @@ export async function cancelImage(name: string): Promise<void> {
 function shown(documents: Iterable<PageDocument>): Set<string> {
     const names = new Set<string>();
     const visit = (node: PageNode) => {
-        if (node.type === "image" && typeof node.props.image === "string") names.add(node.props.image);
+        const spec = specOf(node.type);
+        for (const [key, value] of Object.entries(node.props)) {
+            // a picture setting's picture, and a background's
+            if (typeof value === "string" && value && spec.props.find((prop) => prop.key === key)?.control === "image") names.add(value);
+            if (isFill(value) && "image" in value) names.add(value.image);
+        }
         node.children?.forEach(visit);
     };
     for (const document of documents) visit(document.root);

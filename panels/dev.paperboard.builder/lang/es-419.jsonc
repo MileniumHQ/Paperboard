@@ -165,6 +165,7 @@
         "list": "Lista",
         "emptyState": "Mensaje vacío",
         "card": "Tarjeta",
+        "section": "Sección",
         "divider": "Separador",
         "space": "Espacio",
         "page": "Página",
@@ -325,7 +326,22 @@
         "dropImage": "o suelta una aquí",
         "replaceImage": "Reemplazar imagen",
         "removeImage": "Quitar imagen",
-        "eventPlaceholder": "Nombre del evento"
+        "eventPlaceholder": "Nombre del evento",
+        "fill": {
+            "custom": "Personalizado",
+            "kind": "Relleno",
+            "color": "Color",
+            "gradient": "Degradado",
+            "image": "Imagen",
+            "from": "Desde",
+            "to": "Hasta",
+            "direction": "Dirección",
+            "directions": {
+                "down": "Hacia abajo",
+                "across": "Horizontal",
+                "diagonal": "Diagonal"
+            }
+        }
     },
     "fields": {
         "valueType": {
@@ -358,6 +374,7 @@
     "canvas": {
         "emptyPage": "Arrastra un componente aquí",
         "emptyCard": "Arrastra un componente a la tarjeta",
+        "emptySection": "Arrastra un componente a la sección",
         "emptyList": "Elige un valor de lista para sus elementos",
         "noItems": "Aún no hay elementos en {name}",
         "noAddress": "Agrega su dirección en Configuración",

@@ -37,10 +37,11 @@ import {
     type PaperRole,
     type PaperTextPreset,
 } from "@mileniumhq/paperui";
-import { STACK, type PageNode, type PropValue } from "../lib/contract";
+import { isFill, isValueRef, PAGE, STACK, type PageNode, type PropValue } from "../lib/contract";
 import { axisOf, createNode, type Axis } from "../lib/document";
 import { SPACING, specOf, type Align, type Background, type Spacing } from "../lib/components";
 import { useImageUrl } from "../editor/images";
+import { Filled } from "./look";
 import { holds, listOf, numberOf, textOf, type Values } from "./values";
 import { t } from "../lang";
 import styles from "./render.module.css";
@@ -107,20 +108,50 @@ function PageRoot(props: { id: string }): JSX.Element {
     const node = () => source.node(props.id)!;
     const spacing = () => (node().props.spacing as Spacing | undefined) ?? "normal";
     const align = () => (node().props.align as Align | undefined) ?? "start";
+    const background = () => node().props.background ?? "back";
     return (
-        <PaperFlex
-            class={styles.page}
-            direction="column"
-            fullWidth
-            paddingY={SPACING[spacing()]}
-            background={PAGE_BACKGROUND[(node().props.background as Background | undefined) ?? "back"]}
-            style={{ "--builder-page-padding": GAP[spacing()] }}
-        >
-            {/* a page on a wide screen reads like one: its content keeps to a page's width */}
-            <PaperFlex class={styles.content} direction="column" gap={SPACING[spacing()]} align={ALIGN[align()]} style={flow(spacing())}>
-                <Children of={node} spacing={spacing()} align={align()} empty={t("canvas.emptyPage")} />
+        <MaybeFilled fill={background()} class={styles.pageFill}>
+            <PaperFlex
+                class={styles.page}
+                direction="column"
+                fullWidth
+                paddingY={SPACING[spacing()]}
+                background={isFill(background()) ? "transparent" : PAGE_BACKGROUND[background() as Background]}
+                style={{ "--builder-page-padding": GAP[spacing()] }}
+            >
+                {/* a page on a wide screen reads like one: its content keeps to a page's width */}
+                <PaperFlex class={styles.content} direction="column" gap={SPACING[spacing()]} align={ALIGN[align()]} style={flow(spacing())}>
+                    <Children of={node} spacing={spacing()} align={align()} empty={t("canvas.emptyPage")} />
+                </PaperFlex>
             </PaperFlex>
-        </PaperFlex>
+        </MaybeFilled>
+    );
+}
+
+/** A surface word as a color, as PaperCard draws each. */
+const SURFACE: Record<Background, string> = {
+    front: getVarCss("surface"),
+    frontest: getVarCss("surface-raised"),
+    back: getVarCss("surface-sunken"),
+    element: getVarCss("surface-element"),
+    transparent: "transparent",
+};
+
+/**
+ * `children` on the owner's own fill when `fill` is one, else as they are.
+ * One view, moved onto the fill and off it as it changes.
+ */
+function MaybeFilled(props: { fill: PropValue | undefined; class: string; children: JSX.Element }): JSX.Element {
+    const view = resolve(() => props.children);
+    const fill = () => (isFill(props.fill) ? props.fill : undefined);
+    return (
+        <Show when={fill()} fallback={view()}>
+            {(on) => (
+                <Filled fill={on()} class={props.class}>
+                    {view()}
+                </Filled>
+            )}
+        </Show>
     );
 }
 
@@ -142,7 +173,7 @@ function Children(props: { of: Accessor<PageNode>; spacing: Spacing; align: Alig
     const axis = () => axisOf(props.of());
     return (
         <Show when={ids().length > 0} fallback={source.sketch ? <Sketch /> : <Show when={source.editing}>{<EmptyHint text={props.empty} />}</Show>}>
-            <For each={ids()}>{(id) => <Node id={id} spacing={props.spacing} align={props.align} axis={axis()} />}</For>
+            <For each={ids()}>{(id) => <Node id={id} spacing={props.spacing} align={props.align} axis={axis()} top={props.of().type === PAGE} />}</For>
         </Show>
     );
 }
@@ -169,8 +200,9 @@ function Sketch(): JSX.Element {
 }
 
 /** A node's box in its container: see render.module.css. */
-function layout(node: PageNode, axis: Axis): string | undefined {
+function layout(node: PageNode, axis: Axis, top: boolean): string | undefined {
     const spec = specOf(node.type);
+    if (top && spec.bleed) return styles.bleed;
     if (axis === "row") {
         if (spec.size === "own") return styles.ownInRow;
         return spec.children || spec.size === "tile" ? styles.fillInRow : styles.blockInRow;
@@ -189,7 +221,7 @@ function PlainItem(props: ItemProps): JSX.Element {
 }
 
 /** One node in its box, drawn by its type. */
-function Node(props: { id: string; spacing: Spacing; align: Align; axis: Axis }): JSX.Element {
+function Node(props: { id: string; spacing: Spacing; align: Align; axis: Axis; /** on the page itself, not in a container */ top?: boolean }): JSX.Element {
     const source = useSource();
     const node = () => source.node(props.id);
     const unmet = () => {
@@ -199,7 +231,7 @@ function Node(props: { id: string; spacing: Spacing; align: Align; axis: Axis })
     const Item = source.Item ?? PlainItem;
     return (
         <Show when={node() && (source.editing || !unmet())}>
-            <Item id={props.id} unmet={unmet()} class={cx(styles.item, layout(node()!, props.axis), unmet() && styles.unmet)}>
+            <Item id={props.id} unmet={unmet()} class={cx(styles.item, layout(node()!, props.axis, props.top === true), unmet() && styles.unmet)}>
                 <Dynamic component={VIEWS[node()!.type] ?? Unknown} node={() => node()!} spacing={props.spacing} align={props.align} />
             </Item>
         </Show>
@@ -362,7 +394,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         /** the list value it shows, once one is chosen */
         const chosen = () => {
             const ref = r.prop("items");
-            return ref && typeof ref === "object" && !Array.isArray(ref) ? ref.value : undefined;
+            return isValueRef(ref) ? ref.value : undefined;
         };
         const hint = () => {
             const name = chosen();
@@ -392,14 +424,39 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         const spacing = () => r.choice<Spacing>("spacing");
         return (
             <Raised on={r.prop("raised") === true} still fullWidth colorless>
-                <PaperCard surface={r.choice<PaperCardSurface>("background")} borderless={r.prop("border") !== true} padding={SPACING[spacing()]}>
+                <MaybeFilled fill={r.prop("background")} class={styles.cardFill}>
+                <PaperCard
+                    surface={isFill(r.prop("background")) ? "transparent" : r.choice<PaperCardSurface>("background")}
+                    borderless={r.prop("border") !== true}
+                    padding={SPACING[spacing()]}
+                >
                     <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]} style={flow(spacing())}>
                         <InCard.Provider value={true}>
                             <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
                         </InCard.Provider>
                     </PaperFlex>
                 </PaperCard>
+                </MaybeFilled>
             </Raised>
+        );
+    },
+    section: (props) => {
+        const r = read(props);
+        const spacing = () => r.choice<Spacing>("spacing");
+        const align = () => r.choice<Align>("align");
+        return (
+            <MaybeFilled fill={r.prop("background")} class={styles.sectionFill}>
+                <section
+                    class={styles.section}
+                    style={{ background: isFill(r.prop("background")) ? "transparent" : SURFACE[r.choice<Background>("background")], "--builder-section-gap": GAP[spacing()] }}
+                >
+                    <PaperFlex class={styles.sectionContent} direction="column" gap={SPACING[spacing()]} align={ALIGN[align()]} style={flow(spacing())}>
+                        <InCard.Provider value={false}>
+                            <Children of={props.node} spacing={spacing()} align={align()} empty={t("canvas.emptySection")} />
+                        </InCard.Provider>
+                    </PaperFlex>
+                </section>
+            </MaybeFilled>
         );
     },
     divider: () => <PaperSeparator />,

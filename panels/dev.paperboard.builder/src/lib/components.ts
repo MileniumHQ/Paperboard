@@ -31,6 +31,7 @@ export const categoryLabel = (category: Category): string =>
  * - number: a number, or a number value (ValueRef)
  * - valueList: a list value (ValueRef)
  * - image: a picture the owner chooses (editor/images.ts), by its name, or "" for none
+ * - background: also a fill of the owner's own (a color, a gradient, a picture)
  */
 export type ControlKind = "text" | "richText" | "icon" | "choice" | "spacing" | "align" | "background" | "toggle" | "number" | "valueList" | "image";
 
@@ -74,6 +75,8 @@ export interface ComponentSpec {
     size?: "own" | "tile";
     /** words: in a column it sits closer to words just above it, as lines of one passage do */
     prose?: true;
+    /** at a page's top level it runs edge to edge, its content still keeping to the page's width; anywhere else it is a box */
+    bleed?: true;
     /** its library tile shows its icon: at its defaults it draws nothing, or too little to see */
     iconTile?: true;
     /** its library tile draws it across the tile, since it has no width of its own (a line, a bar, a card); anything else is drawn at its own size, centered */
@@ -382,6 +385,17 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         wideTile: true,
         defaults: () => ({ spacing: "normal", align: "start", background: "front", border: true, raised: false }),
         props: [spacing, align, background, border, raised],
+    },
+    {
+        type: "section",
+        category: "layout",
+        children: true,
+        bleed: true,
+        label: () => t("components.section"),
+        icon: "view_day",
+        wideTile: true,
+        defaults: () => ({ spacing: "roomy", align: "center", background: "front" }),
+        props: [spacing, align, background],
     },
     {
         type: "divider",

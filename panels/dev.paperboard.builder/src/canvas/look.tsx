@@ -2,10 +2,11 @@
 // around the page alone, with its own theme and tokens over PaperUI's.
 // The canvas and Preview both wrap the page in it, so the editor around the
 // page keeps Paperboard's look while the page shows its own.
-import { createEffect, createSignal, on, type JSX } from "solid-js";
+import { createContext, createEffect, createSignal, on, useContext, type Accessor, type JSX } from "solid-js";
 import {
     contrastRatio,
     cx,
+    getVar,
     getVarCss,
     hexToOklch,
     mixHex,
@@ -14,7 +15,8 @@ import {
     type PaperRole,
     type PaperTokens,
 } from "@mileniumhq/paperui";
-import type { PageStyle } from "../lib/contract";
+import type { Fill, GRADIENT_DIRECTIONS, PageStyle } from "../lib/contract";
+import { useAverageColor, useImageUrl } from "../editor/images";
 import { ensureFont, fontStack } from "./fonts";
 import styles from "./render.module.css";
 
@@ -32,6 +34,15 @@ export const ACCENT_ROLES: Record<Preset, PaperRole> = {
 
 export const isPresetAccent = (accent: PageStyle["accent"]): accent is Preset => !accent.startsWith("#");
 
+/** The accent as a color, for a picker to start from: its own, or its preset's in Paperboard's theme. */
+export const accentHex = (accent: PageStyle["accent"]) => (isPresetAccent(accent) ? getVar(ACCENT_ROLES[accent]) : accent);
+
+/** Backgrounds tinted with the accent, two light and two dark, as a picker's quick picks. */
+export function backgroundSwatches(accent: PageStyle["accent"]): string[] {
+    const { c, h } = hexToOklch(accentHex(accent));
+    return [0.985, 0.95, 0.24, 0.17].map((l) => oklchToHex({ l, c: Math.min(c, 0.03), h }));
+}
+
 // paper-literal-ok: the ends of the contrast scale the color math measures against, not styles
 const WHITE = "#ffffff";
 const BLACK = "#000000";
@@ -42,10 +53,10 @@ const LABEL_CONTRAST = 3;
 const TEXT_CONTRAST = 4.5;
 
 /** Whether text on `color` reads best light, so the page around it is dark. */
-const isDark = (color: string) => contrastRatio(color, WHITE) >= contrastRatio(color, BLACK);
+export const isDark = (color: string) => contrastRatio(color, WHITE) >= contrastRatio(color, BLACK);
 
 /** `color` lighter (or darker, below 0) by `by` in OKLCH lightness, same hue and chroma. */
-function lighten(color: string, by: number): string {
+export function lighten(color: string, by: number): string {
     const { l, c, h } = hexToOklch(color);
     return oklchToHex({ l: Math.min(1, Math.max(0, l + by)), c, h });
 }
@@ -165,6 +176,9 @@ const [draft, setDraft] = createSignal<PageStyle>();
 /** Shows `style` on the page until it's saved, or the pick is dropped with undefined. */
 export const draftStyle = setDraft;
 
+/** The look the page is drawn in now, for what is drawn on a fill to work it out again. */
+const Look = createContext<Accessor<PageStyle | undefined>>(() => undefined);
+
 /** The page, in its own look. Without a style yet (a page still loading), PaperUI's. */
 export function PageLook(props: { style: PageStyle | undefined; class?: string; children: JSX.Element }) {
     const style = () => draft() ?? props.style;
@@ -180,6 +194,58 @@ export function PageLook(props: { style: PageStyle | undefined; class?: string; 
             theme={style() ? lookTheme(style()!) : undefined}
             tokens={style() ? lookTokens(style()!) : undefined}
         >
+            <Look.Provider value={style}>{props.children}</Look.Provider>
+        </PaperProvider>
+    );
+}
+
+// paper-literal-ok: CSS gradient directions, not styles
+const GRADIENT: Record<(typeof GRADIENT_DIRECTIONS)[number], string> = { down: "to bottom", across: "to right", diagonal: "to bottom right" };
+/** How much of a picture's own average color lies over it, so text reads on any part of it. */
+const SCRIM = "40%";
+
+/**
+ * A fill of the owner's own and what is drawn on it, in the page's look
+ * worked out again from the fill's color (a gradient's middle, a picture's
+ * average): its text reads on it and its cards sit a step off it. The box
+ * paints the fill itself.
+ */
+export function Filled(props: { fill: Fill; class?: string; children: JSX.Element }) {
+    const style = useContext(Look);
+    const url = useImageUrl(() => ("image" in props.fill ? props.fill.image : undefined));
+    const average = useAverageColor(url);
+    const color = (): string | undefined => {
+        const fill = props.fill;
+        if ("color" in fill) return fill.color;
+        if ("from" in fill) return mixHex(fill.from, fill.to, 0.5);
+        return average();
+    };
+    const tokens = (): PaperTokens | undefined => {
+        const look = style();
+        const on = color();
+        const page = look ? lookTokens(look) : {};
+        if (!on) return look ? page : undefined;
+        const accent = look && !isPresetAccent(look.accent) ? look.accent : undefined;
+        return { ...page, ...surfaceTokens(on, undefined, accent) };
+    };
+    const theme = () => {
+        const on = color();
+        if (on) return isDark(on) ? "dark" : "light";
+        return style() ? lookTheme(style()!) : undefined;
+    };
+    const background = (): JSX.CSSProperties => {
+        const fill = props.fill;
+        if ("from" in fill) return { "background-image": `linear-gradient(${GRADIENT[fill.direction]}, ${fill.from}, ${fill.to})` };
+        if (!("image" in fill) || !url()) return {};
+        const scrim = color() ? `color-mix(in srgb, ${color()} ${SCRIM}, transparent)` : "transparent";
+        return {
+            "background-image": `linear-gradient(${scrim}, ${scrim}), url("${url()}")`,
+            "background-size": "cover",
+            "background-position": "center",
+        };
+    };
+    return (
+        <PaperProvider class={props.class} theme={theme()} tokens={tokens()} style={background()}>
             {props.children}
         </PaperProvider>
     );

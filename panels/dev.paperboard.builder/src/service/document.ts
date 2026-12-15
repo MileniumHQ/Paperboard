@@ -1,6 +1,6 @@
 import { t } from "../lang";
 import { ALIGNS, BACKGROUNDS, SPACINGS, specOf, type PropSpec } from "../lib/components";
-import { isImageName, PAGE, STACK, type PageDocument, type PageNode, type PropValue, type ValueType } from "../lib/contract";
+import { isFill, isImageName, isRichText, isValueRef, PAGE, STACK, type PageDocument, type PageNode, type PropValue, type ValueType } from "../lib/contract";
 
 function accepts(prop: PropSpec, value: PropValue, types: Map<string, ValueType>): boolean {
     switch (prop.control) {
@@ -12,17 +12,18 @@ function accepts(prop: PropSpec, value: PropValue, types: Map<string, ValueType>
         case "image":
             return typeof value === "string" && (value === "" || isImageName(value));
         case "richText":
-            return Array.isArray(value) && value.every((part) => "text" in part || types.has(part.value));
+            return isRichText(value) && value.every((part) => "text" in part || types.has(part.value));
         case "number":
-            return typeof value === "number" || (typeof value === "object" && !Array.isArray(value) && types.get(value.value) === "number");
+            return typeof value === "number" || (isValueRef(value) && types.get(value.value) === "number");
         case "valueList":
-            return typeof value === "object" && !Array.isArray(value) && types.get(value.value) === "list";
+            return isValueRef(value) && types.get(value.value) === "list";
         case "choice":
             return !!prop.choices?.some((choice) => choice.value === value);
         case "align":
             return ALIGNS.some((choice) => choice.value === value);
         case "background":
-            return BACKGROUNDS.some((choice) => choice.value === value);
+            // the contract has checked a fill's colors and picture name
+            return BACKGROUNDS.some((choice) => choice.value === value) || isFill(value);
         case "spacing":
             return SPACINGS.some((choice) => choice.value === value);
     }
