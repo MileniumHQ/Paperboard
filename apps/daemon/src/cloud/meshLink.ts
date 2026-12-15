@@ -1,5 +1,7 @@
-// Has Cloud list every computer of the mesh while it is linked, each with the
-// mesh key's certificate for its identity key, and take off the ones removed.
+// Has Cloud list every computer of the mesh while it is linked and this
+// computer's relay is up (DaemonCloud starts and stops it with the relay),
+// each with the mesh key's certificate for its identity key, and take off the
+// ones removed.
 // Cloud's answer grants nothing and takes nothing: a refusal is tried again
 // later, and never changes what this computer trusts.
 import { cloudError, decode, readJsonResponse, type ComputerListing } from "@mileniumhq/paperapi/cloud/trust";

@@ -70,6 +70,11 @@ export class DaemonCloud {
             computers: () => opts.peers.cloudComputers(),
             fetchImpl: this.fetchImpl,
         });
+        // Cloud takes this computer's token only once the desktop has listed it
+        // under the owner's account: a relay that connected is the sign the
+        // mesh can be listed, so it's listed only while the relay is up
+        this.relay.on("connected", () => this.meshLink.start());
+        this.relay.on("disconnected", () => this.meshLink.stop());
         this.meshSync = new CloudMeshSync({
             dir: opts.dir,
             trustStore: this.trustStore,
@@ -95,7 +100,6 @@ export class DaemonCloud {
         this.started = true;
         this.stopListening = this.trustStore.onChange(() => this.follow());
         this.opts.peers.on("change", this.followComputers);
-        this.meshLink.start();
         this.trustStore.ready()
             .then(async () => {
                 if (!this.started) return;
@@ -126,7 +130,6 @@ export class DaemonCloud {
         this.stopListening?.();
         this.stopListening = null;
         this.opts.peers.off("change", this.followComputers);
-        this.meshLink.stop();
         this.goOffline();
     }
 
@@ -151,6 +154,7 @@ export class DaemonCloud {
 
     private goOffline(): void {
         this.online = "";
+        this.meshLink.stop();
         this.relay.stop();
         this.meshSync.stop();
     }
