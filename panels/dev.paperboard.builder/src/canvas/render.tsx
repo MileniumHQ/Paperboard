@@ -224,7 +224,9 @@ function Unknown(props: ViewProps): JSX.Element {
 /** The node's props, with text resolved through the page's values. */
 function read(props: ViewProps) {
     const source = useSource();
-    const prop = (key: string): PropValue | undefined => props.node().props[key];
+    // a setting newer than the page reads as its default (a card's border)
+    const defaults = createMemo(() => specOf(props.node().type).defaults());
+    const prop = (key: string): PropValue | undefined => props.node().props[key] ?? defaults()[key];
     return {
         source,
         prop,
@@ -270,7 +272,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
     link: (props) => {
         const r = read(props);
         return (
-            <PaperLink href={(r.prop("url") as string) || undefined} external>
+            <PaperLink href={(r.prop("url") as string) || undefined} external marker={r.prop("marker") === true}>
                 {r.text("text")}
             </PaperLink>
         );
@@ -338,7 +340,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         const r = read(props);
         return (
             <Raised on={r.prop("raised") === true} still fullWidth variant={r.choice<PaperRole>("tone")}>
-                <PaperStatTile label={r.text("label")} value={r.text("value")} icon={r.icon()} tone={r.choice<PaperRole>("tone")} />
+                <PaperStatTile label={r.text("label")} value={r.text("value")} icon={r.icon()} tone={r.choice<PaperRole>("tone")} borderless={r.prop("border") !== true} />
             </Raised>
         );
     },
@@ -369,7 +371,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         return (
             <Show when={items().length > 0} fallback={<Show when={r.source.editing}>{<EmptyHint text={hint()} />}</Show>}>
                 {/* rows, as PaperUI lists are; an ordered one numbers them */}
-                <PaperList name={`list-${props.node().id}`} selectable={false} standalone fullWidth>
+                <PaperList name={`list-${props.node().id}`} selectable={false} standalone={r.prop("border") === true} borderless={r.prop("border") !== true} fullWidth>
                     <Index each={items()}>
                         {(item, index) => (
                             <PaperListItem value={index} title={item()} icon={r.prop("ordered") === true ? <PaperText preset="label">{index + 1}</PaperText> : undefined}>
@@ -390,7 +392,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         const spacing = () => r.choice<Spacing>("spacing");
         return (
             <Raised on={r.prop("raised") === true} still fullWidth colorless>
-                <PaperCard surface={r.choice<PaperCardSurface>("background")} padding={SPACING[spacing()]}>
+                <PaperCard surface={r.choice<PaperCardSurface>("background")} borderless={r.prop("border") !== true} padding={SPACING[spacing()]}>
                     <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]} style={flow(spacing())}>
                         <InCard.Provider value={true}>
                             <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />

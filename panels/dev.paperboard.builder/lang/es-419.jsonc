@@ -199,6 +199,8 @@
         "items": "Elementos",
         "ordered": "Numerada",
         "raised": "En relieve",
+        "border": "Borde",
+        "marker": "Ícono de pestaña nueva",
         "size": "Tamaño",
         "direction": "Organizar"
     },

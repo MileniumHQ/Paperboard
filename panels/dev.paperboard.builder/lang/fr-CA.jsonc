@@ -199,6 +199,8 @@
         "items": "Éléments",
         "ordered": "Numérotée",
         "raised": "En relief",
+        "border": "Bordure",
+        "marker": "Icône de nouvel onglet",
         "size": "Taille",
         "direction": "Disposition"
     },

@@ -222,6 +222,8 @@
         "items": "Items",
         "ordered": "Numbered",
         "raised": "Raised",
+        "border": "Border",
+        "marker": "New-tab icon",
         "size": "Size",
         "direction": "Arrange"
     },

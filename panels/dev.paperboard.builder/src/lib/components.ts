@@ -123,6 +123,8 @@ const icon: PropSpec = { key: "icon", label: () => t("props.icon"), control: "ic
 const tone: PropSpec = { key: "tone", label: () => t("props.tone"), control: "choice", choices: TONES };
 /** set off the page by PaperUI's depth */
 const raised: PropSpec = { key: "raised", label: () => t("props.raised"), control: "toggle", more: true };
+/** its outline; off, it sits on its surface alone */
+const border: PropSpec = { key: "border", label: () => t("props.border"), control: "toggle" };
 
 const rich = (text: string): PropValue => [{ text }];
 
@@ -187,10 +189,11 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         common: true,
         label: () => t("components.link"),
         icon: "link",
-        defaults: () => ({ text: rich(t("defaults.link")), url: "" }),
+        defaults: () => ({ text: rich(t("defaults.link")), url: "", marker: true }),
         props: [
             { key: "text", label: () => t("props.text"), control: "richText" },
             { key: "url", label: () => t("props.url"), control: "text" },
+            { key: "marker", label: () => t("props.marker"), control: "toggle" },
         ],
     },
     {
@@ -305,11 +308,12 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         common: true,
         label: () => t("components.stat"),
         icon: "monitoring",
-        defaults: () => ({ label: rich(t("defaults.label")), value: rich(t("defaults.value")), icon: "", tone: "primary", raised: false }),
+        defaults: () => ({ label: rich(t("defaults.label")), value: rich(t("defaults.value")), icon: "", tone: "primary", raised: false, border: true }),
         props: [
             { key: "label", label: () => t("props.label"), control: "richText" },
             { key: "value", label: () => t("props.value"), control: "richText" },
             icon,
+            border,
             { ...tone, more: true },
             raised,
         ],
@@ -345,10 +349,11 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         label: () => t("components.list"),
         icon: "format_list_bulleted",
         iconTile: true,
-        defaults: () => ({ ordered: false }),
+        defaults: () => ({ ordered: false, border: true }),
         props: [
             { key: "items", label: () => t("props.items"), control: "valueList" },
             { key: "ordered", label: () => t("props.ordered"), control: "toggle" },
+            border,
         ],
     },
     {
@@ -375,8 +380,8 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         label: () => t("components.card"),
         icon: "crop_square",
         wideTile: true,
-        defaults: () => ({ spacing: "normal", align: "start", background: "front", raised: false }),
-        props: [spacing, align, background, raised],
+        defaults: () => ({ spacing: "normal", align: "start", background: "front", border: true, raised: false }),
+        props: [spacing, align, background, border, raised],
     },
     {
         type: "divider",

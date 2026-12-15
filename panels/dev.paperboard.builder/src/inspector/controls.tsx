@@ -134,7 +134,7 @@ export function PropControl(props: {
                 </Labelled>
             </Match>
             <Match when={props.spec.control === "toggle"}>
-                <PaperCheckbox label={label()} checked={props.value === true} onChange={(checked) => props.set(checked)} />
+                <PaperCheckbox label={label()} checked={(props.value ?? props.initial) === true} onChange={(checked) => props.set(checked)} />
             </Match>
             <Match when={props.spec.control === "number"}>
                 <NumberControl name={name()} label={label()} value={props.value} set={props.set} values={props.values} />
