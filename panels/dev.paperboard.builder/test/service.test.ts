@@ -9,7 +9,7 @@ import { dataDir } from "testkit/fs";
 import { installPanelFiles, serviceCall, stateRead } from "testkit/panels";
 import type { Rpc } from "testkit/rpc";
 import { TEST_TIMEOUT_MS, waitFor } from "testkit/wait";
-import { IMAGE_PIECE_BYTES, PANEL_ID } from "../src/lib/contract";
+import { IMAGE_PIECE_BYTES, MAX_RADIUS, PANEL_ID } from "../src/lib/contract";
 import { createDocument, createNode } from "../src/lib/document";
 
 setDefaultTimeout(TEST_TIMEOUT_MS);
@@ -59,6 +59,38 @@ test("saves in order, rejects broken trees and keeps the last good document", as
         await expect(call("savePage", { id, document: broken })).rejects.toThrow();
     }
     expect(await call("loadPage", { id })).toEqual(document);
+    await call("closePage", { id });
+});
+
+test("saves a page's own colors and fonts and refuses ones Builder can't draw", async () => {
+    const id = await create("Styled");
+    const plain = createDocument();
+    await call("savePage", { id, document: plain });
+    const style = {
+        ...plain.style,
+        accent: "#2da44e",
+        surfaces: { page: "#0d1117", cards: "#161b22" },
+        headingFont: "Mona Sans",
+        bodyFont: "Hubot Sans",
+        headingSpacing: "tight",
+        radius: 6,
+        density: "compact",
+        shadows: "flat",
+    };
+    await call("savePage", { id, document: { ...plain, style } });
+    expect((await call("loadPage", { id })).style).toEqual(style);
+    for (const broken of [
+        { accent: "red" },
+        { accent: "#2DA44E" },
+        { surfaces: { cards: "#161b22" } },
+        { headingFont: "Comic Sans MS" },
+        { radius: MAX_RADIUS + 1 },
+        { radius: 2.5 },
+        { shadows: "huge" },
+    ]) {
+        await expect(call("savePage", { id, document: { ...plain, style: { ...style, ...broken } } })).rejects.toThrow();
+    }
+    expect((await call("loadPage", { id })).style).toEqual(style);
     await call("closePage", { id });
 });
 

@@ -2,6 +2,7 @@
 // document they pass back and forth. Both import this file, so it runs in
 // the browser and in Node and imports neither.
 import { defineContract, shape, type Infer, type Shape } from "@mileniumhq/paperapi";
+import { googleFont } from "./fonts";
 
 /** Passed explicitly to every API call: ambient scope resolves to the last panel imported. */
 export const PANEL_ID = "dev.paperboard.builder";
@@ -113,22 +114,60 @@ const pageNodeFields = shape.object({
 
 // ─── The page's look ────────────────────────────────────────────────────────
 // A few choices, each a PaperUI token set over the page alone (canvas/look.tsx):
-// the editor around it keeps Paperboard's own look.
+// the editor around it keeps Paperboard's own look. The first four are the
+// presets every page has; the rest are finer choices a page may make, and
+// each one left out keeps the preset's.
 
-/** The page's main color: buttons, links, progress. */
+/** The page's main color: buttons, links, progress. Any other is a #rrggbb color. */
 export const ACCENTS = ["blue", "purple", "green", "orange", "pink", "teal"] as const;
 export const CORNERS = ["sharp", "normal", "round"] as const;
 export const FONTS = ["standard", "rounded", "mono"] as const;
 /** auto follows the visitor's light or dark setting */
 export const MODES = ["auto", "light", "dark"] as const;
+/** how much room is around and between things */
+export const DENSITIES = ["compact", "normal", "roomy"] as const;
+/** how far cards lift off the page */
+export const SHADOWS = ["flat", "soft", "raised"] as const;
+/** headings' letter spacing */
+export const HEADING_SPACINGS = ["tight", "normal", "wide"] as const;
+/** the most a custom corner radius can be, in pixels */
+export const MAX_RADIUS = 32;
+
+/** A color as #rrggbb, in lowercase. */
+export type HexColor = `#${string}`;
+const isHexColor = (value: unknown): value is HexColor => typeof value === "string" && /^#[\da-f]{6}$/.test(value);
+
+const hexColor = shape.read((value): HexColor => {
+    if (!isHexColor(value)) throw new Error("expected a color as #rrggbb");
+    return value;
+});
+const fontName = shape.read((value): string => {
+    if (typeof value !== "string" || !googleFont(value)) throw new Error("expected one of Builder's Google Fonts");
+    return value;
+});
+const radius = shape.read((value): number => {
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > MAX_RADIUS) throw new Error(`expected whole pixels from 0 to ${MAX_RADIUS}`);
+    return value;
+});
 
 const pageStyle = shape.object({
-    accent: shape.oneOf(...ACCENTS),
+    accent: shape.either(shape.oneOf(...ACCENTS), hexColor),
     corners: shape.oneOf(...CORNERS),
     font: shape.oneOf(...FONTS),
     mode: shape.oneOf(...MODES),
+    /** the page's own background, and its cards' (worked out from the page's without one); it decides light or dark itself, over mode */
+    surfaces: shape.optional(shape.object({ page: hexColor, cards: shape.optional(hexColor) })),
+    /** a Google Font for headings and titles; without one they use the body's */
+    headingFont: shape.optional(fontName),
+    /** a Google Font for everything else, over font */
+    bodyFont: shape.optional(fontName),
+    headingSpacing: shape.optional(shape.oneOf(...HEADING_SPACINGS)),
+    /** corner radius in pixels, over corners */
+    radius: shape.optional(radius),
+    density: shape.optional(shape.oneOf(...DENSITIES)),
+    shadows: shape.optional(shape.oneOf(...SHADOWS)),
 });
-/** How the page looks, over PaperUI's own look. */
+/** How the page looks, over PaperUI's own. */
 export type PageStyle = Infer<typeof pageStyle>;
 
 /** A new page's look: PaperUI's own. */

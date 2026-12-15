@@ -97,7 +97,46 @@
             "light": "Clara",
             "dark": "Oscura"
         },
-        "autoHint": "Sigue el modo claro u oscuro de cada visitante"
+        "autoHint": "Sigue el modo claro u oscuro de cada visitante",
+        "customColor": "Color personalizado",
+        "more": "Más",
+        "groups": {
+            "colors": "Colores",
+            "type": "Tipografía",
+            "shape": "Forma",
+            "spacing": "Espaciado"
+        },
+        "background": "Fondo",
+        "themeBackground": "Según la apariencia",
+        "cards": "Tarjetas",
+        "autoCards": "Según el fondo",
+        "useTheme": "Restablecer color",
+        "headingFont": "Fuente de títulos",
+        "bodyFont": "Fuente del texto",
+        "sameAsBody": "Igual que el texto",
+        "searchFonts": "Buscar fuentes",
+        "headingSpacing": "Espaciado de títulos",
+        "headingSpacings": {
+            "tight": "Estrecho",
+            "normal": "Normal",
+            "wide": "Amplio"
+        },
+        "radius": "Radio",
+        "pixels": "{value} px",
+        "shadows": "Sombras",
+        "shadowChoices": {
+            "flat": "Planas",
+            "soft": "Suaves",
+            "raised": "Elevadas"
+        },
+        "density": "Densidad",
+        "densities": {
+            "compact": "Compacta",
+            "normal": "Normal",
+            "roomy": "Amplia"
+        },
+        "fontFailed": "No se pudo cargar la fuente {family}",
+        "previewsFailed": "No se pudieron mostrar las fuentes"
     },
     "categories": {
         "common": "Comunes",

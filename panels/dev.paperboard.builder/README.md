@@ -6,7 +6,7 @@ Drag PaperUI components onto pages to make a site, a dashboard or a panel's scre
 - **Plain settings** - Spacing, Align and Background in plain words; everything else is under More.
 - **Live values** - A page shows values that flows in the Blocks panel set, in its text or to decide what shows.
 - **Buttons run flows** - A button fires an event, and a flow in Blocks runs when it's pressed.
-- **Styling** - Each page picks its accent color, corners, font and light or dark look.
+- **Styling** - Each page picks its accent color, corners, font and light or dark look, and under More its own background and card colors, Google Fonts for headings and body text, corner radius, shadows and spacing.
 - **Your own pictures** - An Image shows a picture you choose from your computer or drop on it; a press opens it larger.
 
 ## How it works
@@ -26,6 +26,7 @@ A picture is copied into Builder's files as `images/<uuid>` when it's chosen, an
 - `src/shell/` - the top bar with its menus, the pages and what can be done to them, and the layout around them.
 - `src/library/` - the rail: the Pages list, the page's styling, the component library and the page's values.
 - `src/canvas/` - the renderer (each component type to its PaperUI component), a page's styling as PaperUI tokens, drop zones and selection.
+- `src/lib/fonts.ts` and `src/canvas/fonts.ts` - the Google Fonts a page may use, and their loader. The panel CSP only allows its own fonts, so the loader fetches the CSS from the manifest's `fonts` endpoint, reads each face's file and adds it as a `FontFace`. The contract refuses a font that isn't on the list, and the loader refuses a face for one.
 - `src/editor/` - the open page's editing state: its document, saves and selection, and choosing and reading pictures.
 - `src/inspector/` - a selected node's settings.
 - `src/service.ts` and `src/service/` - the service: pages and their documents, values, events and pictures.

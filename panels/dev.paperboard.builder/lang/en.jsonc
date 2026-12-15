@@ -103,7 +103,57 @@
             "light": "Light",
             "dark": "Dark"
         },
-        "autoHint": "Follows each visitor's light or dark setting"
+        "autoHint": "Follows each visitor's light or dark setting",
+        // a setting set under More, over the presets above it
+        "customColor": "Custom color",
+        "more": "More",
+        // More's groups of settings
+        "groups": {
+            "colors": "Colors",
+            "type": "Type",
+            "shape": "Shape",
+            "spacing": "Spacing"
+        },
+        "background": "Background",
+        // the background with no color of its own: Appearance's light or dark
+        "themeBackground": "From Appearance",
+        // the color of cards on the page
+        "cards": "Cards",
+        // cards with no color of their own: a shade of the background
+        "autoCards": "From background",
+        // puts a color setting back to the one it had before a color was picked
+        "useTheme": "Reset color",
+        "headingFont": "Heading font",
+        "bodyFont": "Body font",
+        // the heading font with no font of its own
+        "sameAsBody": "Same as body",
+        "searchFonts": "Search fonts",
+        // letter spacing in headings
+        "headingSpacing": "Heading spacing",
+        "headingSpacings": {
+            "tight": "Tight",
+            "normal": "Normal",
+            "wide": "Wide"
+        },
+        // corner radius, in pixels
+        "radius": "Radius",
+        "pixels": "{value} px",
+        // how far cards lift off the page
+        "shadows": "Shadows",
+        "shadowChoices": {
+            "flat": "Flat",
+            "soft": "Soft",
+            "raised": "Raised"
+        },
+        // how much room is around and between things
+        "density": "Density",
+        "densities": {
+            "compact": "Compact",
+            "normal": "Normal",
+            "roomy": "Roomy"
+        },
+        "fontFailed": "Couldn't load the font {family}",
+        "previewsFailed": "Couldn't show the fonts"
     },
     // the library's sections
     "categories": {

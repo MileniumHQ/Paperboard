@@ -97,7 +97,46 @@
             "light": "Clair",
             "dark": "Sombre"
         },
-        "autoHint": "Suit le mode clair ou sombre de chaque visiteur"
+        "autoHint": "Suit le mode clair ou sombre de chaque visiteur",
+        "customColor": "Couleur personnalisée",
+        "more": "Plus",
+        "groups": {
+            "colors": "Couleurs",
+            "type": "Typographie",
+            "shape": "Forme",
+            "spacing": "Espacement"
+        },
+        "background": "Arrière-plan",
+        "themeBackground": "Selon l’apparence",
+        "cards": "Cartes",
+        "autoCards": "Selon l’arrière-plan",
+        "useTheme": "Réinitialiser la couleur",
+        "headingFont": "Police des titres",
+        "bodyFont": "Police du texte",
+        "sameAsBody": "Comme le texte",
+        "searchFonts": "Rechercher des polices",
+        "headingSpacing": "Espacement des titres",
+        "headingSpacings": {
+            "tight": "Serré",
+            "normal": "Normal",
+            "wide": "Large"
+        },
+        "radius": "Rayon",
+        "pixels": "{value} px",
+        "shadows": "Ombres",
+        "shadowChoices": {
+            "flat": "Plates",
+            "soft": "Douces",
+            "raised": "Marquées"
+        },
+        "density": "Densité",
+        "densities": {
+            "compact": "Compacte",
+            "normal": "Normale",
+            "roomy": "Aérée"
+        },
+        "fontFailed": "Impossible de charger la police {family}",
+        "previewsFailed": "Impossible d’afficher les polices"
     },
     "categories": {
         "common": "Courants",
