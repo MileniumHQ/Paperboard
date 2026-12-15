@@ -17,7 +17,7 @@
 //                (`navigator.credentials`, however it's reached), WebCrypto's
 //                `subtle` other than for hashing, ciphers and keys (no
 //                `sign`/`verify`, no alias of `subtle` itself), node:crypto
-//                signing, HMAC and `webcrypto`, signature libraries
+//                signing under any name, HMAC and `webcrypto`, signature libraries
 //                (@noble/curves and friends, tweetnacl) and the WebAuthn
 //                verifiers. Everything that signs or checks data crossing
 //                Cloud goes through the door's purpose-bound API.
@@ -27,8 +27,8 @@
 //                @mileniumhq/paperapi/cloud)
 //                reads Cloud's JSON only as `Untrusted`, through the trust
 //                codecs (`readJsonResponse`, `parseJson`): no `.json()`, no
-//                `JSON.parse(`, no `as unknown as`, and no `as` cast applied
-//                directly to parsed JSON. Tests are exempt.
+//                `JSON.parse(`, no `as unknown as` or `as any`, and no `as`
+//                cast applied directly to parsed JSON. Tests are exempt.
 //  trust-file    the daemon's Cloud trust file is named only by its store
 //                (apps/daemon/src/cloud/trustStore.ts) and daemon tests:
 //                trust changes only through the store's mutators.
@@ -76,11 +76,14 @@ const RAW_SIGNING = [
     /\b(createHmac|createSign|createVerify|webcrypto)\b/,
     /\bcrypto\s*\.\s*(sign|verify)\s*\(/,
     /import\s*\{[^}]*\b(sign|verify)\b[^}]*\}\s*from\s*["'](node:)?crypto["']/,
+    /\{[^}]*\b(sign|verify)\b[^}]*\}\s*=\s*(await\s+import|require)\s*\(\s*["'](node:)?crypto["']/,
     /["'](@noble\/(curves|ed25519|ed448|secp256k1)|@noble\/hashes\/hmac|@noble\/post-quantum\/(ml-dsa|slh-dsa)|tweetnacl)[^"']*["']/,
     /\b(verifyWebAuthnAssertion|verifyWebAuthnRegistration)\s*\(/,
 ];
+// node:crypto under any name: `import * as c from "node:crypto"`, `import c from "crypto"`, `const c = require("crypto")`, `await import(…)`
+const CRYPTO_NAME = /(?:\bimport\s+(?:\*\s+as\s+)?([\w$]+)\s+from|\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:await\s+import|require)\s*\()\s*["'](?:node:)?crypto["']/g;
 const VERIFIED_CAST = /\bas\s+(unknown\s+as\s+)?Verified\w*\b/;
-const CLOUD_JSON = /\.json\s*\(\s*\)|\bJSON\s*\.\s*parse\s*\(|\bas\s+unknown\s+as\b/;
+const CLOUD_JSON = /\.json\s*\(\s*\)|\bJSON\s*\.\s*parse\s*\(|\bas\s+unknown\s+as\b|\bas\s+any\b/;
 const JSON_CAST = /(?:\bJSON\s*\.\s*parse\s*\([^;\n]*\)|\.json\s*\(\s*\)\s*\)?|\bparseJson\s*\([^;\n]*\)|\breadJsonResponse\s*\([^;\n]*\)\s*\)?)\s+as\b/;
 const TRUST_FILE = /\bCLOUD_TRUST_FILE\b|cloud_trust\.json/;
 const IMPORTS_CLOUD = /["']@mileniumhq\/paperapi\/cloud(\/trust)?["']/;
@@ -110,6 +113,10 @@ function linesOf(text: string, re: RegExp): number[] {
 
 function rawSigningLines(text: string): number[] {
     const found = RAW_SIGNING.flatMap((re) => linesOf(text, re));
+    for (const m of text.matchAll(CRYPTO_NAME)) {
+        const name = (m[1] ?? m[2])!.replace(/\$/g, "\\$");
+        if (name !== "crypto") found.push(...linesOf(text, new RegExp(`(?<![\\w$.])${name}\\s*\\.\\s*(sign|verify)\\s*\\(`)));
+    }
     for (const m of text.matchAll(/\.\s*subtle\b/g)) {
         if (!SUBTLE_OK.test(text.slice(m.index + m[0].length))) found.push(text.slice(0, m.index).split("\n").length);
     }
