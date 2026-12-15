@@ -170,7 +170,7 @@ export function refuseMcpRequest(payload: unknown, grant: McpGrant, now: number)
         return mcpRpcError(payload, MCP_GRANT_INVALID, "MCP grant has expired");
     }
     if (!isRecord(payload) || typeof payload.method !== "string") {
-        return mcpRpcError(payload, MCP_GRANT_FORBIDDEN, "Invalid MCP request");
+        return mcpRpcError(payload, -32600, "One JSON-RPC 2.0 request or notification per message");
     }
     if (!MCP_ALLOWED_METHODS.has(payload.method)) {
         return mcpRpcError(payload, MCP_GRANT_FORBIDDEN, `MCP method "${payload.method}" is not allowed`);

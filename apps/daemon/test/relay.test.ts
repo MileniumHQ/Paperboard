@@ -800,6 +800,50 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
         }
     });
 
+    test("answers standard JSON-RPC as it came: numeric and string ids, notifications without an answer, batches refused", async () => {
+        const fixture = await createLinkedFixture();
+        const link = (await fixture.store.link())!;
+        const calls: Array<{ name: string; signal: AbortSignal }> = [];
+        const now = 2_000_000;
+        const dispatcher = new McpGrantDispatcher({ trustStore: fixture.store, mcp: blocksMcp(makeMockTools(calls)), now: () => now });
+        const grant = await signMcpGrantWithPasskey(fixture.passkey, {
+            grantId: randomB64_32(),
+            meshId: link.meshId,
+            computerId: link.computerId,
+            clientName: "AI Agent",
+            scopes: ["discover"],
+            expiresAt: now + 60_000,
+        });
+        const send = async (payload: unknown) =>
+            (await dispatcher.handleForward(untrusted({ kind: "mcp_request", id: randomB64_32(), grant, payload }))).payload as
+                { jsonrpc?: string; id?: unknown; result?: unknown; error?: { code: number } } | null;
+
+        try {
+            const init = await send({
+                jsonrpc: "2.0",
+                id: 0,
+                method: "initialize",
+                params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "client", version: "1" } },
+            });
+            expect(init).toMatchObject({ jsonrpc: "2.0", id: 0 });
+            expect(init?.result).toBeDefined();
+            expect(await send({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeNull();
+            expect(await send({ jsonrpc: "2.0", id: "list-1", method: "tools/list" })).toMatchObject({ jsonrpc: "2.0", id: "list-1" });
+            const call = await send({ jsonrpc: "2.0", id: 42, method: "tools/call", params: { name: "search_blocks", arguments: {} } });
+            expect(call).toMatchObject({ jsonrpc: "2.0", id: 42 });
+            expect(calls.map((c) => c.name)).toEqual(["search_blocks"]);
+
+            // a notification the grant doesn't allow is refused with no id to answer
+            expect(await send({ jsonrpc: "2.0", method: "notifications/roots/list_changed" })).toMatchObject({ id: null, error: { code: MCP_GRANT_FORBIDDEN } });
+            // a batch runs nothing
+            const batch = await send([{ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "search_blocks", arguments: {} } }]);
+            expect(batch).toMatchObject({ jsonrpc: "2.0", id: null, error: { code: -32600 } });
+            expect(calls.length).toBe(1);
+        } finally {
+            dispatcher.close();
+        }
+    });
+
     test("grant revoked while call is queued refuses the queued call with zero handler calls", async () => {
         const fixture = await createLinkedFixture();
         const link = (await fixture.store.link())!;
