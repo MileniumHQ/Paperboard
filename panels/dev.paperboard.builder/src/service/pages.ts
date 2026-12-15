@@ -80,6 +80,11 @@ export class Pages {
         return { id, page };
     }
 
+    /** every page's document */
+    documents() {
+        return Array.from(this.pages.values(), (page) => page.document);
+    }
+
     name(id: string) {
         return this.page(id).name;
     }

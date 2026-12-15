@@ -63,6 +63,18 @@ const propValue = shape.either(shape.text(), shape.number(), shape.boolean(), sh
  */
 export type PropValue = Infer<typeof propValue>;
 
+// ─── Images ─────────────────────────────────────────────────────────────────
+// An Image node names a picture the owner chose: the page copies it into the
+// panel's files as images/<name>, and reads it back in pieces (readImage).
+// A name is only ever made once, so a picture never changes under its name.
+
+/** The folder of the panel's files that pictures are kept in. */
+export const IMAGES = "images";
+/** The most bytes one readImage piece carries. */
+export const IMAGE_PIECE_BYTES = 4 * 1024 * 1024;
+/** A picture's name: a random UUID, so it can't point anywhere else. */
+export const isImageName = (name: string): boolean => /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(name);
+
 /** The node types the document itself knows; every other type is a component in lib/components.ts. */
 export const PAGE = "page";
 /** Children side by side or stacked, made and dissolved by dropping (lib/document.ts), never from the library. */
@@ -155,6 +167,8 @@ export const builderContract = defineContract(PANEL_ID, {
          * owner made.
          */
         fireEvent: { input: shape.object({ page: shape.text(), event: shape.text() }), output: shape.nothing() },
+        /** the piece of picture `name` at `offset`, as base64, and the picture's whole size */
+        readImage: { input: shape.object({ name: shape.text(), offset: shape.number() }), output: shape.object({ data: shape.text(), size: shape.number() }) },
     },
     state: {
         shape: shape.object({

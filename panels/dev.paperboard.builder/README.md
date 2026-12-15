@@ -6,12 +6,16 @@ Drag PaperUI components onto pages to make a site, a dashboard or a panel's scre
 - **Plain settings** - Spacing, Align and Background in plain words; everything else is under More.
 - **Live values** - A page shows values that flows in the Blocks panel set, in its text or to decide what shows.
 - **Buttons run flows** - A button fires an event, and a flow in Blocks runs when it's pressed.
+- **Styling** - Each page picks its accent color, corners, font and light or dark look.
+- **Your own pictures** - An Image shows a picture you choose from your computer; a press opens it larger.
 
 ## How it works
 
-A page is a document (`src/lib/contract.ts`): a tree of nodes under the page itself, each a component with its props. Text props mix literal text with values. Any node can have a Show when condition, and a button names the event it fires.
+A page is a document (`src/lib/contract.ts`): its styling and a tree of nodes under the page itself, each a component with its props. Text props mix literal text with values. Any node can have a Show when condition, and a button names the event it fires.
 
 The Blocks panel and a page talk two ways, each one way only. Blocks sets a page's values ("Set page value"), and the page only shows them. A button fires its event, and Blocks' `When <page> button <button> is pressed` trigger runs. A visitor can't run blocks; they can only press buttons the owner made.
+
+A picture is copied into Builder's files as `images/<uuid>` when it's chosen, and the page reads it back from the service in pieces. Pictures no page shows are deleted when the service starts.
 
 ## Where things are
 
@@ -20,10 +24,11 @@ The Blocks panel and a page talk two ways, each one way only. Blocks sets a page
 - `src/lib/components.ts` - the library: the PaperUI components a page can hold, their categories, defaults and settings. Data only.
 - `src/App.tsx` - the panel's layout: the top bar, then the library, canvas and inspector.
 - `src/shell/` - the top bar with its menus, the pages and what can be done to them, and the layout around them.
-- `src/library/` - the rail: the Pages list, the component library and the page's values.
-- `src/canvas/` - the renderer (each component type to its PaperUI component), drop zones and selection.
+- `src/library/` - the rail: the Pages list, the page's styling, the component library and the page's values.
+- `src/canvas/` - the renderer (each component type to its PaperUI component), a page's styling as PaperUI tokens, drop zones and selection.
+- `src/editor/` - the open page's editing state: its document, saves and selection, and choosing and reading pictures.
 - `src/inspector/` - a selected node's settings.
-- `src/service.ts` and `src/service/` - the service: pages and their documents, values, and events.
+- `src/service.ts` and `src/service/` - the service: pages and their documents, values, events and pictures.
 - `src/blocks.ts` - Builder's blocks: Set page value, Clear page value, Page value, List pages, and the When a page button is pressed trigger.
 - `lang/` - every word the panel shows, in each language.
 - `test/` - the document rules.

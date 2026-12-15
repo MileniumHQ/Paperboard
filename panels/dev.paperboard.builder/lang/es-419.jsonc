@@ -26,7 +26,8 @@
         "list": "“{name}” requiere una lista de textos.",
         "names": "Dale un nombre único a cada valor.",
         "node": "Componente “{type}” no válido ({id}).",
-        "prop": "Ajuste “{key}” no válido en “{type}”."
+        "prop": "Ajuste “{key}” no válido en “{type}”.",
+        "image": "Builder no tiene una imagen con ese nombre."
     },
     "start": {
         "failed": "Builder no pudo iniciar",
@@ -54,6 +55,11 @@
         "renameFailed": "No se pudo cambiar el nombre de la página",
         "deleteFailed": "No se pudo eliminar la página",
         "reorderFailed": "No se pudo mover la página"
+    },
+    "images": {
+        // the kind of file the picker asks for
+        "kind": "Imágenes",
+        "failed": "No se pudo mostrar la imagen"
     },
     "styling": {
         "title": "Estilo",
@@ -103,7 +109,7 @@
         "markdown": "Markdown",
         "code": "Código",
         "icon": "Ícono",
-        "avatar": "Avatar",
+        "image": "Imagen",
         "video": "Video",
         "audio": "Audio",
         "button": "Botón",
@@ -140,13 +146,13 @@
         "style": "Estilo",
         "tone": "Color",
         "url": "Dirección del enlace",
-        "imageUrl": "Dirección de la imagen",
+        "image": "Imagen",
         "videoUrl": "Dirección del video",
         "audioUrl": "Dirección del audio",
-        "shape": "Forma",
         "max": "Máximo",
         "items": "Elementos",
         "ordered": "Numerada",
+        "raised": "En relieve",
         "size": "Tamaño",
         "direction": "Organizar"
     },
@@ -188,10 +194,6 @@
             "outline": "Contorno",
             "text": "Texto",
             "danger": "Peligro"
-        },
-        "shape": {
-            "circle": "Círculo",
-            "square": "Cuadrado"
         },
         "direction": {
             "column": "Apilados",
@@ -306,6 +308,7 @@
         "emptyList": "Elige un valor de lista para sus elementos",
         "noItems": "Aún no hay elementos en {name}",
         "noAddress": "Agrega su dirección en Configuración",
+        "noImage": "Elige una en Configuración",
         "layout": "Diseño de la página",
         "selected": "Selección: {name}",
         "loadFailed": "No se pudo cargar esta página"

@@ -2,14 +2,14 @@
 // private calls. Only the test daemon's loopback socket is used.
 import "testkit/setup";
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startCrane, type CraneProcess } from "testkit/crane";
 import { dataDir } from "testkit/fs";
 import { installPanelFiles, serviceCall, stateRead } from "testkit/panels";
 import type { Rpc } from "testkit/rpc";
 import { TEST_TIMEOUT_MS, waitFor } from "testkit/wait";
-import { PANEL_ID } from "../src/lib/contract";
+import { IMAGE_PIECE_BYTES, PANEL_ID } from "../src/lib/contract";
 import { createDocument, createNode } from "../src/lib/document";
 
 setDefaultTimeout(TEST_TIMEOUT_MS);
@@ -115,4 +115,31 @@ test("typed values survive saves and restart, then disappear with their page", a
     expect(await live(page)).toBeNull();
     await expect(save()).rejects.toThrow(page);
     expect(existsSync(join(dir, "files", PANEL_ID, `page-${page}.json`))).toBe(false);
+});
+
+test("pictures read back whole by their own names only, and the ones no page shows go at restart", async () => {
+    const page = await create("Gallery");
+    const images = join(dir, "files", PANEL_ID, "images");
+    mkdirSync(images, { recursive: true });
+    const [shown, dropped] = [crypto.randomUUID(), crypto.randomUUID()];
+    const bytes = Buffer.alloc(IMAGE_PIECE_BYTES + 10, 7);
+    writeFileSync(join(images, shown), bytes);
+    writeFileSync(join(images, dropped), "old");
+    writeFileSync(join(images, "notes.txt"), "not Builder's");
+    const document = createDocument();
+    const image = createNode("image");
+    document.root.children = [{ ...image, props: { ...image.props, image: shown } }];
+    await call("savePage", { id: page, document });
+    const pieces = [await call("readImage", { name: shown, offset: 0 }), await call("readImage", { name: shown, offset: IMAGE_PIECE_BYTES })];
+    expect(pieces.map((piece) => piece.size)).toEqual([bytes.length, bytes.length]);
+    expect(Buffer.concat(pieces.map((piece) => Buffer.from(piece.data, "base64")))).toEqual(bytes);
+    await expect(call("readImage", { name: `../page-${page}.json`, offset: 0 })).rejects.toThrow();
+    const escaping = { ...document, root: { ...document.root, children: [{ ...image, props: { ...image.props, image: "../notes.txt" } }] } };
+    await expect(call("savePage", { id: page, document: escaping })).rejects.toThrow();
+    await stop();
+    await start();
+    expect(existsSync(join(images, shown))).toBe(true);
+    expect(existsSync(join(images, dropped))).toBe(false);
+    expect(existsSync(join(images, "notes.txt"))).toBe(true);
+    await call("closePage", { id: page });
 });

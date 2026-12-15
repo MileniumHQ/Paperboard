@@ -26,7 +26,8 @@
         "list": "“{name}” needs a list of text.",
         "names": "Give each value a unique name.",
         "node": "Invalid component “{type}” ({id}).",
-        "prop": "Invalid setting “{key}” on “{type}”."
+        "prop": "Invalid setting “{key}” on “{type}”.",
+        "image": "Builder has no image by that name."
     },
     "start": {
         "failed": "Builder could not start",
@@ -56,6 +57,11 @@
         "renameFailed": "Couldn't rename the page",
         "deleteFailed": "Couldn't delete the page",
         "reorderFailed": "Couldn't move the page"
+    },
+    "images": {
+        // the kind of file the picker asks for
+        "kind": "Images",
+        "failed": "Couldn't show the image"
     },
     // how the open page looks to visitors: the library's Styling
     "styling": {
@@ -109,7 +115,7 @@
         "markdown": "Markdown",
         "code": "Code",
         "icon": "Icon",
-        "avatar": "Avatar",
+        "image": "Image",
         "video": "Video",
         "audio": "Audio",
         "button": "Button",
@@ -150,13 +156,13 @@
         "style": "Style",
         "tone": "Color",
         "url": "Link address",
-        "imageUrl": "Image address",
+        "image": "Image",
         "videoUrl": "Video address",
         "audioUrl": "Audio address",
-        "shape": "Shape",
         "max": "Maximum",
         "items": "Items",
         "ordered": "Numbered",
+        "raised": "Raised",
         "size": "Size",
         "direction": "Arrange"
     },
@@ -199,10 +205,6 @@
             "outline": "Outline",
             "text": "Text",
             "danger": "Danger"
-        },
-        "shape": {
-            "circle": "Circle",
-            "square": "Square"
         },
         "direction": {
             "column": "Stacked",
@@ -335,6 +337,7 @@
         "noItems": "No items in {name} yet",
         // a video or audio with no address yet, while it is edited
         "noAddress": "Add its address in Settings",
+        "noImage": "Choose one in Settings",
         // the canvas's name for screen readers
         "layout": "Page layout",
         "selected": "{name} selected",

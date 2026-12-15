@@ -30,8 +30,9 @@ export const categoryLabel = (category: Category): string =>
  * - toggle: on or off
  * - number: a number, or a number value (ValueRef)
  * - valueList: a list value (ValueRef)
+ * - image: a picture the owner chooses (editor/images.ts), by its name, or "" for none
  */
-export type ControlKind = "text" | "richText" | "icon" | "choice" | "spacing" | "align" | "background" | "toggle" | "number" | "valueList";
+export type ControlKind = "text" | "richText" | "icon" | "choice" | "spacing" | "align" | "background" | "toggle" | "number" | "valueList" | "image";
 
 export interface Choice {
     value: string;
@@ -109,6 +110,8 @@ const align: PropSpec = { key: "align", label: () => t("settings.align.label"), 
 const background: PropSpec = { key: "background", label: () => t("settings.background.label"), control: "background" };
 const icon: PropSpec = { key: "icon", label: () => t("props.icon"), control: "icon" };
 const tone: PropSpec = { key: "tone", label: () => t("props.tone"), control: "choice", choices: TONES };
+/** set off the page by PaperUI's depth */
+const raised: PropSpec = { key: "raised", label: () => t("props.raised"), control: "toggle", more: true };
 
 const rich = (text: string): PropValue => [{ text }];
 
@@ -214,22 +217,17 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         props: [icon],
     },
     {
-        type: "avatar",
+        type: "image",
         category: "media",
-        label: () => t("components.avatar"),
-        icon: "account_circle",
-        defaults: () => ({ url: "", shape: "circle" }),
+        common: true,
+        label: () => t("components.image"),
+        icon: "image",
+        // a new one has no picture yet, so it draws nothing
+        iconTile: true,
+        defaults: () => ({ image: "", alt: "" }),
         props: [
-            { key: "url", label: () => t("props.imageUrl"), control: "text" },
-            {
-                key: "shape",
-                label: () => t("props.shape"),
-                control: "choice",
-                choices: [
-                    { value: "circle", label: () => t("settings.shape.circle") },
-                    { value: "square", label: () => t("settings.shape.square") },
-                ],
-            },
+            { key: "image", label: () => t("props.image"), control: "image" },
+            { key: "alt", label: () => t("props.description"), control: "text" },
         ],
     },
     {
@@ -259,7 +257,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         fires: true,
         label: () => t("components.button"),
         icon: "smart_button",
-        defaults: () => ({ label: rich(t("defaults.button")), icon: "", style: "primary" }),
+        defaults: () => ({ label: rich(t("defaults.button")), icon: "", style: "primary", raised: false }),
         props: [
             { key: "label", label: () => t("props.label"), control: "richText" },
             icon,
@@ -274,6 +272,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
                     { value: "danger", label: () => t("settings.buttonStyle.danger") },
                 ],
             },
+            raised,
         ],
     },
 
@@ -284,12 +283,13 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         common: true,
         label: () => t("components.stat"),
         icon: "monitoring",
-        defaults: () => ({ label: rich(t("defaults.label")), value: rich(t("defaults.value")), icon: "", tone: "primary" }),
+        defaults: () => ({ label: rich(t("defaults.label")), value: rich(t("defaults.value")), icon: "", tone: "primary", raised: false }),
         props: [
             { key: "label", label: () => t("props.label"), control: "richText" },
             { key: "value", label: () => t("props.value"), control: "richText" },
             icon,
             { ...tone, more: true },
+            raised,
         ],
     },
     {
@@ -349,8 +349,8 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         children: true,
         label: () => t("components.card"),
         icon: "crop_square",
-        defaults: () => ({ spacing: "normal", align: "start", background: "front" }),
-        props: [spacing, align, background],
+        defaults: () => ({ spacing: "normal", align: "start", background: "front", raised: false }),
+        props: [spacing, align, background, raised],
     },
     {
         type: "divider",

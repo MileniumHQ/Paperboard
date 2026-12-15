@@ -3,19 +3,20 @@
 // thumbnails all draw through here; only `editing` and the item box differ.
 // Rows are keyed on node ids, so a node keeps its view while the document
 // around it changes.
-import { createContext, createMemo, For, Index, Show, useContext, type Accessor, type Component, type JSX } from "solid-js";
+import { children as resolve, createContext, createMemo, createSignal, For, Index, onCleanup, Show, useContext, type Accessor, type Component, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import {
     cx,
     PaperAudio,
-    PaperAvatar,
     PaperBadge,
     PaperButton,
     PaperCard,
     PaperCode,
+    PaperEffect,
     PaperEmptyState,
     PaperFlex,
     PaperIcon,
+    PaperImage,
     PaperLink,
     PaperList,
     PaperListItem,
@@ -29,6 +30,7 @@ import {
     PaperStatTile,
     PaperText,
     PaperVideo,
+    showError,
     type PaperBackgroundSurface,
     type PaperButtonVariant,
     type PaperCardSurface,
@@ -38,6 +40,7 @@ import {
 import { STACK, type PageNode, type PropValue } from "../lib/contract";
 import { axisOf, createNode, type Axis } from "../lib/document";
 import { SPACING, specOf, type Align, type Background, type Spacing } from "../lib/components";
+import { holdImage } from "../editor/images";
 import { holds, listOf, numberOf, textOf, type Values } from "./values";
 import { t } from "../lang";
 import styles from "./render.module.css";
@@ -143,7 +146,7 @@ function EmptyHint(props: { text: string }): JSX.Element {
 }
 
 /** Components that keep their own size in a row and follow Align in a column; everything else takes its share. */
-const INLINE = new Set(["button", "badge", "icon", "avatar", "link"]);
+const INLINE = new Set(["button", "badge", "icon", "link"]);
 /** Components that are tiles: a tile's width in a column, following Align, and their share in a row. */
 const TILE = new Set(["stat"]);
 
@@ -259,9 +262,13 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         const r = read(props);
         return <PaperIcon>{r.icon() ?? specOf("icon").icon}</PaperIcon>;
     },
-    avatar: (props) => {
+    image: (props) => {
         const r = read(props);
-        return <PaperAvatar src={(r.prop("url") as string) || undefined} shape={r.choice<"circle" | "square">("shape")} size="large" />;
+        return (
+            <Show when={r.prop("image") as string} keyed fallback={<NoMedia type="image" />}>
+                {(name) => <PageImage name={name} alt={(r.prop("alt") as string) || specOf("image").label()} />}
+            </Show>
+        );
     },
     video: (props) => {
         const r = read(props);
@@ -286,15 +293,21 @@ const VIEWS: Record<string, Component<ViewProps>> = {
             if (event !== undefined) r.source.fire?.(event);
         };
         return (
-            <PaperButton variant={BUTTON[r.choice<string>("style")]} onClick={press}>
-                <Show when={r.icon()}>{(icon) => <PaperIcon>{icon()}</PaperIcon>}</Show>
-                {r.text("label")}
-            </PaperButton>
+            <Raised on={r.prop("raised") === true} variant={r.choice<string>("style") === "danger" ? "danger" : undefined} colorless={r.choice<string>("style") === "outline"}>
+                <PaperButton variant={BUTTON[r.choice<string>("style")]} onClick={press}>
+                    <Show when={r.icon()}>{(icon) => <PaperIcon>{icon()}</PaperIcon>}</Show>
+                    {r.text("label")}
+                </PaperButton>
+            </Raised>
         );
     },
     stat: (props) => {
         const r = read(props);
-        return <PaperStatTile label={r.text("label")} value={r.text("value")} icon={r.icon()} tone={r.choice<PaperRole>("tone")} />;
+        return (
+            <Raised on={r.prop("raised") === true} still fullWidth variant={r.choice<PaperRole>("tone")}>
+                <PaperStatTile label={r.text("label")} value={r.text("value")} icon={r.icon()} tone={r.choice<PaperRole>("tone")} />
+            </Raised>
+        );
     },
     badge: (props) => {
         const r = read(props);
@@ -343,13 +356,15 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         const r = read(props);
         const spacing = () => r.choice<Spacing>("spacing");
         return (
-            <PaperCard surface={r.choice<PaperCardSurface>("background")} padding={SPACING[spacing()]}>
-                <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]}>
-                    <InCard.Provider value={true}>
-                        <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
-                    </InCard.Provider>
-                </PaperFlex>
-            </PaperCard>
+            <Raised on={r.prop("raised") === true} still fullWidth colorless>
+                <PaperCard surface={r.choice<PaperCardSurface>("background")} padding={SPACING[spacing()]}>
+                    <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]}>
+                        <InCard.Provider value={true}>
+                            <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
+                        </InCard.Provider>
+                    </PaperFlex>
+                </PaperCard>
+            </Raised>
         );
     },
     divider: () => <PaperSeparator />,
@@ -377,13 +392,43 @@ const VIEWS: Record<string, Component<ViewProps>> = {
     },
 };
 
-/** A video or audio with no address yet: while editing, it says so; on the page, nothing. */
-function NoMedia(props: { type: "video" | "audio" }): JSX.Element {
+/**
+ * Set off the page by PaperUI's depth when `on`, as is otherwise. A `still`
+ * one is a surface, not something to press: it keeps its depth under a pointer.
+ */
+function Raised(props: { on: boolean; still?: boolean; fullWidth?: boolean; variant?: PaperRole; colorless?: boolean; children: JSX.Element }): JSX.Element {
+    // one view, moved into the effect and out of it as Raised flips
+    const view = resolve(() => props.children);
+    return (
+        <Show when={props.on} fallback={view()}>
+            <PaperEffect still={props.still} fullWidth={props.fullWidth} variant={props.variant} colorless={props.colorless}>
+                {view()}
+            </PaperEffect>
+        </Show>
+    );
+}
+
+/** A picture the owner chose, read from the service; while editing, a press selects it rather than opening it larger. */
+function PageImage(props: { name: string; alt: string }): JSX.Element {
+    const source = useSource();
+    const [url, setUrl] = createSignal<string>();
+    const image = holdImage(props.name);
+    onCleanup(image.release);
+    image.url.then(setUrl, (err: unknown) => showError(t("images.failed"), err));
+    return (
+        <Show when={url()}>
+            {(src) => <PaperImage src={src()} alt={props.alt} preview={!source.editing} fullWidth />}
+        </Show>
+    );
+}
+
+/** A picture, video or audio not given yet: while editing, it says so; on the page, nothing. */
+function NoMedia(props: { type: "image" | "video" | "audio" }): JSX.Element {
     const source = useSource();
     const spec = specOf(props.type);
     return (
         <Show when={source.editing}>
-            <PaperEmptyState icon={spec.icon} title={spec.label()} description={t("canvas.noAddress")} />
+            <PaperEmptyState icon={spec.icon} title={spec.label()} description={props.type === "image" ? t("canvas.noImage") : t("canvas.noAddress")} />
         </Show>
     );
 }
@@ -401,7 +446,7 @@ export function ComponentPreview(props: { type: string }): JSX.Element {
                     const source: PageSource = { node: (id) => (id === node.id ? node : undefined), values: () => ({}), editing: false };
                     return (
                         <Source.Provider value={source}>
-                            <Node id={node.id} spacing="normal" align="start" axis="column" />
+                            <Node id={node.id} spacing="normal" align="center" axis="column" />
                         </Source.Provider>
                     );
                 }}

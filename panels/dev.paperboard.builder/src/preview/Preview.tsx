@@ -13,8 +13,8 @@ import { DeviceFrame } from "./DeviceFrame";
 export function Preview() {
     const editor = useEditor();
     const escape = (event: KeyboardEvent) => {
-        if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
         // a menu or dialog that used the Escape marked it handled: it closes that, not Preview
+        if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
         event.preventDefault();
         setPreviewing(false);
     };

@@ -1,6 +1,6 @@
 import { t } from "../lang";
 import { ALIGNS, BACKGROUNDS, SPACINGS, specOf, type PropSpec } from "../lib/components";
-import { PAGE, STACK, type PageDocument, type PageNode, type PropValue, type ValueType } from "../lib/contract";
+import { isImageName, PAGE, STACK, type PageDocument, type PageNode, type PropValue, type ValueType } from "../lib/contract";
 
 function accepts(prop: PropSpec, value: PropValue, types: Map<string, ValueType>): boolean {
     switch (prop.control) {
@@ -9,6 +9,8 @@ function accepts(prop: PropSpec, value: PropValue, types: Map<string, ValueType>
             return typeof value === "string";
         case "toggle":
             return typeof value === "boolean";
+        case "image":
+            return typeof value === "string" && (value === "" || isImageName(value));
         case "richText":
             return Array.isArray(value) && value.every((part) => "text" in part || types.has(part.value));
         case "number":
