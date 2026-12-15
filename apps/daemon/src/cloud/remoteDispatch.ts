@@ -335,7 +335,7 @@ export interface CreateRemoteTunnelHandlersOptions {
     /** In-process remote channel opener returned by `setupWebSocketServer`. */
     openRemoteChannel: OpenRemoteChannel;
     /** The mesh's other computers, whose panel files are brought over. */
-    mesh?: MeshComputers;
+    mesh: MeshComputers;
     /** Optional timeout for one-shot RPC calls. */
     rpcTimeoutMs?: number;
 }
