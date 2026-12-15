@@ -12,7 +12,8 @@ import { t } from "../lang";
 
 const TYPES: readonly ValueType[] = ["text", "number", "list"];
 const TYPE_ICONS: Record<ValueType, string> = { text: "text_fields", number: "123", list: "list" };
-const typeLabel = (type: ValueType) => t(`values.${type}`);
+const TYPE_LABELS: Record<ValueType, () => string> = { text: () => t("values.text"), number: () => t("values.number"), list: () => t("values.list") };
+const typeLabel = (type: ValueType) => TYPE_LABELS[type]();
 
 /** What a value holds now, as a line of text. */
 function describe(data: ValueData | undefined): string {
