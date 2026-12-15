@@ -204,8 +204,9 @@ export class Pages {
 
     /**
      * Keeps the page's document. What Blocks set a value to follows it
-     * through `renamed`, and goes when the document no longer declares it
-     * with that type.
+     * through `renamed`, each rename in order (a swap through a third name
+     * swaps them), and goes when the document no longer declares it with
+     * that type.
      */
     save(id: string, document: PageDocument, renamed: readonly { from: string; to: string }[] = []) {
         return this.update(id, (page) => {
@@ -213,10 +214,15 @@ export class Pages {
             const types = new Map(document.values.map(({ name, type }) => [name, type]));
             let values = page.values;
             for (const { from, to } of renamed) {
-                // a value still declared by its old name keeps its data there (the rename was called off)
-                if (!Object.hasOwn(values, from) || types.has(from)) continue;
-                const { [from]: data, ...rest } = values;
-                values = { ...rest, [to]: data };
+                if (from === to) continue;
+                // the new name holds what the old one did, or nothing when it was never set
+                const moved = { ...values };
+                delete moved[to];
+                if (Object.hasOwn(values, from)) {
+                    moved[to] = values[from];
+                    delete moved[from];
+                }
+                values = moved;
             }
             const entries = Object.entries(values);
             const kept = entries.filter(([name, data]) => types.get(name) === data.type);

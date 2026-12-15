@@ -5,7 +5,8 @@
 // its own saves made before it, so a page read again has every change made to it.
 // A preview (a color being dragged) shows without saving until it is applied
 // or dropped. A value renamed goes to the service with the save of the
-// document that renamed it, so what Blocks set it to moves with it.
+// document that renamed it, so what Blocks set it to moves with it. A change
+// drops any read of its page already out, which would answer from before it.
 import { batch, createEffect, createMemo, createRoot, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
 import { SerialQueue, type KeyedState } from "@mileniumhq/paperapi";
 import { createLatest, createSavedValue, createStateSignal, keepUnchanged, showError, type SavedValue } from "@mileniumhq/paperui/headless";
@@ -118,9 +119,11 @@ export function createEditor(service: EditorService): Editor {
         // a root of its own: disposed when another page opens, or the editor goes
         return createRoot((dispose) => {
             const [stored, store] = createStateSignal(doc);
-            // the renames not saved yet, each with the change that made it; a
-            // save sends those up to its own, and they go once it lands (a
-            // newer save sends them when this one is skipped or fails)
+            // the renames not saved yet, each with the change that made it: a
+            // save sends those up to its own, and they go once it lands. When
+            // a save fails, a newer one waiting carries them (its document has
+            // them); with none, the page is back on what is saved, so they
+            // were never made
             let changes = 0;
             const changeOf = new WeakMap<PageDocument, number>();
             let renames: (Rename & { change: number })[] = [];
@@ -132,9 +135,13 @@ export function createEditor(service: EditorService): Editor {
                 store(next);
             }, { queue });
             const save = (next: PageDocument, renamed?: Rename) => {
-                changeOf.set(next, ++changes);
-                if (renamed) renames.push({ ...renamed, change: changes });
-                return saved.set(next);
+                const change = ++changes;
+                changeOf.set(next, change);
+                if (renamed) renames.push({ ...renamed, change });
+                return saved.set(next).catch((err: unknown) => {
+                    if (!untrack(saved.saving)) renames = renames.filter((rename) => rename.change > change);
+                    throw err;
+                });
             };
             return { id, stored, store, saved, save, dispose };
         });
@@ -221,6 +228,8 @@ export function createEditor(service: EditorService): Editor {
         batch(() => {
             setDraft(undefined);
             if (next === before) return;
+            // a read already out answers from before this change: the page's own save wins over it
+            loads.cancel();
             setPending((count) => count + 1);
             const done: Promise<void> = now
                 .save(next, renamed)

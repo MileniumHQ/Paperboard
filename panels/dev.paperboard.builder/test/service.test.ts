@@ -263,13 +263,23 @@ test("what Blocks set a value to moves with its rename, and goes with the value"
     await call("savePage", { id: page, document: declare("Count", "Other") });
     await block("command.set-page-value", { page, name: "Count", value: 3 });
     await block("command.set-page-value", { page, name: "Other", value: 4 });
-    // a rename the document doesn't carry out (its save failed and it was put back) leaves the value where it is
-    await call("savePage", { id: page, document: declare("Count", "Other"), renamed: [{ from: "Count", to: "Total" }] });
-    expect(await live(page)).toEqual({ Count: { type: "number", value: 3 }, Other: { type: "number", value: 4 } });
     // renamed twice before one save: it follows both
     await call("savePage", { id: page, document: declare("Sum", "Other"), renamed: [{ from: "Count", to: "Total" }, { from: "Total", to: "Sum" }] });
     expect(await live(page)).toEqual({ Sum: { type: "number", value: 3 }, Other: { type: "number", value: 4 } });
-    await call("savePage", { id: page, document: declare("Sum") });
-    expect(await live(page)).toEqual({ Sum: { type: "number", value: 3 } });
+    // swapped through a third name: each takes the other's
+    await call("savePage", {
+        id: page,
+        document: declare("Sum", "Other"),
+        renamed: [{ from: "Sum", to: "tmp" }, { from: "Other", to: "Sum" }, { from: "tmp", to: "Other" }],
+    });
+    expect(await live(page)).toEqual({ Sum: { type: "number", value: 4 }, Other: { type: "number", value: 3 } });
+    // renamed, and a new value made under the old name: the new one starts unset
+    await call("savePage", { id: page, document: declare("Sum", "Other", "Total"), renamed: [{ from: "Sum", to: "Total" }] });
+    expect(await live(page)).toEqual({ Total: { type: "number", value: 4 }, Other: { type: "number", value: 3 } });
+    // a value never set, renamed onto a name another frees in the same save, leaves it unset
+    await call("savePage", { id: page, document: declare("Total", "Other", "New"), renamed: [{ from: "Total", to: "Old" }, { from: "New", to: "Total" }] });
+    expect(await live(page)).toEqual({ Other: { type: "number", value: 3 } });
+    await call("savePage", { id: page, document: declare("Total") });
+    expect(await live(page)).toEqual({});
     await call("closePage", { id: page });
 });

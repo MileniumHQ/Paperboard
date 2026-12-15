@@ -1,7 +1,8 @@
 // The editor store's saves: a change shows at once, saves run in the order
 // they were made, a failed save puts the last saved document back and says
-// so, a late load of a page switched away from is dropped, a page switched
-// back to reads its own last change, and a preview shows without saving.
+// so and calls off its renames, a late load of a page switched away from or
+// changed since is dropped, a page switched back to reads its own last
+// change, and a preview shows without saving.
 import { describe, expect, it, mock } from "bun:test";
 import { createEffect, createRoot, createSignal, on, type Accessor } from "solid-js";
 import type { KeyedState } from "@mileniumhq/paperapi";
@@ -63,10 +64,21 @@ function service() {
         readAll: async () => ({}),
         follow: () => () => () => {},
     };
+    const listeners = new Set<() => void>();
     return {
         loads,
         saves,
-        api: { loadPage: loads.call, savePage: saves.call, onChanged: () => () => {}, values },
+        /** another window saved: the editor hears it */
+        changed: () => listeners.forEach((listener) => listener()),
+        api: {
+            loadPage: loads.call,
+            savePage: saves.call,
+            onChanged: (listener: () => void) => {
+                listeners.add(listener);
+                return () => listeners.delete(listener);
+            },
+            values,
+        },
     };
 }
 
@@ -151,23 +163,79 @@ describe("the editor", () => {
             // renamed while the value's own save is still out: it waits for the next save
             editor.renameValue("Count", "Total");
             expect(editor.document()?.values).toEqual([{ name: "Total", type: "number" }]);
+            // a newer change waits behind it, so when its save fails that one carries the rename
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
             first.resolve();
             const second = await s.saves.next();
-            expect(second.input.renamed).toEqual([{ from: "Count", to: "Total" }]);
             expect(first.input.renamed).toBeUndefined();
-            // it failed: the rename stays for the next save, which the service skips while Count is declared again
-            second.reject(new Error("disk full"));
+            expect(second.input.renamed).toEqual([{ from: "Count", to: "Total" }]);
+            second.resolve();
+            await until(() => !editor.saving());
+            expect(errors()).toEqual([]);
+        });
+    });
+
+    it("calls off a rename whose save failed with nothing after it, so a later rename sends only its own", async () => {
+        const s = service();
+        setErrors([]);
+        await opened(s, async (editor) => {
+            editor.apply((doc) => ({ ...doc, values: [{ name: "Count", type: "number" }] }));
+            (await s.saves.next()).resolve();
+            await until(() => !editor.saving());
+            editor.renameValue("Count", "Total");
+            (await s.saves.next()).reject(new Error("disk full"));
             await until(() => errors().length > 0);
             expect(editor.document()?.values).toEqual([{ name: "Count", type: "number" }]);
-            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
-            const third = await s.saves.next();
-            expect(third.input.renamed).toEqual([{ from: "Count", to: "Total" }]);
-            third.resolve();
-            await until(() => !editor.saving());
+            // renamed again: Sum gets what Count held, with no Count→Total before it to empty Count
             editor.renameValue("Count", "Sum");
-            const fourth = await s.saves.next();
-            expect(fourth.input.renamed).toEqual([{ from: "Count", to: "Sum" }]);
-            fourth.resolve();
+            const again = await s.saves.next();
+            expect(again.input.renamed).toEqual([{ from: "Count", to: "Sum" }]);
+            again.resolve();
+            await until(() => !editor.saving());
+            // deleted, and a new value made under the name the failed rename gave: nothing moves into it
+            editor.apply((doc) => ({ ...doc, values: [{ name: "Total", type: "number" }] }));
+            const replaced = await s.saves.next();
+            expect(replaced.input.renamed).toBeUndefined();
+            replaced.resolve();
+            await until(() => !editor.saving());
+        });
+    });
+
+    it("sends a swap's renames together and in order", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            editor.apply((doc) => ({ ...doc, values: [{ name: "a", type: "number" }, { name: "b", type: "number" }] }));
+            const first = await s.saves.next();
+            editor.renameValue("a", "tmp");
+            editor.renameValue("b", "a");
+            editor.renameValue("tmp", "b");
+            first.resolve();
+            const swap = await s.saves.next();
+            expect(swap.input.renamed).toEqual([{ from: "a", to: "tmp" }, { from: "b", to: "a" }, { from: "tmp", to: "b" }]);
+            swap.resolve();
+            await until(() => !editor.saving());
+            expect(s.saves.made).toHaveLength(2);
+        });
+    });
+
+    it("drops a reload that started before a change, so the change stays and the next one builds on it", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            // another window saved: the page is read again
+            s.changed();
+            const stale = await s.loads.next();
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
+            (await s.saves.next()).resolve();
+            await until(() => !editor.saving());
+            // the read answers late, with the page as it was before the change
+            stale.resolve(createDocument());
+            await stale.answer;
+            await Promise.resolve();
+            expect(count(editor.document())).toBe(1);
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "after", of: doc.root.children![0].id }));
+            const next = await s.saves.next();
+            expect(count(next.input.document)).toBe(2);
+            next.resolve();
             await until(() => !editor.saving());
         });
     });
