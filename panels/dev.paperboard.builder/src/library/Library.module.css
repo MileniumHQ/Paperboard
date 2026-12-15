@@ -57,6 +57,12 @@
     transition: border-color var(--paper-short-transition);
 }
 
+/* a tile that shows its component's icon: the glyph alone, so no line of text sets it off center */
+.tileIcon {
+    font-size: var(--paper-text-size-10);
+    color: var(--paper-text-subtle);
+}
+
 @media (hover: hover) {
     .card:hover .thumb {
         border-color: var(--paper-primary);
