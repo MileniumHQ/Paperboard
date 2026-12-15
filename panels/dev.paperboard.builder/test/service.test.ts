@@ -2,14 +2,14 @@
 // private calls. Only the test daemon's loopback socket is used.
 import "testkit/setup";
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startCrane, type CraneProcess } from "testkit/crane";
 import { dataDir } from "testkit/fs";
 import { installPanelFiles, serviceCall, stateRead } from "testkit/panels";
 import type { Rpc } from "testkit/rpc";
 import { TEST_TIMEOUT_MS, waitFor } from "testkit/wait";
-import { IMAGE_PIECE_BYTES, MAX_RADIUS, PANEL_ID } from "../src/lib/contract";
+import { IMAGE_BYTES, IMAGE_PIECE_BYTES, MAX_RADIUS, PANEL_ID } from "../src/lib/contract";
 import { createDocument, createNode } from "../src/lib/document";
 
 setDefaultTimeout(TEST_TIMEOUT_MS);
@@ -160,6 +160,8 @@ test("pictures read back whole by their own names only, and the ones no page sho
     writeFileSync(join(images, logo), "a navbar's logo");
     writeFileSync(join(images, dropped), "old");
     writeFileSync(join(images, "notes.txt"), "not Builder's");
+    const unfinished = `${crypto.randomUUID()}.part`;
+    writeFileSync(join(images, unfinished), "half a picture");
     const document = createDocument();
     const image = createNode("image");
     const section = createNode("section");
@@ -187,6 +189,36 @@ test("pictures read back whole by their own names only, and the ones no page sho
     expect(existsSync(join(images, behind))).toBe(true);
     expect(existsSync(join(images, logo))).toBe(true);
     expect(existsSync(join(images, dropped))).toBe(false);
+    expect(existsSync(join(images, unfinished))).toBe(false);
     expect(existsSync(join(images, "notes.txt"))).toBe(true);
     await call("closePage", { id: page });
+});
+
+test("a dropped picture arrives in order, within its limit, and never over another", async () => {
+    const images = join(dir, "files", PANEL_ID, "images");
+    const name = crypto.randomUUID();
+    const put = (offset: number, bytes: Buffer, to = name) => call("putImage", { name: to, offset, data: bytes.toString("base64") });
+    const first = Buffer.from("first piece");
+    const second = Buffer.from(", then the rest");
+    // a piece of a picture that was never started is refused in words, not with the disk's error
+    await expect(put(first.length, second)).rejects.toThrow("Builder has no image by that name.");
+    await put(0, first);
+    await expect(put(first.length + 1, second)).rejects.toThrow("Builder has no image by that name.");
+    await expect(put(0, Buffer.alloc(IMAGE_PIECE_BYTES + 1))).rejects.toThrow();
+    await put(first.length, second);
+    await call("finishImage", { name });
+    expect(readFileSync(join(images, name))).toEqual(Buffer.concat([first, second]));
+    // a finished picture is never started over or replaced
+    await expect(put(0, first)).rejects.toThrow();
+    await expect(call("finishImage", { name })).rejects.toThrow();
+    expect(readFileSync(join(images, name))).toEqual(Buffer.concat([first, second]));
+
+    // one that would grow past the limit is refused, and keeps what it had
+    const big = crypto.randomUUID();
+    writeFileSync(join(images, `${big}.part`), Buffer.alloc(IMAGE_BYTES - 4));
+    await expect(put(IMAGE_BYTES - 4, Buffer.alloc(5), big)).rejects.toThrow(`An image can be up to ${IMAGE_BYTES / 1024 / 1024} MB.`);
+    await put(IMAGE_BYTES - 4, Buffer.alloc(4), big);
+    await call("cancelImage", { name: big });
+    expect(existsSync(join(images, `${big}.part`))).toBe(false);
+    expect(existsSync(join(images, big))).toBe(false);
 });

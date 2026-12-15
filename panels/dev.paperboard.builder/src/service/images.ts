@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { files } from "@mileniumhq/paperapi";
 import { t } from "../lang";
-import { IMAGE_PIECE_BYTES, IMAGES, isFill, isImageName, PANEL_ID, type PageDocument, type PageNode } from "../lib/contract";
+import { IMAGE_BYTES, IMAGE_PIECE_BYTES, IMAGES, isFill, isImageName, PANEL_ID, type PageDocument, type PageNode } from "../lib/contract";
 import { specOf } from "../lib/components";
 
 async function fileOf(name: string) {
@@ -35,19 +35,27 @@ export async function readImage(name: string, offset: number): Promise<{ data: s
 /** Where a dropped picture's pieces gather until it is whole. */
 const PART = ".part";
 
-/** Puts the piece of new picture `name` at `offset`: the first starts it over, and each next one follows the last. */
+/**
+ * Puts the piece of new picture `name` at `offset`: the first starts it over,
+ * and each next one follows the last. A picture over IMAGE_BYTES is refused.
+ */
 export async function putImage(name: string, offset: number, data: string): Promise<void> {
     const full = await fileOf(name);
     const bytes = Buffer.from(data, "base64");
     if (bytes.length > IMAGE_PIECE_BYTES || !Number.isSafeInteger(offset) || offset < 0) throw new Error(t("service.image"));
+    if (offset + bytes.length > IMAGE_BYTES) throw new Error(t("service.imageTooBig", { size: IMAGE_BYTES / 1024 / 1024 }));
     if (offset === 0) {
         if (fs.existsSync(full)) throw new Error(t("service.image"));
         await fs.promises.mkdir(path.dirname(full), { recursive: true });
         await fs.promises.writeFile(full + PART, bytes);
         return;
     }
-    const { size } = await fs.promises.stat(full + PART);
-    if (offset !== size) throw new Error(t("service.image"));
+    const part = await fs.promises.stat(full + PART).catch((err: unknown) => {
+        // no picture was started under this name: refused like any other wrong piece
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new Error(t("service.image"));
+        throw err;
+    });
+    if (offset !== part.size) throw new Error(t("service.image"));
     await fs.promises.appendFile(full + PART, bytes);
 }
 

@@ -31,7 +31,8 @@
         "names": "Donnez un nom unique à chaque valeur.",
         "node": "Composant « {type} » non valide ({id}).",
         "prop": "Paramètre « {key} » non valide pour « {type} ».",
-        "image": "Builder n’a aucune image de ce nom."
+        "image": "Builder n’a aucune image de ce nom.",
+        "imageTooBig": "Une image peut faire jusqu’à {size} Mo."
     },
     "start": {
         "failed": "Builder n’a pas pu démarrer",
@@ -66,7 +67,8 @@
         "failed": "Impossible d’afficher l’image",
         "pickFailed": "Impossible de choisir l’image",
         "dropFailed": "Impossible d’ajouter l’image",
-        "notPicture": "Déposez une image PNG, JPEG, GIF, WebP ou AVIF."
+        "notPicture": "Déposez une image PNG, JPEG, GIF, WebP ou AVIF.",
+        "tooBig": "Choisissez une image de {size} Mo ou moins."
     },
     "styling": {
         "title": "Style",

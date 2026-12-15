@@ -5,7 +5,7 @@
 import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import { createBlobUrlCache, files, readInPieces, sendInPieces } from "@mileniumhq/paperapi";
 import { showError } from "@mileniumhq/paperui";
-import { IMAGE_PIECE_BYTES, IMAGES, PANEL_ID } from "../lib/contract";
+import { IMAGE_BYTES, IMAGE_PIECE_BYTES, IMAGES, PANEL_ID } from "../lib/contract";
 import { t } from "../lang";
 import { builder } from "./client";
 
@@ -14,20 +14,32 @@ const EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif"];
 /** The same pictures by media type, for a dropped file. */
 const TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
 
-/** Whether a dropped file is a picture a page can show. */
+/** Whether a dropped file is a picture a page can show (its size aside: see keepImage). */
 export const isPicture = (file: File): boolean => TYPES.has(file.type) && file.size > 0;
+
+/** Refuses a picture over IMAGE_BYTES, saying so. */
+function checkSize(bytes: number): void {
+    if (bytes > IMAGE_BYTES) throw new Error(t("images.tooBig", { size: IMAGE_BYTES / 1024 / 1024 }));
+}
 
 const urls = createBlobUrlCache({ files: 32, bytes: 96 * 1024 * 1024 });
 
-/** Asks the owner for a picture and keeps a copy; its name, or undefined when they canceled. */
+/** Asks the owner for a picture and keeps a copy; its name, or undefined when they canceled. Refuses one over IMAGE_BYTES. */
 export async function pickImage(): Promise<string | undefined> {
     const name = crypto.randomUUID();
     const result = await files.importFile(`${IMAGES}/${name}`, PANEL_ID, { filters: [{ name: t("images.kind"), extensions: EXTENSIONS }] });
-    return result.status === "imported" ? name : undefined;
+    if (result.status !== "imported") return undefined;
+    if (result.bytes > IMAGE_BYTES) {
+        // the copy is only known to be too big once it is made: it goes again
+        await files.delete(`${IMAGES}/${name}`, PANEL_ID);
+        checkSize(result.bytes);
+    }
+    return name;
 }
 
-/** Keeps a copy of a dropped picture (see isPicture); its name. */
+/** Keeps a copy of a dropped picture (see isPicture); its name. Refuses one over IMAGE_BYTES. */
 export async function keepImage(file: File): Promise<string> {
+    checkSize(file.size);
     const name = crypto.randomUUID();
     await sendInPieces(file, {
         pieceBytes: IMAGE_PIECE_BYTES,
@@ -111,10 +123,11 @@ export function useAverageColor(url: Accessor<string | undefined>): Accessor<str
             onCleanup(() => (active = false));
             const image = new Image();
             image.src = current;
-            image.decode().then(
-                () => active && setColor(averageOf(image)),
-                (err: unknown) => active && showError(t("images.failed"), err),
-            );
+            // averageOf throwing reaches the toast too
+            image
+                .decode()
+                .then(() => active && setColor(averageOf(image)))
+                .catch((err: unknown) => active && showError(t("images.failed"), err));
         }),
     );
     return color;

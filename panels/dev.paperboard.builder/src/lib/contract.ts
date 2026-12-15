@@ -114,6 +114,8 @@ export const isFill = (value: PropValue | undefined): value is Fill => isObject(
 
 /** The folder of the panel's files that pictures are kept in. */
 export const IMAGES = "images";
+/** The most bytes a picture can be: a page's picture, not a photo library's original. */
+export const IMAGE_BYTES = 25 * 1024 * 1024;
 /** The most bytes one readImage or putImage piece carries. */
 export const IMAGE_PIECE_BYTES = 4 * 1024 * 1024;
 /** A picture's name: a random UUID, so it can't point anywhere else. */

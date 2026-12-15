@@ -32,7 +32,8 @@
         "names": "Give each value a unique name.",
         "node": "Invalid component “{type}” ({id}).",
         "prop": "Invalid setting “{key}” on “{type}”.",
-        "image": "Builder has no image by that name."
+        "image": "Builder has no image by that name.",
+        "imageTooBig": "An image can be up to {size} MB."
     },
     "start": {
         "failed": "Builder could not start",
@@ -70,7 +71,9 @@
         "pickFailed": "Couldn't choose the image",
         "dropFailed": "Couldn't add the image",
         // a file dropped on the Image setting that isn't a PNG, JPEG, GIF, WebP or AVIF picture
-        "notPicture": "Drop a PNG, JPEG, GIF, WebP or AVIF image."
+        "notPicture": "Drop a PNG, JPEG, GIF, WebP or AVIF image.",
+        // a picture over Builder's size limit, in megabytes
+        "tooBig": "Choose an image of {size} MB or less."
     },
     // how the open page looks to visitors: the library's Styling
     "styling": {
