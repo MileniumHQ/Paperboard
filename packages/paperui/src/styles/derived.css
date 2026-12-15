@@ -41,6 +41,9 @@
     /* headings and titles; the body face unless a theme sets one */
     --paper-font-family-display: var(--paper-font-family);
 
+    /* text and icons on the action color: on-color unless a theme with a light action color sets its own */
+    --paper-on-primary: var(--paper-on-color);
+
     --paper-focus-ring: var(--paper-thick-border-width) solid var(--paper-primary);
 
     /* brand is an alias of primary by design */
@@ -100,4 +103,5 @@
 @property --paper-primary-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --paper-success-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --paper-danger-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-on-primary { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --paper-selection { syntax: "<color>"; inherits: true; initial-value: transparent; }

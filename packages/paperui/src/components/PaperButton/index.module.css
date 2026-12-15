@@ -1,7 +1,7 @@
 .PaperButton {
     font-family: var(--paper-font-family-rounded);
     background: var(--role-base, var(--paper-primary));
-    color: var(--role-on, var(--paper-on-color));
+    color: var(--role-on, var(--paper-on-primary));
     border: none;
     border-radius: var(--paper-control-radius);
     cursor: pointer;
@@ -167,7 +167,7 @@
    button. Placed after :hover/:active so a pressed control stays pressed. */
 .PaperButton.size-tiny[aria-pressed="true"] {
     background: var(--role-base, var(--paper-primary));
-    color: var(--paper-on-color);
+    color: var(--role-on, var(--paper-on-primary));
 }
 
 @media (hover: hover) {
@@ -189,7 +189,7 @@
 }
 
 .PaperButton.size-tiny[aria-pressed="true"] [class*="PaperIcon"] {
-    color: var(--paper-on-color);
+    color: var(--role-on, var(--paper-on-primary));
 }
 
 .PaperButton.size-tiny [class*="PaperIcon"] {

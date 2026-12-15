@@ -101,7 +101,7 @@
 
 .focused .tile.selected .tileName {
     background: var(--paper-primary);
-    color: var(--paper-on-color);
+    color: var(--paper-on-primary);
 }
 
 .tile.faded,
@@ -365,7 +365,7 @@
 
 .focused .row.selected {
     background: var(--paper-primary);
-    color: var(--paper-on-color);
+    color: var(--paper-on-primary);
 }
 
 .focused .row.selected .cellMuted,
