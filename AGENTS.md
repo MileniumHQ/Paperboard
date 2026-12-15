@@ -10,6 +10,7 @@ Paperboard is a dashboard for self-hostable programs. Panels are like the apps. 
 
 - **Optimize for a thousand panels:** Paperboard is an SDK at heart. Never hard-code panel-specific logic or narrow global APIs (a few legacy exceptions exist; don't add more).
 - **Panel trust:** Panels are reviewed and first-party, so they aren't sandboxed. Don't add sandboxing if a panel can easily do the same thing another way.
+- **Meshes:** Paperboard across multiple computers behaves as a mesh where every computer can talk to every other computer, acting like one big computer. Cloud unifies that mesh across networks and into browsers.
 - **Secrets:** Never commit secrets, and store runtime secrets with Paperboard's secrets API.
 - **App keys:** Put third-party keys (like Google Drive OAuth) in gitignored `apps/paperboard/.env.local` and Actions secrets; release builds refuse to start without `APP_KEYS` (`scripts/publish/publishLib.ts`).
 - **Privacy & outbound services:** `apps/paperdocs/src/site/pages/privacy.md` only lists Paperboard's own services and backup providers; panel outbound services go in each panel's `manifest.json` under `store.services`.
