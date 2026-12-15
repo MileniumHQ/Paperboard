@@ -18,6 +18,7 @@ import {
 	readApprovalFragment,
 	readJsonResponse,
 	respondToSession,
+	settleMesh,
 	type Session,
 	type SessionTranscript,
 	signSessionHello,
@@ -28,6 +29,7 @@ import {
 	type VerifiedLinkRecord,
 	verifyComputer,
 	verifyLinkAnswer,
+	verifyLinkRecord,
 	verifyMcpGrant,
 	verifySessionTouch,
 } from "@mileniumhq/paperapi/cloud/trust";
@@ -221,6 +223,93 @@ describe("linking", () => {
 		// touching a trusted passkey again keeps the rest
 		await trust.link(await approve(cloud, trust.state.meshKey.meshId), "acct_3");
 		expect(trust.read().controllers.map((c) => c.credentialId)).toEqual(both);
+	});
+});
+
+describe("removed passkeys", () => {
+	/** a mesh trusting passkeys A and B, and a way to touch new ones */
+	async function twoPasskeys() {
+		const env = await setup();
+		await link(env.cloud, env.trust);
+		const touch = async () => {
+			const passkey = await VirtualPasskey.create("Ed25519", RP.rpId);
+			cleanups.push(installPasskeys([passkey], ORIGIN));
+			env.list([{ credentialId: passkey.credentialId, publicKeyCose: passkey.publicKeyCose }]);
+			return { passkey, proof: await approve(env.cloud, env.trust.state.meshKey.meshId) };
+		};
+		const b = await touch();
+		await env.trust.link(b.proof);
+		return { ...env, a: env.passkey, b: b.passkey, touch };
+	}
+	const ids = (r: VerifiedLinkRecord) => recordOf(r).controllers.map((c) => c.credentialId);
+
+	test("a removal holds against a concurrent add, tied or not, in either merge order", async () => {
+		const { trust, a, b, touch } = await twoPasskeys();
+		const { meshKey, record: start } = trust.state;
+		const removedB = await meshKey.removePasskey(start, b.credentialId);
+		const c = await touch();
+		const d = await touch();
+		const addedC = await meshKey.link(start, c.proof, "acct_1");
+		const addedCD = await meshKey.link(addedC, d.proof, "acct_1");
+
+		// not a tie: the add went further, and still loses B
+		const xy = await meshKey.merge(removedB, addedCD);
+		const yx = await meshKey.merge(addedCD, removedB);
+		expect(Verified.expect(xy, "link_record")).toEqual(Verified.expect(yx, "link_record"));
+		expect(ids(xy)).toEqual([a.credentialId, c.passkey.credentialId, d.passkey.credentialId].sort());
+		expect(recordOf(xy).removed.map((r) => r.credentialId)).toEqual([b.credentialId]);
+
+		// a tie keeps what both trust, which isn't B either
+		const tie = await meshKey.merge(removedB, addedC);
+		expect(Verified.expect(tie, "link_record")).toEqual(Verified.expect(await meshKey.merge(addedC, removedB), "link_record"));
+		expect(ids(tie)).toEqual([a.credentialId]);
+
+		// and a later edit on the side that never saw the removal can't bring B back either
+		const further = await meshKey.removePasskey(addedCD, c.passkey.credentialId);
+		expect(ids(await meshKey.merge(xy, further))).not.toContain(b.credentialId);
+		expect(ids(await meshKey.merge(further, removedB))).not.toContain(b.credentialId);
+	});
+
+	test("Cloud replaying an old record that still trusts the passkey restores nothing", async () => {
+		const { trust, b, touch } = await twoPasskeys();
+		const before = trust.state.record;
+		const fork = await trust.state.meshKey.link(before, (await touch()).proof, "acct_1");
+		const forkFurther = await trust.state.meshKey.link(fork, (await touch()).proof, "acct_1");
+		trust.state = { ...trust.state, record: await trust.state.meshKey.merge(await trust.state.meshKey.removePasskey(before, b.credentialId), forkFurther) };
+		const stored = [before, fork, forkFurther].map((r) => structuredClone(Verified.expect(r, "link_record")));
+		const cloud = lyingCloud({ "GET /v1/mesh/record": () => stored.shift() });
+		cleanups.push(() => cloud.close());
+		for (let i = 0; i < 3; i++) {
+			await expectTrustUnchanged(trust.read, async () => {
+				const record = await verifyLinkRecord({ signed: await call(cloud, "GET /v1/mesh/record"), meshKey: trust.state.meshKey });
+				const settled = await settleMesh(trust.state, { meshKey: trust.state.meshKey, record });
+				expect(settled.kept).toBe("current");
+				trust.state = settled;
+			});
+		}
+		expect(trust.read().controllers.map((c) => c.credentialId)).not.toContain(b.credentialId);
+	});
+
+	test("a removed passkey comes back only through a new touch, and stays back", async () => {
+		const { cloud, trust, b, list } = await twoPasskeys();
+		const { meshKey } = trust.state;
+		const start = trust.state.record;
+		const removed = await meshKey.removePasskey(start, b.credentialId);
+		trust.state = { ...trust.state, record: removed };
+		list([{ credentialId: b.credentialId, publicKeyCose: b.publicKeyCose }]);
+		await link(cloud, trust);
+		const back = trust.state.record;
+		expect(ids(back)).toContain(b.credentialId);
+		// the old removal names the old add, not this one: merging with it, or with a record from before it, keeps B
+		expect(await meshKey.merge(back, removed)).toBe(back);
+		expect(await meshKey.merge(start, back)).toBe(back);
+		// removed again, a computer that never saw any of it and went further can't restore the first add
+		const again = await meshKey.removePasskey(back, b.credentialId);
+		let stale = start;
+		for (let i = 0; i < 4; i++) stale = await meshKey.link(stale, await approve(cloud, meshKey.meshId), "acct_1");
+		expect(recordOf(stale).epoch).toBeGreaterThan(recordOf(again).epoch);
+		expect(ids(await meshKey.merge(again, stale))).not.toContain(b.credentialId);
+		expect(ids(await meshKey.merge(stale, again))).not.toContain(b.credentialId);
 	});
 });
 

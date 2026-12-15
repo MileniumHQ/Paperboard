@@ -247,30 +247,55 @@ export interface LinkRecord {
     epoch: number;
     linked: LinkTarget | null;
     /** sorted by credentialId, unique */
-    controllers: Controller[];
+    controllers: TrustedPasskey[];
+    /**
+     * every passkey that left the trusted set, named by when it was added,
+     * so no record that still has it can bring it back; sorted, unique
+     */
+    removed: RemovedPasskey[];
     /** the meshes this one was rotated from, newest first */
     lineage: string[];
 }
+/** a controller, and the epoch that added it: one add, which a removal names */
+export interface TrustedPasskey extends Controller {
+    since: number;
+}
+export interface RemovedPasskey {
+    credentialId: string;
+    since: number;
+}
 /** the most passkeys one mesh trusts */
 export const MESH_PASSKEYS_MAX = 32;
+/** the most removals one mesh remembers; past it a removal is refused */
+export const MESH_REMOVED_MAX = 64;
 export interface SignedLinkRecord {
     record: LinkRecord;
     signature: string;
 }
-const controller: Codec<Controller> = object({ credentialId, publicKeyCose });
+const trustedPasskey: Codec<TrustedPasskey> = object({ credentialId, publicKeyCose, since: int(1) });
+const removedPasskey: Codec<RemovedPasskey> = object({ credentialId, since: int(1) });
+/** the order removals are kept in: by credential, then by when it was added */
+export const removedKey = (r: RemovedPasskey) => `${r.credentialId}.${String(r.since).padStart(16, "0")}`;
 export const linkRecord: Codec<LinkRecord> = (value, path) => {
     const record = object({
         meshId: id,
         epoch: int(0),
         linked: nullable(object({ cloudOrigin: origin, appOrigin: origin, accountId: text(64) })),
-        controllers: list(controller, MESH_PASSKEYS_MAX),
+        controllers: list(trustedPasskey, MESH_PASSKEYS_MAX),
+        removed: list(removedPasskey, MESH_REMOVED_MAX),
         lineage: list(id, 16),
     })(value, path);
     if (new Set(record.lineage).size !== record.lineage.length || record.lineage.includes(record.meshId)) {
         throw new CloudContractError("malformed", `${path}.lineage`, "a mesh appears twice in its lineage");
     }
-    const ids = record.controllers.map((c) => c.credentialId);
-    sortedSet(credentialId, MESH_PASSKEYS_MAX)(ids, `${path}.controllers`);
+    sortedSet(credentialId, MESH_PASSKEYS_MAX)(record.controllers.map((c) => c.credentialId), `${path}.controllers`);
+    const removed = record.removed.map(removedKey);
+    for (let i = 1; i < removed.length; i++) if (!(removed[i - 1]! < removed[i]!)) throw new CloudContractError("malformed", `${path}.removed`, "not sorted and unique");
+    for (const c of record.controllers) {
+        if (c.since > record.epoch) throw new CloudContractError("malformed", `${path}.controllers`, "added after this record");
+        if (removed.includes(removedKey(c))) throw new CloudContractError("malformed", `${path}.controllers`, "a removed passkey");
+    }
+    if (record.removed.some((r) => r.since >= record.epoch)) throw new CloudContractError("malformed", `${path}.removed`, "added after this record");
     if (record.linked === null && record.controllers.length > 0) throw new CloudContractError("malformed", `${path}.controllers`, "an unlinked record has no controllers");
     return record;
 };

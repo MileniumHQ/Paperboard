@@ -28,13 +28,17 @@ import {
     listedComputer as listedComputerCodec,
     MCP_GRANT_MAX_MS,
     MESH_PASSKEYS_MAX,
+    MESH_REMOVED_MAX,
     type McpGrant,
     meshInfo as meshInfoCodec,
+    type RemovedPasskey,
+    removedKey,
     type ReportedPasskey,
     reportedPasskeys as reportedPasskeysCodec,
     type SignedLinkRecord,
     signedLinkRecord as signedLinkRecordCodec,
     type SignedMcpGrant,
+    type TrustedPasskey,
     signedMcpGrant as signedMcpGrantCodec,
     webAuthnAssertion as webAuthnAssertionCodec,
 } from "./contract";
@@ -592,13 +596,31 @@ function linkRecordFields(r: LinkRecord) {
         r.linked?.cloudOrigin ?? "",
         r.linked?.appOrigin ?? "",
         r.linked?.accountId ?? "",
-        r.controllers.map((c) => `${c.credentialId}.${c.publicKeyCose}`),
+        r.controllers.map((c) => `${c.credentialId}.${c.publicKeyCose}.${c.since}`),
+        r.removed.map((x) => `${x.credentialId}.${x.since}`),
         r.lineage,
     ];
 }
 
-const sameController = (a: Controller, b: Controller) => a.credentialId === b.credentialId && a.publicKeyCose === b.publicKeyCose;
+const sameAdd = (a: TrustedPasskey, b: TrustedPasskey) => a.credentialId === b.credentialId && a.publicKeyCose === b.publicKeyCose && a.since === b.since;
 const byCredential = (a: Controller, b: Controller) => (a.credentialId < b.credentialId ? -1 : a.credentialId > b.credentialId ? 1 : 0);
+
+/** both records' removals, in their order; more than a record holds is refused */
+function removedUnion(a: readonly RemovedPasskey[], b: readonly RemovedPasskey[]): RemovedPasskey[] {
+    const all = new Map<string, RemovedPasskey>();
+    for (const r of [...a, ...b]) all.set(removedKey(r), { credentialId: r.credentialId, since: r.since });
+    const keys = [...all.keys()].sort();
+    if (keys.length > MESH_REMOVED_MAX) throw new CloudContractError("too_large", "record.removed", "this mesh can't remember more removed passkeys");
+    return keys.map((k) => all.get(k)!);
+}
+
+/** `record` with its passkeys in `leaving` removed for good; with none left, unlinked */
+function without(record: LinkRecord, leaving: readonly TrustedPasskey[], removed: readonly RemovedPasskey[] = record.removed): LinkRecord {
+    const gone = removedUnion(removed, leaving.map((c) => ({ credentialId: c.credentialId, since: c.since })));
+    const keys = new Set(gone.map(removedKey));
+    const controllers = record.controllers.filter((c) => !keys.has(removedKey(c)));
+    return { ...record, linked: controllers.length > 0 ? record.linked : null, controllers, removed: gone };
+}
 
 /**
  * A mesh's Ed25519 key: made on one computer, shared only over pairing. It
@@ -620,7 +642,7 @@ export class MeshKey {
     static async create(): Promise<MeshState> {
         const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
         const meshKey = await MeshKey.#from(pair.privateKey, pair.publicKey);
-        return { meshKey, record: await meshKey.#signRecord({ meshId: meshKey.meshId, epoch: 0, linked: null, controllers: [], lineage: [] }) };
+        return { meshKey, record: await meshKey.#signRecord({ meshId: meshKey.meshId, epoch: 0, linked: null, controllers: [], removed: [], lineage: [] }) };
     }
 
     /** the key a paired computer handed over (its `exportForPairing`) */
@@ -670,31 +692,37 @@ export class MeshKey {
      * Links the mesh, or adds a passkey: the one a link touch pinned. The
      * passkeys already trusted stay; only `removePasskey` and `unlink` take
      * one out. The target is a label: Cloud picks the account id, so it
-     * never decides which passkeys are kept.
+     * never decides which passkeys are kept. A removed passkey comes back
+     * only this way, as a new add that its old removal doesn't name; touching
+     * one that is still trusted keeps its add.
      */
     async link(current: VerifiedLinkRecord, approval: VerifiedLinkApproval, accountId: string): Promise<VerifiedLinkRecord> {
         const record = this.#current(current);
         const approved = Verified.expect(approval, "link_approval");
         if (approved.meshId !== this.meshId) throw new CloudContractError("wrong_target", "approval.meshId", "a touch for another mesh");
-        const controllers = [...record.controllers.filter((c) => c.credentialId !== approved.controller.credentialId), approved.controller].sort(byCredential);
+        const { credentialId, publicKeyCose } = approved.controller;
+        const trusted = record.controllers.find((c) => c.credentialId === credentialId && c.publicKeyCose === publicKeyCose);
+        // the same id under another key: the old add leaves for good
+        const base = without(record, record.controllers.filter((c) => c.credentialId === credentialId && c !== trusted));
+        const controllers = trusted ? base.controllers : [...base.controllers, { credentialId, publicKeyCose, since: record.epoch + 1 }].sort(byCredential);
         if (controllers.length > MESH_PASSKEYS_MAX) throw new CloudContractError("too_large", "approval.controller", "this mesh trusts as many passkeys as it can");
-        return this.#signRecord({ ...record, epoch: record.epoch + 1, linked: { ...approved.target, accountId }, controllers });
+        return this.#signRecord({ ...base, epoch: record.epoch + 1, linked: { ...approved.target, accountId }, controllers });
     }
 
-    /** takes one passkey out; the last one can't go (unlink instead) */
+    /** takes one passkey out for good; the last one can't go (unlink instead) */
     async removePasskey(current: VerifiedLinkRecord, credentialId: string): Promise<VerifiedLinkRecord> {
         const record = this.#current(current);
-        const controllers = record.controllers.filter((c) => c.credentialId !== credentialId);
-        if (controllers.length === record.controllers.length) throw new CloudContractError("wrong_target", "credentialId", "not a passkey this mesh trusts");
-        if (controllers.length === 0) throw new CloudContractError("wrong_target", "credentialId", "the last passkey; unlink instead");
-        return this.#signRecord({ ...record, epoch: record.epoch + 1, controllers });
+        const leaving = record.controllers.filter((c) => c.credentialId === credentialId);
+        if (leaving.length === 0) throw new CloudContractError("wrong_target", "credentialId", "not a passkey this mesh trusts");
+        if (leaving.length === record.controllers.length) throw new CloudContractError("wrong_target", "credentialId", "the last passkey; unlink instead");
+        return this.#signRecord({ ...without(record, leaving), epoch: record.epoch + 1 });
     }
 
-    /** unlinks the whole mesh; an unlinked record stays as it is */
+    /** unlinks the whole mesh, every passkey removed for good; an unlinked record stays as it is */
     async unlink(current: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
         const record = this.#current(current);
         if (record.linked === null) return current;
-        return this.#signRecord({ ...record, epoch: record.epoch + 1, linked: null, controllers: [] });
+        return this.#signRecord({ ...without(record, record.controllers), epoch: record.epoch + 1 });
     }
 
     /** a new mesh key after an unpair: the same link and passkeys, one epoch on, remembering this mesh */
@@ -709,25 +737,36 @@ export class MeshKey {
     /**
      * Two records of this mesh: the higher epoch. On a tie, unlinked wins;
      * two linked records become one, one epoch on, holding only the passkeys
-     * both trust (none in common: unlinked). Ed25519 is deterministic, so
-     * every computer makes the same record.
+     * both trust (none in common: unlinked). Either way the result keeps both
+     * records' removals and drops every passkey they name, so a removal is
+     * never undone; a winner missing some becomes a new record, one epoch on.
+     * Ed25519 is deterministic, so every computer makes the same record.
      */
     async merge(a: VerifiedLinkRecord, b: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
         const ra = this.#current(a);
         const rb = this.#current(b);
-        if (ra.epoch !== rb.epoch) return ra.epoch > rb.epoch ? a : b;
+        if (ra.epoch !== rb.epoch) return ra.epoch > rb.epoch ? this.absorb(a, b) : this.absorb(b, a);
         const da = hex(await canonDigest("pb-link-record-v1", linkRecordFields(ra)));
         const db = hex(await canonDigest("pb-link-record-v1", linkRecordFields(rb)));
         if (da === db) return a;
-        const [high, highRecord] = da > db ? [a, ra] : [b, rb];
         if (ra.linked === null || rb.linked === null) {
-            if (ra.linked === null && rb.linked === null) return high;
-            return ra.linked === null ? a : b;
+            if (ra.linked === null && rb.linked === null) return da > db ? this.absorb(a, b) : this.absorb(b, a);
+            return ra.linked === null ? this.absorb(a, b) : this.absorb(b, a);
         }
-        const shared = ra.controllers.filter((c) => rb.controllers.some((d) => sameController(c, d)));
-        const epoch = ra.epoch + 1;
-        if (shared.length === 0) return this.#signRecord({ ...highRecord, epoch, linked: null, controllers: [] });
-        return this.#signRecord({ ...highRecord, epoch, controllers: shared });
+        const highRecord = da > db ? ra : rb;
+        const shared = ra.controllers.filter((c) => rb.controllers.some((d) => sameAdd(c, d)));
+        return this.#signRecord({ ...without({ ...highRecord, controllers: shared }, [], removedUnion(ra.removed, rb.removed)), epoch: ra.epoch + 1 });
+    }
+
+    /**
+     * `kept`, which won over `other` (of this mesh or one it rotated from),
+     * with `other`'s removals too: itself when it has them all already.
+     */
+    async absorb(kept: VerifiedLinkRecord, other: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
+        const record = this.#current(kept);
+        const removed = removedUnion(record.removed, Verified.expect(other, "link_record").record.removed);
+        if (removed.length === record.removed.length) return kept;
+        return this.#signRecord({ ...without(record, [], removed), epoch: record.epoch + 1 });
     }
 }
 
@@ -757,6 +796,9 @@ export async function verifyLinkRecord(opts: { signed: Untrusted; meshKey: MeshK
  *   epoch, then the greater mesh id. `lostRotation` says the current one lost:
  *   a computer whose own unpair was in it rotates again from the winner.
  * - unrelated meshes: refused; joining is pairing's own rule.
+ * The winner always takes the loser's removed passkeys too (`MeshKey.absorb`),
+ * so a removal on a mesh that lost still holds; `kept` is "merged" when that
+ * made a new record.
  */
 export async function settleMesh(current: MeshState, offered: MeshState): Promise<MeshState & { kept: "current" | "offered" | "merged"; lostRotation: boolean }> {
     const own = (state: MeshState, path: string) => {
@@ -766,16 +808,21 @@ export async function settleMesh(current: MeshState, offered: MeshState): Promis
     };
     const c = own(current, "current");
     const o = own(offered, "offered");
+    const win = async (winner: MeshState, loser: MeshState, lostRotation: boolean) => {
+        const record = await winner.meshKey.absorb(winner.record, loser.record);
+        const kept = record === current.record ? "current" : record === offered.record ? "offered" : "merged";
+        return { meshKey: winner.meshKey, record, kept, lostRotation } as const;
+    };
     if (c.meshId === o.meshId) {
         const record = await current.meshKey.merge(current.record, offered.record);
         const kept = record === current.record ? "current" : record === offered.record ? "offered" : "merged";
         return { meshKey: current.meshKey, record, kept, lostRotation: false };
     }
-    if (o.lineage.includes(c.meshId)) return { ...offered, kept: "offered", lostRotation: false };
-    if (c.lineage.includes(o.meshId)) return { ...current, kept: "current", lostRotation: false };
+    if (o.lineage.includes(c.meshId)) return win(offered, current, false);
+    if (c.lineage.includes(o.meshId)) return win(current, offered, false);
     if (c.lineage.some((id) => o.lineage.includes(id))) {
         const offeredWins = o.epoch !== c.epoch ? o.epoch > c.epoch : o.meshId > c.meshId;
-        return offeredWins ? { ...offered, kept: "offered", lostRotation: true } : { ...current, kept: "current", lostRotation: false };
+        return offeredWins ? win(offered, current, true) : win(current, offered, false);
     }
     throw new CloudContractError("wrong_target", "offered.meshId", "an unrelated mesh");
 }
