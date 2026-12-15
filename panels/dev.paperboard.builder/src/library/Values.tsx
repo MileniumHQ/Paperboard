@@ -74,7 +74,7 @@ export function ValuesList() {
             // refused while the page still shows it: said at once, before asking
             const page = editor.page();
             const doc = editor.document();
-            if (!doc) return;
+            if (!doc) throw new Error("No page is open to change");
             removeValue(doc, name);
             // the value belongs to the page it was asked on
             if (!(await deleteConfirm.confirm(name)) || editor.page() !== page) return;

@@ -145,8 +145,9 @@
     padding-inline: var(--builder-page-padding);
 }
 
-/* A fill of the owner's own (look.tsx) takes its owner's place: a page's
-   fills the frame, a card's keeps the card's rounded corners. */
+/* A backdrop (look.tsx: an owner's fill, or the cards color under a Front
+   box) takes its owner's place: a page's fills the frame, a card's keeps the
+   card's rounded corners. */
 .pageFill {
     flex: 1 1 auto;
     display: flex;

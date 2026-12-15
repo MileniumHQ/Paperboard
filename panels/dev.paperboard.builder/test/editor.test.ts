@@ -201,6 +201,25 @@ describe("the editor", () => {
         });
     });
 
+    it("calls off a failed rename as its save fails, before the page goes back", async () => {
+        const s = service();
+        setErrors([]);
+        await opened(s, async (editor) => {
+            editor.apply((doc) => ({ ...doc, values: [{ name: "a", type: "number" }] }));
+            (await s.saves.next()).resolve();
+            await until(() => !editor.saving());
+            editor.renameValue("a", "b");
+            (await s.saves.next()).reject(new Error("disk full"));
+            // renamed the moment the page is back on what is saved, before the failure is shown
+            await until(() => !editor.saving());
+            editor.renameValue("a", "z");
+            const again = await s.saves.next();
+            expect(again.input.renamed).toEqual([{ from: "a", to: "z" }]);
+            again.resolve();
+            await until(() => errors().length > 0 && !editor.saving());
+        });
+    });
+
     it("sends a swap's renames together and in order", async () => {
         const s = service();
         await opened(s, async (editor) => {

@@ -130,7 +130,13 @@ export function createEditor(service: EditorService): Editor {
             const saved = createSavedValue(stored, async (next: PageDocument) => {
                 const upTo = changeOf.get(next) ?? changes;
                 const renamed = renames.filter((rename) => rename.change <= upTo).map(({ from, to }) => ({ from, to }));
-                await service.savePage({ id, document: next, ...(renamed.length ? { renamed } : {}) });
+                try {
+                    await service.savePage({ id, document: next, ...(renamed.length ? { renamed } : {}) });
+                } catch (err) {
+                    // decided as it fails, before the page goes back: no newer change, so none carries them
+                    if (changes === upTo) renames = renames.filter((rename) => rename.change > upTo);
+                    throw err;
+                }
                 renames = renames.filter((rename) => rename.change > upTo);
                 store(next);
             }, { queue });
@@ -138,10 +144,7 @@ export function createEditor(service: EditorService): Editor {
                 const change = ++changes;
                 changeOf.set(next, change);
                 if (renamed) renames.push({ ...renamed, change });
-                return saved.set(next).catch((err: unknown) => {
-                    if (!untrack(saved.saving)) renames = renames.filter((rename) => rename.change > change);
-                    throw err;
-                });
+                return saved.set(next);
             };
             return { id, stored, store, saved, save, dispose };
         });
