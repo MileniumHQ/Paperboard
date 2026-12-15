@@ -7,16 +7,21 @@
     min-width: 0;
 }
 
-/* a block (a card, text, a stat) takes its share of a row and the whole
-   width of a column; an inline thing (a button, a badge) keeps its own size
-   and follows the container's Align */
-.grow {
-    flex: 1 1 0;
+/* In a column, a block (a card, text, a stat) takes the whole width and an
+   inline thing (a button, a badge) keeps its own size and follows the
+   container's Align. In a row, blocks share the width evenly and inline
+   things keep their size at the top. */
+.block {
     align-self: stretch;
 }
 
-.inline {
+.blockInRow {
+    flex: 1 1 0;
+}
+
+.inlineInRow {
     flex: 0 1 auto;
+    align-self: flex-start;
 }
 
 /* a node whose Show when doesn't hold now: still there to edit, set back */

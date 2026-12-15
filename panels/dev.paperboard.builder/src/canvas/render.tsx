@@ -98,6 +98,7 @@ function PageRoot(props: { id: string }): JSX.Element {
     const source = useSource();
     const node = () => source.node(props.id)!;
     const spacing = () => (node().props.spacing as Spacing | undefined) ?? "normal";
+    const align = () => (node().props.align as Align | undefined) ?? "start";
     return (
         <PaperFlex
             class={styles.page}
@@ -105,16 +106,16 @@ function PageRoot(props: { id: string }): JSX.Element {
             fullWidth
             padding={SPACING[spacing()]}
             gap={SPACING[spacing()]}
-            align={ALIGN[(node().props.align as Align | undefined) ?? "start"]}
+            align={ALIGN[align()]}
             background={PAGE_BACKGROUND[(node().props.background as Background | undefined) ?? "back"]}
         >
-            <Children of={node} spacing={spacing()} empty={t("canvas.emptyPage")} />
+            <Children of={node} spacing={spacing()} align={align()} empty={t("canvas.emptyPage")} />
         </PaperFlex>
     );
 }
 
 /** A container's children, keyed on their ids; while editing, an empty one says what to do. */
-function Children(props: { of: Accessor<PageNode>; spacing: Spacing; empty: string }): JSX.Element {
+function Children(props: { of: Accessor<PageNode>; spacing: Spacing; align: Align; empty: string }): JSX.Element {
     const source = useSource();
     const ids = createMemo(() => props.of().children?.map((child) => child.id) ?? [], [], {
         equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
@@ -122,7 +123,7 @@ function Children(props: { of: Accessor<PageNode>; spacing: Spacing; empty: stri
     const axis = () => axisOf(props.of());
     return (
         <Show when={ids().length > 0} fallback={<Show when={source.editing}>{<EmptyHint text={props.empty} />}</Show>}>
-            <For each={ids()}>{(id) => <Node id={id} spacing={props.spacing} axis={axis()} />}</For>
+            <For each={ids()}>{(id) => <Node id={id} spacing={props.spacing} align={props.align} axis={axis()} />}</For>
         </Show>
     );
 }
@@ -140,6 +141,12 @@ function EmptyHint(props: { text: string }): JSX.Element {
 /** Components that keep their own size in a row and follow Align in a column; everything else takes its share. */
 const INLINE = new Set(["button", "badge", "icon", "avatar", "link"]);
 
+/** A node's share of its container: see render.module.css. */
+function layout(inline: boolean, axis: Axis): string | undefined {
+    if (axis === "row") return inline ? styles.inlineInRow : styles.blockInRow;
+    return inline ? undefined : styles.block;
+}
+
 function PlainItem(props: ItemProps): JSX.Element {
     return (
         <div class={props.class} data-node={props.id}>
@@ -149,7 +156,7 @@ function PlainItem(props: ItemProps): JSX.Element {
 }
 
 /** One node in its box, drawn by its type. */
-function Node(props: { id: string; spacing: Spacing; axis: Axis }): JSX.Element {
+function Node(props: { id: string; spacing: Spacing; align: Align; axis: Axis }): JSX.Element {
     const source = useSource();
     const node = () => source.node(props.id);
     const unmet = () => {
@@ -159,8 +166,8 @@ function Node(props: { id: string; spacing: Spacing; axis: Axis }): JSX.Element 
     const Item = source.Item ?? PlainItem;
     return (
         <Show when={node() && (source.editing || !unmet())}>
-            <Item id={props.id} unmet={unmet()} class={cx(styles.item, INLINE.has(node()!.type) ? styles.inline : styles.grow, unmet() && styles.unmet)}>
-                <Dynamic component={VIEWS[node()!.type] ?? Unknown} node={() => node()!} spacing={props.spacing} />
+            <Item id={props.id} unmet={unmet()} class={cx(styles.item, layout(INLINE.has(node()!.type), props.axis), unmet() && styles.unmet)}>
+                <Dynamic component={VIEWS[node()!.type] ?? Unknown} node={() => node()!} spacing={props.spacing} align={props.align} />
             </Item>
         </Show>
     );
@@ -168,8 +175,9 @@ function Node(props: { id: string; spacing: Spacing; axis: Axis }): JSX.Element 
 
 interface ViewProps {
     node: Accessor<PageNode>;
-    /** the spacing of the container it is in, which a stack keeps */
+    /** the spacing and Align of the container it is in, which a stack keeps */
     spacing: Spacing;
+    align: Align;
 }
 
 /** A type this Builder doesn't have: the document came from a newer one. */
@@ -313,7 +321,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         return (
             <PaperCard surface={r.choice<PaperCardSurface>("background")} padding={SPACING[spacing()]}>
                 <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]}>
-                    <Children of={props.node} spacing={spacing()} empty={t("canvas.emptyCard")} />
+                    <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
                 </PaperFlex>
             </PaperCard>
         );
@@ -326,8 +334,8 @@ const VIEWS: Record<string, Component<ViewProps>> = {
     [STACK]: (props) => {
         const row = () => axisOf(props.node()) === "row";
         return (
-            <PaperFlex direction={row() ? "row" : "column"} gap={SPACING[props.spacing]} stackWhenNarrow={row()}>
-                <Children of={props.node} spacing={props.spacing} empty="" />
+            <PaperFlex direction={row() ? "row" : "column"} gap={SPACING[props.spacing]} align={row() ? undefined : ALIGN[props.align]} stackWhenNarrow={row()}>
+                <Children of={props.node} spacing={props.spacing} align={props.align} empty="" />
             </PaperFlex>
         );
     },
@@ -357,7 +365,7 @@ export function ComponentPreview(props: { type: string }): JSX.Element {
                     const source: PageSource = { node: (id) => (id === node.id ? node : undefined), values: () => ({}), editing: false };
                     return (
                         <Source.Provider value={source}>
-                            <Node id={node.id} spacing="normal" axis="column" />
+                            <Node id={node.id} spacing="normal" align="start" axis="column" />
                         </Source.Provider>
                     );
                 }}

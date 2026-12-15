@@ -1,6 +1,7 @@
 // What a page shows from its values: rich text with each value in its
 // place, a number or list a prop takes from a value, and whether a Show when
 // condition holds. Pure, so a page and its tests read values the same way.
+import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import type { Condition, PropValue, ValueData } from "../lib/contract";
 
 /** The page's values now, by name; a value Blocks never set is absent. */
@@ -14,7 +15,7 @@ export type Values = Record<string, ValueData>;
 export function textOf(value: PropValue | undefined, values: Values, editing: boolean): string {
     if (value === undefined || typeof value === "boolean") return "";
     if (typeof value === "string") return value;
-    if (typeof value === "number") return value.toLocaleString();
+    if (typeof value === "number") return value.toLocaleString(currentLanguage());
     if (Array.isArray(value)) return value.map((segment) => ("text" in segment ? segment.text : wordsOf(segment.value, values, editing))).join("");
     return wordsOf(value.value, values, editing);
 }
@@ -23,7 +24,7 @@ function wordsOf(name: string, values: Values, editing: boolean): string {
     const data = Object.hasOwn(values, name) ? values[name] : undefined;
     if (!data) return editing ? `{${name}}` : "";
     if (data.type === "text") return data.value;
-    if (data.type === "number") return data.value.toLocaleString();
+    if (data.type === "number") return data.value.toLocaleString(currentLanguage());
     return data.value.join(", ");
 }
 
