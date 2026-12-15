@@ -558,11 +558,14 @@ export class Peers extends EventEmitter {
         const print = printIn(line);
         this.stand(print, { state: "paired" });
         this.learn(print, [seenAs(remoteAddress)]);
-        // answered before it can end what carries the answer
+        // its lines are kept before it's answered (one that can't keep them
+        // says so, and the other doesn't count it as told), and what they do
+        // follows the answer: it can end what carries the answer
+        const was = this.others();
+        const changed = this.list.take(lines);
         const answer = { lines: this.list.all(), ...this.meshField() };
         setImmediate(() => {
-            try { this.take(lines); }
-            catch (err) { logger.error("[peers] what another computer knows wasn't kept:", err); }
+            if (changed) this.took(was);
             // after its lines: a removal they carry is heard before the mesh it rotated
             if (mesh !== undefined && this.isPresent(line.key)) this.takeMesh(mesh);
         });
@@ -921,10 +924,15 @@ export class Peers extends EventEmitter {
     private take(lines: readonly SharedLine[]): boolean {
         const was = this.others();
         if (!this.list.take(lines)) return false;
+        this.took(was);
+        return true;
+    }
+
+    // what lines just kept do, `was` being the others before them
+    private took(was: readonly SharedLine[]): void {
         // this computer was removed: the others are over for it, those that were just heard of too
         if (this.isRemoved() && (was.length > 0 || this.others().length > 0)) this.leave();
         else this.settle();
-        return true;
     }
 
     private isRemoved(): boolean {

@@ -164,7 +164,14 @@ export class PaperCraneAuth extends EventEmitter {
     // per-request work does not scale with vault size
     public matchToken(token?: unknown): AuthorizedToken | null {
         const entry = this.findToken(token);
-        return entry && !(entry.peer && this.peersHeld) ? entry : null;
+        return entry && !this.isHeld(entry) ? entry : null;
+    }
+
+    // another computer's token, or one it was given for a panel, while this daemon starts
+    private isHeld(entry: AuthorizedToken): boolean {
+        if (!this.peersHeld) return false;
+        const issuer = entry.issuedBy === undefined ? entry : this.authorizedTokens.get(entry.issuedBy);
+        return issuer?.peer === true;
     }
 
     private findToken(token?: unknown): AuthorizedToken | null {
@@ -176,7 +183,7 @@ export class PaperCraneAuth extends EventEmitter {
         return null;
     }
 
-    // Another computer's token lets nothing in while this daemon starts: it
+    // Another computer's token, and those it was given, let nothing in while this daemon starts: it
     // first hears from the others whether one was removed while it was off.
     private peersHeld: { over: Promise<void>; release: () => void } | null = null;
 
@@ -196,9 +203,10 @@ export class PaperCraneAuth extends EventEmitter {
         await this.peersHeld?.over;
     }
 
-    /** a computer's token that would let it in once this daemon has heard from the others */
+    /** a computer's token (or one it was given) that would let it in once this daemon has heard from the others */
     public isHeldPeer(token?: unknown): boolean {
-        return this.peersHeld !== null && this.findToken(token)?.peer === true;
+        const entry = this.findToken(token);
+        return entry !== null && this.isHeld(entry);
     }
 
     /** waits, when this token is held, until it's let in or taken back */

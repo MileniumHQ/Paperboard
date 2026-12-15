@@ -88,6 +88,7 @@ export async function handleAuth(action: unknown, params: unknown, ctx: AuthCont
         const token = typeof given.token === "string" ? given.token : null;
         // another computer's token, while this daemon hears whether it was removed: answered after
         await auth.peerLetIn(token);
+        if (ctx.ws.readyState !== ctx.ws.OPEN) return true;
         const entry = token ? auth.resolveToken(token) : null;
         const valid = auth.noAuth || entry !== null;
         if (valid) {
@@ -113,6 +114,8 @@ export async function handleAuth(action: unknown, params: unknown, ctx: AuthCont
     if (!identity.authenticated) {
         const token = typeof given.token === "string" ? given.token : null;
         await auth.peerLetIn(token);
+        // one that closed while it was held is answered nothing, and indexed nowhere
+        if (ctx.ws.readyState !== ctx.ws.OPEN) return true;
         const entry = token ? auth.resolveToken(token) : null;
         if (!token || (entry === null && !auth.noAuth)) {
             // a computer that was removed hears that it was, and nothing else

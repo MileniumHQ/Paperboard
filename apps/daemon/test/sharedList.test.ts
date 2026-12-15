@@ -265,15 +265,38 @@ describe("pairing two lists", () => {
 		const [a, b] = [computer(1), computer(2)];
 		await pair(a, b);
 		const presented = b.peers.peers().peers.find((p) => p.cert === a.cert)!.token;
+		// a panel's token b was given through its own, which a removal of b takes back with it
+		const given = a.auth.issuePanelToken("test.held", presented);
 		a.peers.stop();
 		const again = computer(1, a.dir);
-		expect(again.auth.matchToken(presented)).toBeNull();
-		expect(again.auth.isHeldPeer(presented)).toBe(true);
+		for (const token of [presented, given]) {
+			expect(again.auth.matchToken(token)).toBeNull();
+			expect(again.auth.isHeldPeer(token)).toBe(true);
+		}
 		await again.peers.start();
-		// b is asked (and is off): then it is let in, with the token it had
+		// b is asked (and is off): then it is let in, with the tokens it had
 		await waitFor("the first round to be over", () => again.auth.matchToken(presented) !== null);
 		expect(again.auth.isHeldPeer(presented)).toBe(false);
-		expect(again.letsIn()).toBe(1);
+		expect(again.auth.matchToken(given)?.panelId).toBe("test.held");
+		// b, and the panel's token it was given
+		expect(again.letsIn()).toBe(2);
+	});
+
+	// Inventory: Security — a removal counts as heard only once the other kept it.
+	test("a computer that can't keep what it's handed says so, and isn't counted as told", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		void a.peers.remove(b.cert); // quiet: only its lines are handed on here, by hand
+		// c's list can't be written: a's lines, the removal of b among them, aren't kept there
+		const file = path.join(c.dir, "shared.json");
+		fs.rmSync(file);
+		fs.mkdirSync(file);
+		const token = a.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
+		const { lines } = await a.peers.invite();
+		expect(() => c.peers.sync(token, lines, undefined, "127.0.0.1")).toThrow();
+		expect(c.others()).toEqual(certs(a, b));
 	});
 
 	test("a removed computer hears it from any other, and is let in by none", async () => {
