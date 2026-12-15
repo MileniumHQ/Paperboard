@@ -1,7 +1,7 @@
 // The door's WebAuthn checks against real software passkeys: both algorithms
 // a computer pins, and the lies a page or a replay could tell.
 import { describe, expect, test } from "bun:test";
-import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
+import { base64UrlDecode, base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import { type Purpose, purposeChallenge, untrusted, Verified, verifyPasskey, verifyRegistration } from "@mileniumhq/paperapi/cloud/trust";
 import { VirtualPasskey } from "../src/lyingCloud";
 
@@ -55,5 +55,31 @@ describe("WebAuthn", () => {
 		expect(counterless.signCount).toBe(0);
 		const later = signIn();
 		await expect(verifyPasskey({ purpose: later, assertion: await touch(passkey, later), publicKeyCose: reg.publicKeyCose, rp: RP, previousSignCount: 5 })).rejects.toThrow("signCount");
+	});
+
+	test("takes an ES256 signature in DER, and refuses one whose lengths don't add up", async () => {
+		const { passkey, reg } = await registered();
+		// what most authenticators send: SEQUENCE { INTEGER r, INTEGER s }, minimal and positive
+		const integer = (half: Uint8Array) => {
+			let i = 0;
+			while (i < half.length - 1 && half[i] === 0) i++;
+			const value = half[i]! & 0x80 ? [0, ...half.subarray(i)] : [...half.subarray(i)];
+			return [0x02, value.length, ...value];
+		};
+		const asDer = (raw: Uint8Array) => {
+			const body = [...integer(raw.subarray(0, 32)), ...integer(raw.subarray(32))];
+			return Uint8Array.from([0x30, body.length, ...body]);
+		};
+		const signedWith = async (change: (der: Uint8Array) => Uint8Array) => {
+			const purpose = signIn();
+			const payload = await passkey.assert(await purposeChallenge(purpose), ORIGIN);
+			const signature = base64UrlEncode(change(asDer(base64UrlDecode(payload.response.signature))));
+			const assertion = untrusted({ ...payload, response: { ...payload.response, signature } });
+			return verifyPasskey({ purpose, assertion, publicKeyCose: reg.publicKeyCose, rp: RP });
+		};
+		expect(Verified.expect(await signedWith((der) => der), "passkey").credentialId).toBe(passkey.credentialId);
+		await expect(signedWith((der) => Uint8Array.from([...der, 0]))).rejects.toThrow("DER");
+		await expect(signedWith((der) => Uint8Array.from([der[0]!, der[1]!, der[2]!, der[3]! + 1, ...der.subarray(4)]))).rejects.toThrow("DER");
+		await expect(signedWith((der) => der.subarray(0, der.length - 1))).rejects.toThrow("DER");
 	});
 });

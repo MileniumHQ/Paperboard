@@ -1,11 +1,11 @@
-// Pure WebCrypto WebAuthn registration & assertion verifier (ES256 P-256, EdDSA Ed25519, RS256).
+// Pure WebCrypto WebAuthn registration & assertion verifier (ES256 P-256, EdDSA Ed25519, RS256). The trust door takes only the first two.
 // Zero external dependencies so it runs identically in Cloudflare Workers, Bun, Node, and browsers.
 // Shared by Paperboard Cloud (account auth) and Paperboard Daemon (pinned passkey verification).
 
 import type { WebAuthnAssertionPayload, WebAuthnRegistrationPayload } from "./types";
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const decoder = new TextDecoder("utf-8", { fatal: true });
 
 export function base64UrlEncode(bytes: Uint8Array): string {
     let binary = "";
@@ -49,16 +49,6 @@ export async function sha256(data: Uint8Array): Promise<Uint8Array<ArrayBuffer>>
     const buf = new Uint8Array(new ArrayBuffer(data.length));
     buf.set(data);
     return new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
-}
-
-/**
- * What a passkey signs to approve a device's sign-in: Cloud's nonce for the
- * approval and, for a desktop, its computer's link challenge, so one touch
- * both approves the sign-in and links the computer.
- */
-export async function deviceApprovalChallenge(nonce: string, linkChallenge: string | null): Promise<string> {
-    const text = `paperboard device approval\n${nonce}\n${linkChallenge ?? ""}`;
-    return base64UrlEncode(await sha256(new TextEncoder().encode(text)));
 }
 
 // ---------------------------------------------------------------------------
@@ -314,22 +304,18 @@ export async function importCosePublicKey(coseBytes: Uint8Array): Promise<Import
 
 /** Converts an ASN.1 DER ECDSA P-256 signature to raw IEEE P1363 (64-byte r||s) for WebCrypto. */
 function derToP1363(der: Uint8Array, componentLength = 32): Uint8Array<ArrayBuffer> {
-    if (der.length < 8 || der[0] !== 0x30) {
+    // SEQUENCE { INTEGER r, INTEGER s }, short-form lengths only (a P-256 signature is at most 72 bytes), and nothing after it
+    if (der.length < 8 || der[0] !== 0x30 || der[1]! & 0x80 || der[1] !== der.length - 2) {
         throw new Error("Invalid DER ECDSA signature");
     }
-    let offset = 2;
-    if (der[1]! & 0x80) {
-        const lenBytes = der[1]! & 0x7f;
-        offset = 2 + lenBytes;
-    }
-    if (der[offset] !== 0x02) throw new Error("Invalid DER ECDSA r marker");
-    const rLen = der[offset + 1]!;
-    const rBytes = der.subarray(offset + 2, offset + 2 + rLen);
-    offset += 2 + rLen;
-
-    if (der[offset] !== 0x02) throw new Error("Invalid DER ECDSA s marker");
-    const sLen = der[offset + 1]!;
-    const sBytes = der.subarray(offset + 2, offset + 2 + sLen);
+    const integer = (at: number, what: string) => {
+        const len = der[at + 1];
+        if (der[at] !== 0x02 || len === undefined || len === 0 || len & 0x80 || at + 2 + len > der.length) throw new Error(`Invalid DER ECDSA ${what}`);
+        return der.subarray(at + 2, at + 2 + len);
+    };
+    const rBytes = integer(2, "r");
+    const sBytes = integer(4 + rBytes.length, "s");
+    if (4 + rBytes.length + 2 + sBytes.length !== der.length) throw new Error("Invalid DER ECDSA signature");
 
     const out = new Uint8Array(new ArrayBuffer(componentLength * 2));
     const writeComp = (src: Uint8Array, destOffset: number) => {

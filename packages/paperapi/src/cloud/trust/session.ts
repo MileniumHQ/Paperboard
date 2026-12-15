@@ -213,7 +213,7 @@ export class Session {
             } catch {
                 throw new CloudContractError("bad_proof", "frame.ciphertext", "a frame that doesn't decrypt");
             }
-            const inner = parseJson(new TextDecoder().decode(plain), SESSION_MAX_FRAME_BYTES, "frame");
+            const inner = parseJson(new TextDecoder("utf-8", { fatal: true }).decode(plain), SESSION_MAX_FRAME_BYTES, "frame");
             if (!this.#peerReady) {
                 decode(sessionReady, inner, "frame");
                 this.#peerReady = true;
