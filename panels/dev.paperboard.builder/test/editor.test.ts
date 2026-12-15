@@ -174,14 +174,13 @@ describe("the editor", () => {
 
     it("reads a page switched back to after its waiting save, so the next change keeps it", async () => {
         const s = service();
-        // what the service holds: a load answers with what is there when it arrives, a save keeps its page once answered
+        // what the service holds: a load reads what is there when it arrives, and answers once the test lets it; a save keeps its page once answered
         const held = new Map([["p1", createDocument()], ["p2", createDocument()]]);
         const api = {
             ...s.api,
-            loadPage: async ({ id }: { id: string }) => {
+            loadPage: ({ id }: { id: string }) => {
                 const doc = held.get(id)!;
-                await new Promise((resolve) => setTimeout(resolve, 5));
-                return doc;
+                return s.loads.call({ id }).then(() => doc);
             },
             savePage: async (input: { id: string; document: PageDocument }) => {
                 await s.saves.call(input);
@@ -190,19 +189,22 @@ describe("the editor", () => {
         };
         await createRoot(async (dispose) => {
             const editor = createEditor(api);
-            const loaded = (id: string) => until(() => editor.page() === id && editor.document()?.root.id === held.get(id)!.root.id);
+            const answer = async () => (await s.loads.next()).resolve(createDocument());
             editor.open("p1");
-            await loaded("p1");
+            await answer();
+            await until(() => editor.document() !== undefined);
             editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
             expect(editor.unsaved()).toBe(true);
             const first = await s.saves.next();
             editor.open("p2");
-            await loaded("p2");
+            await answer();
+            await until(() => editor.page() === "p2" && editor.document()?.root.id === held.get("p2")!.root.id);
             // back before the first save landed: its read waits for it
             editor.open("p1");
-            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(s.loads.made).toHaveLength(2);
             expect(editor.document()).toBeUndefined();
             first.resolve();
+            await answer();
             await until(() => count(editor.document()) === 1);
             editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "after", of: doc.root.children![0].id }));
             (await s.saves.next()).resolve();
