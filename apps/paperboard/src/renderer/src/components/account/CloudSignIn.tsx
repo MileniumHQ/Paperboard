@@ -1,5 +1,5 @@
 import { createSignal, Match, onCleanup, Switch } from "solid-js";
-import { createAction, createPolling, PaperButton, PaperEffect, PaperFlex, PaperIcon, PaperLoader, PaperModal, PaperQuote, PaperText } from "@mileniumhq/paperui";
+import { createAction, createPolling, PaperButton, PaperCopyButton, PaperEffect, PaperFlex, PaperIcon, PaperLoader, PaperModal, PaperQuote, PaperText } from "@mileniumhq/paperui";
 import type { CloudSignInStartResult } from "../../../../shared/shellContract";
 import type { CloudAccountHost } from "./host";
 import banner from "../../assets/cloud/plans-banner.svg";
@@ -11,9 +11,10 @@ const POLL_MS = 2000;
 type Step = { kind: "intro" } | { kind: "code"; started: CloudSignInStartResult } | { kind: "ended"; why: "denied" | "expired" };
 
 // The desktop app's Paperboard Cloud sheet when it isn't signed in. Signing
-// in happens in the browser, where the passkey is: the app shows a short code,
-// the browser shows the same one, and the person approves there only when
-// they match, so a page pretending to be Cloud can't take the session.
+// in happens in the browser, where the passkey is: the app opens Cloud's
+// sign-in page (or hands over its link) and shows a short code, the page shows
+// the same code, and the person approves there only when they match, so a page
+// pretending to be Cloud can't take the session.
 export default function CloudSignIn(props: { open: boolean; onClose: () => void; host: CloudAccountHost; onSignedIn: () => void }) {
     const [step, setStep] = createSignal<Step>({ kind: "intro" });
     const start = createAction();
@@ -99,13 +100,15 @@ function Waiting(props: { started: CloudSignInStartResult; host: CloudAccountHos
                 {props.started.userCode}
             </div>
             <PaperText preset="hint">{t("account.codeMatch")}</PaperText>
-            <PaperFlex direction="row" align="center" justify="space-between" gap="half" wrap>
-                <PaperLoader loaderStatus="indeterminate" size="small" label={t("account.waitingForBrowser")} />
-                <PaperButton size="small" variant="text" onClick={() => props.host.open(props.started.verificationUrl)}>
+            {/* the browser may not have opened (or there isn't one): open the page again, or copy its link elsewhere */}
+            <PaperFlex direction="row" gap="half" wrap>
+                <PaperButton variant="outline" onClick={() => props.host.open(props.started.verificationUrl)}>
                     <PaperIcon>open_in_new</PaperIcon>
-                    {t("account.openBrowserAgain")}
+                    {t("account.openSignIn")}
                 </PaperButton>
+                <PaperCopyButton text={props.started.verificationUrl} label={t("account.copySignInLink")} />
             </PaperFlex>
+            <PaperLoader loaderStatus="indeterminate" size="small" label={t("account.waitingForSignIn")} />
         </PaperFlex>
     );
 }

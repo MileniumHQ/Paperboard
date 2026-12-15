@@ -270,7 +270,7 @@ export class DesktopCloudManager {
         }
     }
 
-    /** Starts phishing-resistant device-flow sign-in and opens verificationUrl in the default browser. */
+    /** Starts phishing-resistant device-flow sign-in and tries to open verificationUrl in the default browser; the sheet shows it too. */
     async startSignIn(): Promise<CloudSignInStartResult> {
         const origin = this.requireOrigin();
         const started = await this.cloudFetch<CloudDeviceApprovalStart>("/v1/auth/device/start", {
@@ -308,7 +308,10 @@ export class DesktopCloudManager {
         }, this.deps.pollIntervalMs ?? POLL_INTERVAL_MS);
         unrefTimer(entry.timer);
 
-        await this.deps.openExternal(started.verificationUrl);
+        await this.deps.openExternal(started.verificationUrl).catch((err) => {
+            // quiet: the sheet shows the link to open or copy when no browser opens
+            logger.warn("[Cloud] couldn't open the sign-in link:", err instanceof Error ? err.message : String(err));
+        });
 
         return {
             approvalId: started.approvalId,
