@@ -1,0 +1,958 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { WebSocketServer } from "ws";
+import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
+import {
+    approveDevice,
+    type Endorsement,
+    type ListedComputer,
+    type McpGrant,
+    type MeshInfo,
+    passkeyAssert,
+    readApprovalFragment,
+    relyingPartyOf,
+    SESSION_IDLE_MS,
+    type Session,
+    type SignedMcpGrant,
+    startSession,
+    untrusted,
+    Verified,
+} from "@mileniumhq/paperapi/cloud/trust";
+import { expectTrustUnchanged, installPasskeys, lyingRelay, type Tamper, tampers, VirtualPasskey } from "testkit/lyingCloud";
+import { CloudTrustStore } from "../src/cloud/trustStore";
+import {
+    CloudRelayClient,
+    DaemonRelaySession,
+    MAX_PENDING_HANDSHAKES,
+    type RelayTunnelHandlers,
+} from "../src/cloud/relayClient";
+import {
+    MCP_GRANT_FORBIDDEN,
+    MCP_GRANT_INVALID,
+    McpGrantDispatcher,
+} from "../src/cloud/mcpGrant";
+import {
+    createRemoteTunnelHandlers,
+    DENIED_REMOTE_ACTIONS,
+    dispatchRemoteAssetHttp,
+    dispatchRemoteRpc,
+} from "../src/cloud/remoteDispatch";
+import { PaperCraneEngine } from "../src/engine/index";
+import { blocksMcp } from "../src/mcp/server";
+import type { BlocksTools } from "../src/mcp/tools";
+import { PaperCraneAuth } from "../src/security/auth";
+import { setupWebSocketServer } from "../src/server/ws";
+
+const CLOUD_ORIGIN = "https://cloud.paperboard.test";
+const APP_ORIGIN = "https://app.paperboard.test";
+const RP = relyingPartyOf(APP_ORIGIN);
+const ACCOUNT_ID = "acct_test_1";
+
+const randomB64_32 = () => base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
+
+const tempDirs: string[] = [];
+function makeTempDir(prefix = "pb-relay-test-"): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    tempDirs.push(dir);
+    return dir;
+}
+
+afterEach(() => {
+    while (tempDirs.length > 0) {
+        const dir = tempDirs.pop()!;
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+interface LinkedFixture {
+    dir: string;
+    store: CloudTrustStore;
+    passkey: VirtualPasskey;
+    endorsement: Endorsement;
+    computer: ListedComputer;
+    mesh: MeshInfo;
+    passkeys: Array<{ credentialId: string; publicKeyCose: string }>;
+    readTrust: () => Promise<unknown>;
+}
+
+/** Creates a temp CloudTrustStore genuinely linked to a VirtualPasskey through the door. */
+async function createLinkedFixture(extraPasskeys: VirtualPasskey[] = []): Promise<LinkedFixture> {
+    const dir = makeTempDir();
+    const store = new CloudTrustStore(dir);
+    await store.ready();
+
+    const passkey = await VirtualPasskey.create("ES256", RP.rpId);
+    const allPasskeys = [passkey, ...extraPasskeys];
+    const endorsements: Endorsement[] = [];
+
+    for (const pk of allPasskeys) {
+        const started = await store.startLink({ cloudOrigin: CLOUD_ORIGIN, appOrigin: APP_ORIGIN });
+        const approval = await readApprovalFragment(started.fragment);
+        const approvalId = randomB64_32();
+        const nonce = randomB64_32();
+        const undo = installPasskeys([pk], APP_ORIGIN);
+        let approved;
+        try {
+            approved = await approveDevice({
+                approval,
+                approvalId,
+                info: { approvalId, nonce, secretHash: started.secretHash, meshId: started.meshId },
+                passkeys: untrusted([{ credentialId: pk.credentialId, publicKeyCose: pk.publicKeyCose }]),
+                rp: RP,
+            });
+        } finally {
+            undo();
+        }
+        const proof = await store.finishLink(
+            untrusted({
+                approvalId,
+                nonce,
+                credentialId: approved.link!.credentialId,
+                publicKeyCose: approved.link!.publicKeyCose,
+                assertion: approved.assertion,
+                proof: approved.link!.proof,
+            }),
+            ACCOUNT_ID,
+        );
+        endorsements.push(Verified.expect(proof, "link_approval").endorsement);
+    }
+
+    const link = (await store.link())!;
+    const identity = await store.getIdentityKeyPair();
+    const memberCert = await store.memberCert(link.computerId, identity.publicKeyBase64Url);
+    const computer: ListedComputer = {
+        computerId: link.computerId,
+        meshId: link.meshId,
+        identityPublicKey: identity.publicKeyBase64Url,
+        memberCert,
+        name: "Test Computer",
+        os: process.platform,
+        arch: process.arch,
+        online: true,
+    };
+    const mesh: MeshInfo = {
+        meshId: link.meshId,
+        meshPublicKey: link.meshPublicKey,
+        endorsements,
+    };
+    const passkeys = allPasskeys.map((p) => ({ credentialId: p.credentialId, publicKeyCose: p.publicKeyCose }));
+
+    const readTrust = async () => {
+        const view = store.meshView();
+        return {
+            linked: store.isLinked(),
+            meshId: view.meshId,
+            meshPublicKey: view.meshPublicKey,
+            epoch: view.epoch,
+            endorsed: view.endorsed,
+            record: Verified.expect(view.record, "link_record"),
+            grants: store.grants(),
+        };
+    };
+
+    return { dir, store, passkey, endorsement: endorsements[0]!, computer, mesh, passkeys, readTrust };
+}
+
+async function signMcpGrantWithPasskey(
+    passkey: VirtualPasskey,
+    grant: McpGrant,
+): Promise<SignedMcpGrant> {
+    const undo = installPasskeys([passkey], APP_ORIGIN);
+    try {
+        const assertion = await passkeyAssert({ kind: "mcp_grant", grant }, { rpId: RP.rpId, allow: [passkey.credentialId] });
+        return { grant, credentialId: passkey.credentialId, assertion };
+    } finally {
+        undo();
+    }
+}
+
+/** Wait until `predicate()` becomes true, polling with a hard deadline. */
+async function waitUntil(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (!predicate()) {
+        if (Date.now() > deadline) throw new Error("Timed out waiting for condition");
+        await Bun.sleep(5);
+    }
+}
+
+/** Drain queued microtasks and macrotasks for in-memory lyingRelay deliveries. */
+async function flush(turns = 6): Promise<void> {
+    for (let i = 0; i < turns; i++) {
+        await Bun.sleep(2);
+    }
+}
+
+interface RelayPair {
+    clientSession: Session;
+    daemonSession: DaemonRelaySession;
+    clientInbox: unknown[];
+    relay: ReturnType<typeof lyingRelay>;
+}
+
+/** Runs a full client + daemon handshake over lyingRelay with real ML-KEM, X25519, Ed25519, and AES-GCM. */
+async function connectOverLyingRelay(
+    fixture: LinkedFixture,
+    opts: {
+        tamper?: Tamper;
+        handlers?: RelayTunnelHandlers;
+        now?: () => number;
+        handshakeTimeoutMs?: number;
+        sessionHeartbeatMs?: number;
+        clientId?: string;
+    } = {},
+): Promise<RelayPair> {
+    const clientId = opts.clientId ?? "client-1";
+    const relay = lyingRelay(opts.tamper ?? tampers.honest());
+    const now = opts.now ?? (() => Date.now());
+    const clientInbox: unknown[] = [];
+
+    const daemonSession = new DaemonRelaySession({
+        trustStore: fixture.store,
+        handlers: opts.handlers ?? {},
+        now,
+        handshakeTimeoutMs: opts.handshakeTimeoutMs,
+        sessionHeartbeatMs: opts.sessionHeartbeatMs,
+        send: (msg) => relay.daemon.send(JSON.stringify({ ...msg, clientId })),
+    });
+
+    relay.daemon.onFrame((raw) => {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const { clientId: _cid, ...payload } = parsed;
+        void daemonSession.handleMessage(untrusted(payload));
+    });
+
+    const { hello, pending } = await startSession(fixture.computer.computerId);
+    let resolveDaemonHello!: (msg: Record<string, unknown>) => void;
+    const daemonHelloPromise = new Promise<Record<string, unknown>>((resolve) => {
+        resolveDaemonHello = resolve;
+    });
+    let clientSession: Session | null = null;
+    const earlyDaemonFrames: Record<string, unknown>[] = [];
+
+    relay.client.onFrame((raw) => {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const { clientId: _cid, ...payload } = parsed;
+        if (payload.type === "session:daemon_hello" || payload.type === "session:refused") {
+            resolveDaemonHello(payload);
+            return;
+        }
+        if (payload.type === "session:frame") {
+            if (clientSession) {
+                void clientSession.receive(untrusted(payload), now()).catch(() => {
+                    // quiet: tampered daemon frames are expected to fail receive
+                });
+            } else {
+                earlyDaemonFrames.push(payload);
+            }
+        }
+    });
+
+    relay.client.send(JSON.stringify({ ...hello, clientId }));
+    const daemonReply = await daemonHelloPromise;
+    if (daemonReply.type !== "session:daemon_hello") {
+        throw new Error(`Daemon refused hello: ${JSON.stringify(daemonReply)}`);
+    }
+
+    const undo = installPasskeys([fixture.passkey], APP_ORIGIN);
+    try {
+        clientSession = await pending.finish({
+            daemonHello: untrusted(daemonReply),
+            computer: untrusted(fixture.computer),
+            mesh: untrusted(fixture.mesh),
+            passkeys: untrusted(fixture.passkeys),
+            rp: RP,
+            dispatch: (body) => clientInbox.push(body),
+            transmit: (wire) => relay.client.send(JSON.stringify({ ...wire, clientId })),
+            now: now(),
+        });
+    } finally {
+        undo();
+    }
+
+    for (const f of earlyDaemonFrames.splice(0)) {
+        await clientSession.receive(untrusted(f), now());
+    }
+    await flush();
+
+    return { clientSession, daemonSession, clientInbox, relay };
+}
+
+describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => {
+    test("valid handshake and encrypted RPC round-trip over honest relay with clientId framing", async () => {
+        const fixture = await createLinkedFixture();
+        let rpcCalls = 0;
+        const { clientSession, daemonSession, clientInbox, relay } = await connectOverLyingRelay(fixture, {
+            clientId: "browser-abc",
+            handlers: {
+                onRpcRequest: async (req) => {
+                    rpcCalls++;
+                    return { result: { echo: req.method, params: req.params } };
+                },
+            },
+        });
+
+        expect(daemonSession.getState()).toBe("ready");
+        expect(clientSession.ready).toBe(true);
+
+        // Verify exact clientId framing on the wire in both directions
+        expect(relay.daemon.received.length).toBeGreaterThanOrEqual(3);
+        for (const frame of relay.daemon.received) {
+            expect((JSON.parse(frame) as { clientId?: string }).clientId).toBe("browser-abc");
+        }
+        for (const frame of relay.client.received) {
+            expect((JSON.parse(frame) as { clientId?: string }).clientId).toBe("browser-abc");
+        }
+
+        await clientSession.send({ kind: "rpc_request", id: "r1", method: "system:ip", params: {} });
+        await flush();
+
+        expect(rpcCalls).toBe(1);
+        expect(clientInbox).toEqual([{ kind: "rpc_response", id: "r1", result: { echo: "system:ip", params: {} } }]);
+        daemonSession.close();
+        clientSession.close();
+    });
+
+    test("swapped hello.computerId is refused with zero handler calls and trust unchanged", async () => {
+        const fixture = await createLinkedFixture();
+        let handlerCalls = 0;
+        const err = await expectTrustUnchanged(fixture.readTrust, async () => {
+            await connectOverLyingRelay(fixture, {
+                tamper: tampers.rewrite("client", 0, (frame) => {
+                    const obj = JSON.parse(frame) as Record<string, unknown>;
+                    obj.computerId = randomB64_32();
+                    return JSON.stringify(obj);
+                }),
+                handlers: {
+                    onRpcRequest: async () => {
+                        handlerCalls++;
+                        return { result: "should never run" };
+                    },
+                },
+            });
+        });
+
+        expect(err).toBeTruthy();
+        expect(handlerCalls).toBe(0);
+    });
+
+    test("reordered encrypted frames close the session with zero handler calls and trust unchanged", async () => {
+        const fixture = await createLinkedFixture();
+        let handlerCalls = 0;
+
+        // Client frame indices: 0 = session:hello, 1 = session:auth, 2 = ready (seq 0), 3 = msg1 (seq 1), 4 = msg2 (seq 2)
+        await expectTrustUnchanged(fixture.readTrust, async () => {
+            const { clientSession, daemonSession } = await connectOverLyingRelay(fixture, {
+                tamper: tampers.swapWithNext("client", 3),
+                handlers: {
+                    onRpcRequest: async () => {
+                        handlerCalls++;
+                        return { result: "ok" };
+                    },
+                },
+            });
+            expect(daemonSession.getState()).toBe("ready");
+
+            await clientSession.send({ kind: "rpc_request", id: "r1", method: "system:ip" });
+            await clientSession.send({ kind: "rpc_request", id: "r2", method: "system:ip" });
+            await flush();
+
+            expect(daemonSession.getState()).toBe("closed");
+            expect(handlerCalls).toBe(0);
+            clientSession.close();
+        });
+    });
+
+    test("duplicated encrypted frame closes the session and never runs handler twice", async () => {
+        const fixture = await createLinkedFixture();
+        let handlerCalls = 0;
+
+        // Duplicate client frame 3 (first app message, seq 1)
+        await expectTrustUnchanged(fixture.readTrust, async () => {
+            const { clientSession, daemonSession } = await connectOverLyingRelay(fixture, {
+                tamper: tampers.duplicate("client", 3),
+                handlers: {
+                    onRpcRequest: async () => {
+                        handlerCalls++;
+                        return { result: "ok" };
+                    },
+                },
+            });
+
+            await clientSession.send({ kind: "rpc_request", id: "r1", method: "system:ip" });
+            await flush();
+
+            expect(handlerCalls).toBe(1);
+            expect(daemonSession.getState()).toBe("closed");
+            clientSession.close();
+        });
+    });
+
+    test("missing ready (client drops ready and sends seq 1, or times out before ready) yields zero handler calls", async () => {
+        const fixture = await createLinkedFixture();
+        let handlerCalls = 0;
+
+        // Case 1: relay drops client's ready frame (index 2); next frame has seq 1 → rejected immediately
+        await expectTrustUnchanged(fixture.readTrust, async () => {
+            const { clientSession, daemonSession } = await connectOverLyingRelay(fixture, {
+                tamper: tampers.drop("client", 2),
+                handlers: {
+                    onRpcRequest: async () => {
+                        handlerCalls++;
+                        return { result: "ok" };
+                    },
+                },
+            });
+            expect(daemonSession.getState()).toBe("awaiting_ready");
+
+            await clientSession.send({ kind: "rpc_request", id: "r1", method: "system:ip" });
+            await flush();
+
+            expect(daemonSession.getState()).toBe("closed");
+            expect(handlerCalls).toBe(0);
+            clientSession.close();
+        });
+
+        // Case 2: client never sends ready → handshake timeout closes session
+        await expectTrustUnchanged(fixture.readTrust, async () => {
+            const { clientSession, daemonSession } = await connectOverLyingRelay(fixture, {
+                tamper: tampers.drop("client", 2),
+                handshakeTimeoutMs: 40,
+                handlers: {
+                    onRpcRequest: async () => {
+                        handlerCalls++;
+                        return { result: "ok" };
+                    },
+                },
+            });
+            expect(daemonSession.getState()).toBe("awaiting_ready");
+            await waitUntil(() => daemonSession.getState() === "closed", 1000);
+            expect(daemonSession.getState()).toBe("closed");
+            expect(handlerCalls).toBe(0);
+            clientSession.close();
+        });
+    });
+
+    test("oversized frames and many partial handshakes are bounded with zero handler calls", async () => {
+        const fixture = await createLinkedFixture();
+        let handlerCalls = 0;
+        const outbound: unknown[] = [];
+
+        const client = new CloudRelayClient({
+            trustStore: fixture.store,
+            maxWireBytes: 4096,
+            maxPendingHandshakes: 4,
+            handshakeTimeoutMs: 60_000,
+            handlers: {
+                onRpcRequest: async () => {
+                    handlerCalls++;
+                    return { result: "ok" };
+                },
+            },
+        });
+
+        await expectTrustUnchanged(fixture.readTrust, async () => {
+            // Oversized raw wire frame is dropped cleanly without throwing
+            const huge = JSON.stringify({ type: "session:hello", clientId: "c-big", pad: "x".repeat(5000) });
+            client.handleRawFrame(huge, (m) => outbound.push(m));
+            expect(outbound.length).toBe(0);
+
+            // Flood with more partial handshakes than maxPendingHandshakes
+            const total = 8;
+            for (let i = 0; i < total; i++) {
+                const { hello } = await startSession(fixture.computer.computerId);
+                client.handleRawFrame(JSON.stringify({ ...hello, clientId: `partial-${i}` }), (m) => outbound.push(m));
+            }
+            await flush(20);
+
+            const refused = outbound.filter((m) => (m as { type?: string; code?: string }).type === "session:refused");
+            const hellos = outbound.filter((m) => (m as { type?: string }).type === "session:daemon_hello");
+            expect(hellos.length).toBe(4);
+            expect(refused.length).toBe(total - 4);
+            expect(handlerCalls).toBe(0);
+        });
+
+        expect(MAX_PENDING_HANDSHAKES).toBeGreaterThan(0);
+        client.stop();
+    });
+
+    test("trust-store changes (unlink, removed passkey, mesh rotation) immediately close active sessions", async () => {
+        const secondPasskey = await VirtualPasskey.create("Ed25519", RP.rpId);
+        const fixture = await createLinkedFixture([secondPasskey]);
+
+        // 1. Removing a passkey bumps epoch / linkId and closes active sessions immediately
+        const pair1 = await connectOverLyingRelay(fixture);
+        expect(pair1.daemonSession.getState()).toBe("ready");
+        await fixture.store.removePasskey(secondPasskey.credentialId);
+        expect(pair1.daemonSession.getState()).toBe("closed");
+        pair1.clientSession.close();
+
+        // 2. Rotating the mesh closes active sessions immediately
+        const pair2 = await connectOverLyingRelay(fixture);
+        expect(pair2.daemonSession.getState()).toBe("ready");
+        await fixture.store.rotateMesh();
+        expect(pair2.daemonSession.getState()).toBe("closed");
+        pair2.clientSession.close();
+
+        // 3. Unlinking closes active sessions immediately
+        const pair3 = await connectOverLyingRelay(fixture);
+        expect(pair3.daemonSession.getState()).toBe("ready");
+        await fixture.store.unlink();
+        expect(pair3.daemonSession.getState()).toBe("closed");
+        pair3.clientSession.close();
+    });
+
+    test("session closes when peer exceeds local inactivity deadline", async () => {
+        const fixture = await createLinkedFixture();
+        let clock = 1_000_000;
+        const { clientSession, daemonSession } = await connectOverLyingRelay(fixture, {
+            now: () => clock,
+            sessionHeartbeatMs: 25,
+        });
+        expect(daemonSession.getState()).toBe("ready");
+
+        clock += SESSION_IDLE_MS + 1000;
+        await waitUntil(() => daemonSession.getState() === "closed", 1000);
+        expect(daemonSession.getState()).toBe("closed");
+        clientSession.close();
+    });
+});
+
+describe("Remote operator dispatch (explicit principal, no host bearer, restricted asset HTTP)", () => {
+    test("denies credential minting, pairing, trust management, proxying and delegation with zero handler calls", async () => {
+        const dir = makeTempDir();
+        const prevDir = process.env.PAPERBOARD_DIR;
+        process.env.PAPERBOARD_DIR = dir;
+        const wss = new WebSocketServer({ noServer: true });
+        const engine = new PaperCraneEngine(dir);
+        const auth = new PaperCraneAuth(false);
+        auth.injectToken("secret-host-bearer-never-leaked", "host");
+        const wsHandle = setupWebSocketServer(wss, engine, auth, { staticToken: "secret-host-bearer-never-leaked" });
+
+        try {
+            // Valid non-denied RPC works through the remote operator principal
+            const ipRes = await dispatchRemoteRpc(wsHandle.openRemoteChannel, { id: "ok-1", method: "system:ip" });
+            expect(ipRes.error).toBeUndefined();
+            expect(ipRes.result).toBeDefined();
+
+            // Every denied action fails with FORBIDDEN
+            const deniedSamples = [
+                ...DENIED_REMOTE_ACTIONS,
+                "peer:list",
+                "peer:invite",
+                "peer:remove",
+                "auth:unknown-future-action",
+            ];
+            for (const method of deniedSamples) {
+                const res = await dispatchRemoteRpc(wsHandle.openRemoteChannel, { id: `deny-${method}`, method });
+                expect(res.error?.code).toBe("FORBIDDEN");
+            }
+
+            // Nested/proxy frames and panel scope checks on a remote crane channel
+            const received: Array<Record<string, unknown>> = [];
+            const channel = wsHandle.openRemoteChannel(
+                {
+                    send: (raw) => received.push(JSON.parse(raw) as Record<string, unknown>),
+                    closed: () => undefined,
+                },
+                { kind: "remote_operator" },
+            );
+
+            // auth:verify succeeds without any bearer token
+            channel.send(JSON.stringify({ id: "v1", action: "auth:verify", params: { token: "tunnel" } }));
+            // Nested tunnel / remote:open frames are refused
+            channel.send(JSON.stringify({ id: "t1", type: "remote:open", computerId: "other-pc" }));
+            channel.send(JSON.stringify({ id: "t2", type: "tunnel", payload: JSON.stringify({ action: "auth:pair" }) }));
+            // auth:scope narrows permanently to panel-a
+            channel.send(JSON.stringify({ id: "s1", action: "auth:scope", params: { panelId: "panel-a" } }));
+            // Attempt to re-scope to panel-b is refused by normal panel scope checks
+            channel.send(JSON.stringify({ id: "s2", action: "auth:scope", params: { panelId: "panel-b" } }));
+            await flush(15);
+
+            const byId = (id: string) => received.find((m) => m.id === id);
+            expect((byId("v1")?.result as { success?: boolean })?.success).toBe(true);
+            expect(byId("t1")?.code).toBe("FORBIDDEN");
+            expect(byId("t2")?.code).toBe("FORBIDDEN");
+            expect((byId("s1")?.result as { success?: boolean })?.success).toBe(true);
+            expect(byId("s2")?.code).toBe("FORBIDDEN");
+            channel.close();
+        } finally {
+            wss.close();
+            auth.dispose();
+            if (prevDir === undefined) delete process.env.PAPERBOARD_DIR;
+            else process.env.PAPERBOARD_DIR = prevDir;
+        }
+    });
+
+    test("HTTP tunnel serves only normalized panel asset reads with fixed headers and no redirects", async () => {
+        const dir = makeTempDir();
+        const panelsDir = path.join(dir, "panels");
+        const panelDir = path.join(panelsDir, "demo-panel");
+        fs.mkdirSync(panelDir, { recursive: true });
+        fs.writeFileSync(path.join(panelDir, "index.html"), "<h1>Hello</h1>", "utf8");
+        fs.writeFileSync(path.join(dir, "secret.txt"), "top-secret", "utf8");
+
+        const handlers = createRemoteTunnelHandlers({
+            panelsDir,
+            openRemoteChannel: () => ({ send: () => undefined, close: () => undefined }),
+        });
+
+        // Valid GET asset
+        const ok = await handlers.onHttpRequest!({
+            id: "h1",
+            method: "GET",
+            path: "/panel/demo-panel/index.html",
+            headers: { authorization: "Bearer ignored", "x-evil": "ignored" },
+        });
+        expect(ok.status).toBe(200);
+        expect(ok.headers["x-content-type-options"]).toBe("nosniff");
+        expect(ok.headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+        expect(Buffer.from(ok.bodyBase64!, "base64").toString("utf8")).toBe("<h1>Hello</h1>");
+
+        // ETag conditional read returns 304
+        const notModified = await dispatchRemoteAssetHttp(panelsDir, {
+            id: "h2",
+            method: "GET",
+            path: "/panel/demo-panel/index.html",
+            headers: { "If-None-Match": ok.headers.etag! },
+        });
+        expect(notModified.status).toBe(304);
+        expect(notModified.bodyBase64).toBeUndefined();
+
+        // Denied methods and routes
+        const post = await dispatchRemoteAssetHttp(panelsDir, {
+            id: "h3",
+            method: "POST",
+            path: "/panel/demo-panel/index.html",
+            headers: {},
+        });
+        expect(post.status).toBe(405);
+
+        for (const badPath of [
+            "/cloud/status",
+            "/dav/session",
+            "/mcp",
+            "/health",
+            "//panel/demo-panel/index.html",
+            "/panel/demo-panel/index.html?token=1",
+            "/panel/demo-panel/../../secret.txt",
+        ]) {
+            const denied = await dispatchRemoteAssetHttp(panelsDir, {
+                id: `bad-${badPath}`,
+                method: "GET",
+                path: badPath,
+                headers: {},
+            });
+            expect(denied.status).toBeGreaterThanOrEqual(400);
+            expect(denied.status).toBeLessThan(500);
+        }
+    });
+});
+
+describe("MCP grant enforcement (door verification, scopes, revocation while queued, per-grant isolation)", () => {
+    function makeMockTools(calls: Array<{ name: string; signal: AbortSignal }>, hold?: () => Promise<void>): BlocksTools {
+        return {
+            list: () => [
+                { name: "search_blocks", description: "search", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+                { name: "block_choices", description: "choices", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+                { name: "block_field", description: "field", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+                { name: "read_block", description: "read", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+                { name: "run_block", description: "run", inputSchema: { type: "object", properties: {} }, annotations: {} },
+                { name: "run_dangerous_block", description: "danger", inputSchema: { type: "object", properties: {} }, annotations: { destructiveHint: true } },
+            ],
+            call: async (name, _args, signal) => {
+                calls.push({ name, signal });
+                if (hold) await hold();
+                return { text: `ran:${name}` };
+            },
+        };
+    }
+
+    test("rejects wrong computer, out-of-scope tool, unknown tool/method, and expired grant with zero handler calls", async () => {
+        const fixture = await createLinkedFixture();
+        const link = (await fixture.store.link())!;
+        const calls: Array<{ name: string; signal: AbortSignal }> = [];
+        const now = 2_000_000;
+        const dispatcher = new McpGrantDispatcher({
+            trustStore: fixture.store,
+            mcp: blocksMcp(makeMockTools(calls)),
+            now: () => now,
+        });
+
+        try {
+            // 1. Grant for the wrong computer
+            const wrongComputerGrant = await signMcpGrantWithPasskey(fixture.passkey, {
+                grantId: randomB64_32(),
+                meshId: link.meshId,
+                computerId: randomB64_32(),
+                clientName: "AI Agent",
+                scopes: ["discover"],
+                expiresAt: now + 60_000,
+            });
+            await expectTrustUnchanged(fixture.readTrust, async () => {
+                const res = await dispatcher.handleForward(
+                    untrusted({
+                        kind: "mcp_request",
+                        id: randomB64_32(),
+                        grant: wrongComputerGrant,
+                        payload: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "search_blocks", arguments: {} } },
+                    }),
+                );
+                expect((res.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+            });
+            expect(calls.length).toBe(0);
+
+            // 2. Expired grant
+            const expiredGrant = await signMcpGrantWithPasskey(fixture.passkey, {
+                grantId: randomB64_32(),
+                meshId: link.meshId,
+                computerId: link.computerId,
+                clientName: "AI Agent",
+                scopes: ["discover"],
+                expiresAt: now - 1,
+            });
+            await expectTrustUnchanged(fixture.readTrust, async () => {
+                const res = await dispatcher.handleForward(
+                    untrusted({
+                        kind: "mcp_request",
+                        id: randomB64_32(),
+                        grant: expiredGrant,
+                        payload: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "search_blocks", arguments: {} } },
+                    }),
+                );
+                expect((res.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_INVALID);
+            });
+            expect(calls.length).toBe(0);
+
+            // 3. Valid discover-only grant: filters tools/list, rejects out-of-scope tool, unknown tool, and unknown method
+            const discoverGrant = await signMcpGrantWithPasskey(fixture.passkey, {
+                grantId: randomB64_32(),
+                meshId: link.meshId,
+                computerId: link.computerId,
+                clientName: "AI Agent",
+                scopes: ["discover"],
+                expiresAt: now + 60_000,
+            });
+
+            // Discovery filtered to grant's scopes
+            const listRes = await dispatcher.handleForward(
+                untrusted({
+                    kind: "mcp_request",
+                    id: randomB64_32(),
+                    grant: discoverGrant,
+                    payload: { jsonrpc: "2.0", id: 3, method: "tools/list", params: {} },
+                }),
+            );
+            const toolNames = ((listRes.payload as { result?: { tools: Array<{ name: string }> } }).result?.tools ?? []).map((t) => t.name);
+            expect(toolNames).toEqual(["search_blocks", "block_choices"]);
+
+            // Out-of-scope tool
+            const outOfScope = await dispatcher.handleForward(
+                untrusted({
+                    kind: "mcp_request",
+                    id: randomB64_32(),
+                    grant: discoverGrant,
+                    payload: { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "run_block", arguments: {} } },
+                }),
+            );
+            expect((outOfScope.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+
+            // Unknown tool fails closed
+            const unknownTool = await dispatcher.handleForward(
+                untrusted({
+                    kind: "mcp_request",
+                    id: randomB64_32(),
+                    grant: discoverGrant,
+                    payload: { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "exec_shell", arguments: {} } },
+                }),
+            );
+            expect((unknownTool.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+
+            // Unknown method fails closed
+            const unknownMethod = await dispatcher.handleForward(
+                untrusted({
+                    kind: "mcp_request",
+                    id: randomB64_32(),
+                    grant: discoverGrant,
+                    payload: { jsonrpc: "2.0", id: 6, method: "resources/read", params: {} },
+                }),
+            );
+            expect((unknownMethod.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+            expect(calls.length).toBe(0);
+
+            // Allowed tool runs
+            const allowed = await dispatcher.handleForward(
+                untrusted({
+                    kind: "mcp_request",
+                    id: randomB64_32(),
+                    grant: discoverGrant,
+                    payload: { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "search_blocks", arguments: {} } },
+                }),
+            );
+            expect((allowed.payload as { result?: { content: Array<{ text: string }> } }).result?.content[0]?.text).toBe("ran:search_blocks");
+            expect(calls.length).toBe(1);
+        } finally {
+            dispatcher.close();
+        }
+    });
+
+    test("grant revoked while call is queued refuses the queued call with zero handler calls", async () => {
+        const fixture = await createLinkedFixture();
+        const link = (await fixture.store.link())!;
+        const calls: Array<{ name: string; signal: AbortSignal }> = [];
+        let releaseFirst!: () => void;
+        let firstStarted!: () => void;
+        const firstStartedPromise = new Promise<void>((resolve) => {
+            firstStarted = resolve;
+        });
+        const firstGate = new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+        });
+
+        const now = 3_000_000;
+        const dispatcher = new McpGrantDispatcher({
+            trustStore: fixture.store,
+            mcp: blocksMcp(
+                makeMockTools(calls, async () => {
+                    firstStarted();
+                    await firstGate;
+                }),
+            ),
+            now: () => now,
+        });
+
+        try {
+            const grantId = randomB64_32();
+            const signedGrant = await signMcpGrantWithPasskey(fixture.passkey, {
+                grantId,
+                meshId: link.meshId,
+                computerId: link.computerId,
+                clientName: "Queued Agent",
+                scopes: ["discover"],
+                expiresAt: now + 60_000,
+            });
+
+            // Start first call (blocks inside handler)
+            const firstPromise = dispatcher.handleForward(
+                untrusted({
+                    kind: "mcp_request",
+                    id: randomB64_32(),
+                    grant: signedGrant,
+                    payload: { jsonrpc: "2.0", id: "q1", method: "tools/call", params: { name: "search_blocks", arguments: {} } },
+                }),
+            );
+            await firstStartedPromise;
+
+            // Queue second call behind the first
+            const secondPromise = dispatcher.handleForward(
+                untrusted({
+                    kind: "mcp_request",
+                    id: randomB64_32(),
+                    grant: signedGrant,
+                    payload: { jsonrpc: "2.0", id: "q2", method: "tools/call", params: { name: "block_choices", arguments: {} } },
+                }),
+            );
+            await flush(5);
+
+            // Revoke the grant while q2 is queued
+            fixture.store.revokeGrant(grantId);
+            releaseFirst();
+
+            const [firstRes, secondRes] = await Promise.all([firstPromise, secondPromise]);
+            expect(firstRes.kind).toBe("mcp_response");
+            expect((secondRes.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+            // Only q1 reached the handler; q2 had ZERO handler calls
+            expect(calls.map((c) => c.name)).toEqual(["search_blocks"]);
+        } finally {
+            dispatcher.close();
+        }
+    });
+
+    test("keeps MCP session state separate per grant (cancelling or revoking grant A does not affect grant B)", async () => {
+        const fixture = await createLinkedFixture();
+        const link = (await fixture.store.link())!;
+        const calls: Array<{ name: string; signal: AbortSignal }> = [];
+        const gates = new Map<string, () => void>();
+        const started: string[] = [];
+
+        const now = 4_000_000;
+        const dispatcher = new McpGrantDispatcher({
+            trustStore: fixture.store,
+            mcp: blocksMcp({
+                list: () => [
+                    { name: "search_blocks", description: "search", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+                    { name: "read_block", description: "read", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+                ],
+                call: async (name, _args, signal) => {
+                    calls.push({ name, signal });
+                    started.push(name);
+                    await new Promise<void>((resolve) => {
+                        gates.set(name, resolve);
+                        signal.addEventListener("abort", () => resolve(), { once: true });
+                    });
+                    return { text: `done:${name}` };
+                },
+            }),
+            now: () => now,
+        });
+
+        try {
+            const grantAId = randomB64_32();
+            const grantBId = randomB64_32();
+            const grantA = await signMcpGrantWithPasskey(fixture.passkey, {
+                grantId: grantAId,
+                meshId: link.meshId,
+                computerId: link.computerId,
+                clientName: "Agent A",
+                scopes: ["discover"],
+                expiresAt: now + 60_000,
+            });
+            const grantB = await signMcpGrantWithPasskey(fixture.passkey, {
+                grantId: grantBId,
+                meshId: link.meshId,
+                computerId: link.computerId,
+                clientName: "Agent B",
+                scopes: ["read"],
+                expiresAt: now + 60_000,
+            });
+
+            // Both grants start a request with the SAME JSON-RPC id ("req-1") concurrently
+            const pA = dispatcher.handleForward(
+                untrusted({
+                    kind: "mcp_request",
+                    id: randomB64_32(),
+                    grant: grantA,
+                    payload: { jsonrpc: "2.0", id: "req-1", method: "tools/call", params: { name: "search_blocks", arguments: {} } },
+                }),
+            );
+            const pB = dispatcher.handleForward(
+                untrusted({
+                    kind: "mcp_request",
+                    id: randomB64_32(),
+                    grant: grantB,
+                    payload: { jsonrpc: "2.0", id: "req-1", method: "tools/call", params: { name: "read_block", arguments: {} } },
+                }),
+            );
+            await flush(10);
+
+            expect(started.sort()).toEqual(["read_block", "search_blocks"]);
+            expect(dispatcher.activeSessionCount()).toBe(2);
+
+            // Revoking grant A aborts A's session only; B's signal stays unaborted and completes normally
+            fixture.store.revokeGrant(grantAId);
+            await flush(5);
+            const callA = calls.find((c) => c.name === "search_blocks")!;
+            const callB = calls.find((c) => c.name === "read_block")!;
+            expect(callA.signal.aborted).toBe(true);
+            expect(callB.signal.aborted).toBe(false);
+            expect(dispatcher.activeSessionCount()).toBe(1);
+
+            gates.get("read_block")?.();
+            const [, resB] = await Promise.all([pA, pB]);
+            expect((resB.payload as { result?: { content: Array<{ text: string }> } }).result?.content[0]?.text).toBe("done:read_block");
+        } finally {
+            dispatcher.close();
+        }
+    });
+});
