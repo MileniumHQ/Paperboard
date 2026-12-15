@@ -62,7 +62,7 @@ export interface Editor {
     saving: Accessor<boolean>;
     /** a change of any page is saving or waiting to: leaving now would lose it */
     unsaved: Accessor<boolean>;
-    /** Resolves once every save made so far has landed or failed. */
+    /** Resolves once no save is left: those made so far, and any made while it waits. */
     settled(): Promise<void>;
     /**
      * Shows `change` of the open page's saved document without saving it,
@@ -103,8 +103,7 @@ interface Opened {
 /** Makes the editor's state. Call it in a component or root, which owns it. */
 export function createEditor(service: EditorService): Editor {
     // every page's saves wait in one line, so switching pages never reorders them
-    const line = new SerialQueue();
-    const queue = line.run;
+    const queue = new SerialQueue().run;
     /** each page's newest save, until it lands or fails: what a load of that page waits for */
     const lastSave = new Map<string, Promise<void>>();
     const [page, setPage] = createSignal<string>();
@@ -113,7 +112,7 @@ export function createEditor(service: EditorService): Editor {
     const loads = createLatest();
     const [selectedId, setSelectedId] = createSignal<string>();
     /** a change shown and not saved, and who shows it */
-    const [draft, setDraft] = createSignal<{ owner: object; doc: PageDocument }>();
+    const [draft, setDraft] = createSignal<{ owner: object; base: PageDocument; doc: PageDocument }>();
 
     function openDocument(id: string, doc: PageDocument): Opened {
         // a root of its own: disposed when another page opens, or the editor goes
@@ -193,7 +192,12 @@ export function createEditor(service: EditorService): Editor {
 
     onCleanup(() => untrack(opened)?.dispose());
 
-    const document = createMemo(() => draft()?.doc ?? opened()?.saved.value());
+    // a preview shows only over the document it was made from: one that went back (a failed save) or was read again drops it
+    const document = createMemo(() => {
+        const shown = opened()?.saved.value();
+        const preview = draft();
+        return preview && preview.base === shown ? preview.doc : shown;
+    });
 
     /** saves of any page made and not yet landed or failed */
     const [pending, setPending] = createSignal(0);
@@ -258,11 +262,22 @@ export function createEditor(service: EditorService): Editor {
         renameValue: (from, to) => apply((doc) => renameValue(doc, from, to), { from, to }),
         saving: () => opened()?.saved.saving() ?? false,
         unsaved: () => pending() > 0,
-        settled: () => line.settled(),
+        // every save, made before or while this waits
+        settled: () =>
+            new Promise<void>((resolve) =>
+                createRoot((dispose) =>
+                    createEffect(() => {
+                        if (pending() > 0) return;
+                        dispose();
+                        resolve();
+                    }),
+                ),
+            ),
         preview: (owner, change) => {
             const now = untrack(opened);
             if (!now) throw new Error("No page is open to change");
-            setDraft({ owner, doc: change(untrack(now.saved.value)) });
+            const base = untrack(now.saved.value);
+            setDraft({ owner, base, doc: change(base) });
         },
         discard: (owner) => {
             if (untrack(draft)?.owner === owner) setDraft(undefined);

@@ -63,6 +63,11 @@ export async function putImage(name: string, offset: number, data: string): Prom
 export async function finishImage(name: string): Promise<void> {
     const full = await fileOf(name);
     if (fs.existsSync(full)) throw new Error(t("service.image"));
+    // pieces sent side by side can each pass putImage's check: the whole is held to it here
+    if ((await fs.promises.stat(full + PART)).size > IMAGE_BYTES) {
+        await fs.promises.rm(full + PART, { force: true });
+        throw new Error(t("service.imageTooBig", { size: IMAGE_BYTES / 1024 / 1024 }));
+    }
     await fs.promises.rename(full + PART, full);
 }
 

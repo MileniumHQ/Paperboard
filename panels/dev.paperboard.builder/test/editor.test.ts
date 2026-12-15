@@ -325,6 +325,41 @@ describe("the editor", () => {
         });
     });
 
+    it("drops a preview made over a change whose save fails", async () => {
+        const s = service();
+        setErrors([]);
+        await opened(s, async (editor) => {
+            editor.apply((doc) => insertNode(doc, createNode("card"), { kind: "inside", of: doc.root.id }));
+            const save = await s.saves.next();
+            editor.preview({}, (doc) => ({ ...doc, style: { ...doc.style, accent: "green" } }));
+            expect(editor.document()?.root.children).toHaveLength(1);
+            save.reject(new Error("disk full"));
+            await until(() => !editor.unsaved());
+            // the page is back on what is saved: no card, and no preview drawn over it
+            expect(editor.document()?.root.children).toHaveLength(0);
+            expect(editor.document()?.style.accent).toBe("blue");
+        });
+    });
+
+    it("settles only once saves made while it waits have landed too", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
+            const first = await s.saves.next();
+            let settled = false;
+            void editor.settled().then(() => (settled = true));
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "after", of: doc.root.children![0].id }));
+            first.resolve();
+            const second = await s.saves.next();
+            await Promise.resolve();
+            expect(settled).toBe(false);
+            second.resolve();
+            await until(() => !editor.unsaved());
+            await Promise.resolve();
+            expect(settled).toBe(true);
+        });
+    });
+
     it("drops a load answered after another page was opened", async () => {
         const s = service();
         await createRoot(async (dispose) => {
