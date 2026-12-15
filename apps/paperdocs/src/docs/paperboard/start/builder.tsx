@@ -18,11 +18,11 @@ export default function BuilderDoc() {
             <PaperText preset="subheader" as="h2" id="layout">Lay out a page</PaperText>
             <PaperText preset="body" as="p">
                 In <b>Pages</b> on the left, select <b>New page</b>. Your pages are listed there, and in the <b>Page</b> menu at the top.
-                Drag a component from the library on the left onto the page. A line shows where it will land; let go and it snaps into place. To move a component, drag it. On a touch screen, hold it first.
+                Drag a component from the library on the left onto the page. A line shows where it will land; let go and it appears there. To move a component, drag it. To move a card or a row with everything in it, select it first, then drag from anywhere inside it. On a touch screen, hold it first.
             </PaperText>
             <PaperTextList>
                 <li>Drop it above or below another component to stack them.</li>
-                <li>Drop it beside another component to put them side by side. When only one component is left in a row, Builder removes the row and keeps the component.</li>
+                <li>Drop it near the left or right side of another component to put them side by side. When only one component is left in a row, Builder removes the row and keeps the component.</li>
                 <li>Drop components into a <b>Card</b> to keep them together.</li>
                 <li>To call a drag off, press <PaperKbd>Esc</PaperKbd> or let go outside the page.</li>
             </PaperTextList>

@@ -104,12 +104,13 @@
 
 /* Where a drag lands: a bar in a slot, or an empty container filled. It
    slides between places of one shape, and fades in as a new one. It is
-   drawn over what is carried (nothing between them stacks on its own), as
-   the place aimed at is usually under it; the canvas still clips it. */
+   drawn over what is carried (nothing between them stacks on its own), so
+   a copy that reaches the place aimed at never hides it; the canvas still
+   clips it. The slide is quick, so the bar is where the pointer is. */
 .marker {
     z-index: calc(var(--paper-z-ghost) + 1);
     transition-property: left, top, width, height;
-    transition-duration: var(--paper-short-transition);
+    transition-duration: var(--paper-tiny-transition);
     transition-timing-function: var(--paper-ease-standard);
     animation: builder-marker-in var(--paper-short-transition) var(--paper-ease-standard);
 }
@@ -157,8 +158,8 @@
 }
 
 /* What a drag carries: over everything, following the pointer, with the
-   page's own look. The flight is what lifts, lands and goes back; inside it
-   the page's node, drawn smaller when it is big. */
+   page's own look. The flight is what lifts and fades; inside it the page's
+   node, drawn smaller when it is tall. */
 .carried {
     position: fixed;
     top: 0;
@@ -180,12 +181,18 @@
 }
 
 .lift {
-    /* its width is the node's own, and the padding goes around it, so it lays out as on the page */
+    /* its width is the node's own, and the padding goes around it */
     box-sizing: content-box;
     padding: var(--paper-uigap-half);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-lifted-shadow), 0 0 0 var(--paper-thick-border-width) var(--paper-primary);
+    box-shadow: var(--paper-lifted-shadow);
     animation: builder-lift var(--paper-short-transition) var(--paper-ease-emphasized);
+}
+
+/* no wider than a small copy, laid out anew there so it reads at its own size */
+.narrow {
+    max-width: var(--paper-size-split-side);
 }
 
 @keyframes builder-lift {

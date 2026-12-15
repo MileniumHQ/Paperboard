@@ -1,20 +1,20 @@
 // The canvas: the open page drawn with its real components, edited in place.
-// A press picks a node; a drag moves it, or places a component dragged in
-// from the library.
+// A press picks a node; a drag moves it (inside the node picked, that
+// node), or places a component dragged in from the library.
 //
-// While something is dragged the page holds still: what is carried follows
-// the pointer, lifted off the page (a node moved leaves a faint copy where
-// it was), and one marker shows where it lands, sliding from place to place.
+// While something is dragged the page holds still: a small copy of what is
+// carried rides beside the pointer, off the place aimed at (a node moved
+// leaves a faint copy where it was), and one marker shows where it lands.
 // The places come from lib/document.ts; the nearest is measured against
 // where the nodes were when the drag started (zones.ts). Let go over a
 // place, the page changes once: what moved glides to where it is now, and
-// what was carried settles into its box. Let go anywhere else, or press Esc,
-// and it goes back where it came from.
+// what was carried appears in its place. Let go anywhere else, or press
+// Esc, and nothing changes.
 import { batch, createEffect, createMemo, createSignal, Index, Match, on, onCleanup, onMount, Show, Switch, untrack, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { cx, flyFrom, glideLayout, motionTiming, PaperError, PaperFlex, PaperLiveRegion, PaperLoader } from "@mileniumhq/paperui";
 import { PAGE, type PageDocument, type PageNode } from "../lib/contract";
-import { createNode, labelOf, insertNode, moveNode, pathTo } from "../lib/document";
+import { axisOf, createNode, labelOf, insertNode, moveNode, pathTo } from "../lib/document";
 import { specOf } from "../lib/components";
 import { useEditor } from "../editor";
 import type { Drag } from "../editor/store";
@@ -34,16 +34,12 @@ const HOLD = 350;
 /** How near the top or bottom of the canvas a drag scrolls it, in CSS pixels, and how fast at the edge and past it, per 60th of a second. */
 const SCROLL_EDGE = 48;
 const SCROLL_SPEED = 16;
-/** The most of the canvas what is carried covers, across and down: a bigger one is carried smaller, so the page under it shows. */
-const CARRIED_WIDTH = 0.5;
-const CARRIED_HEIGHT = 0.4;
-/** How a drop lands: what it moved glides, and what was carried settles in, together. */
+/** The most of the canvas's height what is carried covers: a taller one is carried smaller. (Its width is the CSS's --paper-size-split-side.) */
+const CARRIED_HEIGHT = 0.3;
+/** How far from the pointer what is carried rides, down and across, in CSS pixels: past the cursor, off the place aimed at. */
+const CARRIED_OFFSET = 16;
+/** How a drop lands: what it moved glides, and what was carried appears, together. */
 const LAND = { speed: "mid", ease: "standard" } as const;
-
-
-/** The transform that lays a box drawn at `from` over `to`, about its middle. */
-const between = (from: DOMRectReadOnly, to: DOMRectReadOnly) =>
-    `translate(${to.left + to.width / 2 - (from.left + from.width / 2)}px, ${to.top + to.height / 2 - (from.top + from.height / 2)}px) scale(${to.width / from.width}, ${to.height / from.height})`;
 
 /** Ends the motion Builder started under `el` (not CSS's own), so what is measured next is where things are. */
 const settle = (el: Element) => {
@@ -56,12 +52,10 @@ interface Carried {
     /** the node drawn: the one moved, or the library's new one */
     id: string;
     source: PageSource;
-    /** how wide it is laid out: as wide as on the page, so it reads the same; undefined keeps its own size */
+    /** how wide it is laid out (as wide as on the page, up to the copy's own most); undefined keeps its own size */
     width?: number;
-    /** the most it can be laid out across when it keeps its own size */
-    maxWidth: number;
-    /** the point held, as a share of its box across and down */
-    grab: Point;
+    /** a row keeps its shape, drawn smaller: laid out as narrow as the copy, it would stack */
+    keepsShape: boolean;
 }
 
 export function Canvas(): JSX.Element {
@@ -154,7 +148,7 @@ function Editing(): JSX.Element {
         const over = (box: DOMRect) => pointer!.x >= box.left && pointer!.x <= box.right && pointer!.y >= box.top && pointer!.y <= box.bottom;
         if (!over(view) || !over(page)) return setLands(undefined);
         const origin = stage.getBoundingClientRect();
-        setLands(landingAt(snapshot.doc, snapshot.rects, { x: pointer.x - origin.left, y: pointer.y - origin.top }, drag.kind === "move" ? drag.id : undefined));
+        setLands(landingAt(snapshot.doc, snapshot.rects, { x: pointer.x - origin.left, y: pointer.y - origin.top }, drag.kind === "move" ? drag.id : undefined, untrack(lands)?.target));
     };
 
     /** Lets go of what is carried: onto the place it is over, or back where it came from. */
@@ -165,12 +159,11 @@ function Editing(): JSX.Element {
         if (!drag || !now) return;
         if (!to) return putBack();
         const id = now.id;
-        const from = carry?.flight.getBoundingClientRect();
         endDrag();
         setLanding(true);
-        /** where the node is laid out once the page has changed, before anything glides */
-        let laid: DOMRect | undefined;
-        // the page changes once, and everything it moved glides there; what was carried settles in on its own
+        // the copy is let go of at once: the node itself appears where it lands, so nothing is drawn twice
+        carry?.flight.style.setProperty("visibility", "hidden");
+        // the page changes once, and everything it moved glides there; what was carried appears on its own
         let glide: Promise<void>;
         try {
             glide = glideLayout(
@@ -182,7 +175,6 @@ function Editing(): JSX.Element {
                         else editor.apply((doc) => insertNode(doc, now.source.node(id)!, to));
                         editor.select(id);
                     });
-                    laid = elementOf(id)?.getBoundingClientRect();
                 },
                 LAND,
             );
@@ -195,7 +187,7 @@ function Editing(): JSX.Element {
             throw err;
         }
         const landed = elementOf(id);
-        const arrive = landed && laid && from && carry ? settleInto(landed, laid, from, carry.flight) : Promise.resolve();
+        const arrive = landed ? appear(landed) : Promise.resolve();
         void Promise.all([glide, arrive]).then(() => {
             if (untrack(carried) !== now) return;
             batch(() => {
@@ -205,55 +197,26 @@ function Editing(): JSX.Element {
         });
     };
 
-    /**
-     * Settles what was carried into `landed`, laid out at `laid`: the two
-     * cross over as one, from where it was let go. The node rides with the
-     * glides of what it is in, so it starts from where they put it now; with
-     * the same timing as theirs, it and the carried box stay together.
-     */
-    const settleInto = (landed: HTMLElement, laid: DOMRectReadOnly, from: DOMRectReadOnly, flight: HTMLElement): Promise<unknown> => {
+    /** Shows what was carried appearing in its place, as the page around it glides. */
+    const appear = (landed: HTMLElement): Promise<unknown> => {
         const timing = motionTiming(landed, LAND);
         if (timing.duration === 0) return Promise.resolve();
-        const now = landed.getBoundingClientRect();
-        if (!now.width || !now.height || !from.width || !from.height) return Promise.resolve();
-        // the node grows out of the carried box, and the carried box fades into it
-        const node = landed.animate(
-            [
-                { transform: between(now, from), opacity: 0 },
-                { opacity: 1, offset: 0.35 },
-                { transform: "none", opacity: 1 },
-            ],
-            timing,
-        );
-        const carriedOut = flight.animate(
-            [
-                { transform: "none", opacity: 1 },
-                { opacity: 1, offset: 0.2 },
-                { transform: between(from, laid), opacity: 0 },
-            ],
-            { ...timing, fill: "forwards" },
-        );
-        // quiet: cancelled because the node or the carried box left the page; there is nothing left to settle
-        return Promise.all([node.finished, carriedOut.finished]).catch(() => undefined);
+        // quiet: cancelled because the node left the page; there is nothing left to show
+        return landed.animate([{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "none" }], timing).finished.catch(() => undefined);
     };
 
-    /** Calls the drag off: what is carried goes back where it came from, a new one into its library card. */
+    /** Calls the drag off: the copy fades where it is, and a node moved shows where it always was. */
     const putBack = () => {
-        const drag = untrack(editor.drag);
         const now = untrack(carried);
         endDrag();
-        if (!drag || !now) return;
+        if (!now) return;
         const flight = carry?.flight;
-        const home = drag.kind === "move" ? elementOf(drag.id) : drag.from.isConnected ? drag.from : undefined;
         const gone = () => untrack(carried) === now && setCarried(undefined);
-        const timing = flight && motionTiming(flight, LAND);
-        if (!flight || !home || !timing?.duration) return gone();
-        const from = flight.getBoundingClientRect();
-        const to = home.getBoundingClientRect();
-        if (!from.width || !from.height || !to.width || !to.height) return gone();
+        const timing = flight && motionTiming(flight, { speed: "short", ease: "standard" });
+        if (!flight || !timing?.duration) return gone();
         flight
-            .animate([{ transform: "none", opacity: 1 }, { transform: between(from, to), opacity: drag.kind === "new" ? 0 : 1 }], { ...timing, fill: "forwards" })
-            // quiet: cancelled because the carried box left the page; it is gone either way
+            .animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, fill: "forwards" })
+            // quiet: cancelled because the copy left the page; it is gone either way
             .finished.catch(() => undefined)
             .then(gone);
     };
@@ -322,20 +285,17 @@ function Editing(): JSX.Element {
 
     /** What a drag carries: the node moved, laid out as wide as it is now, or the library's new one, as wide as it will be. */
     const carriedFor = (drag: Drag): Carried => {
-        const content = frame.querySelector("[data-page-content]")?.getBoundingClientRect().width ?? frame.getBoundingClientRect().width;
-        const box = drag.from.getBoundingClientRect();
-        const grab = {
-            x: box.width ? Math.min(Math.max((drag.at.x - box.left) / box.width, 0), 1) : 0.5,
-            y: box.height ? Math.min(Math.max((drag.at.y - box.top) / box.height, 0), 1) : 0.5,
-        };
+        const keepsShape = (node: PageNode | undefined) => node?.children !== undefined && axisOf(node) === "row";
         if (drag.kind === "move") {
-            return { drag, id: drag.id, source: { node: (id) => byId().get(id), values: editor.values, editing: true }, width: box.width, maxWidth: content, grab };
+            const source: PageSource = { node: (id) => byId().get(id), values: editor.values, editing: true };
+            return { drag, id: drag.id, source, width: drag.from.getBoundingClientRect().width, keepsShape: keepsShape(byId().get(drag.id)) };
         }
         const node = createNode(drag.type);
         const size = specOf(drag.type).size;
-        // a block takes the page's width; what keeps its own size keeps it (a tile's is set by its own box)
-        const width = size === "own" || size === "tile" ? undefined : content;
-        return { drag, id: node.id, source: { node: (id) => (id === node.id ? node : undefined), values: editor.values, editing: true }, width, maxWidth: content, grab };
+        const content = frame.querySelector("[data-page-content]")?.getBoundingClientRect().width ?? frame.getBoundingClientRect().width;
+        // a block takes the page's width, and a tile's box sizes it within that; what keeps its own size keeps it
+        const width = size === "own" ? undefined : content;
+        return { drag, id: node.id, source: { node: (id) => (id === node.id ? node : undefined), values: editor.values, editing: true }, width, keepsShape: keepsShape(node) };
     };
 
     /** scrolls the canvas while a drag rests near its top or bottom, or past them; returns how to stop */
@@ -350,8 +310,8 @@ function Editing(): JSX.Element {
                 const inside = pointer.x >= view.left && pointer.x <= view.right;
                 const up = pointer.y - view.top;
                 const down = view.bottom - pointer.y;
-                // fastest at the edge and beyond it
-                const pull = (near: number) => SCROLL_SPEED * frames * Math.min(1, 1 - near / SCROLL_EDGE);
+                // slow at first, so a drop aimed near the edge isn't carried off, and fastest at the edge and beyond it
+                const pull = (near: number) => SCROLL_SPEED * frames * Math.min(1, 1 - near / SCROLL_EDGE) ** 2;
                 if (inside && up < SCROLL_EDGE) scroller.scrollTop -= pull(up);
                 else if (inside && down < SCROLL_EDGE) scroller.scrollTop += pull(down);
             }
@@ -361,30 +321,36 @@ function Editing(): JSX.Element {
     };
 
     /**
-     * What is carried, drawn over everything with the page's own look, held
-     * by the point that was pressed. One bigger than a share of the canvas
-     * is drawn smaller. It lifts out of where it was picked up from.
+     * What is carried, drawn over everything with the page's own look: a
+     * small copy riding below and beside the pointer, so the place aimed at
+     * stays in sight. A tall one, or a wide row, is drawn smaller. It lifts
+     * out of where it was picked up from.
      */
     function Carry(props: { carried: Carried }): JSX.Element {
         let layer!: HTMLDivElement;
         let flight!: HTMLDivElement;
         let scaler!: HTMLDivElement;
-        /** its own size, and how much smaller it is drawn */
-        let fit = { width: 0, height: 0, scale: 1 };
+        /** the size it is drawn at */
+        let fit = { width: 0, height: 0 };
         // sized by hand, not by a binding, so the lift measures the box it lifts
         const size = () => {
             const width = scaler.offsetWidth;
             const height = scaler.offsetHeight;
-            const scale = width && height ? Math.min(1, (scroller.clientWidth * CARRIED_WIDTH) / width, (scroller.clientHeight * CARRIED_HEIGHT) / height) : 1;
-            fit = { width, height, scale };
+            const most = parseFloat(getComputedStyle(scaler).getPropertyValue("--paper-size-split-side"));
+            if (Number.isNaN(most)) throw new Error("--paper-size-split-side is not set: import @mileniumhq/paperui/style.css");
+            const across = props.carried.keepsShape && width ? most / width : 1;
+            const scale = height ? Math.min(1, across, (scroller.clientHeight * CARRIED_HEIGHT) / height) : 1;
+            fit = { width: width * scale, height: height * scale };
             scaler.style.transform = `scale(${scale})`;
-            flight.style.width = `${width * scale}px`;
-            flight.style.height = `${height * scale}px`;
+            flight.style.width = `${fit.width}px`;
+            flight.style.height = `${fit.height}px`;
         };
+        // below and to the right of the pointer, or on its other side where the window ends
         const place = () => {
             if (!pointer) return;
-            const { width, height, scale } = fit;
-            layer.style.transform = `translate(${pointer.x - props.carried.grab.x * width * scale}px, ${pointer.y - props.carried.grab.y * height * scale}px)`;
+            const x = pointer.x + CARRIED_OFFSET + fit.width > window.innerWidth ? pointer.x - CARRIED_OFFSET - fit.width : pointer.x + CARRIED_OFFSET;
+            const y = pointer.y + CARRIED_OFFSET + fit.height > window.innerHeight ? pointer.y - CARRIED_OFFSET - fit.height : pointer.y + CARRIED_OFFSET;
+            layer.style.transform = `translate(${x}px, ${y}px)`;
         };
         onMount(() => {
             size();
@@ -411,11 +377,10 @@ function Editing(): JSX.Element {
                         <div ref={scaler} class={styles.scaler}>
                             <PageLook style={editor.document()?.style}>
                                 <div
-                                    class={styles.lift}
+                                    class={cx(styles.lift, !props.carried.keepsShape && styles.narrow)}
                                     style={{
                                         background: pageGround(byId().get(rootId())?.props.background),
                                         width: props.carried.width === undefined ? undefined : `${props.carried.width}px`,
-                                        "max-width": `${props.carried.maxWidth}px`,
                                     }}
                                 >
                                     <NodeView source={props.carried.source} id={props.carried.id} />
@@ -445,7 +410,10 @@ function Editing(): JSX.Element {
         letGo?.();
         pressDragged = false;
         if (down.button !== 0) return;
-        const id = nodeAt(down.target);
+        // a press inside what is picked drags all of it, so a container is moved by anything in it; anywhere else, the node pressed
+        const picked = untrack(editor.selected);
+        const pickedEl = picked === undefined || picked === untrack(rootId) ? null : elementOf(picked);
+        const id = pickedEl && down.target instanceof Node && pickedEl.contains(down.target) ? picked : nodeAt(down.target);
         if (id === undefined || id === untrack(rootId)) return;
         const start = () => {
             pressDragged = true;
