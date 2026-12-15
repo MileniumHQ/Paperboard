@@ -65,6 +65,15 @@ export interface ComponentSpec {
     children?: true;
     /** fires its node's named event when pressed */
     fires?: true;
+    /**
+     * How wide it is in a container. "own": its own size, following Align in
+     * a column (a button). "tile": a tile's width in a column, following
+     * Align, and stretched to the row's height beside others (a stat).
+     * Anything else takes the whole width.
+     */
+    size?: "own" | "tile";
+    /** words: in a column it sits closer to words just above it, as lines of one passage do */
+    prose?: true;
     /** its library tile shows its icon: at its defaults it draws nothing, or too little to see */
     iconTile?: true;
     /** its library tile draws it across the tile, since it has no width of its own (a line, a bar, a card); anything else is drawn at its own size, centered */
@@ -123,6 +132,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
     // text
     {
         type: "header",
+        prose: true,
         category: "text",
         common: true,
         label: () => t("components.header"),
@@ -136,6 +146,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
     },
     {
         type: "text",
+        prose: true,
         category: "text",
         common: true,
         label: () => t("components.text"),
@@ -160,6 +171,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
     },
     {
         type: "sectionHeader",
+        prose: true,
         category: "text",
         label: () => t("components.sectionHeader"),
         icon: "segment",
@@ -168,6 +180,8 @@ export const COMPONENTS: readonly ComponentSpec[] = [
     },
     {
         type: "link",
+        size: "own",
+        prose: true,
         category: "text",
         common: true,
         label: () => t("components.link"),
@@ -193,6 +207,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
     },
     {
         type: "markdown",
+        prose: true,
         category: "text",
         label: () => t("components.markdown"),
         icon: "markdown",
@@ -211,6 +226,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
     // media
     {
         type: "icon",
+        size: "own",
         category: "media",
         common: true,
         label: () => t("components.icon"),
@@ -255,6 +271,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
     // inputs
     {
         type: "button",
+        size: "own",
         category: "inputs",
         common: true,
         fires: true,
@@ -282,6 +299,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
     // data
     {
         type: "stat",
+        size: "tile",
         category: "data",
         common: true,
         label: () => t("components.stat"),
@@ -297,6 +315,8 @@ export const COMPONENTS: readonly ComponentSpec[] = [
     },
     {
         type: "badge",
+        size: "own",
+        prose: true,
         category: "data",
         common: true,
         label: () => t("components.badge"),

@@ -7,6 +7,7 @@ import { children as resolve, createContext, createMemo, For, Index, Show, useCo
 import { Dynamic } from "solid-js/web";
 import {
     cx,
+    getVarCss,
     PaperAudio,
     PaperBadge,
     PaperButton,
@@ -111,15 +112,25 @@ function PageRoot(props: { id: string }): JSX.Element {
             class={styles.page}
             direction="column"
             fullWidth
-            padding={SPACING[spacing()]}
+            paddingY={SPACING[spacing()]}
             background={PAGE_BACKGROUND[(node().props.background as Background | undefined) ?? "back"]}
+            style={{ "--builder-page-padding": GAP[spacing()] }}
         >
             {/* a page on a wide screen reads like one: its content keeps to a page's width */}
-            <PaperFlex class={styles.content} direction="column" gap={SPACING[spacing()]} align={ALIGN[align()]}>
+            <PaperFlex class={styles.content} direction="column" gap={SPACING[spacing()]} align={ALIGN[align()]} style={flow(spacing())}>
                 <Children of={node} spacing={spacing()} align={align()} empty={t("canvas.emptyPage")} />
             </PaperFlex>
         </PaperFlex>
     );
+}
+
+/** Each spacing as a length, and one step tighter: the room between lines of one passage. */
+const GAP: Record<Spacing, string> = { tight: getVarCss("uigap-half"), normal: getVarCss("uigap"), roomy: getVarCss("uigap-double") };
+const TIGHTER: Record<Spacing, string> = { tight: getVarCss("uigap-onefourth"), normal: getVarCss("uigap-half"), roomy: getVarCss("uigap") };
+
+/** What a column tells its items about its spacing (render.module.css): words under words sit one step closer. */
+function flow(spacing: Spacing): JSX.CSSProperties {
+    return { "--builder-gap": GAP[spacing], "--builder-tight": TIGHTER[spacing] };
 }
 
 /** A container's children, keyed on their ids; while editing, an empty one says what to do. */
@@ -157,18 +168,17 @@ function Sketch(): JSX.Element {
     );
 }
 
-/** Components that keep their own size in a row and follow Align in a column; everything else takes its share. */
-const INLINE = new Set(["button", "badge", "icon", "link"]);
-/** Components that are tiles: a tile's width in a column, following Align, and their share in a row. */
-const TILE = new Set(["stat"]);
-
-/** A node's share of its container: see render.module.css. */
-function layout(type: string, axis: Axis): string | undefined {
-    const inline = INLINE.has(type);
-    if (axis === "row") return inline ? styles.inlineInRow : specOf(type).children ? styles.containerInRow : styles.blockInRow;
-    if (inline) return undefined;
-    return TILE.has(type) ? styles.tile : styles.block;
+/** A node's box in its container: see render.module.css. */
+function layout(node: PageNode, axis: Axis): string | undefined {
+    const spec = specOf(node.type);
+    if (axis === "row") {
+        if (spec.size === "own") return styles.ownInRow;
+        return spec.children || spec.size === "tile" ? styles.fillInRow : styles.blockInRow;
+    }
+    return cx(spec.size === "own" ? undefined : spec.size === "tile" ? styles.tile : styles.block, spec.prose && styles.prose, isRow(node) && styles.rowBox);
 }
+
+const isRow = (node: PageNode) => node.type === STACK && axisOf(node) === "row";
 
 function PlainItem(props: ItemProps): JSX.Element {
     return (
@@ -189,7 +199,7 @@ function Node(props: { id: string; spacing: Spacing; align: Align; axis: Axis })
     const Item = source.Item ?? PlainItem;
     return (
         <Show when={node() && (source.editing || !unmet())}>
-            <Item id={props.id} unmet={unmet()} class={cx(styles.item, layout(node()!.type, props.axis), unmet() && styles.unmet)}>
+            <Item id={props.id} unmet={unmet()} class={cx(styles.item, layout(node()!, props.axis), unmet() && styles.unmet)}>
                 <Dynamic component={VIEWS[node()!.type] ?? Unknown} node={() => node()!} spacing={props.spacing} align={props.align} />
             </Item>
         </Show>
@@ -325,7 +335,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
     badge: (props) => {
         const r = read(props);
         return (
-            <PaperBadge variant={r.choice<PaperRole>("tone")} icon={r.icon()}>
+            <PaperBadge class={styles.badge} variant={r.choice<PaperRole>("tone")} icon={r.icon()}>
                 {r.text("text")}
             </PaperBadge>
         );
@@ -371,7 +381,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         return (
             <Raised on={r.prop("raised") === true} still fullWidth colorless>
                 <PaperCard surface={r.choice<PaperCardSurface>("background")} padding={SPACING[spacing()]}>
-                    <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]}>
+                    <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]} style={flow(spacing())}>
                         <InCard.Provider value={true}>
                             <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
                         </InCard.Provider>
@@ -386,21 +396,16 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         return <PaperSpacer size={SPACING[r.choice<Spacing>("size")]} />;
     },
     [STACK]: (props) => {
-        const row = () => axisOf(props.node()) === "row";
         // a row of buttons, badges and tiles wraps when narrow, as words do (tiles two to a line on a
-        // phone); a row with anything bigger stacks
-        const wraps = () => props.node().children!.every((child) => INLINE.has(child.type) || TILE.has(child.type));
+        // phone); a row with anything bigger stacks (render.module.css)
+        const wraps = () => props.node().children!.every((child) => specOf(child.type).size !== undefined);
         return (
-            <PaperFlex
-                class={row() && wraps() ? styles.wrapRow : undefined}
-                direction={row() ? "row" : "column"}
-                gap={SPACING[props.spacing]}
-                align={row() ? undefined : ALIGN[props.align]}
-                wrap={row() && wraps()}
-                stackWhenNarrow={row() && !wraps()}
+            <div
+                class={cx(styles.stack, isRow(props.node()) ? styles.row : styles.column, wraps() && styles.wraps)}
+                style={{ ...flow(props.spacing), "--builder-align": ALIGN[props.align] }}
             >
                 <Children of={props.node} spacing={props.spacing} align={props.align} empty="" />
-            </PaperFlex>
+            </div>
         );
     },
 };

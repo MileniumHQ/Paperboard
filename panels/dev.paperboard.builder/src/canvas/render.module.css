@@ -5,16 +5,18 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+    max-width: 100%;
 }
 
-/* In a column, a block (a card, text) takes the whole width and an
-   inline thing (a button, a badge) keeps its own size and follows the
-   container's Align. In a row, blocks share the width evenly: a container
-   (a card, a column) fills the row's height so cards side by side line up,
-   and anything else keeps its own height, so its box is what it draws.
-   fit-content rather than align-self, so a row stacked when narrow still
-   gives each block the whole width. Inline things keep their size at the
-   top. */
+/* a badge holds whatever the owner wrote: a long one wraps rather than
+   running off a phone's edge */
+.item .badge {
+    white-space: normal;
+    text-wrap: balance;
+}
+
+/* In a column, a block (a card, text) takes the whole width, and what
+   keeps its own size (a button, a badge) follows the column's Align. */
 .block {
     align-self: stretch;
 }
@@ -24,28 +26,85 @@
     width: min(100%, var(--paper-size-card-min));
 }
 
+/* Words just under words (a headline, its subheading, a line of text)
+   read as one passage: they sit a step closer than the column's spacing.
+   The column says both lengths (flow() in render.tsx). */
+.prose + .prose {
+    margin-block-start: calc(var(--builder-tight) - var(--builder-gap));
+}
+
+/* A stack lays its items out with its container's spacing. */
+.stack {
+    display: flex;
+    gap: var(--builder-gap);
+}
+
+.column {
+    flex-direction: column;
+    align-items: var(--builder-align);
+}
+
+/* A row's items line up on their middles, whatever their heights, and the
+   row as a whole follows its container's Align: a centered page's row of
+   buttons is centered. Blocks share the width evenly; a container (a card,
+   a column) or a tile fills the row's height, so cards and stats side by
+   side line up; what keeps its own size takes only that. */
+.row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: var(--builder-align);
+}
+
+.wraps {
+    flex-wrap: wrap;
+}
+
 .blockInRow {
     flex: 1 1 0;
-    height: fit-content;
 }
 
-.containerInRow {
+.fillInRow {
     flex: 1 1 0;
+    align-self: stretch;
 }
 
-.containerInRow > * {
+.fillInRow > * {
     flex: 1 1 auto;
+}
+
+.ownInRow {
+    flex: 0 1 auto;
 }
 
 /* in a row that wraps, a tile is at least half a tile wide: four share a
    page's row, two share a phone's */
-.wrapRow > .blockInRow {
+.wraps > .fillInRow {
     flex-basis: calc(var(--paper-size-card-min) / 2);
 }
 
-.inlineInRow {
-    flex: 0 1 auto;
-    align-self: flex-start;
+/* A row with anything bigger than buttons and tiles stacks when its box is
+   narrower than a panel's compact width (PAPER_PANEL_COMPACT_WIDTH): blocks
+   take the whole width, and the rest still follows Align. The row's own box
+   is the container, so a phone-width page stacks it in the editor too. */
+.rowBox {
+    container-type: inline-size;
+}
+
+/* paper-literal-ok: PAPER_PANEL_COMPACT_WIDTH; a container query can't read a token */
+@container (width < 520px) {
+    .row:not(.wraps) {
+        flex-direction: column;
+        align-items: var(--builder-align);
+    }
+
+    .row:not(.wraps) > * {
+        flex: 0 0 auto;
+    }
+
+    .row:not(.wraps) > .blockInRow,
+    .row:not(.wraps) > .fillInRow {
+        align-self: stretch;
+    }
 }
 
 /* a node whose Show when doesn't hold now: still there to edit, set back */
@@ -60,15 +119,30 @@
     flex-direction: column;
 }
 
+/* the page is the box its own width is measured on */
 .page {
     flex: 1 1 auto;
     box-sizing: border-box;
+    container-type: inline-size;
 }
 
+/* a headline (PaperText's largest size, which only headlines use) steps
+   down on a phone-width page, so a few words fill a line */
+/* paper-literal-ok: PAPER_PANEL_COMPACT_WIDTH; a container query can't read a token */
+@container (width < 520px) {
+    .content {
+        --paper-text-size-12: var(--paper-text-size-9);
+    }
+}
+
+/* the page's spacing sits around its content on every side, inside the
+   page rather than around it, so what spans the page edge to edge can */
 .content {
     width: 100%;
-    max-width: var(--paper-page-width);
+    box-sizing: border-box;
+    max-width: calc(var(--paper-page-width) + 2 * var(--builder-page-padding));
     margin-inline: auto;
+    padding-inline: var(--builder-page-padding);
 }
 
 /* a library thumbnail: the component at its own size, shrunk, inert, and
