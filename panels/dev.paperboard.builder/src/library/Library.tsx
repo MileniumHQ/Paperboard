@@ -151,26 +151,29 @@ export function Library() {
 function ComponentCard(props: { spec: ComponentSpec; onAdd: () => void }) {
     const editor = useEditor();
     let dragged = () => false;
+    // nothing can be added until the page's document is here to add it to
+    const ready = () => editor.document() !== undefined;
     return (
         <PaperFlex
             direction="column"
             role="button"
             tabIndex={0}
+            aria-disabled={!ready()}
             aria-label={t("library.add", { component: props.spec.label() })}
             title={props.spec.label()}
             class={styles.card}
             gap="onefourth"
             onPointerDown={(e: PointerEvent) => {
-                if (e.button !== 0) return;
+                if (e.button !== 0 || !ready()) return;
                 dragged = followPress(e, props.spec.type, editor);
             }}
             onClick={() => {
-                if (!dragged()) props.onAdd();
+                if (!dragged() && ready()) props.onAdd();
             }}
             onKeyDown={(e: KeyboardEvent) => {
                 if (e.key !== "Enter" && e.key !== " ") return;
                 e.preventDefault();
-                props.onAdd();
+                if (ready()) props.onAdd();
             }}
         >
             <PaperFlex direction="column" align="center" justify="center" padding="half" class={styles.thumb}>

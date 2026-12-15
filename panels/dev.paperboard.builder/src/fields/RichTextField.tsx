@@ -22,6 +22,7 @@ export function RichTextField(props: {
 }) {
     const tokens = createMemo(() => richTextToTokens(props.value));
     const options = createMemo(() => props.values.map((value) => ({ token: value.name, description: typeLabel(value.type), icon: "data_object" })));
+    const declared = createMemo(() => new Set(props.values.map((value) => value.name)));
     return (
         <PaperTokenInput
             fullWidth
@@ -31,7 +32,7 @@ export function RichTextField(props: {
             color="panel-blocks"
             listLabel={t("fields.richText.pickerLabel")}
             emptyText={t("values.none")}
-            onChange={(next) => props.onChange(tokensToRichText(next))}
+            onChange={(next) => props.onChange(tokensToRichText(next, declared()))}
         />
     );
 }

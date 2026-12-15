@@ -48,11 +48,16 @@ describe("rich text as token text", () => {
     test("a value is a token and back, text untouched", () => {
         const text: RichText = [{ text: "Online: " }, { value: "players" }, { text: "\nUp " }, { value: "uptime" }];
         expect(richTextToTokens(text)).toEqual([{ text: "Online: " }, { token: "players" }, { text: "\nUp " }, { token: "uptime" }]);
-        expect(tokensToRichText(richTextToTokens(text))).toEqual(text);
+        expect(tokensToRichText(richTextToTokens(text), new Set(["players", "uptime"]))).toEqual(text);
     });
 
     test("adjacent values stay two", () => {
-        expect(tokensToRichText([{ token: "a" }, { token: "b" }])).toEqual([{ value: "a" }, { value: "b" }]);
+        expect(tokensToRichText([{ token: "a" }, { token: "b" }], new Set(["a", "b"]))).toEqual([{ value: "a" }, { value: "b" }]);
+    });
+
+    test("a value the page doesn't declare stays as the text it reads as", () => {
+        expect(tokensToRichText([{ text: "Hi " }, { token: "guest" }, { text: ", " }, { token: "name" }], new Set(["name"]))).toEqual([{ text: "Hi {guest}, " }, { value: "name" }]);
+        expect(tokensToRichText([{ token: "a" }, { token: "b" }], new Set())).toEqual([{ text: "{a}{b}" }]);
     });
 });
 

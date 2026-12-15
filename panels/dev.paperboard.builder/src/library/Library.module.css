@@ -42,6 +42,12 @@
     border-radius: var(--paper-border-radius-half);
 }
 
+/* no page loaded to add it to */
+.card[aria-disabled="true"] {
+    cursor: default;
+    opacity: var(--paper-opacity-disabled);
+}
+
 .card:focus-visible {
     outline: var(--paper-focus-ring);
     outline-offset: var(--paper-focus-offset);
@@ -64,7 +70,7 @@
 }
 
 @media (hover: hover) {
-    .card:hover .thumb {
+    .card:not([aria-disabled="true"]):hover .thumb {
         border-color: var(--paper-primary);
     }
 }
