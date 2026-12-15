@@ -64,16 +64,40 @@ export type CloudApi = ReturnType<typeof createCloudApi>;
 export function createCloudApi(options: CloudApiOptions) {
     // the cookie's session, named on each change so a page can't be driven by another site
     let sessionId: string | null = null;
+    // one monotonic generation across every auth transition (sign in, sign out, switch):
+    // answers from an older generation never overwrite the current session identity
+    let generation = 0;
 
-    async function request<T>(codec: Codec<T>, method: string, path: string, body?: object): Promise<T> {
+    const reset = () => {
+        generation++;
+        sessionId = null;
+    };
+
+    const commitSession = (gen: number, next: string): void => {
+        if (gen !== generation) return;
+        if (sessionId !== next) {
+            generation++;
+            sessionId = next;
+        }
+    };
+
+    async function request<T>(
+        codec: Codec<T>,
+        method: string,
+        path: string,
+        body?: object,
+        authOverride?: { sessionId?: string | null; token?: string | null },
+    ): Promise<T> {
+        const gen = generation;
         const current = sessionId;
         const sent: Record<string, string> = {};
         if (body !== undefined) sent["content-type"] = "application/json";
         if (options.auth.kind === "bearer") {
-            const token = await options.auth.token();
+            const token = authOverride !== undefined ? authOverride.token : await options.auth.token();
             if (token) sent.authorization = `Bearer ${token}`;
-        } else if (sessionId) {
-            sent["x-paperboard-session"] = sessionId;
+        } else {
+            const headerSession = authOverride !== undefined ? authOverride.sessionId : sessionId;
+            if (headerSession) sent["x-paperboard-session"] = headerSession;
         }
         let response: Response;
         try {
@@ -92,7 +116,10 @@ export function createCloudApi(options: CloudApiOptions) {
         });
         if (!response.ok) {
             const code = errorCode(data);
-            if (response.status === 401 && code === "unauthenticated" && current && current === sessionId) options.onSignedOut?.();
+            if (response.status === 401 && code === "unauthenticated" && gen === generation && current && current === sessionId) {
+                reset();
+                options.onSignedOut?.();
+            }
             throw new CloudApiError(response.status, code);
         }
         try {
@@ -103,58 +130,76 @@ export function createCloudApi(options: CloudApiOptions) {
         }
     }
 
-    // every answer with the account's state names the session it is for
-    const withState = async <T extends { state?: CloudAccountState }>(answer: Promise<T>): Promise<T> => {
-        const got = await answer;
-        if (got.state) sessionId = got.state.session.id;
+    // every answer with the account's state names the session it is for; drop late answers from older generations
+    const withState = async <T extends { state?: CloudAccountState }>(run: () => Promise<T>): Promise<T> => {
+        const gen = generation;
+        const got = await run();
+        if (got.state) commitSession(gen, got.state.session.id);
         return got;
     };
-    const state = (answer: Promise<{ state: CloudAccountState }>) => withState(answer).then((got) => got.state);
+    const state = (run: () => Promise<{ state: CloudAccountState }>) => withState(run).then((got) => got.state);
 
     return {
         origin: options.origin,
+        generation: () => generation,
+        reset,
         account: async () => {
+            const gen = generation;
             const got = await request(accountState, "GET", "/v1/account");
-            sessionId = got.session.id;
+            commitSession(gen, got.session.id);
             return got;
         },
-        logout: () => request(okAnswer, "POST", "/v1/auth/logout").then(() => void (sessionId = null)),
+        logout: async () => {
+            const previousSession = sessionId;
+            const pendingToken = options.auth.kind === "bearer" ? Promise.resolve(options.auth.token()) : null;
+            // Clear local session identity before awaiting Cloud so a slow/failing logout never leaves it active.
+            reset();
+            const token = pendingToken ? await pendingToken : null;
+            await request(okAnswer, "POST", "/v1/auth/logout", undefined, { sessionId: previousSession, token });
+        },
         emailStart: (email: string, intent: "signup" | "recovery" | "change_email") =>
             request(object({ ok: bool, challengeId: text(128), expiresAt: int(0) }), "POST", "/v1/auth/email/start", { email, intent }),
         emailVerify: (challengeId: string, code: string, reauthToken?: string) =>
-            withState(request(object({ signupToken: optional(id), email: optional(text(320)), state: optional(accountState) }), "POST", "/v1/auth/email/verify", { challengeId, code, reauthToken })),
+            withState(() => request(object({ signupToken: optional(id), email: optional(text(320)), state: optional(accountState) }), "POST", "/v1/auth/email/verify", { challengeId, code, reauthToken })),
         registerOptions: (body: { signupToken?: string; reauthToken?: string }) =>
             request(registration, "POST", "/v1/auth/passkey/register/options", body),
         registerVerify: (challengeId: string, name: string, payload: WebAuthnRegistrationPayload) =>
-            state(request(changedState, "POST", "/v1/auth/passkey/register/verify", { challengeId, name, payload })),
+            state(() => request(changedState, "POST", "/v1/auth/passkey/register/verify", { challengeId, name, payload })),
         loginOptions: (email?: string) => request(login, "POST", "/v1/auth/passkey/login/options", { email }),
         loginVerify: (challengeId: string, payload: WebAuthnAssertionPayload) =>
-            state(request(changedState, "POST", "/v1/auth/passkey/login/verify", { challengeId, payload })),
+            state(() => request(changedState, "POST", "/v1/auth/passkey/login/verify", { challengeId, payload })),
         reauthOptions: (action: CloudSensitiveAction) => request(reauth, "POST", "/v1/auth/reauth/options", { action }),
         reauthVerify: (challengeId: string, action: CloudSensitiveAction, payload: WebAuthnAssertionPayload) =>
             request(object({ reauthToken: id, expiresAt: int(0) }), "POST", "/v1/auth/reauth/verify", { challengeId, action, payload }),
         deviceInfo: (approvalId: string) => request(deviceApprovalInfo, "GET", `/v1/auth/device/info?approvalId=${encodeURIComponent(approvalId)}`),
         devicePasskeys: async (approvalId: string, credentialId: string) =>
             untrusted((await request(object({ passkeys: reportedPasskeys }), "POST", "/v1/auth/device/passkeys", { approvalId, credentialId })).passkeys),
-        deviceApprove: (body: DeviceApproveRequest) => state(request(changedState, "POST", "/v1/auth/device/approve", body)),
+        deviceApprove: (body: DeviceApproveRequest) => state(() => request(changedState, "POST", "/v1/auth/device/approve", body)),
         deviceDeny: (approvalId: string) => request(okAnswer, "POST", "/v1/auth/device/deny", { approvalId }),
 
-        renamePasskey: (id: string, name: string) => state(request(changedState, "PATCH", `/v1/account/passkeys/${encodeURIComponent(id)}`, { name })),
+        renamePasskey: (id: string, name: string) => state(() => request(changedState, "PATCH", `/v1/account/passkeys/${encodeURIComponent(id)}`, { name })),
         /** null when it was the passkey this session signed in with: Cloud signed it out */
         removePasskey: async (id: string, reauthToken: string): Promise<CloudAccountState | null> => {
-            const got = await withState(request(object({ ok: optional(bool), state: optional(accountState), sessionRevoked: optional(bool) }), "DELETE", `/v1/account/passkeys/${encodeURIComponent(id)}`, { reauthToken }));
+            const gen = generation;
+            const got = await withState(() => request(object({ ok: optional(bool), state: optional(accountState), sessionRevoked: optional(bool) }), "DELETE", `/v1/account/passkeys/${encodeURIComponent(id)}`, { reauthToken }));
             if (got.state) return got.state;
             if (!got.sessionRevoked) throw new CloudApiError(200, "unreadable");
+            if (gen === generation) reset();
             return null;
         },
-        renameSession: (id: string, name: string) => state(request(changedState, "PATCH", `/v1/account/sessions/${encodeURIComponent(id)}`, { name })),
-        revokeSession: (id: string) => state(request(changedState, "DELETE", `/v1/account/sessions/${encodeURIComponent(id)}`)),
-        revokeOtherSessions: (reauthToken: string) => state(request(changedState, "POST", "/v1/account/sessions/revoke-others", { reauthToken })),
-        deleteAccount: (reauthToken: string) => request(okAnswer, "DELETE", "/v1/account", { reauthToken }),
+        renameSession: (id: string, name: string) => state(() => request(changedState, "PATCH", `/v1/account/sessions/${encodeURIComponent(id)}`, { name })),
+        revokeSession: (id: string) => state(() => request(changedState, "DELETE", `/v1/account/sessions/${encodeURIComponent(id)}`)),
+        revokeOtherSessions: (reauthToken: string) => state(() => request(changedState, "POST", "/v1/account/sessions/revoke-others", { reauthToken })),
+        deleteAccount: async (reauthToken: string) => {
+            const gen = generation;
+            const got = await request(okAnswer, "DELETE", "/v1/account", { reauthToken });
+            if (gen === generation) reset();
+            return got;
+        },
 
-        subscribe: (planId: CloudPlanId, revision: number) => state(request(changedState, "POST", "/v1/billing/subscribe", { planId, revision })),
-        cancel: (revision: number) => state(request(changedState, "POST", "/v1/billing/cancel", { revision })),
-        resume: (revision: number) => state(request(changedState, "POST", "/v1/billing/resume", { revision })),
+        subscribe: (planId: CloudPlanId, revision: number) => state(() => request(changedState, "POST", "/v1/billing/subscribe", { planId, revision })),
+        cancel: (revision: number) => state(() => request(changedState, "POST", "/v1/billing/cancel", { revision })),
+        resume: (revision: number) => state(() => request(changedState, "POST", "/v1/billing/resume", { revision })),
         paymentPortal: async () => {
             const got = await request(portalAnswer, "POST", "/v1/billing/payment-portal");
             const url = billingUrl(got.url, [window.location.origin], "portal");
