@@ -11,14 +11,15 @@ import {
     type ParentProps,
 } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
+import type { PaperSymbol } from "../../symbols";
 import { PaperText } from "../PaperText";
 import { useSlidePageTitle } from "../../contexts/slidePage";
 import { cx } from "../../utils/cx";
 
 export interface PaperPageHeaderProps
     extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title"> {
-    /** Icon glyph name or custom element shown before the title. */
-    icon?: JSX.Element | string;
+    /** shown before the title: a string is a PaperSymbol (an icon name, an emoji or a monogram) */
+    icon?: JSX.Element | PaperSymbol;
     title: JSX.Element | string;
     subtitle?: JSX.Element | string;
     /** When the actions wrap under the title, center both rows. */
@@ -113,7 +114,7 @@ export function PaperPageHeader(props: ParentProps<PaperPageHeaderProps>) {
                     <div class={styles.heading} ref={headingRef}>
                         <Show when={titleShown() && icon()}>
                             <span class={styles.icon}>
-                                {typeof icon() === "string" ? <PaperIcon>{icon()}</PaperIcon> : icon()}
+                                {typeof icon() === "string" ? <PaperIcon symbol={icon() as string} /> : icon()}
                             </span>
                         </Show>
                         <div class={styles.text}>

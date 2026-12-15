@@ -80,7 +80,7 @@ export function Example() {
                         <td><PaperCode>icon</PaperCode></td>
                         <td><PaperCode>JSX.Element | string</PaperCode></td>
                         <td>No default (no icon)</td>
-                        <td>The leading icon, in the primary color. A string is a Material icon name. An element is placed before the title unchanged.</td>
+                        <td>The leading icon, in the primary color. A string is a <PaperCode>PaperSymbol</PaperCode>: an icon name, an emoji, or a monogram. An element is placed before the title unchanged.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>children</PaperCode></td>

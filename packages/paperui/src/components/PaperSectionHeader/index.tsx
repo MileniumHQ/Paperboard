@@ -1,12 +1,14 @@
 import styles from "./index.module.css";
 import { children, splitProps, Show, type JSX, type ParentProps } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
+import type { PaperSymbol } from "../../symbols";
 import { PaperText } from "../PaperText";
 import { PaperBadge } from "../PaperBadge";
 import { cx } from "../../utils/cx";
 
 export interface PaperSectionHeaderProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title"> {
-    icon?: JSX.Element | string;
+    /** a string is a PaperSymbol: an icon name, an emoji or a monogram */
+    icon?: JSX.Element | PaperSymbol;
     title: JSX.Element | string;
     /** count badge; omitted when undefined */
     count?: number;
@@ -33,7 +35,7 @@ export function PaperSectionHeader(props: ParentProps<PaperSectionHeaderProps>) 
         <div {...rest} class={className()} classList={local.classList}>
             <div class={styles.title}>
                 <Show when={icon()}>
-                    {typeof icon() === "string" ? <PaperIcon class={styles.icon}>{icon()}</PaperIcon> : icon()}
+                    {typeof icon() === "string" ? <PaperIcon class={styles.icon} symbol={icon() as string} /> : icon()}
                 </Show>
                 <PaperText preset="heading">
                     {local.title}

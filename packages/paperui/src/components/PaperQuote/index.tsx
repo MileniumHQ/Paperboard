@@ -1,6 +1,7 @@
 import styles from "./index.module.css";
 import { children, splitProps, Show, type JSX, type ParentProps } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
+import type { PaperSymbol } from "../../symbols";
 import { PaperText } from "../PaperText";
 import { PaperButton } from "../PaperButton";
 import { roleVars, isPaperRole } from "../../utils/colors";
@@ -12,7 +13,8 @@ export type PaperQuoteVariant = "monochrome" | PaperRole;
 
 export interface PaperQuoteProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title"> {
     variant?: PaperQuoteVariant;
-    icon?: JSX.Element | string;
+    /** a string is a PaperSymbol: an icon name, an emoji or a monogram */
+    icon?: JSX.Element | PaperSymbol;
     title?: JSX.Element | string;
     /** shows a close button: for a notice that outlives the moment it reports */
     onDismiss?: () => void;
@@ -49,7 +51,7 @@ export function PaperQuote(props: ParentProps<PaperQuoteProps>) {
         >
             <Show when={icon()}>
                 <div class={styles.quoteIcon}>
-                    {typeof icon() === "string" ? <PaperIcon>{icon()}</PaperIcon> : icon()}
+                    {typeof icon() === "string" ? <PaperIcon symbol={icon() as string} /> : icon()}
                 </div>
             </Show>
 

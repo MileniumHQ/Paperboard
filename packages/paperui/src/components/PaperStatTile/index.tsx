@@ -1,6 +1,7 @@
 import styles from "./index.module.css";
 import { children, splitProps, Show, type JSX } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
+import type { PaperSymbol } from "../../symbols";
 import { PaperText } from "../PaperText";
 import { PaperProgress } from "../PaperProgress";
 import { roleVars, isPaperRole } from "../../utils/colors";
@@ -16,7 +17,8 @@ export interface PaperStatTileMeter {
 }
 
 export interface PaperStatTileProps extends JSX.HTMLAttributes<HTMLDivElement> {
-    icon?: JSX.Element | string;
+    /** a string is a PaperSymbol: an icon name, an emoji or a monogram */
+    icon?: JSX.Element | PaperSymbol;
     label: JSX.Element | string;
     value: JSX.Element | string;
     /** tints the icon chip (health, food, danger) */
@@ -65,7 +67,7 @@ export function PaperStatTile(props: PaperStatTileProps) {
         >
             <Show when={icon()}>
                 <span class={iconClass()}>
-                    {typeof icon() === "string" ? <PaperIcon zeroHeight>{icon()}</PaperIcon> : icon()}
+                    {typeof icon() === "string" ? <PaperIcon zeroHeight symbol={icon() as string} /> : icon()}
                 </span>
             </Show>
             <div class={styles.text}>
