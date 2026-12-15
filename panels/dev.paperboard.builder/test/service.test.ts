@@ -1,0 +1,118 @@
+// Run the bundled service through Paperboard's registry, including its own
+// private calls. Only the test daemon's loopback socket is used.
+import "testkit/setup";
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { startCrane, type CraneProcess } from "testkit/crane";
+import { dataDir } from "testkit/fs";
+import { installPanelFiles, serviceCall, stateRead } from "testkit/panels";
+import type { Rpc } from "testkit/rpc";
+import { TEST_TIMEOUT_MS, waitFor } from "testkit/wait";
+import { PANEL_ID } from "../src/lib/contract";
+import { createDocument, createNode } from "../src/lib/document";
+
+setDefaultTimeout(TEST_TIMEOUT_MS);
+const dir = dataDir();
+let daemon: CraneProcess;
+let rpc: Rpc;
+async function start() {
+    daemon = await startCrane({ dataDir: dir });
+    rpc = await daemon.rpc();
+    await waitFor("Builder to start", async () => !(await rpc.call("blocks:call", stateRead(PANEL_ID))).error);
+}
+async function stop() {
+    await rpc?.close();
+    await daemon?.stop();
+}
+beforeAll(async () => {
+    const service = `import ${JSON.stringify(join(import.meta.dir, "../src/service.ts"))};`;
+    await installPanelFiles(dir, { id: PANEL_ID, service });
+    await start();
+});
+afterAll(stop);
+
+async function call(method: string, input: unknown) {
+    return (await rpc.ok("blocks:call", serviceCall(PANEL_ID, method, input))).result;
+}
+async function block(entry: string, inputs = {}, choices?: string | true) {
+    return (await rpc.ok("blocks:call", { panelId: PANEL_ID, entry, request: { inputs, choices } })).result;
+}
+const create = (name: string) => call("createPage", { name });
+const live = (key: string) => block("value.panel-state-key", { field: "values", key });
+
+test("saves in order, rejects broken trees and keeps the last good document", async () => {
+    const id = await create("Page");
+    const documents = Array.from({ length: 12 }, () => createDocument());
+    await Promise.all(documents.map((document) => call("savePage", { id, document })));
+    const document = documents.at(-1)!;
+    expect(await call("loadPage", { id })).toEqual(document);
+    for (const child of [
+        { ...createNode("text"), type: "unknown" },
+        { ...createNode("text"), children: [] },
+        { ...createNode("text"), event: "untrusted" },
+        { ...createNode("text"), id: document.root.id },
+        { ...createNode("text"), props: { text: [{ value: "Undeclared" }] } },
+        { ...createNode("stack"), props: { direction: "diagonal" }, children: [createNode("button")] },
+    ]) {
+        const broken = { ...document, root: { ...document.root, children: [child] } };
+        await expect(call("savePage", { id, document: broken })).rejects.toThrow();
+    }
+    expect(await call("loadPage", { id })).toEqual(document);
+    await call("closePage", { id });
+});
+
+test("only declared button events are offered and fired", async () => {
+    const page = await create("Controls");
+    const document = createDocument();
+    const event = "Refresh";
+    const button = { ...createNode("button"), event };
+    document.root.children = [{ ...createNode("card"), children: [button] }];
+    await call("savePage", { id: page, document });
+    expect(await block("event.button-pressed", { page }, "event")).toEqual([{ label: event, value: event }]);
+    const source = `blocks:${PANEL_ID}:event.button-pressed`;
+    await rpc.ok("events:subscribe", { events: [source] });
+    await expect(call("fireEvent", { page, event: "Other" })).rejects.toThrow("Other");
+    await call("fireEvent", { page, event });
+    await waitFor("the button press", () => rpc.events(source).length);
+    await call("savePage", { id: page, document: createDocument() });
+    await expect(call("fireEvent", { page, event })).rejects.toThrow(event);
+    expect(rpc.events(source).map((frame) => frame.payload)).toEqual([{ page, event }]);
+    await call("closePage", { id: page });
+});
+
+test("typed values survive saves and restart, then disappear with their page", async () => {
+    const page = await create("First");
+    const other = await create("Second");
+    await call("renamePage", { id: page, name: "Dashboard" });
+    await expect(call("reorderPages", { ids: [page, page] })).rejects.toThrow();
+    await call("reorderPages", { ids: [other, page] });
+    const document = createDocument();
+    document.values = [{ name: "Count", type: "number" }, { name: "Names", type: "list" }, { name: "Title", type: "text" }];
+    const save = () => call("savePage", { id: page, document });
+    await save();
+    expect(await live(page)).toEqual({});
+    expect(await block("command.set-page-value", { page }, "name")).toEqual(document.values.map(({ name }) => ({ label: name, value: name })));
+    const set = (name: string, value: unknown) => block("command.set-page-value", { page, name, value });
+    await expect(set("Count", "1")).rejects.toThrow("Count");
+    await expect(set("Names", [1])).rejects.toThrow("Names");
+    await expect(set("Missing", 2)).rejects.toThrow();
+    await Promise.all([set("Count", 0), save(), set("Names", ["Ada"]), set("Title", "Hello")]);
+    await block("command.clear-page-value", { page, name: "Title" });
+    expect(await block("value.page-value", { page, name: "Title" })).toBeNull();
+    await stop();
+    await start();
+    expect(await block("value.list-pages")).toEqual([other, page]);
+    expect(await block("type.page", {}, true)).toEqual([{ label: "Second", value: other }, { label: "Dashboard", value: page }]);
+    expect(await call("loadPage", { id: page })).toEqual(document);
+    expect(await block("value.page-value", { page, name: "Count" })).toBe(0);
+    expect(await live(page)).toEqual({ Count: { type: "number", value: 0 }, Names: { type: "list", value: ["Ada"] } });
+    document.values = [{ name: "Count", type: "text" }];
+    await save();
+    expect(await live(page)).toEqual({});
+    await set("Count", "one");
+    await Promise.all([save(), call("closePage", { id: page })]);
+    expect(await live(page)).toBeNull();
+    await expect(save()).rejects.toThrow(page);
+    expect(existsSync(join(dir, "files", PANEL_ID, `page-${page}.json`))).toBe(false);
+});
