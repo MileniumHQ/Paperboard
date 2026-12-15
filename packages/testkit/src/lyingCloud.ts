@@ -8,7 +8,7 @@
 // invariant: whatever Cloud does in a scenario, trust reads the same after.
 import type { WebAuthnAssertionPayload, WebAuthnRegistrationPayload } from "@mileniumhq/paperapi/cloud";
 import { base64UrlDecode, base64UrlEncode, concatBytes, sha256 } from "@mileniumhq/paperapi/cloud";
-import { canonBytes, meshIdOf } from "@mileniumhq/paperapi/cloud/trust";
+import { canonBytes, meshIdOf, openMeshFacts, sealMeshFacts, type VerifiedMeshFacts } from "@mileniumhq/paperapi/cloud/trust";
 
 // ---------------------------------------------------------------------------
 // The HTTP side
@@ -111,6 +111,26 @@ export async function forgedRotation(handover: { record: { record: ForgedRecord 
 	const key = await keyOfItsOwn();
 	const record = await recordOfItsOwn(key, { ...handover.record.record, epoch }, lineage);
 	return { ...structuredClone(handover), key: key.pkcs8, record };
+}
+
+/** a computer of a mesh, as far as sealing its facts goes */
+interface FactsSayer {
+	computerId(): string;
+	meshView(): { meshId: string };
+	meshSecretBytes(): Uint8Array;
+	getIdentityKeyPair(): Promise<{ publicKeyBase64Url: string; privateKey: CryptoKey }>;
+}
+
+/** what `by` tells its mesh through Cloud, sealed with its own keys and opened as another computer of the mesh would */
+export async function saidThroughCloud(by: FactsSayer, facts: { record: unknown; revokedGrants?: unknown; grantsRefusedUntil?: unknown }): Promise<VerifiedMeshFacts> {
+	const meshId = by.meshView().meshId;
+	const meshSecret = by.meshSecretBytes();
+	const identity = await by.getIdentityKeyPair();
+	const envelope = await sealMeshFacts({
+		meshId, computerId: by.computerId(), version: 1, now: Date.now(), meshSecret, identityKey: identity.privateKey,
+		facts: { lines: [], revokedGrants: [], grantsRefusedUntil: 0, ...facts },
+	});
+	return openMeshFacts({ envelope, meshId, meshSecret, signerKey: identity.publicKeyBase64Url });
 }
 
 /** every lie a route's answer should survive: errors, redirect, replay, oversize, and each field swapped */

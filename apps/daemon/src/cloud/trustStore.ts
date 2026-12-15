@@ -68,6 +68,7 @@ import {
     type VerifiedLinkApproval,
     type VerifiedLinkRecord,
     type VerifiedMcpGrant,
+    type VerifiedMeshFacts,
 } from "@mileniumhq/paperapi/cloud/trust";
 import { base64UrlDecode, base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import { logger } from "../core/logger";
@@ -181,6 +182,14 @@ const meshHandover = object({
     record: (value: unknown) => value,
     endorsement: nullable(endorsementCodec),
     removedHere: list(removedPasskey, MESH_REMOVED_MAX),
+    revokedGrants: list(revokedGrant, REVOKED_MAX),
+    grantsRefusedUntil: int(0),
+});
+/** the trust a computer of the mesh tells through Cloud; its lines are the shared list's to read */
+const trustFacts = object({
+    lines: (value: unknown) => value,
+    // checked against this mesh's key by the door
+    record: (value: unknown) => value,
     revokedGrants: list(revokedGrant, REVOKED_MAX),
     grantsRefusedUntil: int(0),
 });
@@ -517,16 +526,19 @@ export class CloudTrustStore {
     }
 
     /**
-     * A computer of this same mesh's signed record and revocations (with until
-     * when it refuses every grant), as they reached here through Cloud: the
-     * record must verify under this mesh's key, and settles as a paired
-     * computer's does. Whether anything changed.
+     * What a computer of this same mesh said through Cloud: its signed record
+     * and revocations (with until when it refuses every grant). The record
+     * must verify under this mesh's key, and settles as a paired computer's
+     * does. Whether anything changed.
      */
-    takeRecord(signed: Untrusted, revoked: Untrusted, refusedUntil: Untrusted): Promise<boolean> {
+    takeRecord(said: VerifiedMeshFacts): Promise<boolean> {
         return this.serial(async () => {
             const mine = this.current();
-            const record = await verifyLinkRecord({ signed, meshKey: mine.meshKey });
-            const changed = this.takeRevocations(decode(list(revokedGrant, REVOKED_MAX), revoked, "revokedGrants"), decode(int(0), refusedUntil, "grantsRefusedUntil"));
+            const { meshId, facts } = Verified.expect(said, "mesh_facts");
+            if (meshId !== mine.meshKey.meshId) throw new CloudContractError("wrong_target", "facts.meshId", "facts of another mesh");
+            const told = decode(trustFacts, facts, "facts");
+            const record = await verifyLinkRecord({ signed: untrusted(told.record), meshKey: mine.meshKey });
+            const changed = this.takeRevocations(told.revokedGrants, told.grantsRefusedUntil);
             const next = await settleRelayedRecord(mine, record);
             if (next === mine.record) return changed;
             await this.#take({ ...mine, record: next });

@@ -59,7 +59,7 @@ import { ml_kem768, x25519Pair, x25519Shared } from "./hybrid";
 // Verified: proof that a check in this file passed
 // ---------------------------------------------------------------------------
 
-export type VerifiedKind = "passkey" | "registration" | "link_approval" | "link_record" | "listing" | "session" | "computer" | "mcp_grant";
+export type VerifiedKind = "passkey" | "registration" | "link_approval" | "link_record" | "listing" | "session" | "computer" | "mcp_grant" | "mesh_facts";
 
 // only this module holds it, so only this module can construct a Verified, even through a cast
 const MINT_TOKEN: unique symbol = Symbol("verified-mint");
@@ -116,6 +116,8 @@ export type VerifiedListing = Verified<"listing", { computer: ListedComputer; me
 /** the computer a browser reached is in a mesh its owner's passkey endorsed, and signed this session */
 export type VerifiedComputer = Verified<"computer", { computerId: string; name: string; daemonKey: string; meshId: string; lineage: readonly string[]; controller: Controller; sessionDigest: string }>;
 export type VerifiedMcpGrant = Verified<"mcp_grant", { grant: McpGrant; credentialId: string }>;
+/** what a computer of mesh `meshId` sealed with the mesh secret and signed: who said it is checked, what it says is still for a codec to read */
+export type VerifiedMeshFacts = Verified<"mesh_facts", { meshId: string; computerId: string; facts: Untrusted }>;
 
 // ---------------------------------------------------------------------------
 // Purposes: every challenge a passkey ever signs
@@ -1131,9 +1133,10 @@ export async function sealMeshFacts(opts: {
 /**
  * Opens a peer's envelope: it is of this mesh, `signerKey` (the peer's identity
  * key, from this computer's own list) signed it, and it opens with the mesh
- * secret. What it says is still only `Untrusted` until a codec reads it.
+ * secret. The proof says who said it; what it says is still only `Untrusted`
+ * until a codec reads it.
  */
-export async function openMeshFacts(opts: { envelope: CloudMeshFactEnvelope; meshId: string; meshSecret: Uint8Array; signerKey: string }): Promise<Untrusted> {
+export async function openMeshFacts(opts: { envelope: CloudMeshFactEnvelope; meshId: string; meshSecret: Uint8Array; signerKey: string }): Promise<VerifiedMeshFacts> {
     const e = opts.envelope;
     if (e.meshId !== opts.meshId) throw new CloudContractError("wrong_target", "envelope.meshId", "an envelope of another mesh");
     await ed25519Verify(opts.signerKey, e.signature, meshFactsSigned(e), "envelope.signature");
@@ -1144,7 +1147,8 @@ export async function openMeshFacts(opts: { envelope: CloudMeshFactEnvelope; mes
     } catch {
         throw new CloudContractError("bad_signature", "envelope.ciphertext", "doesn't open with this mesh's secret");
     }
-    return parseJson(new TextDecoder("utf-8", { fatal: true }).decode(plain), MESH_FACTS_MAX_BYTES, "facts");
+    const facts = parseJson(new TextDecoder("utf-8", { fatal: true }).decode(plain), MESH_FACTS_MAX_BYTES, "facts");
+    return mint("mesh_facts", { meshId: e.meshId, computerId: e.computerId, facts });
 }
 
 // ---------------------------------------------------------------------------

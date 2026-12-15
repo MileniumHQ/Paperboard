@@ -6,7 +6,7 @@
 import "testkit/setup";
 import { dataDir } from "testkit/fs";
 import { waitFor } from "testkit/wait";
-import { everyLie, expectTrustUnchanged, forgedRotation, lies, lyingCloud, VirtualPasskey, installPasskeys, type LyingCloud } from "testkit/lyingCloud";
+import { everyLie, expectTrustUnchanged, forgedRotation, lies, lyingCloud, saidThroughCloud, VirtualPasskey, installPasskeys, type LyingCloud } from "testkit/lyingCloud";
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as fs from "fs";
 import * as path from "path";
@@ -453,7 +453,7 @@ describe("the mesh across paired computers", () => {
         expect(b.needsEndorsement()).toBe(true);
         await linkGenuinely(a, owner, device);
         // the endorsing record reached b through Cloud first
-        expect(await b.takeRecord(untrusted(a.handover()!.record), untrusted([]), untrusted(0))).toBe(true);
+        expect(await b.takeRecord(await saidThroughCloud(a, { record: a.handover()!.record, revokedGrants: [], grantsRefusedUntil: 0 }))).toBe(true);
         expect(b.needsEndorsement()).toBe(true);
         expect(await hand(a, b, "sync")).toBe(true);
         expect(b.needsEndorsement()).toBe(false);
@@ -541,18 +541,20 @@ describe("the mesh across paired computers", () => {
         const stranger = await freshStore();
         await linkGenuinely(stranger, owner);
         for (const signed of [stranger.handover()!.record, { ...now.record, record: { ...(now.record as { record: object }).record, epoch: 99 } }]) {
-            await expectTrustUnchanged(() => trustOf(b), () => b.takeRecord(untrusted(signed), untrusted([]), untrusted(0)));
+            await expectTrustUnchanged(() => trustOf(b), async () => b.takeRecord(await saidThroughCloud(a, { record: signed, revokedGrants: [], grantsRefusedUntil: 0 })));
         }
+        // what a computer of another mesh says isn't this mesh's to take, however it reached here
+        await expectTrustUnchanged(() => trustOf(b), async () => b.takeRecord(await saidThroughCloud(stranger, { record: stranger.handover()!.record, revokedGrants: [{ grantId: fill(12), until: Date.now() + 60_000 }] })));
         // revocations that don't read are refused with the record
-        await expectTrustUnchanged(() => trustOf(b), () => b.takeRecord(untrusted(now.record), untrusted([{ grantId: "?", until: "later" }]), untrusted(0)));
+        await expectTrustUnchanged(() => trustOf(b), async () => b.takeRecord(await saidThroughCloud(a, { record: now.record, revokedGrants: [{ grantId: "?", until: "later" }], grantsRefusedUntil: 0 })));
 
-        expect(await b.takeRecord(untrusted(now.record), untrusted([{ grantId: fill(12), until: Date.now() + 60_000 }]), untrusted(0))).toBe(true);
+        expect(await b.takeRecord(await saidThroughCloud(a, { record: now.record, revokedGrants: [{ grantId: fill(12), until: Date.now() + 60_000 }], grantsRefusedUntil: 0 }))).toBe(true);
         expect(b.isRevoked(fill(12))).toBe(true);
         // the link it makes is left out: links travel over pairing
         expect(b.isLinked()).toBe(false);
         // the older record changes nothing
-        await expectTrustUnchanged(() => trustOf(b), () => b.takeRecord(untrusted(old.record), untrusted([]), untrusted(0)));
-        expect(await b.takeRecord(untrusted(now.record), untrusted([]), untrusted(0))).toBe(false);
+        await expectTrustUnchanged(() => trustOf(b), async () => b.takeRecord(await saidThroughCloud(a, { record: old.record, revokedGrants: [], grantsRefusedUntil: 0 })));
+        expect(await b.takeRecord(await saidThroughCloud(a, { record: now.record, revokedGrants: [], grantsRefusedUntil: 0 }))).toBe(false);
     });
 
     test("a revoked grant spreads to paired computers and stays revoked", async () => {
@@ -762,22 +764,22 @@ describe("trust through Cloud alone", () => {
             // a hears more revocations than it keeps; b and c hear none of them
             const flood = (until: number) => Array.from({ length: 1024 }, () => ({ grantId: base64UrlEncode(crypto.getRandomValues(new Uint8Array(32))), until }));
             const own = untrusted(a.handover()!.record);
-            expect(await a.takeRecord(own, untrusted(flood(start + MCP_GRANT_MAX_MS)), untrusted(0))).toBe(true);
+            expect(await a.takeRecord(await saidThroughCloud(a, { record: own, revokedGrants: flood(start + MCP_GRANT_MAX_MS), grantsRefusedUntil: 0 }))).toBe(true);
             setSystemTime(new Date(start + 60_000));
-            expect(await a.takeRecord(own, untrusted(flood(start + 60_000 + MCP_GRANT_MAX_MS)), untrusted(0))).toBe(true);
+            expect(await a.takeRecord(await saidThroughCloud(a, { record: own, revokedGrants: flood(start + 60_000 + MCP_GRANT_MAX_MS), grantsRefusedUntil: 0 }))).toBe(true);
             const until = a.grantsRefusedUntil();
             expect(until).toBe(start + MCP_GRANT_MAX_MS);
             // over pairing and through Cloud alike
             expect(await hand(a, b, "sync")).toBe(true);
             expect(b.grantsRefusedUntil()).toBe(until);
             const facts = a.handover()!;
-            expect(await c.takeRecord(untrusted(facts.record), untrusted(facts.revokedGrants), untrusted(facts.grantsRefusedUntil))).toBe(true);
+            expect(await c.takeRecord(await saidThroughCloud(a, { record: facts.record, revokedGrants: facts.revokedGrants, grantsRefusedUntil: facts.grantsRefusedUntil }))).toBe(true);
             expect(c.grantsRefusedUntil()).toBe(until);
-            expect(await c.takeRecord(untrusted(facts.record), untrusted(facts.revokedGrants), untrusted(facts.grantsRefusedUntil))).toBe(false);
+            expect(await c.takeRecord(await saidThroughCloud(a, { record: facts.record, revokedGrants: facts.revokedGrants, grantsRefusedUntil: facts.grantsRefusedUntil }))).toBe(false);
             // a time that isn't one changes nothing, and none reaches past this clock's longest grant
-            await expectTrustUnchanged(() => trustOf(c), () => c.takeRecord(untrusted(facts.record), untrusted([]), untrusted("forever")));
+            await expectTrustUnchanged(() => trustOf(c), async () => c.takeRecord(await saidThroughCloud(a, { record: facts.record, revokedGrants: [], grantsRefusedUntil: "forever" })));
             const before = Date.now();
-            expect(await c.takeRecord(untrusted(facts.record), untrusted([]), untrusted(Number.MAX_SAFE_INTEGER))).toBe(true);
+            expect(await c.takeRecord(await saidThroughCloud(a, { record: facts.record, revokedGrants: [], grantsRefusedUntil: Number.MAX_SAFE_INTEGER }))).toBe(true);
             expect(c.grantsRefusedUntil()).toBeGreaterThanOrEqual(before + MCP_GRANT_MAX_MS);
             expect(c.grantsRefusedUntil()).toBeLessThanOrEqual(Date.now() + MCP_GRANT_MAX_MS);
         } finally {
@@ -793,7 +795,7 @@ describe("trust through Cloud alone", () => {
         await linkGenuinely(a, owner, device);
         // taken out, it still holds the old key: it removes the laptop's passkey there, and b, which missed the rotation, hears it
         await gone.removePasskey(laptop.credentialId);
-        expect(await b.takeRecord(untrusted(gone.handover()!.record), untrusted([]), untrusted(0))).toBe(true);
+        expect(await b.takeRecord(await saidThroughCloud(gone, { record: gone.handover()!.record, revokedGrants: [], grantsRefusedUntil: 0 }))).toBe(true);
         expect(await controllersOf(b)).toEqual([owner.credentialId]);
         // handed to the rotated mesh over pairing, it stays behind
         await expectTrustUnchanged(() => trustOf(a), () => hand(b, a, "sync"));
@@ -867,7 +869,7 @@ describe("trust through Cloud alone", () => {
         const evil = await VirtualPasskey.create("ES256", new URL(APP).hostname);
         await linkGenuinely(gone, evil);
         expect(await controllersOf(gone)).toContain(evil.credentialId);
-        await expectTrustUnchanged(() => trustOf(b), () => b.takeRecord(untrusted(gone.handover()!.record), untrusted([]), untrusted(0)));
+        await expectTrustUnchanged(() => trustOf(b), async () => b.takeRecord(await saidThroughCloud(gone, { record: gone.handover()!.record, revokedGrants: [], grantsRefusedUntil: 0 })));
         expect(await controllersOf(b)).not.toContain(evil.credentialId);
 
         // a mesh of its own, endorsed by its own passkey, sealed to b: b never trusted that passkey

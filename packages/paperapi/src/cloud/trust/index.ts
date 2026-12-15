@@ -43,6 +43,7 @@ export {
     type VerifiedLinkRecord,
     type VerifiedListing,
     type VerifiedMcpGrant,
+    type VerifiedMeshFacts,
     type VerifiedPasskey,
     type VerifiedRegistrationProof,
     type VerifiedSession,

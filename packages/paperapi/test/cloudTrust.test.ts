@@ -481,7 +481,7 @@ describe("mesh facts", () => {
     test("a sealed envelope opens only for its mesh, signer and secret", async () => {
         const { envelope, open } = await sealed();
         expect(decode(meshFactEnvelope, untrusted(envelope))).toEqual(envelope);
-        expect(await openMeshFacts({ envelope, ...open })).toEqual(facts as never);
+        expect(Verified.expect(await openMeshFacts({ envelope, ...open }), "mesh_facts")).toEqual({ meshId: MESH_ID, computerId: fill(4), facts: facts as never });
         expect(await refusal(() => openMeshFacts({ envelope, ...open, meshId: fill(5) }))).toBe("wrong_target");
         expect(await refusal(() => openMeshFacts({ envelope, ...open, signerKey: fill(9) }))).toBe("bad_signature");
         expect(await refusal(() => openMeshFacts({ envelope, ...open, meshSecret: new Uint8Array(32) }))).toBe("bad_signature");

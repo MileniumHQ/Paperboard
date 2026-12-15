@@ -46,6 +46,7 @@ import {
     text,
     type Untrusted,
     untrusted,
+    Verified,
 } from "@mileniumhq/paperapi/cloud/trust";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { logger } from "../core/logger";
@@ -83,7 +84,7 @@ const sharedLine: Codec<SharedLine> = (value, path) => {
 };
 const payloadCodec: Codec<MeshFactsPayload> = object({
     lines: list(sharedLine, 2000),
-    // checked by the trust store, the way a paired computer's handover is
+    // the trust store's to read, from the same proof
     record: (value) => value,
     revokedGrants: (value) => value,
     grantsRefusedUntil: (value) => value,
@@ -286,11 +287,11 @@ export class CloudMeshSync {
             try {
                 const signerKey = await this.opts.peerIdentityKey(envelope.computerId);
                 if (!signerKey) throw new Error("not a computer of this mesh");
-                const opened = await openMeshFacts({ envelope, meshId: link.meshId, meshSecret: this.opts.trustStore.meshSecretBytes(), signerKey });
-                const payload = decode(payloadCodec, opened, "facts");
+                const said = await openMeshFacts({ envelope, meshId: link.meshId, meshSecret: this.opts.trustStore.meshSecretBytes(), signerKey });
+                const payload = decode(payloadCodec, Verified.expect(said, "mesh_facts").facts, "facts");
                 // the mesh changed while this one was opened: the next pull reads the new one
                 if (generation !== this.generation || this.opts.trustStore.meshView().meshId !== link.meshId) break;
-                const meshChanged = await this.opts.trustStore.takeRecord(untrusted(payload.record), untrusted(payload.revokedGrants), untrusted(payload.grantsRefusedUntil));
+                const meshChanged = await this.opts.trustStore.takeRecord(said);
                 this.save({ ...this.versions, peers: { ...this.versions.peers, [envelope.computerId]: envelope.version } });
                 if (this.opts.mergePeerFacts(payload.lines) || meshChanged) result.changed = true;
                 result.applied++;

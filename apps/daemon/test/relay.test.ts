@@ -23,7 +23,7 @@ import {
     untrusted,
     Verified,
 } from "@mileniumhq/paperapi/cloud/trust";
-import { expectTrustUnchanged, installPasskeys, lyingRelay, type Tamper, tampers, VirtualPasskey } from "testkit/lyingCloud";
+import { expectTrustUnchanged, installPasskeys, lyingRelay, saidThroughCloud, type Tamper, tampers, VirtualPasskey } from "testkit/lyingCloud";
 import { waitFor } from "testkit/wait";
 import { CloudTrustStore } from "../src/cloud/trustStore";
 import {
@@ -1079,9 +1079,9 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
             setSystemTime(new Date(start + 60_000));
             const record = untrusted(fixture.store.handover()!.record);
             const flood = (n: number) => Array.from({ length: n }, () => ({ grantId: randomB64_32(), until: Date.now() + MCP_GRANT_MAX_MS }));
-            expect(await fixture.store.takeRecord(record, untrusted(flood(1000)), untrusted(0))).toBe(true);
+            expect(await fixture.store.takeRecord(await saidThroughCloud(fixture.store, { record, revokedGrants: flood(1000), grantsRefusedUntil: 0 }))).toBe(true);
             expect(fixture.store.grantsRefusedUntil()).toBeNull();
-            expect(await fixture.store.takeRecord(record, untrusted(flood(100)), untrusted(0))).toBe(true);
+            expect(await fixture.store.takeRecord(await saidThroughCloud(fixture.store, { record, revokedGrants: flood(100), grantsRefusedUntil: 0 }))).toBe(true);
 
             const until = fixture.store.grantsRefusedUntil();
             expect(until).not.toBeNull();
