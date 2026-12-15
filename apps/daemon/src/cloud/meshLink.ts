@@ -7,7 +7,7 @@
 // only through Cloud move too.
 // Cloud's answer grants nothing and takes nothing: a refusal is tried again
 // later, and never changes what this computer trusts.
-import { cloudError, computerIdOf, computerName, decode, readJsonResponse, type ComputerListing, type SealedRotation, Verified } from "@mileniumhq/paperapi/cloud/trust";
+import { cloudError, computerIdOf, computerName, cutText, decode, readJsonResponse, type ComputerListing, type SealedRotation, Verified } from "@mileniumhq/paperapi/cloud/trust";
 import { logger } from "../core/logger";
 import { unrefTimer } from "../core/storage";
 import type { CloudFacts } from "../peers/cloudLine";
@@ -18,10 +18,10 @@ const RETRY_FIRST_MS = 5_000;
 const RETRY_MAX_MS = 10 * 60_000;
 const ERROR_BODY_MAX = 16 * 1024;
 
-/** a computer of the list, this one too, as the mesh link reads it */
 /** how the Cloud calls go out; tests point it at a fake Cloud */
 export type CloudFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
+/** a computer of the list, this one too, as the mesh link reads it */
 export interface MeshComputer {
     name: string;
     cloud?: CloudFacts;
@@ -148,7 +148,7 @@ export class CloudMeshLink {
 
     private async listing(link: LinkView, computerId: string, name: string, cloud: CloudFacts): Promise<ComputerListing> {
         const { trustStore } = this.opts;
-        const listedName = computerName(name.slice(0, 80), "name");
+        const listedName = computerName(cutText(name, 80), "name");
         return {
             computerId,
             linkId: await trustStore.linkIdFor(computerId),

@@ -140,6 +140,15 @@ export interface CloudComputer {
 
 export type McpScope = "discover" | "read" | "run" | "run_dangerous";
 
+/**
+ * JSON-RPC error codes a computer answers a refused MCP grant with. Invalid:
+ * the grant will never hold there again (revoked, expired, its passkey or
+ * mesh gone), so Cloud answers the client 401 and it signs in again.
+ * Forbidden: the grant holds, but not for this call, or not yet.
+ */
+export const MCP_GRANT_INVALID = -32001;
+export const MCP_GRANT_FORBIDDEN = -32003;
+
 export interface McpGrantSummary {
     id: string;
     clientId: string;

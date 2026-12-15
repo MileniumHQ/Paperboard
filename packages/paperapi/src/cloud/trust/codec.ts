@@ -76,12 +76,20 @@ export const b64_32 = b64(32);
 // C0/C1 controls and lone surrogates have no business in a label
 const BAD_TEXT = /[\u0000-\u001f\u007f-\u009f]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
+/** whether `value` is a string of `min`..`max` UTF-16 units with no control characters */
+export function isText(value: unknown, max: number, min = 1): value is string {
+    return typeof value === "string" && value.length >= min && value.length <= max && !BAD_TEXT.test(value);
+}
+
 /** a string of `min`..`max` UTF-16 units with no control characters */
 export function text(max: number, min = 1): Codec<string> {
-    return (value, path) => {
-        if (typeof value !== "string" || value.length < min || value.length > max || BAD_TEXT.test(value)) return fail(path, "bad text");
-        return value;
-    };
+    return (value, path) => (isText(value, max, min) ? value : fail(path, "bad text"));
+}
+
+/** `value`'s first `max` UTF-16 units at most, never splitting a character's surrogate pair */
+export function cutText(value: string, max: number): string {
+    const cut = value.slice(0, max);
+    return /[\uD800-\uDBFF]$/.test(cut) && value.length > max ? cut.slice(0, -1) : cut;
 }
 
 /** a safe integer in `min`..`max` */

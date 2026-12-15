@@ -4,9 +4,8 @@
 // door (`@mileniumhq/paperapi/cloud/trust`); queued calls re-check trust,
 // expiry and revocation right before dispatch.
 
-import type { McpScope } from "@mileniumhq/paperapi/cloud";
+import { MCP_GRANT_FORBIDDEN, MCP_GRANT_INVALID, type McpScope } from "@mileniumhq/paperapi/cloud";
 import {
-    CloudContractError,
     decode,
     mcpForward,
     type McpForward,
@@ -41,10 +40,6 @@ const MCP_ALLOWED_METHODS = new Set<string>([
     "tools/list",
     "tools/call",
 ]);
-
-/** JSON-RPC error codes a refused grant answers with. */
-export const MCP_GRANT_INVALID = -32001;
-export const MCP_GRANT_FORBIDDEN = -32003;
 
 /** Bounds on per-grant MCP sessions and queued work. */
 export const MAX_MCP_GRANT_SESSIONS = 64;
@@ -99,10 +94,6 @@ export async function verifyMcpGrant(
     try {
         proof = await doorVerifyMcpGrant({ signed: raw, record, computerId, now });
     } catch (err) {
-        if (err instanceof CloudContractError) {
-            const code = err.code === "wrong_target" ? MCP_GRANT_FORBIDDEN : MCP_GRANT_INVALID;
-            throw new McpGrantError(err.message, code);
-        }
         throw new McpGrantError(err instanceof Error ? err.message : "MCP grant verification failed", MCP_GRANT_INVALID);
     }
 
@@ -133,14 +124,14 @@ export function checkGrantStillValid(
     }
     const view = trustStore.meshView();
     if (view.meshId !== grant.meshId || trustStore.computerId() !== grant.computerId) {
-        return new McpGrantError("MCP grant does not match this computer or mesh", MCP_GRANT_FORBIDDEN);
+        return new McpGrantError("MCP grant does not match this computer or mesh", MCP_GRANT_INVALID);
     }
     const signedRecord = Verified.expect(view.record, "link_record").record;
     if (!signedRecord.controllers.some((c) => c.credentialId === credentialId)) {
-        return new McpGrantError("MCP grant passkey is no longer trusted", MCP_GRANT_FORBIDDEN);
+        return new McpGrantError("MCP grant passkey is no longer trusted", MCP_GRANT_INVALID);
     }
     if (trustStore.isRevoked(grant.grantId)) {
-        return new McpGrantError("MCP grant has been revoked", MCP_GRANT_FORBIDDEN);
+        return new McpGrantError("MCP grant has been revoked", MCP_GRANT_INVALID);
     }
     const refusedUntil = trustStore.grantsRefusedUntil();
     if (refusedUntil !== null) {

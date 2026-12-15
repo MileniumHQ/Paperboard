@@ -2,6 +2,7 @@
 // fingerprint, its name, and where it was reached.
 import * as crypto from "crypto";
 import type { PaperSymbol } from "@mileniumhq/paperapi";
+import { isText } from "@mileniumhq/paperapi/cloud/trust";
 import { isComputerIcon, type SharedLine } from "@mileniumhq/paperapi/protocol";
 import { certFingerprint } from "../security/pinnedTls";
 import { isLoopbackHost } from "../system/discovery";
@@ -37,7 +38,7 @@ export const factsIn = (line: SharedLine): ComputerFacts => line.value as Comput
 export function makesSense(line: SharedLine): boolean {
     if (!isComputerLine(line)) return true;
     const { name, cert, port, hosts, icon, customIcon, cloud } = (line.value ?? {}) as Partial<ComputerFacts>;
-    if (typeof name !== "string" || !name || name.length > 256) return false;
+    if (!isText(name, 256)) return false;
     if (typeof cert !== "string" || cert.length > 8192) return false;
     if (!Number.isInteger(port) || port! < 1 || port! > 65535) return false;
     if (!Array.isArray(hosts) || hosts.length > HOSTS_MAX || hosts.some((host) => typeof host !== "string" || !host || host.length > 256)) return false;
