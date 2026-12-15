@@ -45,15 +45,15 @@ export function createPages(editor: Editor) {
     // where the open page was, so the one that takes its place when it goes is its neighbor
     let openAt = 0;
     createEffect(
-        on([pages, editor.page], ([list, open]) => {
-            if (!list) return;
-            const at = list.findIndex((page) => page.id === open);
+        // the ids, not the list: answers reconcile into the same array, so the list itself never changes
+        on([() => pages()?.map((page) => page.id), editor.page], ([ids, open]) => {
+            if (!ids) return;
+            const at = open === undefined ? -1 : ids.indexOf(open);
             if (at >= 0) {
                 openAt = at;
                 return;
             }
-            const next = list[Math.min(openAt, list.length - 1)];
-            editor.open(next?.id);
+            editor.open(ids[Math.min(openAt, ids.length - 1)]);
         }),
     );
 
