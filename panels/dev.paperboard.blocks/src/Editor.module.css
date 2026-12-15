@@ -1,10 +1,8 @@
 /* The Library beside the canvas, and under the canvas a dock for the
    notices and the run log, which the canvas makes room for. Blockly draws
    into a real element that needs a size: the stage gives it one. */
-/* Run and Stop, in the editor's bar */
 .topbar {
     flex: none;
-    border-bottom: var(--paper-border-width) solid var(--paper-border);
 }
 
 .body {
