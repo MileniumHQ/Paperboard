@@ -27,12 +27,13 @@
 //                @mileniumhq/paperapi/cloud)
 //                reads Cloud's JSON only as `Untrusted`, through the trust
 //                codecs (`readJsonResponse`, `parseJson`): no `.json()`, no
-//                `JSON.parse(`, no `as unknown as`. Tests are exempt.
+//                `JSON.parse(`, no `as unknown as`, and no `as` cast applied
+//                directly to parsed JSON. Tests are exempt.
 //  trust-file    the daemon's Cloud trust file is named only by its store
 //                (apps/daemon/src/cloud/trustStore.ts) and daemon tests:
 //                trust changes only through the store's mutators.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const DOOR = "packages/paperapi/src/cloud/trust/door.ts";
@@ -62,7 +63,7 @@ const OTHER_DOMAINS: Record<string, string> = {
 // moves to the door; an entry that no longer matches fails the gate.
 const LEGACY: Record<string, string[]> = {
     "apps/paperboard/src/main/cloudSignIn.ts": ["cloud-json"],
-    "packages/paperapi/src/cloud/e2e.ts": ["raw-signing", "cloud-json"],
+    "packages/paperapi/src/cloud/e2e.ts": ["raw-signing", "cloud-json", "json-cast"],
     "packages/paperapi/test/cloud.test.ts": ["raw-signing"],
 };
 
@@ -83,6 +84,7 @@ const RAW_SIGNING = [
 ];
 const VERIFIED_CAST = /\bas\s+(unknown\s+as\s+)?Verified\w*\b/;
 const CLOUD_JSON = /\.json\s*\(\s*\)|\bJSON\s*\.\s*parse\s*\(|\bas\s+unknown\s+as\b/;
+const JSON_CAST = /(?:\bJSON\s*\.\s*parse\s*\([^;\n]*\)|\.json\s*\(\s*\)\s*\)?|\bparseJson\s*\([^;\n]*\)|\breadJsonResponse\s*\([^;\n]*\)\s*\)?)\s+as\b/;
 const TRUST_FILE = /\bCLOUD_TRUST_FILE\b|cloud_trust\.json/;
 const IMPORTS_CLOUD = /["']@mileniumhq\/paperapi\/cloud(\/trust)?["']/;
 const CLOUD_PATHS = [
@@ -124,7 +126,9 @@ function walk(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
         const path = join(dir, name);
         if (name === "node_modules" || name.startsWith(".")) return [];
-        return statSync(path).isDirectory() ? walk(path) : [path];
+        const stat = lstatSync(path);
+        if (stat.isSymbolicLink()) return [];
+        return stat.isDirectory() ? walk(path) : [path];
     });
 }
 
@@ -167,6 +171,7 @@ for (const file of scope.files) {
         ["raw-signing", () => rawSigningLines(text), file in scope.otherDomains, "sign and check Cloud data only through the signing door (packages/paperapi/src/cloud/trust/door.ts)"],
         ["verified-cast", () => linesOf(text, VERIFIED_CAST), file === DOOR, "a Verified value comes only from a door check; never cast to one"],
         ["cloud-json", () => linesOf(text, CLOUD_JSON), !scope.cloudFacing(file, text), "read Cloud's answers as Untrusted (readJsonResponse/parseJson) and decode them with a codec"],
+        ["json-cast", () => linesOf(text, JSON_CAST), !scope.cloudFacing(file, text), "decode parsed JSON through a codec instead of casting with `as`"],
         ["trust-file", () => linesOf(text, TRUST_FILE), file === "apps/daemon/src/cloud/trustStore.ts" || file.startsWith("apps/daemon/test/"), "change Cloud trust only through the trust store's mutators"],
     ];
     for (const [rule, find, allowed, why] of rules) {
