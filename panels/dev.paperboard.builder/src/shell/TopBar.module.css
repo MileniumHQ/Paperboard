@@ -1,17 +1,6 @@
 .bar {
     flex: none;
     container-type: inline-size;
-    border-bottom: var(--paper-border-width) solid var(--paper-border);
-}
-
-.menus {
-    flex-shrink: 0;
-}
-
-/* the page's name leads the bar: its menu never pushes the others off */
-.name {
-    max-width: 16rem;
-    min-width: 0;
 }
 
 /* the View menu has the widths and Preview: the bar lets them go first */
@@ -24,9 +13,5 @@
 @container (max-width: 520px) {
     .preview {
         display: none;
-    }
-
-    .name {
-        max-width: 8rem;
     }
 }

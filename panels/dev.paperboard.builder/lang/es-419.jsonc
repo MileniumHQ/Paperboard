@@ -185,11 +185,12 @@
         "exitPreview": "Salir de la vista previa",
         "publish": "Publicar",
         "publishSoon": "Publicar llegará pronto",
+        "publishSoonHint": "Mientras tanto, la vista previa muestra la página tal como la verán los visitantes.",
         "selectParent": "Seleccionar el contenedor",
         "escapeKey": "Esc",
         "deleteKey": "Supr",
         "menu": {
-            "file": "Archivo",
+            "page": "Página",
             "edit": "Editar",
             "view": "Ver",
             "open": "Abrir"

@@ -24,6 +24,7 @@ export function Shell(props: { children: JSX.Element }) {
             const page = pageOf(id);
             if (page) rename.open(page);
         },
+        renameTo: pages.rename,
         // a page deleted is gone with everything on it, so it is asked first
         remove: async (id) => {
             const page = pageOf(id);

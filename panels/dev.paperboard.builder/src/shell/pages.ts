@@ -18,6 +18,8 @@ export interface PageActions {
     create: () => void;
     /** Asks for a new name. */
     rename: (id: string) => void;
+    /** Renames at once; rejects with the service's refusal. */
+    renameTo: (id: string, name: string) => Promise<unknown>;
     /** Asks, then deletes; resolves whether it was deleted. */
     remove: (id: string) => Promise<boolean>;
     reorder: (ids: string[]) => void;

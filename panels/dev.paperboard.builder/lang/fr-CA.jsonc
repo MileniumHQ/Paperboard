@@ -185,11 +185,12 @@
         "exitPreview": "Quitter l’aperçu",
         "publish": "Publier",
         "publishSoon": "La publication arrive bientôt",
+        "publishSoonHint": "D’ici là, l’aperçu montre la page telle que les visiteurs la verront.",
         "selectParent": "Sélectionner le conteneur",
         "escapeKey": "Échap",
         "deleteKey": "Suppr",
         "menu": {
-            "file": "Fichier",
+            "page": "Page",
             "edit": "Modifier",
             "view": "Affichage",
             "open": "Ouvrir"

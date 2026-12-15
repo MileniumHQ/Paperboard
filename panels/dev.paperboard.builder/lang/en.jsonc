@@ -197,12 +197,13 @@
         // the page goes live on the web; not built yet
         "publish": "Publish",
         "publishSoon": "Publishing is coming soon",
+        "publishSoonHint": "Until then, Preview shows the page the way visitors will see it.",
         "selectParent": "Select parent",
         // keys as the menus name them
         "escapeKey": "Esc",
         "deleteKey": "Del",
         "menu": {
-            "file": "File",
+            "page": "Page",
             "edit": "Edit",
             "view": "View",
             // opens another page
