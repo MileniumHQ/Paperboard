@@ -1,0 +1,412 @@
+// The components people can put on a page: a fixed list of PaperUI
+// components, each with what it starts as and what can be changed about it.
+// This is data only. The canvas maps each type to the real PaperUI
+// component, and the inspector draws each prop's control.
+import type { PaperSpacingSize } from "@mileniumhq/paperui";
+import { PAGE, STACK, type PropValue } from "./contract";
+import { t } from "../lang";
+
+/** Where a component sits in the library; "common" is a pick that also shows in its own category. */
+export type Category = "common" | "text" | "media" | "inputs" | "data" | "layout";
+export const CATEGORIES: readonly Category[] = ["common", "text", "media", "inputs", "data", "layout"];
+
+export const categoryLabel = (category: Category): string =>
+    ({
+        common: t("categories.common"),
+        text: t("categories.text"),
+        media: t("categories.media"),
+        inputs: t("categories.inputs"),
+        data: t("categories.data"),
+        layout: t("categories.layout"),
+    })[category];
+
+/**
+ * How a prop is edited:
+ * - text: one line of plain text (a link's address)
+ * - richText: text mixed with values (RichText)
+ * - icon: a Material Symbols name
+ * - choice: one of `choices` (a style, a tone)
+ * - spacing / align / background: the plain-word settings (SPACING, ALIGNS, BACKGROUNDS)
+ * - toggle: on or off
+ * - number: a number, or a number value (ValueRef)
+ * - valueList: a list value (ValueRef)
+ */
+export type ControlKind = "text" | "richText" | "icon" | "choice" | "spacing" | "align" | "background" | "toggle" | "number" | "valueList";
+
+export interface Choice {
+    value: string;
+    label: () => string;
+}
+
+export interface PropSpec {
+    key: string;
+    label: () => string;
+    control: ControlKind;
+    /** a choice control's options */
+    choices?: readonly Choice[];
+    /** under "More" in the inspector, not with the main settings */
+    more?: true;
+}
+
+export interface ComponentSpec {
+    /** the node type a page document stores */
+    type: string;
+    /** its own category; `common` also lists it under Common */
+    category: Exclude<Category, "common">;
+    common?: true;
+    label: () => string;
+    /** a Material Symbols name */
+    icon: string;
+    /** the props a new one starts with, in the current language */
+    defaults: () => Record<string, PropValue>;
+    props: readonly PropSpec[];
+    /** holds other nodes, stacked */
+    children?: true;
+    /** fires its node's named event when pressed */
+    fires?: true;
+}
+
+// ─── The plain-word settings ────────────────────────────────────────────────
+
+export type Spacing = "tight" | "normal" | "roomy";
+/** Each spacing on PaperUI's spacing scale, for padding and gap alike. */
+export const SPACING: Record<Spacing, PaperSpacingSize> = { tight: "half", normal: "full", roomy: "double" };
+export const SPACINGS: readonly Choice[] = [
+    { value: "tight", label: () => t("settings.spacing.tight") },
+    { value: "normal", label: () => t("settings.spacing.normal") },
+    { value: "roomy", label: () => t("settings.spacing.roomy") },
+];
+
+export type Align = "start" | "center" | "end";
+export const ALIGNS: readonly Choice[] = [
+    { value: "start", label: () => t("settings.align.start") },
+    { value: "center", label: () => t("settings.align.center") },
+    { value: "end", label: () => t("settings.align.end") },
+];
+
+/** PaperCard's surfaces, shown as swatches. */
+export type Background = "front" | "frontest" | "back" | "element" | "transparent";
+export const BACKGROUNDS: readonly Choice[] = [
+    { value: "front", label: () => t("settings.background.front") },
+    { value: "frontest", label: () => t("settings.background.frontest") },
+    { value: "back", label: () => t("settings.background.back") },
+    { value: "element", label: () => t("settings.background.element") },
+    { value: "transparent", label: () => t("settings.background.transparent") },
+];
+
+const TONES: readonly Choice[] = [
+    { value: "primary", label: () => t("settings.tone.primary") },
+    { value: "success", label: () => t("settings.tone.success") },
+    { value: "warning", label: () => t("settings.tone.warning") },
+    { value: "danger", label: () => t("settings.tone.danger") },
+];
+
+// the props most components share
+const spacing: PropSpec = { key: "spacing", label: () => t("settings.spacing.label"), control: "spacing" };
+const align: PropSpec = { key: "align", label: () => t("settings.align.label"), control: "align" };
+const background: PropSpec = { key: "background", label: () => t("settings.background.label"), control: "background" };
+const icon: PropSpec = { key: "icon", label: () => t("props.icon"), control: "icon" };
+const tone: PropSpec = { key: "tone", label: () => t("props.tone"), control: "choice", choices: TONES };
+
+const rich = (text: string): PropValue => [{ text }];
+
+// ─── The library ────────────────────────────────────────────────────────────
+
+export const COMPONENTS: readonly ComponentSpec[] = [
+    // text
+    {
+        type: "header",
+        category: "text",
+        common: true,
+        label: () => t("components.header"),
+        icon: "title",
+        defaults: () => ({ title: rich(t("defaults.title")), subtitle: rich(""), icon: "" }),
+        props: [
+            { key: "title", label: () => t("props.title"), control: "richText" },
+            { key: "subtitle", label: () => t("props.subtitle"), control: "richText" },
+            icon,
+        ],
+    },
+    {
+        type: "text",
+        category: "text",
+        common: true,
+        label: () => t("components.text"),
+        icon: "notes",
+        defaults: () => ({ text: rich(t("defaults.text")), style: "body", align: "start" }),
+        props: [
+            { key: "text", label: () => t("props.text"), control: "richText" },
+            {
+                key: "style",
+                label: () => t("props.style"),
+                control: "choice",
+                choices: [
+                    { value: "title", label: () => t("settings.textStyle.title") },
+                    { value: "heading", label: () => t("settings.textStyle.heading") },
+                    { value: "body", label: () => t("settings.textStyle.body") },
+                    { value: "caption", label: () => t("settings.textStyle.caption") },
+                ],
+            },
+            align,
+        ],
+    },
+    {
+        type: "sectionHeader",
+        category: "text",
+        label: () => t("components.sectionHeader"),
+        icon: "segment",
+        defaults: () => ({ title: rich(t("defaults.title")), icon: "" }),
+        props: [{ key: "title", label: () => t("props.title"), control: "richText" }, icon],
+    },
+    {
+        type: "link",
+        category: "text",
+        common: true,
+        label: () => t("components.link"),
+        icon: "link",
+        defaults: () => ({ text: rich(t("defaults.link")), url: "" }),
+        props: [
+            { key: "text", label: () => t("props.text"), control: "richText" },
+            { key: "url", label: () => t("props.url"), control: "text" },
+        ],
+    },
+    {
+        type: "quote",
+        category: "text",
+        label: () => t("components.quote"),
+        icon: "format_quote",
+        defaults: () => ({ title: rich(""), text: rich(t("defaults.text")), tone: "primary", icon: "" }),
+        props: [
+            { key: "title", label: () => t("props.title"), control: "richText" },
+            { key: "text", label: () => t("props.text"), control: "richText" },
+            tone,
+            { ...icon, more: true },
+        ],
+    },
+    {
+        type: "markdown",
+        category: "text",
+        label: () => t("components.markdown"),
+        icon: "markdown",
+        defaults: () => ({ text: rich(t("defaults.text")) }),
+        props: [{ key: "text", label: () => t("props.text"), control: "richText" }],
+    },
+    {
+        type: "code",
+        category: "text",
+        label: () => t("components.code"),
+        icon: "code",
+        defaults: () => ({ text: rich(t("defaults.code")) }),
+        props: [{ key: "text", label: () => t("props.text"), control: "richText" }],
+    },
+
+    // media
+    {
+        type: "icon",
+        category: "media",
+        common: true,
+        label: () => t("components.icon"),
+        icon: "star",
+        defaults: () => ({ icon: "star" }),
+        props: [icon],
+    },
+    {
+        type: "avatar",
+        category: "media",
+        label: () => t("components.avatar"),
+        icon: "account_circle",
+        defaults: () => ({ url: "", shape: "circle" }),
+        props: [
+            { key: "url", label: () => t("props.imageUrl"), control: "text" },
+            {
+                key: "shape",
+                label: () => t("props.shape"),
+                control: "choice",
+                choices: [
+                    { value: "circle", label: () => t("settings.shape.circle") },
+                    { value: "square", label: () => t("settings.shape.square") },
+                ],
+            },
+        ],
+    },
+    {
+        type: "video",
+        category: "media",
+        label: () => t("components.video"),
+        icon: "movie",
+        defaults: () => ({ url: "" }),
+        props: [{ key: "url", label: () => t("props.videoUrl"), control: "text" }],
+    },
+    {
+        type: "audio",
+        category: "media",
+        label: () => t("components.audio"),
+        icon: "music_note",
+        defaults: () => ({ url: "" }),
+        props: [{ key: "url", label: () => t("props.audioUrl"), control: "text" }],
+    },
+
+    // inputs
+    {
+        type: "button",
+        category: "inputs",
+        common: true,
+        fires: true,
+        label: () => t("components.button"),
+        icon: "smart_button",
+        defaults: () => ({ label: rich(t("defaults.button")), icon: "", style: "primary" }),
+        props: [
+            { key: "label", label: () => t("props.label"), control: "richText" },
+            icon,
+            {
+                key: "style",
+                label: () => t("props.style"),
+                control: "choice",
+                choices: [
+                    { value: "primary", label: () => t("settings.buttonStyle.primary") },
+                    { value: "outline", label: () => t("settings.buttonStyle.outline") },
+                    { value: "text", label: () => t("settings.buttonStyle.text") },
+                    { value: "danger", label: () => t("settings.buttonStyle.danger") },
+                ],
+            },
+        ],
+    },
+
+    // data
+    {
+        type: "stat",
+        category: "data",
+        common: true,
+        label: () => t("components.stat"),
+        icon: "monitoring",
+        defaults: () => ({ label: rich(t("defaults.label")), value: rich(t("defaults.value")), icon: "", tone: "primary" }),
+        props: [
+            { key: "label", label: () => t("props.label"), control: "richText" },
+            { key: "value", label: () => t("props.value"), control: "richText" },
+            icon,
+            { ...tone, more: true },
+        ],
+    },
+    {
+        type: "badge",
+        category: "data",
+        common: true,
+        label: () => t("components.badge"),
+        icon: "label",
+        defaults: () => ({ text: rich(t("defaults.badge")), tone: "primary", icon: "" }),
+        props: [{ key: "text", label: () => t("props.text"), control: "richText" }, tone, { ...icon, more: true }],
+    },
+    {
+        type: "progress",
+        category: "data",
+        label: () => t("components.progress"),
+        icon: "linear_scale",
+        defaults: () => ({ value: 0, max: 100, tone: "primary" }),
+        props: [
+            { key: "value", label: () => t("props.value"), control: "number" },
+            { key: "max", label: () => t("props.max"), control: "number", more: true },
+            { ...tone, more: true },
+        ],
+    },
+    {
+        type: "list",
+        category: "data",
+        common: true,
+        label: () => t("components.list"),
+        icon: "format_list_bulleted",
+        defaults: () => ({ ordered: false }),
+        props: [
+            { key: "items", label: () => t("props.items"), control: "valueList" },
+            { key: "ordered", label: () => t("props.ordered"), control: "toggle" },
+        ],
+    },
+    {
+        type: "emptyState",
+        category: "data",
+        label: () => t("components.emptyState"),
+        icon: "inbox",
+        defaults: () => ({ title: rich(t("defaults.title")), description: rich(""), icon: "inbox" }),
+        props: [
+            { key: "title", label: () => t("props.title"), control: "richText" },
+            { key: "description", label: () => t("props.description"), control: "richText" },
+            icon,
+        ],
+    },
+
+    // layout
+    {
+        type: "card",
+        category: "layout",
+        common: true,
+        children: true,
+        label: () => t("components.card"),
+        icon: "crop_square",
+        defaults: () => ({ spacing: "normal", align: "start", background: "front" }),
+        props: [spacing, align, background],
+    },
+    {
+        type: "divider",
+        category: "layout",
+        common: true,
+        label: () => t("components.divider"),
+        icon: "horizontal_rule",
+        defaults: () => ({}),
+        props: [],
+    },
+    {
+        type: "space",
+        category: "layout",
+        label: () => t("components.space"),
+        icon: "expand",
+        defaults: () => ({ size: "normal" }),
+        props: [{ key: "size", label: () => t("props.size"), control: "spacing" }],
+    },
+];
+
+// ─── The nodes the document makes itself ────────────────────────────────────
+// Not in the library: the page is every document's root, and stacks are made
+// and dissolved by dropping (lib/document.ts). They still have settings.
+
+export const PAGE_SPEC: ComponentSpec = {
+    type: PAGE,
+    category: "layout",
+    children: true,
+    label: () => t("components.page"),
+    icon: "web",
+    defaults: () => ({ spacing: "normal", align: "start", background: "back" }),
+    props: [spacing, align, background],
+};
+
+export const STACK_SPEC: ComponentSpec = {
+    type: STACK,
+    category: "layout",
+    children: true,
+    label: () => t("components.stack"),
+    icon: "view_column",
+    defaults: () => ({ direction: "row" }),
+    props: [
+        {
+            key: "direction",
+            label: () => t("props.direction"),
+            control: "choice",
+            choices: [
+                { value: "column", label: () => t("settings.direction.column") },
+                { value: "row", label: () => t("settings.direction.row") },
+            ],
+        },
+    ],
+};
+
+const BY_TYPE = new Map([PAGE_SPEC, STACK_SPEC, ...COMPONENTS].map((spec) => [spec.type, spec]));
+
+/** The spec of a node type; throws for a type Builder doesn't have (a document from a newer Builder). */
+export function specOf(type: string): ComponentSpec {
+    const spec = BY_TYPE.get(type);
+    if (!spec) throw new Error(`Builder has no component "${type}"`);
+    return spec;
+}
+
+/** The library's components in one category, Common included. */
+export function componentsIn(category: Category): ComponentSpec[] {
+    return COMPONENTS.filter((spec) => (category === "common" ? spec.common : spec.category === category));
+}

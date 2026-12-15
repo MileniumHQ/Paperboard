@@ -1,0 +1,128 @@
+{
+    "start": {
+        "failed": "Builder n’a pas pu démarrer",
+        "reload": "Recharger"
+    },
+    "regions": {
+        "topBar": "Builder",
+        "pages": "Pages",
+        "library": "Composants",
+        "canvas": "Page",
+        "inspector": "Paramètres"
+    },
+    "pages": {
+        "none": "Aucune page pour l’instant",
+        "noneHint": "Créez une page, puis glissez-y des composants."
+    },
+    "categories": {
+        "common": "Courants",
+        "text": "Texte",
+        "media": "Médias",
+        "inputs": "Contrôles",
+        "data": "Données",
+        "layout": "Mise en page"
+    },
+    "components": {
+        "header": "En-tête",
+        "text": "Texte",
+        "sectionHeader": "En-tête de section",
+        "link": "Lien",
+        "quote": "Encadré",
+        "markdown": "Markdown",
+        "code": "Code",
+        "icon": "Icône",
+        "avatar": "Avatar",
+        "video": "Vidéo",
+        "audio": "Audio",
+        "button": "Bouton",
+        "stat": "Statistique",
+        "badge": "Badge",
+        "progress": "Barre de progression",
+        "list": "Liste",
+        "emptyState": "Message vide",
+        "card": "Carte",
+        "divider": "Séparateur",
+        "space": "Espace",
+        "page": "Page",
+        "stack": "Groupe"
+    },
+    "defaults": {
+        "title": "Titre",
+        "text": "Texte",
+        "link": "Lien",
+        "code": "Code",
+        "button": "Bouton",
+        "label": "Libellé",
+        "value": "Valeur",
+        "badge": "Badge"
+    },
+    "props": {
+        "title": "Titre",
+        "subtitle": "Sous-titre",
+        "text": "Texte",
+        "label": "Libellé",
+        "value": "Valeur",
+        "description": "Description",
+        "icon": "Icône",
+        "style": "Style",
+        "tone": "Couleur",
+        "url": "Adresse du lien",
+        "imageUrl": "Adresse de l’image",
+        "videoUrl": "Adresse de la vidéo",
+        "audioUrl": "Adresse de l’audio",
+        "shape": "Forme",
+        "max": "Maximum",
+        "items": "Éléments",
+        "ordered": "Numérotée",
+        "size": "Taille",
+        "direction": "Disposition"
+    },
+    "settings": {
+        "spacing": {
+            "label": "Espacement",
+            "tight": "Serré",
+            "normal": "Normal",
+            "roomy": "Aéré"
+        },
+        "align": {
+            "label": "Aligner",
+            "start": "Début",
+            "center": "Centre",
+            "end": "Fin"
+        },
+        "background": {
+            "label": "Arrière-plan",
+            "front": "Carte",
+            "frontest": "Surélevé",
+            "back": "Panneau",
+            "element": "Atténué",
+            "transparent": "Aucun"
+        },
+        "tone": {
+            "primary": "Bleu",
+            "success": "Vert",
+            "warning": "Jaune",
+            "danger": "Rouge"
+        },
+        "textStyle": {
+            "title": "Titre",
+            "heading": "En-tête",
+            "body": "Corps",
+            "caption": "Légende"
+        },
+        "buttonStyle": {
+            "primary": "Plein",
+            "outline": "Contour",
+            "text": "Texte",
+            "danger": "Danger"
+        },
+        "shape": {
+            "circle": "Cercle",
+            "square": "Carré"
+        },
+        "direction": {
+            "column": "Empilés",
+            "row": "Côte à côte"
+        }
+    }
+}

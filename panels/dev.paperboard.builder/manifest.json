@@ -1,0 +1,19 @@
+{
+    "name": "Builder",
+    "id": "dev.paperboard.builder",
+    "version": "0.5.0",
+    "minPaperboard": "0.5.0",
+    "description": "Drag components onto pages to make a site, a dashboard or a panel",
+    "publisher": "Paperboard",
+    "base": "./dist/index.html",
+    "service": "./dist/service.js",
+    "icon": "./branding/icon.png",
+    "languages": {
+        "es-419": {
+            "description": "Arrastra componentes a páginas para crear un sitio, un tablero o un panel"
+        },
+        "fr-CA": {
+            "description": "Glissez des composants sur des pages pour créer un site, un tableau de bord ou un panneau"
+        }
+    }
+}

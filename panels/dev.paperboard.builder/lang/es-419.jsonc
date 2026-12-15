@@ -1,0 +1,128 @@
+{
+    "start": {
+        "failed": "Builder no pudo iniciar",
+        "reload": "Volver a cargar"
+    },
+    "regions": {
+        "topBar": "Builder",
+        "pages": "Páginas",
+        "library": "Componentes",
+        "canvas": "Página",
+        "inspector": "Configuración"
+    },
+    "pages": {
+        "none": "Aún no hay páginas",
+        "noneHint": "Crea una página y luego arrastra componentes a ella."
+    },
+    "categories": {
+        "common": "Comunes",
+        "text": "Texto",
+        "media": "Multimedia",
+        "inputs": "Controles",
+        "data": "Datos",
+        "layout": "Diseño"
+    },
+    "components": {
+        "header": "Encabezado",
+        "text": "Texto",
+        "sectionHeader": "Encabezado de sección",
+        "link": "Enlace",
+        "quote": "Aviso",
+        "markdown": "Markdown",
+        "code": "Código",
+        "icon": "Ícono",
+        "avatar": "Avatar",
+        "video": "Video",
+        "audio": "Audio",
+        "button": "Botón",
+        "stat": "Estadística",
+        "badge": "Insignia",
+        "progress": "Barra de progreso",
+        "list": "Lista",
+        "emptyState": "Mensaje vacío",
+        "card": "Tarjeta",
+        "divider": "Separador",
+        "space": "Espacio",
+        "page": "Página",
+        "stack": "Grupo"
+    },
+    "defaults": {
+        "title": "Título",
+        "text": "Texto",
+        "link": "Enlace",
+        "code": "Código",
+        "button": "Botón",
+        "label": "Etiqueta",
+        "value": "Valor",
+        "badge": "Insignia"
+    },
+    "props": {
+        "title": "Título",
+        "subtitle": "Subtítulo",
+        "text": "Texto",
+        "label": "Etiqueta",
+        "value": "Valor",
+        "description": "Descripción",
+        "icon": "Ícono",
+        "style": "Estilo",
+        "tone": "Color",
+        "url": "Dirección del enlace",
+        "imageUrl": "Dirección de la imagen",
+        "videoUrl": "Dirección del video",
+        "audioUrl": "Dirección del audio",
+        "shape": "Forma",
+        "max": "Máximo",
+        "items": "Elementos",
+        "ordered": "Numerada",
+        "size": "Tamaño",
+        "direction": "Organizar"
+    },
+    "settings": {
+        "spacing": {
+            "label": "Espaciado",
+            "tight": "Compacto",
+            "normal": "Normal",
+            "roomy": "Amplio"
+        },
+        "align": {
+            "label": "Alinear",
+            "start": "Inicio",
+            "center": "Centro",
+            "end": "Final"
+        },
+        "background": {
+            "label": "Fondo",
+            "front": "Tarjeta",
+            "frontest": "Elevado",
+            "back": "Panel",
+            "element": "Tenue",
+            "transparent": "Ninguno"
+        },
+        "tone": {
+            "primary": "Azul",
+            "success": "Verde",
+            "warning": "Amarillo",
+            "danger": "Rojo"
+        },
+        "textStyle": {
+            "title": "Título",
+            "heading": "Encabezado",
+            "body": "Cuerpo",
+            "caption": "Leyenda"
+        },
+        "buttonStyle": {
+            "primary": "Relleno",
+            "outline": "Contorno",
+            "text": "Texto",
+            "danger": "Peligro"
+        },
+        "shape": {
+            "circle": "Círculo",
+            "square": "Cuadrado"
+        },
+        "direction": {
+            "column": "Apilados",
+            "row": "Lado a lado"
+        }
+    }
+}

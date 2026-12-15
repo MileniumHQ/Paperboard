@@ -1,0 +1,136 @@
+{
+    "start": {
+        "failed": "Builder could not start",
+        "reload": "Reload"
+    },
+    // what assistive technology calls each part of the panel
+    "regions": {
+        "topBar": "Builder",
+        "pages": "Pages",
+        "library": "Components",
+        "canvas": "Page",
+        "inspector": "Settings"
+    },
+    "pages": {
+        "none": "No pages yet",
+        "noneHint": "Make a page, then drag components onto it."
+    },
+    // the library's sections
+    "categories": {
+        "common": "Common",
+        "text": "Text",
+        "media": "Media",
+        "inputs": "Inputs",
+        "data": "Data",
+        "layout": "Layout"
+    },
+    // the components people put on a page, by name
+    "components": {
+        "header": "Header",
+        "text": "Text",
+        "sectionHeader": "Section header",
+        "link": "Link",
+        "quote": "Callout",
+        "markdown": "Markdown",
+        "code": "Code",
+        "icon": "Icon",
+        "avatar": "Avatar",
+        "video": "Video",
+        "audio": "Audio",
+        "button": "Button",
+        "stat": "Stat",
+        "badge": "Badge",
+        "progress": "Progress bar",
+        "list": "List",
+        "emptyState": "Empty message",
+        "card": "Card",
+        "divider": "Divider",
+        "space": "Space",
+        // the page itself, as the breadcrumb and the inspector name it
+        "page": "Page",
+        // children side by side or stacked, made by dropping
+        "stack": "Group"
+    },
+    // what a new component says until it's changed: the kind of thing, not an example
+    "defaults": {
+        "title": "Title",
+        "text": "Text",
+        "link": "Link",
+        "code": "Code",
+        "button": "Button",
+        "label": "Label",
+        "value": "Value",
+        "badge": "Badge"
+    },
+    // the inspector's names for a component's settings
+    "props": {
+        "title": "Title",
+        "subtitle": "Subtitle",
+        "text": "Text",
+        "label": "Label",
+        "value": "Value",
+        "description": "Description",
+        "icon": "Icon",
+        "style": "Style",
+        "tone": "Color",
+        "url": "Link address",
+        "imageUrl": "Image address",
+        "videoUrl": "Video address",
+        "audioUrl": "Audio address",
+        "shape": "Shape",
+        "max": "Maximum",
+        "items": "Items",
+        "ordered": "Numbered",
+        "size": "Size",
+        "direction": "Arrange"
+    },
+    "settings": {
+        "spacing": {
+            "label": "Spacing",
+            "tight": "Tight",
+            "normal": "Normal",
+            "roomy": "Roomy"
+        },
+        "align": {
+            "label": "Align",
+            "start": "Start",
+            "center": "Center",
+            "end": "End"
+        },
+        // the surfaces a card or the page can sit on, shown as swatches
+        "background": {
+            "label": "Background",
+            "front": "Card",
+            "frontest": "Raised",
+            "back": "Panel",
+            "element": "Muted",
+            "transparent": "None"
+        },
+        "tone": {
+            "primary": "Blue",
+            "success": "Green",
+            "warning": "Yellow",
+            "danger": "Red"
+        },
+        "textStyle": {
+            "title": "Title",
+            "heading": "Heading",
+            "body": "Body",
+            "caption": "Caption"
+        },
+        "buttonStyle": {
+            "primary": "Filled",
+            "outline": "Outline",
+            "text": "Text",
+            "danger": "Danger"
+        },
+        "shape": {
+            "circle": "Circle",
+            "square": "Square"
+        },
+        "direction": {
+            "column": "Stacked",
+            "row": "Side by side"
+        }
+    }
+}
