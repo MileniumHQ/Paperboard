@@ -158,6 +158,39 @@
         "saveFailed": "Impossible d’enregistrer la page",
         "valuesFailed": "Impossible de lire les valeurs de la page"
     },
+    "fields": {
+        "noValues": "Les valeurs viennent de Blocs.",
+        "valueType": {
+            "text": "Texte",
+            "number": "Nombre",
+            "list": "Liste"
+        },
+        "richText": {
+            "pickerLabel": "Valeurs de la page",
+            "noMatches": "Aucune valeur correspondante",
+            "chipLabel": "Valeur {name}",
+            "missingChipLabel": "{name} (valeur manquante)",
+            "missingValue": "« {name} » n’est pas une valeur de cette page."
+        },
+        "showWhen": {
+            "add": "Ajouter une condition",
+            "remove": "Retirer la condition",
+            "groupLabel": "Afficher quand",
+            "valueLabel": "Valeur",
+            "opLabel": "Comparaison",
+            "compareLabel": "Comparer à",
+            "textPlaceholder": "Texte",
+            "numberPlaceholder": "Nombre",
+            "op": {
+                "is": "est",
+                "isNot": "n’est pas",
+                "more": "plus grand que",
+                "less": "plus petit que",
+                "contains": "contient",
+                "notContains": "ne contient pas"
+            }
+        }
+    },
     "canvas": {
         "emptyPage": "Glissez un composant ici",
         "emptyCard": "Glissez un composant dans la carte",

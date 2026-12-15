@@ -1,0 +1,35 @@
+.root {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-half);
+    width: 100%;
+    min-width: 0;
+}
+
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    width: 100%;
+    min-width: 0;
+}
+
+.valuePicker {
+    flex: 1 1 var(--paper-size-field-medium);
+    min-width: var(--paper-size-field-small);
+}
+
+.opPicker {
+    flex: 1 1 var(--paper-size-field-small);
+    min-width: var(--paper-size-field-small);
+}
+
+.toInput {
+    flex: 1 1 var(--paper-size-field-medium);
+    min-width: var(--paper-size-field-small);
+}
+
+.remove {
+    flex-shrink: 0;
+}

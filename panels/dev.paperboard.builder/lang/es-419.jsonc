@@ -158,6 +158,39 @@
         "saveFailed": "No se pudo guardar la página",
         "valuesFailed": "No se pudieron leer los valores de la página"
     },
+    "fields": {
+        "noValues": "Los valores vienen de Bloques.",
+        "valueType": {
+            "text": "Texto",
+            "number": "Número",
+            "list": "Lista"
+        },
+        "richText": {
+            "pickerLabel": "Valores de la página",
+            "noMatches": "No hay valores que coincidan",
+            "chipLabel": "Valor {name}",
+            "missingChipLabel": "{name} (valor faltante)",
+            "missingValue": "“{name}” no es un valor en esta página."
+        },
+        "showWhen": {
+            "add": "Agregar condición",
+            "remove": "Quitar condición",
+            "groupLabel": "Mostrar cuando",
+            "valueLabel": "Valor",
+            "opLabel": "Comparación",
+            "compareLabel": "Comparar con",
+            "textPlaceholder": "Texto",
+            "numberPlaceholder": "Número",
+            "op": {
+                "is": "es",
+                "isNot": "no es",
+                "more": "mayor que",
+                "less": "menor que",
+                "contains": "contiene",
+                "notContains": "no contiene"
+            }
+        }
+    },
     "canvas": {
         "emptyPage": "Arrastra un componente aquí",
         "emptyCard": "Arrastra un componente a la tarjeta",

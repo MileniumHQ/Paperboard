@@ -167,6 +167,40 @@
         "saveFailed": "Couldn't save the page",
         "valuesFailed": "Couldn't read the page's values"
     },
+    // rich text and show-when condition inputs
+    "fields": {
+        "noValues": "Values come from Blocks.",
+        "valueType": {
+            "text": "Text",
+            "number": "Number",
+            "list": "List"
+        },
+        "richText": {
+            "pickerLabel": "Page values",
+            "noMatches": "No matching values",
+            "chipLabel": "{name} value",
+            "missingChipLabel": "{name} (missing value)",
+            "missingValue": "“{name}” isn't a value on this page."
+        },
+        "showWhen": {
+            "add": "Add condition",
+            "remove": "Remove condition",
+            "groupLabel": "Show when",
+            "valueLabel": "Value",
+            "opLabel": "Comparison",
+            "compareLabel": "Compare to",
+            "textPlaceholder": "Text",
+            "numberPlaceholder": "Number",
+            "op": {
+                "is": "is",
+                "isNot": "is not",
+                "more": "more than",
+                "less": "less than",
+                "contains": "contains",
+                "notContains": "does not contain"
+            }
+        }
+    },
     "canvas": {
         // what an empty page, card or list says while it is edited
         "emptyPage": "Drag a component here",
