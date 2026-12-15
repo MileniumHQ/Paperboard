@@ -12,7 +12,7 @@
 // own past every number it used, whatever Cloud says it holds.
 //
 // A peer's record and revocations are taken the way a paired computer's are
-// (peer:sync, the trust store's takeMesh), so an unlink, a removed passkey or a
+// (the trust store's takeRecord), so an unlink, a removed passkey or a
 // revoked grant reaches computers that only meet through Cloud.
 
 import * as path from "path";
@@ -196,10 +196,7 @@ export class CloudMeshSync {
                 const payload = decode(payloadCodec, opened, "facts");
                 // the mesh changed while this one was opened: the next pull reads the new one
                 if (generation !== this.generation || this.opts.trustStore.meshView().meshId !== link.meshId) break;
-                const own = this.opts.trustStore.handover();
-                if (!own) throw new Error("This computer's Cloud trust isn't loaded");
-                // the peer's record for this same mesh, taken as peer:sync takes one: verified, then settled
-                const meshChanged = await this.opts.trustStore.takeMesh(untrusted({ ...own, record: payload.record, revokedGrants: payload.revokedGrants }), "sync");
+                const meshChanged = await this.opts.trustStore.takeRecord(untrusted(payload.record), untrusted(payload.revokedGrants));
                 this.save({ ...this.versions, peers: { ...this.versions.peers, [envelope.computerId]: envelope.version } });
                 if (this.opts.mergePeerFacts(payload.lines) || meshChanged) result.changed = true;
                 result.applied++;

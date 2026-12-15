@@ -463,6 +463,23 @@ export class CloudTrustStore {
         });
     }
 
+    /**
+     * A computer of this same mesh's signed record and revocations, as they
+     * reached here through Cloud: the record must verify under this mesh's
+     * key, and settles as a paired computer's does. Whether anything changed.
+     */
+    takeRecord(signed: Untrusted, revoked: Untrusted): Promise<boolean> {
+        return this.serial(async () => {
+            const mine = this.current();
+            const record = await verifyLinkRecord({ signed, meshKey: mine.meshKey });
+            const changed = this.takeRevocations(decode(list(revokedGrant, REVOKED_MAX), revoked, "revokedGrants"));
+            const settled = await settleMesh(mine, { ...mine, record });
+            if (settled.kept === "current") return changed;
+            await this.#take({ ...mine, record: settled.record });
+            return true;
+        });
+    }
+
     private async adoptUnrelated(offered: Mesh, mine: Mesh): Promise<boolean> {
         await this.#take({ ...offered, left: mergeLeft(offered.left, mine.left, [mine.meshKey.meshId]) });
         return true;

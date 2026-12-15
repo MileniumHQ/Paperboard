@@ -408,6 +408,33 @@ describe("the mesh across paired computers", () => {
         expect(error).toBeInstanceOf(CloudContractError);
     });
 
+    test("a record through Cloud counts only if this mesh signed it, and is newer", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const laptop = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const a = await freshStore();
+        const b = await freshStore();
+        await hand(a, b, "join");
+        const device = await linkGenuinely(a, owner);
+        const old = a.handover()!;
+        await linkGenuinely(a, laptop, device);
+        const now = a.handover()!;
+
+        // another mesh's record, even a linked one, isn't this mesh's
+        const stranger = await freshStore();
+        await linkGenuinely(stranger, owner);
+        for (const signed of [stranger.handover()!.record, { ...now.record, record: { ...(now.record as { record: object }).record, epoch: 99 } }]) {
+            await expectTrustUnchanged(() => trustOf(b), () => b.takeRecord(untrusted(signed), untrusted([])));
+        }
+        // revocations that don't read are refused with the record
+        await expectTrustUnchanged(() => trustOf(b), () => b.takeRecord(untrusted(now.record), untrusted([{ grantId: "?", until: "later" }])));
+
+        expect(await b.takeRecord(untrusted(now.record), untrusted([{ grantId: fill(12), until: Date.now() + 60_000 }]))).toBe(true);
+        expect(b.isRevoked(fill(12))).toBe(true);
+        // the older record changes nothing
+        await expectTrustUnchanged(() => trustOf(b), () => b.takeRecord(untrusted(old.record), untrusted([])));
+        expect(await b.takeRecord(untrusted(now.record), untrusted([]))).toBe(false);
+    });
+
     test("a revoked grant spreads to paired computers and stays revoked", async () => {
         const dir = dataDir();
         const a = await freshStore();
