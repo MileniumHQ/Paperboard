@@ -3,26 +3,38 @@
 // able to change what a computer trusts, so the code that could let it is
 // kept in one place.
 // Usage: bun scripts/gate/check-trust-door.ts
+//        bun scripts/gate/check-trust-door.ts --dir <dir> [--dir <dir>…] [--allow <file>…]
+// The first form checks this repo. The second checks another checkout (the
+// Cloud repo's src/, web/ and mobile/): every code file under each --dir is
+// Cloud-facing, and --allow names a file (relative to the cwd) that may sign
+// for its own reasons, such as the Worker's session cookies.
 // Prints `path:line: <rule>: <why>` per hit and exits 1 on any hit or stale
 // allowlist entry, 0 when clean.
 //
 // Rules (over every tracked or new .ts/.tsx/.js/.mjs/.cjs file):
-//  raw-signing   WebAuthn (`navigator.credentials`), WebCrypto `sign`/`verify`,
-//                node:crypto signing and HMAC, and the old WebAuthn/hello
-//                verifiers are used only in the signing door
-//                (packages/paperapi/src/cloud/trust/door.ts). Everything that
-//                signs or checks data crossing Cloud goes through its
-//                purpose-bound API.
+//  raw-signing   Signing primitives appear only in the signing door
+//                (packages/paperapi/src/cloud/trust/door.ts): WebAuthn
+//                (`navigator.credentials`, however it's reached), WebCrypto's
+//                `subtle` other than for hashing, ciphers and keys (no
+//                `sign`/`verify`, no alias of `subtle` itself), node:crypto
+//                signing, HMAC and `webcrypto`, signature libraries
+//                (@noble/curves and friends, tweetnacl) and the WebAuthn
+//                verifiers. Everything that signs or checks data crossing
+//                Cloud goes through the door's purpose-bound API.
 //  verified-cast `as Verified…` / `as unknown as Verified…` outside the door:
 //                a Verified value is only ever minted by a check.
+//  cloud-json    Cloud-facing code (CLOUD_PATHS, and anything that imports
+//                @mileniumhq/paperapi/cloud)
+//                reads Cloud's JSON only as `Untrusted`, through the trust
+//                codecs (`readJsonResponse`, `parseJson`): no `.json()`, no
+//                `JSON.parse(`, no `as unknown as`. Tests are exempt.
 //  trust-file    the daemon's Cloud trust file is named only by its store
 //                (apps/daemon/src/cloud/trustStore.ts) and daemon tests:
 //                trust changes only through the store's mutators.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 
-const ROOT = join(import.meta.dir, "../..");
 const DOOR = "packages/paperapi/src/cloud/trust/door.ts";
 
 // Signing that never crosses Cloud, each for its own reason. These stay.
@@ -46,64 +58,137 @@ const OTHER_DOMAINS: Record<string, string> = {
     "services/issues/test/helpers/worker.ts": "Cloudflare Access tokens",
 };
 
-// Old Cloud code that signs outside the door. Each owner deletes its entry
-// when it moves to the door; an entry that no longer matches fails the gate.
+// Old Cloud code that breaks a rule. Each owner deletes its entry when it
+// moves to the door; an entry that no longer matches fails the gate.
 const LEGACY: Record<string, string[]> = {
-    "apps/daemon/src/cloud/mcpGrant.ts": ["raw-signing"],
-    "apps/daemon/src/cloud/relayClient.ts": ["raw-signing"],
-    "apps/daemon/src/cloud/trustStore.ts": ["raw-signing"],
-    "apps/daemon/src/cloud/index.ts": ["trust-file"],
-    "apps/daemon/test/cloud.test.ts": ["raw-signing"],
-    "packages/paperapi/src/cloud/e2e.ts": ["raw-signing"],
+    "apps/daemon/src/cloud/index.ts": ["cloud-json"],
+    "apps/paperboard/src/main/cloudSignIn.ts": ["cloud-json"],
+    "packages/paperapi/src/cloud/e2e.ts": ["raw-signing", "cloud-json"],
     "packages/paperapi/test/cloud.test.ts": ["raw-signing"],
 };
 
+// `crypto.subtle.<op>(` for these is hashing, ciphers and keys; anything else on `subtle` signs or aliases it
+const SUBTLE_OK = /^\s*\.\s*(digest|encrypt|decrypt|importKey|exportKey|deriveKey|deriveBits|generateKey|wrapKey|unwrapKey)\s*\(/;
 const RAW_SIGNING = [
-    /navigator\s*\.\s*credentials/,
-    /\bsubtle\s*\.\s*(sign|verify)\s*\(/,
-    /\b(createHmac|createSign|createVerify)\s*\(/,
+    /\bcredentials\b[^;\n]*=\s*(globalThis\s*\.\s*)?navigator\b/,
+    /navigator\s*(\?\.|\.)\s*credentials/,
+    /navigator\s*(\?\.)?\s*\[\s*["'`]credentials["'`]\s*\]/,
+    /\[\s*["'`]subtle["'`]\s*\]/,
+    // `{ subtle } = crypto`, `{ subtle: s, … } = …`, `import { subtle } from …`
+    /\{\s*(?:[\w$]+(?:\s*:\s*[\w$]+)?\s*,\s*)*subtle\b(?:\s*:\s*[\w$]+)?\s*(?:,\s*[\w$]+(?:\s*:\s*[\w$]+)?\s*)*,?\s*\}\s*(=|from\b)/,
+    /\b(createHmac|createSign|createVerify|webcrypto)\b/,
     /\bcrypto\s*\.\s*(sign|verify)\s*\(/,
-    /import\s*\{[^}]*\b(sign|verify|createHmac|createSign|createVerify)\b[^}]*\}\s*from\s*["'](node:)?crypto["']/,
-    /\b(verifyWebAuthnAssertion|verifyWebAuthnRegistration|signDaemonHello|verifyDaemonHello)\s*\(/,
+    /import\s*\{[^}]*\b(sign|verify)\b[^}]*\}\s*from\s*["'](node:)?crypto["']/,
+    /["'](@noble\/(curves|ed25519|ed448|secp256k1)|@noble\/hashes\/hmac|@noble\/post-quantum\/(ml-dsa|slh-dsa)|tweetnacl)[^"']*["']/,
+    /\b(verifyWebAuthnAssertion|verifyWebAuthnRegistration)\s*\(/,
 ];
 const VERIFIED_CAST = /\bas\s+(unknown\s+as\s+)?Verified\w*\b/;
+const CLOUD_JSON = /\.json\s*\(\s*\)|\bJSON\s*\.\s*parse\s*\(|\bas\s+unknown\s+as\b/;
 const TRUST_FILE = /\bCLOUD_TRUST_FILE\b|cloud_trust\.json/;
+const IMPORTS_CLOUD = /["']@mileniumhq\/paperapi\/cloud(\/trust)?["']/;
+const CLOUD_PATHS = [
+    /^apps\/daemon\/src\/cloud\//,
+    /^packages\/paperapi\/src\/cloud\//,
+    /^apps\/paperboard\/src\/renderer\/src\/components\/account\//,
+    // cloud.ts, cloudSignIn.ts, CloudSignIn.tsx… in the app and daemon (backup providers' clouds aren't Paperboard Cloud)
+    /^apps\/(paperboard|daemon)\/src\/(?!(.*\/)?backups\/)(.*\/)?[cC]loud([A-Z]\w*)?\.tsx?$/,
+];
 
-const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
-    .split("\n")
-    .filter((f) => /\.(ts|tsx|js|mjs|cjs)$/.test(f) && !/\.d\.ts$/.test(f) && !/(^|\/)(node_modules|vendor|dist|out|build|coverage)\//.test(f))
-    .filter((f) => f !== "scripts/gate/check-trust-door.ts" && existsSync(join(ROOT, f)));
+const isTest = (f: string) => /(^|\/)(tests?|testkit)\/|\.test\.[cm]?[jt]sx?$/.test(f) || f.startsWith("packages/testkit/");
+const isCode = (f: string) => /\.(ts|tsx|js|mjs|cjs)$/.test(f) && !/\.d\.ts$/.test(f) && !/(^|\/)(node_modules|vendor|dist|out|build|coverage)\//.test(f);
 
+/** 1-based line numbers of every match of `re` in `text` */
+function linesOf(text: string, re: RegExp): number[] {
+    const global = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+    const found: number[] = [];
+    for (const m of text.matchAll(global)) found.push(text.slice(0, m.index).split("\n").length);
+    return found;
+}
+
+function rawSigningLines(text: string): number[] {
+    const found = RAW_SIGNING.flatMap((re) => linesOf(text, re));
+    for (const m of text.matchAll(/\.\s*subtle\b/g)) {
+        if (!SUBTLE_OK.test(text.slice(m.index + m[0].length))) found.push(text.slice(0, m.index).split("\n").length);
+    }
+    return found;
+}
+
+interface Scope {
+    root: string;
+    files: string[];
+    cloudFacing: (file: string, text: string) => boolean;
+    otherDomains: Record<string, string>;
+    legacy: Record<string, string[]>;
+}
+
+function walk(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+        const path = join(dir, name);
+        if (name === "node_modules" || name.startsWith(".")) return [];
+        return statSync(path).isDirectory() ? walk(path) : [path];
+    });
+}
+
+function repoScope(): Scope {
+    const root = join(import.meta.dir, "../..");
+    const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: root, encoding: "utf8" })
+        .split("\n")
+        .filter((f) => isCode(f) && f !== "scripts/gate/check-trust-door.ts" && existsSync(join(root, f)));
+    const cloudFacing = (f: string, text: string) =>
+        !isTest(f) &&
+        !f.startsWith("packages/paperapi/src/cloud/trust/") &&
+        f !== "packages/paperapi/src/cloud/webauthn.ts" &&
+        (CLOUD_PATHS.some((re) => re.test(f)) || IMPORTS_CLOUD.test(text));
+    return { root, files, cloudFacing, otherDomains: OTHER_DOMAINS, legacy: LEGACY };
+}
+
+function dirScope(args: string[]): Scope {
+    const root = process.cwd();
+    const dirs: string[] = [];
+    const allowed: Record<string, string> = {};
+    for (let i = 0; i < args.length; i += 2) {
+        const [flag, value] = [args[i], args[i + 1]];
+        if (!value || (flag !== "--dir" && flag !== "--allow")) throw new Error(`Usage: check-trust-door.ts --dir <dir>… [--allow <file>…] (got ${flag})`);
+        if (!existsSync(join(root, value))) throw new Error(`${value} doesn't exist`);
+        if (flag === "--dir") dirs.push(value);
+        else allowed[relative(root, join(root, value))] = "allowed on the command line";
+    }
+    if (dirs.length === 0) throw new Error("Usage: check-trust-door.ts --dir <dir>… [--allow <file>…]");
+    const files = dirs.flatMap((d) => walk(join(root, d)).map((f) => relative(root, f))).filter(isCode);
+    return { root, files, cloudFacing: (f) => !isTest(f), otherDomains: allowed, legacy: {} };
+}
+
+const scope = process.argv.length > 2 ? dirScope(process.argv.slice(2)) : repoScope();
 const hits: string[] = [];
 const legacyUsed = new Set<string>();
 
-for (const file of files) {
-    const lines = readFileSync(join(ROOT, file), "utf8").split("\n");
-    const rules: Array<[string, (line: string) => boolean, (file: string) => boolean, string]> = [
-        ["raw-signing", (l) => RAW_SIGNING.some((re) => re.test(l)), (f) => f in OTHER_DOMAINS, "sign and check Cloud data only through the signing door (packages/paperapi/src/cloud/trust/door.ts)"],
-        ["verified-cast", (l) => VERIFIED_CAST.test(l), (f) => f === DOOR, "a Verified value comes only from a door check; never cast to one"],
-        ["trust-file", (l) => TRUST_FILE.test(l), (f) => f === "apps/daemon/src/cloud/trustStore.ts" || f.startsWith("apps/daemon/test/"), "change Cloud trust only through the trust store's mutators"],
+for (const file of scope.files) {
+    const text = readFileSync(join(scope.root, file), "utf8");
+    const rules: Array<[string, () => number[], boolean, string]> = [
+        ["raw-signing", () => rawSigningLines(text), file in scope.otherDomains, "sign and check Cloud data only through the signing door (packages/paperapi/src/cloud/trust/door.ts)"],
+        ["verified-cast", () => linesOf(text, VERIFIED_CAST), file === DOOR, "a Verified value comes only from a door check; never cast to one"],
+        ["cloud-json", () => linesOf(text, CLOUD_JSON), !scope.cloudFacing(file, text), "read Cloud's answers as Untrusted (readJsonResponse/parseJson) and decode them with a codec"],
+        ["trust-file", () => linesOf(text, TRUST_FILE), file === "apps/daemon/src/cloud/trustStore.ts" || file.startsWith("apps/daemon/test/"), "change Cloud trust only through the trust store's mutators"],
     ];
-    for (const [rule, matches, allowed, why] of rules) {
-        if (allowed(file)) continue;
-        lines.forEach((line, i) => {
-            if (!matches(line)) return;
-            if (LEGACY[file]?.includes(rule)) {
-                legacyUsed.add(`${file}#${rule}`);
-                return;
-            }
-            hits.push(`${file}:${i + 1}: ${rule}: ${why}`);
-        });
+    for (const [rule, find, allowed, why] of rules) {
+        if (allowed) continue;
+        const lines = [...new Set(find())].sort((a, b) => a - b);
+        if (lines.length === 0) continue;
+        if (scope.legacy[file]?.includes(rule)) {
+            legacyUsed.add(`${file}#${rule}`);
+            continue;
+        }
+        for (const line of lines) hits.push(`${file}:${line}: ${rule}: ${why}`);
     }
 }
 
-for (const [file, rules] of Object.entries(LEGACY)) {
+for (const [file, rules] of Object.entries(scope.legacy)) {
     for (const rule of rules) {
         if (!legacyUsed.has(`${file}#${rule}`)) hits.push(`scripts/gate/check-trust-door.ts: stale-allowlist: ${file} no longer breaks ${rule}; delete its LEGACY entry`);
     }
 }
-for (const file of Object.keys(OTHER_DOMAINS)) {
-    if (!existsSync(join(ROOT, file))) hits.push(`scripts/gate/check-trust-door.ts: stale-allowlist: ${file} is gone; delete its OTHER_DOMAINS entry`);
+for (const file of Object.keys(scope.otherDomains)) {
+    if (!existsSync(join(scope.root, file))) hits.push(`scripts/gate/check-trust-door.ts: stale-allowlist: ${file} is gone; delete its OTHER_DOMAINS entry`);
 }
 
 for (const hit of hits) console.error(hit);
