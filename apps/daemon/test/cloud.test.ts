@@ -238,6 +238,49 @@ describe("Linking paired computers", () => {
         }
     }, TEST_TIMEOUT_MS * 2);
 
+    test("a computer that was off when the owner approved the new key hears it through Cloud alone", async () => {
+        const fake = meshCloud();
+        const front = relayFront(fake.cloud.url);
+        const cranes: CraneProcess[] = [];
+        try {
+            for (let i = 0; i < 3; i++) cranes.push(await startCrane({ dataDir: dataDir(), host: "0.0.0.0" }));
+            const [a, b, c] = cranes as [CraneProcess, CraneProcess, CraneProcess];
+            await pairCranes(a, b);
+            await pairCranes(a, c);
+            await waitFor("the three to share one mesh", async () => new Set(await Promise.all(cranes.map(async (crane) => (await statusOf(crane)).meshId))).size === 1, AT_ONCE);
+            const owner = await VirtualPasskey.create("ES256", new URL(fake.cloud.url).hostname);
+            const meshId = (await fake.link(a, owner, "home", front.url)).body.meshId;
+            await waitFor("every paired computer to be linked", async () => (await Promise.all(cranes.map(statusOf))).every((s) => s.linked && s.meshId === meshId), AT_ONCE);
+            const idB = (await statusOf(b)).computerId;
+            await waitFor("Cloud to list b with its seal key", () => fake.listings.get(meshId)?.some((l) => l.computers.some((c) => c.computerId === idB)), AT_ONCE);
+
+            const rpc = await a.rpc();
+            await rpc.ok("peer:remove", { cert: readTlsCert(path.join(c.dataDir, "local"))! });
+            await rpc.close();
+            await waitFor("a and b to rotate together, waiting on a passkey", async () => {
+                const [sa, sb] = await Promise.all([a, b].map(statusOf));
+                return sa!.meshId !== meshId && sa!.meshId === sb!.meshId && sa!.needsEndorsement && sb!.needsEndorsement;
+            }, AT_ONCE);
+
+            // b is off while the owner approves the new key on a; then a is off, and b meets it only through Cloud
+            await b.stop();
+            const relinked = await fake.link(a, owner, "home", front.url);
+            expect(relinked.status).toBe(200);
+            await waitFor("a to seal the new mesh to b", () => fake.listings.get(relinked.body.meshId)?.some((l) => l.rotations.some((r) => r.computerId === idB)), AT_ONCE);
+            await a.stop();
+            const back = await startCrane({ dataDir: b.dataDir, host: "0.0.0.0" });
+            cranes.push(back);
+            await waitFor("b to hear the approval", async () => {
+                const s = await statusOf(back);
+                return s.meshId === relinked.body.meshId && !s.needsEndorsement;
+            }, AT_ONCE);
+        } finally {
+            for (const crane of cranes) await crane.stop();
+            await front.close();
+            await fake.cloud.close();
+        }
+    }, TEST_TIMEOUT_MS * 2);
+
     test("a Cloud MCP grant for one computer runs after linking, and never reaches a paired one", async () => {
         const fake = meshCloud();
         const front = relayFront(fake.cloud.url);

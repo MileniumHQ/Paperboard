@@ -160,13 +160,15 @@ export class DaemonCloud {
         // Cloud knows a rotated mesh only once a passkey endorses it; until then this computer is listed in the one before
         if (linkedTo && !this.trustStore.needsEndorsement()) this.meshSync.listedWith({ cloudOrigin: linkedTo, meshId: this.trustStore.meshView().meshId });
         if (this.meshSync.listings().some((l) => l.cloudOrigin !== linkedTo)) void this.leave();
-        const view = this.trustStore.isLinked() && !this.trustStore.needsEndorsement() ? this.trustStore.meshView() : null;
-        const want = view ? `${view.meshId}\n${view.epoch}` : "";
+        const view = this.trustStore.isLinked() ? this.trustStore.meshView() : null;
+        // a mesh no passkey endorsed here isn't reachable through Cloud: only its sync runs, for a rotation sealed to this computer that brings the endorsement
+        const waiting = view !== null && this.trustStore.needsEndorsement();
+        const want = view ? `${view.meshId}\n${view.epoch}\n${waiting}` : "";
         if (want === this.online) return;
         this.goOffline();
         if (!want) return;
         this.online = want;
-        this.relay.reconnectNow();
+        if (!waiting) this.relay.reconnectNow();
         this.meshSync.start();
     }
 
