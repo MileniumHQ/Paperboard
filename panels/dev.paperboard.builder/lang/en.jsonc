@@ -175,6 +175,9 @@
             "row": "Side by side"
         }
     },
+    "preview": {
+        "fireFailed": "Couldn't send the button event to Blocks"
+    },
     "editor": {
         // a change to the open page that did not save; it goes back to what was saved
         "saveFailed": "Couldn't save the page",

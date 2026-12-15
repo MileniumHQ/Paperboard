@@ -166,6 +166,9 @@
             "row": "Côte à côte"
         }
     },
+    "preview": {
+        "fireFailed": "Impossible d’envoyer l’événement du bouton à Blocs"
+    },
     "editor": {
         "saveFailed": "Impossible d’enregistrer la page",
         "valuesFailed": "Impossible de lire les valeurs de la page"
