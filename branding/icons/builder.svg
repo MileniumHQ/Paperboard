@@ -8,7 +8,7 @@
     <rect x="15" y="15" width="770" height="770" rx="135" stroke="#0F63C8" stroke-width="30"/>
   </g>
   <g id="layer-3">
-    <path d="M578.8 153.8L578.8 636.2Q578.8 670.2 554.7 646.2L435.6 527.1Q417.2 508.8 391.2 508.8L191.2 508.8Q151.2 508.8 180.5 481.5L546.6 139.8Q578.8 109.8 578.8 153.8Z" fill="#FFFFFF" stroke="#0F63C8" stroke-width="36" stroke-linejoin="round"/>
+    <path d="M659.6 243.1L341.6 622.1A24 24 0 0 1 299.2 607.6L294.8 500.8A18 18 0 0 0 289.6 488.8L138.9 338.4A24 24 0 0 1 151.2 297.8L634.5 200.9A26 26 0 0 1 659.6 243.1Z" fill="#FFFFFF" stroke="#0F63C8" stroke-width="36" stroke-linejoin="round"/>
   </g>
   <defs>
     <pattern id="dots" x="375.88" y="375.88" width="124.84" height="124.84" patternUnits="userSpaceOnUse">
