@@ -7,7 +7,7 @@
 // only through Cloud move too.
 // Cloud's answer grants nothing and takes nothing: a refusal is tried again
 // later, and never changes what this computer trusts.
-import { cloudError, computerIdOf, computerName, cutText, decode, readJsonResponse, type ComputerListing, type SealedRotation, Verified } from "@mileniumhq/paperapi/cloud/trust";
+import { cloudError, computerIdOf, computerName, cutText, decode, list, object, readJsonResponse, text, type ComputerListing, type SealedRotation, Verified } from "@mileniumhq/paperapi/cloud/trust";
 import { logger } from "../core/logger";
 import { unrefTimer } from "../core/storage";
 import type { CloudFacts } from "../peers/cloudLine";
@@ -17,6 +17,9 @@ const CLOUD_TIMEOUT_MS = 20_000;
 const RETRY_FIRST_MS = 5_000;
 const RETRY_MAX_MS = 10 * 60_000;
 const ERROR_BODY_MAX = 16 * 1024;
+const ANSWER_MAX_BYTES = 4 * 1024 * 1024;
+// the computers Cloud kept as they were, listed with another token than the one this computer sent: read only to say so
+const listedAnswer = object({ computers: (value) => value, refused: list(text(128), 2000) });
 
 /** how the Cloud calls go out; tests point it at a fake Cloud */
 export type CloudFetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -34,7 +37,10 @@ export interface CloudMeshLinkOptions {
     own(): Promise<{ name: string; cloud: CloudFacts }>;
     /** every computer the paired list has had; this one's own line there is passed over */
     computers(): MeshComputer[];
-    /** the list's computer lines as they stand, gone ones too: a sealed rotation carries them (the trust store's takeRotation) */
+    /**
+     * the computers taken out of the list: a sealed rotation carries their lines (the trust store's takeRotation),
+     * so one that moves to the new mesh drops them first. Those that stay reach it with the mesh's own sync.
+     */
     members(): unknown;
     fetchImpl?: CloudFetch;
 }
@@ -49,6 +55,8 @@ export class CloudMeshLink {
     private failure: Error | null = null;
     /** what Cloud last took, so the same listing isn't sent again */
     private sent = "";
+    /** the rotation sealed to each computer, and what it was sealed from: it is sealed again only when that changed */
+    private sealed = new Map<string, { from: string; rotation: SealedRotation }>();
 
     constructor(private readonly opts: CloudMeshLinkOptions) {}
 
@@ -138,14 +146,21 @@ export class CloudMeshLink {
 
     /** a rotated mesh, sealed to each computer listed with it; none until a passkey endorsed it here */
     private async rotations(link: LinkView, sealTo: Map<string, string>): Promise<Array<{ computerId: string; rotation: SealedRotation }>> {
-        if (Verified.expect(link.record, "link_record").record.lineage.length === 0) return [];
+        const record = Verified.expect(link.record, "link_record");
+        if (record.record.lineage.length === 0) return [];
         const sealed: Array<{ computerId: string; rotation: SealedRotation }> = [];
         const members = this.opts.members();
+        const mesh = `${link.meshId}\n${JSON.stringify(record)}\n${JSON.stringify(members)}`;
+        const kept = new Map<string, { from: string; rotation: SealedRotation }>();
         for (const [computerId, to] of [...sealTo].sort(([a], [b]) => (a < b ? -1 : 1))) {
-            const rotation = await this.opts.trustStore.sealRotation(to, members);
+            const from = `${to}\n${mesh}`;
+            const before = this.sealed.get(computerId);
+            const rotation = before?.from === from ? before.rotation : await this.opts.trustStore.sealRotation(to, members);
             if (!rotation) return [];
+            kept.set(computerId, { from, rotation });
             sealed.push({ computerId, rotation });
         }
+        this.sealed = kept;
         return sealed;
     }
 
@@ -191,8 +206,12 @@ export class CloudMeshLink {
             signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
         });
         if (!res.ok) throw await cloudRefusal(res);
-        // what Cloud answers is only an echo: nothing here reads it
-        await res.body?.cancel();
+        // what Cloud answers grants nothing: only the computers it didn't list are said
+        const { refused } = decode(listedAnswer, await readJsonResponse(res, ANSWER_MAX_BYTES), "listed");
+        if (refused.length > 0) {
+            const names = computers.filter((c) => refused.includes(c.computerId)).map((c) => c.name);
+            logger.warn(`[CloudMeshLink] Cloud didn't list ${names.join(", ") || refused.join(", ")}: it knows them by another token, until they sign in themselves`);
+        }
         this.sent = sending;
     }
 }

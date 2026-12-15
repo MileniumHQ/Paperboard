@@ -255,7 +255,7 @@ describe("Cloud's answers never erase trust", () => {
         const listed: unknown[] = [];
         const device = await linkGenuinely(store, owner);
         const meshId = store.meshView().meshId;
-        const meshCloud = lyingCloud({ [`POST /v1/meshes/${meshId}/computers`]: () => ({ computers: {} }) });
+        const meshCloud = lyingCloud({ [`POST /v1/meshes/${meshId}/computers`]: () => ({ computers: {}, refused: [] }) });
         clouds.push(meshCloud);
         const identity = await store.getIdentityKeyPair();
         const self = {
@@ -276,14 +276,14 @@ describe("Cloud's answers never erase trust", () => {
         await link.check();
         expect(link.lastFailure()).toBeNull();
         const route = `POST /v1/meshes/${meshId}/computers`;
-        for (const [name, lie] of everyLie({ computers: { [store.computerId()]: fill(1) } })) {
+        for (const [name, lie] of everyLie({ computers: { [store.computerId()]: fill(1) }, refused: [] })) {
             // a fresh start sends the listing again: once as it starts, once more as asked
             link.stop();
             meshCloud.lie(route, lie, 2);
             link.start();
             const error = await expectTrustUnchanged(() => trustOf(store), () => link.check());
             expect(error, name).toBeNull();
-            // the listing reads nothing from a 200, whatever it says; an error or a redirect is tried again later
+            // the listing takes nothing from a 200, whatever it says; an error or a redirect is tried again later
             if (/^\d|redirect/.test(name)) expect(link.lastFailure(), name).not.toBeNull();
         }
         link.stop();

@@ -287,8 +287,9 @@ export class Peers extends EventEmitter {
     }
 
     /** The list's computer lines, gone ones too: who a rotation sealed through Cloud says is in the mesh. */
-    computerLines(): SharedLine[] {
-        return this.list.all().filter(isComputerLine);
+    /** the computers taken out of the list, as their lines stand */
+    removedComputerLines(): SharedLine[] {
+        return this.list.all().filter((line) => line.gone && isComputerLine(line));
     }
 
     /** All the lines this computer holds, for Cloud to keep sealed for the others. */

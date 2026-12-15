@@ -79,7 +79,7 @@ function meshCloud() {
                 const listed = body as Listed;
                 listings.set(meshId, [...(listings.get(meshId) ?? []), listed]);
                 for (const { computerId, rotation } of listed.rotations) rotations.set(computerId, [rotation]);
-                return { computers: {} };
+                return { computers: {}, refused: [] };
             };
             // Cloud keeps each computer's latest sealed facts, and hands them all back
             const facts = new Map<string, unknown>();
