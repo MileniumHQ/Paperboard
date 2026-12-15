@@ -241,6 +241,10 @@
                     "name": "PaperRange",
                     "file": "paper-range"
                 },
+                "papertokeninput": {
+                    "name": "PaperTokenInput",
+                    "file": "paper-token-input"
+                },
                 "paperprose": {
                     "name": "PaperProse",
                     "file": "paper-prose"

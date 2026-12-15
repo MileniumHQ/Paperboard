@@ -46,6 +46,11 @@
         "search": "Buscar",
         "noMatches": "Sin resultados"
     },
+    "tokenInput": {
+        "none": "Todavía no hay nada para agregar",
+        "noMatches": "Sin resultados",
+        "missing": "“{name}” ya no está disponible"
+    },
     "pagination": {
         "label": "Paginación",
         "previous": "Página anterior",
@@ -54,11 +59,6 @@
     },
     "modal": {
         "close": "Cerrar ventana"
-    "tokenInput": {
-        "none": "Todavía no hay nada para agregar",
-        "noMatches": "Sin resultados",
-        "missing": "“{name}” ya no está disponible"
-    },
     },
     "quote": {
         "dismiss": "Descartar"

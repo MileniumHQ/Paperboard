@@ -62,6 +62,7 @@ export * from "./components/PaperTable";
 export * from "./components/PaperText";
 export * from "./components/PaperTextList";
 export * from "./components/PaperToast";
+export * from "./components/PaperTokenInput";
 export * from "./components/PaperToggle";
 export * from "./components/PaperVideo";
 

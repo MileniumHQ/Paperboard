@@ -49,6 +49,14 @@
         "search": "Search",
         "noMatches": "No matches"
     },
+    // PaperTokenInput: a text field that holds tokens, typed with "{"
+    "tokenInput": {
+        // the "{" list when there is nothing to put in
+        "none": "Nothing to add yet",
+        "noMatches": "No matches",
+        // the tooltip on a token that is no longer one of the field's choices; {name} is the token
+        "missing": "“{name}” isn't available anymore"
+    },
     "pagination": {
         "label": "Pagination",
         "previous": "Previous page",
@@ -57,14 +65,6 @@
     },
     "modal": {
         "close": "Close modal"
-    },
-    // PaperTokenInput: a text field that holds tokens, typed with "{"
-    "tokenInput": {
-        // the "{" list when there is nothing to put in
-        "none": "Nothing to add yet",
-        "noMatches": "No matches",
-        // the tooltip on a token that is no longer one of the field's choices; {name} is the token
-        "missing": "“{name}” isn't available anymore"
     },
     "quote": {
         "dismiss": "Dismiss"
