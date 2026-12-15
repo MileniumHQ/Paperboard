@@ -1,6 +1,6 @@
 // Cloud trust: what crosses Cloud and the one door that signs and checks it.
-// The door's session-only pieces (`sessionTouch`, `signSessionHello`) stay
-// inside: a session touch comes only from ./session's handshake.
+// The door's session-only pieces (`sessionTouch`, `signSessionHello`, the
+// browser key's) stay inside: a session touch comes only from ./session's handshake.
 export * from "./canon";
 export * from "./codec";
 export * from "./contract";
@@ -48,11 +48,13 @@ export {
     type VerifiedRegistrationProof,
     type VerifiedSession,
     verifyComputer,
+    verifyPassComputer,
     verifyLinkAnswer,
     verifyLinkRecord,
     verifyMcpGrant,
     verifyPasskey,
     verifyRegistration,
+    verifySessionPass,
     verifySessionTouch,
 } from "./door";
 export * from "./session";

@@ -431,6 +431,8 @@ export class DaemonRelaySession {
             const session = await pending.authenticate({
                 auth: raw,
                 record: current.record,
+                meshPublicKey: current.meshPublicKey,
+                issuePass: (proof) => this.opts.trustStore.browserPass(proof, current.meshId, this.now()),
                 dispatch: (body) => this.onDecryptedBody(body),
                 transmit: (wire) => {
                     if (this.state !== "closed") this.opts.send(wire);

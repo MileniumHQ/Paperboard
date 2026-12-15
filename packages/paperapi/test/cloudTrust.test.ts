@@ -51,6 +51,8 @@ const fill = (byte: number, length = 32) => base64UrlEncode(new Uint8Array(lengt
 const MESH_PKCS8 = "MC4CAQAwBQYDK2VwBCIEIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g";
 const MESH_PUBLIC = "ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ";
 const MESH_ID = "qh13UARGuW4eiZOkVUswRgVe3c-mLO9gY04bALOBg5w";
+/** a browser key is only bytes to a challenge: any 65 do */
+const BROWSER_KEY = fill(4, 65);
 /** the mesh `record` was rotated from: its key (seed 0x21…0x40), id, and its handoff to MESH_ID */
 const OLDER_PUBLIC = "5_FioQvsVZr-oZXk3OhLaVaNXSywlj60RsBoXisX8vA";
 const OLDER_ID = "xc3ew4ftdrYosoQRtCrN3vW0OXliW9oWncgsIYkrqqM";
@@ -138,7 +140,7 @@ describe("vectors", () => {
             reauth: await purposeChallenge({ kind: "reauth", nonce: fill(3), action: "delete_account" }),
             device: await purposeChallenge({ kind: "device", approvalId: fill(4), nonce: fill(3), secretHash }),
             link: await purposeChallenge({ kind: "link", approvalId: fill(4), nonce: fill(3), secretHash, meshId: MESH_ID }),
-            session: await purposeChallenge({ kind: "session", transcript }),
+            session: await purposeChallenge({ kind: "session", transcript, browserKey: BROWSER_KEY }),
             mcp_grant: await purposeChallenge({ kind: "mcp_grant", grant }),
         };
         expect(challenges).toEqual({
@@ -147,7 +149,7 @@ describe("vectors", () => {
             reauth: "RrR7MdOWR_FkMrlv7eAygr-B6z-PrGHG9KJG7KkH4IE",
             device: "2ntWEUAdOIixKDkMdf5WOWB_VTfWkSIJHdHTt0wobi4",
             link: "U3NKa76eb_fKQxHA3KwOxQPyRmep20TSX_k-TvIf5cs",
-            session: "PsTGopxHkMZSSfMlEr8BttBxNqCl4rtZkV2aoB0VEGs",
+            session: "vGIKDQkEIVoQZvr0LiX2A0_jAnT-YFK_JQaSilr2FYU",
             mcp_grant: "pgMxc-zhd2o9Ik4pOydFvYV67RLM5p-07Q1jd_C1XmU",
         });
         expect(base64UrlEncode(await sessionDigest(transcript))).toBe("3-jFbeTf-jtRR4E3Evy602W4NT-tLs7Rh0WDV7i3bx4");

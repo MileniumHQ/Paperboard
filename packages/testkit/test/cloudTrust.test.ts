@@ -16,6 +16,7 @@ import {
 	type MeshState,
 	openMeshRotation,
 	PendingLink,
+	BROWSER_PASS_MS,
 	purposeChallenge,
 	readApprovalFragment,
 	readJsonResponse,
@@ -45,7 +46,9 @@ const ORIGIN = "https://app.paperboard.dev";
 const CLOUD = "https://api.paperboard.dev";
 const RP = { rpId: "app.paperboard.dev", origins: [ORIGIN] };
 const NOW = 1_800_000_000_000;
-const fill = (byte: number) => base64UrlEncode(new Uint8Array(32).fill(byte));
+const fill = (byte: number, length = 32) => base64UrlEncode(new Uint8Array(length).fill(byte));
+/** a browser key is only bytes to a touch: any 65 do */
+const BROWSER_KEY = fill(4, 65);
 const recordOf = (r: VerifiedLinkRecord) => Verified.expect(r, "link_record").record;
 
 async function code(run: () => unknown): Promise<string> {
@@ -392,7 +395,7 @@ describe("sessions", () => {
 						send(relay.daemon)(answer.daemonHello);
 					} else if (step === "auth") {
 						step = "frames";
-						session = await pending.authenticate({ auth: untrusted(JSON.parse(raw)), record: trust.state.record, dispatch: (body) => toDaemon.push(body), transmit: send(relay.daemon), now: NOW });
+						session = await pending.authenticate({ auth: untrusted(JSON.parse(raw)), record: trust.state.record, meshPublicKey: trust.state.meshKey.publicKey, issuePass: (proof) => trust.state.meshKey.browserPass(proof, trust.state.record, NOW), dispatch: (body) => toDaemon.push(body), transmit: send(relay.daemon), now: NOW });
 						for (const frame of early.splice(0)) daemonReceives.push(session.receive(untrusted(JSON.parse(frame)), NOW).catch((e) => e));
 						resolve(session);
 					} else if (session) {
@@ -419,8 +422,7 @@ describe("sessions", () => {
 						({ session, computer } = await pending.finish({
 							daemonHello: untrusted(JSON.parse(raw)),
 							listing: await listingOf(desk),
-							passkeys: untrusted(desk.passkeys),
-							rp: RP,
+							unlock: { touch: { passkeys: untrusted(desk.passkeys), rp: RP } },
 							dispatch: (body) => toClient.push(body),
 							transmit: send(relay.client),
 							now: NOW,
@@ -555,21 +557,30 @@ describe("sessions", () => {
 			daemonX25519: daemonHello.x25519,
 			mlKemCiphertext: daemonHello.mlKemCiphertext,
 		};
-		const assertion = await passkey.assert(await purposeChallenge({ kind: "session", transcript }), ORIGIN);
+		const assertion = await passkey.assert(await purposeChallenge({ kind: "session", transcript, browserKey: BROWSER_KEY }), ORIGIN);
 		// the passkey was unlinked between the hello and the touch
 		const unlinked = await trust.state.meshKey.unlink(trust.state.record);
-		const noop = { dispatch: () => undefined, transmit: () => undefined, now: NOW };
-		expect(await code(() => pending.authenticate({ auth: untrusted({ type: "session:auth", assertion }), record: unlinked, ...noop }))).toBe("wrong_target");
+		const noop = { dispatch: () => undefined, transmit: () => undefined, now: NOW, meshPublicKey: trust.state.meshKey.publicKey, issuePass: async () => null };
+		const auth = untrusted({ type: "session:auth", assertion, browserKey: BROWSER_KEY });
+		expect(await code(() => pending.authenticate({ auth, record: unlinked, ...noop }))).toBe("wrong_target");
 		// a handshake is used once
-		expect(await code(() => pending.authenticate({ auth: untrusted({ type: "session:auth", assertion }), record: trust.state.record, ...noop }))).toBe("bad_proof");
-		expect(Verified.expect(await verifySessionTouch({ transcript, assertion: untrusted(assertion), record: trust.state.record }), "session").credentialId).toBe(passkey.credentialId);
+		expect(await code(() => pending.authenticate({ auth, record: trust.state.record, ...noop }))).toBe("bad_proof");
+		const proof = await verifySessionTouch({ transcript, assertion: untrusted(assertion), browserKey: untrusted(BROWSER_KEY), record: trust.state.record });
+		expect(Verified.expect(proof, "session")).toMatchObject({ credentialId: passkey.credentialId, browserKey: BROWSER_KEY });
+		// the touch covers the browser key it asks a pass for
+		expect(await code(() => verifySessionTouch({ transcript, assertion: untrusted(assertion), browserKey: untrusted(fill(5, 65)), record: trust.state.record }))).toBe("bad_signature");
+		// and the pass names it, the passkey and the mesh, for as long as a pass lasts
+		const pass = (await trust.state.meshKey.browserPass(proof, trust.state.record, NOW))!;
+		expect(pass).toMatchObject({ meshId: trust.state.meshKey.meshId, credentialId: passkey.credentialId, browserKey: BROWSER_KEY, expiresAt: NOW + BROWSER_PASS_MS });
+		// a mesh that no longer trusts the passkey gives none
+		expect(await code(() => trust.state.meshKey.browserPass(proof, unlinked, NOW))).toBe("wrong_target");
 	});
 
 	test("a link touch never opens a session", async () => {
 		const { trust, desk, proof } = await linked("ES256");
 		const transcript: SessionTranscript = { computerId: desk.computerId, daemonKey: desk.daemonKey, daemonNonce: fill(8), clientX25519: fill(9), clientMlKem: base64UrlEncode(new Uint8Array(1184).fill(10)), daemonX25519: fill(11), mlKemCiphertext: base64UrlEncode(new Uint8Array(1088).fill(12)) };
 		const endorsement = Verified.expect(proof, "link_approval").endorsement;
-		expect(await code(() => verifySessionTouch({ transcript, assertion: untrusted(endorsement.assertion), record: trust.state.record }))).toBe("bad_signature");
+		expect(await code(() => verifySessionTouch({ transcript, assertion: untrusted(endorsement.assertion), browserKey: untrusted(BROWSER_KEY), record: trust.state.record }))).toBe("bad_signature");
 	});
 
 	test("a browser reaches the computer its passkey linked, and nothing Cloud swaps", async () => {
@@ -587,7 +598,7 @@ describe("sessions", () => {
 				daemonX25519: daemonHello.x25519,
 				mlKemCiphertext: daemonHello.mlKemCiphertext,
 			};
-			return { transcript, helloSignature: daemonHello.signature, assertion: await passkey.assert(await purposeChallenge({ kind: "session", transcript }), ORIGIN) };
+			return { transcript, helloSignature: daemonHello.signature, assertion: await passkey.assert(await purposeChallenge({ kind: "session", transcript, browserKey: BROWSER_KEY }), ORIGIN) };
 		};
 		const { transcript, helloSignature, assertion } = await handshake(desk.identity.privateKey);
 		const s = {
@@ -602,7 +613,7 @@ describe("sessions", () => {
 			const o = { ...s, ...over };
 			const [listing] = await listed([o.computer], [o.mesh]);
 			if (!listing) throw new CloudContractError("wrong_target", "computer", "not listed");
-			return verifyComputer({ transcript: o.transcript, helloSignature: o.helloSignature, assertion: o.assertion, passkeys: untrusted(o.passkeys), listing, rp: RP });
+			return verifyComputer({ transcript: o.transcript, helloSignature: o.helloSignature, assertion: o.assertion, browserKey: BROWSER_KEY, passkeys: untrusted(o.passkeys), listing, rp: RP });
 		};
 		expect(Verified.expect(await check({}), "computer")).toMatchObject({ computerId: desk.computerId, name: "Desk", meshId: trust.state.meshKey.meshId });
 

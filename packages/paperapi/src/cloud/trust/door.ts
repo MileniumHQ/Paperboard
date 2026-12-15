@@ -18,6 +18,11 @@ import {
 import { canonBytes, canonDigest, canonDigestB64 } from "./canon";
 import { b64, b64_32, CloudContractError, decode, list, object, origin as originCodec, parseJson, type Untrusted, untrusted } from "./codec";
 import {
+    BROWSER_PASS_MS,
+    type BrowserPass,
+    browserPass as browserPassCodec,
+    browserKey as browserKeyCodec,
+    browserSignature as browserSignatureCodec,
     computerName,
     type Controller,
     type Endorsement,
@@ -109,12 +114,12 @@ export type VerifiedRegistrationProof = Verified<"registration", VerifiedRegistr
 /** the passkey a link touch pinned, the mesh it certified, and where this computer meant to link */
 export type VerifiedLinkApproval = Verified<"link_approval", { controller: Controller; meshId: string; endorsement: Endorsement; target: { cloudOrigin: string; appOrigin: string } }>;
 export type VerifiedLinkRecord = Verified<"link_record", SignedLinkRecord>;
-/** a remote session's touch by one of this computer's controllers */
-export type VerifiedSession = Verified<"session", { credentialId: string; sessionDigest: string }>;
+/** a remote session opened by one of this computer's controllers: its touch, or a pass a touch got; `browserKey` is the key a touch asks a pass for */
+export type VerifiedSession = Verified<"session", { credentialId: string; sessionDigest: string; browserKey: string | null }>;
 /** a computer a browser may offer by name: its mesh's key certified its id, key and name, and no newer mesh in the listing replaced that mesh; `lineage` is what that mesh says it replaced */
 export type VerifiedListing = Verified<"listing", { computer: ListedComputer; mesh: MeshInfo; lineage: readonly string[] }>;
 /** the computer a browser reached is in a mesh its owner's passkey endorsed, and signed this session */
-export type VerifiedComputer = Verified<"computer", { computerId: string; name: string; daemonKey: string; meshId: string; lineage: readonly string[]; controller: Controller; sessionDigest: string }>;
+export type VerifiedComputer = Verified<"computer", { computerId: string; name: string; daemonKey: string; meshId: string; lineage: readonly string[]; credentialId: string; sessionDigest: string }>;
 export type VerifiedMcpGrant = Verified<"mcp_grant", { grant: McpGrant; credentialId: string }>;
 /** what a computer of mesh `meshId` sealed with the mesh secret and signed: who said it is checked, what it says is still for a codec to read */
 export type VerifiedMeshFacts = Verified<"mesh_facts", { meshId: string; computerId: string; facts: Untrusted }>;
@@ -140,7 +145,7 @@ export type Purpose =
     | { kind: "reauth"; nonce: string; action: CloudSensitiveAction }
     | { kind: "device"; approvalId: string; nonce: string; secretHash: string }
     | { kind: "link"; approvalId: string; nonce: string; secretHash: string; meshId: string }
-    | { kind: "session"; transcript: SessionTranscript }
+    | { kind: "session"; transcript: SessionTranscript; browserKey: string }
     | { kind: "mcp_grant"; grant: McpGrant };
 
 /** H(SESSION_TAG, transcript): the session's one name, HKDF salt included */
@@ -162,7 +167,7 @@ export async function purposeChallenge(purpose: Purpose): Promise<string> {
         case "link":
             return canonDigestB64("pb-link-v1", [purpose.approvalId, purpose.nonce, purpose.secretHash, purpose.meshId]);
         case "session":
-            return canonDigestB64("pb-session-client-v1", [base64UrlEncode(await sessionDigest(purpose.transcript))]);
+            return canonDigestB64("pb-session-client-v2", [base64UrlEncode(await sessionDigest(purpose.transcript)), purpose.browserKey]);
         case "mcp_grant": {
             const g = purpose.grant;
             return canonDigestB64("pb-mcp-grant-v1", [g.grantId, g.meshId, g.computerId, g.clientName, g.scopes, g.expiresAt]);
@@ -349,11 +354,42 @@ export function passkeyAssert(purpose: AssertPurpose, opts: { rpId: string; allo
 /**
  * A session's touch, for ./session's client handshake only: it isn't exported
  * from the package (trust/index.ts), so only a transcript the handshake built
- * from its own fresh keys is ever signed.
+ * from its own fresh keys is ever signed, with the browser key it made for a
+ * pass (`createBrowserKey`).
  */
-export function sessionTouch(transcript: SessionTranscript, opts: { rpId: string; allow: string[] }): Promise<WebAuthnAssertionPayload> {
-    return touch({ kind: "session", transcript }, opts.rpId, opts.allow);
+export function sessionTouch(transcript: SessionTranscript, browserKey: string, opts: { rpId: string; allow: string[] }): Promise<WebAuthnAssertionPayload> {
+    return touch({ kind: "session", transcript, browserKey }, opts.rpId, opts.allow);
 }
+
+// ---------------------------------------------------------------------------
+// A browser's own key, for the pass a touch gets (BrowserPass)
+// ---------------------------------------------------------------------------
+
+/** a P-256 key this browser can sign with and never export, and its public half */
+export async function createBrowserKey(): Promise<{ privateKey: CryptoKey; publicKey: string }> {
+    const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])) as CryptoKeyPair;
+    return { privateKey: pair.privateKey, publicKey: base64UrlEncode(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))) };
+}
+
+/** a pass's browser key signs a session in place of a touch; for ./session's client handshake only */
+export async function signSessionWithBrowserKey(privateKey: CryptoKey, transcript: SessionTranscript): Promise<string> {
+    const digest = base64UrlEncode(await sessionDigest(transcript));
+    return base64UrlEncode(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, canonBytes("pb-session-browser-v1", [digest]))));
+}
+
+async function browserKeyVerify(publicKey: string, signature: string, message: Uint8Array<ArrayBuffer>, path: string): Promise<void> {
+    let key: CryptoKey;
+    try {
+        // a point off the curve doesn't import
+        key = await crypto.subtle.importKey("raw", base64UrlDecode(publicKey), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    } catch {
+        throw new CloudContractError("malformed", `${path}.browserKey`, "not a P-256 key");
+    }
+    const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, base64UrlDecode(signature), message);
+    if (!ok) throw new CloudContractError("bad_signature", path);
+}
+
+const passFields = (p: Omit<BrowserPass, "signature">) => [p.meshId, p.credentialId, p.browserKey, p.expiresAt];
 
 /** makes a passkey (ES256 or Ed25519, so every computer can pin it) */
 export async function passkeyCreate(opts: {
@@ -725,6 +761,22 @@ export class MeshKey {
         return this.#sign("pb-member-v2", memberFields(this.meshId, computerId, daemonKey, computerName(name, "name")));
     }
 
+    /**
+     * The pass a session touch asked for (`VerifiedSession.browserKey`), by a
+     * passkey `current` trusts: every computer of this mesh opens sessions
+     * to that browser key for BROWSER_PASS_MS from `now`, while it still
+     * trusts the passkey. Null for a session a pass opened: a pass never
+     * makes another, so the touch's expiry stands.
+     */
+    async browserPass(session: VerifiedSession, current: VerifiedLinkRecord, now: number): Promise<BrowserPass | null> {
+        const { credentialId, browserKey } = Verified.expect(session, "session");
+        if (browserKey === null) return null;
+        const record = this.#current(current);
+        if (!record.linked || !record.controllers.some((c) => c.credentialId === credentialId)) throw new CloudContractError("wrong_target", "session.credentialId", "not a passkey this mesh trusts");
+        const pass = { meshId: this.meshId, credentialId, browserKey: browserKeyCodec(browserKey, "session.browserKey"), expiresAt: now + BROWSER_PASS_MS };
+        return { ...pass, signature: await this.#sign("pb-browser-pass-v1", passFields(pass)) };
+    }
+
     async #signRecord(record: LinkRecord): Promise<VerifiedLinkRecord> {
         const checked = linkRecordCodec(structuredClone(record), "record");
         if (checked.meshId !== this.meshId) throw new CloudContractError("wrong_target", "record.meshId");
@@ -962,14 +1014,41 @@ export async function signSessionHello(identityKey: CryptoKey, transcript: Sessi
     return base64UrlEncode(new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, identityKey, canonBytes("pb-session-daemon-v1", [digest]))));
 }
 
-/** the daemon's check of a session touch: one of its mesh's controllers signed this session */
-export async function verifySessionTouch(opts: { transcript: SessionTranscript; assertion: Untrusted; record: VerifiedLinkRecord }): Promise<VerifiedSession> {
+/** the daemon's check of a session touch: one of its mesh's controllers signed this session, and the browser key it asks a pass for */
+export async function verifySessionTouch(opts: { transcript: SessionTranscript; assertion: Untrusted; browserKey: Untrusted; record: VerifiedLinkRecord }): Promise<VerifiedSession> {
     const { controllers, rp } = anchors(opts.record, "record");
     const assertion = decode(webAuthnAssertionCodec, opts.assertion, "assertion");
+    const browserKey = decode(browserKeyCodec, opts.browserKey, "browserKey");
     const controller = controllers.find((c) => c.credentialId === assertion.rawId);
     if (!controller) throw new CloudContractError("wrong_target", "assertion", "not a passkey this computer trusts");
-    await checkAssertion({ purpose: { kind: "session", transcript: opts.transcript }, assertion, publicKeyCose: controller.publicKeyCose, rp, path: "assertion" });
-    return mint("session", { credentialId: controller.credentialId, sessionDigest: base64UrlEncode(await sessionDigest(opts.transcript)) });
+    await checkAssertion({ purpose: { kind: "session", transcript: opts.transcript, browserKey }, assertion, publicKeyCose: controller.publicKeyCose, rp, path: "assertion" });
+    return mint("session", { credentialId: controller.credentialId, sessionDigest: base64UrlEncode(await sessionDigest(opts.transcript)), browserKey });
+}
+
+/**
+ * The daemon's check of a session a pass opens: this mesh's key signed the
+ * pass, it hasn't expired, this computer still trusts its passkey, and its
+ * browser key signed this session.
+ */
+export async function verifySessionPass(opts: {
+    transcript: SessionTranscript;
+    pass: Untrusted;
+    signature: Untrusted;
+    record: VerifiedLinkRecord;
+    meshPublicKey: string;
+    now: number;
+}): Promise<VerifiedSession> {
+    const { meshId, controllers } = anchors(opts.record, "record");
+    const pass = decode(browserPassCodec, opts.pass, "pass");
+    const signature = decode(browserSignatureCodec, opts.signature, "signature");
+    if (meshId !== (await meshIdOf(opts.meshPublicKey))) throw new CloudContractError("wrong_target", "meshPublicKey", "not this record's mesh");
+    if (pass.meshId !== meshId) throw new CloudContractError("wrong_target", "pass.meshId", "a pass for another mesh");
+    if (pass.expiresAt <= opts.now) throw new CloudContractError("expired", "pass.expiresAt");
+    if (!controllers.some((c) => c.credentialId === pass.credentialId)) throw new CloudContractError("wrong_target", "pass.credentialId", "not a passkey this computer trusts");
+    await ed25519Verify(opts.meshPublicKey, pass.signature, canonBytes("pb-browser-pass-v1", passFields(pass)), "pass.signature");
+    const digest = base64UrlEncode(await sessionDigest(opts.transcript));
+    await browserKeyVerify(pass.browserKey, signature, canonBytes("pb-session-browser-v1", [digest]), "signature");
+    return mint("session", { credentialId: pass.credentialId, sessionDigest: digest, browserKey: null });
 }
 
 /** how many replaced mesh ids a browser keeps */
@@ -1048,8 +1127,9 @@ export function supersededAfter(computer: VerifiedComputer, superseded: readonly
 export async function verifyComputer(opts: {
     transcript: SessionTranscript;
     helloSignature: string;
-    /** the touch this browser just made for the session */
+    /** the touch this browser just made for the session, and the browser key it asked a pass for */
     assertion: WebAuthnAssertionPayload;
+    browserKey: string;
     /** the account's passkeys as Cloud lists them, or a lookup for exactly the one touched */
     passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>);
     /** the computer the person chose, as `readListings` read it */
@@ -1061,7 +1141,7 @@ export async function verifyComputer(opts: {
     const { computer, mesh, lineage } = Verified.expect(opts.listing, "listing");
     if (computer.computerId !== transcript.computerId || computer.identityPublicKey !== transcript.daemonKey) throw new CloudContractError("wrong_target", "computer");
     const passkey = await reportedPasskey(opts.passkeys, opts.assertion.rawId, "passkeys");
-    await checkAssertion({ purpose: { kind: "session", transcript }, assertion: opts.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: "assertion" });
+    await checkAssertion({ purpose: { kind: "session", transcript, browserKey: opts.browserKey }, assertion: opts.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: "assertion" });
 
     const endorsement = mesh.endorsements.find((e) => e.credentialId === passkey.credentialId && e.meshId === mesh.meshId);
     if (!endorsement) throw new CloudContractError("wrong_target", "mesh.endorsements", "your passkey never linked this computer");
@@ -1076,7 +1156,24 @@ export async function verifyComputer(opts: {
 
     const digest = base64UrlEncode(await sessionDigest(transcript));
     await ed25519Verify(transcript.daemonKey, opts.helloSignature, canonBytes("pb-session-daemon-v1", [digest]), "helloSignature");
-    return mint("computer", { computerId: computer.computerId, name: computer.name, daemonKey: computer.identityPublicKey, meshId: mesh.meshId, lineage, controller: passkey, sessionDigest: digest });
+    return mint("computer", { computerId: computer.computerId, name: computer.name, daemonKey: computer.identityPublicKey, meshId: mesh.meshId, lineage, credentialId: passkey.credentialId, sessionDigest: digest });
+}
+
+/**
+ * The browser's check when it opens a session with a pass instead of a
+ * touch: the listing is in the very mesh a touched computer gave this
+ * browser its pass in (whose key certified it), and the computer it
+ * certified signed this session. The pass is what this browser kept, never
+ * what Cloud says.
+ */
+export async function verifyPassComputer(opts: { transcript: SessionTranscript; helloSignature: string; pass: BrowserPass; listing: VerifiedListing }): Promise<VerifiedComputer> {
+    const { transcript, pass } = opts;
+    const { computer, mesh, lineage } = Verified.expect(opts.listing, "listing");
+    if (computer.computerId !== transcript.computerId || computer.identityPublicKey !== transcript.daemonKey) throw new CloudContractError("wrong_target", "computer");
+    if (mesh.meshId !== pass.meshId) throw new CloudContractError("wrong_target", "mesh.meshId", "not the mesh this browser's pass is for");
+    const digest = base64UrlEncode(await sessionDigest(transcript));
+    await ed25519Verify(transcript.daemonKey, opts.helloSignature, canonBytes("pb-session-daemon-v1", [digest]), "helloSignature");
+    return mint("computer", { computerId: computer.computerId, name: computer.name, daemonKey: computer.identityPublicKey, meshId: mesh.meshId, lineage, credentialId: pass.credentialId, sessionDigest: digest });
 }
 
 // ---------------------------------------------------------------------------

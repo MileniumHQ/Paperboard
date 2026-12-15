@@ -6,12 +6,14 @@ import { WebSocketServer } from "ws";
 import { base64UrlEncode, MCP_GRANT_FORBIDDEN, MCP_GRANT_INVALID } from "@mileniumhq/paperapi/cloud";
 import {
     approveDevice,
+    BROWSER_PASS_MS,
     type Endorsement,
     type ListedComputer,
     type McpGrant,
     MCP_GRANT_MAX_MS,
     type MeshInfo,
     readListings,
+    type RememberedPass,
     type VerifiedListing,
     passkeyAssert,
     readApprovalFragment,
@@ -173,10 +175,16 @@ async function signMcpGrantWithPasskey(
 
 interface RelayPair {
     clientSession: Session;
+    /** the pass a touch got, once the daemon's ready came (null when a pass opened the session) */
+    remember: () => RememberedPass | null;
     daemonSession: DaemonRelaySession;
     clientInbox: unknown[];
     relay: ReturnType<typeof lyingRelay>;
 }
+
+/** the code the daemon refused the session with, in the clear */
+const refusalOf = (pair: RelayPair) =>
+    pair.relay.client.received.map((f: string) => JSON.parse(f) as { type: string; code?: string }).find((f) => f.type === "session:refused")?.code;
 
 /** Runs a full client + daemon handshake over lyingRelay with real ML-KEM, X25519, Ed25519, and AES-GCM. */
 async function connectOverLyingRelay(
@@ -188,6 +196,8 @@ async function connectOverLyingRelay(
         handshakeTimeoutMs?: number;
         sessionHeartbeatMs?: number;
         clientId?: string;
+        /** open with this pass instead of a touch: no passkey answers then */
+        pass?: RememberedPass;
     } = {},
 ): Promise<RelayPair> {
     const clientId = opts.clientId ?? "client-1";
@@ -243,13 +253,13 @@ async function connectOverLyingRelay(
         throw new Error(`Daemon refused hello: ${JSON.stringify(daemonReply)}`);
     }
 
-    const undo = installPasskeys([fixture.passkey], APP_ORIGIN);
+    let remember: () => RememberedPass | null = () => null;
+    const undo = opts.pass ? () => undefined : installPasskeys([fixture.passkey], APP_ORIGIN);
     try {
-        ({ session: clientSession } = await pending.finish({
+        ({ session: clientSession, remember } = await pending.finish({
             daemonHello: untrusted(daemonReply),
             listing: fixture.listing,
-            passkeys: untrusted(fixture.passkeys),
-            rp: RP,
+            unlock: opts.pass ? { pass: opts.pass } : { touch: { passkeys: untrusted(fixture.passkeys), rp: RP } },
             dispatch: (body) => clientInbox.push(body),
             transmit: (wire) => relay.client.send(JSON.stringify({ ...wire, clientId })),
             now: now(),
@@ -263,7 +273,7 @@ async function connectOverLyingRelay(
     }
     await relay.idle();
 
-    return { clientSession, daemonSession, clientInbox, relay };
+    return { clientSession, remember, daemonSession, clientInbox, relay };
 }
 
 describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => {
@@ -299,6 +309,70 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
         expect(clientInbox).toEqual([{ kind: "rpc_response", id: "r1", result: { echo: "system:ip", params: {} } }]);
         daemonSession.close();
         clientSession.close();
+    });
+
+    test("a touch keeps a pass, and the pass opens the next sessions with no passkey", async () => {
+        const fixture = await createLinkedFixture();
+        const touched = await connectOverLyingRelay(fixture);
+        const kept = touched.remember()!;
+        expect(kept.pass).toMatchObject({ meshId: fixture.mesh.meshId, credentialId: fixture.passkey.credentialId });
+        expect(Math.abs(kept.pass.expiresAt - (Date.now() + BROWSER_PASS_MS))).toBeLessThan(60_000);
+        touched.clientSession.close();
+        touched.daemonSession.close();
+
+        const { clientSession, daemonSession, clientInbox, remember } = await connectOverLyingRelay(fixture, {
+            pass: kept,
+            handlers: { onRpcRequest: async (req) => ({ result: req.method }) },
+        });
+        expect(daemonSession.getState()).toBe("ready");
+        // a pass makes no pass: the touch's expiry stands
+        expect(remember()).toBeNull();
+        await clientSession.send({ kind: "rpc_request", id: "r1", method: "system:ip", params: {} });
+        await waitFor("the answer to r1", () => clientInbox.length > 0);
+        expect(clientInbox).toEqual([{ kind: "rpc_response", id: "r1", result: "system:ip" }]);
+        clientSession.close();
+        daemonSession.close();
+    });
+
+    test("a pass opens nothing once it expires, its passkey is removed, or it's used without its browser key", async () => {
+        const other = await VirtualPasskey.create("ES256", RP.rpId);
+        const fixture = await createLinkedFixture([other]);
+        const touched = await connectOverLyingRelay(fixture);
+        const kept = touched.remember()!;
+        touched.clientSession.close();
+        touched.daemonSession.close();
+        const refused = async (opts: Parameters<typeof connectOverLyingRelay>[1]) => {
+            let pair: RelayPair | undefined;
+            expect(await expectTrustUnchanged(fixture.readTrust, async () => (pair = await connectOverLyingRelay(fixture, opts)))).toBeNull();
+            expect(pair!.clientSession.ready).toBe(false);
+            expect(pair!.daemonSession.getState()).toBe("closed");
+            return refusalOf(pair!);
+        };
+
+        expect(await refused({ pass: kept, now: () => kept.pass.expiresAt })).toBe("expired");
+        // someone who copied the pass but not the key that never leaves the browser
+        const stranger = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])) as CryptoKeyPair;
+        expect(await refused({ pass: { pass: kept.pass, privateKey: stranger.privateKey } })).toBe("bad_signature");
+
+        await fixture.store.removePasskey(fixture.passkey.credentialId);
+        expect(await refused({ pass: kept })).toBe("wrong_target");
+    });
+
+    test("a lying relay can't swap the browser key a touch asks a pass for", async () => {
+        const fixture = await createLinkedFixture();
+        const stranger = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+        const strangerKey = base64UrlEncode(new Uint8Array(await crypto.subtle.exportKey("raw", stranger.publicKey)));
+        let pair: RelayPair | undefined;
+        const swapped = async () => {
+            pair = await connectOverLyingRelay(fixture, {
+                // client frame 1 is the session:auth, in the clear
+                tamper: tampers.rewrite("client", 1, (frame) => JSON.stringify({ ...(JSON.parse(frame) as object), browserKey: strangerKey })),
+            });
+        };
+        expect(await expectTrustUnchanged(fixture.readTrust, swapped)).toBeNull();
+        expect(pair!.clientSession.ready).toBe(false);
+        expect(pair!.daemonSession.getState()).toBe("closed");
+        expect(refusalOf(pair!)).toBe("bad_signature");
     });
 
     test("swapped hello.computerId is refused with zero handler calls and trust unchanged", async () => {

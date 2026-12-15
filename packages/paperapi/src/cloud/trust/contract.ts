@@ -85,6 +85,28 @@ export const ed25519Signature = b64(64);
 export const credentialId = b64([16, 1023]);
 /** a COSE public key; RSA keys are the largest */
 export const publicKeyCose = b64([32, 600]);
+/** a browser's own P-256 key, uncompressed (0x04, x, y) */
+export const browserKey = b64(65);
+/** a P-256 signature as WebCrypto makes it (r, s) */
+export const browserSignature = b64(64);
+
+/** how long a browser stays unlocked after one passkey touch */
+export const BROWSER_PASS_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * A mesh's word that a browser key stands for passkey `credentialId` until
+ * `expiresAt`, signed by the mesh's key on the computer the passkey touched:
+ * every computer of the mesh opens sessions to that key while it still
+ * trusts the passkey.
+ */
+export interface BrowserPass {
+    meshId: string;
+    credentialId: string;
+    browserKey: string;
+    expiresAt: number;
+    signature: string;
+}
+export const browserPass: Codec<BrowserPass> = object({ meshId: id, credentialId, browserKey, expiresAt: int(0), signature: ed25519Signature });
 
 export const SENSITIVE_ACTIONS = ["add_passkey", "remove_passkey", "change_email", "revoke_other_sessions", "delete_account", "approve_mcp"] as const satisfies readonly CloudSensitiveAction[];
 

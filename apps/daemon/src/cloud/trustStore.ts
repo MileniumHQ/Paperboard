@@ -69,6 +69,8 @@ import {
     type VerifiedLinkRecord,
     type VerifiedMcpGrant,
     type VerifiedMeshFacts,
+    type VerifiedSession,
+    type BrowserPass,
 } from "@mileniumhq/paperapi/cloud/trust";
 import { base64UrlDecode, base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import { logger } from "../core/logger";
@@ -464,6 +466,14 @@ export class CloudTrustStore {
             await this.#take({ ...mesh, record: next, removedHere: removedBy(mesh.removedHere, mesh.record, next) });
             return Verified.expect(next, "link_record").record.epoch;
         });
+    }
+
+    /** the pass a session touch asked for, signed by mesh `meshId`'s key while it's this computer's mesh (`MeshKey.browserPass`) */
+    async browserPass(session: VerifiedSession, meshId: string, now: number): Promise<BrowserPass | null> {
+        await this.ready();
+        const mesh = this.current();
+        if (mesh.meshKey.meshId !== meshId) throw new TrustRefusal("mesh_changed", "This computer's mesh changed during the session");
+        return mesh.meshKey.browserPass(session, mesh.record, now);
     }
 
     // ── the mesh across paired computers ──
