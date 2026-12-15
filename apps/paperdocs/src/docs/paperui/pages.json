@@ -129,6 +129,10 @@
                     "name": "PaperCopyButton",
                     "file": "paper-copy-button"
                 },
+                "paperdropzone": {
+                    "name": "PaperDropZone",
+                    "file": "paper-drop-zone"
+                },
                 "papereditor": {
                     "name": "PaperEditor",
                     "file": "paper-editor"
@@ -390,6 +394,10 @@
                 "papercomputerselect": {
                     "name": "PaperComputerSelect",
                     "file": "paper-computer-select"
+                },
+                "paperdesktoponly": {
+                    "name": "PaperDesktopOnly",
+                    "file": "paper-desktop-only"
                 },
                 "paperlayeredicon": {
                     "name": "PaperLayeredIcon",

@@ -17,6 +17,7 @@ export * from "./components/PaperColorPicker";
 export * from "./components/PaperConsole";
 export * from "./components/PaperContextMenu";
 export * from "./components/PaperCopyButton";
+export * from "./components/PaperDropZone";
 export * from "./components/PaperEditor";
 export * from "./components/PaperEditorBar";
 export * from "./motion/PaperEffect";
@@ -82,6 +83,7 @@ export * from "./templates/PaperWizard";
 // tied to Paperboard itself: its computers and its Home
 export * from "./paperboard/PaperComputerAway";
 export * from "./paperboard/PaperComputerSelect";
+export * from "./paperboard/PaperDesktopOnly";
 export * from "./paperboard/PaperLayeredIcon";
 export * from "./paperboard/PaperWidget";
 
