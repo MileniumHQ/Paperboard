@@ -30,6 +30,13 @@ Paperboard is a dashboard for self-hostable programs. Panels are like the apps. 
 - When making blocks, placeholders are the type (e.g. `"Text"` or `"Channel ID"`), not example values (e.g. `"Example Text"`, `"1234567890"`).
 - **Be careful with deletes:** stop a service before touching its files, and keep user data on uninstall.
 
+Security invariants (Paperboard Cloud is a relay, never a trust root; a hacked Cloud must not harm a computer):
+
+- **One signing door:** every signature, HMAC or passkey check for Cloud trust goes through `@mileniumhq/paperapi/cloud/trust` (`door.ts`). Raw `subtle.sign`/`verify`, `createHmac`, `navigator.credentials` and WebAuthn checks elsewhere fail the `trust-door` gate; add a door function instead.
+- **Cloud data is `Untrusted`:** anything Cloud sends (JSON, relay frames, reported keys, D1 rows) enters as `Untrusted` and is read only through a codec or a door check. Only the door mints `Verified<…>` proofs; never cast to one.
+- **Trust changes need a proof:** the trust store's mutators take a `Verified` proof and check it with `Verified.expect`. Nothing Cloud says (a 401, an unlink, a missing row) erases trust by itself. Only the trust store writes the trust file (gate-checked).
+- **Test it against a lying Cloud:** a change to Cloud trust adds a case using `testkit/lyingCloud` (`lyingCloud`, `lyingRelay`) with `expectTrustUnchanged`.
+
 Tests:
 
 - **Tests are CI:** deterministic, no network, temp dirs via `PAPERBOARD_DIR`. Real boundaries over mocks.
