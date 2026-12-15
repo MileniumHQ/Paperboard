@@ -246,11 +246,7 @@
             "list": "Liste"
         },
         "richText": {
-            "pickerLabel": "Valeurs de la page",
-            "noMatches": "Aucune valeur correspondante",
-            "chipLabel": "Valeur {name}",
-            "missingChipLabel": "{name} (valeur manquante)",
-            "missingValue": "« {name} » n’est pas une valeur de cette page."
+            "pickerLabel": "Valeurs de la page"
         },
         "showWhen": {
             "add": "Ajouter une condition",

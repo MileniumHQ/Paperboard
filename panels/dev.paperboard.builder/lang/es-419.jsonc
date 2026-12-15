@@ -246,11 +246,7 @@
             "list": "Lista"
         },
         "richText": {
-            "pickerLabel": "Valores de la página",
-            "noMatches": "No hay valores que coincidan",
-            "chipLabel": "Valor {name}",
-            "missingChipLabel": "{name} (valor faltante)",
-            "missingValue": "“{name}” no es un valor en esta página."
+            "pickerLabel": "Valores de la página"
         },
         "showWhen": {
             "add": "Agregar condición",
