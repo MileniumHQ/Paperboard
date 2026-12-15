@@ -71,13 +71,16 @@ function Editing(): JSX.Element {
         equals: (a, b) => a.length === b.length && a.every((zone, index) => sameTarget(zone.target, b[index].target)),
     });
     const target = createMemo(() => zones()[0]?.target, undefined, { equals: sameTarget });
+    /** the page the drag's places were measured on: they only fit that page */
+    const [measuredOn, setMeasuredOn] = createSignal<PageDocument>();
 
     /** what the canvas draws: the saved page, or, while a drag is over a place, the page after the drop */
     const shown = createMemo((): PageDocument => {
         const doc = saved();
         const drag = editor.drag();
         const to = target();
-        if (!drag || !to) return doc;
+        // the page changed under the drag (another window, a save that failed): it's drawn as it is until the drag ends
+        if (!drag || !to || doc !== measuredOn()) return doc;
         if (drag.kind === "move") return moveNode(doc, drag.id, to);
         return insertNode(doc, ghost()!, to);
     });
@@ -163,6 +166,7 @@ function Editing(): JSX.Element {
         on(editor.drag, (drag) => {
             if (!drag) return;
             snapshot = { doc: untrack(saved), rects: measureAll() };
+            setMeasuredOn(snapshot.doc);
             pointer = undefined;
             const move = (e: PointerEvent) => {
                 pointer = { x: e.clientX, y: e.clientY };
@@ -190,6 +194,7 @@ function Editing(): JSX.Element {
                 window.removeEventListener("keydown", key, true);
                 scroller.removeEventListener("scroll", findZones);
                 scrolling();
+                setMeasuredOn(undefined);
                 snapshot = undefined;
                 pointer = undefined;
             });
@@ -221,8 +226,12 @@ function Editing(): JSX.Element {
 
     /** a press that turned into a drag: the click after it is not a pick */
     let pressDragged = false;
+    /** lets go of the press being followed, if one is: its listeners and its hold timer */
+    let letGo: (() => void) | undefined;
+    onCleanup(() => letGo?.());
 
     const onPointerDown = (down: PointerEvent) => {
+        letGo?.();
         pressDragged = false;
         if (down.button !== 0) return;
         const id = nodeAt(down.target);
@@ -250,11 +259,14 @@ function Editing(): JSX.Element {
             else start();
         };
         const end = (e: PointerEvent) => {
-            if (e.pointerId !== down.pointerId) return;
+            if (e.pointerId === down.pointerId) release();
+        };
+        const release = () => {
             stop();
             window.removeEventListener("pointerup", end, true);
             window.removeEventListener("pointercancel", end, true);
             pressed?.removeEventListener("touchmove", holdScroll as EventListener);
+            letGo = undefined;
         };
         // until it starts a drag (or doesn't); the press itself is followed to its end
         const stop = () => {
@@ -264,6 +276,7 @@ function Editing(): JSX.Element {
         window.addEventListener("pointermove", move);
         window.addEventListener("pointerup", end, true);
         window.addEventListener("pointercancel", end, true);
+        letGo = release;
     };
 
     // A finger that picked a node up moves it instead of scrolling. The
@@ -361,6 +374,8 @@ function Editing(): JSX.Element {
     const onWindowKey = (e: KeyboardEvent) => {
         if (e.defaultPrevented || untrack(editor.drag)) return;
         if (e.key !== "Escape" && e.key !== "Delete" && e.key !== "Backspace") return;
+        // each delete picks the parent: a held key would go on deleting up the page
+        if (e.repeat && e.key !== "Escape") return;
         const at = e.target instanceof Element ? e.target : null;
         if (at?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], [role='menu'], [role='menubar'], [role='listbox']")) return;
         const onPage = frame.contains(document.activeElement);
@@ -458,13 +473,15 @@ function Editing(): JSX.Element {
     // ─── The page ───────────────────────────────────────────────────────────
 
     function EditItem(props: ItemProps): JSX.Element {
-        const node = () => byId().get(props.id);
+        // read once per change of the node itself, not on every change of the page
+        const node = createMemo(() => byId().get(props.id));
+        const level = createMemo(() => levels().get(props.id));
         return (
             <div
                 class={cx(props.class, props.id === dragged() && styles.ghost)}
                 data-node={props.id}
                 role="treeitem"
-                aria-level={levels().get(props.id)}
+                aria-level={level()}
                 aria-selected={editor.selected() === props.id}
                 aria-label={node() ? labelOf(node()!) : undefined}
                 tabIndex={tabStop() === props.id ? 0 : -1}

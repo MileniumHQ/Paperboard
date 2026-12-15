@@ -237,7 +237,8 @@ function PlainItem(props: ItemProps): JSX.Element {
 /** One node in its box, drawn by its type. */
 function Node(props: { id: string; spacing: Spacing; align: Align; axis: Axis; /** on the page itself, not in a container */ top?: boolean }): JSX.Element {
     const source = useSource();
-    const node = () => source.node(props.id);
+    // an unchanged node keeps its view quiet while the page around it changes
+    const node = createMemo(() => source.node(props.id));
     const unmet = () => {
         const condition = node()?.showWhen;
         return condition !== undefined && !holds(condition, source.values());
@@ -569,10 +570,10 @@ function PageImage(props: { name: string; alt: string }): JSX.Element {
 /** A picture, video or audio not given yet: while editing, it says so; on the page, nothing. */
 function NoMedia(props: { type: "image" | "video" | "audio" }): JSX.Element {
     const source = useSource();
-    const spec = specOf(props.type);
+    const spec = () => specOf(props.type);
     return (
         <Show when={source.editing}>
-            <PaperEmptyState icon={spec.icon} title={spec.label()} description={props.type === "image" ? t("canvas.noImage") : t("canvas.noAddress")} />
+            <PaperEmptyState icon={spec().icon} title={spec().label()} description={props.type === "image" ? t("canvas.noImage") : t("canvas.noAddress")} />
         </Show>
     );
 }
