@@ -363,6 +363,26 @@ describe("the mesh across paired computers", () => {
         expect(b.isRevoked(fill(12))).toBe(true);
         expect((await freshStore(dir)).isRevoked(fill(12))).toBe(true);
     });
+
+    test("a revocation from a computer whose clock runs ahead still revokes, and settles", async () => {
+        const now = Date.now();
+        const a = await freshStore();
+        const b = await freshStore();
+        await hand(a, b, "join");
+        setSystemTime(new Date(now + 5 * 60_000));
+        a.revokeGrant(fill(12));
+        setSystemTime(new Date(now));
+        expect(await hand(a, b, "sync")).toBe(true);
+        expect(b.isRevoked(fill(12))).toBe(true);
+        // handing it back and forth changes nothing more
+        expect(await hand(b, a, "sync")).toBe(false);
+        setSystemTime(new Date(now + 60_000));
+        expect(await hand(a, b, "sync")).toBe(false);
+        // past the ahead computer's time it holds to that time
+        setSystemTime(new Date(now + 6 * 60_000));
+        expect(await hand(a, b, "sync")).toBe(true);
+        expect(await hand(b, a, "sync")).toBe(false);
+    });
 });
 
 describe("mesh facts through Cloud", () => {

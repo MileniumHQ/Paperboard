@@ -513,10 +513,18 @@ export class CloudTrustStore {
         const now = Date.now();
         const merged = new Map(this.liveRevocations().map((r) => [r.grantId, r.until]));
         let added = false;
+        const horizon = now + MCP_GRANT_MAX_MS;
         for (const r of handed) {
-            if (r.until <= now || r.until > now + MCP_GRANT_MAX_MS) continue;
-            if ((merged.get(r.grantId) ?? 0) >= r.until) continue;
-            merged.set(r.grantId, r.until);
+            if (r.until <= now) continue;
+            const kept = merged.get(r.grantId);
+            // a peer whose clock runs ahead hands a time past this computer's
+            // horizon: the revocation stands, kept to the horizon, and isn't
+            // stretched again on each handover; the peer's own time is taken
+            // once this clock reaches it
+            if (r.until > horizon && kept !== undefined) continue;
+            const until = Math.min(r.until, horizon);
+            if ((kept ?? 0) >= until) continue;
+            merged.set(r.grantId, until);
             added = true;
         }
         if (!added) return false;
