@@ -9,7 +9,8 @@ import { expectTrustUnchanged, installPasskeys, lies, lyingCloud, VirtualPasskey
 import { waitFor, TEST_TIMEOUT_MS } from "testkit/wait";
 import { describe, expect, test } from "bun:test";
 import * as path from "path";
-import { approveDevice, readApprovalFragment, relyingPartyOf, untrusted } from "@mileniumhq/paperapi/cloud/trust";
+import { approveDevice, type McpGrant, passkeyAssert, readApprovalFragment, relyingPartyOf, untrusted } from "@mileniumhq/paperapi/cloud/trust";
+import type { ServerWebSocket } from "bun";
 import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import { readTlsCert } from "../src/security/tlsIdentity";
 
@@ -60,9 +61,10 @@ function meshCloud() {
             };
         },
         /** the desktop's sign-in: the daemon starts, the owner touches on the page, the daemon finishes */
-        async link(crane: CraneProcess, passkey: VirtualPasskey, accountId = "home") {
+        /** links through `cloudOrigin`, which the relay then connects to */
+        async link(crane: CraneProcess, passkey: VirtualPasskey, accountId = "home", cloudOrigin = cloud.url) {
             const app = cloud.url;
-            const start = await cloudRoute<{ fragment: string; secretHash: string; meshId: string }>(crane, "link/start", { cloudOrigin: cloud.url, appOrigin: app });
+            const start = await cloudRoute<{ fragment: string; secretHash: string; meshId: string }>(crane, "link/start", { cloudOrigin, appOrigin: app });
             this.serve(start.body.meshId);
             const approvalId = fill(4);
             const nonce = fill(5);
@@ -84,6 +86,50 @@ function meshCloud() {
             return cloudRoute<{ meshId: string; listing: { computerId: string; meshId: string } }>(crane, "link/finish", { answer: poll.linkAnswer, accountId });
         },
     };
+}
+
+/** Cloud's front door: relay sockets end here, every other request goes on to `cloudUrl` */
+function relayFront(cloudUrl: string) {
+    const sockets = new Map<string, ServerWebSocket<{ computerId: string }>>();
+    const heard: Array<{ computerId: string; frame: Record<string, unknown> }> = [];
+    const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        async fetch(req, srv) {
+            const url = new URL(req.url);
+            const relay = /^\/v1\/relay\/daemon\/([^/]+)$/.exec(url.pathname);
+            if (relay) {
+                if (srv.upgrade(req, { data: { computerId: decodeURIComponent(relay[1]!) } })) return undefined;
+                return new Response("expected a WebSocket", { status: 400 });
+            }
+            const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
+            return fetch(`${cloudUrl}${url.pathname}${url.search}`, { method: req.method, headers: req.headers, body, redirect: "manual" });
+        },
+        websocket: {
+            data: {} as { computerId: string },
+            open: (ws) => void sockets.set(ws.data.computerId, ws),
+            message: (ws, raw) => void heard.push({ computerId: ws.data.computerId, frame: JSON.parse(String(raw)) as Record<string, unknown> }),
+            close: (ws) => {
+                if (sockets.get(ws.data.computerId) === ws) sockets.delete(ws.data.computerId);
+            },
+        },
+    });
+    return {
+        url: `http://127.0.0.1:${server.port}`,
+        sockets,
+        heard,
+        close: () => server.stop(true),
+    };
+}
+
+/** one MCP tools/call over the host credential's own /mcp */
+async function ownerMcp(crane: CraneProcess, name: string, args: Record<string, unknown>) {
+    const res = await fetch(`${crane.httpUrl}/mcp`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${crane.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+    });
+    return ((await res.json()) as { result: { content: Array<{ text: string }>; isError: boolean } }).result;
 }
 
 describe("Linking paired computers", () => {
@@ -138,6 +184,61 @@ describe("Linking paired computers", () => {
             await waitFor("both to unlink", async () => (await Promise.all([a, b].map(statusOf))).every((s) => !s.linked), AT_ONCE);
         } finally {
             for (const crane of cranes) await crane.stop();
+            await fake.cloud.close();
+        }
+    }, TEST_TIMEOUT_MS * 2);
+
+    test("a Cloud MCP grant for one computer runs after linking, and never reaches a paired one", async () => {
+        const fake = meshCloud();
+        const front = relayFront(fake.cloud.url);
+        const cranes: CraneProcess[] = [];
+        try {
+            for (let i = 0; i < 2; i++) cranes.push(await startCrane({ dataDir: dataDir(), host: "0.0.0.0" }));
+            const [a, b] = cranes as [CraneProcess, CraneProcess];
+            await pairCranes(a, b);
+            await waitFor("the two to share one mesh", async () => (await statusOf(a)).meshId === (await statusOf(b)).meshId, AT_ONCE);
+
+            // the owner's own MCP on a reaches b, by the id a lists it under
+            const overview = (await ownerMcp(a, "search_blocks", {})).content[0]!.text;
+            const bId = /\(id ([^,)]+)\)/.exec(overview.slice(overview.indexOf("Computers:")))?.[1];
+            expect(bId).toBeTruthy();
+            expect((await ownerMcp(a, "search_blocks", { computer: bId })).isError).toBe(false);
+
+            const owner = await VirtualPasskey.create("ES256", new URL(fake.cloud.url).hostname);
+            const finished = await fake.link(a, owner, "home", front.url);
+            expect(finished.status).toBe(200);
+            const { computerId, meshId } = await statusOf(a);
+            const socket = await waitFor("a's relay to connect after linking", () => front.sockets.get(computerId), AT_ONCE);
+
+            const grant: McpGrant = { grantId: fill(7), meshId, computerId, clientName: "Agent", scopes: ["discover"], expiresAt: Date.now() + 10 * 60_000 };
+            const undo = installPasskeys([owner], fake.cloud.url);
+            let assertion;
+            try {
+                assertion = await passkeyAssert({ kind: "mcp_grant", grant }, { rpId: relyingPartyOf(fake.cloud.url).rpId, allow: [owner.credentialId] });
+            } finally {
+                undo();
+            }
+            const call = async (id: string, args: Record<string, unknown>) => {
+                socket.send(JSON.stringify({
+                    kind: "mcp_request",
+                    id,
+                    grant: { grant, credentialId: owner.credentialId, assertion },
+                    payload: { jsonrpc: "2.0", id, method: "tools/call", params: { name: "search_blocks", arguments: args } },
+                }));
+                const answer = await waitFor(`the MCP answer to ${id}`, () => front.heard.find((h) => h.frame.kind === "mcp_response" && h.frame.id === id), AT_ONCE);
+                return (answer.frame.payload as { result: { content: Array<{ text: string }>; isError: boolean } }).result;
+            };
+
+            // the grant's session lists and reaches only a
+            const here = await call(fill(10), {});
+            expect(here.isError).toBe(false);
+            expect(here.content[0]!.text).not.toContain(bId!);
+            const there = await call(fill(11), { computer: bId });
+            expect(there.isError).toBe(true);
+            expect(there.content[0]!.text).toContain(`There's no computer "${bId}"`);
+        } finally {
+            for (const crane of cranes) await crane.stop();
+            await front.close();
             await fake.cloud.close();
         }
     }, TEST_TIMEOUT_MS * 2);

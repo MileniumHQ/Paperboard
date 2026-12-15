@@ -736,7 +736,8 @@ export class CloudRelayClient extends EventEmitter {
     private activeMeshId: string | null = null;
     private activeEpoch: number | null = null;
     private readonly sessions = new Map<string, DaemonRelaySession>();
-    private readonly mcpDispatcher: McpGrantDispatcher;
+    /** lives from start() to stop(), as the relay connection does */
+    private mcpDispatcher: McpGrantDispatcher | null = null;
     private activeKem = 0;
     private running = false;
     private connecting = false;
@@ -758,17 +759,17 @@ export class CloudRelayClient extends EventEmitter {
         this.maxPendingHandshakes = opts.maxPendingHandshakes ?? MAX_PENDING_HANDSHAKES;
         this.maxConcurrentKem = opts.maxConcurrentKem ?? MAX_CONCURRENT_KEM;
         this.maxWireBytes = opts.maxWireBytes ?? MAX_RELAY_WIRE_BYTES;
-        this.mcpDispatcher = new McpGrantDispatcher({
-            trustStore: opts.trustStore,
-            mcp: opts.mcp,
-            onRequest: opts.handlers.onMcpRequest,
-            now: opts.now,
-        });
     }
 
     start(): void {
         if (this.running) return;
         this.running = true;
+        this.mcpDispatcher = new McpGrantDispatcher({
+            trustStore: this.opts.trustStore,
+            mcp: this.opts.mcp,
+            onRequest: this.opts.handlers.onMcpRequest,
+            now: this.opts.now,
+        });
         this.offTrustChange = this.opts.trustStore.onChange(() => this.onTrustChanged());
         void this.connect();
     }
@@ -783,7 +784,8 @@ export class CloudRelayClient extends EventEmitter {
         }
         this.stopHeartbeat();
         this.closeSessions("Relay client stopped");
-        this.mcpDispatcher.close();
+        this.mcpDispatcher?.close();
+        this.mcpDispatcher = null;
         this.activeLinkId = null;
         this.activeMeshId = null;
         this.activeEpoch = null;
@@ -1015,6 +1017,8 @@ export class CloudRelayClient extends EventEmitter {
     private route(frame: Record<string, unknown>, send: (msg: unknown) => void, boundLinkId: string | null): void {
         // Direct MCP forward from DeviceLink DO: verify SignedMcpGrant through the door on every call.
         if (frame.kind === "mcp_request") {
+            // a frame still arriving on a socket stop() closed: nothing answers it
+            if (!this.mcpDispatcher) return;
             void this.mcpDispatcher
                 .handleForward(untrusted(frame))
                 .then((response) => {

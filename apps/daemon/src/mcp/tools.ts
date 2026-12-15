@@ -12,7 +12,7 @@
 // shown as its handle (name, type, size), which another block takes as is.
 import { CORE_BLOCKS_PANEL, SECRET_MASK, isBlockFile, isBlockSecret, parseTypeRef, type BlockChoice, type BlockInputSchema, type BlockSecret, type ParsedType } from "@mileniumhq/paperapi/blocksSchema";
 import type { BlockInfo, BlockProjectInfo } from "@mileniumhq/paperapi/blocks";
-import { failure, offline, type Computer, type Computers, type Reach } from "./reach";
+import { failure, offline, thisComputerOnly, type Computer, type Computers, type Reach } from "./reach";
 
 /** what a tool answers: text, and whether it's a failure */
 export interface ToolAnswer {
@@ -129,11 +129,14 @@ interface Found {
 export interface BlocksTools {
     list(): ToolSpec[];
     call(name: string, args: Args, signal: AbortSignal): Promise<ToolAnswer>;
+    /** the same tools, reaching only this computer */
+    thisComputer(): BlocksTools;
 }
 
 export function blocksTools(computers: Computers): BlocksTools {
     return {
         list: () => TOOLS,
+        thisComputer: () => blocksTools(thisComputerOnly(computers)),
         call: async (name, args, signal) => {
             try {
                 switch (name) {

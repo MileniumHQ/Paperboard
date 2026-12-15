@@ -399,7 +399,7 @@ export class McpGrantDispatcher {
         }
 
         const session = this.opts.mcp
-            ? this.opts.mcp.session({ allowTool: (name) => isMcpToolAllowedByScopes(name, grant.scopes) })
+            ? this.opts.mcp.grantSession((name) => isMcpToolAllowedByScopes(name, grant.scopes))
             : null;
         const entry: GrantSessionEntry = {
             grantId: grant.grantId,

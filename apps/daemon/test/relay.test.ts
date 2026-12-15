@@ -651,8 +651,14 @@ describe("Remote operator dispatch (explicit principal, no host bearer, restrict
 });
 
 describe("MCP grant enforcement (door verification, scopes, revocation while queued, per-grant isolation)", () => {
+    /** stand-in tools with one computer, so its own narrowing is itself */
+    function oneComputer(tools: Omit<BlocksTools, "thisComputer">): BlocksTools {
+        const all: BlocksTools = { ...tools, thisComputer: () => all };
+        return all;
+    }
+
     function makeMockTools(calls: Array<{ name: string; signal: AbortSignal }>, hold?: () => Promise<void>): BlocksTools {
-        return {
+        return oneComputer({
             list: () => [
                 { name: "search_blocks", description: "search", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
                 { name: "block_choices", description: "choices", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
@@ -666,7 +672,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
                 if (hold) await hold();
                 return { text: `ran:${name}` };
             },
-        };
+        });
     }
 
     test("rejects wrong computer, out-of-scope tool, unknown tool/method, and expired grant with zero handler calls", async () => {
@@ -879,7 +885,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
         const now = 4_000_000;
         const dispatcher = new McpGrantDispatcher({
             trustStore: fixture.store,
-            mcp: blocksMcp({
+            mcp: blocksMcp(oneComputer({
                 list: () => [
                     { name: "search_blocks", description: "search", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
                     { name: "read_block", description: "read", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
@@ -893,7 +899,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
                     });
                     return { text: `done:${name}` };
                 },
-            }),
+            })),
             now: () => now,
         });
 

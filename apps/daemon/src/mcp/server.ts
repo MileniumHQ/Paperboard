@@ -25,16 +25,16 @@ class RpcFailure extends Error {
     }
 }
 
-export interface McpSessionOptions {
-    /** When set, tools/list only returns matching tools and tools/call refuses all others. */
-    allowTool?: (name: string) => boolean;
-}
-
 export interface BlocksMcp {
     /** serves MCP_PATH, once the request is signed in */
     serveHttp(req: http.IncomingMessage, res: http.ServerResponse): void;
     /** one connection's messages: it cancels its own requests by id, and they all stop when it closes */
-    session(opts?: McpSessionOptions): McpSession;
+    session(): McpSession;
+    /**
+     * A Cloud MCP grant's session: only the tools `allowTool` passes, and
+     * only this computer's blocks, whatever computer a call names.
+     */
+    grantSession(allowTool: (name: string) => boolean): McpSession;
 }
 
 export interface McpSession {
@@ -43,16 +43,16 @@ export interface McpSession {
     close(): void;
 }
 
-export function blocksMcp(tools: BlocksTools): BlocksMcp {
+export function blocksMcp(allTools: BlocksTools): BlocksMcp {
     // answers one JSON-RPC message; null for a notification, which has no answer
-    const handle = async (message: unknown, signal: AbortSignal, allowTool?: (name: string) => boolean): Promise<Json | null> => {
+    const handle = async (message: unknown, signal: AbortSignal, tools: BlocksTools, allowTool?: (name: string) => boolean): Promise<Json | null> => {
         if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") {
             return failure(isObject(message) && isId(message.id) ? message.id : null, -32600, "One JSON-RPC 2.0 request or notification per message");
         }
         if (message.id === undefined) return null;
         if (!isId(message.id)) return failure(null, -32600, "A request's id is a string or a number");
         try {
-            return { jsonrpc: "2.0", id: message.id, result: await answer(message.method, isObject(message.params) ? message.params : {}, signal, allowTool) };
+            return { jsonrpc: "2.0", id: message.id, result: await answer(message.method, isObject(message.params) ? message.params : {}, signal, tools, allowTool) };
         } catch (err) {
             if (err instanceof RpcFailure) return failure(message.id, err.code, err.message);
             logger.error(`[MCP] ${message.method} failed:`, err);
@@ -60,7 +60,7 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
         }
     };
 
-    const answer = async (method: string, params: Json, signal: AbortSignal, allowTool?: (name: string) => boolean): Promise<Json> => {
+    const answer = async (method: string, params: Json, signal: AbortSignal, tools: BlocksTools, allowTool?: (name: string) => boolean): Promise<Json> => {
         switch (method) {
             case "initialize": {
                 const asked = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
@@ -107,7 +107,7 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
                 } catch {
                     return reply(res, 400, failure(null, -32700, "The body isn't JSON"));
                 }
-                const answered = await handle(message, stopped.signal);
+                const answered = await handle(message, stopped.signal, allTools);
                 if (answered === null) return reply(res, 202, null);
                 reply(res, 200, answered);
             },
@@ -118,8 +118,7 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
         });
     };
 
-    const session = (opts?: McpSessionOptions): McpSession => {
-        const allowTool = opts?.allowTool;
+    const session = (tools: BlocksTools, allowTool?: (name: string) => boolean): McpSession => {
         const running = new Map<string | number, AbortController>();
         // a notification runs nothing, so nothing stops it
         const never = new AbortController().signal;
@@ -131,12 +130,12 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
                     return null;
                 }
                 const id = isObject(message) && isId(message.id) ? message.id : undefined;
-                if (id === undefined) return handle(message, never, allowTool);
+                if (id === undefined) return handle(message, never, tools, allowTool);
                 if (running.has(id)) return failure(id, -32600, `A request with the id ${JSON.stringify(id)} is still running`);
                 const stop = new AbortController();
                 running.set(id, stop);
                 try {
-                    const answered = await handle(message, stop.signal, allowTool);
+                    const answered = await handle(message, stop.signal, tools, allowTool);
                     // a cancelled request is answered by nobody, as MCP has it
                     return stop.signal.aborted ? null : answered;
                 } finally {
@@ -149,7 +148,12 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
         };
     };
 
-    return { serveHttp, session };
+    const here = allTools.thisComputer();
+    return {
+        serveHttp,
+        session: () => session(allTools),
+        grantSession: (allowTool) => session(here, allowTool),
+    };
 }
 
 const daemons = new WeakMap<object, BlocksMcp>();
