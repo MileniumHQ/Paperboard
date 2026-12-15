@@ -140,8 +140,6 @@
         "unsavedForCopy": "Tus últimos cambios no están guardados, así que la copia no los incluiría: {reason}",
         "copyFailed": "Proyecto no copiado",
         "closeFailed": "Proyecto no cerrado",
-        "openLibrary": "Abrir la biblioteca",
-        "library": "Biblioteca",
         "zoomIn": "Acercar",
         "zoomOut": "Alejar",
         "resetView": "Restablecer la vista",

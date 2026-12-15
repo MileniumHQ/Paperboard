@@ -65,15 +65,9 @@
     background: var(--paper-surface);
 }
 
-.expand {
-    position: absolute;
-    top: var(--paper-uigap);
-    left: var(--paper-uigap);
-}
-
-/* The Library (its rail, header and list) slides in from the start edge as
-   one piece and goes back the same way, all of it by --library-slide (the
-   Library's whole width, which the editor measures). The flows on the
+/* The Library's header and list slide out from behind the rail as one
+   piece and go back the same way, by --library-slide (their width, which
+   the editor measures). The flows on the
    canvas go along with it, from where they were to where the canvas beside
    it puts them. The list and the flows are Blockly's svg, which Blockly
    places with its transform, so this moves them with translate, which adds
@@ -87,9 +81,9 @@
     animation-direction: reverse;
 }
 
-/* the canvas would cut the list off at its edge as it slides past */
-.stage :global(.injectionDiv):has(> .libraryEnter, > .libraryExit) {
-    overflow: visible;
+/* the canvas's edge, beside the rail, hides them as they go behind it */
+.stage:has(.libraryEnter, .libraryExit) {
+    overflow: hidden;
 }
 
 @keyframes libraryIn {

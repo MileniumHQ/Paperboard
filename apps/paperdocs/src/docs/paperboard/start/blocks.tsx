@@ -45,7 +45,7 @@ export default function BlocksDoc() {
             <PaperText preset="subheader" as="h2" id="build-a-flow">Build a flow</PaperText>
             <PaperTextList ordered>
                 <li>Open a project. The Library is on the left, and the canvas is on the right.</li>
-                <li>Pick a section in the Library's rail, or type in the search box above the blocks to search every section.</li>
+                <li>Pick a section in the Library's rail to open its blocks (pick it again to close them), or type in the search box above the blocks to search every section.</li>
                 <li>Drag a block that starts a flow onto the canvas, such as <b>When Run is clicked</b> in <b>Flow</b>.</li>
                 <li>Drag steps into its gap. Each step snaps under the one before it.</li>
                 <li>Drop values into the rounded and pointed holes in a block. A rounded hole takes a value, and a pointed one takes true or false.</li>

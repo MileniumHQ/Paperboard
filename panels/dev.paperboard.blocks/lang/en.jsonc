@@ -138,8 +138,6 @@
         "unsavedForCopy": "Your latest changes are not saved, so the copy would miss them: {reason}",
         "copyFailed": "Project not copied",
         "closeFailed": "Project not closed",
-        "openLibrary": "Open the Library",
-        "library": "Library",
         "zoomIn": "Zoom in",
         "zoomOut": "Zoom out",
         "resetView": "Reset the view",
