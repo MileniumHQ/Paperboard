@@ -102,8 +102,8 @@
     white-space: nowrap;
 }
 
-/* Where a drag lands. One marker slides between places, and changes
-   shape on the way: a bar in a slot, or an empty container filled. It is
+/* Where a drag lands: a bar in a slot, or an empty container filled. It
+   slides between places of one shape, and fades in as a new one. It is
    drawn over what is carried (nothing between them stacks on its own), as
    the place aimed at is usually under it; the canvas still clips it. */
 .marker {
@@ -179,7 +179,8 @@
 }
 
 .lift {
-    box-sizing: border-box;
+    /* its width is the node's own, and the padding goes around it, so it lays out as on the page */
+    box-sizing: content-box;
     padding: var(--paper-uigap-half);
     border-radius: var(--paper-border-radius);
     box-shadow: var(--paper-lifted-shadow), 0 0 0 var(--paper-thick-border-width) var(--paper-primary);

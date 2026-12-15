@@ -1,11 +1,29 @@
 // Where a drag over the canvas lands: in the innermost container under the
-// pointer, at the nearest place there, never inside what is being dragged,
-// and inside only an empty container the pointer is over; and how that place
-// is marked.
+// pointer, at the nearest place there as it is drawn, never inside what is
+// being dragged, and inside only an empty container the pointer is over; and
+// how that place is marked.
 import { describe, expect, it } from "bun:test";
 import { createDocument, createNode, insertNode } from "../src/lib/document";
 import type { PageDocument } from "../src/lib/contract";
-import { distanceTo, markerOf, nearestTarget, type Marker, type Rect } from "../src/canvas/zones";
+import { distanceTo, landingAt, type Point, type Rect } from "../src/canvas/zones";
+
+const nearestTarget = (doc: PageDocument, rects: ReadonlyMap<string, Rect>, point: Point, dragging?: string) => landingAt(doc, rects, point, dragging)?.target;
+const markerAt = (doc: PageDocument, rects: ReadonlyMap<string, Rect>, point: Point) => landingAt(doc, rects, point)?.marker;
+
+/** A page with a row of `count` buttons, each 100×40, laid out by `place` (its index → where it is drawn). */
+function buttonRow(count: number, row: Rect, place: (index: number) => { x: number; y: number }) {
+    let doc: PageDocument = createDocument();
+    const buttons = Array.from({ length: count }, () => createNode("button"));
+    doc = insertNode(doc, buttons[0], { kind: "inside", of: doc.root.id });
+    for (let i = 1; i < count; i++) doc = insertNode(doc, buttons[i], { kind: "right", of: buttons[i - 1].id });
+    const rowNode = doc.root.children![0]!;
+    const rects = new Map<string, Rect>([
+        [doc.root.id, { x: 0, y: 0, width: 400, height: 600 }],
+        [rowNode.id, row],
+    ]);
+    buttons.forEach((button, index) => rects.set(button.id, { ...place(index), width: 100, height: 40 }));
+    return { doc, buttons, rects };
+}
 
 /** A page with a text above a card, as drawn in a 400×300 column. */
 function page() {
@@ -23,25 +41,20 @@ function page() {
 }
 
 describe("distanceTo", () => {
-    const rect = { x: 0, y: 0, width: 100, height: 50 };
-
     it("measures a side from the nearest point along it", () => {
-        expect(Math.round(distanceTo("before", rect, { x: 50, y: -10 }))).toBe(10);
-        expect(Math.round(distanceTo("after", rect, { x: 50, y: 60 }))).toBe(10);
-        expect(Math.round(distanceTo("left", rect, { x: -5, y: 25 }))).toBe(5);
+        expect(Math.round(distanceTo(true, 0, [0, 100], { x: 50, y: -10 }))).toBe(10);
+        expect(Math.round(distanceTo(false, 0, [0, 50], { x: -5, y: 25 }))).toBe(5);
         // past the end of the side, it is the distance to its corner
-        expect(Math.round(distanceTo("right", rect, { x: 103, y: 54 }))).toBe(5);
+        expect(Math.round(distanceTo(false, 100, [0, 50], { x: 103, y: 54 }))).toBe(5);
     });
 
     it("breaks a tie between sides on one line by their middles", () => {
-        const wide = { x: 0, y: 0, width: 400, height: 50 };
-        const first = { x: 0, y: 0, width: 100, height: 50 };
         const point = { x: 50, y: -5 };
-        expect(distanceTo("before", first, point)).toBeLessThan(distanceTo("before", wide, point));
+        expect(distanceTo(true, 0, [0, 100], point)).toBeLessThan(distanceTo(true, 0, [0, 400], point));
     });
 });
 
-describe("nearestTarget", () => {
+describe("landingAt", () => {
     it("lands on the nearest place", () => {
         const { doc, text, rects } = page();
         expect(nearestTarget(doc, rects, { x: 200, y: 53 })).toEqual({ kind: "after", of: text.id });
@@ -52,11 +65,13 @@ describe("nearestTarget", () => {
         expect(nearestTarget(doc, rects, { x: 200, y: 160 })).toEqual({ kind: "inside", of: card.id });
     });
 
-    it("never lands in the node being dragged", () => {
-        const { doc, card, rects } = page();
-        const target = nearestTarget(doc, rects, { x: 200, y: 160 }, card.id);
-        expect(target).toBeDefined();
-        expect(target!.of).not.toBe(card.id);
+    it("never lands in the node being dragged, and over it lands nowhere", () => {
+        const { doc, text, card, rects } = page();
+        // over its own box it stays where it is
+        expect(nearestTarget(doc, rects, { x: 200, y: 160 }, card.id)).toBeUndefined();
+        // just out of it, it lands beside the others, never in itself
+        const target = nearestTarget(doc, rects, { x: 200, y: 52 }, card.id);
+        expect(target).toEqual({ kind: "after", of: text.id });
     });
 
     it("lands inside a page only while it is empty", () => {
@@ -137,30 +152,77 @@ describe("nearestTarget", () => {
         rects.delete(text.id);
         expect(nearestTarget(doc, rects, { x: 200, y: 30 })?.of).not.toBe(text.id);
     });
+
+    it("follows the lines a wrapped row is drawn in", () => {
+        // six buttons, three to a line
+        const { doc, buttons, rects } = buttonRow(6, { x: 0, y: 0, width: 340, height: 90 }, (i) => ({ x: (i % 3) * 120, y: Math.floor(i / 3) * 50 }));
+        // between the fifth and the sixth, on the second line
+        expect(nearestTarget(doc, rects, { x: 220, y: 70 })).toEqual({ kind: "right", of: buttons[4].id });
+        expect(markerAt(doc, rects, { x: 220, y: 70 })).toEqual({ kind: "along", x: 230, y: 50, length: 40 });
+        // at the start of the second line: before its first button, not on the first line
+        expect(nearestTarget(doc, rects, { x: 8, y: 70 })).toEqual({ kind: "left", of: buttons[3].id });
+    });
+
+    it("stacks a row drawn stacked: above and below join it, nothing pairs up", () => {
+        // a phone-width row: its two buttons drawn one above the other
+        const { doc, buttons, rects } = buttonRow(2, { x: 0, y: 0, width: 300, height: 90 }, (i) => ({ x: 0, y: i * 50 }));
+        // between them is in the row, between the first and the second
+        expect(nearestTarget(doc, rects, { x: 50, y: 45 })).toEqual({ kind: "right", of: buttons[0].id });
+        expect(markerAt(doc, rects, { x: 50, y: 45 })).toEqual({ kind: "across", x: 0, y: 45, length: 100 });
+        // beside a button is still above or below it, never a new column with it
+        expect(nearestTarget(doc, rects, { x: 102, y: 8 })?.kind).not.toBe("before");
+        expect(nearestTarget(doc, rects, { x: 102, y: 8 })?.kind).not.toBe("after");
+    });
+
+    it("keeps a band for a container drawn flush with the one it is in", () => {
+        // a card with no padding, holding a row as big as itself
+        let doc: PageDocument = createDocument();
+        const card = createNode("card");
+        const button = createNode("button");
+        const other = createNode("button");
+        doc = insertNode(doc, card, { kind: "inside", of: doc.root.id });
+        doc = insertNode(doc, button, { kind: "inside", of: card.id });
+        doc = insertNode(doc, other, { kind: "right", of: button.id });
+        const row = doc.root.children![0]!.children![0]!;
+        const rects = new Map<string, Rect>([
+            [doc.root.id, { x: 0, y: 0, width: 400, height: 300 }],
+            [card.id, { x: 10, y: 10, width: 380, height: 40 }],
+            [row.id, { x: 10, y: 10, width: 380, height: 40 }],
+            [button.id, { x: 10, y: 10, width: 100, height: 40 }],
+            [other.id, { x: 120, y: 10, width: 100, height: 40 }],
+        ]);
+        // on the card's edge: above the card, on the page
+        expect(nearestTarget(doc, rects, { x: 300, y: 13 })).toEqual({ kind: "before", of: card.id });
+        // a little further in: above the row, in the card
+        expect(nearestTarget(doc, rects, { x: 300, y: 19 })).toEqual({ kind: "before", of: row.id });
+        // further in: in the row
+        expect(nearestTarget(doc, rects, { x: 300, y: 30 })).toEqual({ kind: "right", of: other.id });
+    });
 });
 
-describe("markerOf", () => {
+describe("markers", () => {
     it("puts a slot between two nodes in the gap between them, across both", () => {
-        const { doc, text, card, rects } = page();
-        const slot: Marker = { kind: "across", x: 10, y: 55, length: 380, partner: undefined };
-        // the same slot, from either side of it
-        expect(markerOf(doc, rects, { kind: "after", of: text.id })).toEqual(slot);
-        expect(markerOf(doc, rects, { kind: "before", of: card.id })).toEqual(slot);
+        const { doc, rects } = page();
+        expect(markerAt(doc, rects, { x: 200, y: 53 })).toEqual({ kind: "across", x: 10, y: 55, length: 380 });
     });
 
     it("puts a slot with no neighbor on the node's edge, as wide as its widest sibling", () => {
-        const { doc, card, rects } = page();
-        rects.set(card.id, { x: 10, y: 60, width: 80, height: 200 });
-        expect(markerOf(doc, rects, { kind: "after", of: card.id })).toEqual({ kind: "across", x: 10, y: 260, length: 380, partner: undefined });
+        const { doc, rects } = page();
+        const card = [...rects.keys()][2];
+        rects.set(card, { x: 10, y: 60, width: 80, height: 200 });
+        expect(markerAt(doc, rects, { x: 200, y: 262 })).toEqual({ kind: "across", x: 10, y: 260, length: 380 });
     });
 
     it("draws a drop that pairs up with a node along its side, with that node", () => {
         const { doc, text, rects } = page();
-        expect(markerOf(doc, rects, { kind: "right", of: text.id })).toEqual({ kind: "along", x: 390, y: 10, length: 40, partner: rects.get(text.id) });
+        expect(landingAt(doc, rects, { x: 392, y: 30 })).toEqual({
+            target: { kind: "right", of: text.id },
+            marker: { kind: "along", x: 390, y: 10, length: 40, partner: rects.get(text.id) },
+        });
     });
 
     it("fills an empty container", () => {
         const { doc, card, rects } = page();
-        expect(markerOf(doc, rects, { kind: "inside", of: card.id })).toEqual({ kind: "inside", box: rects.get(card.id)! });
+        expect(markerAt(doc, rects, { x: 200, y: 160 })).toEqual({ kind: "inside", box: rects.get(card.id)! });
     });
 });

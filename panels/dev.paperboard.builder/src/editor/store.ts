@@ -25,9 +25,10 @@ export interface Rename {
  * the page. `from` is what it was picked up from (the library's card, or the
  * node's box), and `at` where the pointer was then: the canvas lifts it out
  * of there, holds it by that point, and puts it back there when it's let go
- * nowhere.
+ * nowhere. `pointer` is the pointer that carries it; no other one moves or
+ * drops it.
  */
-export type Drag = ({ kind: "new"; type: string } | { kind: "move"; id: string }) & { from: Element; at: { x: number; y: number } };
+export type Drag = ({ kind: "new"; type: string } | { kind: "move"; id: string }) & { from: Element; at: { x: number; y: number }; pointer: number };
 
 /** The part of Builder's service client the editor uses (see ./client.ts). */
 export interface EditorService {

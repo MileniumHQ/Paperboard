@@ -17,7 +17,7 @@ export function followPress(down: PointerEvent, type: string, from: Element, edi
     const move = (e: PointerEvent) => {
         if (e.pointerId !== down.pointerId || dragging) return;
         if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < DRAG_AFTER) return;
-        dragging = { kind: "new", type, from, at: { x: down.clientX, y: down.clientY } };
+        dragging = { kind: "new", type, from, at: { x: down.clientX, y: down.clientY }, pointer: down.pointerId };
         editor.startDrag(dragging);
     };
     const end = (e: PointerEvent) => {

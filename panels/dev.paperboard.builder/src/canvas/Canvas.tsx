@@ -14,7 +14,7 @@ import { batch, createEffect, createMemo, createSignal, Index, Match, on, onClea
 import { Portal } from "solid-js/web";
 import { cx, flyFrom, glideLayout, motionTiming, PaperError, PaperFlex, PaperLiveRegion, PaperLoader } from "@mileniumhq/paperui";
 import { PAGE, type PageDocument, type PageNode } from "../lib/contract";
-import { createNode, labelOf, insertNode, moveNode, pathTo, type DropTarget } from "../lib/document";
+import { createNode, labelOf, insertNode, moveNode, pathTo } from "../lib/document";
 import { specOf } from "../lib/components";
 import { useEditor } from "../editor";
 import type { Drag } from "../editor/store";
@@ -23,7 +23,7 @@ import { deviceWidth } from "../shell/view";
 import { DeviceFrame } from "../preview/DeviceFrame";
 import { PageLook } from "./look";
 import { NodeView, pageGround, PageView, type ItemProps, type PageSource } from "./render";
-import { markerOf, nearestTarget, type Marker, type Point, type Rect } from "./zones";
+import { landingAt, sameLanding, type Landing, type Marker, type Point, type Rect } from "./zones";
 import { t } from "../lang";
 import styles from "./canvas.module.css";
 
@@ -37,8 +37,9 @@ const SCROLL_SPEED = 16;
 /** The most of the canvas what is carried covers, across and down: a bigger one is carried smaller, so the page under it shows. */
 const CARRIED_WIDTH = 0.5;
 const CARRIED_HEIGHT = 0.4;
+/** How a drop lands: what it moved glides, and what was carried settles in, together. */
+const LAND = { speed: "mid", ease: "standard" } as const;
 
-const sameTarget = (a: DropTarget | undefined, b: DropTarget | undefined) => a?.kind === b?.kind && a?.of === b?.of;
 
 /** The transform that lays a box drawn at `from` over `to`, about its middle. */
 const between = (from: DOMRectReadOnly, to: DOMRectReadOnly) =>
@@ -115,13 +116,17 @@ function Editing(): JSX.Element {
         const drag = editor.drag();
         return drag?.kind === "move" ? drag.id : undefined;
     };
-    const [target, setTarget] = createSignal<DropTarget | undefined>(undefined, { equals: sameTarget });
+    /** where a drop now lands, and how that is shown */
+    const [lands, setLands] = createSignal<Landing | undefined>(undefined, { equals: sameLanding });
     const [carried, setCarried] = createSignal<Carried>();
     /** what was carried is settling into its place: the page is still moving, so nothing is outlined yet */
     const [landing, setLanding] = createSignal(false);
 
-    /** where each node was drawn when the drag started, from the stage's corner, and the page it was measured on */
+    /** where each node was drawn when the drag started (or the page last changed size), from the stage's corner, and the page it was measured on */
     let snapshot: { doc: PageDocument; rects: Map<string, Rect> } | undefined;
+    const takeSnapshot = () => {
+        snapshot = { doc: untrack(saved), rects: measureAll() };
+    };
     let pointer: Point | undefined;
     /** the carried box's parts: `flight` is what moves and lands, `place` puts it under the pointer */
     let carry: { flight: HTMLElement; place(): void } | undefined;
@@ -140,27 +145,22 @@ function Editing(): JSX.Element {
         return rects;
     };
 
-    /** how the place it lands on is shown, from where things were when the drag started */
-    const marker = createMemo(() => {
-        const to = target();
-        return to && snapshot ? markerOf(snapshot.doc, snapshot.rects, to) : undefined;
-    });
-
-    /** the place nearest the pointer now; none while it is off the canvas */
+    /** the place nearest the pointer now; none while it is off the page, or out of the canvas's view */
     const findTarget = () => {
         const drag = untrack(editor.drag);
-        if (!drag || !snapshot || !pointer) return setTarget(undefined);
+        if (!drag || !snapshot || !pointer) return setLands(undefined);
         const view = scroller.getBoundingClientRect();
-        const over = pointer.x >= view.left && pointer.x <= view.right && pointer.y >= view.top && pointer.y <= view.bottom;
-        if (!over) return setTarget(undefined);
+        const page = frame.getBoundingClientRect();
+        const over = (box: DOMRect) => pointer!.x >= box.left && pointer!.x <= box.right && pointer!.y >= box.top && pointer!.y <= box.bottom;
+        if (!over(view) || !over(page)) return setLands(undefined);
         const origin = stage.getBoundingClientRect();
-        setTarget(nearestTarget(snapshot.doc, snapshot.rects, { x: pointer.x - origin.left, y: pointer.y - origin.top }, drag.kind === "move" ? drag.id : undefined));
+        setLands(landingAt(snapshot.doc, snapshot.rects, { x: pointer.x - origin.left, y: pointer.y - origin.top }, drag.kind === "move" ? drag.id : undefined));
     };
 
     /** Lets go of what is carried: onto the place it is over, or back where it came from. */
     const drop = () => {
         const drag = untrack(editor.drag);
-        const to = untrack(target);
+        const to = untrack(lands)?.target;
         const now = untrack(carried);
         if (!drag || !now) return;
         if (!to) return putBack();
@@ -168,19 +168,23 @@ function Editing(): JSX.Element {
         const from = carry?.flight.getBoundingClientRect();
         endDrag();
         setLanding(true);
+        /** where the node is laid out once the page has changed, before anything glides */
+        let laid: DOMRect | undefined;
         // the page changes once, and everything it moved glides there; what was carried settles in on its own
         let glide: Promise<void>;
         try {
             glide = glideLayout(
                 frame,
                 "data-node",
-                () =>
+                () => {
                     batch(() => {
                         if (drag.kind === "move") editor.apply((doc) => moveNode(doc, drag.id, to));
                         else editor.apply((doc) => insertNode(doc, now.source.node(id)!, to));
                         editor.select(id);
-                    }),
-                { speed: "mid", ease: "standard", skip: (key) => key === id },
+                    });
+                    laid = elementOf(id)?.getBoundingClientRect();
+                },
+                LAND,
             );
         } catch (err) {
             // the page refused it: nothing landed, so nothing is left carried
@@ -191,7 +195,7 @@ function Editing(): JSX.Element {
             throw err;
         }
         const landed = elementOf(id);
-        const arrive = landed && from && carry ? settleInto(landed, from, carry.flight) : Promise.resolve();
+        const arrive = landed && laid && from && carry ? settleInto(landed, laid, from, carry.flight) : Promise.resolve();
         void Promise.all([glide, arrive]).then(() => {
             if (untrack(carried) !== now) return;
             batch(() => {
@@ -201,16 +205,21 @@ function Editing(): JSX.Element {
         });
     };
 
-    /** Settles what was carried into `landed`'s box: the two cross over as one, from where it was let go. */
-    const settleInto = (landed: HTMLElement, from: DOMRectReadOnly, flight: HTMLElement): Promise<unknown> => {
-        const timing = motionTiming(landed, { speed: "mid" });
+    /**
+     * Settles what was carried into `landed`, laid out at `laid`: the two
+     * cross over as one, from where it was let go. The node rides with the
+     * glides of what it is in, so it starts from where they put it now; with
+     * the same timing as theirs, it and the carried box stay together.
+     */
+    const settleInto = (landed: HTMLElement, laid: DOMRectReadOnly, from: DOMRectReadOnly, flight: HTMLElement): Promise<unknown> => {
+        const timing = motionTiming(landed, LAND);
         if (timing.duration === 0) return Promise.resolve();
-        const to = landed.getBoundingClientRect();
-        if (!to.width || !to.height || !from.width || !from.height) return Promise.resolve();
+        const now = landed.getBoundingClientRect();
+        if (!now.width || !now.height || !from.width || !from.height) return Promise.resolve();
         // the node grows out of the carried box, and the carried box fades into it
         const node = landed.animate(
             [
-                { transform: between(to, from), opacity: 0 },
+                { transform: between(now, from), opacity: 0 },
                 { opacity: 1, offset: 0.35 },
                 { transform: "none", opacity: 1 },
             ],
@@ -220,7 +229,7 @@ function Editing(): JSX.Element {
             [
                 { transform: "none", opacity: 1 },
                 { opacity: 1, offset: 0.2 },
-                { transform: between(from, to), opacity: 0 },
+                { transform: between(from, laid), opacity: 0 },
             ],
             { ...timing, fill: "forwards" },
         );
@@ -237,7 +246,7 @@ function Editing(): JSX.Element {
         const flight = carry?.flight;
         const home = drag.kind === "move" ? elementOf(drag.id) : drag.from.isConnected ? drag.from : undefined;
         const gone = () => untrack(carried) === now && setCarried(undefined);
-        const timing = flight && motionTiming(flight, { speed: "mid" });
+        const timing = flight && motionTiming(flight, LAND);
         if (!flight || !home || !timing?.duration) return gone();
         const from = flight.getBoundingClientRect();
         const to = home.getBoundingClientRect();
@@ -252,7 +261,7 @@ function Editing(): JSX.Element {
     const endDrag = () => {
         batch(() => {
             editor.endDrag();
-            setTarget(undefined);
+            setLands(undefined);
         });
     };
 
@@ -266,18 +275,25 @@ function Editing(): JSX.Element {
             // a drop still settling lands at once, so the page is measured where it now is
             settle(frame);
             if (carry) settle(carry.flight);
-            snapshot = { doc: untrack(saved), rects: measureAll() };
+            takeSnapshot();
             pointer = drag.at;
             setLanding(false);
             setCarried(carriedFor(drag));
             findTarget();
             const move = (e: PointerEvent) => {
+                if (e.pointerId !== drag.pointer) return;
                 pointer = { x: e.clientX, y: e.clientY };
                 carry?.place();
                 findTarget();
             };
-            const up = () => drop();
-            const cancel = () => putBack();
+            const up = (e: PointerEvent) => {
+                if (e.pointerId !== drag.pointer) return;
+                // where it is let go, though no move came before it
+                pointer = { x: e.clientX, y: e.clientY };
+                findTarget();
+                drop();
+            };
+            const cancel = (e: PointerEvent) => e.pointerId === drag.pointer && putBack();
             const key = (e: KeyboardEvent) => {
                 if (e.key !== "Escape") return;
                 e.preventDefault();
@@ -347,26 +363,30 @@ function Editing(): JSX.Element {
         let layer!: HTMLDivElement;
         let flight!: HTMLDivElement;
         let scaler!: HTMLDivElement;
-        const [size, setSize] = createSignal({ width: 0, height: 0 });
-        const scale = () => {
-            const { width, height } = size();
-            if (!width || !height) return 1;
-            return Math.min(1, (scroller.clientWidth * CARRIED_WIDTH) / width, (scroller.clientHeight * CARRIED_HEIGHT) / height);
+        /** its own size, and how much smaller it is drawn */
+        let fit = { width: 0, height: 0, scale: 1 };
+        // sized by hand, not by a binding, so the lift measures the box it lifts
+        const size = () => {
+            const width = scaler.offsetWidth;
+            const height = scaler.offsetHeight;
+            const scale = width && height ? Math.min(1, (scroller.clientWidth * CARRIED_WIDTH) / width, (scroller.clientHeight * CARRIED_HEIGHT) / height) : 1;
+            fit = { width, height, scale };
+            scaler.style.transform = `scale(${scale})`;
+            flight.style.width = `${width * scale}px`;
+            flight.style.height = `${height * scale}px`;
         };
         const place = () => {
             if (!pointer) return;
-            const { width, height } = size();
-            const s = scale();
-            layer.style.transform = `translate(${pointer.x - props.carried.grab.x * width * s}px, ${pointer.y - props.carried.grab.y * height * s}px)`;
+            const { width, height, scale } = fit;
+            layer.style.transform = `translate(${pointer.x - props.carried.grab.x * width * scale}px, ${pointer.y - props.carried.grab.y * height * scale}px)`;
         };
         onMount(() => {
-            const measured = () => setSize({ width: scaler.offsetWidth, height: scaler.offsetHeight });
-            measured();
+            size();
             place();
             const handle = { flight, place };
             carry = handle;
             const observer = new ResizeObserver(() => {
-                measured();
+                size();
                 place();
             });
             observer.observe(scaler);
@@ -379,9 +399,10 @@ function Editing(): JSX.Element {
         });
         return (
             <Portal>
-                <div ref={layer} class={styles.carried} aria-hidden="true">
-                    <div ref={flight} class={styles.flight} style={{ width: `${size().width * scale()}px`, height: `${size().height * scale()}px` }}>
-                        <div ref={scaler} class={styles.scaler} style={{ transform: `scale(${scale()})` }}>
+                {/* inert: a copy, so nothing in it is reached by Tab or acts */}
+                <div ref={layer} class={styles.carried} inert aria-hidden="true">
+                    <div ref={flight} class={styles.flight}>
+                        <div ref={scaler} class={styles.scaler}>
                             <PageLook style={editor.document()?.style}>
                                 <div
                                     class={styles.lift}
@@ -424,7 +445,7 @@ function Editing(): JSX.Element {
             pressDragged = true;
             // the stage holds the pointer, so the drag goes on wherever it is carried
             stage.setPointerCapture(down.pointerId);
-            editor.startDrag({ kind: "move", id, from: elementOf(id)!, at: { x: down.clientX, y: down.clientY } });
+            editor.startDrag({ kind: "move", id, from: elementOf(id)!, at: { x: down.clientX, y: down.clientY }, pointer: down.pointerId });
             stop();
         };
         const touch = down.pointerType === "touch";
@@ -628,7 +649,14 @@ function Editing(): JSX.Element {
     };
     createEffect(on([saved, () => editor.selected(), hovered, focused, () => editor.drag(), landing, deviceWidth], remeasure));
     onMount(() => {
-        const observer = new ResizeObserver(remeasure);
+        const observer = new ResizeObserver(() => {
+            remeasure();
+            // a value that came in, or an image that loaded, laid the page out anew under a drag: its places moved
+            if (untrack(editor.drag) && snapshot) {
+                takeSnapshot();
+                findTarget();
+            }
+        });
         observer.observe(frame);
         observer.observe(scroller);
         onCleanup(() => {
@@ -714,7 +742,7 @@ function Editing(): JSX.Element {
                                 </div>
                             )}
                         </Index>
-                        <Show when={marker()}>{(shown) => <LandingMarker marker={shown()} />}</Show>
+                        <Show when={lands()?.marker}>{(shown) => <LandingMarker marker={shown()} />}</Show>
                     </div>
                 </div>
             </div>
@@ -729,7 +757,8 @@ function Editing(): JSX.Element {
 /**
  * Where a drag lands: a bar in the slot it goes into, or the empty container
  * it fills; beside a node it pairs up with, that node is outlined too. One
- * marker, so moving between places slides it there rather than redrawing.
+ * marker, so moving between places of one shape slides it there; a new
+ * shape (a bar turned vertical, or an empty box) fades in where it is.
  */
 function LandingMarker(props: { marker: Marker }): JSX.Element {
     const box = (): Rect => {
@@ -742,7 +771,10 @@ function LandingMarker(props: { marker: Marker }): JSX.Element {
     return (
         <>
             <Show when={partner()}>{(rect) => <div class={cx(styles.box, styles.partner)} style={at(rect())} />}</Show>
-            <div class={cx(styles.box, styles.marker, styles[props.marker.kind])} style={at(box())} />
+            {/* a new shape is drawn anew, rather than morphing from a bar to a box through a ring */}
+            <Show when={props.marker.kind} keyed>
+                {(kind) => <div class={cx(styles.box, styles.marker, styles[kind])} style={at(box())} />}
+            </Show>
         </>
     );
 }
