@@ -87,14 +87,24 @@ const DARK_STEPS = { surface: 0.05, raised: 0.08, inset: -0.025, sunken: 0.025, 
 const LIGHT_BORDERS = [0.16, 0.22, 0.31, 0.52];
 const DARK_BORDERS = [0.09, 0.12, 0.21, 0.33];
 
-/** Every surface, text and border token from a page's background, and its cards' color if it has one. */
+/** Whether `cards` sit on the other side of light and dark from `page` (white cards on a black page). */
+const across = (page: string, cards: string) => isDark(cards) !== isDark(page);
+
+/**
+ * Every surface, text and border token from a page's background, and its
+ * cards' color if it has one. Text is the page's, and every surface PaperUI
+ * paints (a tile, a list's rows, a code block) carries it, so cards across
+ * light and dark from the page leave the surfaces a step off the page: only
+ * a box set to the cards color (CardsLook) is drawn in it.
+ */
 function surfaceTokens(page: string, cards: string | undefined, accent: string | undefined): PaperTokens {
     const dark = isDark(page);
     const steps = dark ? DARK_STEPS : LIGHT_STEPS;
+    const own = cards && !across(page, cards) ? cards : undefined;
     // a background as light as cards get leaves cards a step darker, or they'd vanish into it
     const nearWhite = !dark && hexToOklch(page).l + steps.surface > 1;
-    const surface = cards ?? lighten(page, nearWhite ? -steps.surface : steps.surface);
-    const raised = cards ? lighten(cards, dark ? 0.03 : 0.022) : lighten(page, nearWhite ? 0 : steps.raised);
+    const surface = own ?? lighten(page, nearWhite ? -steps.surface : steps.surface);
+    const raised = own ? lighten(own, dark ? 0.03 : 0.022) : lighten(page, nearWhite ? 0 : steps.raised);
     const sunken = lighten(page, steps.sunken);
     const { h, c } = hexToOklch(page);
     const text = oklchToHex({ l: dark ? 0.96 : 0.2, c: Math.min(c, dark ? 0.01 : 0.02), h });
@@ -251,20 +261,20 @@ export function Filled(props: { fill: Fill; class?: string; children: JSX.Elemen
 }
 
 /**
- * A card, and what is in it. One drawn in the owner's own cards color on
- * the other side of light and dark from the page (white cards on a black
- * page) gets the look worked out from that color, as a fill does, so its
- * text reads on it; any other card is in the page's look. `surface` says
- * the card is drawn in the cards color (its Front or Frontest background).
+ * A box drawn in the owner's own cards color (a card, section, navbar or
+ * page set to Front or Frontest), and what is in it. Cards across light and
+ * dark from the page get the look worked out from their color, as a fill
+ * does, so text reads on them; on the page's side, the page's look already
+ * draws them.
  */
-export function CardLook(props: { surface: boolean; class?: string; children: JSX.Element }) {
+export function CardsLook(props: { class?: string; children: JSX.Element }) {
     const style = useContext(Look);
     const cards = useContext(CardsColor);
     const view = resolve(() => props.children);
     const own = () => {
         const page = style()?.surfaces?.page;
-        const color = props.surface ? cards() : undefined;
-        return page && color && isDark(color) !== isDark(page) ? color : undefined;
+        const color = cards();
+        return page && color && across(page, color) ? color : undefined;
     };
     const tokens = (color: string): PaperTokens => {
         const look = style()!;

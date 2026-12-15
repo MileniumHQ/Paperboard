@@ -42,7 +42,7 @@ import { isFill, isNavLinks, isValueRef, PAGE, STACK, type PageNode, type PropVa
 import { axisOf, createNode, type Axis } from "../lib/document";
 import { SPACING, specOf, type Align, type Background, type Spacing } from "../lib/components";
 import { useImageUrl } from "../editor/images";
-import { CardLook, Filled } from "./look";
+import { CardsLook, Filled } from "./look";
 import { holds, listOf, numberOf, textOf, type Values } from "./values";
 import { t } from "../lang";
 import styles from "./render.module.css";
@@ -111,7 +111,7 @@ function PageRoot(props: { id: string }): JSX.Element {
     const align = () => (node().props.align as Align | undefined) ?? "start";
     const background = () => node().props.background ?? "back";
     return (
-        <MaybeFilled fill={background()} class={styles.pageFill}>
+        <Backdrop background={background()} class={styles.pageFill}>
             <PaperFlex
                 class={styles.page}
                 direction="column"
@@ -125,7 +125,7 @@ function PageRoot(props: { id: string }): JSX.Element {
                     <Children of={node} spacing={spacing()} align={align()} empty={t("canvas.emptyPage")} />
                 </PaperFlex>
             </PaperFlex>
-        </MaybeFilled>
+        </Backdrop>
     );
 }
 
@@ -139,14 +139,24 @@ const SURFACE: Record<Background, string> = {
 };
 
 /**
- * `children` on the owner's own fill when `fill` is one, else as they are.
- * One view, moved onto the fill and off it as it changes.
+ * `children` on the box's background: worked out again from a fill of the
+ * owner's own, or from the cards color when the box is drawn in it (Front or
+ * Frontest), so what is drawn on it reads. One view, moved between them as
+ * the background changes.
  */
-function MaybeFilled(props: { fill: PropValue | undefined; class: string; children: JSX.Element }): JSX.Element {
+function Backdrop(props: { background: PropValue | undefined; class: string; children: JSX.Element }): JSX.Element {
     const view = resolve(() => props.children);
-    const fill = () => (isFill(props.fill) ? props.fill : undefined);
+    const fill = () => (isFill(props.background) ? props.background : undefined);
+    const onCards = () => props.background === "front" || props.background === "frontest";
     return (
-        <Show when={fill()} fallback={view()}>
+        <Show
+            when={fill()}
+            fallback={
+                <Show when={onCards()} fallback={view()}>
+                    <CardsLook class={props.class}>{view()}</CardsLook>
+                </Show>
+            }
+        >
             {(on) => (
                 <Filled fill={on()} class={props.class}>
                     {view()}
@@ -442,21 +452,19 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         const bare = () => r.prop("background") === "transparent" && r.prop("border") !== true;
         return (
             <Raised on={r.prop("raised") === true} still fullWidth colorless>
-                <MaybeFilled fill={r.prop("background")} class={styles.cardFill}>
-                    <CardLook surface={r.prop("background") === "front" || r.prop("background") === "frontest"} class={styles.cardFill}>
-                        <PaperCard
-                            surface={isFill(r.prop("background")) ? "transparent" : r.choice<PaperCardSurface>("background")}
-                            borderless={r.prop("border") !== true}
-                            padding={bare() ? "none" : SPACING[spacing()]}
-                        >
-                            <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]} style={flow(spacing())}>
-                                <InCard.Provider value={true}>
-                                    <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
-                                </InCard.Provider>
-                            </PaperFlex>
-                        </PaperCard>
-                    </CardLook>
-                </MaybeFilled>
+                <Backdrop background={r.prop("background")} class={styles.cardFill}>
+                    <PaperCard
+                        surface={isFill(r.prop("background")) ? "transparent" : r.choice<PaperCardSurface>("background")}
+                        borderless={r.prop("border") !== true}
+                        padding={bare() ? "none" : SPACING[spacing()]}
+                    >
+                        <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]} style={flow(spacing())}>
+                            <InCard.Provider value={true}>
+                                <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
+                            </InCard.Provider>
+                        </PaperFlex>
+                    </PaperCard>
+                </Backdrop>
             </Raised>
         );
     },
@@ -465,7 +473,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         const spacing = () => r.choice<Spacing>("spacing");
         const align = () => r.choice<Align>("align");
         return (
-            <MaybeFilled fill={r.prop("background")} class={styles.sectionFill}>
+            <Backdrop background={r.prop("background")} class={styles.sectionFill}>
                 <section
                     class={styles.section}
                     style={{ background: isFill(r.prop("background")) ? "transparent" : SURFACE[r.choice<Background>("background")], "--builder-section-gap": GAP[spacing()] }}
@@ -476,7 +484,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
                         </InCard.Provider>
                     </PaperFlex>
                 </section>
-            </MaybeFilled>
+            </Backdrop>
         );
     },
     navbar: (props) => {
@@ -487,7 +495,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         };
         const logo = useImageUrl(() => (r.prop("logo") as string) || undefined);
         return (
-            <MaybeFilled fill={r.prop("background")} class={styles.navbarFill}>
+            <Backdrop background={r.prop("background")} class={styles.navbarFill}>
                 <div class={styles.navbar} style={{ background: isFill(r.prop("background")) ? "transparent" : SURFACE[r.choice<Background>("background")] }}>
                     <PaperNavbar
                         class={styles.navbarBar}
@@ -519,7 +527,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
                         }
                     />
                 </div>
-            </MaybeFilled>
+            </Backdrop>
         );
     },
     divider: () => <PaperSeparator />,
