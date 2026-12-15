@@ -10,6 +10,7 @@ import { logger } from "../core/logger";
 import type { PaperCraneAuth } from "../security/auth";
 import { isMainBearer } from "../server/davAuth";
 import type { BlocksMcp } from "../mcp/server";
+import type { CloudFacts } from "../peers/cloudLine";
 import type { Peers } from "../peers/peers";
 import { CloudTrustStore, TrustRefusal, computerIdOf } from "./trustStore";
 import { CloudRelayClient } from "./relayClient";
@@ -65,6 +66,7 @@ export class DaemonCloud {
 
         this.meshLink = new CloudMeshLink({
             trustStore: this.trustStore,
+            own: async () => ({ name: opts.peers.ownName(), cloud: await this.ownCloud() }),
             computers: () => opts.peers.cloudComputers(),
             fetchImpl: this.fetchImpl,
         });
@@ -98,20 +100,25 @@ export class DaemonCloud {
             .then(async () => {
                 if (!this.started) return;
                 // what peers list this computer in Cloud with carries its identity key
-                const identity = await this.trustStore.getIdentityKeyPair();
-                this.opts.peers.setOwnCloud({
-                    identityPublicKey: identity.publicKeyBase64Url,
-                    daemonTokenHash: this.trustStore.daemonTokenHash(),
-                    os: process.platform,
-                    arch: process.arch,
-                    daemonVersion: PAPERCRANE_VERSION,
-                });
+                this.opts.peers.setOwnCloud(await this.ownCloud());
                 this.follow();
             })
             .catch((err) => {
                 // quiet: the failure stands: Cloud stays off, and every /cloud/* route answers it to the app
                 logger.error("[DaemonCloud] this computer's Cloud trust didn't load; Cloud stays off:", err);
             });
+    }
+
+    /** what Cloud lists this computer with, and paired computers hand on */
+    private async ownCloud(): Promise<CloudFacts> {
+        const identity = await this.trustStore.getIdentityKeyPair();
+        return {
+            identityPublicKey: identity.publicKeyBase64Url,
+            daemonTokenHash: this.trustStore.daemonTokenHash(),
+            os: process.platform,
+            arch: process.arch,
+            daemonVersion: PAPERCRANE_VERSION,
+        };
     }
 
     stop(): void {

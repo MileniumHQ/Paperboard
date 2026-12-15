@@ -25,7 +25,9 @@ export interface MeshComputer {
 
 export interface CloudMeshLinkOptions {
     trustStore: CloudTrustStore;
-    /** every computer the list has had, this one included */
+    /** this computer as it stands, paired or not */
+    own(): Promise<{ name: string; cloud: CloudFacts }>;
+    /** every computer the paired list has had; this one's own line there is passed over */
     computers(): MeshComputer[];
     fetchImpl?: CloudFetch;
 }
@@ -103,39 +105,41 @@ export class CloudMeshLink {
     async ownListing(): Promise<ComputerListing> {
         const link = await this.opts.trustStore.link();
         if (!link) throw new Error("This computer isn't linked");
-        const own = (await this.listings(link)).computers.find((c) => c.computerId === link.computerId);
-        if (!own) throw new Error("This computer's Cloud identity isn't ready yet");
-        return own;
+        return (await this.listings(link)).own;
     }
 
-    private async listings(link: LinkView): Promise<{ computers: ComputerListing[]; removed: string[] }> {
-        const { trustStore } = this.opts;
+    private async listings(link: LinkView): Promise<{ own: ComputerListing; computers: ComputerListing[]; removed: string[] }> {
         const ownId = link.computerId;
-        const computers: ComputerListing[] = [];
+        const self = await this.opts.own();
+        const own = await this.listing(link, ownId, self.name, self.cloud);
+        const computers: ComputerListing[] = [own];
         const removed: string[] = [];
         for (const computer of this.opts.computers()) {
             if (!computer.cloud) continue;
             const computerId = await computerIdOf(computer.cloud.identityPublicKey);
-            if (computer.gone) {
-                if (computerId !== ownId) removed.push(computerId);
-                continue;
-            }
-            computers.push({
-                computerId,
-                linkId: await trustStore.linkIdFor(computerId),
-                identityPublicKey: computer.cloud.identityPublicKey,
-                meshId: link.meshId,
-                meshPublicKey: link.meshPublicKey,
-                memberCert: await trustStore.memberCert(computerId, computer.cloud.identityPublicKey),
-                daemonTokenHash: computerId === ownId ? trustStore.daemonTokenHash() : computer.cloud.daemonTokenHash,
-                controllerCount: link.controllers.length,
-                name: computer.name.slice(0, 80),
-                os: computer.cloud.os.slice(0, 32),
-                arch: computer.cloud.arch.slice(0, 32),
-                daemonVersion: computer.cloud.daemonVersion.slice(0, 32),
-            });
+            if (computerId === ownId) continue;
+            if (computer.gone) removed.push(computerId);
+            else computers.push(await this.listing(link, computerId, computer.name, computer.cloud));
         }
-        return { computers, removed: removed.filter((id) => !computers.some((c) => c.computerId === id)) };
+        return { own, computers, removed: removed.filter((id) => !computers.some((c) => c.computerId === id)) };
+    }
+
+    private async listing(link: LinkView, computerId: string, name: string, cloud: CloudFacts): Promise<ComputerListing> {
+        const { trustStore } = this.opts;
+        return {
+            computerId,
+            linkId: await trustStore.linkIdFor(computerId),
+            identityPublicKey: cloud.identityPublicKey,
+            meshId: link.meshId,
+            meshPublicKey: link.meshPublicKey,
+            memberCert: await trustStore.memberCert(computerId, cloud.identityPublicKey),
+            daemonTokenHash: cloud.daemonTokenHash,
+            controllerCount: link.controllers.length,
+            name: name.slice(0, 80),
+            os: cloud.os.slice(0, 32),
+            arch: cloud.arch.slice(0, 32),
+            daemonVersion: cloud.daemonVersion.slice(0, 32),
+        };
     }
 
     private async pass(): Promise<void> {
