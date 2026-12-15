@@ -6,12 +6,13 @@
     justify-content: center;
 }
 
-/* never taller than the space it is centred in: it scrolls its own content.
-   Taller, centring would push its top above the space, where no scroll
-   reaches it, so a short window would open it partway down. */
+/* never wider or taller than the space it is centred in: it scrolls its own
+   content. Taller, centring would push its top above the space, where no
+   scroll reaches it; wider, it would clip off both sides on a phone. */
 .interfaceWrapper {
     width: var(--paper-size-panel);
     height: var(--paper-size-panel-height);
+    max-width: 100%;
     max-height: 100%;
     overflow: auto;
     padding: var(--paper-uigap);

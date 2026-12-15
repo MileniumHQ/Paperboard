@@ -1,5 +1,5 @@
 import styles from "./index.module.css";
-import { splitProps, type JSX, type ParentProps } from "solid-js";
+import { createSignal, onCleanup, onMount, splitProps, type JSX, type ParentProps } from "solid-js";
 import { resolveSpacing } from "../../utils/theme";
 import {
     resolveLayoutStyles,
@@ -8,6 +8,7 @@ import {
 import type { PaperSpacing } from "../../types";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
+import { PAPER_PANEL_COMPACT_WIDTH } from "../PaperPanel";
 
 export type PaperPageWidth = "standard" | "wide" | "full";
 
@@ -26,12 +27,14 @@ export interface PaperPageProps
  * gapped, and centered.
  */
 export function PaperPage(props: ParentProps<PaperPageProps>) {
+    let ref: HTMLDivElement | undefined;
     // layout props split apart: the style getter must never read children,
     // or every restyle would build the page's contents again
     const [local, layout, rest] = splitProps(props, [
         "width",
         "padding",
         "gap",
+        "ref",
         "class",
         "classList",
         "style",
@@ -53,10 +56,35 @@ export function PaperPage(props: ParentProps<PaperPageProps>) {
         "overflowY",
     ]);
 
+    const [narrow, setNarrow] = createSignal(
+        typeof window !== "undefined" && window.innerWidth < PAPER_PANEL_COMPACT_WIDTH,
+    );
+
+    onMount(() => {
+        if (!ref) return;
+        const measure = (width: number) => {
+            if (width > 0) setNarrow(width < PAPER_PANEL_COMPACT_WIDTH);
+        };
+        measure(ref.getBoundingClientRect().width);
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver((items) => {
+            const w = items[0]?.borderBoxSize?.[0]?.inlineSize ?? ref?.getBoundingClientRect().width;
+            if (typeof w === "number") measure(w);
+        });
+        observer.observe(ref);
+        onCleanup(() => observer.disconnect());
+    });
+
+    const assignRef = (el: HTMLDivElement) => {
+        ref = el;
+        if (typeof local.ref === "function") local.ref(el);
+    };
+
     const className = () =>
         cx(
             styles.PaperPage,
             local.width ? styles[local.width] : "",
+            narrow() ? styles.narrow : "",
             local.class,
         );
 
@@ -64,14 +92,14 @@ export function PaperPage(props: ParentProps<PaperPageProps>) {
         {
             // width names the column here, not a size token
             ...resolveLayoutStyles(layout),
-            padding: resolveSpacing(local.padding ?? "double"),
-            gap: resolveSpacing(local.gap ?? "full"),
+            ...(local.padding !== undefined ? { padding: resolveSpacing(local.padding) } : {}),
+            ...(local.gap !== undefined ? { gap: resolveSpacing(local.gap) } : {}),
         },
         local.style,
     );
 
     return (
-        <div {...rest} class={className()} classList={local.classList} style={pageStyle()}>
+        <div ref={assignRef} {...rest} class={className()} classList={local.classList} style={pageStyle()}>
             {local.children}
         </div>
     );
