@@ -27,7 +27,7 @@ A picture is copied into Builder's files as `images/<uuid>` when it's chosen, an
 - `src/App.tsx` - the panel's layout: the top bar, then the library, canvas and inspector.
 - `src/shell/` - the top bar with its menus, the pages and what can be done to them, and the layout around them.
 - `src/library/` - the rail: the Pages list, the page's styling, the component library and the page's values.
-- `src/canvas/` - the renderer (each component type to its PaperUI component), a page's styling as PaperUI tokens, drop zones and selection.
+- `src/canvas/` - the renderer (each component type to its PaperUI component), a page's styling as PaperUI tokens, where a drag lands and how that is shown, and selection.
 - `src/lib/fonts.ts` and `src/canvas/fonts.ts` - the Google Fonts a page may use, and their loader. The panel CSP only allows its own fonts, so the loader fetches the CSS from the manifest's `fonts` endpoint, reads each face's file and adds it as a `FontFace`. The contract refuses a font that isn't on the list, and the loader refuses a face for one.
 - `src/editor/` - the open page's editing state: its document, saves and selection, and choosing and reading pictures.
 - `src/inspector/` - a selected node's settings.

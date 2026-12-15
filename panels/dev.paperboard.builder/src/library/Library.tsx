@@ -151,6 +151,7 @@ export function Library() {
 function ComponentCard(props: { spec: ComponentSpec; onAdd: () => void }) {
     const editor = useEditor();
     let dragged = () => false;
+    let thumb!: HTMLDivElement;
     // nothing can be added until the page's document is here to add it to
     const ready = () => editor.document() !== undefined;
     return (
@@ -165,7 +166,7 @@ function ComponentCard(props: { spec: ComponentSpec; onAdd: () => void }) {
             gap="onefourth"
             onPointerDown={(e: PointerEvent) => {
                 if (e.button !== 0 || !ready()) return;
-                dragged = followPress(e, props.spec.type, editor);
+                dragged = followPress(e, props.spec.type, thumb, editor);
             }}
             onClick={() => {
                 if (!dragged() && ready()) props.onAdd();
@@ -176,7 +177,7 @@ function ComponentCard(props: { spec: ComponentSpec; onAdd: () => void }) {
                 if (ready()) props.onAdd();
             }}
         >
-            <PaperFlex direction="column" align="center" justify="center" padding="half" class={styles.thumb}>
+            <PaperFlex ref={thumb} direction="column" align="center" justify="center" padding="half" class={styles.thumb}>
                 <Show
                     when={!props.spec.iconTile}
                     fallback={<PaperIcon class={styles.tileIcon}>{props.spec.icon}</PaperIcon>}

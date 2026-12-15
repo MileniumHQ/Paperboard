@@ -20,8 +20,14 @@ export interface Rename {
     to: string;
 }
 
-/** What is being dragged: a component from the library, or a node already on the page. */
-export type Drag = { kind: "new"; type: string } | { kind: "move"; id: string };
+/**
+ * What is being dragged: a component from the library, or a node already on
+ * the page. `from` is what it was picked up from (the library's card, or the
+ * node's box), and `at` where the pointer was then: the canvas lifts it out
+ * of there, holds it by that point, and puts it back there when it's let go
+ * nowhere.
+ */
+export type Drag = ({ kind: "new"; type: string } | { kind: "move"; id: string }) & { from: Element; at: { x: number; y: number } };
 
 /** The part of Builder's service client the editor uses (see ./client.ts). */
 export interface EditorService {
@@ -81,7 +87,7 @@ export interface Editor {
     select(id: string | undefined): void;
     /** what is being dragged, or undefined */
     drag: Accessor<Drag | undefined>;
-    /** Starts a drag; the canvas shows where it can land. */
+    /** Starts a drag; the canvas carries it and shows where it lands. */
     startDrag(drag: Drag): void;
     /** Ends the drag, dropped or called off. */
     endDrag(): void;

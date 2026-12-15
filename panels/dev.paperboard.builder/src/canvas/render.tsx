@@ -121,7 +121,7 @@ function PageRoot(props: { id: string }): JSX.Element {
                 style={{ "--builder-page-padding": GAP[spacing()] }}
             >
                 {/* a page on a wide screen reads like one: its content keeps to a page's width */}
-                <PaperFlex class={styles.content} direction="column" gap={SPACING[spacing()]} align={ALIGN[align()]} style={flow(spacing())}>
+                <PaperFlex class={styles.content} data-page-content direction="column" gap={SPACING[spacing()]} align={ALIGN[align()]} style={flow(spacing())}>
                     <Children of={node} spacing={spacing()} align={align()} empty={t("canvas.emptyPage")} />
                 </PaperFlex>
             </PaperFlex>
@@ -592,6 +592,24 @@ function NoMedia(props: { type: "image" | "video" | "audio" }): JSX.Element {
  * A component type drawn with its defaults, shrunk and inert: the library's
  * live thumbnail. A container is drawn empty, as a new one starts.
  */
+/**
+ * One node and what is in it, drawn alone as it is on its page: what the
+ * canvas carries while it is dragged. Wrap it in the page's look.
+ */
+export function NodeView(props: { source: PageSource; id: string }): JSX.Element {
+    return (
+        <Source.Provider value={props.source}>
+            <Node id={props.id} spacing="normal" align="start" axis="column" />
+        </Source.Provider>
+    );
+}
+
+/** The page's own background as a color, as the page is drawn on it: a fill of the owner's own by the page's ground. */
+export function pageGround(background: PropValue | undefined): string {
+    const surface = isFill(background) ? undefined : PAGE_BACKGROUND[(background as Background | undefined) ?? "back"];
+    return surface && surface !== "transparent" ? getVarCss(surface) : getVarCss("surface-app");
+}
+
 export function ComponentPreview(props: { type: string }): JSX.Element {
     return (
         <div class={cx(styles.thumbnail, specOf(props.type).wideTile && styles.wide)} inert aria-hidden="true">

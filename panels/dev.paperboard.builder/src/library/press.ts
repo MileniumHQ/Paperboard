@@ -1,5 +1,5 @@
 // A press on a library card: moved past a few pixels it is a drag (the
-// canvas shows where it lands and drops it); let go without moving, it is a
+// canvas carries it, shows where it lands and drops it); let go without moving, it is a
 // click. Pointer events, so a finger drags as a mouse does; a card lets a
 // finger scroll the list up and down (touch-action), so a drag starts by
 // moving across.
@@ -9,15 +9,15 @@ import type { Drag, Editor } from "../editor";
 const DRAG_AFTER = 6;
 
 /**
- * Follows a press that started with `down`. Returns whether it became a
+ * Follows a press that started with `down` on `from`, the card's picture. Returns whether it became a
  * drag, read once it ends, so the click that follows can be ignored.
  */
-export function followPress(down: PointerEvent, type: string, editor: Editor): () => boolean {
+export function followPress(down: PointerEvent, type: string, from: Element, editor: Editor): () => boolean {
     let dragging: Drag | undefined;
     const move = (e: PointerEvent) => {
         if (e.pointerId !== down.pointerId || dragging) return;
         if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < DRAG_AFTER) return;
-        dragging = { kind: "new", type };
+        dragging = { kind: "new", type, from, at: { x: down.clientX, y: down.clientY } };
         editor.startDrag(dragging);
     };
     const end = (e: PointerEvent) => {

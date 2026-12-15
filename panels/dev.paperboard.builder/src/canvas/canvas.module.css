@@ -1,6 +1,6 @@
 /* The canvas's own chrome: the ground the page sits on, the selection,
-   the hover outline, the drop zones and the name tag. The page itself is
-   PaperUI (render.tsx). */
+   the hover outline, the name tag, and a drag's marker and what it
+   carries. The page itself is PaperUI (render.tsx). */
 
 .scroller {
     flex: 1;
@@ -44,18 +44,10 @@
     pointer-events: auto;
 }
 
-/* the node being placed: where it lands, filled in */
-.ghost {
-    position: relative;
-}
-
-.ghost::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: var(--paper-border-radius-half);
-    background: color-mix(in srgb, var(--paper-primary) 18%, transparent);
-    outline: var(--paper-thick-border-width) solid var(--paper-primary);
+/* the node a drag moves, faint where it was until it lands */
+.lifted {
+    opacity: var(--paper-opacity-faint);
+    transition: opacity var(--paper-mid-transition) var(--paper-ease-standard);
 }
 
 .overlay {
@@ -110,22 +102,89 @@
     white-space: nowrap;
 }
 
-/* a place it can land: a slot along a side, or the whole of an empty container */
-.zone {
-    border: var(--paper-thick-border-width) dashed var(--paper-primary);
+/* Where a drag lands. One marker slides between places, and changes
+   shape on the way: a bar in a slot, or an empty container filled. */
+.marker {
+    transition-property: left, top, width, height;
+    transition-duration: var(--paper-short-transition);
+    transition-timing-function: var(--paper-ease-standard);
+    animation: builder-marker-in var(--paper-short-transition) var(--paper-ease-standard);
+}
+
+/* a bar is its border: as thick as one, centered on the line it marks */
+.across,
+.along {
     border-radius: var(--paper-border-radius-pill);
+    box-shadow: 0 0 0 var(--paper-thick-border-width) color-mix(in srgb, var(--paper-primary) 25%, transparent);
 }
 
-.zoneAcross {
-    height: var(--paper-uigap-half);
-    transform: translateY(-50%);
+.across {
+    margin-top: calc(var(--paper-uigap-onefourth) / -2);
+    border-top: var(--paper-uigap-onefourth) solid var(--paper-primary);
 }
 
-.zoneAlong {
-    width: var(--paper-uigap-half);
-    transform: translateX(-50%);
+.along {
+    margin-left: calc(var(--paper-uigap-onefourth) / -2);
+    border-left: var(--paper-uigap-onefourth) solid var(--paper-primary);
 }
 
-.zoneInside {
+.inside {
+    border: var(--paper-thick-border-width) solid var(--paper-primary);
     border-radius: var(--paper-border-radius-half);
+    background: color-mix(in srgb, var(--paper-primary) 12%, transparent);
+}
+
+/* the node a drop beside pairs up with, in a new row or column */
+.partner {
+    border-radius: var(--paper-border-radius-half);
+    background: color-mix(in srgb, var(--paper-primary) 8%, transparent);
+    outline: var(--paper-border-width) solid color-mix(in srgb, var(--paper-primary) 50%, transparent);
+    outline-offset: var(--builder-outline-gap);
+    transition-property: left, top, width, height;
+    transition-duration: var(--paper-short-transition);
+    transition-timing-function: var(--paper-ease-standard);
+    animation: builder-marker-in var(--paper-short-transition) var(--paper-ease-standard);
+}
+
+@keyframes builder-marker-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* What a drag carries: over everything, following the pointer, with the
+   page's own look. The flight is what lifts, lands and goes back; inside it
+   the page's node, drawn smaller when it is big. */
+.carried {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--paper-z-ghost);
+    pointer-events: none;
+}
+
+.flight {
+    position: relative;
+}
+
+.scaler {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: max-content;
+    transform-origin: 0 0;
+}
+
+.lift {
+    box-sizing: border-box;
+    padding: var(--paper-uigap-half);
+    border-radius: var(--paper-border-radius);
+    box-shadow: var(--paper-lifted-shadow), 0 0 0 var(--paper-thick-border-width) var(--paper-primary);
+    animation: builder-lift var(--paper-short-transition) var(--paper-ease-emphasized);
+}
+
+@keyframes builder-lift {
+    from {
+        box-shadow: none;
+    }
 }
