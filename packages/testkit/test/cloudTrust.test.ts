@@ -711,6 +711,8 @@ describe("MCP grants", () => {
 
 describe("mesh rotation through Cloud", () => {
 	const SECRET = fill(8);
+	/** who the sealer's list says is in the mesh: the door carries it as it is, for the computer it reaches to read */
+	const MEMBERS = [{ key: "computer/stays", gone: false }];
 	/** a linked mesh on the computer that stays (`stays`), the one that rotates, and the one that was taken out (`removed`) */
 	async function rotation() {
 		const env = await setup();
@@ -722,7 +724,7 @@ describe("mesh rotation through Cloud", () => {
 		// the unpair: a new key, then the owner's touch endorses it
 		const rotator = new Trust(await env.trust.state.meshKey.rotate(env.trust.state.record));
 		const endorsement = Verified.expect(await link(env.cloud, rotator), "link_approval").endorsement;
-		const sealed = await sealMeshRotation({ to: sealKey.publicKey, mesh: rotator.state, secret: SECRET, endorsement });
+		const sealed = await sealMeshRotation({ to: sealKey.publicKey, mesh: rotator.state, secret: SECRET, endorsement, members: MEMBERS });
 		const take = async (box: unknown, on: Trust = stays) => {
 			const opened = await openMeshRotation({ sealed: untrusted(box), sealKey, current: on.state.record });
 			const settled = await settleMesh({ ...on.state, removedHere: [], endorsement: null }, { ...opened.mesh, removedHere: [], endorsement: opened.endorsement });
@@ -736,7 +738,7 @@ describe("mesh rotation through Cloud", () => {
 	test("the computer that stays takes the rotation its owner endorsed, the same as the rotator holds", async () => {
 		const { stays, rotator, sealed, take } = await rotation();
 		const opened = await take(sealed);
-		expect(Verified.expect(opened.rotation, "mesh_rotation").from).toBe(recordOf(rotator.state.record).lineage[0]);
+		expect(opened.members as unknown).toEqual(MEMBERS);
 		expect(opened.secret).toBe(SECRET);
 		expect(stays.state.meshKey.meshId).toBe(rotator.state.meshKey.meshId);
 		expect(stays.read()).toEqual(rotator.read());
@@ -749,7 +751,7 @@ describe("mesh rotation through Cloud", () => {
 			const err = await expectTrustUnchanged(readMesh(stays), () => take({ ...sealed, ...lie }));
 			expect(err).toBeInstanceOf(CloudContractError);
 		}
-		const elsewhere = await sealMeshRotation({ to: other.publicKey, mesh: rotator.state, secret: SECRET, endorsement });
+		const elsewhere = await sealMeshRotation({ to: other.publicKey, mesh: rotator.state, secret: SECRET, endorsement, members: [] });
 		expect(await expectTrustUnchanged(readMesh(stays), () => take(elsewhere))).toMatchObject({ code: "bad_signature" });
 	});
 
@@ -760,7 +762,7 @@ describe("mesh rotation through Cloud", () => {
 		const oldLink = Verified.expect(await approve((await setup()).cloud, removed.state.meshKey.meshId), "link_approval").endorsement;
 		for (const replayed of [endorsement, oldLink]) {
 			const lie = { ...replayed, meshId: own.state.meshKey.meshId };
-			const sealed = await sealMeshRotation({ to: sealKey.publicKey, mesh: own.state, secret: SECRET, endorsement: lie });
+			const sealed = await sealMeshRotation({ to: sealKey.publicKey, mesh: own.state, secret: SECRET, endorsement: lie, members: [] });
 			expect(await expectTrustUnchanged(readMesh(stays), () => take(sealed))).toBeInstanceOf(CloudContractError);
 		}
 	});
@@ -771,7 +773,7 @@ describe("mesh rotation through Cloud", () => {
 		cleanups.push(installPasskeys([stranger], ORIGIN));
 		list([{ credentialId: stranger.credentialId, publicKeyCose: stranger.publicKeyCose }]);
 		const endorsement = Verified.expect(await approve(cloud, rotator.state.meshKey.meshId), "link_approval").endorsement;
-		const sealed = await sealMeshRotation({ to: sealKey.publicKey, mesh: rotator.state, secret: SECRET, endorsement });
+		const sealed = await sealMeshRotation({ to: sealKey.publicKey, mesh: rotator.state, secret: SECRET, endorsement, members: [] });
 		const take = () => openMeshRotation({ sealed: untrusted(sealed), sealKey, current: stays.state.record });
 		expect(await expectTrustUnchanged(readMesh(stays), take)).toMatchObject({ code: "wrong_target" });
 	});
@@ -805,7 +807,7 @@ describe("mesh rotation through Cloud", () => {
 		// a second unpair rotates again; the computer that stays takes that too
 		const next = new Trust(await rotator.state.meshKey.rotate(rotator.state.record));
 		const endorsement = Verified.expect(await link(cloud, next), "link_approval").endorsement;
-		await take(await sealMeshRotation({ to: sealKey.publicKey, mesh: next.state, secret: SECRET, endorsement }));
+		await take(await sealMeshRotation({ to: sealKey.publicKey, mesh: next.state, secret: SECRET, endorsement, members: [] }));
 		expect(stays.state.meshKey.meshId).toBe(next.state.meshKey.meshId);
 		await expectTrustUnchanged(readMesh(stays), () => take(sealed));
 	});

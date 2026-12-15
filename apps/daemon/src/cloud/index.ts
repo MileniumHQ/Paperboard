@@ -76,6 +76,7 @@ export class DaemonCloud {
             trustStore: this.trustStore,
             own: async () => ({ name: opts.peers.ownName(), cloud: await this.ownCloud() }),
             computers: () => opts.peers.cloudComputers(),
+            members: () => opts.peers.computerLines(),
             fetchImpl: this.fetchImpl,
         });
         // Cloud takes this computer's token only once the desktop has listed it

@@ -265,6 +265,7 @@ describe("Cloud's answers never erase trust", () => {
             trustStore: store,
             own: async () => self,
             computers: () => [],
+            members: () => [],
             fetchImpl: (url, init) => {
                 listed.push(JSON.parse(String(init?.body)));
                 return fetch(String(url).replace(device.cloud.url, meshCloud.url), init);
@@ -680,12 +681,18 @@ describe("trust through Cloud alone", () => {
             [a.computerId(), (await a.getIdentityKeyPair()).publicKeyBase64Url],
             [b.computerId(), (await b.getIdentityKeyPair()).publicKeyBase64Url],
         ]);
+        // what b hears, in order: lines it takes, and each move of its trust
+        const heardB: string[] = [];
+        b.onChange(() => heardB.push("trust"));
         const sync = (dir: string, store: CloudTrustStore) =>
             new CloudMeshSync({
                 dir: path.join(dir, "local"),
                 trustStore: store,
                 getLocalFacts: () => [],
-                mergePeerFacts: () => false,
+                mergePeerFacts: (lines) => {
+                    if (store === b) heardB.push(...lines.map((line) => line.key));
+                    return false;
+                },
                 peerIdentityKey: async (id) => keys.get(id) ?? null,
                 fetchImpl: toFacts as typeof fetch,
             });
@@ -693,7 +700,7 @@ describe("trust through Cloud alone", () => {
         const meshSecret = a.meshSecretBytes();
         const sayAsA = async (facts: unknown) =>
             sealMeshFacts({ meshId, computerId: a.computerId(), version: Date.now() + 1_000_000, now: Date.now(), meshSecret, identityKey: (await a.getIdentityKeyPair()).privateKey, facts });
-        return { a, b, dirB, owner, laptop, device, kept, rotations, facts, meshId, cloudOrigin: device.cloud.url, syncA: sync(dirA, a), syncB: sync(dirB, b), sayAsA };
+        return { a, b, dirB, owner, laptop, device, kept, rotations, facts, meshId, heardB, cloudOrigin: device.cloud.url, syncA: sync(dirA, a), syncB: sync(dirB, b), sayAsA };
     }
     const controllersOf = async (store: CloudTrustStore) => (await store.link())?.controllers.map((c) => c.credentialId).sort() ?? null;
 
@@ -732,7 +739,7 @@ describe("trust through Cloud alone", () => {
         expect(b.grantsRefusedUntil()).toBe(start + MCP_GRANT_MAX_MS);
         expect((await freshStore(dirB)).grantsRefusedUntil()).toBe(start + MCP_GRANT_MAX_MS);
         // a grant of the old mesh never holds on the new one, so neither do its revocations
-        rotations.push(await a.sealRotation(b.sealPublicKey()));
+        rotations.push(await a.sealRotation(b.sealPublicKey(), []));
         expect(await syncB.takeRotations()).toBe(true);
         expect(b.grantsRefusedUntil()).toBeNull();
         expect(b.handover()!.revokedGrants).toEqual([]);
@@ -756,7 +763,7 @@ describe("trust through Cloud alone", () => {
         // handed to the rotated mesh over pairing, it stays behind
         await expectTrustUnchanged(() => trustOf(a), () => hand(b, a, "sync"));
         // and when the rotation reaches b, b moves to the rotated mesh as it is
-        rotations.push(await a.sealRotation(b.sealPublicKey()));
+        rotations.push(await a.sealRotation(b.sealPublicKey(), []));
         expect(await syncB.takeRotations()).toBe(true);
         expect(await controllersOf(b)).toEqual([owner.credentialId, laptop.credentialId].sort());
         expect(b.handover()!.record).toEqual(a.handover()!.record);
@@ -769,7 +776,7 @@ describe("trust through Cloud alone", () => {
             await b.removePasskey(laptop.credentialId);
             if (via === "pairing") await hand(b, a, "sync");
             else {
-                rotations.push(await a.sealRotation(b.sealPublicKey()));
+                rotations.push(await a.sealRotation(b.sealPublicKey(), []));
                 expect(await syncB.takeRotations()).toBe(true);
                 await hand(b, a, "sync");
             }
@@ -831,7 +838,7 @@ describe("trust through Cloud alone", () => {
         // a mesh of its own, endorsed by its own passkey, sealed to b: b never trusted that passkey
         await gone.rotateMesh();
         await linkGenuinely(gone, evil);
-        rotations.push(await gone.sealRotation(b.sealPublicKey()));
+        rotations.push(await gone.sealRotation(b.sealPublicKey(), []));
         await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
         expect(await controllersOf(b)).toEqual([owner.credentialId, laptop.credentialId].sort());
     });
@@ -843,12 +850,12 @@ describe("trust through Cloud alone", () => {
         const route = `GET /v1/computers/${b.computerId()}/rotations`;
         await a.rotateMesh();
         // nothing to seal until a passkey endorses the new mesh, on a or on the computer taken out
-        expect(await a.sealRotation(b.sealPublicKey())).toBeNull();
+        expect(await a.sealRotation(b.sealPublicKey(), [])).toBeNull();
         await gone.rotateMesh();
-        expect(await gone.sealRotation(b.sealPublicKey())).toBeNull();
+        expect(await gone.sealRotation(b.sealPublicKey(), [])).toBeNull();
 
         await linkGenuinely(a, owner, device);
-        const sealed = await a.sealRotation(b.sealPublicKey());
+        const sealed = await a.sealRotation(b.sealPublicKey(), []);
         expect(sealed).not.toBeNull();
 
         // held back: b stays on the old mesh
@@ -870,10 +877,31 @@ describe("trust through Cloud alone", () => {
         await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
         await a.rotateMesh();
         await linkGenuinely(a, owner, device);
-        rotations.splice(0, rotations.length, await a.sealRotation(b.sealPublicKey()));
+        rotations.splice(0, rotations.length, await a.sealRotation(b.sealPublicKey(), []));
         expect(await syncB.takeRotations()).toBe(true);
         rotations.splice(0, rotations.length, sealed);
         await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
+    });
+
+    test("a rotation through Cloud tells the computer it reaches who the unpair took out before it moves, so that one never lists it", async () => {
+        const { a, b, owner, device, rotations, heardB, syncB } = await overCloud();
+        const gone = await freshStore();
+        await hand(a, gone, "join");
+        await a.rotateMesh();
+        await linkGenuinely(a, owner, device);
+        const line = (key: string, out: boolean): SharedLine => ({ key, value: {}, by: "a", count: 2, life: 1, ...(out && { gone: true }) });
+        const members = [line("computer/a", false), line("computer/b", false), line("computer/gone", true)];
+
+        // a list that won't read isn't a list: the rotation is left out
+        rotations.push(await a.sealRotation(b.sealPublicKey(), [{ key: "computer/gone" }]));
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
+        expect(heardB).toEqual([]);
+
+        rotations.splice(0, rotations.length, await a.sealRotation(b.sealPublicKey(), members));
+        expect(await syncB.takeRotations()).toBe(true);
+        expect(b.meshView().meshId).toBe(a.meshView().meshId);
+        // the lines come first: whatever follows the move already knows "gone" is out
+        expect(heardB).toEqual(["computer/a", "computer/b", "computer/gone", "trust"]);
     });
 });
 

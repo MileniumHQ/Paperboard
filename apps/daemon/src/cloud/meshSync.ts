@@ -16,7 +16,9 @@
 // revoked grant reaches computers that only meet through Cloud. Before that,
 // each sync takes the rotations other computers sealed to this one
 // (GET /v1/computers/:id/rotations, the trust store's takeRotation), so an
-// unpair moves computers that only meet through Cloud to the new mesh.
+// unpair moves computers that only meet through Cloud to the new mesh. A
+// rotation carries the sealer's computer lines, taken before the mesh, so the
+// computer it moves knows who the unpair took out before it lists anyone.
 //
 // The versions file is what keeps Cloud from replaying an old envelope: a
 // missing one starts fresh, but one that's there and won't read keeps Cloud
@@ -316,7 +318,8 @@ export class CloudMeshSync {
         const { rotations } = decode(rotationsAnswer, await readJsonResponse(res, ANSWER_MAX_BYTES), "rotations");
         for (const rotation of rotations) {
             try {
-                if (await this.opts.trustStore.takeRotation(rotation)) return true;
+                const takeMembers = (members: Untrusted) => this.opts.mergePeerFacts(decode(list(sharedLine, 2000), members, "rotation.members"));
+                if (await this.opts.trustStore.takeRotation(rotation, takeMembers)) return true;
             } catch (err) {
                 // quiet: Cloud handed one that doesn't open or isn't endorsed by a passkey this mesh trusts; it changes nothing
                 logger.warn("[CloudMeshSync] left out a rotation:", err instanceof Error ? err.message : String(err));

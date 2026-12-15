@@ -59,7 +59,7 @@ import { ml_kem768, x25519Pair, x25519Shared } from "./hybrid";
 // Verified: proof that a check in this file passed
 // ---------------------------------------------------------------------------
 
-export type VerifiedKind = "passkey" | "registration" | "link_approval" | "link_record" | "listing" | "session" | "computer" | "mcp_grant" | "mesh_rotation";
+export type VerifiedKind = "passkey" | "registration" | "link_approval" | "link_record" | "listing" | "session" | "computer" | "mcp_grant";
 
 // only this module holds it, so only this module can construct a Verified, even through a cast
 const MINT_TOKEN: unique symbol = Symbol("verified-mint");
@@ -116,8 +116,6 @@ export type VerifiedListing = Verified<"listing", { computer: ListedComputer; me
 /** the computer a browser reached is in a mesh its owner's passkey endorsed, and signed this session */
 export type VerifiedComputer = Verified<"computer", { computerId: string; name: string; daemonKey: string; meshId: string; lineage: readonly string[]; controller: Controller; sessionDigest: string }>;
 export type VerifiedMcpGrant = Verified<"mcp_grant", { grant: McpGrant; credentialId: string }>;
-/** a controller of mesh `from` endorsed rotation `meshId`, sealed to this computer */
-export type VerifiedMeshRotation = Verified<"mesh_rotation", { from: string; meshId: string; credentialId: string }>;
 
 // ---------------------------------------------------------------------------
 // Purposes: every challenge a passkey ever signs
@@ -1200,8 +1198,8 @@ export class SealKey {
     }
 }
 
-/** what a sealed rotation holds: the new mesh whole, and the touch that endorsed it */
-const rotationContents = object({ key: b64(48), secret: b64_32, record: signedLinkRecordCodec, endorsement: endorsementCodec });
+/** what a sealed rotation holds: the new mesh whole, the touch that endorsed it, and who the sealer's list says is in the mesh */
+const rotationContents = object({ key: b64(48), secret: b64_32, record: signedLinkRecordCodec, endorsement: endorsementCodec, members: (value): Untrusted => untrusted(value) });
 
 async function rotationKey(shared: Uint8Array, sealed: Pick<SealedRotation, "meshId" | "x25519" | "mlKemCiphertext">, to: string): Promise<CryptoKey> {
     const ikm = await crypto.subtle.importKey("raw", Uint8Array.from(shared), "HKDF", false, ["deriveKey"]);
@@ -1212,8 +1210,11 @@ async function rotationKey(shared: Uint8Array, sealed: Pick<SealedRotation, "mes
 /**
  * Seals a mesh this computer rotated to, with its secret and the passkey
  * touch that endorsed it, to one computer's published seal key (`to`).
+ * `members` is who this computer's list says is in the mesh, in whatever form
+ * the caller keeps it: the computer it reaches takes it before the mesh, so
+ * it never hands the new mesh to a computer the rotation took out.
  */
-export async function sealMeshRotation(opts: { to: string; mesh: MeshState; secret: string; endorsement: Endorsement }): Promise<SealedRotation> {
+export async function sealMeshRotation(opts: { to: string; mesh: MeshState; secret: string; endorsement: Endorsement; members: unknown }): Promise<SealedRotation> {
     const signed = Verified.expect(opts.mesh.record, "link_record");
     const meshId = opts.mesh.meshKey.meshId;
     if (signed.record.meshId !== meshId || opts.endorsement.meshId !== meshId) throw new CloudContractError("wrong_target", "mesh", "an endorsement or record of another mesh");
@@ -1223,7 +1224,7 @@ export async function sealMeshRotation(opts: { to: string; mesh: MeshState; secr
     const x25519Bits = await x25519Shared(own.privateKey, base64UrlEncode(raw.slice(0, 32)));
     const { cipherText, sharedSecret } = ml_kem768.encapsulate(raw.slice(32));
     const head = { meshId, x25519: own.publicKey, mlKemCiphertext: base64UrlEncode(cipherText) };
-    const plain = new TextEncoder().encode(JSON.stringify({ key: await opts.mesh.meshKey.exportForPairing(), secret: opts.secret, record: signed, endorsement: opts.endorsement }));
+    const plain = new TextEncoder().encode(JSON.stringify({ key: await opts.mesh.meshKey.exportForPairing(), secret: opts.secret, record: signed, endorsement: opts.endorsement, members: opts.members }));
     if (plain.length > MESH_SEAL_MAX_BYTES) throw new CloudContractError("too_large", "rotation");
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await rotationKey(concatBytes(x25519Bits, sharedSecret), head, to);
@@ -1235,15 +1236,16 @@ export async function sealMeshRotation(opts: { to: string; mesh: MeshState; secr
  * Opens a rotation sealed to this computer, as Cloud handed it over: the new
  * mesh verifies under its own key, and one of the passkeys this computer's
  * mesh (`current`) trusts endorsed exactly that mesh. Which mesh to keep is
- * still settleMesh's rule; this only says the offer is real.
+ * still settleMesh's rule; this only says the offer is real. `members` is
+ * the sealer's word, for the caller's own codec: only a computer that holds
+ * the new mesh could have sealed it.
  */
 export async function openMeshRotation(opts: { sealed: Untrusted; sealKey: SealKey; current: VerifiedLinkRecord }): Promise<{
-    rotation: VerifiedMeshRotation;
     mesh: MeshState;
     secret: string;
     endorsement: Endorsement;
+    members: Untrusted;
 }> {
-    const from = Verified.expect(opts.current, "link_record").record.meshId;
     const sealed = decode(sealedRotationCodec, opts.sealed, "rotation");
     const own = sealSecrets(opts.sealKey);
     const x25519Bits = await x25519Shared(own.x25519, sealed.x25519);
@@ -1262,5 +1264,5 @@ export async function openMeshRotation(opts: { sealed: Untrusted; sealKey: SealK
 
     const e = contents.endorsement;
     if (!(await endorsedBy(e, meshKey.meshId, opts.current, "rotation.endorsement"))) throw new CloudContractError("wrong_target", "rotation.endorsement", "not a passkey this computer trusts");
-    return { rotation: mint("mesh_rotation", { from, meshId: meshKey.meshId, credentialId: e.credentialId }), mesh: { meshKey, record }, secret: contents.secret, endorsement: e };
+    return { mesh: { meshKey, record }, secret: contents.secret, endorsement: e, members: contents.members };
 }

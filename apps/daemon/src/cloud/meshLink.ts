@@ -34,6 +34,8 @@ export interface CloudMeshLinkOptions {
     own(): Promise<{ name: string; cloud: CloudFacts }>;
     /** every computer the paired list has had; this one's own line there is passed over */
     computers(): MeshComputer[];
+    /** the list's computer lines as they stand, gone ones too: a sealed rotation carries them (the trust store's takeRotation) */
+    members(): unknown;
     fetchImpl?: CloudFetch;
 }
 
@@ -138,8 +140,9 @@ export class CloudMeshLink {
     private async rotations(link: LinkView, sealTo: Map<string, string>): Promise<Array<{ computerId: string; rotation: SealedRotation }>> {
         if (Verified.expect(link.record, "link_record").record.lineage.length === 0) return [];
         const sealed: Array<{ computerId: string; rotation: SealedRotation }> = [];
+        const members = this.opts.members();
         for (const [computerId, to] of [...sealTo].sort(([a], [b]) => (a < b ? -1 : 1))) {
-            const rotation = await this.opts.trustStore.sealRotation(to);
+            const rotation = await this.opts.trustStore.sealRotation(to, members);
             if (!rotation) return [];
             sealed.push({ computerId, rotation });
         }

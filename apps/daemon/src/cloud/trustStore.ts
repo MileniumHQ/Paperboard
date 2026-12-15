@@ -533,18 +533,20 @@ export class CloudTrustStore {
      * A rotation of this mesh another computer sealed to this one, as Cloud
      * handed it over: the door opens it only with a passkey endorsement of the
      * new mesh by one this mesh trusts, and it settles as a paired computer's
-     * would. A rotation this computer already holds, or one it moved past,
-     * isn't opened. Whether anything changed.
+     * would. Who the sealer says is in the mesh goes to `takeMembers` first,
+     * as a paired computer's lines come before its mesh: nothing that follows
+     * the new mesh lists or seals to a computer the rotation took out. A
+     * rotation this computer already holds, or one it moved past, isn't
+     * opened. Whether anything changed.
      */
-    takeRotation(sealed: Untrusted): Promise<boolean> {
+    takeRotation(sealed: Untrusted, takeMembers: (members: Untrusted) => void): Promise<boolean> {
         return this.serial(async () => {
             const mine = this.current();
             const offeredId = decode(sealedRotation, sealed, "rotation").meshId;
             const { lineage } = Verified.expect(mine.record, "link_record").record;
             if (offeredId === mine.meshKey.meshId || lineage.includes(offeredId)) return false;
             const opened = await openMeshRotation({ sealed, sealKey: this.ownSeal(), current: mine.record });
-            const { from, meshId } = Verified.expect(opened.rotation, "mesh_rotation");
-            if (from !== mine.meshKey.meshId || meshId !== opened.mesh.meshKey.meshId) throw new CloudContractError("wrong_target", "rotation", "a rotation for another mesh");
+            takeMembers(opened.members);
             const offered: Mesh = { ...opened.mesh, secret: opened.secret, endorsement: opened.endorsement, rotatedHere: false, removedHere: mine.removedHere };
             const settled = await settleMesh(mine, { ...offered, removedHere: [] });
             if (settled.kept === "current") return false;
@@ -555,12 +557,12 @@ export class CloudTrustStore {
         });
     }
 
-    /** The mesh this computer rotated to, sealed to a computer's published seal key; null until a passkey endorsed it here. */
-    async sealRotation(to: string): Promise<SealedRotation | null> {
+    /** The mesh this computer is on, sealed to a computer's published seal key with who is in it (`members`); null until a passkey endorsed it. */
+    async sealRotation(to: string, members: unknown): Promise<SealedRotation | null> {
         await this.ready();
         const mesh = this.current();
         if (!mesh.endorsement) return null;
-        return sealMeshRotation({ to, mesh, secret: mesh.secret, endorsement: mesh.endorsement });
+        return sealMeshRotation({ to, mesh, secret: mesh.secret, endorsement: mesh.endorsement, members });
     }
 
     /**
