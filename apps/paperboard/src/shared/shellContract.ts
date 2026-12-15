@@ -7,7 +7,7 @@
 // `browser` marks what browser mode serves too. Everything else needs a
 // window: updates, native dialogs, permissions and quitting.
 import type { Language } from "@mileniumhq/paperapi/strings";
-import type { BackupLocation, ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
+import type { BackupLocation, PaperSymbol, IdentityPart } from "@mileniumhq/paperapi";
 import type { CloudAccountState, CloudPlanId } from "@mileniumhq/paperapi/cloud";
 import type { AppUpdateState } from "./appUpdate";
 import type { CloudConfig } from "./cloudConfig";
@@ -54,7 +54,9 @@ export interface ComputerInfo {
     machine?: IdentityPart;
     board?: string;
     operator?: IdentityPart;
-    icon: ComputerIcon;
+    icon: PaperSymbol;
+    /** the icon someone chose for it; absent while it shows its kind's */
+    customIcon?: PaperSymbol;
     arch?: string;
     isLocal?: boolean;
     status: ComputerStatus;
@@ -139,8 +141,8 @@ export interface DiscoveredComputer {
     port: number;
     version?: string;
     os?: string;
-    /** what kind of computer it is */
-    icon: ComputerIcon;
+    /** the symbol announced before pairing */
+    icon: PaperSymbol;
     /** its TLS certificate's SHA-256 fingerprint: who it is, whatever its address */
     fingerprint?: string;
 }
@@ -216,6 +218,7 @@ export const SHELL_CALLS = {
     "computer-code-show": { browser: true },
     "computer-code-status": { browser: true },
     "computer-code-hide": { browser: true },
+    "computer-set-icon": { browser: true },
     "computer-update": { browser: true },
     "computer-remove": { browser: true },
     "discovery-list": { browser: true },
@@ -326,6 +329,7 @@ export interface ShellCallContract {
     "computer-code-show": { args: void; answer: PairingCode };
     "computer-code-status": { args: void; answer: { waiting: boolean; paired: string | null } };
     "computer-code-hide": { args: void; answer: void };
+    "computer-set-icon": { args: { id: string; icon: PaperSymbol | null }; answer: boolean };
     "computer-update": { args: { id: string; name: string }; answer: boolean };
     // untold: why a computer paired before Unity couldn't be told, so it still lets this one in
     "computer-remove": { args: { id: string }; answer: { untold: string | null } };

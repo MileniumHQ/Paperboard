@@ -1,9 +1,12 @@
-/** What kind of computer it is, as the Material symbol that shows it. */
-export type ComputerIcon = (typeof COMPUTER_ICONS)[number];
-// the last: one of its own kind (a container, a hand-held), or one nothing is known of
-const COMPUTER_ICONS = ["computer", "monitor", "laptop_mac", "desktop_mac", "laptop_windows", "desktop_windows", "laptop_chromebook", "dns", "indeterminate_question_box"] as const;
+import { isSymbol, type PaperSymbol } from "./symbol";
 
-/** The icon a computer said it has; one a newer version made up is drawn as a question. */
-export function computerIcon(said: string | undefined): ComputerIcon {
-    return COMPUTER_ICONS.find((icon) => icon === said) ?? "indeterminate_question_box";
+// One DNS-SD TXT string has a one-byte length, including the five bytes of "icon=".
+// Bound the input before segmenting it: a single grapheme can be arbitrarily long.
+export function isComputerIcon(value: unknown): value is PaperSymbol {
+    return typeof value === "string" && value.length <= 250 && new TextEncoder().encode(value).length <= 250 && isSymbol(value);
+}
+
+export function computerIcon(value: unknown): PaperSymbol {
+    if (!isComputerIcon(value)) throw new Error("Invalid computer icon");
+    return value;
 }

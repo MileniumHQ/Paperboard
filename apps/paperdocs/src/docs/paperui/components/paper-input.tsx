@@ -14,6 +14,8 @@ import {
 export default function PaperInputDoc() {
     const [name, setName] = createSignal("");
     const [code, setCode] = createSignal("");
+    const [accent, setAccent] = createSignal("#8a3febaa");
+    const [symbol, setSymbol] = createSignal("dns");
 
     return (
         <PaperFlex direction="column" gap="double" fullWidth>
@@ -58,10 +60,66 @@ export function Example() {
 }`}
             </PaperCode>
 
+            <PaperText preset="subheader" as="h2" id="color">Color</PaperText>
+            <PaperText preset="body" as="p">
+                Set <PaperCode>type="color"</PaperCode> to show a swatch and its hex value.
+                Click the field or press Enter to open the picker. Move across the spectrum for saturation and up for brightness.
+                Each handle takes the arrow keys. You can also enter hex with or without the leading #. Escape closes the picker and returns focus to the field.
+            </PaperText>
+            <PaperCard data-docs-demo padding="double" surface="front">
+                <PaperFlex direction="row" gap="full" wrap>
+                    <PaperInput type="color" label="Accent" alpha value={accent()} onChange={(e) => setAccent(e.currentTarget.value)} />
+                    <PaperInput type="color" label="Outline" defaultValue="#059a46" presets={["#059a46", "#e7a203", "#e6293f"]} />
+                </PaperFlex>
+            </PaperCard>
+            <PaperCode block language="tsx">
+{`const [accent, setAccent] = createSignal("#8a3febaa");
+
+<PaperInput type="color" label="Accent" alpha
+    value={accent()} onChange={(e) => setAccent(e.currentTarget.value)} />
+
+<PaperInput type="color" label="Outline" defaultValue="#059a46"
+    presets={["#059a46", "#e7a203", "#e6293f"]} />`}
+            </PaperCode>
+            <PaperText preset="body" as="p">
+                Dragging previews the color in the field. On release, a changed color fires <PaperCode>onInput</PaperCode> and then <PaperCode>onChange</PaperCode> once.
+                Read <PaperCode>e.currentTarget.value</PaperCode> as <PaperCode>#rrggbb</PaperCode>, or <PaperCode>#rrggbbaa</PaperCode> with <PaperCode>alpha</PaperCode>.
+                Six digits with <PaperCode>alpha</PaperCode> give a fully opaque color.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="symbol">Symbol</PaperText>
+            <PaperText preset="body" as="p">
+                Set <PaperCode>type="symbol"</PaperCode> to pick an icon, an emoji, or a monogram, kept as one <PaperLink href="/docs/paperui/papericon/#symbols">PaperSymbol</PaperLink> string.
+                The field shows the symbol and its name. Click it or press Enter to open the picker on the tab that matches its value.
+                Icon and Emoji search by name and keywords as you type. The arrow keys move through the grid, Enter picks, and typing goes back to the search.
+                Emoji have a skin tone button beside the search and a row of buttons that jump to each section.
+                Monogram takes up to three letters or digits in any script.
+            </PaperText>
+            <PaperCard data-docs-demo padding="double" surface="front">
+                <PaperFlex direction="row" gap="full" wrap>
+                    <PaperInput type="symbol" label="Icon" value={symbol()} onChange={(e) => setSymbol(e.currentTarget.value)} />
+                    <PaperInput type="symbol" label="Badge" defaultValue="emoji:🦊" />
+                    <PaperInput type="symbol" label="Team" defaultValue="monogram:PB" />
+                </PaperFlex>
+            </PaperCard>
+            <PaperCode block language="tsx">
+{`const [symbol, setSymbol] = createSignal("dns");
+
+<PaperInput type="symbol" label="Icon"
+    value={symbol()} onChange={(e) => setSymbol(e.currentTarget.value)} />
+
+<PaperInput type="symbol" label="Badge" defaultValue="emoji:🦊" />`}
+            </PaperCode>
+            <PaperText preset="body" as="p">
+                A pick fires <PaperCode>onInput</PaperCode> and then <PaperCode>onChange</PaperCode> once, and closes the picker.
+                The field renders as a combobox button with a hidden <PaperCode>input</PaperCode> carrying the symbol (such as <PaperCode>"dns"</PaperCode>, <PaperCode>"emoji:🦊"</PaperCode>, or <PaperCode>"monogram:PB"</PaperCode>), so <PaperCode>e.currentTarget.value</PaperCode> and forms read it at any time.
+                A field showing an icon or emoji loads that list on mount to look up its name; the other list loads the first time its tab opens. A value that is not a symbol or a known icon name is drawn as wrong.
+            </PaperText>
+
             <PaperText preset="subheader" as="h2" id="props">Props</PaperText>
             <PaperText preset="body" as="p">
                 PaperInputProps extends <PaperCode>JSX.InputHTMLAttributes&lt;HTMLInputElement&gt;</PaperCode> without <PaperCode>ref</PaperCode>.
-                Props not listed here, such as <PaperCode>placeholder</PaperCode>, <PaperCode>name</PaperCode>, <PaperCode>autocomplete</PaperCode>, <PaperCode>required</PaperCode>, <PaperCode>maxlength</PaperCode>, and <PaperCode>onKeyDown</PaperCode>, land on the <PaperCode>input</PaperCode> or <PaperCode>textarea</PaperCode> itself.{" "}
+                Props not listed here, such as <PaperCode>placeholder</PaperCode>, <PaperCode>name</PaperCode>, <PaperCode>autocomplete</PaperCode>, <PaperCode>required</PaperCode>, <PaperCode>maxlength</PaperCode>, and <PaperCode>onKeyDown</PaperCode>, land on the <PaperCode>input</PaperCode> or <PaperCode>textarea</PaperCode> itself (for <PaperCode>type="color"</PaperCode> and <PaperCode>type="symbol"</PaperCode>, <PaperCode>name</PaperCode> and <PaperCode>form</PaperCode> go on the hidden <PaperCode>input</PaperCode> and the rest on the combobox button).{" "}
                 <PaperCode>class</PaperCode> and <PaperCode>classList</PaperCode> land on the wrapper.
             </PaperText>
             <PaperTable>
@@ -96,13 +154,25 @@ export function Example() {
                         <td><PaperCode>type</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td><PaperCode>"text"</PaperCode></td>
-                        <td>The input type, such as <PaperCode>"password"</PaperCode>, <PaperCode>"number"</PaperCode>, or <PaperCode>"url"</PaperCode>. Ignored when multiline.</td>
+                        <td>The input type, such as <PaperCode>"password"</PaperCode>, <PaperCode>"number"</PaperCode>, or <PaperCode>"url"</PaperCode>. <PaperCode>"color"</PaperCode> and <PaperCode>"symbol"</PaperCode> open a picker; see <PaperLink href="#color">Color</PaperLink> and <PaperLink href="#symbol">Symbol</PaperLink>. Ignored when multiline.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>alpha</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td><PaperCode>false</PaperCode></td>
+                        <td>Adds the opacity slider and two hex digits to a color field.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>presets</PaperCode></td>
+                        <td><PaperCode>readonly string[]</PaperCode></td>
+                        <td>PaperUI role colors and their deep shades</td>
+                        <td>Replaces the theme colors with your hex colors. An empty array hides the swatches.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>icon</PaperCode></td>
                         <td><PaperCode>JSX.Element | string</PaperCode></td>
                         <td>No default</td>
-                        <td>A leading icon: a string is a Material icon name. It is decoration and does not take clicks.</td>
+                        <td>A leading icon: a string is a Material icon name. A color field shows its swatch here instead, and a symbol field its symbol.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>size</PaperCode></td>
@@ -162,7 +232,7 @@ export function Example() {
                         <td><PaperCode>ref</PaperCode></td>
                         <td>Solid ref</td>
                         <td>No default</td>
-                        <td>An element variable or a callback that receives the input, or the textarea when multiline.</td>
+                        <td>An element variable or a callback that receives the input, the textarea when multiline, or the combobox button for color and symbol fields.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>multiline</PaperCode></td>

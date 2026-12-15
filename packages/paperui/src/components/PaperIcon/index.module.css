@@ -33,6 +33,20 @@
     text-align: center;
 }
 
+/* An emoji in its system font, shrunk to a symbol's visual size and
+   centered in a box an icon's em wide and tall. */
+.emoji {
+    font-family: var(--paper-font-family-emoji);
+    font-weight: normal;
+    font-style: normal;
+    font-variation-settings: normal;
+    font-size: var(--paper-icon-emoji-scale);
+    width: var(--paper-icon-emoji-width);
+    height: var(--paper-icon-emoji-width);
+    flex-shrink: 0;
+    line-height: 1;
+}
+
 button .PaperIcon {
     margin-left: calc(var(--paper-uigap-onefourth) * -1);
     margin-right: calc(var(--paper-uigap-onefourth) * -1);

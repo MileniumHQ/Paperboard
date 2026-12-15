@@ -26,7 +26,7 @@ export interface AuthContext {
     peers?: Peers;
 }
 
-async function computerFacts() {
+async function computerFacts(peers?: Peers) {
     const osInfo = await getDetailedOsInfo();
     const mdnsName = mdnsHostName();
     return {
@@ -39,7 +39,7 @@ async function computerFacts() {
         machine: osInfo.machine,
         board: osInfo.board,
         operator: osInfo.operator,
-        icon: osInfo.icon,
+        icon: peers?.ownIcon() ?? osInfo.icon,
         arch: process.arch,
         ...(mdnsName ? { mdnsName } : {}),
     };
@@ -79,7 +79,7 @@ export async function handleAuth(action: unknown, params: unknown, ctx: AuthCont
         if ("error" in result) reply(null, result.error);
         else {
             identity.grant(result.token, null);
-            reply({ success: true, token: result.token, ...(await computerFacts()) });
+            reply({ success: true, token: result.token, ...(await computerFacts(ctx.peers)) });
         }
         return true;
     }
@@ -101,7 +101,7 @@ export async function handleAuth(action: unknown, params: unknown, ctx: AuthCont
             // shell keeps a paired computer's identity current with it); a
             // panel or relay credential is answered without reading it
             const host = !entry?.panelId && !entry?.relayTo;
-            reply({ success: true, ...(host ? await computerFacts() : {}) });
+            reply({ success: true, ...(host ? await computerFacts(ctx.peers) : {}) });
         } else {
             reply(null, "Invalid authentication token", ErrorCode.AUTH_REQUIRED);
         }

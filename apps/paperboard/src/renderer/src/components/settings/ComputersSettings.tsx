@@ -40,7 +40,7 @@ export default function ComputersSettings(props: {
                     {(computer) => (
                         <PaperListItem
                             value={computer.id}
-                            icon={computer.icon}
+                            icon={<PaperIcon symbol={computer.icon} />}
                             description={<ComputerState computer={computer} />}
                             actions={
                                 <>

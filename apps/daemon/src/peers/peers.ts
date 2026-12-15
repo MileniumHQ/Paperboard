@@ -8,8 +8,8 @@
 // What panels share travels the same way, in lists of its own (panelSync.ts).
 import { EventEmitter } from "events";
 import * as path from "path";
-import type { ComputerIcon } from "@mileniumhq/paperapi";
-import { HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerCloudKeys, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
+import type { PaperSymbol } from "@mileniumhq/paperapi";
+import { isComputerIcon, HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerCloudKeys, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
@@ -53,6 +53,7 @@ interface Kept {
     untold: string[];
     /** this computer's name, given before it had a list to say it in */
     name?: string;
+    customIcon?: PaperSymbol | null;
 }
 
 /**
@@ -65,7 +66,16 @@ const isPrints = (value: unknown) => value === undefined || (Array.isArray(value
 const isKept = (read: unknown) =>
     isRecord(read) && isPrints(read.over) && isPrints(read.untold)
     && (read.reach === undefined || (isRecord(read.reach) && Object.values(read.reach).every(isRecord)))
+    && (read.customIcon === undefined || read.customIcon === null || isComputerIcon(read.customIcon))
     && (read.name === undefined || typeof read.name === "string");
+
+function iconIn(line: SharedLine): PaperSymbol {
+    const facts = factsIn(line);
+    return facts.customIcon ?? facts.icon ?? ODD_ICON;
+}
+
+/** what a listing says of a computer's icon: the chosen one only when there is one */
+const icons = (icon: PaperSymbol, customIcon: PaperSymbol | null | undefined) => ({ icon, ...(customIcon ? { customIcon } : {}) });
 
 const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
@@ -87,7 +97,7 @@ export interface PeersOptions {
     /** the panels installed here and their versions, which pairing makes every computer's */
     installed: () => readonly { id: string; version: string }[];
     /** what kind of computer this is, for its icon */
-    icon: ComputerIcon;
+    icon: PaperSymbol;
     /** how often every computer is asked what it knows (tests shorten it) */
     roundEveryMs?: number;
 }
@@ -114,7 +124,7 @@ export class Peers extends EventEmitter {
         this.list = new SharedList(path.join(options.dir, "shared.json"), lineMakesSense);
         this.file = path.join(options.dir, "peers.json");
         const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers", isKept);
-        this.kept = { reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [], ...(kept.name ? { name: kept.name } : {}) };
+        this.kept = { customIcon: kept.customIcon, reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [], ...(kept.name ? { name: kept.name } : {}) };
         options.auth.on("revoked", this.onRevoked);
         options.auth.on("paired", this.onPaired);
         options.auth.on("pairingCancelled", this.codeOver);
@@ -156,8 +166,9 @@ export class Peers extends EventEmitter {
     }
 
     /** every other computer, and the certificate fingerprints of those that are over */
-    peers(): { peers: PeerRecord[]; over: string[] } {
+    peers(): { icon: PaperSymbol; customIcon?: PaperSymbol; peers: PeerRecord[]; over: string[] } {
         return {
+            ...icons(this.ownIcon(), this.customIcon()),
             peers: this.others().map((line) => {
                 const print = printIn(line);
                 const { name, cert } = factsIn(line);
@@ -165,6 +176,7 @@ export class Peers extends EventEmitter {
                 return {
                     id: computerId(print),
                     name,
+                    ...icons(iconIn(line), factsIn(line).customIcon),
                     ...this.where(line),
                     cert,
                     token: this.tokensFor(cert).theirs,
@@ -177,9 +189,9 @@ export class Peers extends EventEmitter {
     }
 
     /** every computer as a panel sees it, this one first */
-    computers(): { id: string; name: string; icon: ComputerIcon; isThis: boolean }[] {
+    computers(): { id: string; name: string; icon: PaperSymbol; isThis: boolean }[] {
         const others = this.group().sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-        return [{ id: this.ownId(), name: this.ownName(), icon: this.options.icon, isThis: true }, ...others.map((other) => ({ ...other, isThis: false }))];
+        return [{ id: this.ownId(), name: this.ownName(), icon: this.ownIcon(), isThis: true }, ...others.map((other) => ({ ...other, isThis: false }))];
     }
 
     /** what every paired computer knows this one by */
@@ -351,8 +363,8 @@ export class Peers extends EventEmitter {
     };
 
     /** The others a computer that entered the code is added to. */
-    group(): { id: string; name: string; icon: ComputerIcon }[] {
-        return this.others().map((line) => ({ id: computerId(printIn(line)), name: factsIn(line).name, icon: factsIn(line).icon ?? ODD_ICON }));
+    group(): { id: string; name: string; icon: PaperSymbol }[] {
+        return this.others().map((line) => ({ id: computerId(printIn(line)), name: factsIn(line).name, icon: iconIn(line) }));
     }
 
     // its code was used, hidden, or ended by wrong guesses: nobody else is waited for
@@ -660,17 +672,24 @@ export class Peers extends EventEmitter {
 
     /** Names a computer, for all of them; no certificate: this one. */
     rename(cert: string | undefined, name: string): void {
-        const line = this.list.all().length === 0 && !cert ? undefined : this.list.get(computerKey(cert ? printOf(cert) : this.ownPrint()));
+        this.updateComputer(cert, { name });
+    }
+
+    setIcon(cert: string | undefined, customIcon: PaperSymbol | null): void {
+        this.updateComputer(cert, { customIcon });
+    }
+
+    private updateComputer(cert: string | undefined, change: { name: string } | { customIcon: PaperSymbol | null }): void {
+        const line = this.list.get(computerKey(cert ? printOf(cert) : this.ownPrint()));
         if (!line || line.gone) {
             if (cert) throw new Refusal(t("pairing.notPairedAnymore"), ErrorCode.NOT_FOUND);
-            // this computer's own name, before it has a list to say it in: kept for when it does
-            if (name !== this.kept.name) {
-                this.save({ name });
-                this.emit("change");
-            }
+            // Before pairing, or after leaving a group, keep the choice for the next announcement.
+            const before = this.kept;
+            this.save(change);
+            if (before !== this.kept) this.emit("change");
             return;
         }
-        if (this.list.set(line.key, { ...factsIn(line), name }, this.ownPrint())) this.settle();
+        if (this.list.set(line.key, { ...factsIn(line), ...change }, this.ownPrint())) this.settle();
     }
 
     /** Takes a computer off the list: out at once here, out everywhere as the others hear of it, itself included. */
@@ -734,6 +753,8 @@ export class Peers extends EventEmitter {
     private leave(): void {
         const left = this.others();
         const key = computerKey(this.ownPrint());
+        const own = this.list.get(key);
+        if (own) this.save({ customIcon: factsIn(own).customIcon ?? null });
         this.list.end(key, this.ownPrint());
         this.list.keepOnly([key, ...this.list.all().filter((line) => isLocationLine(line) || isHomeLine(line)).map((line) => line.key)]);
         this.settle(left);
@@ -893,10 +914,20 @@ export class Peers extends EventEmitter {
             cert: at.cert,
             port: at.port,
             icon: this.options.icon,
+            customIcon: this.customIcon(),
             hosts: withHosts(before?.hosts ?? [], [mdnsHostName(), getNetworkIp()]),
         };
         if (!line || line.gone) this.list.start(computerKey(print), facts, print, past);
         else if (this.list.set(line.key, facts, print)) this.emit("change");
+    }
+
+    private customIcon(): PaperSymbol | null {
+        const line = this.list.get(computerKey(this.ownPrint()));
+        return line && !line.gone ? factsIn(line).customIcon ?? null : this.kept.customIcon ?? null;
+    }
+
+    ownIcon(): PaperSymbol {
+        return this.customIcon() ?? this.options.icon;
     }
 
     private ownName(): string {

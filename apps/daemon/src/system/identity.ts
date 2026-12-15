@@ -6,7 +6,7 @@
 // function the tests drive with a machine's real files.
 import * as fs from "fs";
 import * as os from "os";
-import type { ComputerIcon, IdentityPart } from "@mileniumhq/paperapi";
+import type { PaperSymbol, IdentityPart } from "@mileniumhq/paperapi";
 
 export interface SystemProbe {
     platform: NodeJS.Platform;
@@ -31,7 +31,7 @@ export interface SystemProbe {
 
 export interface ComputerIdentity {
     /** what kind of computer it is, as its icon */
-    icon: ComputerIcon;
+    icon: PaperSymbol;
     os: string;
     /** the release people know; a rolling distro (Arch, Debian sid) has none */
     osVersion?: string;
@@ -390,10 +390,10 @@ const CLOUDS = new Set(["azure", "aws", "gcp", "digitalocean", "hetzner", "linod
 // a box that comes and goes with whatever made it
 const CONTAINERS = new Set(["docker", "podman", "codespaces", "gitpod"]);
 /** A computer of its own kind, or one nothing is known of. */
-export const ODD_ICON: ComputerIcon = "indeterminate_question_box";
+export const ODD_ICON: PaperSymbol = "indeterminate_question_box";
 
 /** The computer itself, as a Material symbol. */
-function iconOf(probe: SystemProbe, known: Omit<ComputerIdentity, "icon">, dmi: Dmi): ComputerIcon {
+function iconOf(probe: SystemProbe, known: Omit<ComputerIdentity, "icon">, dmi: Dmi): PaperSymbol {
     const machine = known.machine?.id ?? "";
     if (known.operator || CONTAINERS.has(machine)) return ODD_ICON;
     if (machine === "chromeos") return "laptop_chromebook";

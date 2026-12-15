@@ -125,6 +125,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         "computer-code-hide": async () => {
             await connectionPool.getClient("local").call("peer:code-hide", {});
         },
+        "computer-set-icon": ({ id, icon }) => connectionPool.setComputerIcon(id, icon),
         "computer-update": ({ id, name }) => connectionPool.renameComputer(id, name),
         "computer-remove": async ({ id }) => ({ untold: await connectionPool.unpairComputer(id) }),
 
