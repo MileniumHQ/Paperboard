@@ -2,7 +2,7 @@
 // around the page alone, with its own theme and tokens over PaperUI's.
 // The canvas and Preview both wrap the page in it, so the editor around the
 // page keeps Paperboard's look while the page shows its own.
-import { createContext, createEffect, on, useContext, type Accessor, type JSX } from "solid-js";
+import { children as resolve, createContext, createEffect, on, Show, useContext, type Accessor, type JSX } from "solid-js";
 import {
     contrastRatio,
     cx,
@@ -173,6 +173,8 @@ export function lookTokens(style: PageStyle): PaperTokens {
 
 /** The look the page is drawn in now, for what is drawn on a fill to work it out again. */
 const Look = createContext<Accessor<PageStyle | undefined>>(() => undefined);
+/** The owner's own cards color, where a card is drawn in it: the page's, but not on a fill (whose cards are a step off it). */
+const CardsColor = createContext<Accessor<string | undefined>>(() => undefined);
 
 /** The page, in its own look. Without a style yet (a page still loading), PaperUI's. */
 export function PageLook(props: { style: PageStyle | undefined; class?: string; children: JSX.Element }) {
@@ -189,7 +191,9 @@ export function PageLook(props: { style: PageStyle | undefined; class?: string; 
             theme={style() ? lookTheme(style()!) : undefined}
             tokens={style() ? lookTokens(style()!) : undefined}
         >
-            <Look.Provider value={style}>{props.children}</Look.Provider>
+            <Look.Provider value={style}>
+                <CardsColor.Provider value={() => style()?.surfaces?.cards}>{props.children}</CardsColor.Provider>
+            </Look.Provider>
         </PaperProvider>
     );
 }
@@ -241,7 +245,39 @@ export function Filled(props: { fill: Fill; class?: string; children: JSX.Elemen
     };
     return (
         <PaperProvider class={props.class} theme={theme()} tokens={tokens()} style={background()}>
-            {props.children}
+            <CardsColor.Provider value={() => undefined}>{props.children}</CardsColor.Provider>
         </PaperProvider>
+    );
+}
+
+/**
+ * A card, and what is in it. One drawn in the owner's own cards color on
+ * the other side of light and dark from the page (white cards on a black
+ * page) gets the look worked out from that color, as a fill does, so its
+ * text reads on it; any other card is in the page's look. `surface` says
+ * the card is drawn in the cards color (its Front or Frontest background).
+ */
+export function CardLook(props: { surface: boolean; class?: string; children: JSX.Element }) {
+    const style = useContext(Look);
+    const cards = useContext(CardsColor);
+    const view = resolve(() => props.children);
+    const own = () => {
+        const page = style()?.surfaces?.page;
+        const color = props.surface ? cards() : undefined;
+        return page && color && isDark(color) !== isDark(page) ? color : undefined;
+    };
+    const tokens = (color: string): PaperTokens => {
+        const look = style()!;
+        const accent = isPresetAccent(look.accent) ? undefined : look.accent;
+        return { ...lookTokens(look), ...surfaceTokens(color, color, accent) };
+    };
+    return (
+        <Show when={own()} fallback={view()}>
+            {(color) => (
+                <PaperProvider class={props.class} theme={isDark(color()) ? "dark" : "light"} tokens={tokens(color())}>
+                    {view()}
+                </PaperProvider>
+            )}
+        </Show>
     );
 }

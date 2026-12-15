@@ -42,7 +42,7 @@ import { isFill, isNavLinks, isValueRef, PAGE, STACK, type PageNode, type PropVa
 import { axisOf, createNode, type Axis } from "../lib/document";
 import { SPACING, specOf, type Align, type Background, type Spacing } from "../lib/components";
 import { useImageUrl } from "../editor/images";
-import { Filled } from "./look";
+import { CardLook, Filled } from "./look";
 import { holds, listOf, numberOf, textOf, type Values } from "./values";
 import { t } from "../lang";
 import styles from "./render.module.css";
@@ -443,17 +443,19 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         return (
             <Raised on={r.prop("raised") === true} still fullWidth colorless>
                 <MaybeFilled fill={r.prop("background")} class={styles.cardFill}>
-                    <PaperCard
-                        surface={isFill(r.prop("background")) ? "transparent" : r.choice<PaperCardSurface>("background")}
-                        borderless={r.prop("border") !== true}
-                        padding={bare() ? "none" : SPACING[spacing()]}
-                    >
-                        <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]} style={flow(spacing())}>
-                            <InCard.Provider value={true}>
-                                <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
-                            </InCard.Provider>
-                        </PaperFlex>
-                    </PaperCard>
+                    <CardLook surface={r.prop("background") === "front" || r.prop("background") === "frontest"} class={styles.cardFill}>
+                        <PaperCard
+                            surface={isFill(r.prop("background")) ? "transparent" : r.choice<PaperCardSurface>("background")}
+                            borderless={r.prop("border") !== true}
+                            padding={bare() ? "none" : SPACING[spacing()]}
+                        >
+                            <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]} style={flow(spacing())}>
+                                <InCard.Provider value={true}>
+                                    <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
+                                </InCard.Provider>
+                            </PaperFlex>
+                        </PaperCard>
+                    </CardLook>
                 </MaybeFilled>
             </Raised>
         );
