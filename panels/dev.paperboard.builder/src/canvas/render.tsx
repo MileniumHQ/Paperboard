@@ -304,8 +304,17 @@ const VIEWS: Record<string, Component<ViewProps>> = {
     list: (props) => {
         const r = read(props);
         const items = () => listOf(r.prop("items"), r.source.values());
+        /** the list value it shows, once one is chosen */
+        const chosen = () => {
+            const ref = r.prop("items");
+            return ref && typeof ref === "object" && !Array.isArray(ref) ? ref.value : undefined;
+        };
+        const hint = () => {
+            const name = chosen();
+            return name === undefined ? t("canvas.emptyList") : t("canvas.noItems", { name: `{${name}}` });
+        };
         return (
-            <Show when={items().length > 0} fallback={<Show when={r.source.editing}>{<EmptyHint text={t("canvas.emptyList")} />}</Show>}>
+            <Show when={items().length > 0} fallback={<Show when={r.source.editing}>{<EmptyHint text={hint()} />}</Show>}>
                 <PaperTextList ordered={r.prop("ordered") === true}>
                     <Index each={items()}>{(item) => <PaperTextList.Item>{item()}</PaperTextList.Item>}</Index>
                 </PaperTextList>

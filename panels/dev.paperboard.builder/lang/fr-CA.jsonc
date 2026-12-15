@@ -265,6 +265,7 @@
         "emptyPage": "Glissez un composant ici",
         "emptyCard": "Glissez un composant dans la carte",
         "emptyList": "Choisissez une valeur de liste pour ses éléments",
+        "noItems": "Aucun élément dans {name} pour l’instant",
         "noAddress": "Ajoutez son adresse dans Paramètres",
         "layout": "Mise en page",
         "selected": "Sélection : {name}",

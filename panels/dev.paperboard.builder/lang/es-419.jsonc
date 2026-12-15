@@ -265,6 +265,7 @@
         "emptyPage": "Arrastra un componente aquí",
         "emptyCard": "Arrastra un componente a la tarjeta",
         "emptyList": "Elige un valor de lista para sus elementos",
+        "noItems": "Aún no hay elementos en {name}",
         "noAddress": "Agrega su dirección en Configuración",
         "layout": "Diseño de la página",
         "selected": "Selección: {name}",
