@@ -9,7 +9,7 @@
 import { EventEmitter } from "events";
 import * as path from "path";
 import type { PaperSymbol } from "@mileniumhq/paperapi";
-import { isComputerIcon, HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerCloudJoin, type PeerCloudKeys, type PeerCloudLink, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
+import { isComputerIcon, HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
@@ -27,6 +27,7 @@ import { Refusal } from "../rpc/errors";
 import { ODD_ICON } from "../system/identity";
 import { remoteHosts, type RemoteEntry } from "../system/remotes";
 import { askPeer, PeerRefusal, PeerUnreachable, type AskOptions } from "./askPeer";
+import { CLOUD_KEY, cloudIn, cloudMakesSense, isCloudLine, type CloudFacts, type CloudLine } from "./cloudLine";
 import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
 import { homeKey, homeMakesSense, isHomeLine } from "./homeLine";
@@ -37,12 +38,6 @@ import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
 import { LINE_VALUE_MAX, SharedList, wins } from "./sharedList";
 import { t } from "../lang";
-
-/** What two computers tell each other about linking to Cloud in a sync. */
-export interface PeerCloudTalk {
-    join?: PeerCloudJoin;
-    link?: PeerCloudLink;
-}
 
 interface Where {
     host: string;
@@ -205,38 +200,54 @@ export class Peers extends EventEmitter {
         return computerId(this.ownPrint());
     }
 
-    private cloud?: {
-        offer(): PeerCloudKeys | undefined;
-        exchange(peerId: string, keys: PeerCloudKeys): PeerCloudKeys | undefined;
-        /** what this computer says about linking: a join while it's unlinked, a peer's link once it's ready */
-        say(peerId: string): PeerCloudTalk;
-        /** linked: the peer offered its own Cloud keys, so it needs no link */
-        hear(peerId: string, talk: PeerCloudTalk, linked: boolean): void;
-    };
+    // ── Paperboard Cloud ──
 
-    setCloudExchange(exchange: Peers["cloud"]): void {
-        this.cloud = exchange;
-        if (exchange) this.round();
+    /** What this computer's line says for Cloud, which its peers list it with; it says it from the next announcement on. */
+    setOwnCloud(facts: CloudFacts): void {
+        this.ownCloud = facts;
+        const line = this.list.get(computerKey(this.ownPrint()));
+        if (line && !line.gone && this.list.set(line.key, { ...factsIn(line), cloud: facts }, this.ownPrint())) this.settle();
+    }
+    private ownCloud: CloudFacts | undefined;
+
+    /** The link every paired computer shares; null while they aren't linked. */
+    cloudLink(): CloudLine | null {
+        const line = this.list.get(CLOUD_KEY);
+        return line && !line.gone ? cloudIn(line) : null;
     }
 
-    /** Asks a paired computer now, by its id, rather than at the next round. */
-    askNow(peerId: string): void {
-        const line = this.others().find((other) => computerId(printIn(other)) === peerId);
-        if (line) this.ask(printIn(line));
+    /** Links every paired computer, or changes their link, at once. */
+    setCloudLink(link: CloudLine): void {
+        const line = this.list.get(CLOUD_KEY);
+        if (line && !line.gone ? this.list.set(CLOUD_KEY, link, this.ownPrint()) : (this.list.start(CLOUD_KEY, link, this.ownPrint()), true)) this.settle();
     }
 
-    /** Snapshot of all shared mesh fact lines held by this computer. */
+    /** Unlinks every paired computer at once. */
+    endCloudLink(): void {
+        if (this.list.end(CLOUD_KEY, this.ownPrint())) this.settle();
+    }
+
+    /** Every computer on the list, this one too, with what it says for Cloud; and the ids of those removed. */
+    cloudComputers(): { present: Map<string, { name: string; cloud?: CloudFacts }>; removed: Set<string> } {
+        const present = new Map<string, { name: string; cloud?: CloudFacts }>();
+        const removed = new Set<string>();
+        for (const line of this.list.all()) {
+            if (!isComputerLine(line)) continue;
+            const id = computerId(printIn(line));
+            if (line.gone) removed.add(id);
+            else present.set(id, { name: factsIn(line).name, ...(factsIn(line).cloud && { cloud: factsIn(line).cloud }) });
+        }
+        return { present, removed };
+    }
+
+    /** All the lines this computer holds, for Cloud to keep sealed for the others. */
     sharedLines(): SharedLine[] {
         return this.list.all();
     }
 
-    /** Merges verified peer shared mesh fact lines into this computer's shared list. */
+    /** Lines another computer of the mesh left with Cloud, kept as if it had said them here. */
     mergeSharedLines(lines: readonly SharedLine[]): boolean {
-        const changed = this.list.take(lines);
-        if (changed) {
-            this.emit("change");
-        }
-        return changed;
+        return this.take(lines);
     }
 
     /**
@@ -419,8 +430,8 @@ export class Peers extends EventEmitter {
         const together = known !== undefined && !known.gone;
         const fresh = known?.gone === true && known.life >= theirSelf.life;
         const brought = fresh ? [theirSelf] : theirs;
-        // Home stays this group's: what was arranged here, before
-        const homes = together ? [] : this.list.all().filter((line) => isHomeLine(line) && !line.gone);
+        // Home and the Cloud link stay this group's: what was here before
+        const homes = together ? [] : this.list.all().filter((line) => (isHomeLine(line) || isCloudLine(line)) && !line.gone);
         this.list.take(brought.filter((line) => !(line.gone && joins(line) && this.isPresent(line.key) && !together)));
         // two lists become one: a computer or panel either still has, the other's old removal doesn't take
         if (!together) {
@@ -432,10 +443,10 @@ export class Peers extends EventEmitter {
                 const mine = this.list.get(line.key);
                 if (line.gone && joins(line) && mine && !mine.gone && mine.life <= line.life) this.list.start(line.key, mine.value, own, line.life);
             }
-            // The computer that entered the code takes this group's Home; its
-            // own comes only where the group has none. A new life of each
-            // Home line here outlives what it handed over, all of it, even on
-            // a fresh start that brings only itself.
+            // The computer that entered the code takes this group's Home and
+            // Cloud link; its own come only where the group has none. A new
+            // life of each such line here outlives what it handed over, all of
+            // it, even on a fresh start that brings only itself.
             for (const home of homes) {
                 const came = theirs.find((line) => line.key === home.key);
                 this.list.start(home.key, home.value, own, Math.max(home.life, came?.life ?? 0));
@@ -482,17 +493,14 @@ export class Peers extends EventEmitter {
     // ── keeping up ──
 
     /** Another computer says what it knows, and hears what this one does. */
-    sync(token: string, lines: SharedLine[], remoteAddress: string, cloud?: PeerCloudKeys, talk: PeerCloudTalk = {}): { lines: SharedLine[]; cloud?: PeerCloudKeys } & PeerCloudTalk {
+    sync(token: string, lines: SharedLine[], remoteAddress: string): { lines: SharedLine[] } {
         const line = this.lineOf(token);
         if (!line) throw new Refusal(t("pairing.notOnList"), ErrorCode.FORBIDDEN);
         const print = printIn(line);
-        const peerId = computerId(print);
         this.stand(print, { state: "paired" });
         this.learn(print, [seenAs(remoteAddress)]);
         // answered before it can end what carries the answer
-        const keys = cloud && this.cloud?.exchange(peerId, cloud);
-        this.cloud?.hear(peerId, talk, !!cloud);
-        const answer = { lines: this.list.all(), ...(keys && { cloud: keys }), ...this.cloud?.say(peerId) };
+        const answer = { lines: this.list.all() };
         setImmediate(() => {
             try { this.take(lines); }
             catch (err) { logger.error("[peers] what another computer knows wasn't kept:", err); }
@@ -753,12 +761,14 @@ export class Peers extends EventEmitter {
         else this.closeUnused().catch((err) => logger.error("[peers] the network port did not close:", err));
     };
 
-    private take(lines: readonly SharedLine[]): void {
+    /** Lines from another computer; whether any stands. */
+    private take(lines: readonly SharedLine[]): boolean {
         const was = this.others();
-        if (!this.list.take(lines)) return;
+        if (!this.list.take(lines)) return false;
         // this computer was removed: the others are over for it, those that were just heard of too
         if (this.isRemoved() && (was.length > 0 || this.others().length > 0)) this.leave();
         else this.settle();
+        return true;
     }
 
     private isRemoved(): boolean {
@@ -767,7 +777,8 @@ export class Peers extends EventEmitter {
 
     // Only this computer's own line stays, so that it comes back as more than
     // was removed, the backup locations, which its backups still go to, and
-    // Home as it was arranged.
+    // Home as it was arranged. The Cloud link goes: it is the group's, and
+    // without it this computer unlinks.
     private leave(): void {
         const left = this.others();
         const key = computerKey(this.ownPrint());
@@ -845,23 +856,9 @@ export class Peers extends EventEmitter {
         if (line.gone) return this.tell(print, line);
         let lines: SharedLine[];
         try {
-            const exchange = this.cloud;
-            const offer = exchange?.offer();
-            const peerId = computerId(print);
-            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all(), cloud: offer, ...exchange?.say(peerId) });
+            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all() });
             if (!this.running || !this.isPresent(line.key)) return;
-            const reply = answer as ({ lines?: SharedLine[]; cloud?: PeerCloudKeys } & PeerCloudTalk) | null;
-            lines = reply?.lines ?? [];
-            if (exchange === this.cloud) this.cloud?.hear(peerId, { join: reply?.join, link: reply?.link }, !!reply?.cloud);
-            if (offer && exchange === this.cloud && reply?.cloud?.meshSecret) {
-                const keys = this.cloud?.exchange(computerId(print), reply.cloud);
-                // Only return the secret once this pinned peer confirmed the same account.
-                // The reverse direction may be unreachable behind a firewall.
-                if (keys && (keys.meshId !== reply.cloud.meshId || keys.meshSecret !== reply.cloud.meshSecret)) {
-                    await this.call(line, "peer:sync", { lines: [], cloud: keys });
-                    if (!this.running || !this.isPresent(line.key)) return;
-                }
-            }
+            lines = (answer as { lines?: SharedLine[] } | null)?.lines ?? [];
             this.reached(print, line, host, port);
             this.stand(print, { state: "paired" });
         } catch (err) {
@@ -936,6 +933,7 @@ export class Peers extends EventEmitter {
             icon: this.options.icon,
             customIcon: this.customIcon(),
             hosts: withHosts(before?.hosts ?? [], [mdnsHostName(), getNetworkIp()]),
+            ...(this.ownCloud && { cloud: this.ownCloud }),
         };
         if (!line || line.gone) this.list.start(computerKey(print), facts, print, past);
         else if (this.list.set(line.key, facts, print)) this.emit("change");
@@ -1036,10 +1034,11 @@ export class Peers extends EventEmitter {
 }
 
 const lineMakesSense = (line: SharedLine): boolean =>
-    isPanelLine(line) ? panelMakesSense(line) : isLocationLine(line) ? locationIn(line) !== null : isHomeLine(line) ? homeMakesSense(line) : makesSense(line);
+    isPanelLine(line) ? panelMakesSense(line) : isLocationLine(line) ? locationIn(line) !== null : isHomeLine(line) ? homeMakesSense(line)
+    : isCloudLine(line) ? cloudMakesSense(line) : makesSense(line);
 
 /** what two computers' lists say together once they pair, whatever one of them removed before */
-const joins = (line: SharedLine): boolean => isComputerLine(line) || isPanelLine(line) || isLocationLine(line);
+const joins = (line: SharedLine): boolean => isComputerLine(line) || isPanelLine(line) || isLocationLine(line) || isCloudLine(line);
 
 /** the address a call came from, when another computer could use it too */
 function seenAs(remoteAddress: string): string | undefined {

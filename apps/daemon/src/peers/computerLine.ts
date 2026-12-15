@@ -5,6 +5,7 @@ import type { PaperSymbol } from "@mileniumhq/paperapi";
 import { isComputerIcon, type SharedLine } from "@mileniumhq/paperapi/protocol";
 import { certFingerprint } from "../security/pinnedTls";
 import { isLoopbackHost } from "../system/discovery";
+import { cloudFactsMakeSense, type CloudFacts } from "./cloudLine";
 
 export interface ComputerFacts {
     name: string;
@@ -16,6 +17,8 @@ export interface ComputerFacts {
     customIcon?: PaperSymbol | null;
     /** the detected icon, once it said */
     icon?: PaperSymbol;
+    /** what a linked peer lists it in Cloud with, once it said */
+    cloud?: CloudFacts;
 }
 
 const PREFIX = "computer/";
@@ -33,13 +36,14 @@ export const factsIn = (line: SharedLine): ComputerFacts => line.value as Comput
 /** Whether a line of the list can stand: a computer's has to carry the certificate it is named after. */
 export function makesSense(line: SharedLine): boolean {
     if (!isComputerLine(line)) return true;
-    const { name, cert, port, hosts, icon, customIcon } = (line.value ?? {}) as Partial<ComputerFacts>;
+    const { name, cert, port, hosts, icon, customIcon, cloud } = (line.value ?? {}) as Partial<ComputerFacts>;
     if (typeof name !== "string" || !name || name.length > 256) return false;
     if (typeof cert !== "string" || cert.length > 8192) return false;
     if (!Number.isInteger(port) || port! < 1 || port! > 65535) return false;
     if (!Array.isArray(hosts) || hosts.length > HOSTS_MAX || hosts.some((host) => typeof host !== "string" || !host || host.length > 256)) return false;
     if (icon !== undefined && !isComputerIcon(icon)) return false;
     if (customIcon !== undefined && customIcon !== null && !isComputerIcon(customIcon)) return false;
+    if (cloud !== undefined && !cloudFactsMakeSense(cloud)) return false;
     try {
         const key = new crypto.X509Certificate(cert).publicKey;
         return printOf(cert) === printIn(line) && key.asymmetricKeyDetails?.namedCurve === "prime256v1";

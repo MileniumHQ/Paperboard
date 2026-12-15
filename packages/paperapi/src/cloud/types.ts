@@ -129,7 +129,8 @@ export interface CloudComputer {
     identityPublicKey: string;
     /** Number of passkey public keys pinned on this computer (informational; computer is the judge). */
     pinnedPasskeyCount: number;
-    meshId: string | null;
+    /** the mesh it is in: its paired computers, which link and unlink together */
+    meshId: string;
 }
 
 export type McpScope = "discover" | "read" | "run" | "run_dangerous";

@@ -1,9 +1,10 @@
 // Daemon Cloud runtime coordinator: owns CloudTrustStore, CloudRelayClient, CloudMeshSync and
-// CloudPeerLinker (which links paired computers along with this one), plus local
-// host-authenticated HTTP routes (/cloud/*) for the desktop app to link/unlink and inspect
-// local trust state.
+// CloudMeshLink (which keeps this computer's link its mesh's: every paired computer links and
+// unlinks together), plus local host-authenticated HTTP routes (/cloud/*) for the desktop app
+// to link/unlink and inspect local trust state.
 
-import type { WebAuthnAssertionPayload } from "@mileniumhq/paperapi/cloud";
+import { randomBytes } from "crypto";
+import { base64UrlEncode, type WebAuthnAssertionPayload } from "@mileniumhq/paperapi/cloud";
 import type * as http from "http";
 import WebSocket from "ws";
 import { logger } from "../core/logger";
@@ -12,7 +13,7 @@ import type { PaperCraneAuth } from "../security/auth";
 import { isMainBearer } from "../server/davAuth";
 import type { BlocksMcp } from "../mcp/server";
 import type { Peers } from "../peers/peers";
-import { CloudTrustStore, type PinnedPasskeyInput } from "./trustStore";
+import { CloudTrustStore, webOrigin, type PinnedPasskeyInput } from "./trustStore";
 import {
     CloudRelayClient,
     relayFrameText,
@@ -21,7 +22,7 @@ import {
     type RelayTunnelHandlers,
 } from "./relayClient";
 import { CloudMeshSync } from "./meshSync";
-import { CloudPeerLinker } from "./peerLink";
+import { CloudMeshLink } from "./meshLink";
 import { PAPERCRANE_VERSION } from "../system/discovery";
 
 export { CloudTrustStore, CLOUD_TRUST_FILE } from "./trustStore";
@@ -53,7 +54,7 @@ export type {
     TunnelRpcResponse,
 } from "./relayClient";
 export { CloudMeshSync } from "./meshSync";
-export { CloudPeerLinker } from "./peerLink";
+export { CloudMeshLink } from "./meshLink";
 export type { CloudMeshSyncOptions, MeshFactsPayload, MeshPullResult, PeerIdentityLookup } from "./meshSync";
 
 export const CLOUD_HTTP_PREFIX = "/cloud/";
@@ -110,7 +111,7 @@ export class DaemonCloud {
     readonly trustStore: CloudTrustStore;
     readonly relay: CloudRelayClient;
     readonly meshSync: CloudMeshSync;
-    readonly peerLinker: CloudPeerLinker;
+    readonly meshLink: CloudMeshLink;
     private readonly mcpSession;
     private started = false;
 
@@ -129,23 +130,17 @@ export class DaemonCloud {
             trustStore: this.trustStore,
             handlers,
         });
-        // Cloud no longer knows this computer's token: it was unlinked from the account
+        // Cloud no longer knows this computer's token: the mesh was unlinked, or Cloud lost this computer
         this.relay.on("revoked", () => {
-            logger.warn("[DaemonCloud] Cloud no longer takes this computer's link; unlinking it here");
-            try {
-                this.unlinked();
-            } catch (err) {
-                // quiet: no one to tell from a relay event; the relay is stopped, and the next start hears the same refusal and tries again
-                logger.error("[DaemonCloud] couldn't unlink this computer:", err);
-            }
+            logger.warn("[DaemonCloud] Cloud no longer takes this computer's link");
+            this.meshLink.refused();
         });
 
-        this.peerLinker = new CloudPeerLinker({
+        this.meshLink = new CloudMeshLink({
             trustStore: this.trustStore,
-            ownId: () => this.opts.peers.ownId(),
-            ownFacts: () => ({ name: this.opts.peers.ownName(), os: process.platform, arch: process.arch, daemonVersion: PAPERCRANE_VERSION }),
-            onReady: (peerId) => this.opts.peers.askNow(peerId),
-            onLinked: () => this.linked(),
+            peers: opts.peers,
+            onLinked: () => this.online(),
+            onUnlinked: () => this.offline(),
         });
 
         this.meshSync = new CloudMeshSync({
@@ -153,22 +148,12 @@ export class DaemonCloud {
             getLocalFacts: () => this.opts.peers.sharedLines(),
             mergePeerFacts: (lines) => this.opts.peers.mergeSharedLines(lines),
             peerKeys: {
-                getPeerIdentityPublicKey: (id) => this.trustStore.getPeerIdentityPublicKey(
-                    id, (peerId) => this.opts.peers.group().some((peer) => peer.id === peerId),
-                ),
+                getPeerIdentityPublicKey: (id) => this.opts.peers.cloudComputers().present.get(id)?.cloud?.identityPublicKey ?? null,
             },
         });
     }
 
-    // paired computers hear this one's keys once it's linked, and link it while it isn't
-    private talkToPeers(): void {
-        this.opts.peers.setCloudExchange({
-            offer: () => this.trustStore.peerOffer(),
-            exchange: (id, keys) => this.trustStore.registerPeerIdentityKey(id, keys),
-            say: (id) => this.peerLinker.say(id),
-            hear: (id, talk, linked) => this.peerLinker.hear(id, talk, linked),
-        });
-    }
+    private readonly followMesh = () => void this.meshLink.check();
 
     start(): void {
         if (this.started) return;
@@ -177,39 +162,44 @@ export class DaemonCloud {
             this.relay.start();
             this.meshSync.start();
         }
-        // a join carries the identity key, so it's made before the first sync
-        this.trustStore.getIdentityKeyPair()
-            .catch((err) => {
-                // quiet: no one to tell at startup; without a key this computer can't ask to join, but a linked one still links its peers
-                logger.error("[DaemonCloud] this computer's identity key wasn't made:", err);
+        this.opts.peers.on("change", this.followMesh);
+        // what peers list this computer in Cloud with carries its identity key, so the key is made first
+        this.trustStore.getIdentityPublicKey()
+            .then((identityPublicKey) => {
+                if (!this.started) return;
+                this.opts.peers.setOwnCloud({
+                    identityPublicKey,
+                    daemonTokenHash: this.trustStore.daemonTokenHash(),
+                    os: process.platform,
+                    arch: process.arch,
+                    daemonVersion: PAPERCRANE_VERSION,
+                });
             })
-            .finally(() => {
-                if (this.started) this.talkToPeers();
+            .catch((err) => {
+                // quiet: no one to tell at startup; without a key its peers can't list it in Cloud, and the account shows it as not linked
+                logger.error("[DaemonCloud] this computer's identity key wasn't made:", err);
             });
+        this.meshLink.start();
     }
 
-    /** This computer just linked, itself or through a peer: go online and tell the peers at once. */
-    private linked(): void {
-        this.peerLinker.reset();
+    /** This computer took its mesh's link, or a changed one: go online with it. */
+    private online(): void {
         if (!this.started) return;
         this.relay.reconnectNow();
         this.meshSync.stop();
         this.meshSync.start();
-        this.talkToPeers();
     }
 
-    /** This computer was unlinked: go offline, and ask the peers to link it again at once (Cloud says whether they may). */
-    private unlinked(): void {
+    /** This computer isn't linked anymore. */
+    private offline(): void {
         this.relay.stop();
         this.meshSync.stop();
-        this.trustStore.unlinkLocal();
-        this.peerLinker.reset();
-        if (this.started) this.talkToPeers();
     }
 
     stop(): void {
         this.started = false;
-        this.opts.peers.setCloudExchange(undefined);
+        this.opts.peers.off("change", this.followMesh);
+        this.meshLink.stop();
         this.relay.stop();
         this.meshSync.stop();
         this.mcpSession.close();
@@ -218,6 +208,7 @@ export class DaemonCloud {
     async status() {
         const identityPublicKey = await this.trustStore.getIdentityPublicKey();
         const link = this.trustStore.getLink();
+        const mesh = this.opts.peers.cloudLink();
         const pinnedPasskeys = this.trustStore.listPinnedPasskeys();
         return {
             linked: this.trustStore.isLinked(),
@@ -225,9 +216,10 @@ export class DaemonCloud {
             identityPublicKey,
             localComputerId: this.opts.peers.ownId(),
             computerId: link?.computerId ?? null,
-            accountId: link?.accountId ?? null,
-            meshId: link?.meshId ?? null,
-            cloudOrigin: link?.cloudOrigin ?? null,
+            // the mesh's link, which this computer follows: every paired computer has the same
+            accountId: mesh?.accountId ?? null,
+            meshId: mesh?.meshId ?? null,
+            cloudOrigin: mesh?.cloudOrigin ?? null,
             pinnedPasskeyCount: pinnedPasskeys.length,
             pinnedPasskeys: pinnedPasskeys.map((p) => ({
                 id: p.id,
@@ -236,6 +228,62 @@ export class DaemonCloud {
                 pinnedAt: p.pinnedAt,
             })),
         };
+    }
+
+    /**
+     * Links every paired computer at once: the owner's passkey signed this
+     * computer's challenge as they approved the app's sign-in, and Cloud
+     * listed this computer in the mesh. The mesh keeps its secret and
+     * passkeys when it stays the same; this computer then has Cloud list the
+     * others.
+     */
+    private async link(body: Record<string, unknown>) {
+        const own = this.opts.peers.ownId();
+        if (requiredString(body.computerId) !== own) throw new Error("Cloud listed another computer");
+        const accountId = requiredString(body.accountId);
+        const cloudOrigin = webOrigin(requiredString(body.cloudOrigin));
+        const appOrigin = webOrigin(requiredString(body.appOrigin));
+        const meshId = requiredString(body.meshId);
+        const { passkey, signCount } = await this.trustStore.verifyLinkProof({
+            appOrigin,
+            passkey: body.passkey as PinnedPasskeyInput,
+            assertion: body.assertion as WebAuthnAssertionPayload,
+            approvalNonce: requiredString(body.approvalNonce),
+        });
+        const before = this.opts.peers.cloudLink();
+        const same = before?.accountId === accountId && before.cloudOrigin === cloudOrigin && before.meshId === meshId ? before : null;
+        this.opts.peers.setCloudLink({
+            accountId,
+            cloudOrigin,
+            appOrigin,
+            meshId,
+            meshSecret: same?.meshSecret ?? base64UrlEncode(randomBytes(32)),
+            passkeys: [...(same?.passkeys.filter((key) => key.id !== passkey.id) ?? []), passkey],
+            computers: Object.fromEntries(Object.entries({ ...same?.computers, [own]: this.trustStore.daemonTokenHash() }).sort(([a], [b]) => a.localeCompare(b))),
+        });
+        await this.meshLink.check();
+        if (this.trustStore.getLink()?.meshId !== meshId) {
+            throw new Error(`This computer didn't take the link: ${this.meshLink.lastFailure()?.message ?? "the mesh changed meanwhile"}`);
+        }
+        this.trustStore.recordPasskeySignCount(passkey.id, signCount);
+        return { ok: true, computerId: own, meshId, pinnedPasskeyCount: this.trustStore.getPinnedPasskeyIds().length };
+    }
+
+    /** Unlinks every paired computer at once. Cloud lists them until the owner unlinks the mesh there, as the app does first. */
+    private async unlink(): Promise<void> {
+        this.opts.peers.endCloudLink();
+        await this.meshLink.check();
+    }
+
+    /** Pins another passkey a pinned one approved, on every paired computer. */
+    private async pinPasskey(assertion: WebAuthnAssertionPayload) {
+        const pinned = await this.trustStore.pinPasskeyWithAssertion(assertion);
+        const mesh = this.opts.peers.cloudLink();
+        if (mesh) {
+            const { id, publicKeyCose, algorithm, name } = pinned;
+            this.opts.peers.setCloudLink({ ...mesh, passkeys: [...mesh.passkeys.filter((key) => key.id !== id), { id, publicKeyCose, algorithm, name }] });
+        }
+        return pinned;
     }
 
     /** Handles local host-authenticated HTTP control routes under /cloud/*. */
@@ -270,28 +318,11 @@ export class DaemonCloud {
                 return;
             }
             if (pathname === "/cloud/link" && method === "POST") {
-                const body = await readJsonBody(req);
-                const link = await this.trustStore.linkLocal({
-                    computerId: requiredString(body.computerId),
-                    accountId: requiredString(body.accountId),
-                    cloudOrigin: requiredString(body.cloudOrigin),
-                    appOrigin: requiredString(body.appOrigin),
-                    meshId: requiredString(body.meshId),
-                    passkey: body.passkey as PinnedPasskeyInput,
-                    assertion: body.assertion as WebAuthnAssertionPayload,
-                    approvalNonce: requiredString(body.approvalNonce),
-                });
-                this.linked();
-                sendJson(200, {
-                    ok: true,
-                    computerId: link.computerId,
-                    meshId: link.meshId,
-                    pinnedPasskeyCount: this.trustStore.getPinnedPasskeyIds().length,
-                });
+                sendJson(200, await this.link(await readJsonBody(req)));
                 return;
             }
             if (pathname === "/cloud/unlink" && method === "POST") {
-                this.unlinked();
+                await this.unlink();
                 sendJson(200, { ok: true });
                 return;
             }
@@ -302,7 +333,7 @@ export class DaemonCloud {
             }
             if (pathname === "/cloud/pin-passkey" && method === "POST") {
                 const body = await readJsonBody(req);
-                const pinned = await this.trustStore.pinPasskeyWithAssertion(body.assertion as WebAuthnAssertionPayload);
+                const pinned = await this.pinPasskey(body.assertion as WebAuthnAssertionPayload);
                 sendJson(200, { ok: true, passkey: pinned });
                 return;
             }
