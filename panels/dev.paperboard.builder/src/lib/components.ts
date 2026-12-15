@@ -161,6 +161,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
                 choices: [
                     { value: "headline", label: () => t("settings.textStyle.headline") },
                     { value: "title", label: () => t("settings.textStyle.title") },
+                    { value: "subheading", label: () => t("settings.textStyle.subheading") },
                     { value: "heading", label: () => t("settings.textStyle.heading") },
                     { value: "body", label: () => t("settings.textStyle.body") },
                     { value: "caption", label: () => t("settings.textStyle.caption") },

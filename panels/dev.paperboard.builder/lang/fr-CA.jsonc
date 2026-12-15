@@ -232,6 +232,7 @@
         "textStyle": {
             "headline": "Grand titre",
             "title": "Titre",
+            "subheading": "Sous-titre",
             "heading": "En-tête",
             "body": "Corps",
             "caption": "Légende"

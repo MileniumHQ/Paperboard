@@ -239,6 +239,16 @@ function read(props: ViewProps) {
 
 const BUTTON: Record<string, PaperButtonVariant> = { primary: "primary", outline: "outline", text: "text", danger: "danger" };
 
+/** Each text style as PaperText: a subheading is a headline's second line, larger than body, in the body's font. */
+const TEXT_STYLE: Record<string, { preset: PaperTextPreset; size?: number }> = {
+    headline: { preset: "headline" },
+    title: { preset: "title" },
+    subheading: { preset: "subtitle", size: 5 },
+    heading: { preset: "heading" },
+    body: { preset: "body" },
+    caption: { preset: "caption" },
+};
+
 const VIEWS: Record<string, Component<ViewProps>> = {
     header: (props) => {
         const r = read(props);
@@ -247,7 +257,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
     text: (props) => {
         const r = read(props);
         return (
-            <PaperText preset={r.choice<PaperTextPreset>("style")} align={r.choice<Align>("align")}>
+            <PaperText {...TEXT_STYLE[r.choice<string>("style")]} align={r.choice<Align>("align")}>
                 {r.text("text")}
             </PaperText>
         );

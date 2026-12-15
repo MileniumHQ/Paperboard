@@ -232,6 +232,7 @@
         "textStyle": {
             "headline": "Titular",
             "title": "Título",
+            "subheading": "Subtítulo",
             "heading": "Encabezado",
             "body": "Cuerpo",
             "caption": "Leyenda"

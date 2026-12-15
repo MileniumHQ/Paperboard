@@ -82,7 +82,7 @@ export function PropControl(props: {
                 <RichTextField label={label()} value={Array.isArray(props.value) ? props.value : []} values={props.values} onChange={props.set} />
             </Match>
             <Match when={props.spec.control === "text"}>
-                <PaperInput fullWidth label={label()} placeholder={label()} value={text()} onInput={(e) => props.set(e.currentTarget.value)} />
+                <PaperInput fullWidth label={label()} value={text()} onInput={(e) => props.set(e.currentTarget.value)} />
             </Match>
             <Match when={props.spec.control === "icon"}>
                 <IconField name={name()} label={label()} value={text()} optional={props.initial === ""} onChange={props.set} />
