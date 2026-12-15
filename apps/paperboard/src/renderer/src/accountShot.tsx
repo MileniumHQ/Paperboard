@@ -5,7 +5,9 @@ import CloudSignIn from "./components/account/CloudSignIn";
 import type { CloudAccountHost } from "./components/account/host";
 import type { ShellAccountState } from "../../shared/shellContract";
 
-export function openAccountShot(section: AccountSectionId | "signin") {
+// "endorse": the Computers section after a removal, waiting for a sign-in to vouch for the mesh again
+export function openAccountShot(shot: AccountSectionId | "signin" | "endorse") {
+    const section = shot === "endorse" ? "computers" : shot;
     const now = Date.now();
     const expiresAt = now + 86_400_000;
     const session = { id: "here", name: "Studio", kind: "desktop" as const, passkeyId: null, createdAt: now, expiresAt, lastSeenAt: now, current: true };
@@ -26,7 +28,7 @@ export function openAccountShot(section: AccountSectionId | "signin") {
         kind: "desktop", webOrigin: "https://example.org", api: null, signedIn: () => section !== "signin", open: done,
         service: {
             state: read, subscribe: read, cancel: read, resume: read, renameSession: read, revokeSession: read, paymentPortal: done, signOut: done,
-            local: async () => ({ meshId: "home", linked: true, needsEndorsement: false, rotationProblem: null, controllers: ["passkey"], grants: [{ grantId: "app", clientName: "Assistant", expiresAt }] }),
+            local: async () => ({ meshId: "home", linked: true, needsEndorsement: shot === "endorse", rotationProblem: null, controllers: ["passkey"], grants: [{ grantId: "app", clientName: "Assistant", expiresAt }] }),
             revokeMcpGrant: done, unlinkMesh: done,
         },
         signIn: {

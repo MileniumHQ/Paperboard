@@ -1,4 +1,4 @@
-import { createSignal, Match, onCleanup, Switch } from "solid-js";
+import { createEffect, createSignal, Match, on, onCleanup, Switch } from "solid-js";
 import { createAction, createPolling, PaperButton, PaperCopyButton, PaperEffect, PaperError, PaperFlex, PaperIcon, PaperLoader, PaperModal, PaperQuote, PaperText, showError } from "@mileniumhq/paperui";
 import type { CloudSignInStartResult } from "../../../../shared/shellContract";
 import type { CloudAccountHost } from "./host";
@@ -14,8 +14,9 @@ type Step = { kind: "failed"; error: string } | { kind: "intro" } | { kind: "cod
 // in happens in the browser, where the passkey is: the app opens Cloud's
 // sign-in page (or hands over its link) and shows a short code, the page shows
 // the same code, and the person approves there only when they match, so a page
-// pretending to be Cloud can't take the session.
-export default function CloudSignIn(props: { open: boolean; onClose: () => void; host: CloudAccountHost; onSignedIn: () => void }) {
+// pretending to be Cloud can't take the session. Signing in again (`again`)
+// skips the intro: the code shows as soon as the sheet opens.
+export default function CloudSignIn(props: { open: boolean; again?: boolean; onClose: () => void; host: CloudAccountHost; onSignedIn: () => void }) {
     const [step, setStep] = createSignal<Step>({ kind: "intro" });
     const start = createAction();
     let active: string | undefined;
@@ -38,6 +39,9 @@ export default function CloudSignIn(props: { open: boolean; onClose: () => void;
                 if (active === id) throw err;
             }
         });
+    createEffect(on(() => props.open && props.again === true, (go) => {
+        if (go) begin();
+    }));
     const code = () => {
         const now = step();
         return now.kind === "code" ? now.started : null;

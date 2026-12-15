@@ -350,9 +350,16 @@ export class DesktopCloudManager {
         }
         this.guard(attempt);
         if (expiresAt <= Date.now()) throw new Error(t("account.signInExpired"));
+        const replaced = this.readSession();
         this.saveSession(session);
         this.finish(attempt, { status: "approved", ...(linkError && { linkError }) });
         this.onStateChanged(this.forShell(state));
+        // signing in again replaces the session this desktop held; Cloud ends that one too
+        if (replaced && replaced.sessionId !== sessionId) {
+            await this.request(okAnswer, "/v1/auth/logout", { method: "POST" }, replaced).catch(() => {
+                // quiet: the new session works; one Cloud didn't end stays in Sessions, where it can be signed out
+            });
+        }
     }
 
     private async link(attempt: Attempt, daemon: LocalDaemon, session: StoredCloudSession, accountId: string, answer: LinkAnswer): Promise<void> {

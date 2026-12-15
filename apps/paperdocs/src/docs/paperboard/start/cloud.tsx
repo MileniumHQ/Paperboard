@@ -27,7 +27,7 @@ export default function CloudDoc() {
             <PaperText preset="subheader" as="h2" id="link">Linking computers</PaperText>
             <PaperText preset="body" as="p">
                 Signing in links the computer you sign in on, with the same passkey, and every computer paired with it links too. Paired computers are always linked together: a computer you pair later links as it joins, and one you remove from your computers is unlinked.
-                Your computers trust only the passkeys they were linked with. To give another passkey access, sign out of the desktop app and sign back in with that passkey. Do this again after unpairing a computer to restore browser access.
+                Your computers trust only the passkeys they were linked with. To give another passkey access, sign out of the desktop app and sign back in with that passkey. After you remove a computer, select <b>Sign in again</b> in <b>Account</b> › <b>Computers</b> to restore browser access.
             </PaperText>
             <PaperText preset="body" as="p">
                 In the desktop app, unlinking from <PaperCode>Account</PaperCode> › <PaperCode>Computers</PaperCode> unlinks a computer and every computer paired with it. Nothing on them is removed.

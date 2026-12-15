@@ -103,6 +103,19 @@ test("one touch links the daemon's mesh, with only main polling and no secret se
 	expect(f.cloud.requests.at(-1)?.body).toMatchObject(f.listing);
 });
 
+test("signing in again ends the session it replaces, and only that one", async () => {
+	const ended: string[] = [];
+	const f = await fixture({ fetchImpl: Object.assign(async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+		if (String(url).endsWith("/v1/auth/logout")) ended.push(new Headers(init?.headers).get("authorization") ?? "");
+		return fetch(url, init);
+	}, fetch) });
+	fs.writeFileSync(f.file, JSON.stringify({ version: 1, origin: f.cloud.url, sessionToken: "old", sessionId: fill(19), expiresAt: Date.now() + 600_000 }));
+	expect(await f.signIn()).toEqual({ status: "approved" });
+	await waitFor("old session ended", () => ended.length > 0);
+	expect(ended).toEqual(["Bearer old"]);
+	expect(JSON.parse(fs.readFileSync(f.file, "utf8")).sessionToken).toBe(fill(12));
+});
+
 test("poll tampering never pins or publishes a computer, even when account sign-in succeeds", async () => {
 	for (const lie of [lies.set("linkAnswer.nonce", fill(18)), lies.set("linkAnswer.publicKeyCose", fill(17, 64)), lies.set("linkAnswer", undefined)]) {
 		const f = await fixture();

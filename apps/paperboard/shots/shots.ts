@@ -45,6 +45,7 @@ export default defineShots({
     scenes: {
         "cloud-signin": account("signin", "B5EN-KJ79"),
         "cloud-computers": account("computers", "Studio"),
+        "cloud-endorse": account("endorse", "Studio"),
         "cloud-apps": account("apps", "Assistant"),
         "cloud-billing": account("billing", "receipt"),
         "cloud-passkeys": account("passkeys", "Mac"),
