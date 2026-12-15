@@ -25,11 +25,16 @@ class RpcFailure extends Error {
     }
 }
 
+export interface McpSessionOptions {
+    /** When set, tools/list only returns matching tools and tools/call refuses all others. */
+    allowTool?: (name: string) => boolean;
+}
+
 export interface BlocksMcp {
     /** serves MCP_PATH, once the request is signed in */
     serveHttp(req: http.IncomingMessage, res: http.ServerResponse): void;
     /** one connection's messages: it cancels its own requests by id, and they all stop when it closes */
-    session(): McpSession;
+    session(opts?: McpSessionOptions): McpSession;
 }
 
 export interface McpSession {
@@ -40,14 +45,14 @@ export interface McpSession {
 
 export function blocksMcp(tools: BlocksTools): BlocksMcp {
     // answers one JSON-RPC message; null for a notification, which has no answer
-    const handle = async (message: unknown, signal: AbortSignal): Promise<Json | null> => {
+    const handle = async (message: unknown, signal: AbortSignal, allowTool?: (name: string) => boolean): Promise<Json | null> => {
         if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") {
             return failure(isObject(message) && isId(message.id) ? message.id : null, -32600, "One JSON-RPC 2.0 request or notification per message");
         }
         if (message.id === undefined) return null;
         if (!isId(message.id)) return failure(null, -32600, "A request's id is a string or a number");
         try {
-            return { jsonrpc: "2.0", id: message.id, result: await answer(message.method, isObject(message.params) ? message.params : {}, signal) };
+            return { jsonrpc: "2.0", id: message.id, result: await answer(message.method, isObject(message.params) ? message.params : {}, signal, allowTool) };
         } catch (err) {
             if (err instanceof RpcFailure) return failure(message.id, err.code, err.message);
             logger.error(`[MCP] ${message.method} failed:`, err);
@@ -55,7 +60,7 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
         }
     };
 
-    const answer = async (method: string, params: Json, signal: AbortSignal): Promise<Json> => {
+    const answer = async (method: string, params: Json, signal: AbortSignal, allowTool?: (name: string) => boolean): Promise<Json> => {
         switch (method) {
             case "initialize": {
                 const asked = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
@@ -69,9 +74,12 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
             case "ping":
                 return {};
             case "tools/list":
-                return { tools: tools.list() };
+                return { tools: allowTool ? tools.list().filter((tool) => allowTool(tool.name)) : tools.list() };
             case "tools/call": {
                 const name = typeof params.name === "string" ? params.name : "";
+                if (allowTool && !allowTool(name)) {
+                    throw new RpcFailure(-32003, `Tool "${name}" is not permitted`);
+                }
                 const args = isObject(params.arguments) ? params.arguments : {};
                 const started = Date.now();
                 const done = await tools.call(name, args, signal);
@@ -110,7 +118,8 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
         });
     };
 
-    const session = (): McpSession => {
+    const session = (opts?: McpSessionOptions): McpSession => {
+        const allowTool = opts?.allowTool;
         const running = new Map<string | number, AbortController>();
         // a notification runs nothing, so nothing stops it
         const never = new AbortController().signal;
@@ -122,12 +131,12 @@ export function blocksMcp(tools: BlocksTools): BlocksMcp {
                     return null;
                 }
                 const id = isObject(message) && isId(message.id) ? message.id : undefined;
-                if (id === undefined) return handle(message, never);
+                if (id === undefined) return handle(message, never, allowTool);
                 if (running.has(id)) return failure(id, -32600, `A request with the id ${JSON.stringify(id)} is still running`);
                 const stop = new AbortController();
                 running.set(id, stop);
                 try {
-                    const answered = await handle(message, stop.signal);
+                    const answered = await handle(message, stop.signal, allowTool);
                     // a cancelled request is answered by nobody, as MCP has it
                     return stop.signal.aborted ? null : answered;
                 } finally {
