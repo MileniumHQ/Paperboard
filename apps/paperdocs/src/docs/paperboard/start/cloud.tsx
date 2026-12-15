@@ -26,8 +26,11 @@ export default function CloudDoc() {
 
             <PaperText preset="subheader" as="h2" id="link">Linking computers</PaperText>
             <PaperText preset="body" as="p">
-                Signing in links the computer you sign in on, with the same passkey. The computers paired with it link too, right away or when they next reach it, and so do computers you pair later.
+                Signing in links the computer you sign in on, with the same passkey, and every computer paired with it links too. Paired computers are always linked together: a computer you pair later links as it joins, and one you remove from your computers is unlinked.
                 Your computers trust only the passkeys they were linked with. Adding a passkey to your account doesn't give it access to them.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                Unlinking from <PaperCode>Account</PaperCode> › <PaperCode>Computers</PaperCode> unlinks a computer and every computer paired with it. Nothing on them is removed.
             </PaperText>
             <PaperText preset="body" as="p">
                 Paired computers linked to the same account exchange encryption keys when they reach each other on your network.
@@ -49,7 +52,7 @@ export default function CloudDoc() {
             <PaperTextList>
                 <li><PaperCode>Account</PaperCode>: your email, signing out, and deleting the account.</li>
                 <li><PaperCode>Subscription</PaperCode> and <PaperCode>Billing</PaperCode>: your plan, your card, and every charge with its receipt.</li>
-                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and unlinking one.</li>
+                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and unlinking them.</li>
                 <li><PaperCode>Devices</PaperCode>: everywhere you're signed in. Rename one, sign it out, or sign out all others.</li>
                 <li><PaperCode>Passkeys</PaperCode>: add, rename and remove them. Your last passkey can't be removed.</li>
                 <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your Paperboard. Revoke one to cut it off.</li>
