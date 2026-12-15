@@ -1,6 +1,7 @@
-// Where a drag over the canvas lands: the nearest place, never inside what
-// is being dragged, and inside only an empty container the pointer is over;
-// and how that place is marked.
+// Where a drag over the canvas lands: in the innermost container under the
+// pointer, at the nearest place there, never inside what is being dragged,
+// and inside only an empty container the pointer is over; and how that place
+// is marked.
 import { describe, expect, it } from "bun:test";
 import { createDocument, createNode, insertNode } from "../src/lib/document";
 import type { PageDocument } from "../src/lib/contract";
@@ -30,11 +31,6 @@ describe("distanceTo", () => {
         expect(Math.round(distanceTo("left", rect, { x: -5, y: 25 }))).toBe(5);
         // past the end of the side, it is the distance to its corner
         expect(Math.round(distanceTo("right", rect, { x: 103, y: 54 }))).toBe(5);
-    });
-
-    it("offers inside only while the pointer is over the container", () => {
-        expect(distanceTo("inside", rect, { x: 10, y: 10 })).toBe(0);
-        expect(distanceTo("inside", rect, { x: 110, y: 10 })).toBe(Infinity);
     });
 
     it("breaks a tie between sides on one line by their middles", () => {
@@ -103,8 +99,37 @@ describe("nearestTarget", () => {
         // below the row, and just above it, is the page
         expect(nearestTarget(doc, rects, { x: 150, y: 250 })).toEqual({ kind: "after", of: row.id });
         expect(nearestTarget(doc, rects, { x: 150, y: 8 })).toEqual({ kind: "before", of: row.id });
-        // just inside the title's edge, it stacks on the title
-        expect(nearestTarget(doc, rects, { x: 150, y: 46 })).toEqual({ kind: "after", of: title.id });
+        // on the row's edge it is still beside the row; further in, it stacks on the title
+        expect(nearestTarget(doc, rects, { x: 150, y: 46 })).toEqual({ kind: "after", of: row.id });
+        expect(nearestTarget(doc, rects, { x: 150, y: 40 })).toEqual({ kind: "after", of: title.id });
+    });
+
+    it("lands in the innermost container, however near an outer place is", () => {
+        // a card holding a caption over a row of one short button, as in a card's actions
+        let doc: PageDocument = createDocument();
+        const card = createNode("card");
+        const caption = createNode("text");
+        const button = createNode("button");
+        const other = createNode("button");
+        doc = insertNode(doc, card, { kind: "inside", of: doc.root.id });
+        doc = insertNode(doc, caption, { kind: "inside", of: card.id });
+        doc = insertNode(doc, button, { kind: "after", of: caption.id });
+        doc = insertNode(doc, other, { kind: "right", of: button.id });
+        const row = doc.root.children![0]!.children![1]!;
+        const rects = new Map<string, Rect>([
+            [doc.root.id, { x: 0, y: 0, width: 400, height: 300 }],
+            [card.id, { x: 10, y: 10, width: 380, height: 120 }],
+            [caption.id, { x: 22, y: 22, width: 356, height: 20 }],
+            [row.id, { x: 22, y: 54, width: 356, height: 40 }],
+            [button.id, { x: 22, y: 54, width: 100, height: 40 }],
+            [other.id, { x: 132, y: 54, width: 100, height: 40 }],
+        ]);
+        // in the row's empty end, near its top and the caption: after the last button
+        expect(nearestTarget(doc, rects, { x: 290, y: 64 })).toEqual({ kind: "right", of: other.id });
+        // in the card, between the caption and the row: the gap between them
+        expect(nearestTarget(doc, rects, { x: 290, y: 45 })).toEqual({ kind: "after", of: caption.id });
+        // on the card's edge: beside the card
+        expect(nearestTarget(doc, rects, { x: 200, y: 127 })).toEqual({ kind: "after", of: card.id });
     });
 
     it("skips a node that wasn't drawn", () => {

@@ -103,8 +103,11 @@
 }
 
 /* Where a drag lands. One marker slides between places, and changes
-   shape on the way: a bar in a slot, or an empty container filled. */
+   shape on the way: a bar in a slot, or an empty container filled. It is
+   drawn over what is carried (nothing between them stacks on its own), as
+   the place aimed at is usually under it; the canvas still clips it. */
 .marker {
+    z-index: calc(var(--paper-z-ghost) + 1);
     transition-property: left, top, width, height;
     transition-duration: var(--paper-short-transition);
     transition-timing-function: var(--paper-ease-standard);

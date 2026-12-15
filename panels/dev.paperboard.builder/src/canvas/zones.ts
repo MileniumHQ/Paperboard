@@ -17,22 +17,25 @@ export interface Rect {
     height: number;
 }
 
-const contains = (box: Rect, point: Point) => point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height;
+/** How far in from a container's edge the pointer must be to be in it, in CSS pixels; on the edge it is still beside it. */
+const EDGE = 6;
+
+/** Whether `point` is in `box`, past its edge. */
+const within = (box: Rect, point: Point) =>
+    point.x >= box.x + EDGE && point.x <= box.x + box.width - EDGE && point.y >= box.y + EDGE && point.y <= box.y + box.height - EDGE;
 
 /**
  * How far `point` is from dropping `kind` around a node drawn at `rect`: from
- * the side it lands on (above, below, left or right), or for inside, 0 while
- * the pointer is in the empty container and out of reach otherwise. A side
- * that lands in the node's own container (above or below in a column, left
- * or right in a row) is a line across that whole container, so `lane`, the
- * container's box, gives its span: below a short button is still below it
- * anywhere across the page. Sides that lie on one line (a row and its first
- * child share a top) go to the one whose middle is nearer.
+ * the side it lands on (above, below, left or right). A side that lands in
+ * the node's own container (above or below in a column, left or right in a
+ * row) is a line across that whole container, so `lane`, the container's
+ * box, gives its span: below a short button is still below it anywhere
+ * across the page. Sides that lie on one line go to the one whose middle is
+ * nearer.
  */
-export function distanceTo(kind: DropKind, rect: Rect, point: Point, lane: Rect = rect): number {
+export function distanceTo(kind: Exclude<DropKind, "inside">, rect: Rect, point: Point, lane: Rect = rect): number {
     const right = rect.x + rect.width;
     const bottom = rect.y + rect.height;
-    if (kind === "inside") return contains(rect, point) ? 0 : Infinity;
     const horizontal = kind === "before" || kind === "after";
     // the side as a segment: a fixed coordinate across, and a span along
     const across = kind === "before" ? rect.y : kind === "after" ? bottom : kind === "left" ? rect.x : right;
@@ -48,30 +51,38 @@ export function distanceTo(kind: DropKind, rect: Rect, point: Point, lane: Rect 
 const alongParent = (kind: DropKind, parent: PageNode) => (kind === "before" || kind === "after") === (axisOf(parent) === "column");
 
 /**
- * The place nearest `point` among every one dropTargets offers around each
- * node drawn in `rects`, or undefined when there is none. A place in a
- * container is offered only while the pointer is in that container's box:
- * outside a row, the pointer means the row's own container, so above or
- * well below a row lands beside the row, not stacked on one of its nodes.
- * The page takes every point. With `dragging`, a node already on the page,
- * no place in its own subtree is offered.
+ * Where a drop at `point` lands, or undefined when nowhere. It lands in the
+ * innermost container the pointer is in (the page takes every point; a
+ * container's edge, EDGE wide, still counts as outside it): inside it when
+ * it is empty, or else at the nearest place dropTargets offers around its
+ * own nodes. So over a row inside a card, a drop goes in the row and never
+ * above it or on the card's other nodes, however near their edges are; to
+ * go above the row, point above it. With `dragging`, a node already on the
+ * page, nothing in its own subtree is offered.
  */
 export function nearestTarget(doc: PageDocument, rects: ReadonlyMap<string, Rect>, point: Point, dragging?: string): DropTarget | undefined {
+    let container = doc.root;
+    for (;;) {
+        const inner = container.children?.find((child) => {
+            const rect = rects.get(child.id);
+            return child.children !== undefined && child.id !== dragging && rect !== undefined && within(rect, point);
+        });
+        if (!inner) break;
+        container = inner;
+    }
+    const containerRect = rects.get(container.id);
+    if (container.children?.length === 0) return dropTargets(doc, container.id, dragging).find((target) => target.kind === "inside");
     let nearest: { target: DropTarget; distance: number } | undefined;
-    const visit = (node: PageNode, parent?: PageNode) => {
+    for (const node of container.children ?? []) {
         const rect = rects.get(node.id);
-        const parentRect = parent && rects.get(parent.id);
-        if (parent && parent !== doc.root && (!parentRect || !contains(parentRect, point))) return;
-        if (rect) {
-            for (const target of dropTargets(doc, node.id, dragging)) {
-                const lane = parent && parentRect && alongParent(target.kind, parent) ? parentRect : rect;
-                const distance = distanceTo(target.kind, rect, point, lane);
-                if (distance < (nearest?.distance ?? Infinity)) nearest = { target, distance };
-            }
+        if (!rect) continue;
+        for (const target of dropTargets(doc, node.id, dragging)) {
+            if (target.kind === "inside") continue;
+            const lane = containerRect && alongParent(target.kind, container) ? containerRect : rect;
+            const distance = distanceTo(target.kind, rect, point, lane);
+            if (distance < (nearest?.distance ?? Infinity)) nearest = { target, distance };
         }
-        node.children?.forEach((child) => visit(child, node));
-    };
-    visit(doc.root);
+    }
     return nearest?.target;
 }
 
