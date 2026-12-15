@@ -166,6 +166,7 @@
         "emptyState": "Message vide",
         "card": "Carte",
         "section": "Section",
+        "navbar": "Barre de navigation",
         "divider": "Séparateur",
         "space": "Espace",
         "page": "Page",
@@ -202,6 +203,8 @@
         "raised": "En relief",
         "border": "Bordure",
         "marker": "Icône de nouvel onglet",
+        "logo": "Logo",
+        "links": "Liens",
         "size": "Taille",
         "direction": "Disposition"
     },
@@ -327,6 +330,12 @@
         "replaceImage": "Remplacer l’image",
         "removeImage": "Retirer l’image",
         "eventPlaceholder": "Nom de l’événement",
+        "links": {
+            "add": "Ajouter un lien",
+            "remove": "Retirer le lien",
+            "label": "Texte du lien",
+            "url": "Adresse du lien"
+        },
         "fill": {
             "custom": "Personnalisé",
             "kind": "Remplissage",

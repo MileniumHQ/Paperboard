@@ -72,6 +72,16 @@ describe("dropping", () => {
         expect(() => insertNode(filled, createNode("text"), { kind: "inside", of: card.id })).toThrow();
     });
 
+    it("lines a navbar's buttons up in its own row", () => {
+        const empty = createDocument();
+        const navbar = createNode("navbar");
+        const sign = createNode("button");
+        let doc = insertNode(empty, navbar, { kind: "inside", of: empty.root.id });
+        doc = insertNode(doc, sign, { kind: "inside", of: navbar.id });
+        expect(outline(insertNode(doc, createNode("button"), { kind: "right", of: sign.id }).root)).toEqual({ page: [{ navbar: ["button", "button"] }] });
+        expect(outline(insertNode(doc, createNode("button"), { kind: "after", of: sign.id }).root)).toEqual({ page: [{ navbar: [{ "stack:column": ["button", "button"] }] }] });
+    });
+
     it("keeps every node it didn't change", () => {
         const { doc, ids } = stacked();
         const next = insertNode(doc, createNode("button"), { kind: "right", of: ids.b });

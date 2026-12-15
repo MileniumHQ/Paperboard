@@ -32,8 +32,9 @@ export const categoryLabel = (category: Category): string =>
  * - valueList: a list value (ValueRef)
  * - image: a picture the owner chooses (editor/images.ts), by its name, or "" for none
  * - background: also a fill of the owner's own (a color, a gradient, a picture)
+ * - links: a navbar's links, each words and an address
  */
-export type ControlKind = "text" | "richText" | "icon" | "choice" | "spacing" | "align" | "background" | "toggle" | "number" | "valueList" | "image";
+export type ControlKind = "text" | "richText" | "icon" | "choice" | "spacing" | "align" | "background" | "toggle" | "number" | "valueList" | "image" | "links";
 
 export interface Choice {
     value: string;
@@ -64,6 +65,8 @@ export interface ComponentSpec {
     props: readonly PropSpec[];
     /** holds other nodes, stacked */
     children?: true;
+    /** its children side by side rather than stacked (a navbar's buttons) */
+    axis?: "row";
     /** fires its node's named event when pressed */
     fires?: true;
     /**
@@ -396,6 +399,24 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         wideTile: true,
         defaults: () => ({ spacing: "roomy", align: "center", background: "front" }),
         props: [spacing, align, background],
+    },
+    {
+        type: "navbar",
+        category: "layout",
+        children: true,
+        axis: "row",
+        bleed: true,
+        label: () => t("components.navbar"),
+        icon: "toolbar",
+        wideTile: true,
+        defaults: () => ({ logo: "", icon: "", title: rich(t("defaults.title")), links: [{ label: t("defaults.link"), url: "" }], background: "transparent" }),
+        props: [
+            { key: "logo", label: () => t("props.logo"), control: "image" },
+            icon,
+            { key: "title", label: () => t("props.title"), control: "richText" },
+            { key: "links", label: () => t("props.links"), control: "links" },
+            background,
+        ],
     },
     {
         type: "divider",

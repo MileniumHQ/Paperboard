@@ -37,7 +37,8 @@ export function createDocument(): PageDocument {
 
 /** The axis a container lays its children out along. */
 export function axisOf(node: PageNode): Axis {
-    return node.type === STACK && node.props.direction === "row" ? "row" : "column";
+    if (node.type === STACK) return node.props.direction === "row" ? "row" : "column";
+    return specOf(node.type).axis ?? "column";
 }
 
 /** What a node is called where people see it: its component's name, and a stack by its axis. */

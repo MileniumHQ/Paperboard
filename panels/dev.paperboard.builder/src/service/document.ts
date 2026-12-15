@@ -1,6 +1,6 @@
 import { t } from "../lang";
 import { ALIGNS, BACKGROUNDS, SPACINGS, specOf, type PropSpec } from "../lib/components";
-import { isFill, isImageName, isRichText, isValueRef, PAGE, STACK, type PageDocument, type PageNode, type PropValue, type ValueType } from "../lib/contract";
+import { isFill, isImageName, isNavLinks, isRichText, isValueRef, PAGE, STACK, type PageDocument, type PageNode, type PropValue, type ValueType } from "../lib/contract";
 
 function accepts(prop: PropSpec, value: PropValue, types: Map<string, ValueType>): boolean {
     switch (prop.control) {
@@ -17,6 +17,8 @@ function accepts(prop: PropSpec, value: PropValue, types: Map<string, ValueType>
             return typeof value === "number" || (isValueRef(value) && types.get(value.value) === "number");
         case "valueList":
             return isValueRef(value) && types.get(value.value) === "list";
+        case "links":
+            return isNavLinks(value);
         case "choice":
             return !!prop.choices?.some((choice) => choice.value === value);
         case "align":

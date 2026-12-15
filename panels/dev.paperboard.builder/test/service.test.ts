@@ -153,16 +153,22 @@ test("pictures read back whole by their own names only, and the ones no page sho
     const page = await create("Gallery");
     const images = join(dir, "files", PANEL_ID, "images");
     mkdirSync(images, { recursive: true });
-    const [shown, behind, dropped] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    const [shown, behind, logo, dropped] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     const bytes = Buffer.alloc(IMAGE_PIECE_BYTES + 10, 7);
     writeFileSync(join(images, shown), bytes);
     writeFileSync(join(images, behind), "a section's fill");
+    writeFileSync(join(images, logo), "a navbar's logo");
     writeFileSync(join(images, dropped), "old");
     writeFileSync(join(images, "notes.txt"), "not Builder's");
     const document = createDocument();
     const image = createNode("image");
     const section = createNode("section");
-    document.root.children = [{ ...image, props: { ...image.props, image: shown } }, { ...section, props: { ...section.props, background: { image: behind } } }];
+    const navbar = createNode("navbar");
+    document.root.children = [
+        { ...navbar, props: { ...navbar.props, logo } },
+        { ...image, props: { ...image.props, image: shown } },
+        { ...section, props: { ...section.props, background: { image: behind } } },
+    ];
     await call("savePage", { id: page, document });
     const pieces = [await call("readImage", { name: shown, offset: 0 }), await call("readImage", { name: shown, offset: IMAGE_PIECE_BYTES })];
     expect(pieces.map((piece) => piece.size)).toEqual([bytes.length, bytes.length]);
@@ -179,6 +185,7 @@ test("pictures read back whole by their own names only, and the ones no page sho
     await start();
     expect(existsSync(join(images, shown))).toBe(true);
     expect(existsSync(join(images, behind))).toBe(true);
+    expect(existsSync(join(images, logo))).toBe(true);
     expect(existsSync(join(images, dropped))).toBe(false);
     expect(existsSync(join(images, "notes.txt"))).toBe(true);
     await call("closePage", { id: page });

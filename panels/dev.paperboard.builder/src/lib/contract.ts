@@ -80,12 +80,16 @@ const fill = shape.either(
 /** A background of the owner's own, over a surface: one color, a gradient of two, or a picture. */
 export type Fill = Infer<typeof fill>;
 
-const propValue = shape.either(shape.text(), shape.number(), shape.boolean(), shape.list(textSegment), valueRef, fill);
+const navLink = shape.object({ label: shape.text(), url: shape.text() });
+/** One of a navbar's links: its words and where it goes. */
+export type NavLink = Infer<typeof navLink>;
+
+const propValue = shape.either(shape.text(), shape.number(), shape.boolean(), shape.list(textSegment), shape.list(navLink), valueRef, fill);
 /**
  * One prop's value: literal text, a number, a toggle, rich text, a value
  * (a number prop showing a number value, a list prop showing a list value),
- * or a background of the owner's own. Which one a prop takes is its
- * control's (lib/components.ts).
+ * a background of the owner's own, or a navbar's links. Which one a prop
+ * takes is its control's (lib/components.ts).
  */
 export type PropValue = Infer<typeof propValue>;
 
@@ -96,6 +100,9 @@ export const isValueRef = (value: PropValue | undefined): value is ValueRef => i
 /** Rich text: every piece literal text or a value (an empty list is either). */
 export const isRichText = (value: PropValue | undefined): value is RichText =>
     Array.isArray(value) && value.every((part) => "text" in part || "value" in part);
+/** A navbar's links (an empty list is either). */
+export const isNavLinks = (value: PropValue | undefined): value is NavLink[] =>
+    Array.isArray(value) && value.every((part) => "label" in part && "url" in part);
 /** A prop holding a background of the owner's own. */
 export const isFill = (value: PropValue | undefined): value is Fill => isObject(value) && !("value" in value);
 

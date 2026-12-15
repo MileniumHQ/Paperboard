@@ -1,6 +1,6 @@
 // One setting of a node, drawn by its control kind (lib/components.ts). A
 // change goes to `set`, which applies it to the page at once.
-import { createEffect, createSignal, For, Match, on, onCleanup, Show, Switch, type JSX } from "solid-js";
+import { createEffect, createSignal, For, Index, Match, on, onCleanup, Show, Switch, type JSX } from "solid-js";
 import {
     cx,
     PaperButton,
@@ -17,7 +17,7 @@ import {
     type PaperColor,
 } from "@mileniumhq/paperui";
 import { ALIGNS, BACKGROUNDS, SPACINGS, type Choice, type PropSpec } from "../lib/components";
-import { GRADIENT_DIRECTIONS, isFill, isRichText, isValueRef, type HexColor, type PropValue, type ValueDefinition } from "../lib/contract";
+import { GRADIENT_DIRECTIONS, isFill, isNavLinks, isRichText, isValueRef, type HexColor, type NavLink, type PropValue, type ValueDefinition } from "../lib/contract";
 import { isPicture, keepImage, pickImage, useImageUrl } from "../editor/images";
 import { RichTextField } from "../fields/RichTextField";
 import { IconField } from "../fields/IconField";
@@ -123,6 +123,9 @@ export function PropControl(props: {
             <Match when={props.spec.control === "background"}>
                 <BackgroundControl label={label()} value={props.value} set={props.set} />
             </Match>
+            <Match when={props.spec.control === "links"}>
+                <LinksControl label={label()} value={isNavLinks(props.value) ? props.value : []} set={props.set} />
+            </Match>
             <Match when={props.spec.control === "toggle"}>
                 <PaperCheckbox label={label()} checked={(props.value ?? props.initial) === true} onChange={(checked) => props.set(checked)} />
             </Match>
@@ -157,6 +160,41 @@ export function PropControl(props: {
                 </Show>
             </Match>
         </Switch>
+    );
+}
+
+/** A navbar's links: each its words and its address, in order; one more added at the end. */
+function LinksControl(props: { label: string; value: NavLink[]; set: (value: PropValue) => void }) {
+    const change = (at: number, link: Partial<NavLink>) => props.set(props.value.map((each, index) => (index === at ? { ...each, ...link } : each)));
+    return (
+        <Labelled label={props.label}>
+            <PaperFlex direction="column" gap="half">
+                <Index each={props.value}>
+                    {(link, at) => (
+                        <PaperFlex direction="row" gap="onefourth" align="center">
+                            <PaperFlex direction="column" gap="onefourth" flex={1} minWidth={0}>
+                                <PaperInput fullWidth aria-label={t("inspector.links.label")} placeholder={t("inspector.links.label")} value={link().label} onInput={(e) => change(at, { label: e.currentTarget.value })} />
+                                <PaperInput fullWidth aria-label={t("inspector.links.url")} placeholder={t("inspector.links.url")} value={link().url} onInput={(e) => change(at, { url: e.currentTarget.value })} />
+                            </PaperFlex>
+                            <PaperButton
+                                size="small"
+                                variant="text"
+                                icon
+                                title={t("inspector.links.remove")}
+                                aria-label={t("inspector.links.remove")}
+                                onClick={() => props.set(props.value.filter((_, index) => index !== at))}
+                            >
+                                <PaperIcon>delete</PaperIcon>
+                            </PaperButton>
+                        </PaperFlex>
+                    )}
+                </Index>
+                <PaperButton size="small" variant="outline" onClick={() => props.set([...props.value, { label: t("defaults.link"), url: "" }])}>
+                    <PaperIcon>add</PaperIcon>
+                    {t("inspector.links.add")}
+                </PaperButton>
+            </PaperFlex>
+        </Labelled>
     );
 }
 

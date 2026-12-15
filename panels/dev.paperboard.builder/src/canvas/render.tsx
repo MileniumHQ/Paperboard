@@ -22,6 +22,7 @@ import {
     PaperList,
     PaperListItem,
     PaperMarkdown,
+    PaperNavbar,
     PaperPageHeader,
     PaperProgress,
     PaperQuote,
@@ -37,7 +38,7 @@ import {
     type PaperRole,
     type PaperTextPreset,
 } from "@mileniumhq/paperui";
-import { isFill, isValueRef, PAGE, STACK, type PageNode, type PropValue } from "../lib/contract";
+import { isFill, isNavLinks, isValueRef, PAGE, STACK, type PageNode, type PropValue } from "../lib/contract";
 import { axisOf, createNode, type Axis } from "../lib/document";
 import { SPACING, specOf, type Align, type Background, type Spacing } from "../lib/components";
 import { useImageUrl } from "../editor/images";
@@ -165,14 +166,27 @@ function flow(spacing: Spacing): JSX.CSSProperties {
 }
 
 /** A container's children, keyed on their ids; while editing, an empty one says what to do. */
-function Children(props: { of: Accessor<PageNode>; spacing: Spacing; align: Align; empty: string }): JSX.Element {
+function Children(props: {
+    of: Accessor<PageNode>;
+    spacing: Spacing;
+    align: Align;
+    /** what an empty one says while edited; without it, an empty one draws nothing (a navbar's buttons) */
+    empty?: string;
+}): JSX.Element {
     const source = useSource();
     const ids = createMemo(() => props.of().children?.map((child) => child.id) ?? [], [], {
         equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
     });
     const axis = () => axisOf(props.of());
     return (
-        <Show when={ids().length > 0} fallback={source.sketch ? <Sketch /> : <Show when={source.editing}>{<EmptyHint text={props.empty} />}</Show>}>
+        <Show
+            when={ids().length > 0}
+            fallback={
+                <Show when={props.empty}>
+                    {(empty) => (source.sketch ? <Sketch /> : <Show when={source.editing}>{<EmptyHint text={empty()} />}</Show>)}
+                </Show>
+            }
+        >
             <For each={ids()}>{(id) => <Node id={id} spacing={props.spacing} align={props.align} axis={axis()} top={props.of().type === PAGE} />}</For>
         </Show>
     );
@@ -456,6 +470,49 @@ const VIEWS: Record<string, Component<ViewProps>> = {
                         </InCard.Provider>
                     </PaperFlex>
                 </section>
+            </MaybeFilled>
+        );
+    },
+    navbar: (props) => {
+        const r = read(props);
+        const links = () => {
+            const value = r.prop("links");
+            return isNavLinks(value) ? value : [];
+        };
+        const logo = useImageUrl(() => (r.prop("logo") as string) || undefined);
+        return (
+            <MaybeFilled fill={r.prop("background")} class={styles.navbarFill}>
+                <div class={styles.navbar} style={{ background: isFill(r.prop("background")) ? "transparent" : SURFACE[r.choice<Background>("background")] }}>
+                    <PaperNavbar
+                        class={styles.navbarBar}
+                        label={r.text("title")}
+                        brand={
+                            <>
+                                <Show when={logo()} fallback={<Show when={r.icon()}>{(icon) => <PaperIcon>{icon()}</PaperIcon>}</Show>}>
+                                    {(src) => <PaperIcon class={styles.logo} src={src()} />}
+                                </Show>
+                                {/* a site's name: a title, at a bar's size */}
+                                <PaperText preset="title" size={5}>
+                                    {r.text("title")}
+                                </PaperText>
+                            </>
+                        }
+                        links={
+                            <Index each={links()}>
+                                {(link) => (
+                                    <PaperButton variant="text" href={link().url || undefined} target="_blank" rel="noopener noreferrer">
+                                        {link().label}
+                                    </PaperButton>
+                                )}
+                            </Index>
+                        }
+                        actions={
+                            <div class={styles.navbarActions} style={flow("normal")}>
+                                <Children of={props.node} spacing="normal" align="end" />
+                            </div>
+                        }
+                    />
+                </div>
             </MaybeFilled>
         );
     },

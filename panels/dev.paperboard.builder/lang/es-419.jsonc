@@ -166,6 +166,7 @@
         "emptyState": "Mensaje vacío",
         "card": "Tarjeta",
         "section": "Sección",
+        "navbar": "Barra de navegación",
         "divider": "Separador",
         "space": "Espacio",
         "page": "Página",
@@ -202,6 +203,8 @@
         "raised": "En relieve",
         "border": "Borde",
         "marker": "Ícono de pestaña nueva",
+        "logo": "Logo",
+        "links": "Enlaces",
         "size": "Tamaño",
         "direction": "Organizar"
     },
@@ -327,6 +330,12 @@
         "replaceImage": "Reemplazar imagen",
         "removeImage": "Quitar imagen",
         "eventPlaceholder": "Nombre del evento",
+        "links": {
+            "add": "Agregar enlace",
+            "remove": "Quitar enlace",
+            "label": "Texto del enlace",
+            "url": "Dirección del enlace"
+        },
         "fill": {
             "custom": "Personalizado",
             "kind": "Relleno",

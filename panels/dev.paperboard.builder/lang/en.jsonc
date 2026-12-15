@@ -185,6 +185,7 @@
         "emptyState": "Empty message",
         "card": "Card",
         "section": "Section",
+        "navbar": "Navbar",
         "divider": "Divider",
         "space": "Space",
         // the page itself, as the breadcrumb and the inspector name it
@@ -225,6 +226,8 @@
         "raised": "Raised",
         "border": "Border",
         "marker": "New-tab icon",
+        "logo": "Logo",
+        "links": "Links",
         "size": "Size",
         "direction": "Arrange"
     },
@@ -366,6 +369,13 @@
         "removeImage": "Remove image",
         // what the When pressed field holds: the event a Blocks flow listens for
         "eventPlaceholder": "Event name",
+        // a navbar's links, each its words and its address, added and removed in the inspector
+        "links": {
+            "add": "Add link",
+            "remove": "Remove link",
+            "label": "Link text",
+            "url": "Link address"
+        },
         // the Background setting's own fill: one color, two colors blending in a direction, or a picture
         "fill": {
             "custom": "Custom",

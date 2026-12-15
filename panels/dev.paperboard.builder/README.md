@@ -8,6 +8,8 @@ Drag PaperUI components onto pages to make a site, a dashboard or a panel's scre
 - **Buttons run flows** - A button fires an event, and a flow in Blocks runs when it's pressed.
 - **Styling** - Each page picks its accent color, corners, font and light or dark look, and under More its own background and card colors, Google Fonts for headings and body text, corner radius, shadows and spacing.
 - **Your own pictures** - An Image shows a picture you choose from your computer or drop on it; a press opens it larger.
+- **Sections and backgrounds** - A Section is a band of the page, edge to edge with its content kept to the page's width. The page, cards, sections and the navbar take a surface, or a background of their own: a color, a two-color gradient, or a picture. What sits on one is recolored so its text reads.
+- **Navbar** - A site's top bar: a logo or icon, a title, links set in the settings, and any buttons dropped into it. On a phone its links go behind a menu button.
 
 ## How it works
 
@@ -15,7 +17,7 @@ A page is a document (`src/lib/contract.ts`): its styling and a tree of nodes un
 
 The Blocks panel and a page talk two ways, each one way only. Blocks sets a page's values ("Set page value"), and the page only shows them. A button fires its event, and Blocks' `When <page> button <button> is pressed` trigger runs. A visitor can't run blocks; they can only press buttons the owner made.
 
-A picture is copied into Builder's files as `images/<uuid>` when it's chosen, and the page reads it back from the service in pieces. Pictures no page shows are deleted when the service starts.
+A picture is copied into Builder's files as `images/<uuid>` when it's chosen, and the page reads it back from the service in pieces. Pictures no page shows (as an Image, a navbar's logo or a background) are deleted when the service starts.
 
 ## Where things are
 

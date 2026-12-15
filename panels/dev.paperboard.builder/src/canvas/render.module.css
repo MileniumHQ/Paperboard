@@ -215,6 +215,40 @@
     margin-inline: auto;
 }
 
+/* A navbar is a site's top bar: its brand, its links, and the buttons
+   dropped into it at its end. On the page itself it runs edge to edge like
+   a section, its bar keeping to the page's width. */
+.navbar {
+    box-sizing: border-box;
+    padding-inline: var(--paper-uigap);
+}
+
+.navbarBar {
+    margin-inline: auto;
+}
+
+.bleed > .navbar,
+.bleed > .navbarFill > .navbar {
+    padding-inline: var(--builder-page-padding);
+}
+
+.bleed > .navbar > .navbarBar,
+.bleed > .navbarFill > .navbar > .navbarBar {
+    max-width: var(--paper-page-width);
+}
+
+.navbarActions {
+    display: flex;
+    align-items: center;
+    gap: var(--builder-gap);
+}
+
+/* a logo picture is drawn at a control's height, its own width */
+.logo {
+    height: var(--paper-control-size-small);
+    width: auto;
+}
+
 /* a library thumbnail: the component at its own size, shrunk, inert, and
    centered in its tile. What has no width of its own (a line, a bar, a
    card) is drawn across the tile instead. */
