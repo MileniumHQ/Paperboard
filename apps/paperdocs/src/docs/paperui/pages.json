@@ -217,6 +217,10 @@
                     "name": "PaperModel",
                     "file": "paper-model"
                 },
+                "papernavbar": {
+                    "name": "PaperNavbar",
+                    "file": "paper-navbar"
+                },
                 "paperpageheader": {
                     "name": "PaperPageHeader",
                     "file": "paper-page-header"

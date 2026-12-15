@@ -58,6 +58,10 @@
         "noMatches": "Aucun résultat",
         "missing": "« {name} » n’est plus disponible"
     },
+    "navbar": {
+        "open": "Ouvrir le menu",
+        "close": "Fermer le menu"
+    },
     "pagination": {
         "label": "Pagination",
         "previous": "Page précédente",

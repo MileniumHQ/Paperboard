@@ -39,6 +39,7 @@ export * from "./components/PaperMediaCard";
 export * from "./components/PaperMenuBar";
 export * from "./components/PaperModal";
 export * from "./components/PaperModel";
+export * from "./components/PaperNavbar";
 export * from "./components/PaperPageBar";
 export * from "./components/PaperPageHeader";
 export * from "./components/PaperPagination";

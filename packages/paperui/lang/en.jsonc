@@ -68,6 +68,11 @@
         // the tooltip on a token that is no longer one of the field's choices; {name} is the token
         "missing": "“{name}” isn't available anymore"
     },
+    // the button that shows a narrow navbar's links
+    "navbar": {
+        "open": "Open menu",
+        "close": "Close menu"
+    },
     "pagination": {
         "label": "Pagination",
         "previous": "Previous page",
