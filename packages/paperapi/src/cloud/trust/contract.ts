@@ -251,6 +251,8 @@ export interface LinkRecord {
     /** the meshes this one was rotated from, newest first */
     lineage: string[];
 }
+/** the most passkeys one mesh trusts */
+export const MESH_PASSKEYS_MAX = 32;
 export interface SignedLinkRecord {
     record: LinkRecord;
     signature: string;
@@ -261,14 +263,14 @@ export const linkRecord: Codec<LinkRecord> = (value, path) => {
         meshId: id,
         epoch: int(0),
         linked: nullable(object({ cloudOrigin: origin, appOrigin: origin, accountId: text(64) })),
-        controllers: list(controller, 32),
+        controllers: list(controller, MESH_PASSKEYS_MAX),
         lineage: list(id, 16),
     })(value, path);
     if (new Set(record.lineage).size !== record.lineage.length || record.lineage.includes(record.meshId)) {
         throw new CloudContractError("malformed", `${path}.lineage`, "a mesh appears twice in its lineage");
     }
     const ids = record.controllers.map((c) => c.credentialId);
-    sortedSet(credentialId, 32)(ids, `${path}.controllers`);
+    sortedSet(credentialId, MESH_PASSKEYS_MAX)(ids, `${path}.controllers`);
     if (record.linked === null && record.controllers.length > 0) throw new CloudContractError("malformed", `${path}.controllers`, "an unlinked record has no controllers");
     return record;
 };

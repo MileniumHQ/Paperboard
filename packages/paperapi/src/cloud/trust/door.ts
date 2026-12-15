@@ -25,9 +25,9 @@ import {
     type LinkPart,
     type LinkRecord,
     linkRecord as linkRecordCodec,
-    type LinkTarget,
     listedComputer as listedComputerCodec,
     MCP_GRANT_MAX_MS,
+    MESH_PASSKEYS_MAX,
     type McpGrant,
     meshInfo as meshInfoCodec,
     type ReportedPasskey,
@@ -667,18 +667,18 @@ export class MeshKey {
     }
 
     /**
-     * Links the mesh, or adds a passkey: the one a link touch pinned. Linking
-     * to the same place adds it to the controllers; linking somewhere else
-     * replaces them.
+     * Links the mesh, or adds a passkey: the one a link touch pinned. The
+     * passkeys already trusted stay; only `removePasskey` and `unlink` take
+     * one out. The target is a label: Cloud picks the account id, so it
+     * never decides which passkeys are kept.
      */
     async link(current: VerifiedLinkRecord, approval: VerifiedLinkApproval, accountId: string): Promise<VerifiedLinkRecord> {
         const record = this.#current(current);
         const approved = Verified.expect(approval, "link_approval");
         if (approved.meshId !== this.meshId) throw new CloudContractError("wrong_target", "approval.meshId", "a touch for another mesh");
-        const target: LinkTarget = { ...approved.target, accountId };
-        const same = record.linked !== null && record.linked.cloudOrigin === target.cloudOrigin && record.linked.appOrigin === target.appOrigin && record.linked.accountId === target.accountId;
-        const kept = same ? record.controllers.filter((c) => c.credentialId !== approved.controller.credentialId) : [];
-        return this.#signRecord({ ...record, epoch: record.epoch + 1, linked: target, controllers: [...kept, approved.controller].sort(byCredential) });
+        const controllers = [...record.controllers.filter((c) => c.credentialId !== approved.controller.credentialId), approved.controller].sort(byCredential);
+        if (controllers.length > MESH_PASSKEYS_MAX) throw new CloudContractError("too_large", "approval.controller", "this mesh trusts as many passkeys as it can");
+        return this.#signRecord({ ...record, epoch: record.epoch + 1, linked: { ...approved.target, accountId }, controllers });
     }
 
     /** takes one passkey out; the last one can't go (unlink instead) */

@@ -206,18 +206,21 @@ describe("linking", () => {
 		expect(await expectTrustUnchanged(trust.read, () => trust.link(proof))).toMatchObject({ code: "wrong_target" });
 	});
 
-	test("another passkey at the same place adds to the controllers; another place replaces them", async () => {
+	test("another passkey adds to the controllers, whatever account Cloud names", async () => {
 		const { cloud, trust, passkey, list } = await setup();
 		await link(cloud, trust);
 		const second = await VirtualPasskey.create("Ed25519", RP.rpId);
 		cleanups.push(installPasskeys([second], ORIGIN));
 		list([{ credentialId: second.credentialId, publicKeyCose: second.publicKeyCose }]);
-		await link(cloud, trust);
-		expect(trust.read().controllers.map((c) => c.credentialId).sort()).toEqual([passkey.credentialId, second.credentialId].sort());
-		expect(trust.read().epoch).toBe(2);
-
+		// Cloud lies about the account: a real touch still only adds its passkey
 		await trust.link(await approve(cloud, trust.state.meshKey.meshId), "acct_2");
-		expect(trust.read()).toMatchObject({ epoch: 3, linked: { accountId: "acct_2" }, controllers: [{ credentialId: second.credentialId }] });
+		const both = [passkey.credentialId, second.credentialId].sort();
+		expect(trust.read()).toMatchObject({ epoch: 2, linked: { accountId: "acct_2" } });
+		expect(trust.read().controllers.map((c) => c.credentialId)).toEqual(both);
+
+		// touching a trusted passkey again keeps the rest
+		await trust.link(await approve(cloud, trust.state.meshKey.meshId), "acct_3");
+		expect(trust.read().controllers.map((c) => c.credentialId)).toEqual(both);
 	});
 });
 
