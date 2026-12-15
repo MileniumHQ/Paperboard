@@ -285,6 +285,12 @@
         "emptyCard": "Drag a component into the card",
         "emptyList": "Choose a list value for its items",
         // a video or audio with no address yet, while it is edited
-        "noAddress": "Add its address in Settings"
+        "noAddress": "Add its address in Settings",
+        // what the page and its nodes are called while it is edited
+        "layout": "Page layout",
+        "row": "Row",
+        "column": "Column",
+        "selected": "{name} selected",
+        "loadFailed": "Couldn't load this page"
     }
 }

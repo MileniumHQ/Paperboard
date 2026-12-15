@@ -1,0 +1,139 @@
+/* The canvas's own chrome: the dotted ground the page sits on, the
+   selection, the hover outline, the drop zones and the name tag. The page
+   itself is PaperUI (render.tsx). */
+
+.scroller {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background-color: var(--paper-surface-sunken);
+    background-image: radial-gradient(var(--paper-border-strong) var(--paper-border-width), transparent var(--paper-border-width));
+    background-size: var(--paper-uigap-double) var(--paper-uigap-double);
+}
+
+.stage {
+    position: relative;
+    display: flex;
+    min-height: 100%;
+    box-sizing: border-box;
+    padding: var(--paper-uigap-double);
+}
+
+.dragging {
+    cursor: grabbing;
+}
+
+/* the page's frame (DeviceFrame) sets its width; the page fills it, under
+   the overlay, with nothing picked as text */
+.frame {
+    user-select: none;
+    isolation: isolate;
+}
+
+.frame > * {
+    flex: 1;
+}
+
+.frame:focus-visible,
+.frame [data-node]:focus-visible {
+    outline: none;
+}
+
+/* While edited, a press lands on a node's box, never on what is in it: no
+   link, button or player inside reacts, and the press picks the innermost
+   node under it (the page, when it lands between nodes). */
+.stage [data-node] * {
+    pointer-events: none;
+}
+
+.stage [data-node] {
+    pointer-events: auto;
+}
+
+/* the node being placed: where it lands, filled in */
+.ghost {
+    position: relative;
+}
+
+.ghost::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--paper-border-radius-half);
+    background: color-mix(in srgb, var(--paper-primary) 18%, transparent);
+    outline: var(--paper-thick-border-width) solid var(--paper-primary);
+}
+
+.overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.box {
+    position: absolute;
+    box-sizing: border-box;
+}
+
+.hover {
+    border: var(--paper-border-width) solid var(--paper-primary);
+    border-radius: var(--paper-border-radius-half);
+    opacity: var(--paper-opacity-soft);
+}
+
+.selection {
+    border: var(--paper-thick-border-width) solid var(--paper-primary);
+    border-radius: var(--paper-border-radius-half);
+}
+
+/* a focused node that isn't the selected one */
+.focus {
+    border: var(--paper-focus-ring);
+    opacity: var(--paper-opacity-soft);
+    border-radius: var(--paper-border-radius-half);
+}
+
+.tag {
+    position: absolute;
+    bottom: 100%;
+    left: calc(-1 * var(--paper-thick-border-width));
+    padding: 0 var(--paper-uigap-half);
+    border-radius: var(--paper-border-radius-half) var(--paper-border-radius-half) 0 0;
+    background: var(--paper-primary);
+    color: var(--paper-on-color);
+    font-family: var(--paper-font-family);
+    font-size: var(--paper-text-size-1);
+    font-weight: var(--paper-weight-semibold);
+    line-height: var(--paper-leading-normal);
+    white-space: nowrap;
+}
+
+/* a place it can land: a slot along a side, or the whole of an empty container */
+.zone {
+    border: var(--paper-thick-border-width) dashed var(--paper-primary);
+    border-radius: var(--paper-border-radius-pill);
+}
+
+.zoneAcross {
+    height: var(--paper-uigap-half);
+    transform: translateY(-50%);
+}
+
+.zoneAlong {
+    width: var(--paper-uigap-half);
+    transform: translateX(-50%);
+}
+
+.zoneInside {
+    border-radius: var(--paper-border-radius-half);
+}
+
+.announce {
+    /* paper-literal-ok: screen readers skip a live region with no size */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
