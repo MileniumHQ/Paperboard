@@ -30,7 +30,7 @@ export function RichTextField(props: {
             options={options()}
             color="panel-blocks"
             listLabel={t("fields.richText.pickerLabel")}
-            emptyText={t("fields.noValues")}
+            emptyText={t("values.none")}
             onChange={(next) => props.onChange(tokensToRichText(next))}
         />
     );

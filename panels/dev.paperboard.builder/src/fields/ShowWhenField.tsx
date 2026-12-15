@@ -182,7 +182,7 @@ export function ShowWhenField(props: ShowWhenFieldProps) {
                 when={props.value}
                 fallback={
                     <Show when={props.values.length === 0}>
-                        <PaperText preset="hint">{t("fields.noValues")}</PaperText>
+                        <PaperText preset="hint">{t("values.none")}</PaperText>
                     </Show>
                 }
             >
