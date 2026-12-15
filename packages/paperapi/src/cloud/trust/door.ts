@@ -953,10 +953,14 @@ export async function readListings(opts: { computers: Untrusted; meshes: Untrust
     }
     const live = new Map(meshes.filter((m) => !replaced.has(m.meshId)).map((m) => [m.meshId, m]));
     const listings: VerifiedListing[] = [];
+    const seen = new Set<string>();
     for (const [i, computer] of computers.entries()) {
+        const path = `computers[${i}]`;
+        // Cloud keeps one row per computer: one listed twice is a lie about where it is
+        if (seen.has(computer.computerId)) throw new CloudContractError("malformed", `${path}.computerId`, "listed twice");
+        seen.add(computer.computerId);
         const mesh = live.get(computer.meshId);
         if (!mesh) continue;
-        const path = `computers[${i}]`;
         if (computer.computerId !== (await computerIdOf(computer.identityPublicKey))) throw new CloudContractError("wrong_target", `${path}.computerId`, "not its key's computer");
         await ed25519Verify(mesh.meshPublicKey, computer.memberCert, canonBytes("pb-member-v2", memberFields(mesh.meshId, computer.computerId, computer.identityPublicKey, computer.name)), `${path}.memberCert`);
         listings.push(mint("listing", { computer, mesh }));

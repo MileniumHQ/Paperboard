@@ -630,6 +630,8 @@ describe("sessions", () => {
 		// Cloud swapping the labels, or naming one computer with another's key, is a lie the door refuses
 		expect(await code(() => listed([{ ...desk.listing, name: "Server" }, { ...serverListing, name: "Desk" }], [desk.mesh]))).toBe("bad_signature");
 		expect(await code(() => listed([{ ...serverListing, computerId: desk.computerId }], [desk.mesh]))).toBe("wrong_target");
+		// one computer listed twice, as if in two places at once
+		expect(await code(() => listed([desk.listing, desk.listing], [desk.mesh]))).toBe("malformed");
 		// a certificate is for one key's own computer
 		expect(await code(() => trust.state.meshKey.certifyMember(desk.computerId, server.daemonKey, "Desk"))).toBe("wrong_target");
 	});
