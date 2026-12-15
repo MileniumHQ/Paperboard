@@ -199,6 +199,19 @@ export interface CloudDeviceApprovalPoll {
     sessionToken?: string;
     sessionId?: string;
     expiresAt?: number;
+    /** the owner's passkey signing the computer's link challenge, as they approved; the computer checks it itself */
+    linkAssertion?: WebAuthnAssertionPayload;
+}
+
+/** What the approval page shows about a sign-in waiting for it. */
+export interface CloudDeviceApprovalInfo {
+    approvalId: string;
+    deviceName: string;
+    kind: "desktop" | "mobile";
+    userCode: string;
+    expiresAt: number;
+    /** a computer's link challenge for the passkey to sign as the person approves; desktops send one */
+    linkChallenge?: string;
 }
 
 export interface WebAuthnRegistrationPayload {

@@ -213,6 +213,5 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         "cloud:pollSignIn": ({ approvalId }) => cloud().pollSignIn(approvalId),
         "cloud:signOut": () => cloud().signOut(),
         "cloud:action": (req) => cloud().performAction(req),
-        "cloud:linkMesh": (args) => cloud().linkLocalMesh(args),
     };
 }

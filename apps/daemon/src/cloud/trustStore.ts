@@ -20,6 +20,8 @@ import { isRecord, readStateFileSync, writeJsonAtomicSync } from "../core/storag
 import { ensurePrivateDir } from "../core/paths";
 
 export const CLOUD_TRUST_FILE = "cloud_trust.json";
+/** as long as Cloud keeps a device sign-in open */
+const LINK_CHALLENGE_TTL_MS = 10 * 60 * 1000;
 
 export interface PinnedPasskey {
     id: string;
@@ -359,9 +361,11 @@ export class CloudTrustStore {
         };
     }
 
+    // the owner signs it in the browser as they approve the app's sign-in, so
+    // it lasts as long as that sign-in can
     issueLinkChallenge() {
         this.linkGeneration++;
-        this.linkChallenge = freshChallenge();
+        this.linkChallenge = freshChallenge(LINK_CHALLENGE_TTL_MS);
         return { ...this.linkChallenge };
     }
 
@@ -468,8 +472,8 @@ export class CloudTrustStore {
     }
 }
 
-function freshChallenge() {
-    return { challenge: base64UrlEncode(randomBytes(32)), expiresAt: Date.now() + 120_000 };
+function freshChallenge(ttlMs = 120_000) {
+    return { challenge: base64UrlEncode(randomBytes(32)), expiresAt: Date.now() + ttlMs };
 }
 
 function webOrigin(raw: string): string {

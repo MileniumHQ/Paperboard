@@ -1,5 +1,5 @@
 import { createSignal, Match, onCleanup, Switch } from "solid-js";
-import { createAction, createPolling, PaperButton, PaperCopyButton, PaperEffect, PaperFlex, PaperIcon, PaperLoader, PaperModal, PaperQuote, PaperText } from "@mileniumhq/paperui";
+import { createAction, createPolling, PaperButton, PaperCopyButton, PaperEffect, PaperFlex, PaperIcon, PaperLoader, PaperModal, PaperQuote, PaperText, showError } from "@mileniumhq/paperui";
 import type { CloudSignInStartResult } from "../../../../shared/shellContract";
 import type { CloudAccountHost } from "./host";
 import banner from "../../assets/cloud/plans-banner.svg";
@@ -83,10 +83,12 @@ function Waiting(props: { started: CloudSignInStartResult; host: CloudAccountHos
     let done = false;
     const stop = createPolling(async () => {
         if (done) return;
-        const { status } = await props.host.signIn!.poll(props.started.approvalId);
+        const { status, linkError } = await props.host.signIn!.poll(props.started.approvalId);
         if (done || status === "pending") return;
         done = true;
         stop();
+        // signed in either way; a computer that didn't link says why
+        if (linkError) showError(t("account.linkFailed"), linkError);
         if (status === "approved") props.onApproved();
         else props.onEnded(status);
     }, POLL_MS);

@@ -15,8 +15,6 @@ const SECRETS = [
     "call cloud:state.sessions",
     "call cloud:action.state.session",
     "call cloud:action.state.sessions",
-    "call cloud:linkMesh.state.session",
-    "call cloud:linkMesh.state.sessions",
     // a panel's own sign-in redirect, carrying its code, handed to that panel's frame
     "call panel-loopback-redirect.url",
     "push cloud-state-changed.session",

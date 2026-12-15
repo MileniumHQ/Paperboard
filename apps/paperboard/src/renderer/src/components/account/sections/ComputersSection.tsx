@@ -1,5 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
-import { createAction, PaperBadge, PaperButton, PaperEmptyState, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperPage, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
+import { PaperBadge, PaperButton, PaperEmptyState, PaperFlex, PaperList, PaperListItem, PaperPage, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
 import type { CloudComputer } from "@mileniumhq/paperapi/cloud";
 import { useAccount } from "../accountContext";
 import ConfirmModal from "../ConfirmModal";
@@ -19,25 +19,15 @@ function formatOs(raw: string): string {
 /** The Account menu's Computers section: the computers linked to the account, which you reach from anywhere. */
 export default function ComputersSection() {
     const account = useAccount();
-    const link = createAction();
     const [unlinking, setUnlinking] = createSignal<CloudComputer | null>(null);
     const linked = (computerId: string) => account.state.computers.some((c) => c.id === computerId);
 
     return (
         <PaperPage>
-            <PaperSectionHeader icon="devices" title={t("account.sections.computers")}>
-                <Show when={account.host.linkComputer}>
-                    {(linkComputer) => (
-                        <PaperButton size="small" variant="primary" busy={link.busy()} onClick={() => void link.run(t("account.linkFailed"), async () => account.apply(await linkComputer()()))}>
-                            <PaperIcon>add_link</PaperIcon>
-                            {t("account.linkMesh")}
-                        </PaperButton>
-                    )}
-                </Show>
-            </PaperSectionHeader>
+            <PaperSectionHeader icon="devices" title={t("account.sections.computers")} />
             <Show
                 when={account.state.computers.length > 0}
-                fallback={<PaperEmptyState icon="devices" title={t("account.noComputers")} description={account.host.linkComputer ? t("account.noComputersHint") : t("account.noComputersElsewhere")} />}
+                fallback={<PaperEmptyState icon="devices" title={t("account.noComputers")} description={account.host.signIn ? t("account.noComputersHint") : t("account.noComputersElsewhere")} />}
             >
                 <PaperList selectable={false} standalone>
                     <For each={account.state.computers}>

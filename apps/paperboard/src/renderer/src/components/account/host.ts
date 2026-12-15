@@ -43,8 +43,6 @@ export interface CloudAccountHost {
      * change notifies, even one equal to the last.
      */
     pushed?: Accessor<CloudAccountState | null | undefined>;
-    /** links the computer this app runs with to the account; only where one runs beside it */
-    linkComputer?: () => Promise<CloudAccountState>;
     /** the desktop's sign-in, which a browser approves */
     signIn?: {
         start: () => Promise<CloudSignInStartResult>;
@@ -119,7 +117,6 @@ export async function startDesktopCloud(): Promise<void> {
         },
         signedIn,
         pushed,
-        linkComputer: async () => (await ipc.invoke("cloud:linkMesh", undefined)).state,
         signIn: {
             start: () => ipc.invoke("cloud:startSignIn"),
             poll: (approvalId) => ipc.invoke("cloud:pollSignIn", { approvalId }),

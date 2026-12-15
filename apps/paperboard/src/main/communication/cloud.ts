@@ -6,8 +6,9 @@
 // - Never exposes sessionToken or pollToken to the renderer process.
 // - Handles device-flow sign-in (opening verificationUrl in default browser;
 //   main alone polls Cloud and the renderer reads what it found), authenticated
-//   desktop actions, and local daemon mesh linking (pinning only the passkey
-//   that signs this daemon’s challenge).
+//   desktop actions, and linking this computer as part of signing in: the
+//   browser's approval signs the daemon's challenge with the owner's passkey,
+//   and the daemon pins only that passkey.
 
 import * as fs from "fs";
 import * as os from "os";
@@ -17,6 +18,7 @@ import type {
     CloudAccountState,
     CloudDeviceApprovalPoll,
     CloudDeviceApprovalStart,
+    WebAuthnAssertionPayload,
 } from "@mileniumhq/paperapi/cloud";
 import { ensurePrivateDir, getLocalDir } from "daemon/core/paths";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "daemon/core/storage";
@@ -28,12 +30,9 @@ import { t } from "../../shared/lang";
 import type {
     CloudActionAnswer,
     CloudActionRequest,
-    CloudLinkMeshArgs,
-    CloudLinkMeshResult,
     CloudSignInPollResult,
     CloudSignInStartResult,
 } from "../../shared/shellContract";
-import { approveComputerLink } from "./cloudPasskey";
 import { checkCloudAnswer } from "../../shared/cloudAnswer";
 import connectionPool from "./papercrane/ConnectionPool";
 import { pushToShells } from "./shellPush";
@@ -57,6 +56,10 @@ interface PendingApproval {
     expiresAt: number;
     /** what main last heard from Cloud; an ended one stays readable until the code expires */
     status: CloudSignInPollResult["status"];
+    /** why this computer didn't link, though the sign-in went through */
+    linkError?: string;
+    /** the computer whose link challenge the approval signs */
+    daemon: LocalDaemon;
     timer: ReturnType<typeof setInterval> | null;
     checking: boolean;
 }
@@ -102,8 +105,6 @@ export interface DesktopCloudDeps {
     requestTimeoutMs?: number;
     /** Reaches the local daemon (defaults to the connection pool's local computer). */
     localDaemon?: () => Promise<LocalDaemon>;
-    /** Asks the owner's passkey to sign the daemon's link challenge (defaults to the app's prompt). */
-    approveLink?: typeof approveComputerLink;
 }
 
 async function poolDaemon(): Promise<LocalDaemon> {
@@ -270,15 +271,25 @@ export class DesktopCloudManager {
         }
     }
 
-    /** Starts phishing-resistant device-flow sign-in and tries to open verificationUrl in the default browser; the sheet shows it too. */
+    /**
+     * Starts phishing-resistant device-flow sign-in and tries to open
+     * verificationUrl in the default browser; the sheet shows it too. The
+     * approval carries this computer's link challenge, so the passkey that
+     * approves it links the computer too.
+     */
     async startSignIn(): Promise<CloudSignInStartResult> {
         const origin = this.requireOrigin();
+        const daemon = await (this.deps.localDaemon ?? poolDaemon)();
+        const challengeRes = await this.localFetch(daemon, "link/challenge", { method: "POST" });
+        if (!challengeRes.ok) throw new Error(t("account.errors.computerStatus", { status: challengeRes.status }));
+        const { challenge } = await challengeRes.json() as { challenge: string };
         const started = await this.cloudFetch<CloudDeviceApprovalStart>("/v1/auth/device/start", {
             method: "POST",
             requireAuth: false,
             body: JSON.stringify({
                 deviceName: os.hostname(),
                 kind: "desktop",
+                linkChallenge: challenge,
             }),
         });
 
@@ -294,6 +305,7 @@ export class DesktopCloudManager {
             pollToken: started.pollToken,
             expiresAt: started.expiresAt,
             status: "pending",
+            daemon,
             timer: null,
             checking: false,
         };
@@ -321,10 +333,11 @@ export class DesktopCloudManager {
         };
     }
 
-    private endApproval(entry: PendingApproval, status: CloudSignInPollResult["status"]): void {
+    private endApproval(entry: PendingApproval, status: CloudSignInPollResult["status"], linkError?: string): void {
         if (entry.timer) clearInterval(entry.timer);
         entry.timer = null;
         entry.status = status;
+        entry.linkError = linkError;
     }
 
     // ended sign-ins are kept until their code expires, so a late read still finds them
@@ -341,21 +354,25 @@ export class DesktopCloudManager {
             this.endApproval(entry, "expired");
             return;
         }
-        const origin = this.requireOrigin();
+        // one check at a time, linking included: the session is handed out once
         entry.checking = true;
-        let poll: CloudDeviceApprovalPoll;
         try {
-            poll = await this.cloudFetch<CloudDeviceApprovalPoll>(
-                `/v1/auth/device/poll?approvalId=${encodeURIComponent(entry.approvalId)}`,
-                {
-                    method: "GET",
-                    requireAuth: false,
-                    headers: { "X-Poll-Token": entry.pollToken },
-                },
-            );
+            await this.checkApprovalOnce(entry);
         } finally {
             entry.checking = false;
         }
+    }
+
+    private async checkApprovalOnce(entry: PendingApproval): Promise<void> {
+        const origin = this.requireOrigin();
+        const poll = await this.cloudFetch<CloudDeviceApprovalPoll>(
+            `/v1/auth/device/poll?approvalId=${encodeURIComponent(entry.approvalId)}`,
+            {
+                method: "GET",
+                requireAuth: false,
+                headers: { "X-Poll-Token": entry.pollToken },
+            },
+        );
         // signed out or started over meanwhile
         if (this.pending.get(entry.approvalId) !== entry || entry.status !== "pending") return;
 
@@ -368,7 +385,17 @@ export class DesktopCloudManager {
                 sessionId: poll.sessionId,
                 expiresAt: poll.expiresAt ?? Date.now() + 30 * 24 * 60 * 60 * 1000,
             });
-            this.endApproval(entry, "approved");
+            let linkError: string | undefined;
+            try {
+                if (!poll.linkAssertion) throw new Error(t("account.errors.linkNotSigned"));
+                await this.linkComputer(entry.daemon, poll.linkAssertion);
+            } catch (err) {
+                // quiet: signed in either way; the sheet shows why the computer didn't link
+                linkError = err instanceof Error ? err.message : String(err);
+                logger.warn("[Cloud] couldn't link this computer after sign-in:", linkError);
+            }
+            if (this.pending.get(entry.approvalId) !== entry) return;
+            this.endApproval(entry, "approved", linkError);
             try {
                 this.onStateChanged(await this.getState());
             } catch (err) {
@@ -384,8 +411,8 @@ export class DesktopCloudManager {
     pollSignIn(approvalId: string): CloudSignInPollResult {
         const entry = this.pending.get(approvalId);
         if (!entry) return { status: "expired" };
-        if (entry.status === "pending" && entry.expiresAt <= Date.now()) this.endApproval(entry, "expired");
-        return { status: entry.status };
+        if (entry.status === "pending" && !entry.checking && entry.expiresAt <= Date.now()) this.endApproval(entry, "expired");
+        return { status: entry.status, ...(entry.linkError && { linkError: entry.linkError }) };
     }
 
     private dropApprovals(): void {
@@ -508,19 +535,17 @@ export class DesktopCloudManager {
     }
 
     /**
-     * Links the local daemon (and its mesh) to the signed-in Cloud account,
-     * pinning only the passkey that signs this daemon’s challenge.
+     * Links the computer to the account just signed in, pinning only the
+     * passkey that signed its challenge as the owner approved the sign-in.
      */
-    async linkLocalMesh(args?: CloudLinkMeshArgs): Promise<CloudLinkMeshResult> {
+    private async linkComputer(daemon: LocalDaemon, assertion: WebAuthnAssertionPayload): Promise<void> {
         const origin = this.requireOrigin();
         const appOrigin = this.getConfig().appOrigin ?? origin;
         const currentSession = this.readSession();
         const accountState = await this.accountFetch<CloudAccountState>("/v1/account", { method: "GET" });
-        if (!accountState.passkeys.length) {
-            throw new Error(t("account.errors.noPasskeys"));
-        }
+        const passkey = accountState.passkeys.find((key) => key.id === assertion.id);
+        if (!passkey) throw new Error(t("account.errors.noPasskeys"));
 
-        const daemon = await (this.deps.localDaemon ?? poolDaemon)();
         const statusRes = await this.localFetch(daemon, "status");
         if (!statusRes.ok) {
             throw new Error(t("account.errors.computerStatus", { status: statusRes.status }));
@@ -532,27 +557,12 @@ export class DesktopCloudManager {
             meshId?: string | null;
         };
 
-        const challengeRes = await this.localFetch(daemon, "link/challenge", { method: "POST" });
-        if (!challengeRes.ok) throw new Error(t("account.errors.computerStatus", { status: challengeRes.status }));
-        const { challenge } = await challengeRes.json() as { challenge: string };
-        const assertion = await (this.deps.approveLink ?? approveComputerLink)(
-            appOrigin,
-            challenge,
-            accountState.passkeys.map((key) => key.id),
-        );
-        if (!currentSession || this.readSession()?.sessionId !== currentSession.sessionId) {
-            throw new Error(t("account.errors.signedOut"));
-        }
-        const passkey = accountState.passkeys.find((key) => key.id === assertion.id);
-        if (!passkey) throw new Error(t("account.errors.noPasskeys"));
-
         const computerId = daemonStatus.localComputerId;
         const existingMeshId =
-            args?.meshId ||
             (daemonStatus.accountId === accountState.account.id && daemonStatus.meshId) ||
             accountState.computers.find((c) => c.meshId)?.meshId ||
             `m-${crypto.randomBytes(8).toString("hex")}`;
-        const name = args?.computerName || daemon.name || os.hostname();
+        const name = daemon.name || os.hostname();
         // a computer the account already had keeps its Cloud link if this one fails
         const wasLinked = accountState.computers.some((c) => c.id === computerId);
 
@@ -574,7 +584,7 @@ export class DesktopCloudManager {
         );
 
         try {
-            if (this.readSession()?.sessionId !== currentSession.sessionId) throw new Error(t("account.errors.signedOut"));
+            if (!currentSession || this.readSession()?.sessionId !== currentSession.sessionId) throw new Error(t("account.errors.signedOut"));
             if (linked.computerId !== computerId) throw new Error(t("account.errors.reauth"));
             const pinRes = await this.localFetch(daemon, "link", {
                 method: "POST",
@@ -601,16 +611,6 @@ export class DesktopCloudManager {
             if (!wasLinked) await this.forgetHalfLink(linked.computerId);
             throw err;
         }
-
-        const refreshed = await this.accountFetch<CloudAccountState>("/v1/account", { method: "GET" });
-        this.onStateChanged(refreshed);
-
-        return {
-            computerId,
-            meshId: existingMeshId,
-            pinnedPasskeyCount: 1,
-            state: refreshed,
-        };
     }
 
     // Cloud listed a computer that never took its link: take it back off, so

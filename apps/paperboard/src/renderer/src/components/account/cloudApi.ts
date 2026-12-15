@@ -8,6 +8,7 @@
 import type {
     CloudAccountState,
     CloudComputer,
+    CloudDeviceApprovalInfo,
     CloudDeviceApprovalPoll,
     CloudDeviceApprovalStart,
     CloudPlan,
@@ -162,12 +163,18 @@ export function createCloudApi(options: CloudApiOptions) {
         devicePoll: (approvalId: string, pollToken: string) =>
             request<CloudDeviceApprovalPoll>("GET", `/v1/auth/device/poll?approvalId=${encodeURIComponent(approvalId)}`, undefined, { "x-poll-token": pollToken }),
         deviceInfo: (approvalId: string) =>
-            request<{ approvalId: string; deviceName: string; kind: "desktop" | "mobile"; userCode: string; expiresAt: number }>(
+            request<CloudDeviceApprovalInfo>(
                 "GET",
                 `/v1/auth/device/info?approvalId=${encodeURIComponent(approvalId)}`,
             ),
-        deviceApprove: (approvalId: string, userCode: string, approve: boolean) =>
-            request<{ ok: true }>("POST", "/v1/auth/device/approve", { approvalId, userCode, approve }),
+        /** a desktop's approval carries its link challenge signed by the passkey; a denial or a phone's carries none */
+        deviceApprove: (approvalId: string, userCode: string, approve: boolean, linkAssertion?: WebAuthnAssertionPayload) =>
+            request<{ ok: true }>("POST", "/v1/auth/device/approve", {
+                approvalId,
+                userCode,
+                approve,
+                ...(linkAssertion && { linkAssertion: linkAssertion as unknown as Json }),
+            }),
 
         renamePasskey: (id: string, name: string) => state(request("PATCH", `/v1/account/passkeys/${encodeURIComponent(id)}`, { name })),
         /** null when it was the passkey this session signed in with: Cloud signed it out */

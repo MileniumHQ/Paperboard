@@ -175,6 +175,8 @@ export interface CloudSignInStartResult {
 
 export interface CloudSignInPollResult {
     status: "pending" | "approved" | "denied" | "expired";
+    /** signed in, but this computer didn't link: why */
+    linkError?: string;
 }
 
 export type CloudActionRequest =
@@ -191,18 +193,6 @@ export type CloudActionRequest =
 /** the account as a change left it, or nothing to say */
 export type CloudActionAnswer = { state: CloudAccountState } | null;
 
-export interface CloudLinkMeshArgs {
-    meshId?: string;
-    computerName?: string;
-}
-
-export interface CloudLinkMeshResult {
-    computerId: string;
-    meshId: string;
-    /** Main prompts locally and hands the proof directly to the daemon. */
-    pinnedPasskeyCount: 1;
-    state: CloudAccountState;
-}
 
 // ─── Channels ───────────────────────────────────────────────────────────────
 
@@ -242,7 +232,6 @@ export const SHELL_CALLS = {
     "cloud:pollSignIn": { browser: true },
     "cloud:signOut": { browser: true },
     "cloud:action": { browser: true },
-    "cloud:linkMesh": { browser: true },
 
     "app-update-state": {},
     "update-queue": {},
@@ -374,7 +363,6 @@ export interface ShellCallContract {
     "cloud:pollSignIn": { args: { approvalId: string }; answer: CloudSignInPollResult };
     "cloud:signOut": { args: void; answer: void };
     "cloud:action": { args: CloudActionRequest; answer: CloudActionAnswer };
-    "cloud:linkMesh": { args: CloudLinkMeshArgs | undefined; answer: CloudLinkMeshResult };
 
     "app-update-state": { args: void; answer: AppUpdateState };
     "update-queue": { args: void; answer: UpdateQueueState };
