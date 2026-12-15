@@ -1,8 +1,9 @@
-// The library's Pages: every page in order, one row each. Pick one to open
-// it, drag to reorder, close with its button (asked first: closing deletes
-// the page), and a right-click or long press for Rename and Delete. The
-// keyboard has F2 to rename, Delete to delete, and Alt with an arrow to move
-// the open page along.
+// The library's Pages: every page in order, one row each, and a page whose
+// file can't be read marked so (opened, it says why). Pick one to open it,
+// drag to reorder, close with its button (asked first: closing deletes the
+// page), and a right-click or long press for Rename and Delete. The keyboard
+// has F2 to rename, Delete to delete, and Alt with an arrow to move the open
+// page along.
 import { createSignal, For } from "solid-js";
 import { PaperButton, PaperContextMenu, PaperContextMenuItem, PaperIcon, PaperList, PaperListItem, useContextMenuState } from "@mileniumhq/paperui";
 import { useEditor } from "../editor";
@@ -71,9 +72,10 @@ export function PagesList() {
                 <For each={actions.pages()}>
                     {(page) => (
                         <PaperListItem
-                            icon="web"
+                            icon={page.error === undefined ? "web" : "error"}
                             value={page.id}
                             title={page.name}
+                            description={page.error === undefined ? undefined : t("pages.broken")}
                             onBeforeClose={(e) => {
                                 // the row leaves when the service's pages do, not when its button is pressed
                                 e.preventDefault();

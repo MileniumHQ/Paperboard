@@ -33,7 +33,11 @@
         "node": "Invalid component “{type}” ({id}).",
         "prop": "Invalid setting “{key}” on “{type}”.",
         "image": "Builder has no image by that name.",
-        "imageTooBig": "An image can be up to {size} MB."
+        "imageTooBig": "An image can be up to {size} MB.",
+        // a page whose saved file is damaged; {error} is what is wrong with it
+        "unreadable": "This page's file couldn't be read: {error}",
+        // the name of a damaged page whose own name couldn't be read
+        "unreadableName": "Unreadable page"
     },
     "start": {
         "failed": "Builder could not start",
@@ -62,7 +66,9 @@
         "createFailed": "Couldn't make a page",
         "renameFailed": "Couldn't rename the page",
         "deleteFailed": "Couldn't delete the page",
-        "reorderFailed": "Couldn't move the page"
+        "reorderFailed": "Couldn't move the page",
+        // under a damaged page's name in the Pages list
+        "broken": "Can't be read"
     },
     "images": {
         // the kind of file the picker asks for

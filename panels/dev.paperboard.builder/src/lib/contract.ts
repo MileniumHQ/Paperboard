@@ -218,7 +218,12 @@ const pageDocument = shape.object({
 /** Everything a page is: its values, its look and its tree of nodes. */
 export type PageDocument = Infer<typeof pageDocument>;
 
-const pageSummary = shape.object({ id: shape.text(), name: shape.text() });
+const pageSummary = shape.object({
+    id: shape.text(),
+    name: shape.text(),
+    /** why the page's file couldn't be read, for a broken page: it can only be moved and deleted */
+    error: shape.optional(shape.text()),
+});
 /** A page as the Pages list shows it. */
 export type PageSummary = Infer<typeof pageSummary>;
 

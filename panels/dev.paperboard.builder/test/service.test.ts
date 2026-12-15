@@ -222,3 +222,36 @@ test("a dropped picture arrives in order, within its limit, and never over anoth
     expect(existsSync(join(images, `${big}.part`))).toBe(false);
     expect(existsSync(join(images, big))).toBe(false);
 });
+
+test("a page whose file breaks is listed with why, keeps every picture, and can still be deleted", async () => {
+    const good = await create("Good");
+    const [garbled, invalid] = [crypto.randomUUID(), crypto.randomUUID()];
+    const folder = join(dir, "files", PANEL_ID);
+    writeFileSync(join(folder, `page-${garbled}.json`), "{ not json");
+    writeFileSync(join(folder, `page-${invalid}.json`), JSON.stringify({ name: "Shop", created: 1, document: { values: [] }, values: {} }));
+    const unseen = crypto.randomUUID();
+    writeFileSync(join(folder, "images", unseen), "maybe the broken page's");
+    await stop();
+    await start();
+    const pages = async () => (await rpc.ok("blocks:call", stateRead(PANEL_ID))).result.pages as { id: string; name: string; error?: string }[];
+    const broken = (await pages()).filter((page) => page.error !== undefined);
+    expect(broken.map(({ id, name }) => ({ id, name })).sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+        [{ id: garbled, name: "Unreadable page" }, { id: invalid, name: "Shop" }].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+    expect(broken.every((page) => page.error!.startsWith("This page's file couldn't be read: "))).toBe(true);
+    // the good page works as before, and Blocks only offers pages it can use
+    expect((await call("loadPage", { id: good })).root.children).toEqual([]);
+    expect(await block("value.list-pages")).not.toContain(invalid);
+    await expect(call("loadPage", { id: invalid })).rejects.toThrow("This page's file couldn't be read");
+    await expect(call("savePage", { id: invalid, document: createDocument() })).rejects.toThrow("This page's file couldn't be read");
+    // nothing a broken page might show goes while it is there
+    expect(existsSync(join(folder, "images", unseen))).toBe(true);
+    await call("closePage", { id: garbled });
+    await call("closePage", { id: invalid });
+    expect((await pages()).some((page) => page.error !== undefined)).toBe(false);
+    expect(existsSync(join(folder, `page-${invalid}.json`))).toBe(false);
+    await stop();
+    await start();
+    expect(existsSync(join(folder, "images", unseen))).toBe(false);
+    await call("closePage", { id: good });
+});

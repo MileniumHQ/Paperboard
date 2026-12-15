@@ -7,7 +7,9 @@ import { buttonEvents, validateDocument } from "./document";
 
 // One atomic workspace write commits both the document and its live data.
 // Only reordering writes order.json. Closed ids there are ignored, and pages
-// created since that reorder follow it in creation order.
+// created since that reorder follow it in creation order. A page whose file
+// can't be read at start is listed as broken, with why: it can be reordered
+// and closed, and everything else on it is refused with that error.
 const savedPage = shape.object({
     name: shape.text(),
     created: shape.number(),
@@ -15,6 +17,13 @@ const savedPage = shape.object({
     values: builderContract.keyed.values,
 });
 type Page = Infer<typeof savedPage>;
+/** A page whose file couldn't be read: what of its name and place could be, and why. */
+interface Broken {
+    name: string;
+    created: number;
+    error: string;
+}
+const isBroken = (entry: Page | Broken): entry is Broken => "error" in entry;
 const filename = (id: string) => `page-${id}.json`;
 const ORDER = "order.json";
 
@@ -37,8 +46,22 @@ function wrongType(type: ValueData["type"], name: string) {
     }
 }
 
+/** A stored page, checked whole; throws what is wrong with it. */
+function check(page: unknown, name: string): Page {
+    const problem = savedPage.check(page, name, true);
+    if (problem) throw new Error(problem);
+    const checked = page as Page;
+    pageName(checked.name);
+    validateDocument(checked.document);
+    for (const [key, data] of Object.entries(checked.values)) {
+        const { type } = definition(checked, key);
+        if (type !== data.type) throw wrongType(type, key);
+    }
+    return checked;
+}
+
 export class Pages {
-    private readonly pages = new Map<string, Page>();
+    private readonly pages = new Map<string, Page | Broken>();
     private readonly writes = new KeyedQueue();
     private readonly listing = new SerialQueue();
     private created = 0;
@@ -61,45 +84,66 @@ export class Pages {
         for (const { id, page } of stored) {
             this.created = Math.max(this.created, page.created);
             this.pages.set(id, page);
-            this.ctx.keyed.values.set(id, page.values);
+            if (!isBroken(page)) this.ctx.keyed.values.set(id, page.values);
         }
         this.publish();
     }
 
-    private async open(id: string) {
+    /** The page stored under `id`, or why it can't be. */
+    private async open(id: string): Promise<{ id: string; page: Page | Broken }> {
         const name = filename(id);
-        const page = await config.get<Page>(PANEL_ID, name);
-        const problem = savedPage.check(page, name, true);
-        if (problem) throw new Error(problem);
-        pageName(page.name);
-        validateDocument(page.document);
-        for (const [key, data] of Object.entries(page.values)) {
-            const { type } = definition(page, key);
-            if (type !== data.type) throw wrongType(type, key);
+        let page: unknown;
+        try {
+            page = await config.get<unknown>(PANEL_ID, name);
+            return { id, page: check(page, name) };
+        } catch (err) {
+            const stored = (page ?? {}) as Partial<Record<keyof Page, unknown>>;
+            return {
+                id,
+                page: {
+                    name: typeof stored.name === "string" && stored.name.trim() ? stored.name.trim() : t("service.unreadableName"),
+                    created: typeof stored.created === "number" && Number.isFinite(stored.created) ? stored.created : 0,
+                    error: t("service.unreadable", { error: err instanceof Error ? err.message : String(err) }),
+                },
+            };
         }
-        return { id, page };
     }
 
-    /** every page's document */
+    /** whether every page was read: only then do their documents name every picture kept */
+    complete() {
+        return !Array.from(this.pages.values()).some(isBroken);
+    }
+
+    /** every readable page's document */
     documents() {
-        return Array.from(this.pages.values(), (page) => page.document);
+        return Array.from(this.pages.values()).flatMap((page) => (isBroken(page) ? [] : [page.document]));
     }
 
     name(id: string) {
         return this.page(id).name;
     }
 
+    /** the pages Blocks can use: every readable one, in order */
     summaries() {
-        return Array.from(this.pages, ([id, { name }]) => ({ id, name }));
+        return Array.from(this.pages).flatMap(([id, page]) => (isBroken(page) ? [] : [{ id, name: page.name }]));
     }
 
     private publish() {
-        this.ctx.setState({ pages: this.summaries() });
+        const pages = Array.from(this.pages, ([id, page]) => (isBroken(page) ? { id, name: page.name, error: page.error } : { id, name: page.name }));
+        this.ctx.setState({ pages });
     }
 
-    private page(id: string) {
+    /** a page that exists, broken or not */
+    private entry(id: string) {
         const page = this.pages.get(id);
         if (!page) throw new Error(t("service.page", { id }));
+        return page;
+    }
+
+    /** a page that exists and could be read; a broken one throws why it couldn't */
+    private page(id: string) {
+        const page = this.entry(id);
+        if (isBroken(page)) throw new Error(page.error);
         return page;
     }
 
@@ -117,7 +161,7 @@ export class Pages {
 
     close(id: string) {
         return this.writes.run(id, () => this.listing.run(async () => {
-            this.page(id);
+            this.entry(id);
             await config.set(null, PANEL_ID, filename(id));
             this.pages.delete(id);
             this.ctx.keyed.values.delete(id);
@@ -130,7 +174,7 @@ export class Pages {
             if (ids.length !== this.pages.size || new Set(ids).size !== ids.length || ids.some((id) => !this.pages.has(id))) throw new Error(t("service.order"));
             await config.set(ids, PANEL_ID, ORDER);
             for (const id of ids) {
-                const page = this.page(id);
+                const page = this.entry(id);
                 this.pages.delete(id);
                 this.pages.set(id, page);
             }

@@ -32,7 +32,9 @@
         "node": "Composant « {type} » non valide ({id}).",
         "prop": "Paramètre « {key} » non valide pour « {type} ».",
         "image": "Builder n’a aucune image de ce nom.",
-        "imageTooBig": "Une image peut faire jusqu’à {size} Mo."
+        "imageTooBig": "Une image peut faire jusqu’à {size} Mo.",
+        "unreadable": "Le fichier de cette page n’a pas pu être lu : {error}",
+        "unreadableName": "Page illisible"
     },
     "start": {
         "failed": "Builder n’a pas pu démarrer",
@@ -59,7 +61,8 @@
         "createFailed": "Impossible de créer une page",
         "renameFailed": "Impossible de renommer la page",
         "deleteFailed": "Impossible de supprimer la page",
-        "reorderFailed": "Impossible de déplacer la page"
+        "reorderFailed": "Impossible de déplacer la page",
+        "broken": "Illisible"
     },
     "images": {
         // the kind of file the picker asks for

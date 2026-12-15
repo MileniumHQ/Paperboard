@@ -13,7 +13,8 @@ export default definePanelService({
     async onInit(ctx) {
         pages = new Pages(ctx);
         await pages.init();
-        await sweepImages(pages.documents());
+        // a page that couldn't be read may show pictures no other page does: none go until every page reads
+        if (pages.complete()) await sweepImages(pages.documents());
         await blocks.register(() => builderBlocks(pages));
     },
     calls: {

@@ -32,7 +32,9 @@
         "node": "Componente “{type}” no válido ({id}).",
         "prop": "Ajuste “{key}” no válido en “{type}”.",
         "image": "Builder no tiene una imagen con ese nombre.",
-        "imageTooBig": "Una imagen puede tener hasta {size} MB."
+        "imageTooBig": "Una imagen puede tener hasta {size} MB.",
+        "unreadable": "No se pudo leer el archivo de esta página: {error}",
+        "unreadableName": "Página ilegible"
     },
     "start": {
         "failed": "Builder no pudo iniciar",
@@ -59,7 +61,8 @@
         "createFailed": "No se pudo crear una página",
         "renameFailed": "No se pudo cambiar el nombre de la página",
         "deleteFailed": "No se pudo eliminar la página",
-        "reorderFailed": "No se pudo mover la página"
+        "reorderFailed": "No se pudo mover la página",
+        "broken": "No se puede leer"
     },
     "images": {
         // the kind of file the picker asks for
