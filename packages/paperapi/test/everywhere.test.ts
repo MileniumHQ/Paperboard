@@ -245,6 +245,16 @@ describe("another computer's mirror", () => {
         expect(writes).toBe(0);
     });
 
+    test("a computer going off, after it was first listed, is followed", async () => {
+        const { all, set } = await open(() => ({ items: [], done: false }));
+        const far = () => all.computers().find((c) => c.id === "far");
+        expect(far()?.online).toBe(true);
+        set(COMPUTERS.map((c) => (c.id === "far" ? { ...c, online: false } : c)));
+        server.emit(PEERS_EVENT, {});
+        await waitFor("far to be off", () => far()?.online === false);
+        all.dispose();
+    });
+
     test("what is kept fits in a config file: a list too big beside the others is left out", async () => {
         const two = [...COMPUTERS, { id: "near", name: "Near", icon: "dns", isThis: false, online: true }];
         const { all, set } = await open(() => ({ items: ["small"], done: false }));

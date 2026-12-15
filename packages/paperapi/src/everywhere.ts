@@ -267,7 +267,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         }
         for (const computer of computers) {
             const known = watched.get(computer.id);
-            if (known) known.entry = { ...known.entry, name: computer.name, icon: computer.icon };
+            if (known) known.entry = { ...known.entry, name: computer.name, icon: computer.icon, online: computer.online };
             else watched.set(computer.id, watch(computer));
         }
         order = computers.map((computer) => computer.id);
