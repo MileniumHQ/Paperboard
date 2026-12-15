@@ -1,8 +1,7 @@
-// The Library beside the canvas: a rail of
-// categories (the built-ins, then each panel by its icon, then Paperboard's
-// own), and over the
-// block list a header with the computer whose panels it shows (with several),
-// the category, how many blocks it has, a search, and for a panel with
+// The Library beside the canvas: a rail of categories that always shows
+// (the built-ins, then each panel by its icon, then Paperboard's own; one
+// opens its blocks), and over the block list a header with the computer
+// whose panels it shows (with several), the category, how many blocks it has, a search, and for a panel with
 // projects, which one. The list itself is Blockly's flyout
 // (libraryFlyout.ts), drawn under this header.
 import { For, Show } from "solid-js";
