@@ -17,6 +17,7 @@ export * from "./components/PaperConsole";
 export * from "./components/PaperContextMenu";
 export * from "./components/PaperCopyButton";
 export * from "./components/PaperEditor";
+export * from "./components/PaperEditorBar";
 export * from "./motion/PaperEffect";
 export * from "./components/PaperEmptyState";
 export * from "./components/PaperError";

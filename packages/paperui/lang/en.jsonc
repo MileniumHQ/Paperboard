@@ -20,6 +20,9 @@
         // what a screen reader hears when a button flashes its check
         "done": "Done"
     },
+    "editorBar": {
+        "renameFailed": "Couldn't rename"
+    },
     "copyButton": {
         "copy": "Copy",
         "failed": "Couldn't copy"

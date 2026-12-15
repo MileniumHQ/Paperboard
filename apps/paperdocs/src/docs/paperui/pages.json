@@ -133,6 +133,10 @@
                     "name": "PaperEffect",
                     "file": "paper-effect"
                 },
+                "papereditorbar": {
+                    "name": "PaperEditorBar",
+                    "file": "paper-editor-bar"
+                },
                 "paperemptystate": {
                     "name": "PaperEmptyState",
                     "file": "paper-empty-state"

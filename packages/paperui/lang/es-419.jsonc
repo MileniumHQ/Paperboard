@@ -19,6 +19,9 @@
     "button": {
         "done": "Listo"
     },
+    "editorBar": {
+        "renameFailed": "No se pudo cambiar el nombre"
+    },
     "copyButton": {
         "copy": "Copiar",
         "failed": "No se pudo copiar"
