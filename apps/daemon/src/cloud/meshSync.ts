@@ -175,8 +175,10 @@ export class CloudMeshSync {
         if (this.running || this.unreadable) return;
         this.running = true;
         const tick = () => {
-            if (!this.opts.trustStore.isLinked() || this.opts.trustStore.needsEndorsement()) return;
-            this.syncOnce().catch((err) => {
+            if (!this.opts.trustStore.isLinked()) return;
+            // a mesh no passkey endorsed here isn't published: only a rotation sealed to this computer can bring the endorsement
+            const pass = this.opts.trustStore.needsEndorsement() ? this.takeRotations() : this.syncOnce();
+            pass.catch((err) => {
                 // quiet: the paired computers still keep each other up directly; this tries again next tick
                 logger.warn("[CloudMeshSync] mesh facts didn't go through Cloud:", err instanceof Error ? err.message : String(err));
             });

@@ -5,6 +5,7 @@
 // the signed link record, the pinned passkeys or the revoked grants.
 import "testkit/setup";
 import { dataDir } from "testkit/fs";
+import { waitFor } from "testkit/wait";
 import { everyLie, expectTrustUnchanged, forgedRotation, lies, lyingCloud, VirtualPasskey, installPasskeys, type LyingCloud } from "testkit/lyingCloud";
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as fs from "fs";
@@ -914,6 +915,35 @@ describe("trust through Cloud alone", () => {
         rotations.splice(0, rotations.length, await a.sealRotation(b.sealPublicKey(), []));
         expect(await syncB.takeRotations()).toBe(true);
         rotations.splice(0, rotations.length, sealed);
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
+    });
+
+    test("a computer handed the rotated mesh before a passkey endorsed it hears the endorsement through Cloud", async () => {
+        const { a, b, owner, device, rotations, facts, syncB } = await overCloud();
+        await a.rotateMesh();
+        await hand(a, b, "sync");
+        expect(b.needsEndorsement()).toBe(true);
+        // from here a and b meet only through Cloud
+        await linkGenuinely(a, owner, device);
+        const sealed = await a.sealRotation(b.sealPublicKey(), []);
+        expect(sealed).not.toBeNull();
+
+        // one Cloud garbled changes nothing
+        rotations.push(sealed);
+        facts.lie(`GET /v1/computers/${b.computerId()}/rotations`, lies.set("rotations.0.ciphertext", (sealed as { iv: string }).iv));
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
+
+        // b's own tick looks for it: a computer waiting on an endorsement doesn't publish, but it still listens
+        syncB.start();
+        try {
+            await waitFor("b to hear the endorsement", () => !b.needsEndorsement());
+        } finally {
+            syncB.stop();
+        }
+        expect(b.meshView().meshId).toBe(a.meshView().meshId);
+        expect(await a.sealRotation(b.sealPublicKey(), [])).not.toBeNull();
+        expect(await b.sealRotation(a.sealPublicKey(), [])).not.toBeNull();
+        // heard once
         await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
     });
 

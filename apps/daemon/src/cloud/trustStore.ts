@@ -540,18 +540,24 @@ export class CloudTrustStore {
      * new mesh by one this mesh trusts, and it settles as a paired computer's
      * would. Who the sealer says is in the mesh goes to `takeMembers` first,
      * as a paired computer's lines come before its mesh: nothing that follows
-     * the new mesh lists or seals to a computer the rotation took out. A
-     * rotation this computer already holds, or one it moved past, isn't
-     * opened. Whether anything changed.
+     * the new mesh lists or seals to a computer the rotation took out. The
+     * mesh this computer is on, handed over before a passkey endorsed it, is
+     * opened for that endorsement; one it holds endorsed, or one it moved
+     * past, isn't opened. Whether anything changed.
      */
     takeRotation(sealed: Untrusted, takeMembers: (members: Untrusted) => void): Promise<boolean> {
         return this.serial(async () => {
             const mine = this.current();
             const offeredId = decode(sealedRotation, sealed, "rotation").meshId;
             const { lineage } = Verified.expect(mine.record, "link_record").record;
-            if (offeredId === mine.meshKey.meshId || lineage.includes(offeredId)) return false;
+            const sameMesh = offeredId === mine.meshKey.meshId;
+            if ((sameMesh && mine.endorsement !== null) || lineage.includes(offeredId)) return false;
             const opened = await openMeshRotation({ sealed, sealKey: this.ownSeal(), current: mine.record });
             takeMembers(opened.members);
+            if (sameMesh) {
+                await this.#take({ ...mine, record: await settleRelayedRecord(mine, opened.mesh.record), endorsement: opened.endorsement });
+                return true;
+            }
             const offered: Mesh = { ...opened.mesh, secret: opened.secret, endorsement: opened.endorsement, rotatedHere: false, removedHere: mine.removedHere };
             const settled = await settleMesh(mine, { ...offered, removedHere: [] });
             if (settled.kept === "current") return false;
