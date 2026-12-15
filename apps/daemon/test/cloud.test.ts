@@ -337,19 +337,14 @@ describe("Linking paired computers", () => {
             const facts = { name: "Beta", os: "linux", arch: "x64", daemonVersion: "1.0.0" };
             const ready: string[] = [];
             let bLinked = 0;
-            const linkerA = new CloudPeerLinker({ trustStore: storeA, ownId: () => "comp-a", ownFacts: () => facts, onReady: (id) => ready.push(id), onLinked: () => {}, fetchImpl: cloud });
-            const linkerB = new CloudPeerLinker({ trustStore: storeB, ownId: () => "comp-b", ownFacts: () => facts, onReady: () => {}, onLinked: () => bLinked++, fetchImpl: cloud });
+            const linkerA = new CloudPeerLinker({ trustStore: storeA, ownId: () => "comp-a", ownFacts: () => facts, onReady: (id) => ready.push(id), onLinked: () => undefined, fetchImpl: cloud });
+            const linkerB = new CloudPeerLinker({ trustStore: storeB, ownId: () => "comp-b", ownFacts: () => facts, onReady: () => undefined, onLinked: () => bLinked++, fetchImpl: cloud });
 
             // Cloud refuses (unlinked by hand): nothing's handed over, and it isn't asked again at once
-            const warn = spyOn(console, "warn").mockImplementation(() => {});
-            try {
-                linkerA.hear("comp-b", linkerB.say("comp-a"), false);
-                await waitFor("Cloud's answer", () => enrolled.length === 1);
-                linkerA.hear("comp-b", linkerB.say("comp-a"), false);
-                expect(linkerA.say("comp-b")).toEqual({});
-            } finally {
-                warn.mockRestore();
-            }
+            linkerA.hear("comp-b", linkerB.say("comp-a"), false);
+            await waitFor("Cloud's answer", () => enrolled.length === 1);
+            linkerA.hear("comp-b", linkerB.say("comp-a"), false);
+            expect(linkerA.say("comp-b")).toEqual({});
             expect(enrolled).toHaveLength(1);
 
             // signing in again clears it: the next join goes through
@@ -417,7 +412,7 @@ describe("Linking paired computers", () => {
                 return;
             }
             relayed.push(computer);
-            relay.handleUpgrade(req, socket, head, () => {});
+            relay.handleUpgrade(req, socket, head, (ws) => relay.emit("connection", ws));
         });
         await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
         const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
