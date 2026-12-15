@@ -24,11 +24,13 @@ import {
 	SealKey,
 	sealMeshRotation,
 	settleMesh,
+	supersededAfter,
 	type Session,
 	type SessionTranscript,
 	startSession,
 	untrusted,
 	Verified,
+	type VerifiedComputer,
 	type VerifiedLinkApproval,
 	type VerifiedLinkRecord,
 	verifyComputer,
@@ -37,7 +39,7 @@ import {
 	verifyMcpGrant,
 	verifySessionTouch,
 } from "@mileniumhq/paperapi/cloud/trust";
-import { everyLie, expectTrustUnchanged, installPasskeys, lies, lyingCloud, lyingRelay, type LyingCloud, type Tamper, tampers, VirtualPasskey } from "../src/lyingCloud";
+import { everyLie, expectTrustUnchanged, installPasskeys, lies, lyingCloud, lyingRelay, meshOfItsOwn, type LyingCloud, type Tamper, tampers, VirtualPasskey } from "../src/lyingCloud";
 
 const ORIGIN = "https://app.paperboard.dev";
 const CLOUD = "https://api.paperboard.dev";
@@ -286,7 +288,7 @@ describe("removed passkeys", () => {
 		for (let i = 0; i < 3; i++) {
 			await expectTrustUnchanged(trust.read, async () => {
 				const record = await verifyLinkRecord({ signed: await call(cloud, "GET /v1/mesh/record"), meshKey: trust.state.meshKey });
-				const settled = await settleMesh({ ...trust.state, removedHere: [] }, { meshKey: trust.state.meshKey, record, removedHere: [] });
+				const settled = await settleMesh({ ...trust.state, removedHere: [], endorsement: null }, { meshKey: trust.state.meshKey, record, removedHere: [], endorsement: null });
 				expect(settled.kept).toBe("current");
 				trust.state = settled;
 			});
@@ -329,6 +331,8 @@ test("a Cloud value can't stand in for a proof, at compile time or at run time",
 describe("sessions", () => {
 	interface Ends {
 		client: Session;
+		/** the computer as the browser's door verified it */
+		computer: VerifiedComputer;
 		daemon: Session;
 		/** what each end's dispatch got */
 		toDaemon: unknown[];
@@ -356,11 +360,11 @@ describe("sessions", () => {
 	}
 
 	/** what a browser reads of Cloud's listing: only what the door certified */
-	async function listed(computers: unknown[], meshes: unknown[], superseded: string[] = []) {
+	async function listed(computers: unknown[], meshes: unknown[], superseded: readonly string[] = []) {
 		return readListings({ computers: untrusted(computers), meshes: untrusted(meshes), superseded });
 	}
 	async function listingOf(desk: { listing: unknown; mesh: unknown }) {
-		const [listing] = (await listed([desk.listing], [desk.mesh])).listings;
+		const [listing] = await listed([desk.listing], [desk.mesh]);
 		if (!listing) throw new Error("not listed");
 		return listing;
 	}
@@ -404,6 +408,7 @@ describe("sessions", () => {
 
 		const { hello, pending } = await startSession(desk.computerId);
 		let session: Session | null = null;
+		let computer: VerifiedComputer | null = null;
 		const early: string[] = [];
 		const client = new Promise<Session>((resolve, reject) => {
 			let answered = false;
@@ -411,7 +416,7 @@ describe("sessions", () => {
 				if (!answered) {
 					answered = true;
 					try {
-						session = await pending.finish({
+						({ session, computer } = await pending.finish({
 							daemonHello: untrusted(JSON.parse(raw)),
 							listing: await listingOf(desk),
 							passkeys: untrusted(desk.passkeys),
@@ -419,7 +424,7 @@ describe("sessions", () => {
 							dispatch: (body) => toClient.push(body),
 							transmit: send(relay.client),
 							now: NOW,
-						});
+						}));
 						for (const frame of early.splice(0)) await session.receive(untrusted(JSON.parse(frame)), NOW);
 						resolve(session);
 					} catch (err) {
@@ -434,7 +439,7 @@ describe("sessions", () => {
 		});
 		send(relay.client)(hello);
 		const [c, d] = await Promise.all([client, daemon]);
-		return { client: c, daemon: d, toDaemon, toClient, daemonReceives, clientReceives, relay };
+		return { client: c, computer: computer!, daemon: d, toDaemon, toClient, daemonReceives, clientReceives, relay };
 	}
 
 	/** waits for every relay delivery and every receive it started */
@@ -595,7 +600,7 @@ describe("sessions", () => {
 		};
 		const check = async (over: Partial<typeof s>) => {
 			const o = { ...s, ...over };
-			const [listing] = (await listed([o.computer], [o.mesh])).listings;
+			const [listing] = await listed([o.computer], [o.mesh]);
 			if (!listing) throw new CloudContractError("wrong_target", "computer", "not listed");
 			return verifyComputer({ transcript: o.transcript, helloSignature: o.helloSignature, assertion: o.assertion, passkeys: untrusted(o.passkeys), listing, rp: RP });
 		};
@@ -626,7 +631,7 @@ describe("sessions", () => {
 		const server = await computer(passkey, trust, desk.mesh.endorsements[0]);
 		const serverListing = { ...server.listing, name: "Server", memberCert: await trust.state.meshKey.certifyMember(server.computerId, server.daemonKey, "Server") };
 		const both = await listed([desk.listing, serverListing], [desk.mesh]);
-		expect(both.listings.map((l) => Verified.expect(l, "listing").computer.name)).toEqual(["Desk", "Server"]);
+		expect(both.map((l) => Verified.expect(l, "listing").computer.name)).toEqual(["Desk", "Server"]);
 		// Cloud swapping the labels, or naming one computer with another's key, is a lie the door refuses
 		expect(await code(() => listed([{ ...desk.listing, name: "Server" }, { ...serverListing, name: "Desk" }], [desk.mesh]))).toBe("bad_signature");
 		expect(await code(() => listed([{ ...serverListing, computerId: desk.computerId }], [desk.mesh]))).toBe("wrong_target");
@@ -636,21 +641,43 @@ describe("sessions", () => {
 		expect(await code(() => trust.state.meshKey.certifyMember(desk.computerId, server.daemonKey, "Desk"))).toBe("wrong_target");
 	});
 
-	test("a mesh an unpair replaced is never offered again, even when Cloud lists it alone", async () => {
-		const { trust, desk, passkey } = await linked();
+	test("a mesh an unpair replaced is never offered again once the browser reached the new one, even when Cloud lists it alone", async () => {
+		const { trust, desk, passkey, cloud } = await linked();
 		const old = { ...desk };
-		// the others rotate after an unpair; the removed computer keeps the old mesh's key and listing
+		// the others rotate after an unpair, and the passkey endorses the new mesh; the removed computer keeps the old mesh's key and listing
 		const rotated = new Trust(await trust.state.meshKey.rotate(trust.state.record));
-		const stays = await computer(passkey, rotated, desk.mesh.endorsements[0]);
+		const stays = await computer(passkey, rotated, Verified.expect(await link(cloud, rotated), "link_approval").endorsement);
 		const both = await listed([old.listing, stays.listing], [old.mesh, stays.mesh]);
-		expect(both.listings.map((l) => Verified.expect(l, "listing").mesh.meshId)).toEqual([rotated.state.meshKey.meshId]);
-		expect(both.superseded).toEqual([trust.state.meshKey.meshId]);
-		// later, Cloud shows only the old mesh: the browser remembers
-		expect((await listed([old.listing], [old.mesh], both.superseded)).listings).toEqual([]);
-		expect((await listed([old.listing], [old.mesh])).listings).toHaveLength(1);
+		expect(both.map((l) => Verified.expect(l, "listing").mesh.meshId)).toEqual([rotated.state.meshKey.meshId]);
+		// later, Cloud shows only the old mesh: a browser that opened the new one remembers
+		const ends = await open(rotated, stays);
+		const superseded = supersededAfter(ends.computer, []);
+		expect(superseded).toEqual([trust.state.meshKey.meshId]);
+		expect(await listed([old.listing], [old.mesh], superseded)).toEqual([]);
+		expect(await listed([old.listing], [old.mesh])).toHaveLength(1);
 		// a record that isn't the mesh's own can't add a lineage, or hide one
 		const forged = { ...stays.mesh, linkRecord: old.mesh.linkRecord };
 		expect(await code(() => listed([stays.listing], [forged]))).toBe("wrong_target");
+	});
+
+	test("a lying Cloud can't name a live mesh as replaced, or make the browser forget an old one", async () => {
+		const { trust, desk, passkey, cloud } = await linked();
+		const old = { ...desk };
+		const rotated = new Trust(await trust.state.meshKey.rotate(trust.state.record));
+		const stays = await computer(passkey, rotated, Verified.expect(await link(cloud, rotated), "link_approval").endorsement);
+		const superseded = supersededAfter((await open(rotated, stays)).computer, []);
+		// a record of Cloud's own naming the live mesh: only that mesh's key could hand over from it
+		const naming = await meshOfItsOwn([rotated.state.meshKey.meshId]);
+		expect(await code(() => listed([stays.listing], [stays.mesh, naming], superseded))).toBe("wrong_target");
+		// meshes of its own, each rotated from more of its own, fill a lineage the browser never learns from
+		const flood = [];
+		for (let i = 0; i < 4; i++) {
+			let made = await MeshKey.create();
+			for (let hop = 0; hop < 16; hop++) made = await made.meshKey.rotate(made.record);
+			flood.push({ meshId: made.meshKey.meshId, meshPublicKey: made.meshKey.publicKey, linkRecord: Verified.expect(made.record, "link_record"), endorsements: [] });
+		}
+		expect(await listed([stays.listing], [stays.mesh, ...flood], superseded)).toHaveLength(1);
+		expect(await listed([old.listing], [old.mesh], superseded)).toEqual([]);
 	});
 
 	test("a lying Cloud listing its own key for your passkey opens no session", async () => {
@@ -698,7 +725,7 @@ describe("mesh rotation through Cloud", () => {
 		const sealed = await sealMeshRotation({ to: sealKey.publicKey, mesh: rotator.state, secret: SECRET, endorsement });
 		const take = async (box: unknown, on: Trust = stays) => {
 			const opened = await openMeshRotation({ sealed: untrusted(box), sealKey, current: on.state.record });
-			const settled = await settleMesh({ ...on.state, removedHere: [] }, { ...opened.mesh, removedHere: [] });
+			const settled = await settleMesh({ ...on.state, removedHere: [], endorsement: null }, { ...opened.mesh, removedHere: [], endorsement: opened.endorsement });
 			on.state = { meshKey: settled.meshKey, record: settled.record };
 			return opened;
 		};
@@ -747,6 +774,29 @@ describe("mesh rotation through Cloud", () => {
 		const sealed = await sealMeshRotation({ to: sealKey.publicKey, mesh: rotator.state, secret: SECRET, endorsement });
 		const take = () => openMeshRotation({ sealed: untrusted(sealed), sealKey, current: stays.state.record });
 		expect(await expectTrustUnchanged(readMesh(stays), take)).toMatchObject({ code: "wrong_target" });
+	});
+
+	test("the removed computer's own rotation, however far ahead and whoever endorsed it, loses to the one the owner endorsed", async () => {
+		const { cloud, list, rotator, removed, endorsement } = await rotation();
+		// the removed computer rotates the old mesh itself, far ahead, and links a passkey of its own to it
+		let own = new Trust(await removed.state.meshKey.rotate(removed.state.record));
+		for (let i = 0; i < 5; i++) own = new Trust(await own.state.meshKey.rotate(own.state.record));
+		const stranger = await VirtualPasskey.create("Ed25519", RP.rpId);
+		cleanups.push(installPasskeys([stranger], ORIGIN));
+		list([{ credentialId: stranger.credentialId, publicKeyCose: stranger.publicKeyCose }]);
+		const its = Verified.expect(await link(cloud, own), "link_approval").endorsement;
+		expect(recordOf(own.state.record).epoch).toBeGreaterThan(recordOf(rotator.state.record).epoch);
+
+		const real = { ...rotator.state, removedHere: [], endorsement };
+		const fake = { ...own.state, removedHere: [], endorsement: its };
+		expect(await settleMesh(real, fake)).toMatchObject({ kept: "current", meshKey: rotator.state.meshKey });
+		expect(await settleMesh(fake, real)).toMatchObject({ kept: "offered", meshKey: rotator.state.meshKey, lostRotation: true });
+		// the owner's touch of the real rotation, renamed for the fake one, is a lie
+		const renamed = { ...fake, endorsement: { ...endorsement, meshId: own.state.meshKey.meshId } };
+		expect(await code(() => settleMesh(real, renamed))).toBe("bad_signature");
+		// before the owner endorses the real one, neither moves: the fake one's epoch counts for nothing
+		const unendorsed = { ...real, endorsement: null };
+		expect(await settleMesh(unendorsed, fake)).toMatchObject({ kept: "current", meshKey: rotator.state.meshKey });
 	});
 
 	test("Cloud replaying an older rotation moves nothing back", async () => {

@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { WebSocketServer } from "ws";
-import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
+import { base64UrlEncode, MCP_GRANT_FORBIDDEN, MCP_GRANT_INVALID } from "@mileniumhq/paperapi/cloud";
 import {
     approveDevice,
     type Endorsement,
@@ -32,11 +32,7 @@ import {
     MAX_PENDING_HANDSHAKES,
     type RelayTunnelHandlers,
 } from "../src/cloud/relayClient";
-import {
-    MCP_GRANT_FORBIDDEN,
-    MCP_GRANT_INVALID,
-    McpGrantDispatcher,
-} from "../src/cloud/mcpGrant";
+import { McpGrantDispatcher } from "../src/cloud/mcpGrant";
 import {
     createRemoteTunnelHandlers,
     dispatchRemoteAssetHttp,
@@ -143,7 +139,7 @@ async function createLinkedFixture(extraPasskeys: VirtualPasskey[] = []): Promis
         linkRecord: Verified.expect(link.record, "link_record"),
         endorsements,
     };
-    const [listing] = (await readListings({ computers: untrusted([computer]), meshes: untrusted([mesh]), superseded: [] })).listings;
+    const [listing] = await readListings({ computers: untrusted([computer]), meshes: untrusted([mesh]), superseded: [] });
     const passkeys = allPasskeys.map((p) => ({ credentialId: p.credentialId, publicKeyCose: p.publicKeyCose }));
 
     const readTrust = async () => {
@@ -249,7 +245,7 @@ async function connectOverLyingRelay(
 
     const undo = installPasskeys([fixture.passkey], APP_ORIGIN);
     try {
-        clientSession = await pending.finish({
+        ({ session: clientSession } = await pending.finish({
             daemonHello: untrusted(daemonReply),
             listing: fixture.listing,
             passkeys: untrusted(fixture.passkeys),
@@ -257,7 +253,7 @@ async function connectOverLyingRelay(
             dispatch: (body) => clientInbox.push(body),
             transmit: (wire) => relay.client.send(JSON.stringify({ ...wire, clientId })),
             now: now(),
-        });
+        }));
     } finally {
         undo();
     }
@@ -703,7 +699,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
                         payload: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "search_blocks", arguments: {} } },
                     }),
                 );
-                expect((res.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+                expect((res.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_INVALID);
             });
             expect(calls.length).toBe(0);
 
@@ -909,7 +905,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
 
             const [firstRes, secondRes] = await Promise.all([firstPromise, secondPromise]);
             expect(firstRes.kind).toBe("mcp_response");
-            expect((secondRes.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+            expect((secondRes.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_INVALID);
             // Only q1 reached the handler; q2 had ZERO handler calls
             expect(calls.map((c) => c.name)).toEqual(["search_blocks"]);
         } finally {
@@ -1056,7 +1052,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
 
             // the oldest is still the owner's to revoke, and that makes room
             fixture.store.revokeGrant(ids[0]!);
-            expect((await listTools(dispatcher, await grantFor(ids[0]!))).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+            expect((await listTools(dispatcher, await grantFor(ids[0]!))).error?.code).toBe(MCP_GRANT_INVALID);
             expect((await listTools(dispatcher, extra)).result).toBeDefined();
             expect(fixture.store.grants()).toHaveLength(256);
         } finally {
@@ -1077,7 +1073,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
             const revoked = await grantFor(revokedId);
             expect((await listTools(dispatcher, revoked)).result).toBeDefined();
             fixture.store.revokeGrant(revokedId);
-            expect((await listTools(dispatcher, revoked)).error?.code).toBe(MCP_GRANT_FORBIDDEN);
+            expect((await listTools(dispatcher, revoked)).error?.code).toBe(MCP_GRANT_INVALID);
 
             // the mesh's own record, carrying revocations that all outlast this one, as facts relayed through Cloud
             setSystemTime(new Date(start + 60_000));

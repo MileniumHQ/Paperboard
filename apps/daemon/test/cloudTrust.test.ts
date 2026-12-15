@@ -5,7 +5,7 @@
 // the signed link record, the pinned passkeys or the revoked grants.
 import "testkit/setup";
 import { dataDir } from "testkit/fs";
-import { everyLie, expectTrustUnchanged, lies, lyingCloud, VirtualPasskey, installPasskeys, type LyingCloud } from "testkit/lyingCloud";
+import { everyLie, expectTrustUnchanged, forgedRotation, lies, lyingCloud, VirtualPasskey, installPasskeys, type LyingCloud } from "testkit/lyingCloud";
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as fs from "fs";
 import * as path from "path";
@@ -470,6 +470,58 @@ describe("the mesh across paired computers", () => {
         forged.record.record.controllers = [{ credentialId: fill(7), publicKeyCose: laptop.publicKeyCose }];
         const error = await expectTrustUnchanged(() => trustOf(a), () => a.takeMesh(untrusted(forged), "sync"));
         expect(error).toBeInstanceOf(CloudContractError);
+
+        // a peer's word that a passkey endorsed the mesh is the touch itself, and it must check
+        const touched = JSON.parse(JSON.stringify(a.handover()));
+        touched.endorsement.nonce = fill(8);
+        expect(await expectTrustUnchanged(() => trustOf(a), () => a.takeMesh(untrusted(touched), "sync"))).toBeInstanceOf(CloudContractError);
+    });
+
+    test("a computer taken out can't pass a mesh of its own off as the group's, as a rotation or as a stranger", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const evil = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const [a, b, gone] = [await freshStore(), await freshStore(), await freshStore()];
+        await linkGenuinely(a, owner);
+        await hand(a, b, "join");
+        await hand(a, gone, "join");
+        const group = a.meshView().meshId;
+        // gone was removed and starts a linked mesh of its own, with its own passkey, far ahead
+        await gone.resetMesh();
+        await linkGenuinely(gone, evil);
+        const own = JSON.parse(JSON.stringify(gone.handover()));
+
+        // a rotation it never made: the lineage names the group's mesh, but the group's key never handed over to it
+        const forged = await forgedRotation(own, [group], 50);
+        const error = await expectTrustUnchanged(() => trustOf(b), () => b.takeMesh(untrusted(forged), "sync"));
+        expect(error).toBeInstanceOf(CloudContractError);
+        // a stranger's linked mesh, by sync: only a computer that was never linked gives way to one
+        await expectTrustUnchanged(() => trustOf(b), () => b.takeMesh(untrusted(own), "sync"));
+        expect(b.meshView().meshId).toBe(group);
+        expect((await b.link())!.controllers.map((c) => c.credentialId)).toEqual([owner.credentialId]);
+    });
+
+    test("a computer taken out can rotate the old mesh far ahead, but the rest never move to it, and follow the owner's rotation", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const [a, b, gone] = [await freshStore(), await freshStore(), await freshStore()];
+        const device = await linkGenuinely(a, owner);
+        await hand(a, b, "join");
+        await hand(a, gone, "join");
+        await a.rotateMesh();
+        const real = a.meshView().meshId;
+        // gone still holds the old key: it rotates that, again and again, and b (which missed a's rotation) takes it
+        for (let i = 0; i < 5; i++) await gone.rotateMesh();
+        expect(gone.meshView().epoch).toBeGreaterThan(a.meshView().epoch);
+        expect(await hand(gone, b, "sync")).toBe(true);
+
+        // a meets b: no passkey endorsed either rotation, so a keeps its own
+        await expectTrustUnchanged(() => trustOf(a), () => hand(b, a, "sync"));
+        // the owner endorses a's: b follows it, and gone's never comes back
+        await linkGenuinely(a, owner, device);
+        expect(await hand(a, b, "sync")).toBe(true);
+        expect(b.meshView().meshId).toBe(real);
+        expect(b.needsEndorsement()).toBe(false);
+        await expectTrustUnchanged(() => trustOf(b), () => hand(gone, b, "sync"));
+        await expectTrustUnchanged(() => trustOf(a), () => hand(gone, a, "sync"));
     });
 
     test("a record through Cloud counts only if this mesh signed it, is newer, and takes away", async () => {

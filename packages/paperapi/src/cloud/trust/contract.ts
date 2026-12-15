@@ -248,6 +248,13 @@ export interface LinkRecord {
     removed: RemovedPasskey[];
     /** the meshes this one was rotated from, newest first */
     lineage: string[];
+    /** each lineage mesh's key handing over to the mesh after it, so only a mesh's own key can name a rotation of it */
+    handoffs: MeshHandoff[];
+}
+/** a mesh's public key, and its signature over its id and the id of the mesh it rotated to */
+export interface MeshHandoff {
+    publicKey: string;
+    signature: string;
 }
 /** a controller, and the epoch that added it: one add, which a removal names */
 export interface TrustedPasskey extends Controller {
@@ -261,6 +268,8 @@ export interface RemovedPasskey {
 export const MESH_PASSKEYS_MAX = 32;
 /** the most removals one mesh remembers; past it a removal is refused */
 export const MESH_REMOVED_MAX = 64;
+/** how many earlier mesh ids a record remembers */
+export const MESH_LINEAGE_MAX = 16;
 export interface SignedLinkRecord {
     record: LinkRecord;
     signature: string;
@@ -276,11 +285,13 @@ export const linkRecord: Codec<LinkRecord> = (value, path) => {
         linked: nullable(object({ cloudOrigin: origin, appOrigin: origin, accountId: text(64) })),
         controllers: list(trustedPasskey, MESH_PASSKEYS_MAX),
         removed: list(removedPasskey, MESH_REMOVED_MAX),
-        lineage: list(id, 16),
+        lineage: list(id, MESH_LINEAGE_MAX),
+        handoffs: list(object({ publicKey: b64_32, signature: ed25519Signature }), MESH_LINEAGE_MAX),
     })(value, path);
     if (new Set(record.lineage).size !== record.lineage.length || record.lineage.includes(record.meshId)) {
         throw new CloudContractError("malformed", `${path}.lineage`, "a mesh appears twice in its lineage");
     }
+    if (record.handoffs.length !== record.lineage.length) throw new CloudContractError("malformed", `${path}.handoffs`, "not one per lineage mesh");
     sortedSet(credentialId, MESH_PASSKEYS_MAX)(record.controllers.map((c) => c.credentialId), `${path}.controllers`);
     const removed = record.removed.map(removedKey);
     for (let i = 1; i < removed.length; i++) if (!(removed[i - 1]! < removed[i]!)) throw new CloudContractError("malformed", `${path}.removed`, "not sorted and unique");

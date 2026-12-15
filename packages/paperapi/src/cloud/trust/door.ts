@@ -33,6 +33,7 @@ import {
     MCP_GRANT_MAX_MS,
     MESH_FACTS_MAX_BYTES,
     MESH_PASSKEYS_MAX,
+    MESH_LINEAGE_MAX,
     MESH_REMOVED_MAX,
     MESH_SEAL_MAX_BYTES,
     type McpGrant,
@@ -110,10 +111,10 @@ export type VerifiedLinkApproval = Verified<"link_approval", { controller: Contr
 export type VerifiedLinkRecord = Verified<"link_record", SignedLinkRecord>;
 /** a remote session's touch by one of this computer's controllers */
 export type VerifiedSession = Verified<"session", { credentialId: string; sessionDigest: string }>;
+/** a computer a browser may offer by name: its mesh's key certified its id, key and name, and no newer mesh in the listing replaced that mesh; `lineage` is what that mesh says it replaced */
+export type VerifiedListing = Verified<"listing", { computer: ListedComputer; mesh: MeshInfo; lineage: readonly string[] }>;
 /** the computer a browser reached is in a mesh its owner's passkey endorsed, and signed this session */
-/** a computer a browser may offer by name: its mesh's key certified its id, key and name, and no newer mesh replaced that mesh */
-export type VerifiedListing = Verified<"listing", { computer: ListedComputer; mesh: MeshInfo }>;
-export type VerifiedComputer = Verified<"computer", { computerId: string; name: string; daemonKey: string; meshId: string; controller: Controller; sessionDigest: string }>;
+export type VerifiedComputer = Verified<"computer", { computerId: string; name: string; daemonKey: string; meshId: string; lineage: readonly string[]; controller: Controller; sessionDigest: string }>;
 export type VerifiedMcpGrant = Verified<"mcp_grant", { grant: McpGrant; credentialId: string }>;
 /** a controller of mesh `from` endorsed rotation `meshId`, sealed to this computer */
 export type VerifiedMeshRotation = Verified<"mesh_rotation", { from: string; meshId: string; credentialId: string }>;
@@ -621,9 +622,6 @@ export function computerIdOf(identityPublicKey: string): Promise<string> {
     return canonDigestB64("pb-computer-id-v1", [identityPublicKey]);
 }
 
-/** how many earlier mesh ids a record remembers */
-export const MESH_LINEAGE_MAX = 16;
-
 function linkRecordFields(r: LinkRecord) {
     return [
         r.meshId,
@@ -635,7 +633,23 @@ function linkRecordFields(r: LinkRecord) {
         r.controllers.map((c) => `${c.credentialId}.${c.publicKeyCose}.${c.since}`),
         r.removed.map((x) => `${x.credentialId}.${x.since}`),
         r.lineage,
+        r.handoffs.map((h) => `${h.publicKey}.${h.signature}`),
     ];
+}
+
+/**
+ * A record's lineage, checked hop by hop: each mesh it names is its key's,
+ * and that key handed over to the mesh after it. A record can name only the
+ * meshes it truly descends from, so no other key passes for a rotation.
+ */
+async function checkLineage(record: LinkRecord, path: string): Promise<void> {
+    let newer = record.meshId;
+    for (const [i, older] of record.lineage.entries()) {
+        const handoff = record.handoffs[i]!;
+        if ((await meshIdOf(handoff.publicKey)) !== older) throw new CloudContractError("wrong_target", `${path}.handoffs[${i}]`, "not that mesh's key");
+        await ed25519Verify(handoff.publicKey, handoff.signature, canonBytes("pb-mesh-handoff-v1", [older, newer]), `${path}.handoffs[${i}]`);
+        newer = older;
+    }
 }
 
 const sameAdd = (a: TrustedPasskey, b: TrustedPasskey) => a.credentialId === b.credentialId && a.publicKeyCose === b.publicKeyCose && a.since === b.since;
@@ -678,7 +692,7 @@ export class MeshKey {
     static async create(): Promise<MeshState> {
         const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
         const meshKey = await MeshKey.#from(pair.privateKey, pair.publicKey);
-        return { meshKey, record: await meshKey.#signRecord({ meshId: meshKey.meshId, epoch: 0, linked: null, controllers: [], removed: [], lineage: [] }) };
+        return { meshKey, record: await meshKey.#signRecord({ meshId: meshKey.meshId, epoch: 0, linked: null, controllers: [], removed: [], lineage: [], handoffs: [] }) };
     }
 
     /** the key a paired computer handed over (its `exportForPairing`) */
@@ -768,7 +782,9 @@ export class MeshKey {
         const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
         const meshKey = await MeshKey.#from(pair.privateKey, pair.publicKey);
         const lineage = [this.meshId, ...record.lineage].slice(0, MESH_LINEAGE_MAX);
-        return { meshKey, record: await meshKey.#signRecord({ ...record, meshId: meshKey.meshId, epoch: record.epoch + 1, lineage }) };
+        const handoff = { publicKey: this.publicKey, signature: await this.#sign("pb-mesh-handoff-v1", [this.meshId, meshKey.meshId]) };
+        const handoffs = [handoff, ...record.handoffs].slice(0, MESH_LINEAGE_MAX);
+        return { meshKey, record: await meshKey.#signRecord({ ...record, meshId: meshKey.meshId, epoch: record.epoch + 1, lineage, handoffs }) };
     }
 
     /**
@@ -822,6 +838,8 @@ export interface MeshState {
  */
 export interface SettlingMesh extends MeshState {
     removedHere: readonly RemovedPasskey[];
+    /** the touch that linked this mesh, if a passkey did (`endorsedBy`) */
+    endorsement: Endorsement | null;
 }
 
 const memberFields = (meshId: string, computerId: string, daemonKey: string, name: string) => [meshId, computerId, daemonKey, name];
@@ -832,6 +850,7 @@ export async function verifyLinkRecord(opts: { signed: Untrusted; meshKey: MeshK
     if (signed.record.meshId !== opts.meshKey.meshId) throw new CloudContractError("wrong_target", "linkRecord.meshId", "a record of another mesh");
     for (const c of signed.record.controllers) checkPinnable(c.publicKeyCose, "linkRecord.controllers");
     await ed25519Verify(opts.meshKey.publicKey, signed.signature, canonBytes("pb-link-record-v1", linkRecordFields(signed.record)), "linkRecord.signature");
+    await checkLineage(signed.record, "linkRecord");
     return mint("link_record", signed);
 }
 
@@ -842,9 +861,14 @@ export async function verifyLinkRecord(opts: { signed: Untrusted; meshKey: MeshK
  * - a rotation of the current mesh (its lineage names it): the rotation; the
  *   other way round, the current one. An old mesh never comes back, however
  *   high its epoch went on a computer that missed the rotation.
- * - two rotations of one mesh (lineages meet, neither descends): the higher
- *   epoch, then the greater mesh id. `lostRotation` says the current one lost:
- *   a computer whose own unpair was in it rotates again from the winner.
+ * - two rotations of one mesh (lineages meet, neither descends): one a
+ *   passkey the other's record trusts endorsed wins over one none did. A
+ *   computer taken out still holds the old key and can rotate it too, as
+ *   far as it likes, but no passkey of the mesh endorses that. With both
+ *   endorsed, or both unlinked, the higher epoch wins, then the greater mesh
+ *   id; linked and neither endorsed, the current one stays until a passkey
+ *   endorses one. `lostRotation` says the current one lost: a computer
+ *   whose own unpair was in it rotates again from the winner.
  * - unrelated meshes: refused; joining is pairing's own rule.
  * The same mesh keeps both records' removals. Across meshes, the winner
  * takes the passkeys the loser's computer removed itself (`removedHere`), so
@@ -872,7 +896,13 @@ export async function settleMesh(current: SettlingMesh, offered: SettlingMesh): 
     if (o.lineage.includes(c.meshId)) return win(offered, current, false);
     if (c.lineage.includes(o.meshId)) return win(current, offered, false);
     if (c.lineage.some((id) => o.lineage.includes(id))) {
-        const offeredWins = o.epoch !== c.epoch ? o.epoch > c.epoch : o.meshId > c.meshId;
+        // each side's endorsement, by a passkey the other side trusts
+        const currentEndorsed = await endorsedBy(current.endorsement, c.meshId, offered.record, "current.endorsement");
+        const offeredEndorsed = await endorsedBy(offered.endorsement, o.meshId, current.record, "offered.endorsement");
+        const byEpoch = () => (o.epoch !== c.epoch ? o.epoch > c.epoch : o.meshId > c.meshId);
+        const offeredWins = currentEndorsed !== offeredEndorsed ? offeredEndorsed
+            : currentEndorsed || (c.linked === null && o.linked === null) ? byEpoch()
+            : false;
         return offeredWins ? win(offered, current, true) : win(current, offered, false);
     }
     throw new CloudContractError("wrong_target", "offered.meshId", "an unrelated mesh");
@@ -890,12 +920,29 @@ export async function settleMesh(current: SettlingMesh, offered: SettlingMesh): 
 export async function settleRelayedRecord(current: MeshState, relayed: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
     const mine = Verified.expect(current.record, "link_record").record;
     // the same mesh: what either side removed itself doesn't come into it
-    const settled = await settleMesh({ ...current, removedHere: [] }, { meshKey: current.meshKey, record: relayed, removedHere: [] });
+    const settled = await settleMesh({ ...current, removedHere: [], endorsement: null }, { meshKey: current.meshKey, record: relayed, removedHere: [], endorsement: null });
     const next = Verified.expect(settled.record, "link_record").record;
     const sameTarget = next.linked === null || (mine.linked !== null && next.linked.cloudOrigin === mine.linked.cloudOrigin
         && next.linked.appOrigin === mine.linked.appOrigin && next.linked.accountId === mine.linked.accountId);
     const takesAway = sameTarget && next.controllers.every((c) => mine.controllers.some((d) => sameAdd(c, d)));
     return takesAway ? settled.record : current.meshKey.absorb(current.record, Verified.expect(relayed, "link_record").record.removed);
+}
+
+/**
+ * Whether a passkey `by`'s record trusts linked mesh `meshId` with touch `e`:
+ * what a rotation sealed through Cloud must carry, what a paired computer's
+ * word that its mesh is endorsed rests on, and what settles two rotations of
+ * one mesh. A touch by a passkey `by` doesn't trust (or no longer does)
+ * isn't one; a touch for another mesh, or one that doesn't check, is a lie.
+ */
+export async function endorsedBy(e: Endorsement | null, meshId: string, by: VerifiedLinkRecord, path: string): Promise<boolean> {
+    const record = Verified.expect(by, "link_record").record;
+    const controller = e && record.linked && record.controllers.find((c) => c.credentialId === e.credentialId);
+    if (!e || !controller) return false;
+    if (e.meshId !== meshId || e.assertion.rawId !== e.credentialId) throw new CloudContractError("wrong_target", path, "an endorsement of another mesh");
+    const purpose: Purpose = { kind: "link", approvalId: e.approvalId, nonce: e.nonce, secretHash: e.secretHash, meshId: e.meshId };
+    await checkAssertion({ purpose, assertion: e.assertion, publicKeyCose: controller.publicKeyCose, rp: relyingPartyOf(record.linked!.appOrigin), path });
+    return true;
 }
 
 /** a linked record's controllers and passkey site; an unlinked mesh trusts no passkey */
@@ -938,6 +985,7 @@ export async function readPublishedRecord(opts: { signed: Untrusted; meshId: str
     const signed = decode(signedLinkRecordCodec, opts.signed, "linkRecord");
     if (signed.record.meshId !== opts.meshId) throw new CloudContractError("wrong_target", "linkRecord.meshId", "a record of another mesh");
     await ed25519Verify(opts.meshPublicKey, signed.signature, canonBytes("pb-link-record-v1", linkRecordFields(signed.record)), "linkRecord.signature");
+    await checkLineage(signed.record, "linkRecord");
     return { epoch: signed.record.epoch, lineage: signed.record.lineage };
 }
 
@@ -945,22 +993,24 @@ export async function readPublishedRecord(opts: { signed: Untrusted; meshId: str
  * The computers a browser may offer, from Cloud's listing: each one's id,
  * key and name certified by its mesh's key. A mesh that a newer mesh's
  * signed lineage names was replaced (an unpair rotated it), so its listings
- * are left out, and so are listings in a mesh Cloud serves nothing for.
- * `superseded` is every mesh id this browser has seen replaced; the answer
- * adds what this listing showed, to keep for next time, so a mesh once seen
- * replaced never comes back. A certificate that doesn't check is Cloud lying.
+ * are left out, and so are listings in a mesh Cloud serves nothing for or
+ * one in `superseded`. A certificate that doesn't check is Cloud lying.
+ *
+ * `superseded` is what the browser remembers being replaced, and it learns
+ * only from a mesh it opened a session to (`supersededAfter`): a lineage
+ * needs only the old mesh's key, which a computer taken out still holds, so
+ * a mesh Cloud merely lists could hide the one a computer that missed the
+ * rotation is still on, for good, or push the memory of an old one out.
  */
-export async function readListings(opts: { computers: Untrusted; meshes: Untrusted; superseded: readonly string[] }): Promise<{ listings: VerifiedListing[]; superseded: string[] }> {
+export async function readListings(opts: { computers: Untrusted; meshes: Untrusted; superseded: readonly string[] }): Promise<VerifiedListing[]> {
     const meshes = decode(list(meshInfoCodec, 256), opts.meshes, "meshes");
     const computers = decode(list(listedComputerCodec, 256), opts.computers, "computers");
     const replaced = new Set(opts.superseded.map((m, i) => idCodec(m, `superseded[${i}]`)));
-    const learned: string[] = [];
+    const lineages = new Map<string, readonly string[]>();
     for (const mesh of meshes) {
         const { lineage } = await readPublishedRecord({ signed: untrusted(mesh.linkRecord), meshId: mesh.meshId, meshPublicKey: mesh.meshPublicKey });
-        for (const old of lineage) {
-            if (!replaced.has(old)) learned.push(old);
-            replaced.add(old);
-        }
+        lineages.set(mesh.meshId, lineage);
+        for (const old of lineage) replaced.add(old);
     }
     const live = new Map(meshes.filter((m) => !replaced.has(m.meshId)).map((m) => [m.meshId, m]));
     const listings: VerifiedListing[] = [];
@@ -974,9 +1024,19 @@ export async function readListings(opts: { computers: Untrusted; meshes: Untrust
         if (!mesh) continue;
         if (computer.computerId !== (await computerIdOf(computer.identityPublicKey))) throw new CloudContractError("wrong_target", `${path}.computerId`, "not its key's computer");
         await ed25519Verify(mesh.meshPublicKey, computer.memberCert, canonBytes("pb-member-v2", memberFields(mesh.meshId, computer.computerId, computer.identityPublicKey, computer.name)), `${path}.memberCert`);
-        listings.push(mint("listing", { computer, mesh }));
+        listings.push(mint("listing", { computer, mesh, lineage: lineages.get(mesh.meshId)! }));
     }
-    return { listings, superseded: [...learned, ...opts.superseded].slice(0, SUPERSEDED_MAX) };
+    return listings;
+}
+
+/**
+ * What a browser remembers as replaced once a session to this computer
+ * opened: the door then checked that the person's own passkey endorsed its
+ * mesh, so the meshes that mesh's lineage names stay left out from now on.
+ */
+export function supersededAfter(computer: VerifiedComputer, superseded: readonly string[]): string[] {
+    const { lineage } = Verified.expect(computer, "computer");
+    return [...new Set([...lineage, ...superseded])].slice(0, SUPERSEDED_MAX);
 }
 
 /**
@@ -998,7 +1058,7 @@ export async function verifyComputer(opts: {
     rp: RelyingParty;
 }): Promise<VerifiedComputer> {
     const { transcript } = opts;
-    const { computer, mesh } = Verified.expect(opts.listing, "listing");
+    const { computer, mesh, lineage } = Verified.expect(opts.listing, "listing");
     if (computer.computerId !== transcript.computerId || computer.identityPublicKey !== transcript.daemonKey) throw new CloudContractError("wrong_target", "computer");
     const passkey = await reportedPasskey(opts.passkeys, opts.assertion.rawId, "passkeys");
     await checkAssertion({ purpose: { kind: "session", transcript }, assertion: opts.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: "assertion" });
@@ -1016,7 +1076,7 @@ export async function verifyComputer(opts: {
 
     const digest = base64UrlEncode(await sessionDigest(transcript));
     await ed25519Verify(transcript.daemonKey, opts.helloSignature, canonBytes("pb-session-daemon-v1", [digest]), "helloSignature");
-    return mint("computer", { computerId: computer.computerId, name: computer.name, daemonKey: computer.identityPublicKey, meshId: mesh.meshId, controller: passkey, sessionDigest: digest });
+    return mint("computer", { computerId: computer.computerId, name: computer.name, daemonKey: computer.identityPublicKey, meshId: mesh.meshId, lineage, controller: passkey, sessionDigest: digest });
 }
 
 // ---------------------------------------------------------------------------
@@ -1183,7 +1243,7 @@ export async function openMeshRotation(opts: { sealed: Untrusted; sealKey: SealK
     secret: string;
     endorsement: Endorsement;
 }> {
-    const { meshId: from, controllers, rp } = anchors(opts.current, "current");
+    const from = Verified.expect(opts.current, "link_record").record.meshId;
     const sealed = decode(sealedRotationCodec, opts.sealed, "rotation");
     const own = sealSecrets(opts.sealKey);
     const x25519Bits = await x25519Shared(own.x25519, sealed.x25519);
@@ -1201,10 +1261,6 @@ export async function openMeshRotation(opts: { sealed: Untrusted; sealKey: SealK
     const record = await verifyLinkRecord({ signed: untrusted(contents.record), meshKey });
 
     const e = contents.endorsement;
-    if (e.meshId !== meshKey.meshId || e.assertion.rawId !== e.credentialId) throw new CloudContractError("wrong_target", "rotation.endorsement", "an endorsement of another mesh");
-    const controller = controllers.find((c) => c.credentialId === e.credentialId);
-    if (!controller) throw new CloudContractError("wrong_target", "rotation.endorsement", "not a passkey this computer trusts");
-    const purpose: Purpose = { kind: "link", approvalId: e.approvalId, nonce: e.nonce, secretHash: e.secretHash, meshId: e.meshId };
-    await checkAssertion({ purpose, assertion: e.assertion, publicKeyCose: controller.publicKeyCose, rp, path: "rotation.endorsement" });
+    if (!(await endorsedBy(e, meshKey.meshId, opts.current, "rotation.endorsement"))) throw new CloudContractError("wrong_target", "rotation.endorsement", "not a passkey this computer trusts");
     return { rotation: mint("mesh_rotation", { from, meshId: meshKey.meshId, credentialId: e.credentialId }), mesh: { meshKey, record }, secret: contents.secret, endorsement: e };
 }

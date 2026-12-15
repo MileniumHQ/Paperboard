@@ -347,7 +347,8 @@ export class PendingClientSession {
 
     /**
      * Touches a passkey over the session, checks the computer the way
-     * `verifyComputer` does, then sends the touch and its own ready.
+     * `verifyComputer` does, then sends the touch and its own ready. The
+     * computer as the door verified it comes with the session.
      */
     async finish(
         opts: {
@@ -357,7 +358,7 @@ export class PendingClientSession {
             passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>);
             rp: RelyingParty;
         } & SessionOptions,
-    ): Promise<Session> {
+    ): Promise<{ session: Session; computer: VerifiedComputer }> {
         if (this.#used) throw new CloudContractError("bad_proof", "session", "this handshake was already used");
         this.#used = true;
         const daemonHello = decode(sessionDaemonHello, opts.daemonHello, "daemonHello");
@@ -369,6 +370,6 @@ export class PendingClientSession {
         const kemSecret = ml_kem768.decapsulate(base64UrlDecode(daemonHello.mlKemCiphertext), this.#mlKem);
         const keys = await sessionKeys(concatBytes(x25519Bits, kemSecret), transcript, { computer: proof });
         opts.transmit({ type: "session:auth", assertion });
-        return openSession(keys, "client", opts);
+        return { session: await openSession(keys, "client", opts), computer: proof };
     }
 }
