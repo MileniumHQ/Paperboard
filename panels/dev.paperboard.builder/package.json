@@ -9,7 +9,7 @@
         "pack": "bunx paperapi pack",
         "preview": "vite preview",
         "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
-        "test": "bun test"
+        "test": "bun test --conditions browser"
     },
     "dependencies": {
         "@mileniumhq/paperapi": "workspace:*",

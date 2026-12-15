@@ -1,0 +1,179 @@
+// The open page's editing state, in one place: the canvas, the library and
+// the inspector all read and change the page through it. A change is a pure
+// function from lib/document.ts; it shows at once and saves in order, and a
+// save that fails puts the last saved document back.
+import { batch, createEffect, createMemo, createRoot, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
+import { SerialQueue, type KeyedState } from "@mileniumhq/paperapi";
+import { createLatest, createSavedValue, createStateSignal, keepUnchanged, showError, type SavedValue } from "@mileniumhq/paperui";
+import type { PageDocument, ValueData } from "../lib/contract";
+import { findNode } from "../lib/document";
+import { t } from "../lang";
+
+/** What is being dragged: a component from the library, or a node already on the page. */
+export type Drag = { kind: "new"; type: string } | { kind: "move"; id: string };
+
+/** The part of Builder's service client the editor uses (see ./client.ts). */
+export interface EditorService {
+    loadPage(input: { id: string }): Promise<PageDocument>;
+    savePage(input: { id: string; document: PageDocument }): Promise<void>;
+    /** hears that a saved page may have changed, here or in another window */
+    onChanged(listener: () => void): () => void;
+    /** each page's values, by page id */
+    values: KeyedState<Record<string, ValueData>>;
+}
+
+export interface Editor {
+    /** the open page's id, or undefined when none is open */
+    page: Accessor<string | undefined>;
+    /** Opens a page by id (its document loads), or none. */
+    open(id: string | undefined): void;
+    /** the open page's document as it shows now, saved or saving; undefined while it loads, failed to, or none is open */
+    document: Accessor<PageDocument | undefined>;
+    /** why the open page couldn't load, or undefined; shown in place, with `reload` to try again */
+    loadError: Accessor<unknown>;
+    /** Loads the open page's document again. */
+    reload(): void;
+    /**
+     * Changes the open page: `change` is a pure lib/document.ts function of
+     * the document as it shows now. The result shows at once and is saved
+     * after the saves before it; a failed save shows an error and puts the
+     * last saved document back. Throws when no page is open, or what
+     * `change` throws.
+     */
+    apply(change: (doc: PageDocument) => PageDocument): void;
+    /** a change of the open page is saving or waiting to */
+    saving: Accessor<boolean>;
+    /** the selected node's id; cleared by itself once the document no longer has it */
+    selected: Accessor<string | undefined>;
+    /** Selects a node by id, or nothing. */
+    select(id: string | undefined): void;
+    /** what is being dragged, or undefined */
+    drag: Accessor<Drag | undefined>;
+    /** Starts a drag; the canvas shows where it can land. */
+    startDrag(drag: Drag): void;
+    /** Ends the drag, dropped or called off. */
+    endDrag(): void;
+    /** the open page's values as Blocks set them now, by value name; a value never set is absent */
+    values: Accessor<Record<string, ValueData>>;
+}
+
+/** One opened page's document, owned by its own root so a page switched away from lets go of it. */
+interface Opened {
+    id: string;
+    stored: Accessor<PageDocument>;
+    store(doc: PageDocument): void;
+    saved: SavedValue<PageDocument>;
+    dispose(): void;
+}
+
+/** Makes the editor's state. Call it in a component or root, which owns it. */
+export function createEditor(service: EditorService): Editor {
+    // every page's saves wait in one line, so switching pages never reorders them
+    const queue = new SerialQueue().run;
+    const [page, setPage] = createSignal<string>();
+    const [opened, setOpened] = createSignal<Opened>();
+    const [loadError, setLoadError] = createSignal<unknown>();
+    const loads = createLatest();
+    const [selectedId, setSelectedId] = createSignal<string>();
+
+    function openDocument(id: string, doc: PageDocument): Opened {
+        return createRoot((dispose) => {
+            const [stored, store] = createStateSignal(doc);
+            const saved = createSavedValue(stored, async (next: PageDocument) => {
+                await service.savePage({ id, document: next });
+                store(next);
+            }, { queue });
+            return { id, stored, store, saved, dispose };
+        });
+    }
+
+    function load(id: string): void {
+        const current = loads();
+        setLoadError(undefined);
+        service.loadPage({ id }).then(
+            (doc) => {
+                if (!current()) return;
+                const now = untrack(opened);
+                if (now?.id === id) now.store(keepUnchanged(untrack(now.stored), doc));
+                else setOpened(openDocument(id, doc));
+            },
+            (err: unknown) => {
+                if (current()) setLoadError(err);
+            },
+        );
+    }
+
+    createEffect(
+        on(page, (id) => {
+            batch(() => {
+                untrack(opened)?.dispose();
+                setOpened(undefined);
+                setLoadError(undefined);
+                setSelectedId(undefined);
+            });
+            if (id === undefined) loads.cancel();
+            else load(id);
+        }),
+    );
+
+    // another window saved the page, or the connection came back: read it again, unless a change here is still saving (its save wins)
+    onCleanup(
+        service.onChanged(() => {
+            const now = untrack(opened);
+            if (now && !now.saved.saving()) load(now.id);
+        }),
+    );
+
+    const document = createMemo(() => opened()?.saved.value());
+
+    const selected = createMemo(() => {
+        const id = selectedId();
+        const doc = document();
+        return id !== undefined && doc && findNode(doc, id) ? id : undefined;
+    });
+    // a node that went (removed, or a stack that dissolved) stays unselected if it comes back
+    createEffect(on(selected, (id) => id === undefined && setSelectedId(undefined), { defer: true }));
+
+    const [drag, setDrag] = createSignal<Drag>();
+
+    const [values, setValues] = createStateSignal<Record<string, ValueData>>({});
+    const valueReads = createLatest();
+    createEffect(
+        on(page, (id) => {
+            setValues({});
+            if (id === undefined) return valueReads.cancel();
+            const current = valueReads();
+            onCleanup(service.values.follow(id)((now) => setValues(now ?? {})));
+            service.values.read(id).then(
+                (now) => current() && setValues(now ?? {}),
+                (err: unknown) => current() && showError(t("editor.valuesFailed"), err),
+            );
+        }),
+    );
+
+    return {
+        page,
+        open: (id) => setPage(id),
+        document,
+        loadError,
+        reload: () => {
+            const id = untrack(page);
+            if (id !== undefined) load(id);
+        },
+        apply: (change) => {
+            const now = untrack(opened);
+            if (!now) throw new Error("No page is open to change");
+            const before = now.saved.value();
+            const next = change(before);
+            if (next === before) return;
+            now.saved.set(next).catch((err: unknown) => showError(t("editor.saveFailed"), err));
+        },
+        saving: () => opened()?.saved.saving() ?? false,
+        selected,
+        select: (id) => setSelectedId(id),
+        drag,
+        startDrag: (next) => setDrag(next),
+        endDrag: () => setDrag(undefined),
+        values,
+    };
+}

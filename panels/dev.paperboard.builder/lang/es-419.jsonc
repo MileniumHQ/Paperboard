@@ -153,5 +153,9 @@
             "column": "Apilados",
             "row": "Lado a lado"
         }
+    },
+    "editor": {
+        "saveFailed": "No se pudo guardar la página",
+        "valuesFailed": "No se pudieron leer los valores de la página"
     }
 }

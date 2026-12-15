@@ -153,5 +153,9 @@
             "column": "Empilés",
             "row": "Côte à côte"
         }
+    },
+    "editor": {
+        "saveFailed": "Impossible d’enregistrer la page",
+        "valuesFailed": "Impossible de lire les valeurs de la page"
     }
 }
