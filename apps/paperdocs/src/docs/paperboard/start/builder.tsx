@@ -17,7 +17,7 @@ export default function BuilderDoc() {
 
             <PaperText preset="subheader" as="h2" id="layout">Lay out a page</PaperText>
             <PaperText preset="body" as="p">
-                Select <b>New page</b>. Each page has a tab below the top bar.
+                In <b>Pages</b> on the left, select <b>New page</b>. Your pages are listed there, and in the <b>Page</b> menu at the top.
                 Drag a component from the library on the left onto the page. Only the drop spots near the pointer appear.
             </PaperText>
             <PaperTextList>
@@ -27,7 +27,7 @@ export default function BuilderDoc() {
             </PaperTextList>
             <PaperText preset="body" as="p">
                 Click a component to change its settings on the right.
-                To select the card or group it sits in, click its name in the path at the top or press <PaperKbd>Esc</PaperKbd> to go up one level.
+                To select the card or group it sits in, press <PaperKbd>Esc</PaperKbd>.
             </PaperText>
             <PaperText preset="body" as="p">
                 On a page or card, set <b>Spacing</b> to <b>Tight</b>, <b>Normal</b> or <b>Roomy</b>, and choose <b>Align</b> and <b>Background</b>.
@@ -43,6 +43,10 @@ export default function BuilderDoc() {
             <PaperText preset="body" as="p">
                 To show a component only when a condition is true, select <b>Add condition</b> under <b>Show when</b>.
                 For example, show a badge when the number of players is more than 0.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                To rename or delete a value, open its menu in <b>Values</b>. Renaming it updates everywhere the page shows it.
+                You can delete a value only after you remove it from the page.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="buttons">Start a flow with a button</PaperText>
