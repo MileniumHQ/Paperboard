@@ -168,13 +168,17 @@ export class DaemonCloud {
     start(): void {
         if (this.started) return;
         this.started = true;
-        // a join carries the identity key, so it's made before the first sync
-        void this.trustStore.getIdentityKeyPair().catch((err) => logger.error("[DaemonCloud] this computer's identity key wasn't made:", err));
         if (this.trustStore.isLinked()) {
             this.relay.start();
             this.meshSync.start();
         }
-        this.talkToPeers();
+        // a join carries the identity key, so it's made before the first sync
+        this.trustStore.getIdentityKeyPair().then(
+            () => {
+                if (this.started) this.talkToPeers();
+            },
+            (err) => logger.error("[DaemonCloud] this computer's identity key wasn't made:", err),
+        );
     }
 
     /** This computer just linked, itself or through a peer: go online and tell the peers at once. */

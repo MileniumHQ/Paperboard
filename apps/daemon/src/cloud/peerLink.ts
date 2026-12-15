@@ -26,10 +26,11 @@ export interface CloudPeerLinkerOptions {
 }
 
 export class CloudPeerLinker {
-    /** links ready for peers, each answering the join it was made for */
-    private readonly ready = new Map<string, PeerCloudLink>();
+    /** peers Cloud took, by the hash of the token each joined with; their link is made as it's handed over */
+    private readonly ready = new Map<string, string>();
     private readonly enrolling = new Set<string>();
-    private readonly refused = new Map<string, number>();
+    /** when each peer's join may be tried again, after Cloud refused it */
+    private readonly refused = new Map<string, { hash: string; until: number }>();
     private adopting = false;
 
     constructor(private readonly opts: CloudPeerLinkerOptions) {}
@@ -38,7 +39,8 @@ export class CloudPeerLinker {
     say(peerId: string): PeerCloudTalk {
         const join = this.opts.trustStore.joinRequest();
         if (join) return { join: { ...join, ...this.opts.ownFacts() } };
-        const link = this.ready.get(peerId);
+        const hash = this.ready.get(peerId);
+        const link = hash && this.opts.trustStore.handover(peerId, hash);
         return link ? { link } : {};
     }
 
@@ -46,10 +48,13 @@ export class CloudPeerLinker {
     hear(peerId: string, talk: PeerCloudTalk, linked: boolean): void {
         if (talk.link) void this.adopt(talk.link);
         if (linked || !talk.join) {
-            if (linked) this.ready.delete(peerId);
+            if (linked) {
+                this.ready.delete(peerId);
+                this.refused.delete(peerId);
+            }
             return;
         }
-        if (this.ready.get(peerId)?.daemonTokenHash === talk.join.daemonTokenHash) return;
+        if (this.ready.get(peerId) === talk.join.daemonTokenHash) return;
         this.ready.delete(peerId);
         void this.enroll(peerId, talk.join);
     }
@@ -62,7 +67,8 @@ export class CloudPeerLinker {
 
     private async enroll(peerId: string, join: PeerCloudJoin): Promise<void> {
         const key = `${peerId}\n${join.daemonTokenHash}`;
-        if (this.enrolling.has(key) || (this.refused.get(key) ?? 0) > Date.now()) return;
+        const refused = this.refused.get(peerId);
+        if (this.enrolling.has(key) || (refused?.hash === join.daemonTokenHash && refused.until > Date.now())) return;
         const { trustStore } = this.opts;
         const link = trustStore.getLink();
         if (!link || !trustStore.isLinked()) return;
@@ -83,17 +89,21 @@ export class CloudPeerLinker {
                 }),
                 signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
             });
-            if (!res.ok) throw new Error(`Cloud answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+            if (!res.ok) {
+                const text = await res.text();
+                this.refused.set(peerId, { hash: join.daemonTokenHash, until: Date.now() + RETRY_MS });
+                // unlinked by hand: it stays off until the owner signs in again, which is asked again later
+                if (res.status === 409 && (JSON.parse(text) as { error?: string }).error === "computer_unlinked") return;
+                throw new Error(`Cloud answered ${res.status}: ${text.slice(0, 300)}`);
+            }
             // relinked or unlinked meanwhile: the next sync asks again
             if (trustStore.getLink()?.daemonToken !== link.daemonToken) return;
-            const handover = trustStore.handover(peerId, join.daemonTokenHash);
-            if (!handover) return;
-            this.ready.set(peerId, handover);
-            this.refused.delete(key);
+            this.ready.set(peerId, join.daemonTokenHash);
+            this.refused.delete(peerId);
             this.opts.onReady(peerId);
         } catch (err) {
             // quiet: a background link with no one to tell; it's tried again later, and the account shows the computer as not linked
-            this.refused.set(key, Date.now() + RETRY_MS);
+            this.refused.set(peerId, { hash: join.daemonTokenHash, until: Date.now() + RETRY_MS });
             logger.warn(`[CloudPeerLink] Cloud didn't link paired computer ${peerId}:`, err instanceof Error ? err.message : err);
         } finally {
             this.enrolling.delete(key);

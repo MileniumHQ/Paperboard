@@ -463,7 +463,8 @@ describe("Linking paired computers", () => {
         server.on("upgrade", (req, socket, head) => {
             const computer = listed.get(hashOf(req.headers.authorization));
             if (!computer) {
-                socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                const refusal = '{"error":"invalid_daemon_token"}';
+                socket.end(`HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: ${refusal.length}\r\nConnection: close\r\n\r\n${refusal}`);
                 return;
             }
             relayed.push(computer);
@@ -525,17 +526,32 @@ describe("Linking paired computers", () => {
         }
     }, TEST_TIMEOUT_MS);
 
-    test("the relay refusing this computer's token reports it revoked", async () => {
+    test("the relay refusing this computer's token reports it revoked; another refusal doesn't", async () => {
         const dir = makeTempDir();
         const server = createServer((_req, res) => res.end());
-        server.on("upgrade", (_req, socket) => socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+        let body = "";
+        let asked = 0;
+        server.on("upgrade", (_req, socket) => {
+            asked++;
+            socket.end(`HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`);
+        });
         await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
         const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
         const store = await createLinkedTrustStore(dir, await createVirtualPasskey("owner"), { cloudOrigin: origin });
         const relay = new CloudRelayClient({ trustStore: store, initialBackoffMs: 60_000, handlers: { onRpcRequest: async () => ({ result: null }) } });
         try {
-            const revoked = new Promise<void>((resolve) => relay.once("revoked", () => resolve()));
+            let revokedCount = 0;
+            relay.on("revoked", () => revokedCount++);
+            // a 401 that isn't Cloud's (a proxy, a sign-in page in the way)
+            const dropped = new Promise<void>((resolve) => relay.once("disconnected", () => resolve()));
             relay.start();
+            await within("the relay to be refused", dropped);
+            expect(asked).toBe(1);
+            expect(revokedCount).toBe(0);
+
+            body = '{"error":"invalid_daemon_token"}';
+            const revoked = new Promise<void>((resolve) => relay.once("revoked", () => resolve()));
+            relay.reconnectNow();
             await within("the relay to report the token revoked", revoked);
             expect(store.isLinked()).toBe(true);
         } finally {

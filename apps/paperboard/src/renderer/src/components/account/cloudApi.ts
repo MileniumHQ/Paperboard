@@ -115,7 +115,8 @@ export function createCloudApi(options: CloudApiOptions) {
         // quiet: a body that isn't JSON is said by its status below
         const data = (await response.json().catch(() => null)) as (Json & { error?: string }) | null;
         if (!response.ok) {
-            if (response.status === 401) options.onSignedOut?.();
+            // only the session ending signs out; a passkey that didn't verify is that call's own error
+            if (response.status === 401 && data?.error === "unauthenticated") options.onSignedOut?.();
             throw new CloudApiError(response.status, typeof data?.error === "string" ? data.error : `http_${response.status}`);
         }
         if (data === null) throw new CloudApiError(response.status, "unreadable");

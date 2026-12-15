@@ -718,12 +718,25 @@ export class CloudRelayClient extends EventEmitter {
             this.scheduleReconnect();
         });
 
-        // Cloud refusing this computer's token means the account unlinked it
+        // Cloud refusing this computer's token means the account unlinked it;
+        // any other refusal (an outage, a proxy in the way) is tried again
         ws.on("unexpected-response", (_req, res) => {
             if (this.ws !== ws) return;
-            const revoked = res.statusCode === 401;
-            ws.terminate();
-            if (revoked) this.emit("revoked");
+            let body = "";
+            res.setEncoding("utf8");
+            res.on("data", (chunk: string) => {
+                if (body.length < 4096) body += chunk;
+            });
+            let heard = false;
+            const refused = () => {
+                if (heard || this.ws !== ws) return;
+                heard = true;
+                logger.warn(`[CloudRelay] Cloud refused the connection (${res.statusCode})`);
+                ws.terminate();
+                if (res.statusCode === 401 && cloudError(body) === "invalid_daemon_token") this.emit("revoked");
+            };
+            res.on("end", refused);
+            res.on("error", refused);
         });
 
         ws.on("error", (err) => {
@@ -844,5 +857,16 @@ export class CloudRelayClient extends EventEmitter {
             this.connect();
         }, delay);
         unrefTimer(this.reconnectTimer);
+    }
+}
+
+/** the error code in a Cloud error answer, if it is one */
+function cloudError(body: string): string | undefined {
+    try {
+        const parsed = JSON.parse(body) as { error?: unknown };
+        return typeof parsed.error === "string" ? parsed.error : undefined;
+    } catch {
+        // quiet: not Cloud's answer, so not a refusal of this computer
+        return undefined;
     }
 }

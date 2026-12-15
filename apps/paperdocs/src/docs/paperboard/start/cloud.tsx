@@ -27,7 +27,7 @@ export default function CloudDoc() {
             <PaperText preset="subheader" as="h2" id="link">Linking computers</PaperText>
             <PaperText preset="body" as="p">
                 Signing in links the computer you sign in on, with the same passkey. The computers paired with it link too, right away or when they next reach it, and so do computers you pair later.
-                Your computers trust only the passkey you signed in with. Adding a passkey to your account doesn't give it access to them.
+                Your computers trust only the passkeys they were linked with. Adding a passkey to your account doesn't give it access to them.
             </PaperText>
             <PaperText preset="body" as="p">
                 Paired computers linked to the same account exchange encryption keys when they reach each other on your network.
