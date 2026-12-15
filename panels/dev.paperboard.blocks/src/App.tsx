@@ -4,8 +4,8 @@
 // The workspace needs a computer's screen. On a phone the panel says so
 // instead of drawing an editor that can't be used; the flows keep running
 // in the service.
-import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js";
-import { PAPER_PANEL_COMPACT_WIDTH, PaperComputerAway, PaperEmptyState, PaperFlex, computerAway, sameData } from "@mileniumhq/paperui";
+import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
+import { PaperComputerAway, PaperDesktopOnly, computerAway, sameData } from "@mileniumhq/paperui";
 import "@mileniumhq/paperui/style.css";
 import "@mileniumhq/paperui/panel.css";
 import Editor from "./Editor";
@@ -15,24 +15,11 @@ import { PANEL_NAME } from "./panel";
 import { t } from "./lang";
 
 export default function App() {
-    const query = window.matchMedia(`(max-width: ${PAPER_PANEL_COMPACT_WIDTH - 1}px)`);
-    const [narrow, setNarrow] = createSignal(query.matches);
-    const change = () => setNarrow(query.matches);
-    query.addEventListener("change", change);
-    onCleanup(() => query.removeEventListener("change", change));
+    // an editor closed as the window narrowed: an edit it sent that didn't save is its toast, which stays
     return (
-        <Show when={!narrow()} fallback={
-            // an editor closed as the window narrowed: an edit it sent that didn't save is its toast, which stays
-            <PaperFlex direction="column" fullWidth fullHeight align="center" justify="center" gap="full" padding="double">
-                <PaperEmptyState
-                    icon="phonelink_off"
-                    title={t("phone.title")}
-                    description={t("phone.description")}
-                />
-            </PaperFlex>
-        }>
+        <PaperDesktopOnly title={t("phone.title")} description={t("phone.description")}>
             <Projects />
-        </Show>
+        </PaperDesktopOnly>
     );
 }
 
