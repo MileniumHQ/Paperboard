@@ -1,84 +1,163 @@
-// Daemon-local Cloud trust boundary & pinned passkey store.
+// What this computer trusts for Paperboard Cloud, and the one place that changes it.
 //
-// Security invariant ("can't", not "won't"):
-//   The computer is the sole judge of who may access it. Cloud NEVER mints,
-//   overrides, or pushes computer trust. Signing in pins the owner's verified
-//   passkey; adding another requires an assertion from a pinned key. Paired
-//   computers already trust each other fully, so they share one link and its
-//   passkeys through their own list (peers/cloudLine.ts), never through Cloud.
+// Cloud is a relay, never a trust root. Every computer holds a mesh: a
+// signing key made on a computer and handed only over pairing, whose id is a
+// hash of its public key. The mesh's signed link record names the account it
+// is linked to and the passkeys (controllers) it trusts; its epoch only rises.
+// A passkey becomes a controller only through a link answer the signing door
+// checked against this computer's own one-use secret, so a hacked Cloud can't
+// put its own key in, and nothing Cloud says (a 401, an unlink, a missing row)
+// takes trust away. Paired computers are one mesh: they hand each other the
+// mesh whole, and removing a computer rotates the key for those that stay.
+//
+// The door makes every record (a transition from the one before, or a check
+// of one a peer handed over); this store only ever moves to a `Verified` one,
+// in #take. Only this file writes CLOUD_TRUST_FILE (scripts/gate/check-trust-door.ts).
 
 import { createHash, randomBytes } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import {
-    base64UrlDecode,
-    base64UrlEncode,
-    deviceApprovalChallenge,
-    importCosePublicKey,
-    verifyWebAuthnAssertion,
-    type WebAuthnAssertionPayload,
-} from "@mileniumhq/paperapi/cloud";
-import { isRecord, readStateFileSync, writeJsonAtomicSync } from "../core/storage";
+    b64,
+    b64_32,
+    bool,
+    canonDigestB64,
+    CloudContractError,
+    type Controller,
+    credentialId as credentialIdCodec,
+    decode,
+    id,
+    int,
+    list,
+    type LinkTarget,
+    MCP_GRANT_MAX_MS,
+    type McpGrant,
+    mcpGrant,
+    MeshKey,
+    type MeshState,
+    nullable,
+    object,
+    PendingLink,
+    type RelyingParty,
+    relyingPartyOf,
+    MESH_PASSKEYS_MAX,
+    settleMesh,
+    type SignedLinkRecord,
+    signedLinkRecord,
+    text,
+    untrusted,
+    type Untrusted,
+    Verified,
+    verifyLinkAnswer,
+    verifyLinkRecord,
+    type VerifiedLinkApproval,
+    type VerifiedLinkRecord,
+    type VerifiedMcpGrant,
+} from "@mileniumhq/paperapi/cloud/trust";
+import { base64UrlDecode, base64UrlEncode } from "@mileniumhq/paperapi/cloud";
+import { logger } from "../core/logger";
+import { readStateFileSync, writeJsonAtomicSync } from "../core/storage";
 import { ensurePrivateDir } from "../core/paths";
-import type { CloudLine, CloudPasskey } from "../peers/cloudLine";
 
 export const CLOUD_TRUST_FILE = "cloud_trust.json";
-/** as long as Cloud keeps a device sign-in open */
-const LINK_CHALLENGE_TTL_MS = 10 * 60 * 1000;
+/** how many unrelated meshes back a computer remembers leaving, so one can't come back */
+const LEFT_MAX = 64;
+const REVOKED_MAX = 1024;
+const GRANTS_MAX = 256;
 
-export interface PinnedPasskey {
-    id: string;
-    /** Base64url-encoded COSE public key bytes. */
-    publicKeyCose: string;
-    /** COSE algorithm identifier (e.g. -7 ES256, -8 EdDSA, -257 RS256). */
-    algorithm: number;
-    signCount: number;
-    name: string;
-    pinnedAt: number;
+/** Why a trust change was refused; `code` goes to the desktop as is. */
+export class TrustRefusal extends Error {
+    constructor(
+        readonly code: "link_not_started" | "mesh_changed" | "not_linked" | "unknown_passkey" | "last_passkey" | "too_many_passkeys",
+        message: string,
+    ) {
+        super(message);
+        this.name = "TrustRefusal";
+    }
 }
 
-export interface PinnedPasskeyInput {
-    id: string;
-    publicKeyCose: string;
-    algorithm?: number;
-    name: string;
+// ---------------------------------------------------------------------------
+// What is kept
+// ---------------------------------------------------------------------------
+
+const ED25519_PKCS8_BYTES = 48;
+
+interface StoredMesh {
+    /** the mesh's private key, PKCS#8 */
+    key: string;
+    /** the 32-byte key mesh facts are sealed with; Cloud never has it */
+    secret: string;
+    record: SignedLinkRecord;
+    /** a passkey certified this meshId (Cloud keeps that endorsement for browsers) */
+    endorsed: boolean;
+    /** unrelated meshes this computer's mesh took the place of, oldest first (a rotation's are in its record's lineage) */
+    left: string[];
+    /** this mesh is a rotation this computer made for an unpair: if another rotation wins, it rotates again */
+    rotatedHere: boolean;
 }
 
-interface StoredLink {
-    computerId: string;
-    accountId: string;
-    cloudOrigin: string;
-    /** Origin of Cloud's web app, whose host is the passkeys' relying party. */
-    appOrigin: string;
-    meshId: string;
-    /** Base64url-encoded 32-byte symmetric mesh secret (never sent to Cloud). */
-    meshSecret: string;
-    linkedAt: number;
+interface RevokedGrant {
+    grantId: string;
+    /** no grant made before the revocation outlives this */
+    until: number;
 }
 
-export interface CloudLinkRecord extends StoredLink {
-    /** what this computer signs in to Cloud with; Cloud holds only its hash */
-    daemonToken: string;
+interface StoredGrant {
+    grant: McpGrant;
+    credentialId: string;
 }
 
-interface StoredIdentityKey {
-    /** Base64url raw 32-byte Ed25519 public key. */
-    publicKey: string;
-    /** Base64url PKCS#8 Ed25519 private key. */
-    privateKeyPkcs8: string;
-}
-
-interface CloudTrustState {
-    version: 2;
-    identityKey: StoredIdentityKey | null;
-    /** The one daemon token this computer has, made here so only its hash ever leaves. */
+interface TrustState {
+    version: 3;
+    identityKey: { publicKey: string; privateKeyPkcs8: string } | null;
+    /** the one daemon token this computer has; only its hash ever leaves */
     daemonToken: string | null;
-    /** The mesh's link, as this computer took it from the shared list. */
-    link: StoredLink | null;
-    pinnedPasskeys: Record<string, PinnedPasskey>;
-    /** Highest mesh fact version this computer published, so a clock set back can't reuse one. */
-    meshVersion?: number;
+    mesh: StoredMesh | null;
+    grants: StoredGrant[];
+    revokedGrants: RevokedGrant[];
 }
+
+const revokedGrant = object({ grantId: id, until: int(0) });
+const trustState = object({
+    version: int(3, 3),
+    identityKey: nullable(object({ publicKey: b64_32, privateKeyPkcs8: b64(ED25519_PKCS8_BYTES) })),
+    daemonToken: nullable(text(64)),
+    mesh: nullable(object({
+        key: b64(ED25519_PKCS8_BYTES),
+        secret: b64_32,
+        record: signedLinkRecord,
+        endorsed: bool,
+        left: list(id, LEFT_MAX),
+        rotatedHere: bool,
+    })),
+    grants: list(object({ grant: mcpGrant, credentialId: credentialIdCodec }), GRANTS_MAX),
+    revokedGrants: list(revokedGrant, REVOKED_MAX),
+});
+
+const EMPTY_STATE: TrustState = { version: 3, identityKey: null, daemonToken: null, mesh: null, grants: [], revokedGrants: [] };
+
+/** What one paired computer hands another: the mesh, key and all. Pairing is full trust. */
+export interface MeshHandover {
+    key: string;
+    secret: string;
+    record: SignedLinkRecord;
+    endorsed: boolean;
+    left: string[];
+    revokedGrants: RevokedGrant[];
+}
+const meshHandover = object({
+    key: b64(ED25519_PKCS8_BYTES),
+    secret: b64_32,
+    // checked against the handed key by the door
+    record: (value: unknown) => value,
+    endorsed: bool,
+    left: list(id, LEFT_MAX),
+    revokedGrants: list(revokedGrant, REVOKED_MAX),
+});
+
+// ---------------------------------------------------------------------------
+// What other parts read
+// ---------------------------------------------------------------------------
 
 export interface DaemonIdentityKeyPair {
     publicKeyRaw: Uint8Array<ArrayBuffer>;
@@ -86,104 +165,426 @@ export interface DaemonIdentityKeyPair {
     privateKey: CryptoKey;
 }
 
-const EMPTY_STATE: CloudTrustState = {
-    version: 2,
-    identityKey: null,
-    daemonToken: null,
-    link: null,
-    pinnedPasskeys: {},
-};
-
-function isPinnedPasskey(v: unknown): v is PinnedPasskey {
-    return (
-        isRecord(v) &&
-        typeof v.id === "string" &&
-        v.id.length > 0 &&
-        typeof v.publicKeyCose === "string" &&
-        v.publicKeyCose.length > 0 &&
-        typeof v.algorithm === "number" &&
-        typeof v.signCount === "number" &&
-        v.signCount >= 0 &&
-        typeof v.name === "string" &&
-        typeof v.pinnedAt === "number"
-    );
+/** the mesh as it stands */
+export interface MeshView {
+    meshId: string;
+    meshPublicKey: string;
+    epoch: number;
+    /** the mesh-signed record; what the door's session and grant checks take */
+    record: VerifiedLinkRecord;
+    endorsed: boolean;
 }
 
-function isStoredLink(v: unknown): v is StoredLink {
-    return (
-        isRecord(v) &&
-        typeof v.computerId === "string" &&
-        v.computerId.length > 0 &&
-        typeof v.accountId === "string" &&
-        v.accountId.length > 0 &&
-        typeof v.cloudOrigin === "string" &&
-        v.cloudOrigin.length > 0 &&
-        typeof v.appOrigin === "string" &&
-        v.appOrigin.length > 0 &&
-        typeof v.meshId === "string" &&
-        v.meshId.length > 0 &&
-        isKey(v.meshSecret) &&
-        typeof v.linkedAt === "number"
-    );
+/** the mesh's link while it is linked */
+export interface LinkView extends MeshView {
+    target: LinkTarget;
+    controllers: Controller[];
+    /** where the controllers sign: Cloud's web app */
+    rp: RelyingParty;
+    /** this computer's Cloud id */
+    computerId: string;
+    /** this computer's Cloud binding for this record */
+    linkId: string;
 }
 
-function isStoredIdentityKey(v: unknown): v is StoredIdentityKey {
-    return (
-        isRecord(v) &&
-        typeof v.publicKey === "string" &&
-        v.publicKey.length > 0 &&
-        typeof v.privateKeyPkcs8 === "string" &&
-        v.privateKeyPkcs8.length > 0
-    );
+export interface GrantView {
+    grantId: string;
+    clientName: string;
+    computerId: string;
+    scopes: string[];
+    expiresAt: number;
+    credentialId: string;
+    /** revoked on some computer of the mesh; kept until it would have expired */
+    revoked: boolean;
 }
 
-function isTrustState(v: unknown): v is CloudTrustState {
-    if (!isRecord(v) || v.version !== 2) return false;
-    if (v.identityKey !== null && !isStoredIdentityKey(v.identityKey)) return false;
-    if (v.daemonToken !== null && (typeof v.daemonToken !== "string" || !v.daemonToken)) return false;
-    if (v.link !== null && !isStoredLink(v.link)) return false;
-    if (v.meshVersion !== undefined && (typeof v.meshVersion !== "number" || !Number.isSafeInteger(v.meshVersion))) {
-        return false;
-    }
-    if (!isRecord(v.pinnedPasskeys)) return false;
-    for (const [k, entry] of Object.entries(v.pinnedPasskeys)) {
-        if (!isPinnedPasskey(entry) || entry.id !== k) return false;
-    }
-    return true;
-}
-
-function isKey(value: unknown): value is string {
-    return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value) && base64UrlEncode(base64UrlDecode(value)) === value;
+interface Mesh extends MeshState {
+    secret: string;
+    endorsed: boolean;
+    left: string[];
+    rotatedHere: boolean;
 }
 
 export class CloudTrustStore {
-    private linkChallenge?: { challenge: string; expiresAt: number; daemonTokenHash: string };
-    private pinChallenge?: { challenge: string; expiresAt: number; passkey: PinnedPasskeyInput };
     private readonly filePath: string;
-    private state: CloudTrustState;
-    private identityPromise?: Promise<DaemonIdentityKeyPair>;
+    private state: TrustState;
+    private mesh: Mesh | null = null;
+    private identity: DaemonIdentityKeyPair | null = null;
+    private ownComputerId: string | null = null;
+    private loading: Promise<void> | null = null;
+    /** every mesh change waits its turn, so two never interleave */
+    private queue: Promise<unknown> = Promise.resolve();
+    private pending: PendingLink | null = null;
+    private readonly listeners = new Set<() => void>();
 
     constructor(dir: string) {
         ensurePrivateDir(dir);
         this.filePath = path.join(dir, CLOUD_TRUST_FILE);
-        const loaded = readStateFileSync<CloudTrustState>(
-            this.filePath,
-            { ...EMPTY_STATE, pinnedPasskeys: {} },
-            "cloud trust store",
-            isTrustState,
-        );
-        this.state = {
-            version: 2,
-            identityKey: loaded.identityKey ? { ...loaded.identityKey } : null,
-            daemonToken: loaded.daemonToken,
-            link: loaded.link ? { ...loaded.link } : null,
-            pinnedPasskeys: { ...loaded.pinnedPasskeys },
-            ...(loaded.meshVersion !== undefined ? { meshVersion: loaded.meshVersion } : {}),
+        this.state = readStateFileSync<TrustState>(this.filePath, structuredClone(EMPTY_STATE), "cloud trust store", isTrustState);
+    }
+
+    /** Loads the identity key and the mesh, making each the first time. Everything else waits for it. */
+    ready(): Promise<void> {
+        return (this.loading ??= this.load().catch((err) => {
+            this.loading = null;
+            throw err;
+        }));
+    }
+
+    private async load(): Promise<void> {
+        this.identity = await this.loadIdentity();
+        this.ownComputerId = await computerIdOf(this.identity.publicKeyBase64Url);
+        this.ownToken();
+        // nothing else touches the mesh before this: every change waits for ready()
+        const stored = this.state.mesh;
+        if (stored) {
+            try {
+                this.mesh = await meshFrom(stored);
+                return;
+            } catch (err) {
+                // quiet: the file was written here; a mesh it can't read anymore gives way to a lone one, which paired computers hand theirs over to
+                logger.error("[CloudTrustStore] the kept mesh can't be read; starting a new one:", err);
+            }
+        }
+        await this.#take({ ...(await MeshKey.create()), secret: freshSecret(), endorsed: false, left: [], rotatedHere: false });
+    }
+
+    // ── identity ──
+
+    getIdentityKeyPair(): Promise<DaemonIdentityKeyPair> {
+        return this.ready().then(() => this.identity!);
+    }
+
+    /** this computer's Cloud id: a hash of its identity key. Only after ready(). */
+    computerId(): string {
+        if (!this.ownComputerId) throw new Error("The Cloud trust store isn't loaded yet");
+        return this.ownComputerId;
+    }
+
+    daemonToken(): string {
+        return this.ownToken();
+    }
+
+    daemonTokenHash(): string {
+        return tokenHash(this.ownToken());
+    }
+
+    // ── the mesh ──
+
+    /** the mesh as it stands. Only after ready(). */
+    meshView(): MeshView {
+        const mesh = this.current();
+        const { record } = Verified.expect(mesh.record, "link_record");
+        return { meshId: mesh.meshKey.meshId, meshPublicKey: mesh.meshKey.publicKey, epoch: record.epoch, record: mesh.record, endorsed: mesh.endorsed };
+    }
+
+    /** the link while the mesh is linked, else null */
+    async link(): Promise<LinkView | null> {
+        await this.ready();
+        const view = this.meshView();
+        const { record } = Verified.expect(view.record, "link_record");
+        if (!record.linked) return null;
+        const computerId = this.computerId();
+        return {
+            ...view,
+            target: { ...record.linked },
+            controllers: record.controllers.map((c) => ({ ...c })),
+            rp: relyingPartyOf(record.linked.appOrigin),
+            computerId,
+            linkId: await linkIdOf(view.meshId, record.epoch, computerId),
         };
     }
 
+    isLinked(): boolean {
+        return this.mesh !== null && Verified.expect(this.mesh.record, "link_record").record.linked !== null;
+    }
+
+    /** linked, but no passkey has certified this mesh's current key yet (after an unpair) */
+    needsEndorsement(): boolean {
+        return this.isLinked() && !this.current().endorsed;
+    }
+
+    /** the 32-byte key this mesh's facts are sealed with */
+    meshSecretBytes(): Uint8Array<ArrayBuffer> {
+        return base64UrlDecode(this.current().secret);
+    }
+
+    /** the mesh key's certificate that `identityPublicKey` is computer `computerId` of this mesh */
+    memberCert(computerId: string, identityPublicKey: string): Promise<string> {
+        return this.current().meshKey.certifyMember(computerId, identityPublicKey);
+    }
+
+    /** a computer's Cloud binding for the record as it stands */
+    linkIdFor(computerId: string): Promise<string> {
+        const view = this.meshView();
+        return linkIdOf(view.meshId, view.epoch, computerId);
+    }
+
+    /** what a paired computer is handed; null until loaded */
+    handover(): MeshHandover | null {
+        const stored = this.state.mesh;
+        if (!this.mesh || !stored) return null;
+        return {
+            key: stored.key,
+            secret: stored.secret,
+            record: structuredClone(stored.record),
+            endorsed: stored.endorsed,
+            left: [...stored.left],
+            revokedGrants: this.liveRevocations(),
+        };
+    }
+
+    // ── linking ──
+
+    /** A one-use secret S for one link to these origins, for ten minutes; a newer one replaces it. */
+    async startLink(target: { cloudOrigin: string; appOrigin: string }): Promise<{ fragment: string; secretHash: string; meshId: string; userCode: string; expiresAt: number }> {
+        await this.ready();
+        const pending = await PendingLink.create({ meshId: this.current().meshKey.meshId, cloudOrigin: target.cloudOrigin, appOrigin: target.appOrigin, now: Date.now() });
+        this.pending = pending;
+        return { fragment: pending.fragment, secretHash: pending.secretHash, meshId: pending.meshId, userCode: pending.userCode, expiresAt: pending.expiresAt };
+    }
+
+    /**
+     * Checks a link answer Cloud relayed against this computer's S, which it
+     * spends whether the answer holds or not, and links the mesh with the
+     * passkey it pins, added to the ones it trusts. accountId is only a label
+     * for routing: Cloud names it, so it never changes which passkeys count.
+     */
+    async finishLink(answer: Untrusted, accountId: string): Promise<VerifiedLinkApproval> {
+        await this.ready();
+        const pending = this.pending;
+        this.pending = null;
+        if (!pending || pending.used || pending.expiresAt <= Date.now()) throw new TrustRefusal("link_not_started", "No link was started here, or it expired");
+        const approval = await verifyLinkAnswer({ pending, answer, now: Date.now() });
+        await this.serial(async () => {
+            const mesh = this.current();
+            if (pending.meshId !== mesh.meshKey.meshId) throw new TrustRefusal("mesh_changed", "This computer's mesh changed since the link started");
+            const { record } = Verified.expect(mesh.record, "link_record");
+            const { controller } = Verified.expect(approval, "link_approval");
+            if (record.controllers.length >= MESH_PASSKEYS_MAX && !record.controllers.some((c) => c.credentialId === controller.credentialId)) {
+                throw new TrustRefusal("too_many_passkeys", `A computer trusts at most ${MESH_PASSKEYS_MAX} passkeys`);
+            }
+            await this.#take({ ...mesh, record: await mesh.meshKey.link(mesh.record, approval, accountId), endorsed: true });
+        });
+        return approval;
+    }
+
+    /** Unlinks the whole mesh: no account, no passkeys. Whatever Cloud says after, this stands. */
+    unlink(): Promise<void> {
+        return this.serial(async () => {
+            const mesh = this.current();
+            const record = await mesh.meshKey.unlink(mesh.record);
+            if (record !== mesh.record) await this.#take({ ...mesh, record });
+        });
+    }
+
+    /** Stops trusting one passkey on every computer of the mesh; the new epoch. */
+    removePasskey(credentialId: string): Promise<number> {
+        return this.serial(async () => {
+            const mesh = this.current();
+            const { record } = Verified.expect(mesh.record, "link_record");
+            if (!record.linked) throw new TrustRefusal("not_linked", "This computer isn't linked");
+            if (!record.controllers.some((c) => c.credentialId === credentialId)) throw new TrustRefusal("unknown_passkey", "This computer doesn't trust that passkey");
+            if (record.controllers.length === 1) throw new TrustRefusal("last_passkey", "That's the last passkey: unlink instead");
+            const next = await mesh.meshKey.removePasskey(mesh.record, credentialId);
+            await this.#take({ ...mesh, record: next });
+            return Verified.expect(next, "link_record").record.epoch;
+        });
+    }
+
+    // ── the mesh across paired computers ──
+
+    /**
+     * A paired computer's mesh. A rotation, the same mesh or a sibling rotation
+     * settle by the door's rule (settleMesh). Two unrelated meshes meet only
+     * when computers pair, or paired before they had one: a linked mesh wins
+     * over an unlinked one; on pairing (`join`) the group's wins otherwise; on
+     * keeping up (`sync`) the greater id. Whether anything changed.
+     */
+    takeMesh(handed: Untrusted, how: "join" | "sync"): Promise<boolean> {
+        return this.serial(async () => {
+            const h = decode(meshHandover, handed, "mesh");
+            const meshKey = await MeshKey.fromPairing(h.key);
+            const record = await verifyLinkRecord({ signed: untrusted(h.record), meshKey });
+            const offered: Mesh = { meshKey, record, secret: h.secret, endorsed: h.endorsed, left: h.left, rotatedHere: false };
+            const mine = this.current();
+            let changed = this.takeRevocations(h.revokedGrants);
+            const mineId = mine.meshKey.meshId;
+            const theirsId = meshKey.meshId;
+
+            if (mine.left.includes(theirsId)) return changed;
+            if (h.left.includes(mineId)) return (await this.adoptUnrelated(offered, mine)) || changed;
+            const mineRecord = Verified.expect(mine.record, "link_record").record;
+            const theirRecord = Verified.expect(record, "link_record").record;
+            const related = mineId === theirsId || theirRecord.lineage.includes(mineId) || mineRecord.lineage.includes(theirsId)
+                || mineRecord.lineage.some((m) => theirRecord.lineage.includes(m));
+            if (!related) {
+                const myLinked = mineRecord.linked !== null;
+                const theirLinked = theirRecord.linked !== null;
+                const theirsWins = myLinked !== theirLinked ? theirLinked : how === "join" ? true : theirsId > mineId;
+                return theirsWins ? (await this.adoptUnrelated(offered, mine)) || changed : changed;
+            }
+
+            const settled = await settleMesh(mine, offered);
+            if (settled.kept === "current") return changed;
+            if (settled.kept === "merged" || settled.meshKey.meshId === mineId) {
+                const endorsed = mine.endorsed || offered.endorsed;
+                await this.#take({ ...mine, record: settled.record, endorsed, left: mergeLeft(mine.left, offered.left, []) });
+                return true;
+            }
+            // a rotation of this mesh, or a sibling rotation that won over this one
+            await this.#take({ ...offered, left: mergeLeft(offered.left, mine.left, []) });
+            // this computer's own unpair was in the rotation that lost: it holds only if the winner rotates again
+            if (settled.lostRotation && mine.rotatedHere) await this.rotateNow();
+            return true;
+        });
+    }
+
+    private async adoptUnrelated(offered: Mesh, mine: Mesh): Promise<boolean> {
+        await this.#take({ ...offered, left: mergeLeft(offered.left, mine.left, [mine.meshKey.meshId]) });
+        return true;
+    }
+
+    /**
+     * A computer left the mesh: those that stay get a new key, so whatever the
+     * one that left kept can't speak for them. The link stands; a passkey
+     * endorses the new key the next time the owner links.
+     */
+    rotateMesh(): Promise<void> {
+        return this.serial(() => this.rotateNow());
+    }
+
+    private async rotateNow(): Promise<void> {
+        const mesh = this.current();
+        const next = await mesh.meshKey.rotate(mesh.record);
+        await this.#take({ ...next, secret: freshSecret(), endorsed: false, left: mesh.left, rotatedHere: true });
+    }
+
+    /** This computer left its mesh: it starts a lone, unlinked one. */
+    resetMesh(): Promise<void> {
+        return this.serial(async () => {
+            const mesh = this.current();
+            await this.#take({ ...(await MeshKey.create()), secret: freshSecret(), endorsed: false, left: mergeLeft(mesh.left, [], [mesh.meshKey.meshId]), rotatedHere: false });
+        });
+    }
+
+    // ── MCP grants ──
+
+    /** Keeps a grant the door verified, so the owner can see and revoke it. */
+    recordGrant(proof: VerifiedMcpGrant): void {
+        const { grant, credentialId } = Verified.expect(proof, "mcp_grant");
+        if (this.isRevoked(grant.grantId)) return;
+        const known = this.state.grants.find((g) => g.grant.grantId === grant.grantId);
+        if (known && JSON.stringify(known.grant) === JSON.stringify(grant) && known.credentialId === credentialId) return;
+        const now = Date.now();
+        const grants = [...this.state.grants.filter((g) => g.grant.grantId !== grant.grantId && g.grant.expiresAt > now), { grant: structuredClone(grant), credentialId }]
+            .slice(-GRANTS_MAX);
+        this.commit({ ...this.state, grants });
+        this.changed();
+    }
+
+    grants(): GrantView[] {
+        const now = Date.now();
+        return this.state.grants
+            .filter((g) => g.grant.expiresAt > now)
+            .map(({ grant, credentialId }) => ({
+                grantId: grant.grantId, clientName: grant.clientName, computerId: grant.computerId, scopes: [...grant.scopes], expiresAt: grant.expiresAt, credentialId,
+                revoked: this.isRevoked(grant.grantId),
+            }));
+    }
+
+    isRevoked(grantId: string): boolean {
+        const now = Date.now();
+        return this.state.revokedGrants.some((r) => r.grantId === grantId && r.until > now);
+    }
+
+    /** Revokes a grant on every computer of the mesh, the one it's for included, as they hear it. */
+    revokeGrant(grantId: string): void {
+        id(grantId, "grantId");
+        this.takeRevocations([{ grantId, until: Date.now() + MCP_GRANT_MAX_MS }]);
+    }
+
+    private liveRevocations(): RevokedGrant[] {
+        const now = Date.now();
+        return this.state.revokedGrants.filter((r) => r.until > now).map((r) => ({ ...r }));
+    }
+
+    private takeRevocations(handed: readonly RevokedGrant[]): boolean {
+        const now = Date.now();
+        const merged = new Map(this.liveRevocations().map((r) => [r.grantId, r.until]));
+        let added = false;
+        for (const r of handed) {
+            if (r.until <= now || r.until > now + MCP_GRANT_MAX_MS) continue;
+            if ((merged.get(r.grantId) ?? 0) >= r.until) continue;
+            merged.set(r.grantId, r.until);
+            added = true;
+        }
+        if (!added) return false;
+        const revokedGrants = [...merged].map(([grantId, until]) => ({ grantId, until })).sort((a, b) => a.until - b.until).slice(-REVOKED_MAX);
+        this.commit({ ...this.state, revokedGrants });
+        this.changed();
+        return true;
+    }
+
+    // ── changes ──
+
+    /** Calls `listener` after every change to the mesh, its link or the grants. */
+    onChange(listener: () => void): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    private changed(): void {
+        for (const listener of [...this.listeners]) {
+            try {
+                listener();
+            } catch (err) {
+                // quiet: one listener's failure is its own; the change stands for the rest
+                logger.error("[CloudTrustStore] a change listener failed:", err);
+            }
+        }
+    }
+
+    // ── internals ──
+
+    private current(): Mesh {
+        if (!this.mesh) throw new Error("The Cloud trust store isn't loaded yet");
+        return this.mesh;
+    }
+
+    /** runs a mesh change once the store is loaded and every earlier change is done */
+    private serial<T>(run: () => Promise<T>): Promise<T> {
+        const go = () => this.ready().then(run);
+        const next = this.queue.then(go, go);
+        // quiet: the caller gets the rejection from `next`; the queue only keeps the order
+        this.queue = next.catch(() => undefined);
+        return next;
+    }
+
+    /** the one way the mesh changes: to a record the door made or checked, under its own key */
+    async #take(mesh: Mesh): Promise<void> {
+        const signed = Verified.expect(mesh.record, "link_record");
+        if (signed.record.meshId !== mesh.meshKey.meshId) throw new CloudContractError("wrong_target", "record.meshId");
+        const before = this.mesh;
+        if (before && before.meshKey.meshId === mesh.meshKey.meshId && signed.record.epoch < Verified.expect(before.record, "link_record").record.epoch) {
+            throw new CloudContractError("wrong_target", "record.epoch", "older than the record kept");
+        }
+        const stored: StoredMesh = {
+            key: await mesh.meshKey.exportForPairing(),
+            secret: mesh.secret,
+            record: structuredClone(signed),
+            endorsed: mesh.endorsed,
+            left: [...mesh.left],
+            rotatedHere: mesh.rotatedHere,
+        };
+        this.commit({ ...this.state, mesh: stored });
+        this.mesh = mesh;
+        if (before && before.meshKey.meshId !== mesh.meshKey.meshId) this.pending = null;
+        this.changed();
+    }
+
     /** Writes the next state, then takes it: a failed write leaves the old one in memory as on disk. */
-    private commit(next: CloudTrustState): void {
+    private commit(next: TrustState): void {
         ensurePrivateDir(path.dirname(this.filePath));
         writeJsonAtomicSync(this.filePath, next, { mode: 0o600 });
         if (process.platform !== "win32") {
@@ -196,11 +597,6 @@ export class CloudTrustStore {
         this.state = next;
     }
 
-    /**
-     * The one daemon token this computer has. Cloud only ever gets its hash:
-     * the computer signing in sends it, and a linked peer lists the computer
-     * with the hash its own line says.
-     */
     private ownToken(): string {
         if (this.state.daemonToken) return this.state.daemonToken;
         const made = base64UrlEncode(randomBytes(32));
@@ -208,281 +604,56 @@ export class CloudTrustStore {
         return made;
     }
 
-    daemonTokenHash(): string {
-        return tokenHash(this.ownToken());
-    }
-
-    /** Ensures the daemon has a persistent Ed25519 identity keypair and returns it. */
-    getIdentityKeyPair(): Promise<DaemonIdentityKeyPair> {
-        return this.identityPromise ??= this.loadIdentity().catch((err) => {
-            this.identityPromise = undefined;
-            throw err;
-        });
-    }
-
     private async loadIdentity(): Promise<DaemonIdentityKeyPair> {
-        if (!this.state.identityKey) {
-            const pair = (await globalThis.crypto.subtle.generateKey({ name: "Ed25519" }, true, [
-                "sign",
-                "verify",
-            ])) as CryptoKeyPair;
-            const pubRaw = new Uint8Array(await globalThis.crypto.subtle.exportKey("raw", pair.publicKey));
-            const privPkcs8 = new Uint8Array(
-                await globalThis.crypto.subtle.exportKey("pkcs8", pair.privateKey),
-            );
-            const identityKey = { publicKey: base64UrlEncode(pubRaw), privateKeyPkcs8: base64UrlEncode(privPkcs8) };
-            this.commit({ ...this.state, identityKey });
-            const copy = new Uint8Array(new ArrayBuffer(pubRaw.length));
-            copy.set(pubRaw);
-            const created: DaemonIdentityKeyPair = {
-                publicKeyRaw: copy,
-                publicKeyBase64Url: identityKey.publicKey,
-                privateKey: pair.privateKey,
-            };
-            return created;
+        const kept = this.state.identityKey;
+        if (kept) {
+            const privateKey = await crypto.subtle.importKey("pkcs8", base64UrlDecode(kept.privateKeyPkcs8), { name: "Ed25519" }, false, ["sign"]);
+            return { publicKeyRaw: base64UrlDecode(kept.publicKey), publicKeyBase64Url: kept.publicKey, privateKey };
         }
-
-        const pubRaw = base64UrlDecode(this.state.identityKey.publicKey);
-        const privPkcs8 = base64UrlDecode(this.state.identityKey.privateKeyPkcs8);
-        const privateKey = await globalThis.crypto.subtle.importKey(
-            "pkcs8",
-            privPkcs8,
-            { name: "Ed25519" },
-            false,
-            ["sign"],
-        );
-        const loaded: DaemonIdentityKeyPair = {
-            publicKeyRaw: pubRaw,
-            publicKeyBase64Url: this.state.identityKey.publicKey,
-            privateKey,
-        };
-        return loaded;
+        const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+        const publicKeyRaw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+        const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+        const identityKey = { publicKey: base64UrlEncode(publicKeyRaw), privateKeyPkcs8: base64UrlEncode(pkcs8) };
+        this.commit({ ...this.state, identityKey });
+        return { publicKeyRaw, publicKeyBase64Url: identityKey.publicKey, privateKey: pair.privateKey };
     }
+}
 
-    async getIdentityPublicKey(): Promise<string> {
-        const pair = await this.getIdentityKeyPair();
-        return pair.publicKeyBase64Url;
-    }
-
-    getLink(): CloudLinkRecord | null {
-        const { link, daemonToken } = this.state;
-        return link && daemonToken ? { ...link, daemonToken } : null;
-    }
-
-    isLinked(): boolean {
-        return this.state.link !== null && Object.keys(this.state.pinnedPasskeys).length > 0;
-    }
-
-    listPinnedPasskeys(): PinnedPasskey[] {
-        return Object.values(this.state.pinnedPasskeys).map((p) => ({ ...p }));
-    }
-
-    getPinnedPasskey(id: string): PinnedPasskey | undefined {
-        if (!Object.hasOwn(this.state.pinnedPasskeys, id)) return;
-        const found = this.state.pinnedPasskeys[id];
-        return found ? { ...found } : undefined;
-    }
-
-    getPinnedPasskeyIds(): string[] {
-        return Object.keys(this.state.pinnedPasskeys);
-    }
-
-    /** The next mesh fact version: past every one published before, even if the clock went back. */
-    nextMeshVersion(): number {
-        const version = Math.max((this.state.meshVersion ?? 0) + 1, Date.now());
-        this.commit({ ...this.state, meshVersion: version });
-        return version;
-    }
-
-    /** Cloud holds a newer envelope of ours (from before a restore): number past it. */
-    raiseMeshVersion(published: number): void {
-        if (!Number.isSafeInteger(published) || published <= (this.state.meshVersion ?? 0)) return;
-        this.commit({ ...this.state, meshVersion: published });
-    }
-
-    getMeshSecretBytes(): Uint8Array<ArrayBuffer> {
-        if (!this.state.link) {
-            throw new Error("Computer is not linked to Paperboard Cloud");
-        }
-        return base64UrlDecode(this.state.link.meshSecret);
-    }
-
-    private async validatePasskeyInput(input: PinnedPasskeyInput): Promise<PinnedPasskey> {
-        if (!input?.id || typeof input.id !== "string") {
-            throw new Error("Passkey id is required");
-        }
-        if (!input.publicKeyCose || typeof input.publicKeyCose !== "string") {
-            throw new Error("Passkey COSE public key is required");
-        }
-        const imported = await importCosePublicKey(base64UrlDecode(input.publicKeyCose));
-        if (input.algorithm !== undefined && input.algorithm !== imported.algorithm) {
-            throw new Error(
-                `Passkey algorithm mismatch: declared ${input.algorithm}, COSE key is ${imported.algorithm}`,
-            );
-        }
-        return {
-            id: input.id,
-            publicKeyCose: input.publicKeyCose,
-            algorithm: imported.algorithm,
-            signCount: 0,
-            name: typeof input.name === "string" && input.name ? input.name : "Passkey",
-            pinnedAt: Date.now(),
-        };
-    }
-
-    // the owner signs it in the browser as they approve the app's sign-in, so
-    // it lasts as long as that sign-in can
-    issueLinkChallenge() {
-        const daemonTokenHash = this.daemonTokenHash();
-        this.linkChallenge = { ...freshChallenge(LINK_CHALLENGE_TTL_MS), daemonTokenHash };
-        return { ...this.linkChallenge };
-    }
-
-    issuePinChallenge(passkey: PinnedPasskeyInput) {
-        if (!this.isLinked()) throw new Error("Computer is not linked");
-        if (!passkey?.id || !passkey.publicKeyCose) throw new Error("Missing passkey");
-        const proof = freshChallenge();
-        this.pinChallenge = { ...proof, passkey: { ...passkey } };
-        return proof;
-    }
-
-    /**
-     * Checks that the owner's passkey signed this computer's link challenge
-     * inside Cloud's approval of the sign-in, and that the token Cloud was
-     * given is still this computer's. Nothing is linked yet: that is the
-     * mesh's link, which every paired computer takes (CloudMeshLink).
-     */
-    async verifyLinkProof(opts: {
-        appOrigin: string;
-        passkey: PinnedPasskeyInput;
-        assertion: WebAuthnAssertionPayload;
-        /** Cloud's nonce for the sign-in approval the passkey signed along with this computer's challenge */
-        approvalNonce: string;
-    }): Promise<{ passkey: CloudPasskey; signCount: number }> {
-        const proof = this.linkChallenge;
-        this.linkChallenge = undefined;
-        if (!proof || proof.expiresAt <= Date.now()) throw new Error("Missing or expired link challenge");
-        if (!opts.approvalNonce) throw new Error("Invalid Cloud link");
-        const passkey = await this.validatePasskeyInput(opts.passkey);
-        const signed = await deviceApprovalChallenge(opts.approvalNonce, proof.challenge);
-        const verified = await verifyProof(webOrigin(opts.appOrigin), signed, passkey, opts.assertion);
-        if (proof.expiresAt <= Date.now() || this.daemonTokenHash() !== proof.daemonTokenHash) {
-            throw new Error("Link challenge superseded or expired");
-        }
-        const { id, publicKeyCose, algorithm, name } = passkey;
-        return { passkey: { id, publicKeyCose, algorithm, name }, signCount: verified.signCount };
-    }
-
-    /**
-     * Takes the mesh's link, which lists this computer with its own token.
-     * The passkeys are the ones the mesh pinned; a passkey known here keeps
-     * the sign count it reached. Whether anything changed.
-     */
-    async adopt(computerId: string, mesh: CloudLine): Promise<boolean> {
-        const token = this.state.daemonToken;
-        if (!token || mesh.computers[computerId] !== tokenHash(token)) throw new Error("The mesh's link doesn't list this computer");
-        const pinned: Record<string, PinnedPasskey> = {};
-        for (const key of mesh.passkeys) {
-            const known = this.state.pinnedPasskeys[key.id];
-            pinned[key.id] = known?.publicKeyCose === key.publicKeyCose ? known : await this.validatePasskeyInput(key);
-        }
-        const before = this.state.link;
-        const same = before?.accountId === mesh.accountId && before.cloudOrigin === mesh.cloudOrigin && before.meshId === mesh.meshId;
-        const link: StoredLink = {
-            computerId,
-            accountId: mesh.accountId,
-            cloudOrigin: webOrigin(mesh.cloudOrigin),
-            appOrigin: webOrigin(mesh.appOrigin),
-            meshId: mesh.meshId,
-            meshSecret: mesh.meshSecret,
-            linkedAt: same ? before.linkedAt : Date.now(),
-        };
-        const keys = (passkeys: Record<string, PinnedPasskey>) => Object.values(passkeys).map((key) => `${key.id} ${key.publicKeyCose}`).sort().join("\n");
-        const sameLink = before !== null && (Object.keys(link) as (keyof StoredLink)[]).every((field) => link[field] === before[field]);
-        if (sameLink && keys(pinned) === keys(this.state.pinnedPasskeys)) return false;
-        // unlinked or linked anew meanwhile
-        if (this.state.daemonToken !== token || this.state.link !== before) throw new Error("Link superseded");
-        if (before?.meshSecret !== link.meshSecret) this.pinChallenge = undefined;
-        this.commit({ ...this.state, link, pinnedPasskeys: pinned });
+function isTrustState(value: unknown): value is TrustState {
+    try {
+        trustState(value, "trust");
         return true;
+    } catch {
+        // quiet: readStateFileSync sets the unreadable file aside and says so
+        return false;
     }
+}
 
-    async pinPasskeyWithAssertion(authorizingAssertion: WebAuthnAssertionPayload): Promise<PinnedPasskey> {
-        const proof = this.pinChallenge;
-        this.pinChallenge = undefined;
-        const link = this.state.link;
-        if (!link || !proof || proof.expiresAt <= Date.now()) throw new Error("Missing or expired pin challenge");
-        if (!authorizingAssertion?.id) throw new Error("Missing passkey assertion");
-        const authorizer = this.getPinnedPasskey(authorizingAssertion.id);
-        if (!authorizer) throw new Error("Authorizing passkey is not pinned on this computer");
-        const verified = await verifyProof(link.appOrigin, proof.challenge, authorizer, authorizingAssertion);
-        const validated = await this.validatePasskeyInput(proof.passkey);
-        if (this.state.link !== link || this.getPinnedPasskey(authorizer.id)?.signCount !== authorizer.signCount ||
-            proof.expiresAt <= Date.now()) throw new Error("Passkey authorization expired");
-        if (this.getPinnedPasskey(validated.id)) throw new Error("Passkey is already pinned");
-        const pinned = this.state.pinnedPasskeys;
-        this.commit({
-            ...this.state,
-            pinnedPasskeys: {
-                ...pinned,
-                [authorizer.id]: { ...pinned[authorizer.id], signCount: Math.max(authorizer.signCount, verified.signCount) },
-                [validated.id]: validated,
-            },
-        });
-        return { ...validated };
-    }
+async function meshFrom(stored: StoredMesh): Promise<Mesh> {
+    const meshKey = await MeshKey.fromPairing(stored.key);
+    const record = await verifyLinkRecord({ signed: untrusted(stored.record), meshKey });
+    return { meshKey, record, secret: stored.secret, endorsed: stored.endorsed, left: [...stored.left], rotatedHere: stored.rotatedHere };
+}
 
-    /** Advances a pinned passkey's signCount after a verified WebAuthn assertion. */
-    recordPasskeySignCount(passkeyId: string, signCount: number): void {
-        const existing = this.state.pinnedPasskeys[passkeyId];
-        if (!existing) return;
-        if (signCount > existing.signCount) {
-            this.commit({ ...this.state, pinnedPasskeys: { ...this.state.pinnedPasskeys, [passkeyId]: { ...existing, signCount } } });
-        }
-    }
+function mergeLeft(a: readonly string[], b: readonly string[], add: readonly string[]): string[] {
+    return [...new Set([...a, ...b, ...add])].slice(-LEFT_MAX);
+}
 
-    /**
-     * Unlinks this computer and clears its pinned passkeys. It keeps its
-     * identity key and daemon token, which it links with again.
-     */
-    clear(): void {
-        if (!this.state.link && Object.keys(this.state.pinnedPasskeys).length === 0) return;
-        this.commit({ ...this.state, link: null, pinnedPasskeys: {} });
-        this.pinChallenge = undefined;
-    }
+function freshSecret(): string {
+    return base64UrlEncode(randomBytes(32));
+}
+
+/** a computer's Cloud id: a hash of its identity key, so no one can pick it */
+export function computerIdOf(identityPublicKey: string): Promise<string> {
+    return canonDigestB64("pb-computer-id-v1", [identityPublicKey]);
+}
+
+/** a computer's binding for one link record: new with every record, so Cloud fences the old socket */
+export function linkIdOf(meshId: string, epoch: number, computerId: string): Promise<string> {
+    return canonDigestB64("pb-link-id-v1", [meshId, epoch, computerId]);
 }
 
 /** as Cloud hashes a daemon token: base64url SHA-256 of its text */
 export function tokenHash(token: string): string {
     return base64UrlEncode(createHash("sha256").update(token).digest());
-}
-
-function freshChallenge(ttlMs = 120_000) {
-    return { challenge: base64UrlEncode(randomBytes(32)), expiresAt: Date.now() + ttlMs };
-}
-
-export function webOrigin(raw: string): string {
-    const url = new URL(raw);
-    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Invalid Cloud link");
-    return url.origin;
-}
-
-/** Where the account's passkeys sign: Cloud's web app, whose host is their relying party. */
-export function passkeySite(appOrigin: string): { expectedRpId: string; expectedOrigins: string[] } {
-    const app = new URL(appOrigin);
-    return { expectedRpId: app.hostname, expectedOrigins: [app.origin] };
-}
-
-function verifyProof(appOrigin: string, challenge: string, key: PinnedPasskey, assertion: WebAuthnAssertionPayload) {
-    if (assertion?.type !== "public-key" || assertion.id !== key.id || assertion.rawId !== key.id) {
-        throw new Error("Passkey credential does not match the assertion");
-    }
-    return verifyWebAuthnAssertion({
-        payload: assertion,
-        publicKeyCose: key.publicKeyCose,
-        expectedChallenge: challenge,
-        ...passkeySite(appOrigin),
-        previousSignCount: key.signCount,
-        requireUserVerification: true,
-    });
 }

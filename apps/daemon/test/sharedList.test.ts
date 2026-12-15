@@ -112,7 +112,7 @@ describe("pairing two lists", () => {
 		const token = from.peers.peers().peers.find((p) => p.cert === to.cert)!.token;
 		const { lines } = await from.peers.invite();
 		const removed = to.peers.removedLine(token);
-		const answer = removed ? { lines: [removed] } : to.peers.sync(token, lines, "127.0.0.1");
+		const answer = removed ? { lines: [removed] } : to.peers.sync(token, lines, undefined, "127.0.0.1");
 		await new Promise((resolve) => setImmediate(resolve));
 		(from.peers as unknown as { take(lines: SharedLine[]): void }).take(answer.lines);
 	}

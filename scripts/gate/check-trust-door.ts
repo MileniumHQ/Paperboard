@@ -61,7 +61,6 @@ const OTHER_DOMAINS: Record<string, string> = {
 // Old Cloud code that breaks a rule. Each owner deletes its entry when it
 // moves to the door; an entry that no longer matches fails the gate.
 const LEGACY: Record<string, string[]> = {
-    "apps/daemon/src/cloud/index.ts": ["cloud-json"],
     "apps/paperboard/src/main/cloudSignIn.ts": ["cloud-json"],
     "packages/paperapi/src/cloud/e2e.ts": ["raw-signing", "cloud-json"],
     "packages/paperapi/test/cloud.test.ts": ["raw-signing"],

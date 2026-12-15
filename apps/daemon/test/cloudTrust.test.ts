@@ -1,0 +1,431 @@
+// What a computer trusts for Paperboard Cloud, held against a lying Cloud: the
+// link is checked against this computer's own one-use secret, the mesh moves
+// between paired computers only by their own rules, and nothing Cloud answers
+// (an error, a swapped key, a forged proof, a replay, a missing row) changes
+// the signed link record, the pinned passkeys or the revoked grants.
+import "testkit/setup";
+import { dataDir } from "testkit/fs";
+import { everyLie, expectTrustUnchanged, lies, lyingCloud, VirtualPasskey, installPasskeys, type LyingCloud } from "testkit/lyingCloud";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import * as fs from "fs";
+import * as path from "path";
+import { approveDevice, CloudContractError, readApprovalFragment, relyingPartyOf, untrusted, type Untrusted } from "@mileniumhq/paperapi/cloud/trust";
+import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
+import type { SharedLine } from "@mileniumhq/paperapi/protocol";
+import { CLOUD_TRUST_FILE, CloudTrustStore, TrustRefusal } from "../src/cloud/trustStore";
+import { CloudMeshLink, type MeshComputer } from "../src/cloud/meshLink";
+import { CloudMeshSync, MESH_FACTS_FILE } from "../src/cloud/meshSync";
+
+const APP = "https://app.paperboard.test";
+const fill = (byte: number) => base64UrlEncode(new Uint8Array(32).fill(byte));
+
+let clouds: LyingCloud[] = [];
+afterEach(async () => {
+    setSystemTime();
+    for (const cloud of clouds.splice(0)) await cloud.close();
+});
+
+/** what a computer trusts, as a test compares it before and after Cloud lies */
+async function trustOf(store: CloudTrustStore) {
+    await store.ready();
+    const { record: _record, ...view } = store.meshView();
+    return { view, link: await store.link().then((l) => l && { ...l, record: undefined }), handover: store.handover(), grants: store.grants() };
+}
+
+async function freshStore(dir = dataDir()): Promise<CloudTrustStore> {
+    const store = new CloudTrustStore(path.join(dir, "local"));
+    await store.ready();
+    return store;
+}
+
+/**
+ * A Cloud whose device poll hands back what the approval page signed, the way
+ * the real one does: the test's passkey touches on the page, Cloud carries the
+ * answer, and whatever lie it's told to tell happens on the way.
+ */
+function deviceCloud() {
+    let next: unknown = null;
+    const cloud = lyingCloud({
+        "GET /v1/auth/device/poll": () => ({ status: "approved", sessionToken: fill(9), sessionId: "s1", expiresAt: Date.now() + 60_000, linkAnswer: next }),
+    });
+    clouds.push(cloud);
+    return {
+        cloud,
+        /** the page's touch for this start, left with Cloud for the next poll */
+        async approve(start: { fragment: string; secretHash: string; meshId: string }, passkey: VirtualPasskey, approvalId = fill(4), nonce = fill(5)) {
+            const approval = await readApprovalFragment(start.fragment);
+            const undo = installPasskeys([passkey], APP);
+            try {
+                const part = await approveDevice({
+                    approval,
+                    approvalId,
+                    info: { approvalId, nonce, secretHash: start.secretHash, meshId: start.meshId },
+                    passkeys: untrusted([{ credentialId: passkey.credentialId, publicKeyCose: passkey.publicKeyCose }]),
+                    rp: relyingPartyOf(APP),
+                });
+                next = { approvalId, nonce, credentialId: part.link!.credentialId, publicKeyCose: part.link!.publicKeyCose, assertion: part.assertion, proof: part.link!.proof };
+            } finally {
+                undo();
+            }
+        },
+        /** the poll's link answer, as it reaches the desktop */
+        async poll(): Promise<Untrusted> {
+            const res = await fetch(`${cloud.url}/v1/auth/device/poll`, { redirect: "error" });
+            if (!res.ok) throw new Error(`Cloud answered ${res.status}`);
+            const body = (await res.json()) as { linkAnswer?: unknown };
+            return untrusted(body.linkAnswer);
+        },
+    };
+}
+
+async function linkGenuinely(store: CloudTrustStore, passkey: VirtualPasskey, device = deviceCloud(), accountId = "acct-1") {
+    const start = await store.startLink({ cloudOrigin: device.cloud.url, appOrigin: APP });
+    await device.approve(start, passkey);
+    await store.finishLink(await device.poll(), accountId);
+    return device;
+}
+
+async function refusalOf(run: () => Promise<unknown>): Promise<string> {
+    try {
+        await run();
+    } catch (err) {
+        if (err instanceof TrustRefusal || err instanceof CloudContractError) return err.code;
+        throw err;
+    }
+    throw new Error("expected a refusal");
+}
+
+/** hands `from`'s mesh to `to` the way pairing does: as JSON over the wire */
+const hand = (from: CloudTrustStore, to: CloudTrustStore, how: "join" | "sync") =>
+    to.takeMesh(untrusted(JSON.parse(JSON.stringify(from.handover()))), how);
+
+describe("linking", () => {
+    test("a genuine link pins the touched passkey, is kept 0600 across a restart, and adds a second passkey", async () => {
+        const dir = dataDir();
+        const store = await freshStore(dir);
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const device = await linkGenuinely(store, owner);
+
+        const link = (await store.link())!;
+        expect(link.target).toEqual({ cloudOrigin: device.cloud.url, appOrigin: APP, accountId: "acct-1" });
+        expect(link.controllers.map((c) => c.credentialId)).toEqual([owner.credentialId]);
+        expect(link.endorsed).toBe(true);
+        const file = path.join(dir, "local", CLOUD_TRUST_FILE);
+        if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+
+        const reloaded = await freshStore(dir);
+        expect(await trustOf(reloaded)).toEqual(await trustOf(store));
+
+        const laptop = await VirtualPasskey.create("Ed25519", new URL(APP).hostname);
+        await linkGenuinely(reloaded, laptop, device);
+        expect((await reloaded.link())!.controllers.map((c) => c.credentialId).sort()).toEqual([owner.credentialId, laptop.credentialId].sort());
+    });
+
+    test("the account Cloud names is only a label: another account never drops a passkey", async () => {
+        const store = await freshStore();
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const device = await linkGenuinely(store, owner);
+        const controllers = async () => (await store.link())!.controllers.map((c) => c.credentialId).sort();
+
+        // a real touch of the same passkey, but Cloud says it's someone else's account
+        await expectTrustUnchanged(controllers, () => linkGenuinely(store, owner, device, "acct-cloud-made-up"));
+        // a new passkey under a made-up account is added beside the old one, never in its place
+        const laptop = await VirtualPasskey.create("Ed25519", new URL(APP).hostname);
+        await linkGenuinely(store, laptop, device, "acct-other");
+        expect(await controllers()).toEqual([owner.credentialId, laptop.credentialId].sort());
+    });
+
+    test("whatever a lying Cloud does to the answer, nothing is linked and trust stays as it was", async () => {
+        const store = await freshStore();
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const intruder = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const device = deviceCloud();
+        // one honest round first, so Cloud has an old answer to replay
+        await linkGenuinely(store, owner, device);
+        const route = "GET /v1/auth/device/poll";
+        const lieList = everyLie({
+            "linkAnswer.publicKeyCose": intruder.publicKeyCose,
+            "linkAnswer.credentialId": intruder.credentialId,
+            "linkAnswer.proof": fill(7),
+            "linkAnswer.nonce": fill(8),
+            "linkAnswer.approvalId": fill(6),
+        });
+        for (const [name, lie] of lieList) {
+            const error = await expectTrustUnchanged(() => trustOf(store), async () => {
+                const start = await store.startLink({ cloudOrigin: device.cloud.url, appOrigin: APP });
+                await device.approve(start, owner, fill(4), fill(11));
+                device.cloud.lie(route, lie);
+                await store.finishLink(await device.poll(), "acct-evil");
+            });
+            expect(error, name).toBeInstanceOf(Error);
+        }
+    });
+
+    test("Cloud can't put its own passkey in, even with an assertion that passkey really made", async () => {
+        const store = await freshStore();
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const intruder = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const device = deviceCloud();
+        const error = await expectTrustUnchanged(() => trustOf(store), async () => {
+            const start = await store.startLink({ cloudOrigin: device.cloud.url, appOrigin: APP });
+            // the owner touches; Cloud swaps in a touch its own passkey made over the same challenge
+            await device.approve(start, owner);
+            const honest = (await (await fetch(`${device.cloud.url}/v1/auth/device/poll`)).json()) as { linkAnswer: Record<string, unknown> };
+            await device.approve(start, intruder);
+            const swapped = (await (await fetch(`${device.cloud.url}/v1/auth/device/poll`)).json()) as { linkAnswer: Record<string, unknown> };
+            await store.finishLink(untrusted({ ...swapped.linkAnswer, proof: honest.linkAnswer.proof }), "acct-1");
+        });
+        expect(error).toBeInstanceOf(CloudContractError);
+        expect(await store.isLinked()).toBe(false);
+    });
+
+    test("the link secret answers once, expires after ten minutes, and a new start replaces the old", async () => {
+        const store = await freshStore();
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const device = deviceCloud();
+
+        // spent by a wrong answer: the right one can't follow
+        const start = await store.startLink({ cloudOrigin: device.cloud.url, appOrigin: APP });
+        await device.approve(start, owner);
+        const answer = await device.poll();
+        expect(await refusalOf(() => store.finishLink(untrusted({ ...(answer as unknown as object), proof: fill(1) }), "acct-1"))).toBe("bad_proof");
+        expect(await refusalOf(() => store.finishLink(answer, "acct-1"))).toBe("link_not_started");
+
+        // replaced by a newer start
+        const first = await store.startLink({ cloudOrigin: device.cloud.url, appOrigin: APP });
+        await device.approve(first, owner);
+        const old = await device.poll();
+        await store.startLink({ cloudOrigin: device.cloud.url, appOrigin: APP });
+        expect(await refusalOf(() => store.finishLink(old, "acct-1"))).toBe("bad_proof");
+
+        // expired
+        const late = await store.startLink({ cloudOrigin: device.cloud.url, appOrigin: APP });
+        await device.approve(late, owner);
+        const lateAnswer = await device.poll();
+        setSystemTime(new Date(Date.now() + 10 * 60_000 + 1_000));
+        expect(await refusalOf(() => store.finishLink(lateAnswer, "acct-1"))).toBe("link_not_started");
+        expect(store.isLinked()).toBe(false);
+    });
+
+    test("a start names real origins only", async () => {
+        const store = await freshStore();
+        expect(await refusalOf(() => store.startLink({ cloudOrigin: "https://cloud.test/path", appOrigin: APP }))).toBe("malformed");
+        expect(await refusalOf(() => store.startLink({ cloudOrigin: "https://cloud.test", appOrigin: "javascript:alert(1)" }))).toBe("malformed");
+    });
+});
+
+describe("Cloud's answers never erase trust", () => {
+    test("refusals listing the mesh change nothing, and a 401 isn't an unlink", async () => {
+        const dir = dataDir();
+        const store = await freshStore(dir);
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const listed: unknown[] = [];
+        const device = await linkGenuinely(store, owner);
+        const meshId = store.meshView().meshId;
+        const meshCloud = lyingCloud({ [`POST /v1/meshes/${meshId}/computers`]: () => ({ computers: {} }) });
+        clouds.push(meshCloud);
+        const identity = await store.getIdentityKeyPair();
+        const self: MeshComputer = {
+            name: "Desk",
+            cloud: { identityPublicKey: identity.publicKeyBase64Url, daemonTokenHash: store.daemonTokenHash(), os: "linux", arch: "x64", daemonVersion: "1.0.0" },
+            gone: false,
+        };
+        const link = new CloudMeshLink({
+            trustStore: store,
+            computers: () => [self],
+            fetchImpl: (url, init) => {
+                listed.push(JSON.parse(String(init?.body)));
+                return fetch(String(url).replace(device.cloud.url, meshCloud.url), init);
+            },
+        });
+        link.start();
+        await link.check();
+        expect(link.lastFailure()).toBeNull();
+        const route = `POST /v1/meshes/${meshId}/computers`;
+        for (const [name, lie] of everyLie({ computers: { [store.computerId()]: fill(1) } })) {
+            // a fresh start sends the listing again: once as it starts, once more as asked
+            link.stop();
+            meshCloud.lie(route, lie, 2);
+            link.start();
+            const error = await expectTrustUnchanged(() => trustOf(store), () => link.check());
+            expect(error, name).toBeNull();
+            // the listing reads nothing from a 200, whatever it says; an error or a redirect is tried again later
+            if (/^\d|redirect/.test(name)) expect(link.lastFailure(), name).not.toBeNull();
+        }
+        link.stop();
+        expect(await trustOf(await freshStore(dir))).toEqual(await trustOf(store));
+        const [sent] = listed as Array<{ computers: Array<{ computerId: string; memberCert: string; meshId: string }> }>;
+        expect(sent!.computers.map((c) => c.computerId)).toEqual([store.computerId()]);
+        expect(sent!.computers[0]!.meshId).toBe(store.meshView().meshId);
+    });
+});
+
+describe("the mesh across paired computers", () => {
+    test("pairing hands over the whole mesh: a joiner takes the group's link, and an unlinked group takes a linked joiner's", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const a = await freshStore();
+        const b = await freshStore();
+        await linkGenuinely(a, owner);
+        expect(await hand(a, b, "join")).toBe(true);
+        expect(b.meshView().meshId).toBe(a.meshView().meshId);
+        expect((await b.link())!.controllers).toEqual((await a.link())!.controllers);
+        expect(b.meshSecretBytes()).toEqual(a.meshSecretBytes());
+        expect(await hand(a, b, "sync")).toBe(false);
+
+        // a linked computer joining an unlinked pair brings its link to them
+        const c = await freshStore();
+        const d = await freshStore();
+        await hand(c, d, "join");
+        const e = await freshStore();
+        await linkGenuinely(e, owner);
+        await hand(c, e, "join");
+        expect(e.isLinked()).toBe(true);
+        await hand(e, c, "sync");
+        await hand(c, d, "sync");
+        expect(c.meshView().meshId).toBe(e.meshView().meshId);
+        expect(d.meshView().meshId).toBe(e.meshView().meshId);
+    });
+
+    test("unlinking and removing a passkey spread to paired computers; the last passkey can't be removed", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const laptop = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const a = await freshStore();
+        const b = await freshStore();
+        const device = await linkGenuinely(a, owner);
+        await linkGenuinely(a, laptop, device);
+        await hand(a, b, "join");
+
+        expect(await refusalOf(() => a.removePasskey(fill(3)))).toBe("unknown_passkey");
+        const epoch = await b.removePasskey(laptop.credentialId);
+        await hand(b, a, "sync");
+        expect(a.meshView().epoch).toBe(epoch);
+        expect((await a.link())!.controllers.map((c) => c.credentialId)).toEqual([owner.credentialId]);
+        expect(await refusalOf(() => a.removePasskey(owner.credentialId))).toBe("last_passkey");
+
+        await a.unlink();
+        await hand(a, b, "sync");
+        expect(b.isLinked()).toBe(false);
+        expect(await refusalOf(() => b.removePasskey(owner.credentialId))).toBe("not_linked");
+    });
+
+    test("removing a computer rotates the mesh, and neither it nor an offline peer can bring an old one back", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const [a, b, gone] = [await freshStore(), await freshStore(), await freshStore()];
+        await linkGenuinely(a, owner);
+        await hand(a, b, "join");
+        await hand(a, gone, "join");
+        const before = a.meshView();
+        // b sat offline holding the mesh as it was before a passkey change
+        const stale = JSON.parse(JSON.stringify(b.handover()));
+
+        await a.rotateMesh();
+        const rotated = a.meshView();
+        expect(rotated.meshId).not.toBe(before.meshId);
+        expect(a.isLinked()).toBe(true);
+        expect(a.needsEndorsement()).toBe(true);
+        expect(a.meshSecretBytes()).not.toEqual(gone.meshSecretBytes());
+
+        // the removed computer still holds the old mesh: handing it back changes nothing
+        await expectTrustUnchanged(() => trustOf(a), () => hand(gone, a, "sync"));
+        await expectTrustUnchanged(() => trustOf(a), () => a.takeMesh(untrusted(stale), "sync"));
+        // the computer that stays follows the rotation
+        await hand(a, b, "sync");
+        expect(b.meshView().meshId).toBe(rotated.meshId);
+        await expectTrustUnchanged(() => trustOf(b), () => b.takeMesh(untrusted(stale), "sync"));
+
+        // a link round endorses the new key
+        await linkGenuinely(a, owner);
+        expect(a.needsEndorsement()).toBe(false);
+    });
+
+    test("an older record of the same mesh is refused, and a forged handover is refused", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const laptop = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const a = await freshStore();
+        const device = await linkGenuinely(a, owner);
+        const old = JSON.parse(JSON.stringify(a.handover()));
+        await linkGenuinely(a, laptop, device);
+        await expectTrustUnchanged(() => trustOf(a), () => a.takeMesh(untrusted(old), "sync"));
+
+        const forged = JSON.parse(JSON.stringify(a.handover()));
+        forged.record.record.controllers = [{ credentialId: fill(7), publicKeyCose: laptop.publicKeyCose }];
+        const error = await expectTrustUnchanged(() => trustOf(a), () => a.takeMesh(untrusted(forged), "sync"));
+        expect(error).toBeInstanceOf(CloudContractError);
+    });
+
+    test("a revoked grant spreads to paired computers and stays revoked", async () => {
+        const dir = dataDir();
+        const a = await freshStore();
+        const b = await freshStore(dir);
+        await hand(a, b, "join");
+        a.revokeGrant(fill(12));
+        await hand(a, b, "sync");
+        expect(b.isRevoked(fill(12))).toBe(true);
+        expect((await freshStore(dir)).isRevoked(fill(12))).toBe(true);
+    });
+});
+
+describe("mesh facts through Cloud", () => {
+    test("a peer's facts are taken once: Cloud replaying them, even after a restart, changes nothing", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const dirA = dataDir();
+        const dirB = dataDir();
+        const a = await freshStore(dirA);
+        const b = await freshStore(dirB);
+        const device = await linkGenuinely(a, owner);
+        await hand(a, b, "join");
+        const meshId = a.meshView().meshId;
+        const kept: unknown[] = [];
+        const facts = lyingCloud({
+            [`PUT /v1/mesh/${meshId}/facts`]: (body) => {
+                kept.push(body);
+                return { ok: true };
+            },
+            [`GET /v1/mesh/${meshId}/facts`]: () => ({ envelopes: kept }),
+        });
+        clouds.push(facts);
+        const toFacts = (url: string | URL | Request, init?: RequestInit) => fetch(String(url).replace(device.cloud.url, facts.url), init);
+        const keyA = (await a.getIdentityKeyPair()).publicKeyBase64Url;
+        const line = (value: string): SharedLine => ({ key: "computer/a", value, by: "a", count: 1, life: 1 });
+        let linesA = [line("one")];
+        const merged: SharedLine[][] = [];
+        const syncFor = (dir: string, store: CloudTrustStore, own: () => SharedLine[]) =>
+            new CloudMeshSync({
+                dir: path.join(dir, "local"),
+                trustStore: store,
+                getLocalFacts: own,
+                mergePeerFacts: (lines) => {
+                    if (store === b) merged.push([...lines]);
+                    return true;
+                },
+                peerIdentityKey: async (id) => (id === a.computerId() ? keyA : null),
+                fetchImpl: toFacts as typeof fetch,
+            });
+
+        await syncFor(dirA, a, () => linesA).pushNow();
+        expect((await syncFor(dirB, b, () => []).pullNow()).applied).toBe(1);
+        expect(merged).toEqual([[line("one")]]);
+
+        // after a restart, Cloud hands the same envelope again
+        const restarted = syncFor(dirB, b, () => []);
+        expect(await restarted.pullNow()).toEqual({ applied: 0, rejected: 0, changed: false });
+        expect(merged).toHaveLength(1);
+        expect(JSON.parse(fs.readFileSync(path.join(dirB, "local", MESH_FACTS_FILE), "utf8")).peers[a.computerId()]).toBeGreaterThan(0);
+
+        // a newer one is taken; an older one Cloud kept is still refused
+        const oldEnvelope = kept[0];
+        linesA = [line("two")];
+        await syncFor(dirA, a, () => linesA).pushNow();
+        kept.splice(0, kept.length, kept[1]!, oldEnvelope);
+        expect((await restarted.pullNow()).applied).toBe(1);
+        expect(merged.at(-1)).toEqual([line("two")]);
+
+        // an envelope that doesn't open is left out
+        const tampered = { ...(kept[0] as Record<string, unknown>), version: Date.now() + 1_000_000 };
+        kept.splice(0, kept.length, tampered);
+        expect((await restarted.pullNow()).rejected).toBe(1);
+        expect(merged).toHaveLength(2);
+        facts.lie(`GET /v1/mesh/${meshId}/facts`, lies.status(401));
+        await expectTrustUnchanged(() => trustOf(b), () => restarted.pullNow());
+    });
+});

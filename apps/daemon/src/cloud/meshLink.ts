@@ -1,50 +1,45 @@
-// Keeps this computer's Cloud link what its mesh's is. Every paired computer
-// holds the same "cloud" line (peers/cloudLine.ts), so signing in on one links
-// them all at once, unlinking ends it for all of them, and a computer that
-// pairs later or was off takes it as it hears the list. A computer is linked
-// while the line lists it with its own token's hash; a linked one has Cloud
-// list every computer of the mesh, and take off the ones removed from it, then
-// writes what Cloud lists back into the line.
+// Has Cloud list every computer of the mesh while it is linked, each with the
+// mesh key's certificate for its identity key, and take off the ones removed.
+// Cloud's answer grants nothing and takes nothing: a refusal is tried again
+// later, and never changes what this computer trusts.
+import { cloudError, decode, readJsonResponse, type ComputerListing } from "@mileniumhq/paperapi/cloud/trust";
 import { logger } from "../core/logger";
 import { unrefTimer } from "../core/storage";
-import type { CloudFacts, CloudLine } from "../peers/cloudLine";
-import type { CloudTrustStore } from "./trustStore";
+import type { CloudFacts } from "../peers/cloudLine";
+import { computerIdOf, type CloudTrustStore, type LinkView } from "./trustStore";
 
 const CLOUD_TIMEOUT_MS = 20_000;
 const RETRY_FIRST_MS = 5_000;
 const RETRY_MAX_MS = 10 * 60_000;
+const ERROR_BODY_MAX = 16 * 1024;
 
-/** What the mesh link needs of the paired computers (Peers). */
-export interface MeshPeers {
-    ownId(): string;
-    cloudLink(): CloudLine | null;
-    setCloudLink(link: CloudLine): void;
-    endCloudLink(): void;
-    cloudComputers(): { present: Map<string, { name: string; cloud?: CloudFacts }>; removed: Set<string> };
+/** a computer of the list, this one too, as the mesh link reads it */
+/** how the Cloud calls go out; tests point it at a fake Cloud */
+export type CloudFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+export interface MeshComputer {
+    name: string;
+    cloud?: CloudFacts;
+    gone: boolean;
 }
 
 export interface CloudMeshLinkOptions {
     trustStore: CloudTrustStore;
-    peers: MeshPeers;
-    /** this computer took a link, or a changed one: go online with it */
-    onLinked(): void;
-    /** this computer isn't linked anymore: go offline */
-    onUnlinked(): void;
-    fetchImpl?: typeof fetch;
+    /** every computer the list has had, this one included */
+    computers(): MeshComputer[];
+    fetchImpl?: CloudFetch;
 }
 
 export class CloudMeshLink {
     private running = false;
     private current: Promise<void> | null = null;
     private again = false;
-    private refusal = false;
     private retry: ReturnType<typeof setTimeout> | null = null;
     private retryMs = RETRY_FIRST_MS;
     /** why the last pass failed, until one goes through */
     private failure: Error | null = null;
-    /** computers Cloud wouldn't list in this mesh (another account holds them), by id, with the token hash it was asked for */
-    private turnedDown = new Map<string, string>();
-    private turnedDownFor = "";
+    /** what Cloud last took, so the same listing isn't sent again */
+    private sent = "";
 
     constructor(private readonly opts: CloudMeshLinkOptions) {}
 
@@ -55,11 +50,12 @@ export class CloudMeshLink {
 
     stop(): void {
         this.running = false;
+        this.sent = "";
         if (this.retry) clearTimeout(this.retry);
         this.retry = null;
     }
 
-    /** Brings this computer in line with the mesh's link; resolves once a pass that began after the call is done. */
+    /** Lists the mesh as it stands; resolves once a pass that began after the call is done. */
     check(): Promise<void> {
         if (!this.running) return Promise.resolve();
         if (this.current) {
@@ -72,15 +68,9 @@ export class CloudMeshLink {
         return this.current;
     }
 
-    /** Why the mesh link couldn't be followed last, or null. */
+    /** Why the mesh couldn't be listed last, or null. */
     lastFailure(): Error | null {
         return this.failure;
-    }
-
-    /** Cloud refused this computer's token: it no longer lists it. */
-    refused(): void {
-        this.refusal = true;
-        void this.check();
     }
 
     private async loop(): Promise<void> {
@@ -93,7 +83,7 @@ export class CloudMeshLink {
             } catch (err) {
                 // quiet: no one to tell from the background; it's tried again soon, and the account shows the computer as offline meanwhile
                 this.failure = err instanceof Error ? err : new Error(String(err));
-                logger.warn("[CloudMeshLink] couldn't follow the mesh's Cloud link:", this.failure.message);
+                logger.warn("[CloudMeshLink] Cloud didn't list this mesh's computers:", this.failure.message);
                 this.retryLater();
             }
         } while (this.again && this.running);
@@ -109,101 +99,78 @@ export class CloudMeshLink {
         this.retryMs = Math.min(this.retryMs * 2, RETRY_MAX_MS);
     }
 
-    private async pass(): Promise<void> {
-        const { trustStore, peers } = this.opts;
-        const own = peers.ownId();
-        if (this.refusal) {
-            this.refusal = false;
-            this.dropSelf(own);
-        }
-        const mesh = peers.cloudLink();
-        if (!mesh || mesh.computers[own] !== trustStore.daemonTokenHash()) {
-            if (trustStore.getLink()) {
-                trustStore.clear();
-                this.opts.onUnlinked();
+    /** what Cloud lists this computer with, for the desktop to link it under the owner's account */
+    async ownListing(): Promise<ComputerListing> {
+        const link = await this.opts.trustStore.link();
+        if (!link) throw new Error("This computer isn't linked");
+        const own = (await this.listings(link)).computers.find((c) => c.computerId === link.computerId);
+        if (!own) throw new Error("This computer's Cloud identity isn't ready yet");
+        return own;
+    }
+
+    private async listings(link: LinkView): Promise<{ computers: ComputerListing[]; removed: string[] }> {
+        const { trustStore } = this.opts;
+        const ownId = link.computerId;
+        const computers: ComputerListing[] = [];
+        const removed: string[] = [];
+        for (const computer of this.opts.computers()) {
+            if (!computer.cloud) continue;
+            const computerId = await computerIdOf(computer.cloud.identityPublicKey);
+            if (computer.gone) {
+                if (computerId !== ownId) removed.push(computerId);
+                continue;
             }
-            return;
+            computers.push({
+                computerId,
+                linkId: await trustStore.linkIdFor(computerId),
+                identityPublicKey: computer.cloud.identityPublicKey,
+                meshId: link.meshId,
+                meshPublicKey: link.meshPublicKey,
+                memberCert: await trustStore.memberCert(computerId, computer.cloud.identityPublicKey),
+                daemonTokenHash: computerId === ownId ? trustStore.daemonTokenHash() : computer.cloud.daemonTokenHash,
+                controllerCount: link.controllers.length,
+                name: computer.name.slice(0, 80),
+                os: computer.cloud.os.slice(0, 32),
+                arch: computer.cloud.arch.slice(0, 32),
+                daemonVersion: computer.cloud.daemonVersion.slice(0, 32),
+            });
         }
-        if (await trustStore.adopt(own, mesh)) this.opts.onLinked();
-        await this.enroll(own, mesh);
+        return { computers, removed: removed.filter((id) => !computers.some((c) => c.computerId === id)) };
     }
 
-    // Cloud doesn't list this computer anymore: it goes offline, and the
-    // mesh's link stops saying it does, so a linked peer lists it again. When
-    // none is left, Cloud lists none of them: the mesh was unlinked.
-    private dropSelf(own: string): void {
-        const { trustStore, peers } = this.opts;
-        if (trustStore.getLink()) {
-            trustStore.clear();
-            this.opts.onUnlinked();
-        }
-        const mesh = peers.cloudLink();
-        if (!mesh || !(own in mesh.computers)) return;
-        const computers = { ...mesh.computers };
-        delete computers[own];
-        if (Object.keys(computers).length === 0) peers.endCloudLink();
-        else peers.setCloudLink({ ...mesh, computers });
-    }
+    private async pass(): Promise<void> {
+        const { trustStore } = this.opts;
+        const link = await trustStore.link();
+        // a passkey endorses a rotated mesh before Cloud knows it
+        if (!link || !link.endorsed) return;
+        const { computers, removed } = await this.listings(link);
+        computers.sort((a, b) => (a.computerId < b.computerId ? -1 : 1));
+        removed.sort();
+        const body = JSON.stringify({ computers, removed });
+        const sending = `${link.target.cloudOrigin}\n${link.meshId}\n${body}`;
+        if (sending === this.sent) return;
 
-    /** Has Cloud list every computer of the mesh as its line says, and take off the ones removed from it. */
-    private async enroll(own: string, mesh: CloudLine): Promise<void> {
-        const link = this.opts.trustStore.getLink();
-        if (!link) return;
-        const meshKey = `${mesh.accountId}\n${mesh.cloudOrigin}\n${mesh.meshId}`;
-        if (this.turnedDownFor !== meshKey) {
-            this.turnedDown.clear();
-            this.turnedDownFor = meshKey;
-        }
-        const { present, removed } = this.opts.peers.cloudComputers();
-        const computers = [...present]
-            .filter(([id, computer]) => id !== own && computer.cloud && mesh.computers[id] !== computer.cloud.daemonTokenHash
-                && this.turnedDown.get(id) !== computer.cloud.daemonTokenHash)
-            .map(([id, { name, cloud }]) => ({ computerId: id, name, ...cloud! }));
-        const gone = Object.keys(mesh.computers).filter((id) => id !== own && removed.has(id) && !present.has(id));
-        if (computers.length === 0 && gone.length === 0) return;
-
-        const res = await (this.opts.fetchImpl ?? fetch)(`${link.cloudOrigin}/v1/meshes/${encodeURIComponent(mesh.meshId)}/computers`, {
+        const res = await (this.opts.fetchImpl ?? fetch)(`${link.target.cloudOrigin}/v1/meshes/${encodeURIComponent(link.meshId)}/computers`, {
             method: "POST",
-            headers: { Authorization: `Bearer ${link.daemonToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ computers, removed: gone, pinnedPasskeyCount: mesh.passkeys.length }),
+            redirect: "error",
+            headers: { Authorization: `Bearer ${trustStore.daemonToken()}`, "Content-Type": "application/json" },
+            body,
             signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
         });
-        const text = await res.text();
-        if (res.status === 401 && cloudError(text) === "invalid_daemon_token") {
-            this.dropSelf(own);
-            return;
-        }
-        if (!res.ok) throw new Error(`Cloud answered ${res.status}: ${text.slice(0, 300)}`);
-        const listed = (JSON.parse(text) as { computers?: unknown }).computers;
-        if (!isListing(listed)) throw new Error("Cloud's answer lists no computers");
-        for (const computer of computers) {
-            if (listed[computer.computerId] === computer.daemonTokenHash) continue;
-            this.turnedDown.set(computer.computerId, computer.daemonTokenHash);
-            logger.warn(`[CloudMeshLink] Cloud didn't list ${computer.name} in this mesh: another account has it`);
-        }
-        // the link changed meanwhile: what Cloud listed answers the old one, and the next pass asks again
-        const now = this.opts.peers.cloudLink();
-        if (!now || now.accountId !== mesh.accountId || now.cloudOrigin !== mesh.cloudOrigin || now.meshId !== mesh.meshId) return;
-        this.opts.peers.setCloudLink({ ...now, computers: sorted(listed) });
+        if (!res.ok) throw await cloudRefusal(res);
+        // what Cloud answers is only an echo: nothing here reads it
+        await res.body?.cancel();
+        this.sent = sending;
     }
 }
 
-function isListing(value: unknown): value is Record<string, string> {
-    return typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every((hash) => typeof hash === "string");
-}
-
-/** the same listing reads the same, whoever wrote it */
-function sorted(computers: Record<string, string>): Record<string, string> {
-    return Object.fromEntries(Object.entries(computers).sort(([a], [b]) => a.localeCompare(b)));
-}
-
-/** the error code in a Cloud error answer, if it is one */
-function cloudError(body: string): string | undefined {
+/** an Error saying what Cloud refused, from its answer as far as it can be read */
+export async function cloudRefusal(res: Response): Promise<Error> {
+    let said = "";
     try {
-        const parsed = JSON.parse(body) as { error?: unknown };
-        return typeof parsed.error === "string" ? parsed.error : undefined;
+        said = `: ${decode(cloudError, await readJsonResponse(res, ERROR_BODY_MAX), "error").error}`;
     } catch {
-        // quiet: not Cloud's answer, so not a refusal of this computer
-        return undefined;
+        // quiet: an answer that isn't Cloud's error shape is said by its status alone
     }
+    return new Error(`Paperboard Cloud answered ${res.status}${said}`);
 }

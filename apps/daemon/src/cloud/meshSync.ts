@@ -1,255 +1,212 @@
-// Whole-Mesh Linking & Encrypted Offline Mesh Fact Sync.
+// Mesh facts through Cloud, for computers of a mesh that can't reach each other.
 //
-// Each daemon encrypts its local mesh facts (SharedLine[] from Peers/SharedList)
-// with AES-256-GCM (derived from the mesh's shared secret) and signs the envelope
-// with its Ed25519 identity key before uploading to Paperboard Cloud's AccountHub DO:
+// Each computer seals what its list says (SharedLine[]) with the mesh's
+// secret, signs the envelope with its identity key and leaves it with Cloud:
 //   PUT /v1/mesh/:meshId/facts
-//   GET /v1/mesh/:meshId/facts?since=<version>
-//
-// Cloud stores ONLY opaque ciphertext envelopes and cannot read or forge mesh facts.
-// On pull, every peer envelope's Ed25519 signature is verified against that peer's
-// known identity public key and decrypted before merging into local mesh state.
+//   GET /v1/mesh/:meshId/facts?since=0
+// Cloud keeps only ciphertext; it can't read, forge or change one. An envelope
+// opens only with a listed peer's identity key, and a peer's version must rise
+// past the highest this computer ever took from it, kept on disk, so Cloud
+// can't replay an old one, not even after a restart. This computer numbers its
+// own past every number it used, whatever Cloud says it holds.
 
+import * as path from "path";
 import {
-    base64UrlDecode,
     decryptMeshFactEnvelope,
     encryptMeshFactEnvelope,
     type CloudMeshFactEnvelope,
 } from "@mileniumhq/paperapi/cloud";
+import { b64, decode, ed25519Signature, id, int, list, object, readJsonResponse } from "@mileniumhq/paperapi/cloud/trust";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
+import { base64UrlDecode } from "@mileniumhq/paperapi/cloud";
 import { logger } from "../core/logger";
-import { unrefTimer } from "../core/storage";
+import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
+import { ensurePrivateDir } from "../core/paths";
+import { type CloudFetch, cloudRefusal } from "./meshLink";
 import type { CloudTrustStore } from "./trustStore";
+
+export const MESH_FACTS_FILE = "mesh_facts.json";
+const DEFAULT_SYNC_INTERVAL_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 30_000;
+const CIPHERTEXT_MAX_BYTES = 384 * 1024;
+const ENVELOPES_MAX = 256;
+const ANSWER_MAX_BYTES = 32 * 1024 * 1024;
 
 export interface MeshFactsPayload {
     version: 1;
     lines: SharedLine[];
 }
 
-export interface PeerIdentityLookup {
-    /**
-     * Resolves a peer computer's Ed25519 public key (base64url raw 32 bytes).
-     * Returns null/undefined if the peer is unknown/untrusted.
-     */
-    getPeerIdentityPublicKey(computerId: string): string | null | undefined | Promise<string | null | undefined>;
+const envelopeCodec = object({
+    meshId: id,
+    computerId: id,
+    version: int(1),
+    updatedAt: int(0),
+    iv: b64(12),
+    ciphertext: b64([16, CIPHERTEXT_MAX_BYTES]),
+    signature: ed25519Signature,
+});
+const pullAnswer = object({ envelopes: list(envelopeCodec, ENVELOPES_MAX) });
+
+interface Versions {
+    /** the highest version this computer numbered its own facts with */
+    own: number;
+    /** the highest version taken from each peer, by Cloud computer id */
+    peers: Record<string, number>;
+}
+
+function isVersions(value: unknown): value is Versions {
+    return isRecord(value) && Number.isSafeInteger(value.own) && isRecord(value.peers)
+        && Object.values(value.peers).every((v) => Number.isSafeInteger(v));
 }
 
 export interface CloudMeshSyncOptions {
+    dir: string;
     trustStore: CloudTrustStore;
-    /** Returns the local daemon's current mesh facts to encrypt and upload. */
+    /** what this computer's list says, to seal and leave with Cloud */
     getLocalFacts: () => SharedLine[];
-    /** Merges verified & decrypted peer mesh facts into local state. Returns true if anything changed. */
-    mergePeerFacts: (lines: readonly SharedLine[], fromComputerId: string) => boolean;
-    /** Lookup for trusted peer Ed25519 identity public keys. */
-    peerKeys: PeerIdentityLookup;
-    /** Optional fetch override for deterministic tests. */
-    fetchImpl?: typeof fetch;
-    /** Periodic sync interval in ms (default 60s). */
+    /** takes what a peer's list said; whether anything changed */
+    mergePeerFacts: (lines: readonly SharedLine[]) => boolean;
+    /** a listed peer's identity key by its Cloud computer id, or null */
+    peerIdentityKey: (computerId: string) => Promise<string | null>;
+    fetchImpl?: CloudFetch;
     intervalMs?: number;
 }
 
 export interface MeshPullResult {
-    appliedEnvelopes: number;
-    rejectedEnvelopes: number;
+    applied: number;
+    rejected: number;
     changed: boolean;
-    highestVersion: number;
-}
-
-const DEFAULT_SYNC_INTERVAL_MS = 60_000;
-const REQUEST_TIMEOUT_MS = 30_000;
-
-function isMeshFactsPayload(v: unknown): v is MeshFactsPayload {
-    return (
-        typeof v === "object" &&
-        v !== null &&
-        (v as Record<string, unknown>).version === 1 &&
-        Array.isArray((v as Record<string, unknown>).lines)
-    );
 }
 
 export class CloudMeshSync {
-    private readonly peerVersions = new Map<string, number>();
+    private readonly file: string;
+    private versions: Versions;
     private timer: ReturnType<typeof setInterval> | null = null;
     private running = false;
     private generation = 0;
-    private readonly fetchImpl: typeof fetch;
-    private readonly intervalMs: number;
+    private readonly fetchImpl: CloudFetch;
 
     constructor(private readonly opts: CloudMeshSyncOptions) {
+        ensurePrivateDir(opts.dir);
+        this.file = path.join(opts.dir, MESH_FACTS_FILE);
+        this.versions = readStateFileSync<Versions>(this.file, { own: 0, peers: {} }, "mesh facts", isVersions);
         this.fetchImpl = opts.fetchImpl ?? fetch;
-        this.intervalMs = opts.intervalMs ?? DEFAULT_SYNC_INTERVAL_MS;
     }
 
     start(): void {
         if (this.running) return;
         this.running = true;
-        if (this.opts.trustStore.isLinked()) {
-            void this.syncOnce().catch((err) => {
-                logger.warn("[CloudMeshSync] initial sync failed:", err instanceof Error ? err.message : String(err));
+        const tick = () => {
+            if (!this.opts.trustStore.isLinked() || this.opts.trustStore.needsEndorsement()) return;
+            this.syncOnce().catch((err) => {
+                // quiet: the paired computers still keep each other up directly; this tries again next tick
+                logger.warn("[CloudMeshSync] mesh facts didn't go through Cloud:", err instanceof Error ? err.message : String(err));
             });
-        }
-        this.timer = setInterval(() => {
-            if (!this.opts.trustStore.isLinked()) return;
-            void this.syncOnce().catch((err) => {
-                logger.warn("[CloudMeshSync] periodic sync failed:", err instanceof Error ? err.message : String(err));
-            });
-        }, this.intervalMs);
+        };
+        tick();
+        this.timer = setInterval(tick, this.opts.intervalMs ?? DEFAULT_SYNC_INTERVAL_MS);
         unrefTimer(this.timer);
     }
 
     stop(): void {
         this.running = false;
         this.generation++;
-        this.peerVersions.clear();
-        if (this.timer) {
-            clearInterval(this.timer);
-            this.timer = null;
-        }
+        if (this.timer) clearInterval(this.timer);
+        this.timer = null;
     }
 
-    /** Encrypts and signs local mesh facts into a CloudMeshFactEnvelope. */
-    async createEnvelope(now?: number): Promise<CloudMeshFactEnvelope> {
-        const link = this.opts.trustStore.getLink();
-        if (!link) {
-            throw new Error("Computer is not linked to Paperboard Cloud");
-        }
+    private save(next: Versions): void {
+        writeJsonAtomicSync(this.file, next, { mode: 0o600 });
+        this.versions = next;
+    }
+
+    /** the next version of this computer's own facts: past every one it used, even if the clock went back */
+    private nextVersion(): number {
+        const version = Math.max(this.versions.own + 1, Date.now());
+        this.save({ ...this.versions, own: version });
+        return version;
+    }
+
+    /** seals and signs what this computer's list says */
+    async createEnvelope(): Promise<CloudMeshFactEnvelope> {
+        const link = await this.opts.trustStore.link();
+        if (!link) throw new Error("This computer isn't linked to Paperboard Cloud");
         const identity = await this.opts.trustStore.getIdentityKeyPair();
-        const meshSecret = this.opts.trustStore.getMeshSecretBytes();
-        const version = this.opts.trustStore.nextMeshVersion();
-        const payload: MeshFactsPayload = {
-            version: 1,
-            lines: this.opts.getLocalFacts(),
-        };
+        const payload: MeshFactsPayload = { version: 1, lines: this.opts.getLocalFacts() };
         return encryptMeshFactEnvelope({
             meshId: link.meshId,
             computerId: link.computerId,
-            version,
-            meshSecret,
+            version: this.nextVersion(),
+            meshSecret: this.opts.trustStore.meshSecretBytes(),
             daemonEd25519PrivateKey: identity.privateKey,
             facts: payload,
-            now,
         });
     }
 
-    /** Verifies and decrypts a single peer envelope; throws if untrusted or tampered. */
-    async openPeerEnvelope(envelope: CloudMeshFactEnvelope): Promise<MeshFactsPayload> {
-        const link = this.opts.trustStore.getLink();
-        if (!link) {
-            throw new Error("Computer is not linked to Paperboard Cloud");
-        }
-        if (envelope.meshId !== link.meshId) {
-            throw new Error(`Mesh ID mismatch: expected ${link.meshId}, got ${envelope.meshId}`);
-        }
-        const peerPubKeyB64 = await this.opts.peerKeys.getPeerIdentityPublicKey(envelope.computerId);
-        if (!peerPubKeyB64) {
-            throw new Error(`Unknown peer identity key for computer ${envelope.computerId}`);
-        }
-        const meshSecret = this.opts.trustStore.getMeshSecretBytes();
-        const decrypted = await decryptMeshFactEnvelope<unknown>({
-            envelope,
-            meshSecret,
-            daemonEd25519PublicKeyRaw: base64UrlDecode(peerPubKeyB64),
-        });
-        if (!isMeshFactsPayload(decrypted)) {
-            throw new Error("Decrypted mesh fact envelope has invalid payload shape");
-        }
-        return decrypted;
-    }
-
-    /** Encrypts and pushes local mesh facts to PUT /v1/mesh/:meshId/facts. */
-    async pushNow(): Promise<CloudMeshFactEnvelope> {
-        const link = this.opts.trustStore.getLink();
-        if (!link) {
-            throw new Error("Computer is not linked to Paperboard Cloud");
-        }
-        const generation = this.generation;
+    async pushNow(): Promise<void> {
+        const link = await this.opts.trustStore.link();
+        if (!link) throw new Error("This computer isn't linked to Paperboard Cloud");
         const envelope = await this.createEnvelope();
-        if (generation !== this.generation || link.meshSecret !== this.opts.trustStore.getLink()?.meshSecret) {
-            throw new Error("Mesh changed during push");
-        }
-        const url = `${link.cloudOrigin}/v1/mesh/${encodeURIComponent(link.meshId)}/facts`;
-        const res = await this.fetchImpl(url, {
+        const res = await this.fetchImpl(`${link.target.cloudOrigin}/v1/mesh/${encodeURIComponent(link.meshId)}/facts`, {
             method: "PUT",
-            headers: {
-                Authorization: `Bearer ${link.daemonToken}`,
-                "Content-Type": "application/json",
-            },
+            redirect: "error",
+            headers: { Authorization: `Bearer ${this.opts.trustStore.daemonToken()}`, "Content-Type": "application/json" },
             body: JSON.stringify(envelope),
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
-        if (!res.ok) {
-            // quiet: the body is best-effort context for the error thrown below
-            const text = await res.text().catch(() => "");
-            throw new Error(`Mesh facts push failed (${res.status}): ${text || res.statusText}`);
-        }
-        return envelope;
+        if (!res.ok) throw await cloudRefusal(res);
+        await res.body?.cancel();
     }
 
-    /** Pulls peer envelopes from GET /v1/mesh/:meshId/facts, verifies, decrypts, and merges them. */
+    /** takes every peer envelope that opens and is newer than the last one taken from that peer */
     async pullNow(): Promise<MeshPullResult> {
-        const link = this.opts.trustStore.getLink();
-        if (!link) {
-            throw new Error("Computer is not linked to Paperboard Cloud");
-        }
+        const link = await this.opts.trustStore.link();
+        if (!link) throw new Error("This computer isn't linked to Paperboard Cloud");
         const generation = this.generation;
-        const url = `${link.cloudOrigin}/v1/mesh/${encodeURIComponent(link.meshId)}/facts?since=0`;
-        const res = await this.fetchImpl(url, {
+        const res = await this.fetchImpl(`${link.target.cloudOrigin}/v1/mesh/${encodeURIComponent(link.meshId)}/facts?since=0`, {
             method: "GET",
-            headers: {
-                Authorization: `Bearer ${link.daemonToken}`,
-            },
+            redirect: "error",
+            headers: { Authorization: `Bearer ${this.opts.trustStore.daemonToken()}` },
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
-        if (!res.ok) {
-            // quiet: the body is best-effort context for the error thrown below
-            const text = await res.text().catch(() => "");
-            throw new Error(`Mesh facts pull failed (${res.status}): ${text || res.statusText}`);
-        }
-        const body = (await res.json()) as { envelopes?: CloudMeshFactEnvelope[] };
-        if (generation !== this.generation) throw new Error("Mesh changed during pull");
-        const envelopes = Array.isArray(body.envelopes) ? body.envelopes : [];
+        if (!res.ok) throw await cloudRefusal(res);
+        const { envelopes } = decode(pullAnswer, await readJsonResponse(res, ANSWER_MAX_BYTES), "facts");
 
-        let appliedEnvelopes = 0;
-        let rejectedEnvelopes = 0;
-        let changed = false;
-        let highestVersion = 0;
-
+        const result: MeshPullResult = { applied: 0, rejected: 0, changed: false };
         for (const envelope of envelopes) {
-            if (envelope.computerId === link.computerId) {
-                this.opts.trustStore.raiseMeshVersion(envelope.version);
-                continue;
-            }
-            const seenForPeer = this.peerVersions.get(envelope.computerId) ?? 0;
-            if (envelope.version <= seenForPeer) {
-                if (seenForPeer > highestVersion) highestVersion = seenForPeer;
-                continue;
-            }
+            if (envelope.computerId === link.computerId) continue;
+            if (envelope.version <= (this.versions.peers[envelope.computerId] ?? 0)) continue;
             try {
-                const payload = await this.openPeerEnvelope(envelope);
-                if (generation !== this.generation || link.meshSecret !== this.opts.trustStore.getLink()?.meshSecret) {
-                    throw new Error("Mesh changed during pull");
-                }
-                const merged = this.opts.mergePeerFacts(payload.lines, envelope.computerId);
-                if (merged) changed = true;
-                appliedEnvelopes++;
-                this.peerVersions.set(envelope.computerId, envelope.version);
-                if (envelope.version > highestVersion) highestVersion = envelope.version;
+                if (envelope.meshId !== link.meshId) throw new Error("an envelope of another mesh");
+                const key = await this.opts.peerIdentityKey(envelope.computerId);
+                if (!key) throw new Error("not a computer of this mesh");
+                const payload = await decryptMeshFactEnvelope<unknown>({
+                    envelope,
+                    meshSecret: this.opts.trustStore.meshSecretBytes(),
+                    daemonEd25519PublicKeyRaw: base64UrlDecode(key),
+                });
+                if (!isPayload(payload)) throw new Error("not mesh facts");
+                // the mesh changed while this one was opened: the next pull reads the new one
+                if (generation !== this.generation || this.opts.trustStore.meshView().meshId !== link.meshId) break;
+                this.save({ ...this.versions, peers: { ...this.versions.peers, [envelope.computerId]: envelope.version } });
+                if (this.opts.mergePeerFacts(payload.lines)) result.changed = true;
+                result.applied++;
             } catch (err) {
-                rejectedEnvelopes++;
-                logger.warn(
-                    `[CloudMeshSync] rejected peer envelope from ${envelope.computerId}:`,
-                    err instanceof Error ? err.message : String(err),
-                );
+                result.rejected++;
+                // quiet: Cloud handed something that doesn't open; it is left out, and the rest still counts
+                logger.warn(`[CloudMeshSync] left out an envelope from ${envelope.computerId}:`, err instanceof Error ? err.message : String(err));
             }
         }
-
-        return { appliedEnvelopes, rejectedEnvelopes, changed, highestVersion };
+        return result;
     }
 
     async syncOnce(): Promise<MeshPullResult> {
-        const generation = this.generation;
         await this.pushNow();
-        if (generation !== this.generation) throw new Error("Mesh changed during sync");
         return this.pullNow();
     }
+}
+
+function isPayload(value: unknown): value is MeshFactsPayload {
+    return isRecord(value) && value.version === 1 && Array.isArray(value.lines);
 }
