@@ -1,7 +1,7 @@
 // Shared protocol & contract types for Paperboard Cloud (Worker, Daemon, Desktop, Web, Mobile).
 // No English prose in server responses: structured kinds + typed fields are localized on the client.
 
-import type { MeshInfo } from "./trust/contract";
+import type { MeshInfo } from "./trust";
 
 export const CLOUD_E2E_ALG = "x25519-mlkem768-aes256gcm-v1" as const;
 export type CloudE2EAlgorithmId = typeof CLOUD_E2E_ALG;

@@ -32,6 +32,11 @@
 //  trust-file    the daemon's Cloud trust file is named only by its store
 //                (apps/daemon/src/cloud/trustStore.ts) and daemon tests:
 //                trust changes only through the store's mutators.
+//  trust-internals  code outside packages/paperapi/src/cloud/trust imports
+//                it only through its index (`@mileniumhq/paperapi/cloud/trust`),
+//                which keeps the door's session-only pieces in. paperapi's
+//                own tests may reach in to test them. This repo only: the
+//                Cloud checkout reads the codecs from its subtree directly.
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -59,12 +64,6 @@ const OTHER_DOMAINS: Record<string, string> = {
     "services/issues/test/helpers/worker.ts": "Cloudflare Access tokens",
 };
 
-// Old Cloud code that breaks a rule. Each owner deletes its entry when it
-// moves to the door; an entry that no longer matches fails the gate.
-const LEGACY: Record<string, string[]> = {
-    "apps/paperboard/src/main/cloudSignIn.ts": ["cloud-json"],
-};
-
 // `crypto.subtle.<op>(` for these is hashing, ciphers and keys; anything else on `subtle` signs or aliases it
 const SUBTLE_OK = /^\s*\.\s*(digest|encrypt|decrypt|importKey|exportKey|deriveKey|deriveBits|generateKey|wrapKey|unwrapKey)\s*\(/;
 const RAW_SIGNING = [
@@ -85,12 +84,17 @@ const CLOUD_JSON = /\.json\s*\(\s*\)|\bJSON\s*\.\s*parse\s*\(|\bas\s+unknown\s+a
 const JSON_CAST = /(?:\bJSON\s*\.\s*parse\s*\([^;\n]*\)|\.json\s*\(\s*\)\s*\)?|\bparseJson\s*\([^;\n]*\)|\breadJsonResponse\s*\([^;\n]*\)\s*\)?)\s+as\b/;
 const TRUST_FILE = /\bCLOUD_TRUST_FILE\b|cloud_trust\.json/;
 const IMPORTS_CLOUD = /["']@mileniumhq\/paperapi\/cloud(\/trust)?["']/;
+// an import or re-export of a file inside the trust module rather than its index
+const TRUST_INTERNALS = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'][^"']*\bcloud\/trust\/(?!index(?:\.ts)?["'])[^"']+["']|(?:\bfrom\s*|\bimport\s*\(?\s*)["']\.\/trust\/(?!index(?:\.ts)?["'])[^"']+["']/;
+const TRUST_DIR = "packages/paperapi/src/cloud/trust/";
+// Paperboard Cloud code that may not import the cloud API itself: the
+// daemon's and paperapi's cloud folders, the Account menu, and the app's
+// Cloud client. Anything else that talks to Cloud imports the cloud API.
 const CLOUD_PATHS = [
     /^apps\/daemon\/src\/cloud\//,
     /^packages\/paperapi\/src\/cloud\//,
     /^apps\/paperboard\/src\/renderer\/src\/components\/account\//,
-    // cloud.ts, cloudSignIn.ts, CloudSignIn.tsx… in the app and daemon (backup providers' clouds aren't Paperboard Cloud)
-    /^apps\/(paperboard|daemon)\/src\/(?!(.*\/)?backups\/)(.*\/)?[cC]loud([A-Z]\w*)?\.tsx?$/,
+    /^apps\/paperboard\/src\/main\/communication\/cloud\.ts$/,
 ];
 
 const isTest = (f: string) => /(^|\/)(tests?|testkit)\/|\.test\.[cm]?[jt]sx?$/.test(f) || f.startsWith("packages/testkit/");
@@ -117,7 +121,8 @@ interface Scope {
     files: string[];
     cloudFacing: (file: string, text: string) => boolean;
     otherDomains: Record<string, string>;
-    legacy: Record<string, string[]>;
+    /** whether the trust-internals rule applies (this repo only) */
+    sealsTrust: boolean;
 }
 
 function walk(dir: string): string[] {
@@ -140,7 +145,7 @@ function repoScope(): Scope {
         !f.startsWith("packages/paperapi/src/cloud/trust/") &&
         f !== "packages/paperapi/src/cloud/webauthn.ts" &&
         (CLOUD_PATHS.some((re) => re.test(f)) || IMPORTS_CLOUD.test(text));
-    return { root, files, cloudFacing, otherDomains: OTHER_DOMAINS, legacy: LEGACY };
+    return { root, files, cloudFacing, otherDomains: OTHER_DOMAINS, sealsTrust: true };
 }
 
 function dirScope(args: string[]): Scope {
@@ -156,12 +161,11 @@ function dirScope(args: string[]): Scope {
     }
     if (dirs.length === 0) throw new Error("Usage: check-trust-door.ts --dir <dir>… [--allow <file>…]");
     const files = dirs.flatMap((d) => walk(join(root, d)).map((f) => relative(root, f))).filter(isCode);
-    return { root, files, cloudFacing: (f) => !isTest(f), otherDomains: allowed, legacy: {} };
+    return { root, files, cloudFacing: (f) => !isTest(f), otherDomains: allowed, sealsTrust: false };
 }
 
 const scope = process.argv.length > 2 ? dirScope(process.argv.slice(2)) : repoScope();
 const hits: string[] = [];
-const legacyUsed = new Set<string>();
 
 for (const file of scope.files) {
     const text = readFileSync(join(scope.root, file), "utf8");
@@ -171,24 +175,16 @@ for (const file of scope.files) {
         ["cloud-json", () => linesOf(text, CLOUD_JSON), !scope.cloudFacing(file, text), "read Cloud's answers as Untrusted (readJsonResponse/parseJson) and decode them with a codec"],
         ["json-cast", () => linesOf(text, JSON_CAST), !scope.cloudFacing(file, text), "decode parsed JSON through a codec instead of casting with `as`"],
         ["trust-file", () => linesOf(text, TRUST_FILE), file === "apps/daemon/src/cloud/trustStore.ts" || file.startsWith("apps/daemon/test/"), "change Cloud trust only through the trust store's mutators"],
+        ["trust-internals", () => linesOf(text, TRUST_INTERNALS), !scope.sealsTrust || file.startsWith(TRUST_DIR) || file.startsWith("packages/paperapi/test/"), "import Cloud trust only through @mileniumhq/paperapi/cloud/trust (its index)"],
     ];
     for (const [rule, find, allowed, why] of rules) {
         if (allowed) continue;
         const lines = [...new Set(find())].sort((a, b) => a - b);
         if (lines.length === 0) continue;
-        if (scope.legacy[file]?.includes(rule)) {
-            legacyUsed.add(`${file}#${rule}`);
-            continue;
-        }
         for (const line of lines) hits.push(`${file}:${line}: ${rule}: ${why}`);
     }
 }
 
-for (const [file, rules] of Object.entries(scope.legacy)) {
-    for (const rule of rules) {
-        if (!legacyUsed.has(`${file}#${rule}`)) hits.push(`scripts/gate/check-trust-door.ts: stale-allowlist: ${file} no longer breaks ${rule}; delete its LEGACY entry`);
-    }
-}
 for (const file of Object.keys(scope.otherDomains)) {
     if (!existsSync(join(scope.root, file))) hits.push(`scripts/gate/check-trust-door.ts: stale-allowlist: ${file} is gone; delete its OTHER_DOMAINS entry`);
 }
