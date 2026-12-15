@@ -148,6 +148,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
                 label: () => t("props.style"),
                 control: "choice",
                 choices: [
+                    { value: "headline", label: () => t("settings.textStyle.headline") },
                     { value: "title", label: () => t("settings.textStyle.title") },
                     { value: "heading", label: () => t("settings.textStyle.heading") },
                     { value: "body", label: () => t("settings.textStyle.body") },

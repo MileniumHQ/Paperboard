@@ -191,6 +191,7 @@
             "danger": "Rojo"
         },
         "textStyle": {
+            "headline": "Titular",
             "title": "Título",
             "heading": "Encabezado",
             "body": "Cuerpo",

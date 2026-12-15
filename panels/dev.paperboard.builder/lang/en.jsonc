@@ -204,6 +204,7 @@
             "danger": "Red"
         },
         "textStyle": {
+            "headline": "Headline",
             "title": "Title",
             "heading": "Heading",
             "body": "Body",

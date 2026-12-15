@@ -191,6 +191,7 @@
             "danger": "Rouge"
         },
         "textStyle": {
+            "headline": "Grand titre",
             "title": "Titre",
             "heading": "En-tête",
             "body": "Corps",
