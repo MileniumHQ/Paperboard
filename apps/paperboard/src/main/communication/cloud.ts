@@ -344,7 +344,7 @@ export class DesktopCloudManager {
     private async link(attempt: Attempt, daemon: LocalDaemon, session: StoredCloudSession, accountId: string, answer: LinkAnswer): Promise<void> {
         const { signal } = attempt.controller;
         const finished = await this.local(daemon, "link/finish", finishAnswer, {
-            answer, accountId, cloudOrigin: session.origin, appOrigin: this.getConfig().appOrigin,
+            answer, accountId,
         }, signal);
         this.guard(attempt);
         const listed = await this.request(object({ computerId: id, linkId: id, meshId: id }), "/v1/computers/link", {

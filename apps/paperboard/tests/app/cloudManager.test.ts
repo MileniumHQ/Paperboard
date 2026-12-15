@@ -2,7 +2,7 @@ import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { base64UrlEncode, type CloudAccountState } from "@mileniumhq/paperapi/cloud";
-import { approveDevice, createApprovalSecret, untrusted, verifyLinkAnswer } from "@mileniumhq/paperapi/cloud/trust";
+import { approveDevice, PendingLink, readApprovalFragment, untrusted, verifyLinkAnswer } from "@mileniumhq/paperapi/cloud/trust";
 import { DesktopCloudManager, type DesktopCloudDeps } from "../../src/main/communication/cloud";
 import { cloudErrorMessage } from "../../src/shared/cloudErrors";
 import { t } from "../../src/shared/lang";
@@ -32,7 +32,8 @@ async function fixture(deps: Partial<DesktopCloudDeps> = {}) {
 		billingHistory: [], mcpGrants: [], plans: [],
 	};
 	const meshId = fill(3);
-	const approval = await createApprovalSecret(meshId);
+	const pending = await PendingLink.create({ meshId, cloudOrigin: "https://api.example.test", appOrigin, now: Date.now() });
+	const approval = await readApprovalFragment(pending.fragment);
 	const passkey = await VirtualPasskey.create("ES256", rp.rpId);
 	const { credentialId, publicKeyCose } = passkey;
 	const approvalId = fill(4);
@@ -46,7 +47,7 @@ async function fixture(deps: Partial<DesktopCloudDeps> = {}) {
 		"POST /cloud/link/start": () => ({ fragment: approval.fragment, secretHash: approval.secretHash, meshId, userCode: approval.userCode, expiresAt }),
 		"POST /cloud/link/finish": async (body) => {
 			const answer = (body as { answer: unknown }).answer;
-			const proof = await verifyLinkAnswer({ approval, answer: untrusted(answer), rp }).catch(() => null);
+			const proof = await verifyLinkAnswer({ pending, answer: untrusted(answer), now: Date.now() }).catch(() => null);
 			if (!proof) return { error: "bad_proof" };
 			pins.push(proof.value.controller.credentialId);
 			return { meshId, epoch: 1, listing, endorsement: proof.value.endorsement };
@@ -94,7 +95,8 @@ test("one touch links the daemon's mesh, with only main polling and no secret se
 	expect(f.cloud.requests[0]?.body).toEqual({ kind: "desktop", deviceName: "Desk", meshId: f.listing.meshId, secretHash: f.approval.secretHash });
 	expect(JSON.stringify(f.cloud.requests)).not.toContain(f.approval.secret);
 	expect(f.cloud.requests.filter(r => r.route === pollRoute)).toHaveLength(2);
-	expect(f.daemon.requests.at(-1)?.body).toMatchObject({ appOrigin, answer: f.linkAnswer });
+	expect(f.daemon.requests[0]?.body).toEqual({ appOrigin, cloudOrigin: f.cloud.url });
+	expect(f.daemon.requests.at(-1)?.body).toEqual({ accountId: fill(1), answer: f.linkAnswer });
 	expect(f.pins).toEqual([f.credentialId]);
 	expect(f.cloud.requests.at(-1)?.body).toMatchObject(f.listing);
 });
