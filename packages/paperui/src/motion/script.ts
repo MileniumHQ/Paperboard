@@ -45,3 +45,54 @@ export async function flyFrom(el: HTMLElement, from: DOMRectReadOnly, options: P
     // quiet: cancelled because the element left the page; there is nowhere left to arrive
     await flight.finished.catch(() => undefined);
 }
+
+/**
+ * Runs `change`, which lays out the elements under `root` anew, and glides
+ * each one that moved from where it was to where it is now, so nothing
+ * jumps. Elements are matched before and after by their `key` attribute, so
+ * one drawn again (moved to another parent) still glides. Only position
+ * glides; a new size shows at once. An element moves with the parent it is
+ * in and glides only by what it moved within it. `skip` names keys left to
+ * a motion of their own, with everything in them. Resolves when every glide
+ * has ended, at once under reduced motion. What `change` throws, it throws.
+ */
+export function glideLayout(
+    root: Element,
+    key: string,
+    change: () => void,
+    options: PaperMotionOptions & { skip?: (key: string) => boolean } = {},
+): Promise<void> {
+    const timing = motionTiming(root, options);
+    if (timing.duration === 0) {
+        change();
+        return Promise.resolve();
+    }
+    const selector = `[${CSS.escape(key)}]`;
+    const before = new Map<string, DOMRect>();
+    for (const el of root.querySelectorAll<HTMLElement>(selector)) before.set(el.getAttribute(key)!, el.getBoundingClientRect());
+    change();
+    /** where each element starts, from where it is laid out now, its parents' glides included; null when skipped */
+    const starts = new Map<Element, { x: number; y: number } | null>();
+    const flights: Animation[] = [];
+    // in document order, so a parent's start is known before its children's
+    for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+        const name = el.getAttribute(key)!;
+        const parent = el.parentElement?.closest(selector);
+        const carried = parent ? starts.get(parent) : undefined;
+        if (carried === null || options.skip?.(name)) {
+            starts.set(el, null);
+            continue;
+        }
+        const from = before.get(name);
+        const to = el.getBoundingClientRect();
+        // a new element rides with its parent
+        const start = from ? { x: from.left - to.left, y: from.top - to.top } : (carried ?? { x: 0, y: 0 });
+        starts.set(el, start);
+        const x = start.x - (carried?.x ?? 0);
+        const y = start.y - (carried?.y ?? 0);
+        if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) continue;
+        flights.push(el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], timing));
+    }
+    // quiet: cancelled because the element left the page; there is nowhere left to arrive
+    return Promise.all(flights.map((flight) => flight.finished.catch(() => undefined))).then(() => undefined);
+}
