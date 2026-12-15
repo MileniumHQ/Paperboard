@@ -71,11 +71,13 @@ export function glideLayout(
     const before = new Map<string, DOMRect>();
     for (const el of root.querySelectorAll<HTMLElement>(selector)) before.set(el.getAttribute(key)!, el.getBoundingClientRect());
     change();
+    // every element is measured before any glide starts: a glide moves what is in it at once
+    const after = [...root.querySelectorAll<HTMLElement>(selector)].map((el) => ({ el, to: el.getBoundingClientRect() }));
     /** where each element starts, from where it is laid out now, its parents' glides included; null when skipped */
     const starts = new Map<Element, { x: number; y: number } | null>();
-    const flights: Animation[] = [];
+    const glides: { el: HTMLElement; x: number; y: number }[] = [];
     // in document order, so a parent's start is known before its children's
-    for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+    for (const { el, to } of after) {
         const name = el.getAttribute(key)!;
         const parent = el.parentElement?.closest(selector);
         const carried = parent ? starts.get(parent) : undefined;
@@ -84,15 +86,14 @@ export function glideLayout(
             continue;
         }
         const from = before.get(name);
-        const to = el.getBoundingClientRect();
         // a new element rides with its parent
         const start = from ? { x: from.left - to.left, y: from.top - to.top } : (carried ?? { x: 0, y: 0 });
         starts.set(el, start);
         const x = start.x - (carried?.x ?? 0);
         const y = start.y - (carried?.y ?? 0);
-        if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) continue;
-        flights.push(el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], timing));
+        if (Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5) glides.push({ el, x, y });
     }
+    const flights = glides.map(({ el, x, y }) => el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], timing));
     // quiet: cancelled because the element left the page; there is nowhere left to arrive
     return Promise.all(flights.map((flight) => flight.finished.catch(() => undefined))).then(() => undefined);
 }
