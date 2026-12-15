@@ -96,14 +96,14 @@ export function subscribeRevisioned<T extends { revision: number }>(
 }
 
 // Where a panel's documents and assets load from. Electron serves each
-// panel from its own panel:// origin; a browser host from /_panel/<computerId>/<panelId>/
-// on its configured panelOrigin (when isolated from the shell) or the shell's
-// own origin with the bridge key that a panel's page needs.
+// panel from its own panel:// origin; a browser host from the folder its
+// wire names (when it serves panels elsewhere) or /_panel/<computerId>/<panelId>/
+// on the shell's own origin, with the bridge key that a panel's page needs.
 export function panelUrl(computerId: string, panelId: string, subpath = ""): string {
     const rest = subpath.replace(/^\.?\//, "");
     if (!isBrowserShell()) return `panel://${computerId}.${panelId}/${rest}`;
-    const origin = window.paperboardShell?.panelOrigin;
-    if (origin) return `${origin}${panelPath(computerId, panelId, rest)}`;
+    const folder = window.paperboardShell?.panelFolder;
+    if (folder) return `${folder(computerId, panelId)}${rest}`;
     return keyed(`${location.origin}${panelPath(computerId, panelId, rest)}`);
 }
 
