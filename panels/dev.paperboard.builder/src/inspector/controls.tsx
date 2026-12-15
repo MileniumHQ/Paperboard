@@ -1,18 +1,23 @@
 // One setting of a node, drawn by its control kind (lib/components.ts). A
 // change goes to `set`, which applies it to the page at once.
-import { For, Match, Show, Switch, type JSX } from "solid-js";
+import { createEffect, createSignal, For, Match, on, onCleanup, Show, Switch, type JSX } from "solid-js";
 import {
+    getVarCss,
+    PaperButton,
     PaperFlex,
+    PaperIcon,
     PaperInput,
     PaperSelectMenu,
     PaperSelectMenuItem,
     PaperCheckbox,
     PaperSwatch,
     PaperText,
+    showError,
     type PaperColor,
 } from "@mileniumhq/paperui";
 import { ALIGNS, BACKGROUNDS, SPACINGS, type Choice, type PropSpec } from "../lib/components";
 import type { PropValue, ValueDefinition } from "../lib/contract";
+import { pickImage, useImageUrl } from "../editor/images";
 import { RichTextField } from "../fields/RichTextField";
 import { IconField } from "../fields/IconField";
 import { Segmented } from "./Segmented";
@@ -68,7 +73,7 @@ export function PropControl(props: {
     set: (value: PropValue) => void;
     /** the page's values, for a setting that can show one */
     values: readonly ValueDefinition[];
-    /** what a new component of this kind starts with here: an icon that starts empty can go back to none */
+    /** what a new component of this kind starts with here: an icon or image that starts empty can go back to none */
     initial: PropValue | undefined;
 }) {
     const name = () => `${props.nodeId}-${props.spec.key}`;
@@ -84,6 +89,9 @@ export function PropControl(props: {
             </Match>
             <Match when={props.spec.control === "icon"}>
                 <IconField name={name()} label={label()} value={text()} optional={props.initial === ""} onChange={props.set} />
+            </Match>
+            <Match when={props.spec.control === "image"}>
+                <ImageControl label={label()} value={text()} optional={props.initial === ""} set={props.set} />
             </Match>
             <Match when={props.spec.control === "choice" && props.spec.choices}>
                 {(choices) => (
@@ -207,5 +215,88 @@ function NumberControl(props: { name: string; label: string; value: PropValue | 
                 />
             </Show>
         </PaperFlex>
+    );
+}
+
+/** A picture chosen from the owner's computer: a button when empty, or a small thumbnail with Replace and (when optional) Remove. */
+function ImageControl(props: { label: string; value: string; optional: boolean; set: (value: string) => void }) {
+    const url = useImageUrl(() => props.value || undefined);
+    const [picking, setPicking] = createSignal(false);
+    const [broken, setBroken] = createSignal(false);
+    createEffect(
+        on(
+            () => props.value,
+            () => setBroken(false),
+            { defer: true },
+        ),
+    );
+
+    let alive = true;
+    onCleanup(() => {
+        alive = false;
+    });
+
+    const pick = async () => {
+        if (picking()) return;
+        setPicking(true);
+        try {
+            const name = await pickImage();
+            if (alive && name !== undefined) props.set(name);
+        } catch (err: unknown) {
+            if (alive) showError(t("images.pickFailed"), err);
+        } finally {
+            if (alive) setPicking(false);
+        }
+    };
+
+    return (
+        <Labelled label={props.label}>
+            <Show
+                when={props.value}
+                fallback={
+                    <PaperButton variant="outline" fullWidth busy={picking()} onClick={() => void pick()}>
+                        <PaperIcon>image</PaperIcon>
+                        {t("inspector.chooseImage")}
+                    </PaperButton>
+                }
+            >
+                <PaperFlex direction="row" align="center" gap="half">
+                    <span
+                        style={{
+                            display: "grid",
+                            "place-items": "center",
+                            "flex-shrink": "0",
+                            overflow: "hidden",
+                            width: getVarCss("field-size-large"),
+                            height: getVarCss("field-size-large"),
+                            border: `${getVarCss("border-width")} solid ${getVarCss("border")}`,
+                            "border-radius": getVarCss("border-radius-half"),
+                            background: getVarCss("surface-element"),
+                            color: getVarCss("text-subtle"),
+                        }}
+                    >
+                        <Show when={url() && !broken()} fallback={<PaperIcon>{broken() ? "broken_image" : "image"}</PaperIcon>}>
+                            <img
+                                src={url()}
+                                alt={props.label}
+                                draggable={false}
+                                onError={() => setBroken(true)}
+                                style={{ width: "100%", height: "100%", "object-fit": "cover", display: "block" }}
+                            />
+                        </Show>
+                    </span>
+                    <PaperFlex direction="row" align="center" gap="onefourth" flex wrap minWidth={0}>
+                        <PaperButton size="small" variant="outline" busy={picking()} onClick={() => void pick()}>
+                            {t("inspector.replaceImage")}
+                        </PaperButton>
+                        <Show when={props.optional}>
+                            <PaperButton size="small" variant="text" onClick={() => props.set("")}>
+                                {t("inspector.removeImage")}
+                            </PaperButton>
+                        </Show>
+                    </PaperFlex>
+                </PaperFlex>
+            </Show>
+        </Labelled>
     );
 }

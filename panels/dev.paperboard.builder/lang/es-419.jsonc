@@ -59,7 +59,8 @@
     "images": {
         // the kind of file the picker asks for
         "kind": "Imágenes",
-        "failed": "No se pudo mostrar la imagen"
+        "failed": "No se pudo mostrar la imagen",
+        "pickFailed": "No se pudo elegir la imagen"
     },
     "styling": {
         "title": "Estilo",
@@ -271,6 +272,9 @@
         "noLists": "Primero crea un valor de lista en Valores.",
         "noIcon": "Ninguno",
         "searchIcons": "Buscar íconos",
+        "chooseImage": "Elegir imagen",
+        "replaceImage": "Reemplazar",
+        "removeImage": "Quitar",
         "eventPlaceholder": "Nombre del evento"
     },
     "fields": {

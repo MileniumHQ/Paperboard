@@ -2,7 +2,9 @@
 // into the panel's files under a fresh name, and showing one reads it from
 // the service in pieces into a blob URL. A name never changes what it holds,
 // so the URL is kept by name, and a picture on screen holds its own.
+import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import { createBlobUrlCache, files, readInPieces } from "@mileniumhq/paperapi";
+import { showError } from "@mileniumhq/paperui";
 import { IMAGES, PANEL_ID } from "../lib/contract";
 import { t } from "../lang";
 import { builder } from "./client";
@@ -27,4 +29,29 @@ export function holdImage(name: string): { url: Promise<string>; release: () => 
     const release = urls.hold(name);
     const url = urls.get(name, () => readInPieces({ name, piece: (offset) => builder.calls.readImage({ name, offset }) }));
     return { url, release };
+}
+
+/**
+ * Holds picture `name` as a blob URL while a view shows it, releasing the hold
+ * when `name` changes or the view goes away.
+ */
+export function useImageUrl(name: Accessor<string | undefined>): Accessor<string | undefined> {
+    const [url, setUrl] = createSignal<string>();
+    createEffect(
+        on(name, (current) => {
+            setUrl(undefined);
+            if (!current) return;
+            let active = true;
+            const image = holdImage(current);
+            onCleanup(() => {
+                active = false;
+                image.release();
+            });
+            image.url.then(
+                (resolved) => active && setUrl(resolved),
+                (err: unknown) => active && showError(t("images.failed"), err),
+            );
+        }),
+    );
+    return url;
 }

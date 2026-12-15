@@ -3,7 +3,7 @@
 // thumbnails all draw through here; only `editing` and the item box differ.
 // Rows are keyed on node ids, so a node keeps its view while the document
 // around it changes.
-import { children as resolve, createContext, createMemo, createSignal, For, Index, onCleanup, Show, useContext, type Accessor, type Component, type JSX } from "solid-js";
+import { children as resolve, createContext, createMemo, For, Index, Show, useContext, type Accessor, type Component, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import {
     cx,
@@ -30,7 +30,6 @@ import {
     PaperStatTile,
     PaperText,
     PaperVideo,
-    showError,
     type PaperBackgroundSurface,
     type PaperButtonVariant,
     type PaperCardSurface,
@@ -40,7 +39,7 @@ import {
 import { STACK, type PageNode, type PropValue } from "../lib/contract";
 import { axisOf, createNode, type Axis } from "../lib/document";
 import { SPACING, specOf, type Align, type Background, type Spacing } from "../lib/components";
-import { holdImage } from "../editor/images";
+import { useImageUrl } from "../editor/images";
 import { holds, listOf, numberOf, textOf, type Values } from "./values";
 import { t } from "../lang";
 import styles from "./render.module.css";
@@ -411,10 +410,7 @@ function Raised(props: { on: boolean; still?: boolean; fullWidth?: boolean; vari
 /** A picture the owner chose, read from the service; while editing, a press selects it rather than opening it larger. */
 function PageImage(props: { name: string; alt: string }): JSX.Element {
     const source = useSource();
-    const [url, setUrl] = createSignal<string>();
-    const image = holdImage(props.name);
-    onCleanup(image.release);
-    image.url.then(setUrl, (err: unknown) => showError(t("images.failed"), err));
+    const url = useImageUrl(() => props.name);
     return (
         <Show when={url()}>
             {(src) => <PaperImage src={src()} alt={props.alt} preview={!source.editing} fullWidth />}

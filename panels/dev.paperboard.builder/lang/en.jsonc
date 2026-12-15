@@ -61,7 +61,8 @@
     "images": {
         // the kind of file the picker asks for
         "kind": "Images",
-        "failed": "Couldn't show the image"
+        "failed": "Couldn't show the image",
+        "pickFailed": "Couldn't choose the image"
     },
     // how the open page looks to visitors: the library's Styling
     "styling": {
@@ -295,6 +296,10 @@
         // the Icon setting with no icon chosen
         "noIcon": "None",
         "searchIcons": "Search icons",
+        // the Image setting: choosing, replacing, or clearing its picture
+        "chooseImage": "Choose image",
+        "replaceImage": "Replace",
+        "removeImage": "Remove",
         // what the When pressed field holds: the event a Blocks flow listens for
         "eventPlaceholder": "Event name"
     },
