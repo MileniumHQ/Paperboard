@@ -13,7 +13,7 @@ import type {
     WebAuthnRegistrationPayload,
 } from "@mileniumhq/paperapi/cloud";
 import {
-    b64, bool, credentialId, decode, deviceApprovalInfo, id, int, list, listedComputers, meshInfo, object, oneOf, optional,
+    b64, bool, credentialId, decode, deviceApprovalInfo, id, int, list, object, oneOf, optional,
     readJsonResponse, reportedPasskeys, SENSITIVE_ACTIONS, text, untrusted, type Codec, type DeviceApproveRequest, type SignedMcpGrant,
 } from "@mileniumhq/paperapi/cloud/trust";
 import { accountState, changedState, okAnswer, portalAnswer } from "../../../../shared/cloudAnswer";
@@ -206,7 +206,6 @@ export function createCloudApi(options: CloudApiOptions) {
             if (!url) throw new CloudApiError(200, "unreadable");
             return url;
         },
-        computers: () => request(object({ computers: listedComputers, meshes: list(meshInfo, 256) }), "GET", "/v1/computers"),
         oauthConsent: (consent: OAuthConsentRequest) => request(consentAnswer, "POST", "/v1/oauth/consent", consent),
     };
 }
