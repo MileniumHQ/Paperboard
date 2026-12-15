@@ -204,8 +204,8 @@ describe("landingAt", () => {
         expect(nearestTarget(doc, rects, { x: 102, y: 20 })?.kind).not.toBe("after");
     });
 
-    it("keeps a band for a container drawn flush with the one it is in", () => {
-        // a card with no padding, holding a row as big as itself
+    /** A page with a card with no padding, holding a row as big as itself, `height` tall. */
+    function flushCard(height: number) {
         let doc: PageDocument = createDocument();
         const card = createNode("card");
         const button = createNode("button");
@@ -216,17 +216,27 @@ describe("landingAt", () => {
         const row = doc.root.children![0]!.children![0]!;
         const rects = new Map<string, Rect>([
             [doc.root.id, { x: 0, y: 0, width: 400, height: 300 }],
-            [card.id, { x: 10, y: 10, width: 380, height: 40 }],
-            [row.id, { x: 10, y: 10, width: 380, height: 40 }],
-            [button.id, { x: 10, y: 10, width: 100, height: 40 }],
-            [other.id, { x: 120, y: 10, width: 100, height: 40 }],
+            [card.id, { x: 10, y: 10, width: 380, height }],
+            [row.id, { x: 10, y: 10, width: 380, height }],
+            [button.id, { x: 10, y: 10, width: 100, height }],
+            [other.id, { x: 120, y: 10, width: 100, height }],
         ]);
+        return { doc, card, row, other, rects };
+    }
+
+    it("keeps a band for a container drawn flush with the one it is in", () => {
+        const { doc, card, row, other, rects } = flushCard(120);
         // on the card's edge: above the card, on the page
-        expect(nearestTarget(doc, rects, { x: 200, y: 15 })).toEqual({ kind: "before", of: card.id });
+        expect(nearestTarget(doc, rects, { x: 200, y: 20 })).toEqual({ kind: "before", of: card.id });
         // a little further in: above the row, in the card
-        expect(nearestTarget(doc, rects, { x: 200, y: 25 })).toEqual({ kind: "before", of: row.id });
+        expect(nearestTarget(doc, rects, { x: 200, y: 35 })).toEqual({ kind: "before", of: row.id });
         // further in: in the row
-        expect(nearestTarget(doc, rects, { x: 200, y: 30 })).toEqual({ kind: "right", of: other.id });
+        expect(nearestTarget(doc, rects, { x: 200, y: 70 })).toEqual({ kind: "right", of: other.id });
+    });
+
+    it("keeps half of a small container drawn flush for itself", () => {
+        const { doc, other, rects } = flushCard(40);
+        for (const y of [21, 25, 30, 35, 39]) expect(nearestTarget(doc, rects, { x: 200, y })).toEqual({ kind: "right", of: other.id });
     });
 });
 

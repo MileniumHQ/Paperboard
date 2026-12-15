@@ -46,7 +46,7 @@ const settle = (el: Element) => {
     for (const motion of el.getAnimations({ subtree: true })) if (!(motion instanceof CSSAnimation || motion instanceof CSSTransition)) motion.finish();
 };
 
-/** What the canvas carries under the pointer, from the drag's start until it has landed or gone back. */
+/** What the canvas carries beside the pointer, from the drag's start until it has landed or faded. */
 interface Carried {
     drag: Drag;
     /** the node drawn: the one moved, or the library's new one */
@@ -103,9 +103,9 @@ function Editing(): JSX.Element {
         return depth;
     });
 
-    // ─── Dragging: carried under the pointer, landing on the nearest place ──
+    // ─── Dragging: carried beside the pointer, landing on the nearest place ─
 
-    /** the node a drag moves, faint where it was until it lands or has flown back */
+    /** the node a drag moves, faint where it was until it lands or the copy has faded */
     const lifted = () => {
         const drag = editor.drag() ?? (landing() ? undefined : carried()?.drag);
         return drag?.kind === "move" ? drag.id : undefined;
@@ -122,7 +122,7 @@ function Editing(): JSX.Element {
         snapshot = { doc: untrack(saved), rects: measureAll() };
     };
     let pointer: Point | undefined;
-    /** the carried box's parts: `flight` is what moves and lands, `place` puts it under the pointer */
+    /** the carried box's parts: `flight` is what lifts and fades, `place` puts it beside the pointer */
     let carry: { flight: HTMLElement; place(): void } | undefined;
 
     const rectOf = (el: Element): Rect => {
@@ -151,7 +151,7 @@ function Editing(): JSX.Element {
         setLands(landingAt(snapshot.doc, snapshot.rects, { x: pointer.x - origin.left, y: pointer.y - origin.top }, drag.kind === "move" ? drag.id : undefined, untrack(lands)?.target));
     };
 
-    /** Lets go of what is carried: onto the place it is over, or back where it came from. */
+    /** Lets go of what is carried: onto the place it is over, or, over none, calls the drag off. */
     const drop = () => {
         const drag = untrack(editor.drag);
         const to = untrack(lands)?.target;
@@ -301,6 +301,8 @@ function Editing(): JSX.Element {
     /** scrolls the canvas while a drag rests near its top or bottom, or past them; returns how to stop */
     const autoscroll = () => {
         let last: number | undefined;
+        /** the part of a pixel not scrolled yet: a page scrolls by whole pixels, and a slow pull is less than one a frame */
+        let owed = 0;
         let frameId = requestAnimationFrame(function step(time) {
             // as fast on any screen: the speed is per 60th of a second, whatever the frame rate
             const frames = last === undefined ? 1 : Math.min(4, (time - last) / (1000 / 60));
@@ -312,8 +314,10 @@ function Editing(): JSX.Element {
                 const down = view.bottom - pointer.y;
                 // slow at first, so a drop aimed near the edge isn't carried off, and fastest at the edge and beyond it
                 const pull = (near: number) => SCROLL_SPEED * frames * Math.min(1, 1 - near / SCROLL_EDGE) ** 2;
-                if (inside && up < SCROLL_EDGE) scroller.scrollTop -= pull(up);
-                else if (inside && down < SCROLL_EDGE) scroller.scrollTop += pull(down);
+                owed = inside && up < SCROLL_EDGE ? owed - pull(up) : inside && down < SCROLL_EDGE ? owed + pull(down) : 0;
+                const whole = Math.trunc(owed);
+                if (whole !== 0) scroller.scrollTop += whole;
+                owed -= whole;
             }
             frameId = requestAnimationFrame(step);
         });
@@ -601,7 +605,7 @@ function Editing(): JSX.Element {
             const el = id === undefined ? null : elementOf(id);
             if (el) next.push({ ...rectOf(el), class: cls, tag });
         };
-        // a drag shows only where it lands; what is still settling or flying back shows nothing until the page holds still
+        // a drag shows only where it lands; what is still landing or fading shows nothing until the page holds still
         if (!editor.drag() && !carried()) {
             const picked = editor.selected();
             const hover = hovered();

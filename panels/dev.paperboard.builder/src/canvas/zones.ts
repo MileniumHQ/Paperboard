@@ -85,6 +85,9 @@ export function distanceTo(horizontal: boolean, across: number, span: [number, n
     return Math.hypot(off, along) + Math.abs(at - (span[0] + span[1]) / 2) / 100;
 }
 
+/** Two insets across `size`, shrunk alike to half of it at most, so however deep the nesting, half a container is still in it. */
+const halfAtMost = (a: number, b: number, size: number): [number, number] => (a + b > size / 2 ? [(a * size) / 2 / (a + b), (b * size) / 2 / (a + b)] : [a, b]);
+
 /** Whether `point` is in `rect`, its edges included. */
 const within = (rect: Rect, point: Point) => point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
 
@@ -191,12 +194,17 @@ export function landingAt(doc: PageDocument, rects: ReadonlyMap<string, Rect>, p
             const across = Math.min(EDGE, rect.width / 4);
             const down = Math.min(EDGE, rect.height / 4);
             const flush = (gap: number, inset: number, edge: number) => (outer && Math.abs(gap) < 1 ? inset + edge : edge);
-            const inner: Insets = {
-                left: flush(rect.x - (outer?.x ?? 0), insets.left, across),
-                top: flush(rect.y - (outer?.y ?? 0), insets.top, down),
-                right: flush((outer ? outer.x + outer.width : 0) - (rect.x + rect.width), insets.right, across),
-                bottom: flush((outer ? outer.y + outer.height : 0) - (rect.y + rect.height), insets.bottom, down),
-            };
+            const [left, right] = halfAtMost(
+                flush(rect.x - (outer?.x ?? 0), insets.left, across),
+                flush((outer ? outer.x + outer.width : 0) - (rect.x + rect.width), insets.right, across),
+                rect.width,
+            );
+            const [top, bottom] = halfAtMost(
+                flush(rect.y - (outer?.y ?? 0), insets.top, down),
+                flush((outer ? outer.y + outer.height : 0) - (rect.y + rect.height), insets.bottom, down),
+                rect.height,
+            );
+            const inner: Insets = { left, top, right, bottom };
             const inside =
                 point.x >= rect.x + inner.left && point.x <= rect.x + rect.width - inner.right && point.y >= rect.y + inner.top && point.y <= rect.y + rect.height - inner.bottom;
             if (inside) {
