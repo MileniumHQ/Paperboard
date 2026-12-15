@@ -2,44 +2,61 @@
 // they were made, a failed save puts the last saved document back and says
 // so, and a late load of a page switched away from is dropped.
 import { describe, expect, it, mock } from "bun:test";
-import { createRoot } from "solid-js";
+import { createEffect, createRoot, createSignal, on, type Accessor } from "solid-js";
 import type { KeyedState } from "@mileniumhq/paperapi";
-import * as latest from "../../../packages/paperui/src/utils/latest";
-import * as keepUnchanged from "../../../packages/paperui/src/utils/keepUnchanged";
-import * as savedValue from "../../../packages/paperui/src/utils/savedValue";
+import * as headless from "@mileniumhq/paperui/headless";
 import type { PageDocument, ValueData } from "../src/lib/contract";
 
 // PaperUI's real save, read and state helpers; only its toast is caught here
-const errors: string[] = [];
-mock.module("@mileniumhq/paperui", () => ({
-    ...latest,
-    ...keepUnchanged,
-    ...savedValue,
+const [errors, setErrors] = createSignal<string[]>([]);
+mock.module("@mileniumhq/paperui/headless", () => ({
+    ...headless,
     showError: (title: string) => {
-        errors.push(title);
+        setErrors((shown) => [...shown, title]);
         return "";
     },
 }));
 const { createEditor } = await import("../src/editor/store");
 const { createDocument, createNode, insertNode, removeNode } = await import("../src/lib/document");
 
-/** A promise settled from outside, for a service call held open. */
-function held<T>() {
-    let resolve!: (value: T) => void;
-    let reject!: (err: unknown) => void;
-    const promise = new Promise<T>((res, rej) => {
-        resolve = res;
-        reject = rej;
-    });
-    return { promise, resolve, reject };
+/** A call the service has been asked, held open until the test answers it. */
+interface Held<I, O> {
+    input: I;
+    answer: Promise<O>;
+    resolve(value: O): void;
+    reject(err: unknown): void;
 }
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** The calls of one kind, in the order they were made; `next()` waits for the next one. */
+function calls<I, O>() {
+    const made: Held<I, O>[] = [];
+    const waiting: ((call: Held<I, O>) => void)[] = [];
+    let taken = 0;
+    return {
+        made,
+        call(input: I): Promise<O> {
+            let resolve!: (value: O) => void;
+            let reject!: (err: unknown) => void;
+            const answer = new Promise<O>((res, rej) => {
+                resolve = res;
+                reject = rej;
+            });
+            const held = { input, answer, resolve, reject };
+            made.push(held);
+            waiting.shift()?.(held);
+            return answer;
+        },
+        next(): Promise<Held<I, O>> {
+            const index = taken++;
+            return index < made.length ? Promise.resolve(made[index]) : new Promise((resolve) => waiting.push(resolve));
+        },
+    };
+}
 
-/** A service whose every load and save waits until the test settles it. */
+/** A service whose every load and save waits until the test answers it. */
 function service() {
-    const loads: { id: string; answer: ReturnType<typeof held<PageDocument>> }[] = [];
-    const saves: { id: string; document: PageDocument; answer: ReturnType<typeof held<void>> }[] = [];
+    const loads = calls<{ id: string }, PageDocument>();
+    const saves = calls<{ id: string; document: PageDocument }, void>();
     const values: KeyedState<Record<string, ValueData>> = {
         read: async () => undefined,
         readAll: async () => ({}),
@@ -48,81 +65,79 @@ function service() {
     return {
         loads,
         saves,
-        api: {
-            loadPage: ({ id }: { id: string }) => {
-                const answer = held<PageDocument>();
-                loads.push({ id, answer });
-                return answer.promise;
-            },
-            savePage: ({ id, document }: { id: string; document: PageDocument }) => {
-                const answer = held<void>();
-                saves.push({ id, document, answer });
-                return answer.promise;
-            },
-            onChanged: () => () => {},
-            values,
-        },
+        api: { loadPage: loads.call, savePage: saves.call, onChanged: () => () => {}, values },
     };
 }
 
-const texts = (doc: PageDocument | undefined) => doc?.root.children?.length;
+/** Resolves once `holds` is true. */
+const until = (holds: Accessor<boolean>) =>
+    new Promise<void>((resolve) =>
+        createRoot((dispose) =>
+            createEffect(
+                on(holds, (now) => {
+                    if (!now) return;
+                    dispose();
+                    resolve();
+                }),
+            ),
+        ),
+    );
+
+const count = (doc: PageDocument | undefined) => doc?.root.children?.length;
+
+/** An editor on `s` with page p1 open and loaded, empty. */
+async function opened(s: ReturnType<typeof service>, run: (editor: ReturnType<typeof createEditor>) => Promise<void>) {
+    await createRoot(async (dispose) => {
+        const editor = createEditor(s.api);
+        editor.open("p1");
+        (await s.loads.next()).resolve(createDocument());
+        await until(() => editor.document() !== undefined);
+        await run(editor);
+        dispose();
+    });
+}
 
 describe("the editor", () => {
     it("shows a change at once and saves in order, skipping a change a newer one carries on", async () => {
         const s = service();
-        await createRoot(async (dispose) => {
-            const editor = createEditor(s.api);
-            editor.open("p1");
-            await flush();
-            s.loads[0].answer.resolve(createDocument());
-            await flush();
-            const root = editor.document()!.root.id;
+        await opened(s, async (editor) => {
             const a = createNode("text");
-            editor.apply((doc) => insertNode(doc, a, { kind: "inside", of: root }));
-            expect(texts(editor.document())).toBe(1);
+            editor.apply((doc) => insertNode(doc, a, { kind: "inside", of: doc.root.id }));
+            expect(count(editor.document())).toBe(1);
             expect(editor.saving()).toBe(true);
-            await flush();
-            // the first save is out; the next two changes wait behind it, and the newer carries the older on
+            const first = await s.saves.next();
+            expect(count(first.input.document)).toBe(1);
+            // two more changes while the first is saving: they wait, and the newer carries the older on
             editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "after", of: a.id }));
             editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "after", of: a.id }));
-            expect(texts(editor.document())).toBe(3);
-            await flush();
-            expect(s.saves.map((save) => texts(save.document))).toEqual([1]);
-            s.saves[0].answer.resolve();
-            await flush();
-            expect(s.saves.map((save) => texts(save.document))).toEqual([1, 3]);
-            s.saves[1].answer.resolve();
-            await flush();
-            expect(editor.saving()).toBe(false);
-            expect(texts(editor.document())).toBe(3);
-            dispose();
+            expect(count(editor.document())).toBe(3);
+            expect(s.saves.made).toHaveLength(1);
+            first.resolve();
+            const second = await s.saves.next();
+            expect(count(second.input.document)).toBe(3);
+            second.resolve();
+            await until(() => !editor.saving());
+            expect(s.saves.made).toHaveLength(2);
+            expect(count(editor.document())).toBe(3);
         });
     });
 
     it("puts the last saved document back when a save fails, and says so", async () => {
         const s = service();
-        errors.length = 0;
-        await createRoot(async (dispose) => {
-            const editor = createEditor(s.api);
-            editor.open("p1");
-            await flush();
-            s.loads[0].answer.resolve(createDocument());
-            await flush();
+        setErrors([]);
+        await opened(s, async (editor) => {
             const a = createNode("text");
             editor.apply((doc) => insertNode(doc, a, { kind: "inside", of: doc.root.id }));
-            await flush();
-            s.saves[0].answer.resolve();
-            await flush();
+            (await s.saves.next()).resolve();
+            await until(() => !editor.saving());
             editor.select(a.id);
             editor.apply((doc) => removeNode(doc, a.id));
-            expect(texts(editor.document())).toBe(0);
+            expect(count(editor.document())).toBe(0);
             expect(editor.selected()).toBeUndefined();
-            await flush();
-            s.saves[1].answer.reject(new Error("disk full"));
-            await flush();
-            expect(texts(editor.document())).toBe(1);
-            expect(errors).toHaveLength(1);
-            dispose();
+            (await s.saves.next()).reject(new Error("disk full"));
+            await until(() => errors().length > 0);
+            expect(count(editor.document())).toBe(1);
+            expect(errors()).toHaveLength(1);
         });
     });
 
@@ -131,14 +146,14 @@ describe("the editor", () => {
         await createRoot(async (dispose) => {
             const editor = createEditor(s.api);
             editor.open("p1");
-            await flush();
+            const late = await s.loads.next();
             editor.open("p2");
-            await flush();
             const second = createDocument();
-            s.loads[1].answer.resolve(second);
-            await flush();
-            s.loads[0].answer.resolve(createDocument());
-            await flush();
+            (await s.loads.next()).resolve(second);
+            await until(() => editor.document() !== undefined);
+            late.resolve(createDocument());
+            // the store heard the late answer before this await returns: it asked first
+            await late.answer;
             expect(editor.page()).toBe("p2");
             expect(editor.document()?.root.id).toBe(second.root.id);
             dispose();

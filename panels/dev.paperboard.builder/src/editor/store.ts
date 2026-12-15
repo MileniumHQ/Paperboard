@@ -4,7 +4,7 @@
 // save that fails puts the last saved document back.
 import { batch, createEffect, createMemo, createRoot, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
 import { SerialQueue, type KeyedState } from "@mileniumhq/paperapi";
-import { createLatest, createSavedValue, createStateSignal, keepUnchanged, showError, type SavedValue } from "@mileniumhq/paperui";
+import { createLatest, createSavedValue, createStateSignal, keepUnchanged, showError, type SavedValue } from "@mileniumhq/paperui/headless";
 import type { PageDocument, ValueData } from "../lib/contract";
 import { findNode } from "../lib/document";
 import { t } from "../lang";
