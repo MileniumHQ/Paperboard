@@ -32,6 +32,7 @@ export {
     sealMeshFacts,
     sealMeshRotation,
     settleMesh,
+    settleRelayedRecord,
     SUPERSEDED_MAX,
     Verified,
     type VerifiedComputer,

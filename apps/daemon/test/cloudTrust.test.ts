@@ -396,6 +396,67 @@ describe("the mesh across paired computers", () => {
         expect(a.needsEndorsement()).toBe(false);
     });
 
+    test("a rotated mesh takes removals made on the mesh it replaced, however far that one's epoch went", async () => {
+        const [owner, laptop, phone] = [
+            await VirtualPasskey.create("ES256", new URL(APP).hostname),
+            await VirtualPasskey.create("ES256", new URL(APP).hostname),
+            await VirtualPasskey.create("ES256", new URL(APP).hostname),
+        ];
+        const a = await freshStore();
+        const b = await freshStore();
+        const device = await linkGenuinely(a, owner);
+        await hand(a, b, "join");
+        await a.rotateMesh();
+        // b, not hearing it, adds and removes two passkeys on the old mesh: its removals name epochs past a's
+        await linkGenuinely(b, laptop, device);
+        await linkGenuinely(b, phone, device);
+        await b.removePasskey(laptop.credentialId);
+        await b.removePasskey(phone.credentialId);
+        expect(b.meshView().epoch).toBeGreaterThan(a.meshView().epoch + 1);
+
+        expect(await hand(b, a, "sync")).toBe(true);
+        expect((await a.link())!.controllers.map((c) => c.credentialId)).toEqual([owner.credentialId]);
+        expect(await hand(a, b, "sync")).toBe(true);
+        expect(b.meshView().meshId).toBe(a.meshView().meshId);
+        expect((await b.link())!.controllers.map((c) => c.credentialId)).toEqual([owner.credentialId]);
+    });
+
+    test("a computer that left and pairs again joins as any computer would, and the group keeps its mesh", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const x = await freshStore();
+        const z = await freshStore();
+        await linkGenuinely(z, owner);
+        await hand(z, x, "join");
+        const group = z.meshView().meshId;
+        await x.resetMesh();
+        expect(x.meshView().meshId).not.toBe(group);
+        expect(x.isLinked()).toBe(false);
+
+        // pairing again, either way round: the group's linked mesh stands
+        await expectTrustUnchanged(() => trustOf(z), () => hand(x, z, "join"));
+        expect(await hand(z, x, "join")).toBe(true);
+        expect(x.meshView().meshId).toBe(group);
+        expect(x.isLinked()).toBe(true);
+        expect(await hand(x, z, "sync")).toBe(false);
+    });
+
+    test("a paired computer hears that a passkey endorsed the mesh, even when it already has the record", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const a = await freshStore();
+        const b = await freshStore();
+        const device = await linkGenuinely(a, owner);
+        await hand(a, b, "join");
+        await a.rotateMesh();
+        await hand(a, b, "sync");
+        expect(b.needsEndorsement()).toBe(true);
+        await linkGenuinely(a, owner, device);
+        // the endorsing record reached b through Cloud first
+        expect(await b.takeRecord(untrusted(a.handover()!.record), untrusted([]))).toBe(true);
+        expect(b.needsEndorsement()).toBe(true);
+        expect(await hand(a, b, "sync")).toBe(true);
+        expect(b.needsEndorsement()).toBe(false);
+    });
+
     test("an older record of the same mesh is refused, and a forged handover is refused", async () => {
         const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
         const laptop = await VirtualPasskey.create("ES256", new URL(APP).hostname);
@@ -411,7 +472,7 @@ describe("the mesh across paired computers", () => {
         expect(error).toBeInstanceOf(CloudContractError);
     });
 
-    test("a record through Cloud counts only if this mesh signed it, and is newer", async () => {
+    test("a record through Cloud counts only if this mesh signed it, is newer, and takes away", async () => {
         const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
         const laptop = await VirtualPasskey.create("ES256", new URL(APP).hostname);
         const a = await freshStore();
@@ -433,6 +494,8 @@ describe("the mesh across paired computers", () => {
 
         expect(await b.takeRecord(untrusted(now.record), untrusted([{ grantId: fill(12), until: Date.now() + 60_000 }]))).toBe(true);
         expect(b.isRevoked(fill(12))).toBe(true);
+        // the link it makes is left out: links travel over pairing
+        expect(b.isLinked()).toBe(false);
         // the older record changes nothing
         await expectTrustUnchanged(() => trustOf(b), () => b.takeRecord(untrusted(old.record), untrusted([])));
         expect(await b.takeRecord(untrusted(now.record), untrusted([]))).toBe(false);
@@ -635,6 +698,26 @@ describe("trust through Cloud alone", () => {
             expect(rejected).toBe(1);
         }
         expect(await controllersOf(b)).not.toContain(laptop.credentialId);
+    });
+
+    test("a computer taken out can't add a passkey through Cloud, nor move a computer that missed the rotation to a mesh of its own", async () => {
+        const { a, b, owner, laptop, rotations, syncB } = await overCloud();
+        const gone = await freshStore();
+        await hand(a, gone, "join");
+        await a.rotateMesh();
+        // b missed the rotation; gone still holds the mesh key b is on, and links its own passkey with it
+        const evil = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        await linkGenuinely(gone, evil);
+        expect(await controllersOf(gone)).toContain(evil.credentialId);
+        await expectTrustUnchanged(() => trustOf(b), () => b.takeRecord(untrusted(gone.handover()!.record), untrusted([])));
+        expect(await controllersOf(b)).not.toContain(evil.credentialId);
+
+        // a mesh of its own, endorsed by its own passkey, sealed to b: b never trusted that passkey
+        await gone.rotateMesh();
+        await linkGenuinely(gone, evil);
+        rotations.push(await gone.sealRotation(b.sealPublicKey()));
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
+        expect(await controllersOf(b)).toEqual([owner.credentialId, laptop.credentialId].sort());
     });
 
     test("a rotation reaches a computer that meets the others only through Cloud, once a passkey endorses it", async () => {

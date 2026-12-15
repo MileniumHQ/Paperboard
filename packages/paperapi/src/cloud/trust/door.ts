@@ -797,13 +797,15 @@ export class MeshKey {
 
     /**
      * `kept`, which won over `other` (of this mesh or one it rotated from),
-     * with `other`'s removals too: itself when it has them all already.
+     * with `other`'s removals too: itself when it has them all already. The
+     * new epoch is past every removal it holds, `other`'s too.
      */
     async absorb(kept: VerifiedLinkRecord, other: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
         const record = this.#current(kept);
         const removed = removedUnion(record.removed, Verified.expect(other, "link_record").record.removed);
         if (removed.length === record.removed.length) return kept;
-        return this.#signRecord({ ...without(record, [], removed), epoch: record.epoch + 1 });
+        const epoch = Math.max(record.epoch, ...removed.map((r) => r.since)) + 1;
+        return this.#signRecord({ ...without(record, [], removed), epoch });
     }
 }
 
@@ -864,6 +866,25 @@ export async function settleMesh(current: MeshState, offered: MeshState): Promis
         return offeredWins ? win(offered, current, true) : win(current, offered, false);
     }
     throw new CloudContractError("wrong_target", "offered.meshId", "an unrelated mesh");
+}
+
+/**
+ * A record of the current mesh as it reached this computer through Cloud,
+ * from another computer of the mesh. It settles as a paired computer's
+ * would, but may only take away: a computer taken out keeps the mesh key
+ * until the rest rotate past it, so a passkey this record adds, or a link
+ * it makes or moves, is left out and only its removals are kept. Adds
+ * travel over pairing, or in a rotation a trusted passkey endorsed. The
+ * record to keep: `current.record` when nothing changes.
+ */
+export async function settleRelayedRecord(current: MeshState, relayed: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
+    const mine = Verified.expect(current.record, "link_record").record;
+    const settled = await settleMesh(current, { meshKey: current.meshKey, record: relayed });
+    const next = Verified.expect(settled.record, "link_record").record;
+    const sameTarget = next.linked === null || (mine.linked !== null && next.linked.cloudOrigin === mine.linked.cloudOrigin
+        && next.linked.appOrigin === mine.linked.appOrigin && next.linked.accountId === mine.linked.accountId);
+    const takesAway = sameTarget && next.controllers.every((c) => mine.controllers.some((d) => sameAdd(c, d)));
+    return takesAway ? settled.record : current.meshKey.absorb(current.record, relayed);
 }
 
 /** a linked record's controllers and passkey site; an unlinked mesh trusts no passkey */
