@@ -238,9 +238,9 @@ export interface LinkTarget {
 }
 
 /**
- * The mesh's link state, signed by the mesh key. The highest epoch wins; on a
- * tie the greater record digest does. Unlinked means `linked: null` and no
- * controllers.
+ * The mesh's link state, signed by the mesh key; the door's `MeshKey` makes
+ * every new one and `settleMesh` picks between two. Unlinked means
+ * `linked: null` and no controllers.
  */
 export interface LinkRecord {
     meshId: string;
@@ -248,6 +248,8 @@ export interface LinkRecord {
     linked: LinkTarget | null;
     /** sorted by credentialId, unique */
     controllers: Controller[];
+    /** the meshes this one was rotated from, newest first */
+    lineage: string[];
 }
 export interface SignedLinkRecord {
     record: LinkRecord;
@@ -260,7 +262,11 @@ export const linkRecord: Codec<LinkRecord> = (value, path) => {
         epoch: int(0),
         linked: nullable(object({ cloudOrigin: origin, appOrigin: origin, accountId: text(64) })),
         controllers: list(controller, 32),
+        lineage: list(id, 16),
     })(value, path);
+    if (new Set(record.lineage).size !== record.lineage.length || record.lineage.includes(record.meshId)) {
+        throw new CloudContractError("malformed", `${path}.lineage`, "a mesh appears twice in its lineage");
+    }
     const ids = record.controllers.map((c) => c.credentialId);
     sortedSet(credentialId, 32)(ids, `${path}.controllers`);
     if (record.linked === null && record.controllers.length > 0) throw new CloudContractError("malformed", `${path}.controllers`, "an unlinked record has no controllers");

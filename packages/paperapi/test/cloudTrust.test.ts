@@ -1,27 +1,30 @@
 // The Cloud trust contract: fixed vectors (checked against an independent
-// implementation when they were made), strict codecs, the mesh key, link
-// records, the link proof, sessions, and that nothing outside the door can
-// pass for a verified value. Passkey round trips and the lying-Cloud
-// invariant are in packages/testkit/test/cloudTrust.test.ts.
+// implementation when they were made), strict codecs, the link secret, the
+// mesh key's transitions and merge rule, and that nothing outside the door
+// can pass for a verified value. Passkey round trips, sessions and the
+// lying-Cloud invariant are in packages/testkit/test/cloudTrust.test.ts.
 import { describe, expect, test } from "bun:test";
-import { clientFinishHybrid, daemonRespondHybrid, E2ETunnelCipher, generateHybridClientKeyPair } from "../src/cloud";
 import {
     b64,
     CloudContractError,
     decode,
-    deriveSessionKeys,
     deviceApprovalInfo,
+    LINK_SECRET_MS,
     linkRecord,
+    MESH_LINEAGE_MAX,
     MeshKey,
+    type MeshState,
     mcpGrant,
     meshIdOf,
-    newerLinkRecord,
     object,
     optional,
+    PendingLink,
     purposeChallenge,
     readApprovalFragment,
     readJsonResponse,
+    relyingPartyOf,
     sessionDigest,
+    settleMesh,
     signSessionHello,
     text,
     untrusted,
@@ -40,7 +43,9 @@ const MESH_PUBLIC = "ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ";
 const MESH_ID = "qh13UARGuW4eiZOkVUswRgVe3c-mLO9gY04bALOBg5w";
 /** an Ed25519 COSE key: the mesh public key, a valid point */
 const COSE_ED25519 = "pAEBAycgBiFYIHm1Vi6P5lT5QHixEuipi6eQH4U65pW-1-DjkQutBJZk";
-const RP = { rpId: "app.paperboard.dev", origins: ["https://app.paperboard.dev"] };
+/** two more valid Ed25519 COSE keys, for records with three passkeys */
+const COSE_B = "pAEBAycgBiFYIBfLefsrQSDysexl5BmNbgiyjoE_6wHkpACDm4XhgIDO";
+const COSE_C = "pAEBAycgBiFYINdZeTu8E6KBmoJ8dq22-6ikmu4Af0ny0JktmbglrSxI";
 
 const transcript: SessionTranscript = {
     computerId: fill(6),
@@ -57,7 +62,30 @@ const record: LinkRecord = {
     epoch: 3,
     linked: { cloudOrigin: "https://api.paperboard.dev", appOrigin: "https://app.paperboard.dev", accountId: "acct_1" },
     controllers: [{ credentialId: fill(2), publicKeyCose: COSE_ED25519 }],
+    lineage: [fill(20)],
 };
+/** `record`, signed by the mesh key (node:crypto made these) */
+const RECORD_SIGNATURE = "90hRE4n41TuDliBfqFpQ4g-nD-HG1JWupwdtmFzQxgYuHNZYeS1VSo8u1i40SB-KTsHs4dOnQ59an003sdi7Bw";
+/** `record` unlinked at epoch 4 */
+const UNLINKED_SIGNATURE = "ZtYNw4KVaMrX_Kl0c7d4wgrJLwf-d7Wh8SYw6-5rY35JdMTqZwSb3GUYZ8yH1Z1GGFxh0nplxgIVVC6Q-xM-AA";
+/** a record with three passkeys, and its signature */
+const three: LinkRecord = {
+    ...record,
+    controllers: [
+        { credentialId: fill(2), publicKeyCose: COSE_ED25519 },
+        { credentialId: fill(3), publicKeyCose: COSE_B },
+        { credentialId: fill(4), publicKeyCose: COSE_C },
+    ],
+    lineage: [],
+};
+const THREE_SIGNATURE = "3kTwe19sqlm7pOO9B8pg1suKygVhJfMeYZxDrtfZq7h5FQ2U7up_ierW2gh23gVubrpN1C3I7XhiaDlKYN2lDw";
+
+async function meshAt(r: LinkRecord, signature: string): Promise<MeshState> {
+    const meshKey = await MeshKey.fromPairing(MESH_PKCS8);
+    return { meshKey, record: await verifyLinkRecord({ signed: untrusted({ record: r, signature }), meshKey }) };
+}
+const recordOf = (r: VerifiedLinkRecord) => Verified.expect(r, "link_record").record;
+const signatureOf = (r: VerifiedLinkRecord) => Verified.expect(r, "link_record").signature;
 
 async function refusal(run: () => unknown): Promise<string> {
     try {
@@ -111,23 +139,8 @@ describe("vectors", () => {
     test("mesh signatures are deterministic Ed25519 over the canonical bytes", async () => {
         const mesh = await MeshKey.fromPairing(MESH_PKCS8);
         expect(await mesh.certifyMember(fill(6), fill(7))).toBe("nHHK-yperNU4ddEPNDiTD9RNpVFvvO3fzjHt5icnv5FxIxw3VMC24tLK5W0kMYLnWNY_8txHIEKwODA4jETOBg");
-        expect((await mesh.signLinkRecord(record)).signature).toBe("0L4Gw70G6woIKYBWtA0XqkibqK5jucVDkguMlfq-u5Cvryfs5_3u3QMWAohw8kmenE8APLyvIMqNUAU1qHrGCw");
-    });
-
-    test("the link proof is HMAC-SHA256 under S: a right proof gets to the passkey check, a wrong one stops there", async () => {
-        const approval = await readApprovalFragment(`pb1.${fill(1)}.${MESH_ID}`);
-        const answer = {
-            approvalId: fill(4),
-            nonce: fill(3),
-            credentialId: fill(2),
-            publicKeyCose: COSE_ED25519,
-            assertion: { id: fill(2), rawId: fill(2), type: "public-key", response: { clientDataJSON: fill(13), authenticatorData: fill(14, 37), signature: fill(15, 64) } },
-            proof: "wE_CXpiuIKM-TnVwRryFY63GsonCTEbQ16SrggRbM0Y",
-        };
-        expect(await refusal(() => verifyLinkAnswer({ approval, answer: untrusted(answer), rp: RP }))).toBe("bad_signature");
-        expect(await refusal(() => verifyLinkAnswer({ approval, answer: untrusted({ ...answer, proof: fill(0) }), rp: RP }))).toBe("bad_proof");
-        const otherSecret = await readApprovalFragment(`pb1.${fill(9)}.${MESH_ID}`);
-        expect(await refusal(() => verifyLinkAnswer({ approval: otherSecret, answer: untrusted(answer), rp: RP }))).toBe("bad_proof");
+        const { meshKey, record: verified } = await meshAt(record, RECORD_SIGNATURE);
+        expect(signatureOf(await meshKey.unlink(verified))).toBe(UNLINKED_SIGNATURE);
     });
 });
 
@@ -161,6 +174,14 @@ describe("codecs", () => {
         expect(() => decode(mcpGrant, untrusted({ ...grant, scopes: ["panels:list", "files:read"] }))).toThrow(CloudContractError);
         expect(() => decode(mcpGrant, untrusted({ ...grant, scopes: ["files:read", "files:read"] }))).toThrow(CloudContractError);
         expect(() => decode(linkRecord, untrusted({ ...record, linked: null }))).toThrow(CloudContractError);
+        expect(() => decode(linkRecord, untrusted({ ...record, lineage: [fill(20), fill(20)] }))).toThrow(CloudContractError);
+        expect(() => decode(linkRecord, untrusted({ ...record, lineage: [MESH_ID] }))).toThrow(CloudContractError);
+        expect(() => decode(linkRecord, untrusted({ ...record, lineage: Array.from({ length: MESH_LINEAGE_MAX + 1 }, (_, i) => fill(30 + i)) }))).toThrow(CloudContractError);
+    });
+
+    test("decode reads only Untrusted values", () => {
+        // @ts-expect-error a plain value has to be marked Untrusted (or go through the codec directly)
+        expect(() => decode(linkRecord, { ...record, linked: null })).toThrow(CloudContractError);
     });
 
     test("optional fields are absent or valid, never null", () => {
@@ -190,41 +211,71 @@ describe("codecs", () => {
     });
 });
 
-describe("mesh key and link records", () => {
-    test("a mesh key survives pairing with the same id", async () => {
-        const mesh = await MeshKey.create();
-        const joined = await MeshKey.fromPairing(await mesh.exportForPairing());
-        expect(joined.meshId).toBe(mesh.meshId);
-        expect(joined.publicKey).toBe(mesh.publicKey);
+describe("the link secret", () => {
+    const pendingFor = (now = 1_000) => PendingLink.create({ meshId: MESH_ID, cloudOrigin: "https://api.paperboard.dev", appOrigin: "https://app.paperboard.dev", now });
+    const answer = (approvalId = fill(4)) =>
+        untrusted({
+            approvalId,
+            nonce: fill(3),
+            credentialId: fill(2),
+            publicKeyCose: COSE_ED25519,
+            assertion: { id: fill(2), rawId: fill(2), type: "public-key", response: { clientDataJSON: fill(13), authenticatorData: fill(14, 37), signature: fill(15, 64) } },
+            proof: fill(0),
+        });
+
+    test("S stays local: Cloud sees its hash, the page gets it in the fragment", async () => {
+        const pending = await pendingFor();
+        const page = await readApprovalFragment(`#${pending.fragment}`);
+        expect(page.secretHash).toBe(pending.secretHash);
+        expect(page.userCode).toBe(pending.userCode);
+        expect(page.meshId).toBe(MESH_ID);
+        expect(JSON.stringify(pending)).not.toContain(page.secret);
+        expect(JSON.stringify({ ...pending })).not.toContain(page.secret);
+    });
+
+    test("an answer is checked once, whatever it says", async () => {
+        const pending = await pendingFor();
+        expect(await refusal(() => verifyLinkAnswer({ pending, answer: answer(), now: 1_000 }))).toBe("bad_proof");
+        expect(pending.used).toBe(true);
+        // a second answer, even a different one, finds no S to check against
+        expect(await refusal(() => verifyLinkAnswer({ pending, answer: answer(fill(9)), now: 1_000 }))).toBe("bad_proof");
+    });
+
+    test("an answer after the secret's ten minutes is refused, and uses it up", async () => {
+        const pending = await pendingFor(1_000);
+        expect(await refusal(() => verifyLinkAnswer({ pending, answer: answer(), now: 1_000 + LINK_SECRET_MS + 1 }))).toBe("expired");
+        expect(pending.used).toBe(true);
+    });
+
+    test("a pending link names only real origins", async () => {
+        expect(await refusal(() => PendingLink.create({ meshId: MESH_ID, cloudOrigin: "https://api.paperboard.dev/x", appOrigin: "https://app.paperboard.dev", now: 0 }))).toBe("malformed");
+        expect(relyingPartyOf("https://app.paperboard.dev")).toEqual({ rpId: "app.paperboard.dev", origins: ["https://app.paperboard.dev"] });
+    });
+});
+
+describe("the mesh key", () => {
+    test("a mesh key survives pairing with the same id, and a new mesh starts unlinked", async () => {
+        const { meshKey, record: first } = await MeshKey.create();
+        const joined = await MeshKey.fromPairing(await meshKey.exportForPairing());
+        expect(joined.meshId).toBe(meshKey.meshId);
+        expect(joined.publicKey).toBe(meshKey.publicKey);
+        expect(recordOf(first)).toEqual({ meshId: meshKey.meshId, epoch: 0, linked: null, controllers: [], lineage: [] });
     });
 
     test("a link record verifies only under its own mesh key, untouched", async () => {
-        const mesh = await MeshKey.fromPairing(MESH_PKCS8);
-        const signed = await mesh.signLinkRecord(record);
-        const verified = await verifyLinkRecord({ signed: untrusted(signed), meshPublicKey: MESH_PUBLIC });
-        expect(Verified.expect(verified, "link_record")).toEqual(signed);
+        const { meshKey, record: verified } = await meshAt(record, RECORD_SIGNATURE);
+        expect(Verified.expect(verified, "link_record")).toEqual({ record, signature: RECORD_SIGNATURE });
 
-        const other = await MeshKey.create();
-        expect(await refusal(() => verifyLinkRecord({ signed: untrusted(signed), meshPublicKey: other.publicKey }))).toBe("wrong_target");
-        const raised = { ...signed, record: { ...signed.record, epoch: 4 } };
-        expect(await refusal(() => verifyLinkRecord({ signed: untrusted(raised), meshPublicKey: MESH_PUBLIC }))).toBe("bad_signature");
-        const unlinked = { ...signed, record: { ...signed.record, linked: null, controllers: [] } };
-        expect(await refusal(() => verifyLinkRecord({ signed: untrusted(unlinked), meshPublicKey: MESH_PUBLIC }))).toBe("bad_signature");
-    });
-
-    test("the higher epoch wins, and a tie picks the same record on every computer", async () => {
-        const mesh = await MeshKey.fromPairing(MESH_PKCS8);
-        const at = async (r: LinkRecord): Promise<VerifiedLinkRecord> => verifyLinkRecord({ signed: untrusted(await mesh.signLinkRecord(r)), meshPublicKey: MESH_PUBLIC });
-        const old = await at(record);
-        const unlinked = await at({ meshId: MESH_ID, epoch: 4, linked: null, controllers: [] });
-        expect(await newerLinkRecord(old, unlinked)).toBe(unlinked);
-        expect(await newerLinkRecord(unlinked, old)).toBe(unlinked);
-        const tie = await at({ ...record, linked: { ...record.linked!, accountId: "acct_2" } });
-        expect(await newerLinkRecord(old, tie)).toBe(await newerLinkRecord(tie, old));
+        const signed = { record, signature: RECORD_SIGNATURE };
+        const other = (await MeshKey.create()).meshKey;
+        expect(await refusal(() => verifyLinkRecord({ signed: untrusted(signed), meshKey: other }))).toBe("wrong_target");
+        for (const changed of [{ ...record, epoch: 4 }, { ...record, linked: null, controllers: [] }, { ...record, lineage: [] }]) {
+            expect(await refusal(() => verifyLinkRecord({ signed: untrusted({ ...signed, record: changed }), meshKey }))).toBe("bad_signature");
+        }
     });
 
     test("only ES256 and Ed25519 keys of full order can be trusted", async () => {
-        const mesh = await MeshKey.fromPairing(MESH_PKCS8);
+        const meshKey = await MeshKey.fromPairing(MESH_PKCS8);
         const cose = (entries: number[]) => base64UrlEncode(Uint8Array.from(entries));
         const ed = (raw: Uint8Array) => cose([0xa4, 0x01, 0x01, 0x03, 0x27, 0x20, 0x06, 0x21, 0x58, 0x20, ...raw]);
         const identity = new Uint8Array(32);
@@ -239,39 +290,104 @@ describe("mesh key and link records", () => {
         const rs256 = cose([0xa4, 0x01, 0x03, 0x03, 0x39, 0x01, 0x00, 0x20, 0x58, 0x20, ...new Uint8Array(32).fill(0xc5), 0x21, 0x43, 0x01, 0x00, 0x01]);
         for (const weak of [ed(identity), ed(order8), ed(order8Signed), ed(pastField), rs256]) {
             const bad = { ...record, controllers: [{ credentialId: fill(2), publicKeyCose: weak }] };
-            expect(await refusal(() => mesh.signLinkRecord(bad))).toBe("unsupported_algorithm");
+            expect(await refusal(() => verifyLinkRecord({ signed: untrusted({ record: bad, signature: RECORD_SIGNATURE }), meshKey }))).toBe("unsupported_algorithm");
         }
+    });
+
+    test("each transition starts from the record it replaces and moves the epoch by one", async () => {
+        const { meshKey, record: start } = await meshAt(three, THREE_SIGNATURE);
+        const fewer = await meshKey.removePasskey(start, fill(3));
+        expect(recordOf(fewer)).toMatchObject({ epoch: 4, controllers: [three.controllers[0], three.controllers[2]] });
+        expect(await refusal(() => meshKey.removePasskey(start, fill(9)))).toBe("wrong_target");
+        const last = await meshKey.removePasskey(await meshKey.removePasskey(start, fill(2)), fill(3));
+        expect(await refusal(() => meshKey.removePasskey(last, fill(4)))).toBe("wrong_target");
+
+        const unlinked = await meshKey.unlink(start);
+        expect(recordOf(unlinked)).toEqual({ ...three, epoch: 4, linked: null, controllers: [] });
+        expect(await meshKey.unlink(unlinked)).toBe(unlinked);
+
+        // a key never moves another mesh's record
+        const other = (await MeshKey.create()).meshKey;
+        expect(await refusal(() => other.unlink(start))).toBe("wrong_target");
+        // and nothing but a door proof stands for a record
+        expect(await refusal(() => meshKey.unlink({ record: three, signature: THREE_SIGNATURE } as never))).toBe("bad_proof");
+    });
+
+    test("a rotation is a new mesh one epoch on, with the same link and the old mesh in its lineage", async () => {
+        const { meshKey, record: start } = await meshAt(record, RECORD_SIGNATURE);
+        const rotated = await meshKey.rotate(start);
+        expect(rotated.meshKey.meshId).not.toBe(MESH_ID);
+        expect(recordOf(rotated.record)).toEqual({ ...record, meshId: rotated.meshKey.meshId, epoch: 4, lineage: [MESH_ID, fill(20)] });
+
+        let state: MeshState = rotated;
+        for (let i = 0; i < MESH_LINEAGE_MAX + 2; i++) state = await state.meshKey.rotate(state.record);
+        expect(recordOf(state.record).lineage).toHaveLength(MESH_LINEAGE_MAX);
+    });
+});
+
+describe("the merge rule", () => {
+    test("the higher epoch wins", async () => {
+        const { meshKey, record: start } = await meshAt(three, THREE_SIGNATURE);
+        const later = await meshKey.removePasskey(start, fill(2));
+        expect(await meshKey.merge(start, later)).toBe(later);
+        expect(await meshKey.merge(later, start)).toBe(later);
+    });
+
+    test("on a tie, unlinked wins: a revocation is never undone", async () => {
+        const { meshKey, record: start } = await meshAt(three, THREE_SIGNATURE);
+        const unlinked = await meshKey.unlink(start);
+        const fewer = await meshKey.removePasskey(start, fill(2));
+        expect(await meshKey.merge(unlinked, fewer)).toBe(unlinked);
+        expect(await meshKey.merge(fewer, unlinked)).toBe(unlinked);
+    });
+
+    test("two linked records on a tie keep only the passkeys both trust, one epoch on, the same everywhere", async () => {
+        const { meshKey, record: start } = await meshAt(three, THREE_SIGNATURE);
+        const withoutA = await meshKey.removePasskey(start, fill(2));
+        const withoutB = await meshKey.removePasskey(start, fill(3));
+        const ab = await meshKey.merge(withoutA, withoutB);
+        const ba = await meshKey.merge(withoutB, withoutA);
+        expect(recordOf(ab)).toEqual({ ...three, epoch: 5, controllers: [three.controllers[2]] });
+        expect(signatureOf(ab)).toBe(signatureOf(ba));
+
+        // nothing in common: the mesh ends unlinked
+        const onlyA = await meshKey.removePasskey(await meshKey.removePasskey(start, fill(3)), fill(4));
+        const onlyB = await meshKey.removePasskey(await meshKey.removePasskey(start, fill(2)), fill(4));
+        expect(recordOf(await meshKey.merge(onlyA, onlyB))).toMatchObject({ epoch: 6, linked: null, controllers: [] });
+    });
+
+    test("a rotation wins over the mesh it came from, however far that one went on", async () => {
+        const current = await meshAt(three, THREE_SIGNATURE);
+        const rotated = await current.meshKey.rotate(current.record);
+        // a computer that missed the rotation kept changing the old mesh
+        const stale = { meshKey: current.meshKey, record: await current.meshKey.removePasskey(await current.meshKey.removePasskey(current.record, fill(2)), fill(3)) };
+        expect(recordOf(stale.record).epoch).toBeGreaterThan(recordOf(rotated.record).epoch);
+        expect(await settleMesh(stale, rotated)).toMatchObject({ kept: "offered", lostRotation: false, meshKey: rotated.meshKey });
+        expect(await settleMesh(rotated, stale)).toMatchObject({ kept: "current", lostRotation: false, meshKey: rotated.meshKey });
+    });
+
+    test("two rotations of one mesh settle on the same one everywhere, and the loser knows", async () => {
+        const start = await meshAt(record, RECORD_SIGNATURE);
+        const x = await start.meshKey.rotate(start.record);
+        const y = await start.meshKey.rotate(start.record);
+        const onX = await settleMesh(x, y);
+        const onY = await settleMesh(y, x);
+        expect(onX.meshKey.meshId).toBe(onY.meshKey.meshId);
+        expect([onX.lostRotation, onY.lostRotation].sort()).toEqual([false, true]);
+    });
+
+    test("the same mesh merges, and an unrelated mesh is refused", async () => {
+        const { meshKey, record: start } = await meshAt(three, THREE_SIGNATURE);
+        const unlinked = await meshKey.unlink(start);
+        expect(await settleMesh({ meshKey, record: start }, { meshKey, record: unlinked })).toMatchObject({ kept: "offered", record: unlinked });
+        const stranger = await MeshKey.create();
+        expect(await refusal(() => settleMesh({ meshKey, record: start }, stranger))).toBe("wrong_target");
+        // a record paired with a key it doesn't belong to
+        expect(await refusal(() => settleMesh({ meshKey, record: start }, { meshKey: stranger.meshKey, record: start }))).toBe("wrong_target");
     });
 });
 
 describe("sessions", () => {
-    test("both ends derive the same keys from a real hybrid exchange, and a changed transcript doesn't", async () => {
-        const client = await generateHybridClientKeyPair();
-        const daemon = await daemonRespondHybrid(client.x25519PublicKeyRaw, client.mlKemPublicKey);
-        const clientSecret = await clientFinishHybrid(client, daemon.daemonX25519PublicKeyRaw, daemon.mlKemCiphertext);
-        const t: SessionTranscript = {
-            ...transcript,
-            clientX25519: base64UrlEncode(client.x25519PublicKeyRaw),
-            clientMlKem: base64UrlEncode(client.mlKemPublicKey),
-            daemonX25519: base64UrlEncode(daemon.daemonX25519PublicKeyRaw),
-            mlKemCiphertext: base64UrlEncode(daemon.mlKemCiphertext),
-        };
-        const clientSide = new E2ETunnelCipher("client", await deriveSessionKeys(clientSecret, t));
-        const daemonSide = new E2ETunnelCipher("daemon", await deriveSessionKeys(daemon.sharedSecret, t));
-        const frame = await clientSide.encryptJson({ kind: "ready" });
-        expect(await daemonSide.decryptJson(frame.seq, frame.ciphertext)).toEqual({ kind: "ready" });
-        await expect(daemonSide.decryptJson(frame.seq, frame.ciphertext)).rejects.toThrow();
-
-        // two copies of one frame at once: only one gets through
-        const racing = new E2ETunnelCipher("daemon", await deriveSessionKeys(daemon.sharedSecret, t));
-        const results = await Promise.allSettled([racing.decryptJson(0, frame.ciphertext), racing.decryptJson(0, frame.ciphertext)]);
-        expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
-
-        const swapped = new E2ETunnelCipher("daemon", await deriveSessionKeys(daemon.sharedSecret, { ...t, daemonNonce: fill(99) }));
-        const next = await clientSide.encryptJson({ kind: "heartbeat", at: 1 });
-        await expect(swapped.decryptJson(0, next.ciphertext)).rejects.toThrow();
-    });
-
     test("the daemon's hello signature covers the whole transcript", async () => {
         const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
         const a = await signSessionHello(pair.privateKey, transcript);
@@ -286,8 +402,14 @@ describe("Verified", () => {
         // a lookalike object: the type system refuses it, and so does the runtime check behind it
         const forged = { kind: "link_record", value: {} };
         expect(await refusal(() => Verified.expect(forged as never, "link_record"))).toBe("bad_proof");
-        const mesh = await MeshKey.fromPairing(MESH_PKCS8);
-        const real = await verifyLinkRecord({ signed: untrusted(await mesh.signLinkRecord(record)), meshPublicKey: MESH_PUBLIC });
+        // the constructor itself refuses anyone without the door's token
+        const Ctor = Verified as unknown as new (...args: unknown[]) => unknown;
+        expect(await refusal(() => new Ctor(Symbol("verified-mint"), "link_record", { record, signature: RECORD_SIGNATURE }))).toBe("bad_proof");
+        expect(await refusal(() => new Ctor(undefined, "link_record", {}))).toBe("bad_proof");
+        expect(Object.getOwnPropertySymbols(Verified)).toEqual([]);
+        expect(Object.getOwnPropertyNames(Verified).filter((n) => !["length", "name", "prototype", "expect"].includes(n))).toEqual([]);
+
+        const { record: real } = await meshAt(record, RECORD_SIGNATURE);
         expect(await refusal(() => Verified.expect(real as never, "mcp_grant"))).toBe("bad_proof");
         expect(Object.isFrozen(Verified.expect(real, "link_record").record.controllers[0])).toBe(true);
         expect(JSON.parse(JSON.stringify(real))).toEqual({});

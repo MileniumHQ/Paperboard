@@ -39,8 +39,12 @@ export class CloudContractError extends Error {
 
 export type Codec<T> = (value: unknown, path: string) => T;
 
-/** decodes an untrusted value, or throws CloudContractError */
-export function decode<T>(codec: Codec<T>, value: Untrusted | unknown, path = "$"): T {
+/**
+ * Decodes a value from Cloud, or throws CloudContractError. It takes only
+ * `Untrusted`, so a `res.json()` or a cast can't slip through unmarked; a
+ * local value (config, a constant) calls its codec directly.
+ */
+export function decode<T>(codec: Codec<T>, value: Untrusted, path = "$"): T {
     return codec(value, path);
 }
 

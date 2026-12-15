@@ -1,10 +1,26 @@
-// A remote session's wire: the handshake messages Cloud relays, their
-// codecs, and the keys both ends derive. Hybrid ML-KEM-768 + X25519 with fresh
-// keys on both sides; the session digest names everything (./door signs it).
-import type { TunnelSessionKeys } from "../e2e";
-import { b64, b64_32, int, list, object, oneOf, text } from "./codec";
-import { credentialId, ed25519Signature, id, webAuthnAssertion } from "./contract";
-import { sessionDigest, type SessionTranscript } from "./door";
+// A remote session, end to end: the handshake messages Cloud relays, the
+// hybrid ML-KEM-768 + X25519 exchange with fresh keys on both sides, and the
+// one `Session` object that carries messages. Keys exist only inside a
+// session, and only after the door has verified its digest; a session hands
+// nothing to its `dispatch` before the peer's encrypted ready, and the first
+// bad frame closes it for good.
+import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
+import { base64UrlDecode, base64UrlEncode, concatBytes } from "../webauthn";
+import { b64, b64_32, CloudContractError, type Codec, decode, int, list, object, oneOf, parseJson, text, type Untrusted, untrusted } from "./codec";
+import { credentialId, ed25519Signature, id, listedComputer, webAuthnAssertion } from "./contract";
+import {
+    passkeyAssert,
+    type RelyingParty,
+    sessionDigest,
+    type SessionTranscript,
+    signSessionHello,
+    Verified,
+    type VerifiedComputer,
+    type VerifiedLinkRecord,
+    type VerifiedSession,
+    verifyComputer,
+    verifySessionTouch,
+} from "./door";
 
 /** the largest encrypted frame either side accepts, before base64url */
 export const SESSION_MAX_FRAME_BYTES = 1024 * 1024;
@@ -42,16 +58,24 @@ export const sessionFrame = object({
 });
 
 /** inside the first frame each way: nothing is dispatched before both have one */
-export const sessionReady = object({ kind: oneOf("ready") });
-/** inside a frame, at least every SESSION_IDLE_MS / 3 */
-export const sessionHeartbeat = object({ kind: oneOf("heartbeat"), at: int(0) });
+const sessionReady = object({ kind: oneOf("ready") });
+/** what a frame holds after the ready: a heartbeat (at least every SESSION_IDLE_MS / 3) or a message */
+type SessionInner = { kind: "heartbeat"; at: number } | { kind: "message"; body: unknown };
+const sessionInner: Codec<SessionInner> = (value, path) => {
+    const kind = value !== null && typeof value === "object" ? (value as { kind?: unknown }).kind : undefined;
+    if (kind === "heartbeat") return object({ kind: oneOf("heartbeat"), at: int(0) })(value, path);
+    if (kind === "message") return object({ kind: oneOf("message"), body: (body: unknown) => body })(value, path);
+    throw new CloudContractError("malformed", `${path}.kind`, "not a heartbeat or a message");
+};
 
-/** the transcript both ends hash, from the client's hello, the daemon's hello and the daemon's key */
-export function sessionTranscript(
-    hello: ReturnType<typeof sessionHello>,
-    daemonHello: ReturnType<typeof sessionDaemonHello>,
-    daemonKey: string,
-): SessionTranscript {
+export type SessionHello = ReturnType<typeof sessionHello>;
+export type SessionDaemonHello = ReturnType<typeof sessionDaemonHello>;
+export type SessionAuth = ReturnType<typeof sessionAuth>;
+export type SessionFrame = ReturnType<typeof sessionFrame>;
+/** what a session hands its relay, in order: the client's auth, then frames */
+export type SessionWire = SessionAuth | SessionFrame;
+
+function transcriptOf(hello: SessionHello, daemonHello: Pick<SessionDaemonHello, "daemonNonce" | "x25519" | "mlKemCiphertext">, daemonKey: string): SessionTranscript {
     return {
         computerId: hello.computerId,
         daemonKey,
@@ -63,18 +87,300 @@ export function sessionTranscript(
     };
 }
 
-/** the two directions' AES-256-GCM keys, salted with the session digest */
-export async function deriveSessionKeys(sharedSecret: Uint8Array, transcript: SessionTranscript): Promise<TunnelSessionKeys> {
-    if (sharedSecret.length !== 64) throw new Error("A hybrid shared secret is 64 bytes");
+// ---------------------------------------------------------------------------
+// Keys
+// ---------------------------------------------------------------------------
+
+interface SessionKeys {
+    send: CryptoKey;
+    receive: CryptoKey;
+}
+
+const C2D = 1;
+const D2C = 2;
+
+async function x25519Pair(): Promise<{ privateKey: CryptoKey; publicKey: string }> {
+    const pair = (await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])) as CryptoKeyPair;
+    return { privateKey: pair.privateKey, publicKey: base64UrlEncode(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))) };
+}
+
+async function x25519Shared(privateKey: CryptoKey, peer: string): Promise<Uint8Array> {
+    const peerKey = await crypto.subtle.importKey("raw", base64UrlDecode(peer), { name: "X25519" }, false, []);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: peerKey }, privateKey, 256));
+    if (bits.every((b) => b === 0)) throw new CloudContractError("bad_proof", "x25519", "a small-order key");
+    return bits;
+}
+
+/** the two directions' AES-256-GCM keys, salted with the session digest the door verified */
+async function sessionKeys(sharedSecret: Uint8Array, transcript: SessionTranscript, proof: { session: VerifiedSession } | { computer: VerifiedComputer }): Promise<SessionKeys> {
+    const verified = "session" in proof ? Verified.expect(proof.session, "session") : Verified.expect(proof.computer, "computer");
+    const role = "session" in proof ? "daemon" : "client";
     const salt = await sessionDigest(transcript);
+    if (verified.sessionDigest !== base64UrlEncode(salt)) throw new CloudContractError("wrong_target", "session", "a proof for another session");
     const ikm = await crypto.subtle.importKey("raw", Uint8Array.from(sharedSecret), "HKDF", false, ["deriveKey"]);
     const derive = (info: string) =>
-        crypto.subtle.deriveKey(
-            { name: "HKDF", hash: "SHA-256", salt, info: new TextEncoder().encode(info) },
-            ikm,
-            { name: "AES-GCM", length: 256 },
-            false,
-            ["encrypt", "decrypt"],
-        );
-    return { clientToDaemon: await derive("pb-session-c2d-v1"), daemonToClient: await derive("pb-session-d2c-v1") };
+        crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: new TextEncoder().encode(info) }, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    const c2d = await derive("pb-session-c2d-v1");
+    const d2c = await derive("pb-session-d2c-v1");
+    return role === "client" ? { send: c2d, receive: d2c } : { send: d2c, receive: c2d };
+}
+
+function counterIv(direction: number, seq: number): Uint8Array<ArrayBuffer> {
+    const iv = new Uint8Array(12);
+    iv[0] = direction;
+    const view = new DataView(iv.buffer);
+    view.setUint32(4, Math.floor(seq / 0x100000000));
+    view.setUint32(8, seq >>> 0);
+    return iv;
+}
+
+// ---------------------------------------------------------------------------
+// The session
+// ---------------------------------------------------------------------------
+
+let openSession: (keys: SessionKeys, role: "client" | "daemon", opts: SessionOptions) => Promise<Session>;
+
+interface SessionOptions {
+    /** each message the peer sends, in order, once its ready has come */
+    dispatch: (body: unknown) => void;
+    /** hands a wire message to the relay; called in order */
+    transmit: (message: SessionWire) => void;
+    now: number;
+}
+
+/**
+ * One end of a keyed session. Frames are handled one at a time in the order
+ * `receive` was called, so a frame can't be skipped while another decrypts;
+ * the first frame must be the peer's ready, and any failure (a bad, replayed
+ * or reordered frame, a dispatch that throws) closes the session for good.
+ */
+export class Session {
+    readonly #keys: SessionKeys;
+    readonly #sendDir: number;
+    readonly #receiveDir: number;
+    readonly #dispatch: (body: unknown) => void;
+    readonly #transmit: (message: SessionWire) => void;
+    #sendSeq = 0;
+    #receiveSeq = 0;
+    #peerReady = false;
+    #lastHeard: number;
+    #failure: unknown = null;
+    #receiving: Promise<void> = Promise.resolve();
+    #sending: Promise<void> = Promise.resolve();
+
+    private constructor(keys: SessionKeys, role: "client" | "daemon", opts: SessionOptions) {
+        this.#keys = keys;
+        this.#sendDir = role === "client" ? C2D : D2C;
+        this.#receiveDir = role === "client" ? D2C : C2D;
+        this.#dispatch = opts.dispatch;
+        this.#transmit = opts.transmit;
+        this.#lastHeard = opts.now;
+    }
+
+    static {
+        openSession = async (keys, role, opts) => {
+            const session = new Session(keys, role, opts);
+            await session.#enqueueSend({ kind: "ready" });
+            return session;
+        };
+    }
+
+    /** true once the peer's ready came: `send` works from then on */
+    get ready(): boolean {
+        return this.#peerReady && this.#failure === null;
+    }
+
+    get closed(): boolean {
+        return this.#failure !== null;
+    }
+
+    #fail(err: unknown): never {
+        if (this.#failure === null) this.#failure = err;
+        throw err;
+    }
+
+    #check(): void {
+        if (this.#failure !== null) throw new CloudContractError("bad_proof", "session", "this session was closed");
+    }
+
+    /** one relayed frame from the peer; the daemon keeps frames that come before its session opens */
+    receive(frame: Untrusted, now: number): Promise<void> {
+        const next = this.#receiving.then(() => this.#receiveOne(frame, now));
+        // quiet: the caller gets this rejection from `next`; the chain only keeps order, and the failure closed the session
+        this.#receiving = next.catch(() => undefined);
+        return next;
+    }
+
+    async #receiveOne(raw: Untrusted, now: number): Promise<void> {
+        this.#check();
+        try {
+            const frame = decode(sessionFrame, raw, "frame");
+            if (frame.seq !== this.#receiveSeq) throw new CloudContractError("bad_proof", "frame.seq", "a frame out of order");
+            this.#receiveSeq++;
+            const iv = counterIv(this.#receiveDir, frame.seq);
+            let plain: Uint8Array;
+            try {
+                plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: iv }, this.#keys.receive, base64UrlDecode(frame.ciphertext)));
+            } catch {
+                throw new CloudContractError("bad_proof", "frame.ciphertext", "a frame that doesn't decrypt");
+            }
+            const inner = parseJson(new TextDecoder().decode(plain), SESSION_MAX_FRAME_BYTES, "frame");
+            if (!this.#peerReady) {
+                decode(sessionReady, inner, "frame");
+                this.#peerReady = true;
+            } else {
+                const message = decode(sessionInner, inner, "frame");
+                if (message.kind === "message") this.#dispatch(message.body);
+            }
+            this.#lastHeard = Math.max(this.#lastHeard, now);
+        } catch (err) {
+            this.#fail(err);
+        }
+    }
+
+    #enqueueSend(inner: object): Promise<void> {
+        const next = this.#sending.then(async () => {
+            this.#check();
+            try {
+                const seq = this.#sendSeq++;
+                const iv = counterIv(this.#sendDir, seq);
+                const plain = new TextEncoder().encode(JSON.stringify(inner));
+                if (plain.length > SESSION_MAX_FRAME_BYTES) throw new CloudContractError("malformed", "message", "too large for one frame");
+                const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: iv }, this.#keys.send, plain));
+                this.#transmit({ type: "session:frame", seq, ciphertext: base64UrlEncode(ciphertext) });
+            } catch (err) {
+                this.#fail(err);
+            }
+        });
+        // quiet: the caller gets this rejection from `next`; the chain only keeps order, and the failure closed the session
+        this.#sending = next.catch(() => undefined);
+        return next;
+    }
+
+    /** one message to the peer; refused until the peer's ready came */
+    send(body: unknown): Promise<void> {
+        if (!this.#peerReady) return Promise.reject(new CloudContractError("bad_proof", "session", "the other end isn't ready"));
+        return this.#enqueueSend({ kind: "message", body });
+    }
+
+    /** the heartbeat to send at least every SESSION_IDLE_MS / 3 */
+    heartbeat(now: number): Promise<void> {
+        return this.#enqueueSend({ kind: "heartbeat", at: now });
+    }
+
+    /** true when the peer has been silent too long; the caller closes */
+    idle(now: number): boolean {
+        return now - this.#lastHeard > SESSION_IDLE_MS;
+    }
+
+    close(): void {
+        if (this.#failure === null) this.#failure = new CloudContractError("bad_proof", "session", "this session was closed");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The daemon's side
+// ---------------------------------------------------------------------------
+
+/**
+ * Answers a client's hello for this computer, and only this computer: a fresh
+ * X25519 key and an ML-KEM encapsulation, signed with the identity key.
+ * An unlinked mesh opens no session.
+ */
+export async function respondToSession(opts: {
+    hello: Untrusted;
+    computerId: string;
+    identityKey: CryptoKey;
+    daemonKey: string;
+    record: VerifiedLinkRecord;
+}): Promise<{ daemonHello: SessionDaemonHello; pending: PendingDaemonSession }> {
+    const record = Verified.expect(opts.record, "link_record").record;
+    if (record.linked === null) throw new CloudContractError("wrong_target", "record", "this mesh isn't linked");
+    const hello = decode(sessionHello, opts.hello, "hello");
+    if (hello.computerId !== opts.computerId) throw new CloudContractError("wrong_target", "hello.computerId", "a session for another computer");
+    const own = await x25519Pair();
+    const x25519Bits = await x25519Shared(own.privateKey, hello.x25519);
+    const { cipherText, sharedSecret: kemSecret } = ml_kem768.encapsulate(base64UrlDecode(hello.mlKem));
+    const half = { daemonNonce: base64UrlEncode(crypto.getRandomValues(new Uint8Array(32))), x25519: own.publicKey, mlKemCiphertext: base64UrlEncode(cipherText) };
+    const transcript = transcriptOf(hello, half, opts.daemonKey);
+    const daemonHello: SessionDaemonHello = {
+        type: "session:daemon_hello",
+        ...half,
+        signature: await signSessionHello(opts.identityKey, transcript),
+        controllerIds: record.controllers.map((c) => c.credentialId),
+    };
+    return { daemonHello, pending: new PendingDaemonSession(transcript, concatBytes(x25519Bits, kemSecret)) };
+}
+
+/** a daemon's session between its hello and the client's touch */
+export class PendingDaemonSession {
+    readonly #transcript: SessionTranscript;
+    readonly #sharedSecret: Uint8Array;
+    #used = false;
+    constructor(transcript: SessionTranscript, sharedSecret: Uint8Array) {
+        this.#transcript = transcript;
+        this.#sharedSecret = sharedSecret;
+    }
+
+    /** checks the client's touch against the mesh's current record, then opens the session and sends its ready */
+    async authenticate(opts: { auth: Untrusted; record: VerifiedLinkRecord } & SessionOptions): Promise<Session> {
+        if (this.#used) throw new CloudContractError("bad_proof", "session", "this handshake was already used");
+        this.#used = true;
+        const auth = decode(sessionAuth, opts.auth, "auth");
+        const proof = await verifySessionTouch({ transcript: this.#transcript, assertion: untrusted(auth.assertion), record: opts.record });
+        return openSession(await sessionKeys(this.#sharedSecret, this.#transcript, { session: proof }), "daemon", opts);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The client's side
+// ---------------------------------------------------------------------------
+
+/** opens a session to one computer: fresh X25519 and ML-KEM keys */
+export async function startSession(computerId: string): Promise<{ hello: SessionHello; pending: PendingClientSession }> {
+    const own = await x25519Pair();
+    const kem = ml_kem768.keygen();
+    const hello: SessionHello = { type: "session:hello", computerId: id(computerId, "computerId"), x25519: own.publicKey, mlKem: base64UrlEncode(kem.publicKey) };
+    return { hello, pending: new PendingClientSession(hello, own.privateKey, kem.secretKey) };
+}
+
+/** a client's session between its hello and the daemon's answer */
+export class PendingClientSession {
+    readonly #hello: SessionHello;
+    readonly #x25519: CryptoKey;
+    readonly #mlKem: Uint8Array;
+    #used = false;
+    constructor(hello: SessionHello, x25519: CryptoKey, mlKem: Uint8Array) {
+        this.#hello = hello;
+        this.#x25519 = x25519;
+        this.#mlKem = mlKem;
+    }
+
+    /**
+     * Touches a passkey over the session, checks the computer the way
+     * `verifyComputer` does, then sends the touch and its own ready.
+     */
+    async finish(
+        opts: {
+            daemonHello: Untrusted;
+            /** Cloud's listing of the computer, its mesh info and the account's passkeys (or a lookup) */
+            computer: Untrusted;
+            mesh: Untrusted;
+            passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>);
+            rp: RelyingParty;
+        } & SessionOptions,
+    ): Promise<Session> {
+        if (this.#used) throw new CloudContractError("bad_proof", "session", "this handshake was already used");
+        this.#used = true;
+        const daemonHello = decode(sessionDaemonHello, opts.daemonHello, "daemonHello");
+        const listed = decode(listedComputer, opts.computer, "computer");
+        const transcript = transcriptOf(this.#hello, daemonHello, listed.identityPublicKey);
+        const assertion = await passkeyAssert({ kind: "session", transcript }, { rpId: opts.rp.rpId, allow: daemonHello.controllerIds });
+        const proof = await verifyComputer({ transcript, helloSignature: daemonHello.signature, assertion, passkeys: opts.passkeys, mesh: opts.mesh, computer: opts.computer, rp: opts.rp });
+        const x25519Bits = await x25519Shared(this.#x25519, daemonHello.x25519);
+        const kemSecret = ml_kem768.decapsulate(base64UrlDecode(daemonHello.mlKemCiphertext), this.#mlKem);
+        const keys = await sessionKeys(concatBytes(x25519Bits, kemSecret), transcript, { computer: proof });
+        opts.transmit({ type: "session:auth", assertion });
+        return openSession(keys, "client", opts);
+    }
 }

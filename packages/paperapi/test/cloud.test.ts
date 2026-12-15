@@ -1,18 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
     base64UrlEncode,
-    clientFinishHybrid,
-    computeHandshakeTranscriptHash,
     concatBytes,
-    daemonRespondHybrid,
     decryptMeshFactEnvelope,
-    deriveTunnelSessionKeys,
-    E2ETunnelCipher,
     encryptMeshFactEnvelope,
-    generateHybridClientKeyPair,
     sha256,
-    signDaemonHello,
-    verifyDaemonHello,
     verifyWebAuthnAssertion,
     verifyWebAuthnRegistration,
 } from "../src/cloud";
@@ -257,67 +249,7 @@ describe("Cloud WebAuthn verification", () => {
     });
 });
 
-describe("Cloud Hybrid X25519 + ML-KEM-768 E2E tunnel", () => {
-    test("completes passkey-bound handshake, encrypts bidirectionally, and blocks replay/tamper", async () => {
-        const daemonIdentity = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
-            "sign",
-            "verify",
-        ])) as CryptoKeyPair;
-        const daemonIdentityPub = new Uint8Array(
-            await crypto.subtle.exportKey("raw", daemonIdentity.publicKey),
-        );
-
-        const clientKeys = await generateHybridClientKeyPair();
-        const daemonNonce = crypto.getRandomValues(new Uint8Array(32));
-        const daemonRes = await daemonRespondHybrid(
-            clientKeys.x25519PublicKeyRaw,
-            clientKeys.mlKemPublicKey,
-        );
-
-        const transcriptHash = await computeHandshakeTranscriptHash({
-            computerId: "comp-123",
-            daemonNonce,
-            clientX25519PublicKey: clientKeys.x25519PublicKeyRaw,
-            clientMlKemPublicKey: clientKeys.mlKemPublicKey,
-            daemonX25519PublicKey: daemonRes.daemonX25519PublicKeyRaw,
-            mlKemCiphertext: daemonRes.mlKemCiphertext,
-        });
-
-        const daemonSig = await signDaemonHello(daemonIdentity.privateKey, transcriptHash);
-        expect(await verifyDaemonHello(daemonIdentityPub, transcriptHash, daemonSig)).toBe(true);
-
-        const clientShared = await clientFinishHybrid(
-            clientKeys,
-            daemonRes.daemonX25519PublicKeyRaw,
-            daemonRes.mlKemCiphertext,
-        );
-        expect(Buffer.from(clientShared).equals(Buffer.from(daemonRes.sharedSecret))).toBe(true);
-
-        const clientCipher = new E2ETunnelCipher(
-            "client",
-            await deriveTunnelSessionKeys(clientShared, transcriptHash),
-        );
-        const daemonCipher = new E2ETunnelCipher(
-            "daemon",
-            await deriveTunnelSessionKeys(daemonRes.sharedSecret, transcriptHash),
-        );
-
-        const frame1 = await clientCipher.encryptJson({ kind: "rpc_request", id: "1", method: "ping" });
-        const decoded1 = await daemonCipher.decryptJson(frame1.seq, frame1.ciphertext);
-        expect(decoded1).toEqual({ kind: "rpc_request", id: "1", method: "ping" });
-
-        // Replay must fail
-        await expect(daemonCipher.decryptJson(frame1.seq, frame1.ciphertext)).rejects.toThrow("replayed");
-
-        // Daemon -> client direction works with independent key & counter
-        const reply1 = await daemonCipher.encryptJson({ kind: "rpc_response", id: "1", result: "pong" });
-        expect(await clientCipher.decryptJson(reply1.seq, reply1.ciphertext)).toEqual({
-            kind: "rpc_response",
-            id: "1",
-            result: "pong",
-        });
-    });
-
+describe("Cloud mesh fact envelopes", () => {
     test("encrypts and authenticates offline mesh fact envelopes", async () => {
         const daemonIdentity = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
             "sign",

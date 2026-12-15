@@ -15,7 +15,7 @@ import {
     type VerifiedRegistration,
 } from "../webauthn";
 import { canonBytes, canonDigest, canonDigestB64 } from "./canon";
-import { CloudContractError, decode, type Untrusted } from "./codec";
+import { CloudContractError, decode, origin as originCodec, type Untrusted } from "./codec";
 import {
     type Controller,
     type Endorsement,
@@ -25,10 +25,12 @@ import {
     type LinkPart,
     type LinkRecord,
     linkRecord as linkRecordCodec,
+    type LinkTarget,
     listedComputer as listedComputerCodec,
     MCP_GRANT_MAX_MS,
     type McpGrant,
     meshInfo as meshInfoCodec,
+    type ReportedPasskey,
     reportedPasskeys as reportedPasskeysCodec,
     type SignedLinkRecord,
     signedLinkRecord as signedLinkRecordCodec,
@@ -43,6 +45,8 @@ import {
 
 export type VerifiedKind = "passkey" | "registration" | "link_approval" | "link_record" | "session" | "computer" | "mcp_grant";
 
+// only this module holds it, so only this module can construct a Verified, even through a cast
+const MINT_TOKEN: unique symbol = Symbol("verified-mint");
 let mint: <K extends VerifiedKind, T>(kind: K, value: T) => Verified<K, T>;
 
 function deepFreeze<T>(value: T): T {
@@ -54,14 +58,15 @@ function deepFreeze<T>(value: T): T {
 }
 
 /**
- * A value one of this file's checks accepted. Its constructor is private and
- * its fields are #private, so no object literal, JSON or Cloud answer is one;
- * only this file mints them.
+ * A value one of this file's checks accepted. The constructor wants a token
+ * only this module has and the fields are #private, so no object literal,
+ * JSON, Cloud answer or `new (Verified as any)(…)` is one.
  */
 export class Verified<K extends VerifiedKind, T> {
     readonly #kind: K;
     readonly #value: T;
-    private constructor(kind: K, value: T) {
+    private constructor(token: typeof MINT_TOKEN, kind: K, value: T) {
+        if (token !== MINT_TOKEN) throw new CloudContractError("bad_proof", kind, "only the signing door makes a verified proof");
         this.#kind = kind;
         this.#value = deepFreeze(structuredClone(value));
     }
@@ -79,19 +84,19 @@ export class Verified<K extends VerifiedKind, T> {
         return proof.#value;
     }
     static {
-        mint = (kind, value) => new Verified(kind, value);
+        mint = (kind, value) => new Verified(MINT_TOKEN, kind, value);
     }
 }
 
 export type VerifiedPasskey = Verified<"passkey", { credentialId: string; signCount: number; userVerified: boolean; backedUp: boolean }>;
 export type VerifiedRegistrationProof = Verified<"registration", VerifiedRegistration>;
-/** the passkey a link touch pinned, and the mesh it certified */
-export type VerifiedLinkApproval = Verified<"link_approval", { controller: Controller; meshId: string; endorsement: Endorsement }>;
+/** the passkey a link touch pinned, the mesh it certified, and where this computer meant to link */
+export type VerifiedLinkApproval = Verified<"link_approval", { controller: Controller; meshId: string; endorsement: Endorsement; target: { cloudOrigin: string; appOrigin: string } }>;
 export type VerifiedLinkRecord = Verified<"link_record", SignedLinkRecord>;
 /** a remote session's touch by one of this computer's controllers */
 export type VerifiedSession = Verified<"session", { credentialId: string; sessionDigest: string }>;
-/** the computer a browser reached is in a mesh its owner's passkey endorsed */
-export type VerifiedComputer = Verified<"computer", { computerId: string; daemonKey: string; meshId: string; controller: Controller }>;
+/** the computer a browser reached is in a mesh its owner's passkey endorsed, and signed this session */
+export type VerifiedComputer = Verified<"computer", { computerId: string; daemonKey: string; meshId: string; controller: Controller; sessionDigest: string }>;
 export type VerifiedMcpGrant = Verified<"mcp_grant", { grant: McpGrant; credentialId: string }>;
 
 // ---------------------------------------------------------------------------
@@ -353,7 +358,10 @@ export async function passkeyCreate(opts: {
 // The link root: a one-use secret S in the page URL's fragment
 // ---------------------------------------------------------------------------
 
-/** a device approval's local half. `secret` never goes to Cloud; only `secretHash` does */
+/** how long a link's secret S may be answered */
+export const LINK_SECRET_MS = 10 * 60 * 1000;
+
+/** what the approval page reads from its fragment, or the mobile app keeps for its own sign-in */
 export interface ApprovalSecret {
     secret: string;
     secretHash: string;
@@ -383,19 +391,73 @@ async function approvalSecretFrom(secret: string, meshId: string | null): Promis
     };
 }
 
-/** a fresh approval secret: the daemon makes one per link, the mobile app per sign-in */
-export function createApprovalSecret(meshId: string | null): Promise<ApprovalSecret> {
-    if (meshId !== null) decode(idCodec, meshId, "meshId");
-    return approvalSecretFrom(base64UrlEncode(crypto.getRandomValues(new Uint8Array(32))), meshId);
+const randomId = () => base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
+
+/** the mobile app's secret for one sign-in: it links no mesh */
+export function createDeviceSecret(): Promise<ApprovalSecret> {
+    return approvalSecretFrom(randomId(), null);
 }
 
 /** reads the approval page's fragment (with or without its `#`) */
 export function readApprovalFragment(fragment: string): Promise<ApprovalSecret> {
     const match = /^#?pb1\.([A-Za-z0-9_-]{43})(?:\.([A-Za-z0-9_-]{43}))?$/.exec(fragment);
     if (!match) throw new CloudContractError("malformed", "fragment", "not an approval link");
-    const secret = decode(idCodec, match[1], "fragment.secret");
-    const meshId = match[2] === undefined ? null : decode(idCodec, match[2], "fragment.meshId");
+    const secret = idCodec(match[1], "fragment.secret");
+    const meshId = match[2] === undefined ? null : idCodec(match[2], "fragment.meshId");
     return approvalSecretFrom(secret, meshId);
+}
+
+let takeLinkSecret: (pending: PendingLink, now: number) => string;
+
+/**
+ * A desktop's link in progress: its secret S, which mesh it links and where.
+ * The daemon's trust store holds it; `verifyLinkAnswer` takes S out once, so
+ * an answer can be checked once, and never after `expiresAt`.
+ */
+export class PendingLink {
+    readonly #secret: string;
+    readonly #fragment: string;
+    #used = false;
+    private constructor(
+        secret: ApprovalSecret,
+        readonly cloudOrigin: string,
+        readonly appOrigin: string,
+        readonly expiresAt: number,
+    ) {
+        this.#secret = secret.secret;
+        this.meshId = secret.meshId!;
+        this.secretHash = secret.secretHash;
+        this.userCode = secret.userCode;
+        this.#fragment = secret.fragment;
+    }
+    readonly meshId: string;
+    /** what goes to Cloud */
+    readonly secretHash: string;
+    readonly userCode: string;
+    /** what goes after `#` in the approval page's URL; S is in it, so it's left out of spreads and JSON */
+    get fragment(): string {
+        return this.#fragment;
+    }
+
+    static async create(opts: { meshId: string; cloudOrigin: string; appOrigin: string; now: number }): Promise<PendingLink> {
+        const meshId = idCodec(opts.meshId, "meshId");
+        const secret = await approvalSecretFrom(randomId(), meshId);
+        return new PendingLink(secret, originCodec(opts.cloudOrigin, "cloudOrigin"), originCodec(opts.appOrigin, "appOrigin"), opts.now + LINK_SECRET_MS);
+    }
+
+    get used(): boolean {
+        return this.#used;
+    }
+
+    static {
+        takeLinkSecret = (pending, now) => {
+            if (!(#secret in pending)) throw new CloudContractError("bad_proof", "pending", "not a pending link");
+            if (pending.#used) throw new CloudContractError("bad_proof", "pending", "this link was already answered");
+            pending.#used = true;
+            if (now > pending.expiresAt) throw new CloudContractError("expired", "pending");
+            return pending.#secret;
+        };
+    }
 }
 
 function proofFields(a: { approvalId: string; nonce: string; meshId: string; credentialId: string; publicKeyCose: string; assertion: WebAuthnAssertionPayload }) {
@@ -413,6 +475,17 @@ function proofFields(a: { approvalId: string; nonce: string; meshId: string; cre
 
 function hmacKey(secret: string): Promise<CryptoKey> {
     return crypto.subtle.importKey("raw", base64UrlDecode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+
+/** one passkey from Cloud's account list, or from a signed-out lookup for exactly that credential */
+async function reportedPasskey(passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>), credentialId: string, path: string): Promise<ReportedPasskey> {
+    const lookup = typeof passkeys === "function";
+    const listed = decode(reportedPasskeysCodec, lookup ? await passkeys(credentialId) : passkeys, path);
+    if (lookup && listed.length !== 1) throw new CloudContractError("wrong_target", path);
+    const reported = listed.find((p) => p.credentialId === credentialId);
+    if (!reported) throw new CloudContractError("wrong_target", path, "Cloud doesn't list the passkey you used");
+    checkPinnable(reported.publicKeyCose, path);
+    return reported;
 }
 
 /**
@@ -439,12 +512,7 @@ export async function approveDevice(opts: {
     }
     const purpose: Purpose = { kind: "link", approvalId: info.approvalId, nonce: info.nonce, secretHash: approval.secretHash, meshId: approval.meshId };
     const assertion = await touch(purpose, opts.rp.rpId);
-    const lookup = opts.passkeys;
-    const passkeys = decode(reportedPasskeysCodec, typeof lookup === "function" ? await lookup(assertion.rawId) : lookup, "passkeys");
-    if (typeof lookup === "function" && passkeys.length !== 1) throw new CloudContractError("wrong_target", "passkeys");
-    const reported = passkeys.find((p) => p.credentialId === assertion.rawId);
-    if (!reported) throw new CloudContractError("wrong_target", "passkeys", "Cloud doesn't list the passkey you used");
-    checkPinnable(reported.publicKeyCose, "passkeys");
+    const reported = await reportedPasskey(opts.passkeys, assertion.rawId, "passkeys");
     await checkAssertion({ purpose, assertion, publicKeyCose: reported.publicKeyCose, rp: opts.rp, path: "passkeys" });
     const proof = new Uint8Array(
         await crypto.subtle.sign(
@@ -459,35 +527,42 @@ export async function approveDevice(opts: {
 /**
  * The daemon's check of a link answer Cloud relayed: the proof under its own
  * S, a key it can pin, and the touch over its own challenge. Cloud can't make
- * the proof, so it can't put its own key in.
+ * the proof, so it can't put its own key in. `pending` is used up by the
+ * first call, whatever the answer.
  */
-export async function verifyLinkAnswer(opts: { approval: ApprovalSecret; answer: Untrusted; rp: RelyingParty }): Promise<VerifiedLinkApproval> {
-    const { approval } = opts;
-    if (approval.meshId === null) throw new CloudContractError("wrong_target", "approval", "a mobile approval links nothing");
+export async function verifyLinkAnswer(opts: { pending: PendingLink; answer: Untrusted; now: number }): Promise<VerifiedLinkApproval> {
+    const { pending } = opts;
+    const secret = takeLinkSecret(pending, opts.now);
     const answer: LinkAnswer = decode(linkAnswerCodec, opts.answer, "answer");
-    const fields = { ...answer, meshId: approval.meshId };
-    const proofOk = await crypto.subtle.verify("HMAC", await hmacKey(approval.secret), base64UrlDecode(answer.proof), proofFields(fields));
+    const proofOk = await crypto.subtle.verify("HMAC", await hmacKey(secret), base64UrlDecode(answer.proof), proofFields({ ...answer, meshId: pending.meshId }));
     if (!proofOk) throw new CloudContractError("bad_proof", "answer.proof");
     if (answer.assertion.rawId !== answer.credentialId) throw new CloudContractError("wrong_target", "answer.credentialId");
     checkPinnable(answer.publicKeyCose, "answer.publicKeyCose");
-    const purpose: Purpose = { kind: "link", approvalId: answer.approvalId, nonce: answer.nonce, secretHash: approval.secretHash, meshId: approval.meshId };
-    await checkAssertion({ purpose, assertion: answer.assertion, publicKeyCose: answer.publicKeyCose, rp: opts.rp, path: "answer.assertion" });
+    const purpose: Purpose = { kind: "link", approvalId: answer.approvalId, nonce: answer.nonce, secretHash: pending.secretHash, meshId: pending.meshId };
+    await checkAssertion({ purpose, assertion: answer.assertion, publicKeyCose: answer.publicKeyCose, rp: relyingPartyOf(pending.appOrigin), path: "answer.assertion" });
     return mint("link_approval", {
         controller: { credentialId: answer.credentialId, publicKeyCose: answer.publicKeyCose },
-        meshId: approval.meshId,
+        meshId: pending.meshId,
         endorsement: {
             approvalId: answer.approvalId,
             nonce: answer.nonce,
-            secretHash: approval.secretHash,
-            meshId: approval.meshId,
+            secretHash: pending.secretHash,
+            meshId: pending.meshId,
             credentialId: answer.credentialId,
             assertion: answer.assertion,
         },
+        target: { cloudOrigin: pending.cloudOrigin, appOrigin: pending.appOrigin },
     });
 }
 
+/** the passkey site of an app origin: its host, and pages on exactly that origin */
+export function relyingPartyOf(appOrigin: string): RelyingParty {
+    const checked = originCodec(appOrigin, "appOrigin");
+    return { rpId: new URL(checked).hostname, origins: [checked] };
+}
+
 // ---------------------------------------------------------------------------
-// Ed25519 keys this side holds: the mesh key and the daemon's identity key
+// The mesh key and its link record
 // ---------------------------------------------------------------------------
 
 async function importEd25519Public(raw: string, path: string): Promise<CryptoKey> {
@@ -506,7 +581,31 @@ export function meshIdOf(meshPublicKey: string): Promise<string> {
     return canonDigestB64("pb-mesh-id-v1", [meshPublicKey]);
 }
 
-/** a mesh's Ed25519 key: made on one computer, shared only over pairing */
+/** how many earlier mesh ids a record remembers */
+export const MESH_LINEAGE_MAX = 16;
+
+function linkRecordFields(r: LinkRecord) {
+    return [
+        r.meshId,
+        r.epoch,
+        r.linked ? "linked" : "unlinked",
+        r.linked?.cloudOrigin ?? "",
+        r.linked?.appOrigin ?? "",
+        r.linked?.accountId ?? "",
+        r.controllers.map((c) => `${c.credentialId}.${c.publicKeyCose}`),
+        r.lineage,
+    ];
+}
+
+const sameController = (a: Controller, b: Controller) => a.credentialId === b.credentialId && a.publicKeyCose === b.publicKeyCose;
+const byCredential = (a: Controller, b: Controller) => (a.credentialId < b.credentialId ? -1 : a.credentialId > b.credentialId ? 1 : 0);
+
+/**
+ * A mesh's Ed25519 key: made on one computer, shared only over pairing. It
+ * signs link records only through the transitions below, each from the
+ * record it replaces, so nothing Cloud reports can become a controller and
+ * no caller picks an epoch.
+ */
 export class MeshKey {
     readonly #privateKey: CryptoKey;
     private constructor(
@@ -517,9 +616,11 @@ export class MeshKey {
         this.#privateKey = privateKey;
     }
 
-    static async create(): Promise<MeshKey> {
+    /** a new mesh, unlinked at epoch 0 */
+    static async create(): Promise<MeshState> {
         const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
-        return MeshKey.#from(pair.privateKey, pair.publicKey);
+        const meshKey = await MeshKey.#from(pair.privateKey, pair.publicKey);
+        return { meshKey, record: await meshKey.#signRecord({ meshId: meshKey.meshId, epoch: 0, linked: null, controllers: [], lineage: [] }) };
     }
 
     /** the key a paired computer handed over (its `exportForPairing`) */
@@ -551,48 +652,143 @@ export class MeshKey {
         return this.#sign("pb-member-v1", [this.meshId, computerId, daemonKey]);
     }
 
-    /** signs a new link record; its epoch must be above every record this mesh has seen */
-    async signLinkRecord(record: LinkRecord): Promise<SignedLinkRecord> {
-        const checked = decode(linkRecordCodec, structuredClone(record), "record");
+    async #signRecord(record: LinkRecord): Promise<VerifiedLinkRecord> {
+        const checked = linkRecordCodec(structuredClone(record), "record");
         if (checked.meshId !== this.meshId) throw new CloudContractError("wrong_target", "record.meshId");
         for (const c of checked.controllers) checkPinnable(c.publicKeyCose, "record.controllers");
-        return { record: checked, signature: await this.#sign("pb-link-record-v1", linkRecordFields(checked)) };
+        return mint("link_record", { record: checked, signature: await this.#sign("pb-link-record-v1", linkRecordFields(checked)) });
+    }
+
+    /** the record this mesh's next transition starts from */
+    #current(current: VerifiedLinkRecord): LinkRecord {
+        const record = Verified.expect(current, "link_record").record;
+        if (record.meshId !== this.meshId) throw new CloudContractError("wrong_target", "current.meshId", "a record of another mesh");
+        return record;
+    }
+
+    /**
+     * Links the mesh, or adds a passkey: the one a link touch pinned. Linking
+     * to the same place adds it to the controllers; linking somewhere else
+     * replaces them.
+     */
+    async link(current: VerifiedLinkRecord, approval: VerifiedLinkApproval, accountId: string): Promise<VerifiedLinkRecord> {
+        const record = this.#current(current);
+        const approved = Verified.expect(approval, "link_approval");
+        if (approved.meshId !== this.meshId) throw new CloudContractError("wrong_target", "approval.meshId", "a touch for another mesh");
+        const target: LinkTarget = { ...approved.target, accountId };
+        const same = record.linked !== null && record.linked.cloudOrigin === target.cloudOrigin && record.linked.appOrigin === target.appOrigin && record.linked.accountId === target.accountId;
+        const kept = same ? record.controllers.filter((c) => c.credentialId !== approved.controller.credentialId) : [];
+        return this.#signRecord({ ...record, epoch: record.epoch + 1, linked: target, controllers: [...kept, approved.controller].sort(byCredential) });
+    }
+
+    /** takes one passkey out; the last one can't go (unlink instead) */
+    async removePasskey(current: VerifiedLinkRecord, credentialId: string): Promise<VerifiedLinkRecord> {
+        const record = this.#current(current);
+        const controllers = record.controllers.filter((c) => c.credentialId !== credentialId);
+        if (controllers.length === record.controllers.length) throw new CloudContractError("wrong_target", "credentialId", "not a passkey this mesh trusts");
+        if (controllers.length === 0) throw new CloudContractError("wrong_target", "credentialId", "the last passkey; unlink instead");
+        return this.#signRecord({ ...record, epoch: record.epoch + 1, controllers });
+    }
+
+    /** unlinks the whole mesh; an unlinked record stays as it is */
+    async unlink(current: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
+        const record = this.#current(current);
+        if (record.linked === null) return current;
+        return this.#signRecord({ ...record, epoch: record.epoch + 1, linked: null, controllers: [] });
+    }
+
+    /** a new mesh key after an unpair: the same link and passkeys, one epoch on, remembering this mesh */
+    async rotate(current: VerifiedLinkRecord): Promise<MeshState> {
+        const record = this.#current(current);
+        const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+        const meshKey = await MeshKey.#from(pair.privateKey, pair.publicKey);
+        const lineage = [this.meshId, ...record.lineage].slice(0, MESH_LINEAGE_MAX);
+        return { meshKey, record: await meshKey.#signRecord({ ...record, meshId: meshKey.meshId, epoch: record.epoch + 1, lineage }) };
+    }
+
+    /**
+     * Two records of this mesh: the higher epoch. On a tie, unlinked wins;
+     * two linked records become one, one epoch on, holding only the passkeys
+     * both trust (none in common: unlinked). Ed25519 is deterministic, so
+     * every computer makes the same record.
+     */
+    async merge(a: VerifiedLinkRecord, b: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
+        const ra = this.#current(a);
+        const rb = this.#current(b);
+        if (ra.epoch !== rb.epoch) return ra.epoch > rb.epoch ? a : b;
+        const da = hex(await canonDigest("pb-link-record-v1", linkRecordFields(ra)));
+        const db = hex(await canonDigest("pb-link-record-v1", linkRecordFields(rb)));
+        if (da === db) return a;
+        const [high, highRecord] = da > db ? [a, ra] : [b, rb];
+        if (ra.linked === null || rb.linked === null) {
+            if (ra.linked === null && rb.linked === null) return high;
+            return ra.linked === null ? a : b;
+        }
+        const shared = ra.controllers.filter((c) => rb.controllers.some((d) => sameController(c, d)));
+        const epoch = ra.epoch + 1;
+        if (shared.length === 0) return this.#signRecord({ ...highRecord, epoch, linked: null, controllers: [] });
+        return this.#signRecord({ ...highRecord, epoch, controllers: shared });
     }
 }
 
-function linkRecordFields(r: LinkRecord) {
-    return [
-        r.meshId,
-        r.epoch,
-        r.linked ? "linked" : "unlinked",
-        r.linked?.cloudOrigin ?? "",
-        r.linked?.appOrigin ?? "",
-        r.linked?.accountId ?? "",
-        r.controllers.map((c) => `${c.credentialId}.${c.publicKeyCose}`),
-    ];
+/** a mesh as one computer holds it: its key, and the link record it keeps */
+export interface MeshState {
+    meshKey: MeshKey;
+    record: VerifiedLinkRecord;
 }
 
-/** checks a link record a peer sent against this mesh's public key */
-export async function verifyLinkRecord(opts: { signed: Untrusted; meshPublicKey: string }): Promise<VerifiedLinkRecord> {
+/** checks a link record a peer sent, or Cloud stored, against this mesh's own key */
+export async function verifyLinkRecord(opts: { signed: Untrusted; meshKey: MeshKey }): Promise<VerifiedLinkRecord> {
     const signed = decode(signedLinkRecordCodec, opts.signed, "linkRecord");
-    if (signed.record.meshId !== (await meshIdOf(opts.meshPublicKey))) throw new CloudContractError("wrong_target", "linkRecord.meshId");
+    if (signed.record.meshId !== opts.meshKey.meshId) throw new CloudContractError("wrong_target", "linkRecord.meshId", "a record of another mesh");
     for (const c of signed.record.controllers) checkPinnable(c.publicKeyCose, "linkRecord.controllers");
-    await ed25519Verify(opts.meshPublicKey, signed.signature, canonBytes("pb-link-record-v1", linkRecordFields(signed.record)), "linkRecord.signature");
+    await ed25519Verify(opts.meshKey.publicKey, signed.signature, canonBytes("pb-link-record-v1", linkRecordFields(signed.record)), "linkRecord.signature");
     return mint("link_record", signed);
 }
 
-/** the record a mesh keeps of two: the higher epoch, or on a tie the greater digest */
-export async function newerLinkRecord(a: VerifiedLinkRecord, b: VerifiedLinkRecord): Promise<VerifiedLinkRecord> {
-    const ra = Verified.expect(a, "link_record").record;
-    const rb = Verified.expect(b, "link_record").record;
-    if (ra.epoch !== rb.epoch) return ra.epoch > rb.epoch ? a : b;
-    const da = hex(await canonDigest("pb-link-record-v1", linkRecordFields(ra)));
-    const db = hex(await canonDigest("pb-link-record-v1", linkRecordFields(rb)));
-    return da >= db ? a : b;
+/**
+ * Which mesh a computer keeps when a paired peer offers its own (or Cloud's
+ * stored envelope carries a record of the same mesh):
+ * - the same mesh: `MeshKey.merge`.
+ * - a rotation of the current mesh (its lineage names it): the rotation; the
+ *   other way round, the current one. An old mesh never comes back, however
+ *   high its epoch went on a computer that missed the rotation.
+ * - two rotations of one mesh (lineages meet, neither descends): the higher
+ *   epoch, then the greater mesh id. `lostRotation` says the current one lost:
+ *   a computer whose own unpair was in it rotates again from the winner.
+ * - unrelated meshes: refused; joining is pairing's own rule.
+ */
+export async function settleMesh(current: MeshState, offered: MeshState): Promise<MeshState & { kept: "current" | "offered" | "merged"; lostRotation: boolean }> {
+    const own = (state: MeshState, path: string) => {
+        const record = Verified.expect(state.record, "link_record").record;
+        if (record.meshId !== state.meshKey.meshId) throw new CloudContractError("wrong_target", path, "a record of another mesh than its key");
+        return record;
+    };
+    const c = own(current, "current");
+    const o = own(offered, "offered");
+    if (c.meshId === o.meshId) {
+        const record = await current.meshKey.merge(current.record, offered.record);
+        const kept = record === current.record ? "current" : record === offered.record ? "offered" : "merged";
+        return { meshKey: current.meshKey, record, kept, lostRotation: false };
+    }
+    if (o.lineage.includes(c.meshId)) return { ...offered, kept: "offered", lostRotation: false };
+    if (c.lineage.includes(o.meshId)) return { ...current, kept: "current", lostRotation: false };
+    if (c.lineage.some((id) => o.lineage.includes(id))) {
+        const offeredWins = o.epoch !== c.epoch ? o.epoch > c.epoch : o.meshId > c.meshId;
+        return offeredWins ? { ...offered, kept: "offered", lostRotation: true } : { ...current, kept: "current", lostRotation: false };
+    }
+    throw new CloudContractError("wrong_target", "offered.meshId", "an unrelated mesh");
+}
+
+/** a linked record's controllers and passkey site; an unlinked mesh trusts no passkey */
+function anchors(record: VerifiedLinkRecord, path: string): { meshId: string; controllers: readonly Controller[]; rp: RelyingParty } {
+    const r = Verified.expect(record, "link_record").record;
+    if (r.linked === null) throw new CloudContractError("wrong_target", path, "this mesh isn't linked");
+    return { meshId: r.meshId, controllers: r.controllers, rp: relyingPartyOf(r.linked.appOrigin) };
 }
 
 // ---------------------------------------------------------------------------
-// Remote sessions
+// Remote sessions (./session runs them; these are its signatures)
 // ---------------------------------------------------------------------------
 
 /** the daemon's half of a session: its identity key signs the session digest */
@@ -601,12 +797,13 @@ export async function signSessionHello(identityKey: CryptoKey, transcript: Sessi
     return base64UrlEncode(new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, identityKey, canonBytes("pb-session-daemon-v1", [digest]))));
 }
 
-/** the daemon's check of a session touch: one of its own controllers signed this session */
-export async function verifySessionTouch(opts: { transcript: SessionTranscript; assertion: Untrusted; controllers: readonly Controller[]; rp: RelyingParty }): Promise<VerifiedSession> {
+/** the daemon's check of a session touch: one of its mesh's controllers signed this session */
+export async function verifySessionTouch(opts: { transcript: SessionTranscript; assertion: Untrusted; record: VerifiedLinkRecord }): Promise<VerifiedSession> {
+    const { controllers, rp } = anchors(opts.record, "record");
     const assertion = decode(webAuthnAssertionCodec, opts.assertion, "assertion");
-    const controller = opts.controllers.find((c) => c.credentialId === assertion.rawId);
+    const controller = controllers.find((c) => c.credentialId === assertion.rawId);
     if (!controller) throw new CloudContractError("wrong_target", "assertion", "not a passkey this computer trusts");
-    await checkAssertion({ purpose: { kind: "session", transcript: opts.transcript }, assertion, publicKeyCose: controller.publicKeyCose, rp: opts.rp, path: "assertion" });
+    await checkAssertion({ purpose: { kind: "session", transcript: opts.transcript }, assertion, publicKeyCose: controller.publicKeyCose, rp, path: "assertion" });
     return mint("session", { credentialId: controller.credentialId, sessionDigest: base64UrlEncode(await sessionDigest(opts.transcript)) });
 }
 
@@ -621,17 +818,16 @@ export async function verifyComputer(opts: {
     helloSignature: string;
     /** the touch this browser just made for the session */
     assertion: WebAuthnAssertionPayload;
-    /** the account's passkeys as Cloud lists them */
-    passkeys: Untrusted;
+    /** the account's passkeys as Cloud lists them, or a lookup for exactly the one touched */
+    passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>);
     /** Cloud's mesh info and its listing of this computer */
     mesh: Untrusted;
     computer: Untrusted;
+    /** this page's own site */
     rp: RelyingParty;
 }): Promise<VerifiedComputer> {
     const { transcript } = opts;
-    const passkey = decode(reportedPasskeysCodec, opts.passkeys, "passkeys").find((p) => p.credentialId === opts.assertion.rawId);
-    if (!passkey) throw new CloudContractError("wrong_target", "passkeys", "Cloud doesn't list the passkey you used");
-    checkPinnable(passkey.publicKeyCose, "passkeys");
+    const passkey = await reportedPasskey(opts.passkeys, opts.assertion.rawId, "passkeys");
     await checkAssertion({ purpose: { kind: "session", transcript }, assertion: opts.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: "assertion" });
 
     const mesh = decode(meshInfoCodec, opts.mesh, "mesh");
@@ -654,29 +850,23 @@ export async function verifyComputer(opts: {
     await ed25519Verify(mesh.meshPublicKey, computer.memberCert, canonBytes("pb-member-v1", [mesh.meshId, computer.computerId, computer.identityPublicKey]), "computer.memberCert");
     const digest = base64UrlEncode(await sessionDigest(transcript));
     await ed25519Verify(transcript.daemonKey, opts.helloSignature, canonBytes("pb-session-daemon-v1", [digest]), "helloSignature");
-    return mint("computer", { computerId: computer.computerId, daemonKey: computer.identityPublicKey, meshId: mesh.meshId, controller: passkey });
+    return mint("computer", { computerId: computer.computerId, daemonKey: computer.identityPublicKey, meshId: mesh.meshId, controller: passkey, sessionDigest: digest });
 }
 
 // ---------------------------------------------------------------------------
 // MCP grants
 // ---------------------------------------------------------------------------
 
-/** checks a grant against this computer's controllers, mesh and clock */
-export async function verifyMcpGrant(opts: {
-    signed: Untrusted;
-    controllers: readonly Controller[];
-    meshId: string;
-    computerId: string;
-    now: number;
-    rp: RelyingParty;
-}): Promise<VerifiedMcpGrant> {
+/** checks a grant against this computer's mesh record and clock */
+export async function verifyMcpGrant(opts: { signed: Untrusted; record: VerifiedLinkRecord; computerId: string; now: number }): Promise<VerifiedMcpGrant> {
+    const { meshId, controllers, rp } = anchors(opts.record, "record");
     const signed: SignedMcpGrant = decode(signedMcpGrantCodec, opts.signed, "grant");
     const { grant } = signed;
-    if (grant.meshId !== opts.meshId || grant.computerId !== opts.computerId) throw new CloudContractError("wrong_target", "grant", "a grant for another computer");
+    if (grant.meshId !== meshId || grant.computerId !== opts.computerId) throw new CloudContractError("wrong_target", "grant", "a grant for another computer");
     if (grant.expiresAt <= opts.now) throw new CloudContractError("expired", "grant.expiresAt");
     if (grant.expiresAt > opts.now + MCP_GRANT_MAX_MS) throw new CloudContractError("malformed", "grant.expiresAt", "past the longest a grant may live");
-    const controller = opts.controllers.find((c) => c.credentialId === signed.credentialId);
+    const controller = controllers.find((c) => c.credentialId === signed.credentialId);
     if (!controller || signed.assertion.rawId !== signed.credentialId) throw new CloudContractError("wrong_target", "grant.credentialId", "not a passkey this computer trusts");
-    await checkAssertion({ purpose: { kind: "mcp_grant", grant }, assertion: signed.assertion, publicKeyCose: controller.publicKeyCose, rp: opts.rp, path: "grant.assertion" });
+    await checkAssertion({ purpose: { kind: "mcp_grant", grant }, assertion: signed.assertion, publicKeyCose: controller.publicKeyCose, rp, path: "grant.assertion" });
     return mint("mcp_grant", { grant, credentialId: controller.credentialId });
 }
