@@ -189,6 +189,37 @@ describe("pairing two lists", () => {
 		expect(again.peers.computers().find((c) => c.isThis)?.name).toBe("Office");
 	});
 
+	// Inventory: Security — what a removed computer kept of the mesh never speaks for the rest, even after a crash or a failed rotation.
+	test("a removal owes the mesh a rotation until one is done: across a restart, with the failure shown meanwhile", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		await pair(a, b);
+		let failing = true;
+		let rotations = 0;
+		const mesh = {
+			handover: () => null,
+			take: async () => false,
+			reset: async () => undefined,
+			rotate: async () => {
+				rotations++;
+				if (failing) throw new Error("the disk is full");
+			},
+		};
+		a.peers.useMesh(mesh);
+		a.peers.remove(b.cert);
+		await waitFor("the failure to stand", () => a.peers.rotationProblem() === "the disk is full");
+		a.peers.stop();
+
+		failing = false;
+		const again = computer(1, a.dir);
+		again.peers.useMesh(mesh);
+		await waitFor("the owed rotation", () => rotations === 2 && again.peers.rotationProblem() === null);
+		expect(JSON.parse(fs.readFileSync(path.join(a.dir, "peers.json"), "utf8")).rotationsOwed).toBe(0);
+		// paid once: nothing more is owed
+		again.peers.useMesh(mesh);
+		await new Promise((resolve) => setImmediate(resolve));
+		expect(rotations).toBe(2);
+	});
+
 	test("a removed computer hears it from any other, and is let in by none", async () => {
 		const [a, b, c] = [computer(1), computer(2), computer(3)];
 		await pair(a, b);

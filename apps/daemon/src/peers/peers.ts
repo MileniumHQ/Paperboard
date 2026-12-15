@@ -52,6 +52,8 @@ interface Kept {
     over: string[];
     /** computers removed here that haven't heard it yet */
     untold: string[];
+    /** removals here the mesh key hasn't rotated past yet; each rotation pays those owed when it began */
+    rotationsOwed: number;
     /** this computer's name, given before it had a list to say it in */
     name?: string;
     customIcon?: PaperSymbol | null;
@@ -66,6 +68,7 @@ type Standing = { state: "paired" } | { state: "waiting"; error: string; unreach
 const isPrints = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((print) => typeof print === "string"));
 const isKept = (read: unknown) =>
     isRecord(read) && isPrints(read.over) && isPrints(read.untold)
+    && (read.rotationsOwed === undefined || (typeof read.rotationsOwed === "number" && Number.isSafeInteger(read.rotationsOwed) && read.rotationsOwed >= 0))
     && (read.reach === undefined || (isRecord(read.reach) && Object.values(read.reach).every(isRecord)))
     && (read.customIcon === undefined || read.customIcon === null || isComputerIcon(read.customIcon))
     && (read.name === undefined || typeof read.name === "string");
@@ -135,13 +138,22 @@ export class Peers extends EventEmitter {
     private running = false;
     private telling: ReturnType<typeof setTimeout> | null = null;
     private mesh: MeshPort | null = null;
+    private rotating = false;
+    private rotationError: string | null = null;
 
     constructor(private readonly options: PeersOptions) {
         super();
         this.list = new SharedList(path.join(options.dir, "shared.json"), lineMakesSense);
         this.file = path.join(options.dir, "peers.json");
         const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers", isKept);
-        this.kept = { customIcon: kept.customIcon, reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [], ...(kept.name ? { name: kept.name } : {}) };
+        this.kept = {
+            customIcon: kept.customIcon,
+            reach: kept.reach ?? {},
+            over: kept.over ?? [],
+            untold: kept.untold ?? [],
+            rotationsOwed: kept.rotationsOwed ?? 0,
+            ...(kept.name ? { name: kept.name } : {}),
+        };
         options.auth.on("revoked", this.onRevoked);
         options.auth.on("paired", this.onPaired);
         options.auth.on("pairingCancelled", this.codeOver);
@@ -229,6 +241,12 @@ export class Peers extends EventEmitter {
     /** Hands the shared mesh to pairing; set once, by Cloud. */
     useMesh(port: MeshPort): void {
         this.mesh = port;
+        this.payRotation();
+    }
+
+    /** why the mesh key still hasn't rotated past a computer taken out here, while it hasn't; retried every round */
+    rotationProblem(): string | null {
+        return this.rotationError;
     }
 
     /** The mesh changed here: every computer is told now, not at the next round. */
@@ -761,11 +779,39 @@ export class Peers extends EventEmitter {
     }
 
     private takeOut(print: string, tell: boolean): void {
-        if (!this.list.end(computerKey(print), this.ownPrint())) return;
-        if (tell) this.save({ untold: [...this.kept.untold, print].slice(-OVER_MAX) });
-        // what the one taken out kept of the mesh can't speak for the rest
-        this.mesh?.rotate().catch((err) => logger.error("[peers] the mesh key wasn't rotated after a computer was taken out:", err));
+        const key = computerKey(print);
+        if (!this.isPresent(key)) return;
+        // what the one taken out kept of the mesh can't speak for the rest: the
+        // rotation is owed before the removal is written, and paid until it's done
+        this.save({ rotationsOwed: this.kept.rotationsOwed + 1, ...(tell ? { untold: [...this.kept.untold, print].slice(-OVER_MAX) } : {}) });
+        this.list.end(key, this.ownPrint());
         this.settle();
+        this.payRotation();
+    }
+
+    /** Rotates the mesh key while a removal here is owed one: on the removal, once the mesh is handed in, and every round until it's done. */
+    private payRotation(): void {
+        const owed = this.kept.rotationsOwed;
+        if (!owed || !this.mesh || this.rotating) return;
+        this.rotating = true;
+        this.mesh.rotate().then(
+            () => {
+                this.rotating = false;
+                // a removal while it ran is owed a rotation of its own
+                this.save({ rotationsOwed: Math.max(0, this.kept.rotationsOwed - owed) });
+                const wasFailing = this.rotationError !== null;
+                this.rotationError = null;
+                if (wasFailing) this.emit("change");
+                this.payRotation();
+            },
+            (err) => {
+                this.rotating = false;
+                // quiet: the failure stands in rotationProblem() and the next round tries again
+                logger.error("[peers] the mesh key wasn't rotated after a computer was taken out:", err);
+                this.rotationError = err instanceof Error ? err.message : String(err);
+                this.emit("change");
+            },
+        );
     }
 
     private meshField(): { mesh?: unknown } {
@@ -815,6 +861,9 @@ export class Peers extends EventEmitter {
         if (own) this.save({ customIcon: factsIn(own).customIcon ?? null });
         this.list.end(key, this.ownPrint());
         this.list.keepOnly([key, ...this.list.all().filter((line) => isLocationLine(line) || isHomeLine(line)).map((line) => line.key)]);
+        // a lone mesh of its own: no removal is owed a rotation anymore
+        this.save({ rotationsOwed: 0 });
+        this.rotationError = null;
         this.mesh?.reset().catch((err) => logger.error("[peers] this computer's mesh wasn't reset after it left:", err));
         this.settle(left);
     }
@@ -863,6 +912,7 @@ export class Peers extends EventEmitter {
         catch (err) { logger.error("[peers] where this computer is wasn't kept:", err); }
         for (const line of this.others()) this.ask(printIn(line));
         for (const print of this.kept.untold) this.ask(print);
+        this.payRotation();
     }
 
     private ask(print: string): void {
