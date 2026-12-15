@@ -428,6 +428,38 @@ describe("Linking paired computers", () => {
         }
     });
 
+    test("a computer moved to another account while Cloud enrolled its peer hands nothing over", async () => {
+        const dirs = [makeTempDir(), makeTempDir()];
+        try {
+            const owner = await createVirtualPasskey("owner");
+            const storeA = await createLinkedTrustStore(dirs[0]!, owner, { computerId: "comp-a", cloudOrigin: "https://cloud.test" });
+            const tokenA = storeA.getLink()!.daemonToken;
+            const storeB = new CloudTrustStore(dirs[1]!);
+            await storeB.getIdentityPublicKey();
+            let enrolls = 0;
+            // while Cloud enrolls B in acct-1, A (unlinked by hand while offline) is signed in to acct-2 with the same token
+            const cloud = (async () => {
+                if (++enrolls === 1) {
+                    await createLinkedTrustStore(dirs[0]!, owner, { computerId: "comp-a", accountId: "acct-2", cloudOrigin: "https://cloud.test" }, storeA);
+                }
+                return Response.json({ computerId: "comp-b" });
+            }) as unknown as typeof fetch;
+            const facts = { name: "Beta", os: "linux", arch: "x64", daemonVersion: "1.0.0" };
+            const linkerA = new CloudPeerLinker({ trustStore: storeA, ownId: () => "comp-a", ownFacts: () => facts, onReady: () => undefined, onLinked: () => undefined, fetchImpl: cloud });
+            const linkerB = new CloudPeerLinker({ trustStore: storeB, ownId: () => "comp-b", ownFacts: () => facts, onReady: () => undefined, onLinked: () => undefined, fetchImpl: cloud });
+
+            // nothing is handed over for acct-1: the next sync asks Cloud again, for the account A is in now
+            await waitFor("Cloud to be asked again", () => {
+                expect(linkerA.say("comp-b")).toEqual({});
+                linkerA.hear("comp-b", linkerB.say("comp-a"), false);
+                return enrolls === 2;
+            });
+            expect(storeA.getLink()).toMatchObject({ accountId: "acct-2", daemonToken: tokenA });
+        } finally {
+            for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     test("signing in on one computer links the computer paired with it, which unlinks itself once Cloud drops it", async () => {
         // a fake Cloud: lists what a linked computer enrolls, and takes relay sockets only with a listed token
         const listed = new Map<string, string>();

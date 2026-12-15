@@ -132,7 +132,12 @@ export class DaemonCloud {
         // Cloud no longer knows this computer's token: it was unlinked from the account
         this.relay.on("revoked", () => {
             logger.warn("[DaemonCloud] Cloud no longer takes this computer's link; unlinking it here");
-            this.unlinked();
+            try {
+                this.unlinked();
+            } catch (err) {
+                // quiet: no one to tell from a relay event; the relay is stopped, and the next start hears the same refusal and tries again
+                logger.error("[DaemonCloud] couldn't unlink this computer:", err);
+            }
         });
 
         this.peerLinker = new CloudPeerLinker({
@@ -173,12 +178,14 @@ export class DaemonCloud {
             this.meshSync.start();
         }
         // a join carries the identity key, so it's made before the first sync
-        this.trustStore.getIdentityKeyPair().then(
-            () => {
+        this.trustStore.getIdentityKeyPair()
+            .catch((err) => {
+                // quiet: no one to tell at startup; without a key this computer can't ask to join, but a linked one still links its peers
+                logger.error("[DaemonCloud] this computer's identity key wasn't made:", err);
+            })
+            .finally(() => {
                 if (this.started) this.talkToPeers();
-            },
-            (err) => logger.error("[DaemonCloud] this computer's identity key wasn't made:", err),
-        );
+            });
     }
 
     /** This computer just linked, itself or through a peer: go online and tell the peers at once. */

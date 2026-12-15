@@ -96,8 +96,9 @@ export class CloudPeerLinker {
                 if (res.status === 409 && (JSON.parse(text) as { error?: string }).error === "computer_unlinked") return;
                 throw new Error(`Cloud answered ${res.status}: ${text.slice(0, 300)}`);
             }
-            // relinked or unlinked meanwhile: the next sync asks again
-            if (trustStore.getLink()?.daemonToken !== link.daemonToken) return;
+            // unlinked or linked again meanwhile (the token stays the same, even on another account): the next sync asks again
+            const now = trustStore.getLink();
+            if (now?.linkedAt !== link.linkedAt || now.accountId !== link.accountId || now.cloudOrigin !== link.cloudOrigin) return;
             this.ready.set(peerId, join.daemonTokenHash);
             this.refused.delete(peerId);
             this.opts.onReady(peerId);

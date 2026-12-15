@@ -41,7 +41,7 @@ export interface CloudApiOptions {
     /** Cloud's origin, "" on Cloud's own pages */
     origin: string;
     auth: CloudAuth;
-    /** the session ended or was revoked: a 401 */
+    /** the session ended or was revoked: a 401 saying "unauthenticated" */
     onSignedOut?: () => void;
 }
 

@@ -227,11 +227,6 @@ export class DesktopCloudManager {
             logger.warn("[Cloud] request failed:", err);
             throw new Error(t("account.errors.offline"));
         }
-        if (res.status === 401 && init.requireAuth !== false) {
-            this.clearSession();
-            this.onStateChanged(null);
-            throw new Error(t("account.errors.signedOut"));
-        }
         if (!res.ok) {
             let code = `http_${res.status}`;
             try {
@@ -239,6 +234,12 @@ export class DesktopCloudManager {
                 if (typeof body.error === "string" && body.error) code = body.error;
             } catch {
                 // quiet: a body that isn't JSON is said by its status
+            }
+            // only the session ending signs out; another 401 (a passkey that didn't verify) is that request's error
+            if (res.status === 401 && code === "unauthenticated" && init.requireAuth !== false) {
+                this.clearSession();
+                this.onStateChanged(null);
+                throw new Error(t("account.errors.signedOut"));
             }
             throw new Error(cloudErrorMessage(res.status, code));
         }
@@ -624,7 +625,9 @@ export class DesktopCloudManager {
     // Cloud listed a computer that never took its link: take it back off, so
     // the account doesn't show one it can't reach. Unlike unlinking it by
     // hand, its paired computers may still link it. A paired computer may have
-    // linked it meanwhile: then it stays, and this says true.
+    // linked it meanwhile: then it stays, and this says true. One that links
+    // it between the check and the delete heals itself: the relay hears the
+    // refusal, the computer unlinks, and the peer links it again.
     private async forgetHalfLink(daemon: LocalDaemon, computerId: string, accountId: string): Promise<boolean> {
         try {
             const statusRes = await this.localFetch(daemon, "status");

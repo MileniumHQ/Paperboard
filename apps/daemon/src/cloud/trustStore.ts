@@ -190,10 +190,6 @@ export class CloudTrustStore {
         };
     }
 
-    private save(): void {
-        this.commit(this.state);
-    }
-
     /** Writes the next state, then takes it: a failed write leaves the old one in memory as on disk. */
     private commit(next: CloudTrustState): void {
         ensurePrivateDir(path.dirname(this.filePath));
@@ -240,16 +236,13 @@ export class CloudTrustStore {
             const privPkcs8 = new Uint8Array(
                 await globalThis.crypto.subtle.exportKey("pkcs8", pair.privateKey),
             );
-            this.state.identityKey = {
-                publicKey: base64UrlEncode(pubRaw),
-                privateKeyPkcs8: base64UrlEncode(privPkcs8),
-            };
-            this.save();
+            const identityKey = { publicKey: base64UrlEncode(pubRaw), privateKeyPkcs8: base64UrlEncode(privPkcs8) };
+            this.commit({ ...this.state, identityKey });
             const copy = new Uint8Array(new ArrayBuffer(pubRaw.length));
             copy.set(pubRaw);
             const created: DaemonIdentityKeyPair = {
                 publicKeyRaw: copy,
-                publicKeyBase64Url: this.state.identityKey.publicKey,
+                publicKeyBase64Url: identityKey.publicKey,
                 privateKey: pair.privateKey,
             };
             return created;
@@ -337,9 +330,11 @@ export class CloudTrustStore {
             next = { ...link, meshId: keys.meshId, meshSecret: secret };
         }
         if (next !== link || known?.publicKey !== keys.identityPublicKey || known.computerId !== keys.computerId) {
-            this.state.link = next;
-            this.state.peerKeys = { ...peers, [peerId]: { computerId: keys.computerId, publicKey: keys.identityPublicKey } };
-            this.save();
+            this.commit({
+                ...this.state,
+                link: next,
+                peerKeys: { ...peers, [peerId]: { computerId: keys.computerId, publicKey: keys.identityPublicKey } },
+            });
         }
         return { ...offer, meshId: next.meshId, meshSecret: next.meshSecret };
     }
@@ -347,16 +342,14 @@ export class CloudTrustStore {
     /** The next mesh fact version: past every one published before, even if the clock went back. */
     nextMeshVersion(): number {
         const version = Math.max((this.state.meshVersion ?? 0) + 1, Date.now());
-        this.state.meshVersion = version;
-        this.save();
+        this.commit({ ...this.state, meshVersion: version });
         return version;
     }
 
     /** Cloud holds a newer envelope of ours (from before a restore): number past it. */
     raiseMeshVersion(published: number): void {
         if (!Number.isSafeInteger(published) || published <= (this.state.meshVersion ?? 0)) return;
-        this.state.meshVersion = published;
-        this.save();
+        this.commit({ ...this.state, meshVersion: published });
     }
 
     getMeshSecretBytes(): Uint8Array<ArrayBuffer> {
@@ -537,9 +530,15 @@ export class CloudTrustStore {
         if (this.state.link !== link || this.getPinnedPasskey(authorizer.id)?.signCount !== authorizer.signCount ||
             proof.expiresAt <= Date.now()) throw new Error("Passkey authorization expired");
         if (this.getPinnedPasskey(validated.id)) throw new Error("Passkey is already pinned");
-        this.state.pinnedPasskeys[authorizer.id].signCount = Math.max(authorizer.signCount, verified.signCount);
-        this.state.pinnedPasskeys = { ...this.state.pinnedPasskeys, [validated.id]: validated };
-        this.save();
+        const pinned = this.state.pinnedPasskeys;
+        this.commit({
+            ...this.state,
+            pinnedPasskeys: {
+                ...pinned,
+                [authorizer.id]: { ...pinned[authorizer.id], signCount: Math.max(authorizer.signCount, verified.signCount) },
+                [validated.id]: validated,
+            },
+        });
         return { ...validated };
     }
 
@@ -550,8 +549,9 @@ export class CloudTrustStore {
         if (this.state.link && remaining < 1) {
             throw new Error("Cannot unpin the last passkey while linked to Paperboard Cloud");
         }
-        delete this.state.pinnedPasskeys[passkeyId];
-        this.save();
+        const pinnedPasskeys = { ...this.state.pinnedPasskeys };
+        delete pinnedPasskeys[passkeyId];
+        this.commit({ ...this.state, pinnedPasskeys });
     }
 
     /** Advances a pinned passkey's signCount after a verified WebAuthn assertion. */
@@ -559,8 +559,7 @@ export class CloudTrustStore {
         const existing = this.state.pinnedPasskeys[passkeyId];
         if (!existing) return;
         if (signCount > existing.signCount) {
-            this.state.pinnedPasskeys[passkeyId] = { ...existing, signCount };
-            this.save();
+            this.commit({ ...this.state, pinnedPasskeys: { ...this.state.pinnedPasskeys, [passkeyId]: { ...existing, signCount } } });
         }
     }
 

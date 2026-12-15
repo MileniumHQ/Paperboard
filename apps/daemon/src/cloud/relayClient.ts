@@ -737,6 +737,7 @@ export class CloudRelayClient extends EventEmitter {
             };
             res.on("end", refused);
             res.on("error", refused);
+            res.on("close", refused);
         });
 
         ws.on("error", (err) => {
