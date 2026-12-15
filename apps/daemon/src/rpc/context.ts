@@ -23,6 +23,9 @@ export interface RpcContext {
     // signed in with this computer's own host credential (local/crane.json):
     // never a panel, a relay, or a paired computer's token
     isOwnHost: () => boolean;
+    // signed in through Paperboard Cloud: the actions the RPC table marks
+    // cloud: "deny" are refused
+    viaCloud: boolean;
     // the peer's address as the socket reports it
     remoteAddress: string;
     peers: Peers | null;

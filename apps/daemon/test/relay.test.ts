@@ -36,10 +36,10 @@ import {
 } from "../src/cloud/mcpGrant";
 import {
     createRemoteTunnelHandlers,
-    DENIED_REMOTE_ACTIONS,
     dispatchRemoteAssetHttp,
     dispatchRemoteRpc,
 } from "../src/cloud/remoteDispatch";
+import { RPC } from "@mileniumhq/paperapi/protocol";
 import { PaperCraneEngine } from "../src/engine/index";
 import { blocksMcp } from "../src/mcp/server";
 import type { BlocksTools } from "../src/mcp/tools";
@@ -523,18 +523,25 @@ describe("Remote operator dispatch (explicit principal, no host bearer, restrict
             expect(ipRes.error).toBeUndefined();
             expect(ipRes.result).toBeDefined();
 
-            // Every denied action fails with FORBIDDEN
-            const deniedSamples = [
-                ...DENIED_REMOTE_ACTIONS,
-                "peer:list",
-                "peer:invite",
-                "peer:remove",
-                "auth:unknown-future-action",
-            ];
-            for (const method of deniedSamples) {
+            // Every action the RPC table denies over Cloud, and any it doesn't declare, fails with FORBIDDEN
+            const denied = Object.entries(RPC).flatMap(([action, definition]) => (definition.cloud === "deny" ? [action] : []));
+            expect(denied).toEqual(expect.arrayContaining(["auth:pair", "auth:panel-token", "peer:keep", "mcp:message", "blocks:secret-lend"]));
+            for (const method of [...denied, "auth:unknown-future-action", "monitor:subscribe"]) {
                 const res = await dispatchRemoteRpc(wsHandle.openRemoteChannel, { id: `deny-${method}`, method });
                 expect(res.error?.code).toBe("FORBIDDEN");
             }
+
+            // a channel opened for a Cloud caller has the dispatcher refuse them too, before any handler
+            const refused: Array<Record<string, unknown>> = [];
+            const direct = wsHandle.openRemoteChannel({ send: (raw) => refused.push(JSON.parse(raw) as Record<string, unknown>), closed: () => undefined }, { kind: "remote_operator" });
+            const dispatched = ["peer:list", "mcp:message", "backup:location-secrets", "blocks:file-lend"];
+            for (const action of dispatched) direct.send(JSON.stringify({ id: action, action, params: {} }));
+            await waitFor("an answer to every denied action", () => refused.length === dispatched.length);
+            for (const answer of refused) {
+                expect(answer.code).toBe("FORBIDDEN");
+                expect(answer.error).toBe(`${String(answer.id)} isn't available over Paperboard Cloud`);
+            }
+            direct.close();
 
             // Nested/proxy frames and panel scope checks on a remote crane channel
             const received: Array<Record<string, unknown>> = [];

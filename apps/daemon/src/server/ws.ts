@@ -10,7 +10,6 @@ import { getDetailedOsInfo } from "../system/osInfo";
 import { mdnsHostName } from "./hostname";
 import { requireHost } from "../security/principal";
 import {
-    isDeniedRemoteAction,
     isDeniedRemoteFrameType,
     remoteRefusalReason,
     type RemoteOperatorPrincipal,
@@ -133,7 +132,7 @@ const MAX_IN_FLIGHT_PER_SOCKET = 1024;
 export interface WebSocketServerHandle {
     /**
      * Opens an in-process RPC channel for an authenticated remote operator.
-     * Never uses or proxies the host bearer token; enforces the remote principal deny list
+     * Never uses or proxies the host bearer token; refuses what the RPC table marks cloud: "deny"
      * and preserves normal panel scope checks.
      */
     openRemoteChannel(
@@ -416,6 +415,7 @@ export function setupWebSocketServer(
                     callerPanelId: () => identity.panelId,
                     callerToken: () => identity.token,
                     isOwnHost,
+                    viaCloud: false,
                     remoteAddress: String(req?.socket?.remoteAddress ?? ""),
                     peers: options.peers ?? null,
                     keeper: options.keeper ?? null,
@@ -617,11 +617,6 @@ export function setupWebSocketServer(
                     return;
                 }
 
-                if (isDeniedRemoteAction(action)) {
-                    reply(null, remoteRefusalReason(String(action)), ErrorCode.FORBIDDEN);
-                    return;
-                }
-
                 if (action === "auth:verify") {
                     // Remote operator is already passkey-authenticated; never touches or inserts the host bearer.
                     reply({ success: true, ...(scopedPanelId === null ? await remoteComputerFacts(options.peers) : {}) });
@@ -649,6 +644,7 @@ export function setupWebSocketServer(
                     callerPanelId: () => scopedPanelId,
                     callerToken: () => null,
                     isOwnHost: () => false,
+                    viaCloud: true,
                     remoteAddress: "cloud-remote",
                     peers: options.peers ?? null,
                     keeper: options.keeper ?? null,

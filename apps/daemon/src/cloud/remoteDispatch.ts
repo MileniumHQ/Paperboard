@@ -1,13 +1,14 @@
 // Remote operator dispatch: every request from an E2E passkey session runs
 // under an explicit remote principal — never with the host bearer token.
-// Credential minting, pairing, trust management, arbitrary proxying and
-// delegation are denied here (including nested/tunneled frames), normal panel
+// The actions the RPC table marks cloud: "deny" (credential minting, pairing,
+// trust management, proxying) and nested/tunneled frames are refused, normal panel
 // scope checks stay in force, and HTTP through the tunnel serves only
 // normalized panel asset reads with fixed headers and no redirects.
 
 import * as fs from "fs";
 import * as path from "path";
 import { decode, object, optional, parseJson, SESSION_MAX_FRAME_BYTES, text } from "@mileniumhq/paperapi/cloud/trust";
+import { cloudAllows } from "@mileniumhq/paperapi/protocol";
 import { lookupMime } from "../core/mime";
 import { isMissingPathError } from "../core/pathContainment";
 import { unrefTimer } from "../core/storage";
@@ -45,47 +46,8 @@ export type OpenRemoteChannel = (
     principal: RemoteOperatorPrincipal,
 ) => RemoteRpcChannel;
 
-/** Actions a remote operator may never invoke: credential minting, pairing, trust management, proxying, delegation. */
-export const DENIED_REMOTE_ACTIONS = new Set<string>([
-    // Credential minting and revocation
-    "auth:panel-token",
-    "auth:revoke-self",
-    "backup:location-secrets",
-    // Pairing
-    "auth:pair",
-    "auth:pair-begin",
-    "system:pairing-start",
-    "system:pairing-cancel",
-    "system:pairing-status",
-    // Trust management and host-only lifecycle
-    "system:update",
-    "system:close-all",
-    "monitor:subscribe",
-    "monitor:unsubscribe",
-    // Arbitrary proxying and delegation
-    "remote:open",
-    "remote:close",
-    "tunnel",
-    "mcp:message",
-]);
-
-/** Action prefixes denied to remote operators (all peer pairing/trust management). */
-const DENIED_REMOTE_PREFIXES = ["peer:"] as const;
-
-/** Only auth:verify (no-op identity handshake) and auth:scope (narrowing) are allowed under auth:. */
-const ALLOWED_REMOTE_AUTH_ACTIONS = new Set<string>(["auth:verify", "auth:scope"]);
-
 /** Top-level WS frame types denied to remote operators (prevents nested/proxied tunnels). */
 export const DENIED_REMOTE_FRAME_TYPES = new Set<string>(["remote:open", "remote:close", "tunnel"]);
-
-/** True when an RPC action is denied to a remote operator principal. Fails closed on non-strings. */
-export function isDeniedRemoteAction(action: unknown): boolean {
-    if (typeof action !== "string" || action.length === 0) return true;
-    if (DENIED_REMOTE_ACTIONS.has(action)) return true;
-    if (action.startsWith("auth:") && !ALLOWED_REMOTE_AUTH_ACTIONS.has(action)) return true;
-    if (DENIED_REMOTE_PREFIXES.some((prefix) => action.startsWith(prefix))) return true;
-    return false;
-}
 
 /** True when a raw WS frame `type` is denied to a remote operator principal. */
 export function isDeniedRemoteFrameType(type: unknown): boolean {
@@ -248,7 +210,7 @@ const rpcResponseCodec = object({
 
 /**
  * Dispatches one RPC request through the explicit remote operator principal.
- * Denied methods are refused synchronously before opening any channel.
+ * An action the RPC table doesn't allow over Cloud is refused before any channel opens.
  */
 export function dispatchRemoteRpc(
     openRemoteChannel: OpenRemoteChannel,
@@ -256,7 +218,7 @@ export function dispatchRemoteRpc(
     principal: RemoteOperatorPrincipal = { kind: "remote_operator" },
     timeoutMs: number = REMOTE_RPC_TIMEOUT_MS,
 ): Promise<TunnelRpcResponse> {
-    if (isDeniedRemoteAction(req.method)) {
+    if (!cloudAllows(req.method)) {
         return Promise.resolve({
             error: { code: "FORBIDDEN", message: remoteRefusalReason(String(req.method)) },
         });
