@@ -265,7 +265,6 @@ export class DaemonCloud {
                     accountId: requiredString(body.accountId),
                     cloudOrigin: requiredString(body.cloudOrigin),
                     appOrigin: requiredString(body.appOrigin),
-                    daemonToken: requiredString(body.daemonToken),
                     meshId: requiredString(body.meshId),
                     passkey: body.passkey as PinnedPasskeyInput,
                     assertion: body.assertion as WebAuthnAssertionPayload,

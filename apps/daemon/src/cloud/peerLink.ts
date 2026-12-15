@@ -109,7 +109,7 @@ export class CloudPeerLinker {
             this.reset();
             this.opts.onLinked();
         } catch (err) {
-            // quiet: a link for an older join; the peer makes a fresh one at the next sync
+            // quiet: nothing changed here; the peer offers its link again at the next sync, and the account shows this computer as not linked
             logger.warn("[CloudPeerLink] didn't take a paired computer's link:", err instanceof Error ? err.message : err);
         } finally {
             this.adopting = false;

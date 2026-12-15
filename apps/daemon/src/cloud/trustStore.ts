@@ -74,6 +74,8 @@ interface CloudTrustState {
     peerKeys?: Record<string, { computerId: string; publicKey: string }>;
     /** Highest mesh fact version this computer published, so a clock set back can't reuse one. */
     meshVersion?: number;
+    /** The daemon token an unlinked computer links with, made here so only its hash ever leaves. */
+    pendingToken?: string;
 }
 
 export interface DaemonIdentityKeyPair {
@@ -148,6 +150,7 @@ function isTrustState(v: unknown): v is CloudTrustState {
     if (v.meshVersion !== undefined && (typeof v.meshVersion !== "number" || !Number.isSafeInteger(v.meshVersion))) {
         return false;
     }
+    if (v.pendingToken !== undefined && (typeof v.pendingToken !== "string" || !v.pendingToken)) return false;
     if (!isRecord(v.pinnedPasskeys)) return false;
     for (const [k, entry] of Object.entries(v.pinnedPasskeys)) {
         if (!isPinnedPasskey(entry) || entry.id !== k) return false;
@@ -161,10 +164,8 @@ function isKey(value: unknown): value is string {
 
 export class CloudTrustStore {
     private linkGeneration = 0;
-    private linkChallenge?: { challenge: string; expiresAt: number };
+    private linkChallenge?: { challenge: string; expiresAt: number; daemonTokenHash: string };
     private pinChallenge?: { challenge: string; expiresAt: number; passkey: PinnedPasskeyInput };
-    /** the daemon token this computer asks a linked peer to link it with; made here, so only its hash leaves */
-    private joinToken?: { token: string; hash: string };
     private readonly filePath: string;
     private state: CloudTrustState;
     private identityPromise?: Promise<DaemonIdentityKeyPair>;
@@ -185,12 +186,18 @@ export class CloudTrustStore {
             pinnedPasskeys: { ...loaded.pinnedPasskeys },
             peerKeys: { ...loaded.peerKeys },
             ...(loaded.meshVersion !== undefined ? { meshVersion: loaded.meshVersion } : {}),
+            ...(loaded.pendingToken !== undefined ? { pendingToken: loaded.pendingToken } : {}),
         };
     }
 
     private save(): void {
+        this.commit(this.state);
+    }
+
+    /** Writes the next state, then takes it: a failed write leaves the old one in memory as on disk. */
+    private commit(next: CloudTrustState): void {
         ensurePrivateDir(path.dirname(this.filePath));
-        writeJsonAtomicSync(this.filePath, this.state, { mode: 0o600 });
+        writeJsonAtomicSync(this.filePath, next, { mode: 0o600 });
         if (process.platform !== "win32") {
             try {
                 fs.chmodSync(this.filePath, 0o600);
@@ -198,6 +205,21 @@ export class CloudTrustStore {
                 // quiet: best-effort permission tightening on non-POSIX filesystems
             }
         }
+        this.state = next;
+    }
+
+    /**
+     * The one daemon token this computer has: its link's, or, while unlinked,
+     * the one it links with next. Cloud only ever gets its hash, so however
+     * the computer links (signing in here or through a paired computer),
+     * Cloud stores the token the computer already holds.
+     */
+    private ownToken(): string {
+        const token = this.state.link?.daemonToken ?? this.state.pendingToken;
+        if (token) return token;
+        const made = base64UrlEncode(randomBytes(32));
+        this.commit({ ...this.state, pendingToken: made });
+        return made;
     }
 
     /** Ensures the daemon has a persistent Ed25519 identity keypair and returns it. */
@@ -370,8 +392,9 @@ export class CloudTrustStore {
     // the owner signs it in the browser as they approve the app's sign-in, so
     // it lasts as long as that sign-in can
     issueLinkChallenge() {
+        const daemonTokenHash = tokenHash(this.ownToken());
         this.linkGeneration++;
-        this.linkChallenge = freshChallenge(LINK_CHALLENGE_TTL_MS);
+        this.linkChallenge = { ...freshChallenge(LINK_CHALLENGE_TTL_MS), daemonTokenHash };
         return { ...this.linkChallenge };
     }
 
@@ -388,7 +411,6 @@ export class CloudTrustStore {
         accountId: string;
         cloudOrigin: string;
         appOrigin: string;
-        daemonToken: string;
         meshId: string;
         passkey: PinnedPasskeyInput;
         assertion: WebAuthnAssertionPayload;
@@ -401,14 +423,18 @@ export class CloudTrustStore {
         if (!proof || proof.expiresAt <= Date.now()) throw new Error("Missing or expired link challenge");
         const origin = webOrigin(opts.cloudOrigin);
         const appOrigin = webOrigin(opts.appOrigin);
-        if (!opts.accountId || !opts.computerId || !opts.daemonToken || !opts.meshId || !opts.approvalNonce) {
+        if (!opts.accountId || !opts.computerId || !opts.meshId || !opts.approvalNonce) {
             throw new Error("Invalid Cloud link");
         }
         const passkey = await this.validatePasskeyInput(opts.passkey);
         const signed = await deviceApprovalChallenge(opts.approvalNonce, proof.challenge);
         const verified = await verifyProof(appOrigin, signed, passkey, opts.assertion);
         await this.getIdentityKeyPair();
-        if (this.linkGeneration !== generation || proof.expiresAt <= Date.now()) throw new Error("Link challenge superseded or expired");
+        // Cloud stored the hash of the token held when the challenge was made; a
+        // paired computer may have linked this one with that same token since
+        const daemonToken = this.state.link?.daemonToken ?? this.state.pendingToken;
+        if (this.linkGeneration !== generation || proof.expiresAt <= Date.now() ||
+            !daemonToken || tokenHash(daemonToken) !== proof.daemonTokenHash) throw new Error("Link challenge superseded or expired");
         const previous = this.state.link;
         const sameMesh = previous?.accountId === opts.accountId && previous.cloudOrigin === origin && previous.meshId === opts.meshId;
         const link: CloudLinkRecord = {
@@ -416,17 +442,18 @@ export class CloudTrustStore {
             accountId: opts.accountId,
             cloudOrigin: origin,
             appOrigin,
-            daemonToken: opts.daemonToken,
+            daemonToken,
             meshId: opts.meshId,
             meshSecret: sameMesh ? previous.meshSecret : base64UrlEncode(randomBytes(32)),
             linkedAt: Date.now(),
         };
+        this.commit({
+            ...withoutPendingToken(this.state),
+            peerKeys: sameMesh ? this.state.peerKeys : {},
+            link,
+            pinnedPasskeys: { [passkey.id]: { ...passkey, signCount: verified.signCount } },
+        });
         this.pinChallenge = undefined;
-        this.joinToken = undefined;
-        if (!sameMesh) this.state.peerKeys = {};
-        this.state.link = link;
-        this.state.pinnedPasskeys = { [passkey.id]: { ...passkey, signCount: verified.signCount } };
-        this.save();
         return { ...link };
     }
 
@@ -437,12 +464,7 @@ export class CloudTrustStore {
      */
     joinRequest(): { identityPublicKey: string; daemonTokenHash: string } | null {
         if (this.state.link || !this.state.identityKey) return null;
-        if (!this.joinToken) {
-            const token = base64UrlEncode(randomBytes(32));
-            // as Cloud hashes a daemon token: base64url SHA-256 of its text
-            this.joinToken = { token, hash: base64UrlEncode(createHash("sha256").update(token).digest()) };
-        }
-        return { identityPublicKey: this.state.identityKey.publicKey, daemonTokenHash: this.joinToken.hash };
+        return { identityPublicKey: this.state.identityKey.publicKey, daemonTokenHash: tokenHash(this.ownToken()) };
     }
 
     /**
@@ -467,45 +489,38 @@ export class CloudTrustStore {
     /**
      * Links this computer with a paired peer's link. Paired computers already
      * trust each other fully, so this pins the passkeys the peer pinned; the
-     * daemon token is the one this computer made for its join, never one from
-     * the peer or Cloud.
+     * daemon token is the one this computer made for itself, never one from
+     * the peer or Cloud. A sign-in under way here goes on: it links with the
+     * same token.
      */
     async adoptPeerLink(ownComputerId: string, peerLink: PeerCloudLink): Promise<CloudLinkRecord> {
-        const token = this.joinToken;
+        const token = this.state.pendingToken;
         if (this.state.link) throw new Error("Computer is already linked");
-        if (!token || peerLink.daemonTokenHash !== token.hash) throw new Error("This link answers an older join");
+        if (!token || peerLink.daemonTokenHash !== tokenHash(token)) throw new Error("This link answers an older join");
         if (peerLink.computerId !== ownComputerId) throw new Error("This link is for another computer");
         if (!peerLink.accountId || !peerLink.meshId || !isKey(peerLink.meshSecret) || !peerLink.passkeys.length) {
             throw new Error("Invalid Cloud link");
         }
-        const generation = this.linkGeneration;
         const pinned: Record<string, PinnedPasskey> = {};
         for (const key of peerLink.passkeys) {
             const validated = await this.validatePasskeyInput(key);
             if (!Number.isSafeInteger(key.signCount) || key.signCount < 0) throw new Error("Invalid passkey sign count");
             pinned[validated.id] = { ...validated, signCount: key.signCount };
         }
-        if (this.state.link || this.joinToken !== token || this.linkGeneration !== generation) {
-            throw new Error("Link superseded");
-        }
+        // unlinking or linking meanwhile drops or takes the pending token
+        if (this.state.link || this.state.pendingToken !== token) throw new Error("Link superseded");
         const link: CloudLinkRecord = {
             computerId: ownComputerId,
             accountId: peerLink.accountId,
             cloudOrigin: webOrigin(peerLink.cloudOrigin),
             appOrigin: webOrigin(peerLink.appOrigin),
-            daemonToken: token.token,
+            daemonToken: token,
             meshId: peerLink.meshId,
             meshSecret: peerLink.meshSecret,
             linkedAt: Date.now(),
         };
-        this.linkGeneration++;
-        this.linkChallenge = undefined;
+        this.commit({ ...withoutPendingToken(this.state), peerKeys: {}, link, pinnedPasskeys: pinned });
         this.pinChallenge = undefined;
-        this.joinToken = undefined;
-        this.state.peerKeys = {};
-        this.state.link = link;
-        this.state.pinnedPasskeys = pinned;
-        this.save();
         return { ...link };
     }
 
@@ -549,17 +564,27 @@ export class CloudTrustStore {
         }
     }
 
-    /** Unlinks this computer from Cloud and clears pinned passkeys (keeps identity key). */
+    /**
+     * Unlinks this computer from Cloud and clears pinned passkeys (keeps
+     * identity key). Its daemon token goes too: it links next with a new one.
+     */
     unlinkLocal(): void {
+        this.commit({ ...withoutPendingToken(this.state), peerKeys: {}, link: null, pinnedPasskeys: {} });
         this.linkGeneration++;
         this.linkChallenge = undefined;
         this.pinChallenge = undefined;
-        this.joinToken = undefined;
-        this.state.peerKeys = {};
-        this.state.link = null;
-        this.state.pinnedPasskeys = {};
-        this.save();
     }
+}
+
+function withoutPendingToken(state: CloudTrustState): CloudTrustState {
+    const next = { ...state };
+    delete next.pendingToken;
+    return next;
+}
+
+/** as Cloud hashes a daemon token: base64url SHA-256 of its text */
+function tokenHash(token: string): string {
+    return base64UrlEncode(createHash("sha256").update(token).digest());
 }
 
 function freshChallenge(ttlMs = 120_000) {

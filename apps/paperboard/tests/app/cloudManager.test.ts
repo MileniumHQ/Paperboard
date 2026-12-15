@@ -68,8 +68,8 @@ function fakeDaemon(linkStatus = 200) {
 	const daemon = serve();
 	servers.push(daemon);
 	const linkBodies: Record<string, unknown>[] = [];
-	daemon.set("/cloud/status", { identityPublicKey: "id-key", localComputerId: "c-1", accountId: null, meshId: null });
-	daemon.set("/cloud/link/challenge", { challenge: "local-challenge" });
+	daemon.set("/cloud/status", { linked: false, identityPublicKey: "id-key", localComputerId: "c-1", computerId: null, accountId: null, meshId: null });
+	daemon.set("/cloud/link/challenge", { challenge: "local-challenge", daemonTokenHash: "token-hash" });
 	daemon.set("/cloud/link", async (req: Request) => {
 		linkBodies.push((await req.json()) as Record<string, unknown>);
 		return linkStatus === 200 ? Response.json({ ok: true }) : Response.json({ error: "Missing or expired link challenge" }, { status: linkStatus });
@@ -102,7 +102,7 @@ describe("Desktop Cloud sign-in", () => {
 			return Response.json(approve ? { status: "approved", sessionToken: "session", sessionId: "s-1", expiresAt: Date.now() + 60_000, linkProof: { assertion, nonce: "nonce" } } : { status: "pending" });
 		});
 		cloud.set("/v1/account", account());
-		cloud.set("/v1/computers/link", { computerId: "c-1", daemonToken: "daemon-token" });
+		cloud.set("/v1/computers/link", { computerId: "c-1" });
 		const { local } = fakeDaemon();
 		const { made, pushed } = manager(cloud, { localDaemon: local });
 
@@ -136,33 +136,51 @@ describe("Desktop Cloud sign-in", () => {
 });
 
 describe("Signing in links the computer", () => {
-	async function signIn(computers: CloudAccountState["computers"], linkStatus: number, signed: WebAuthnAssertionPayload | null = assertion) {
+	async function signIn(computers: CloudAccountState["computers"], linkStatus: number, signed: WebAuthnAssertionPayload | null = assertion, linkedMeanwhile = false) {
 		const cloud = fakeCloud();
 		const deleted: string[] = [];
 		const started: Record<string, unknown>[] = [];
+		const listed: Record<string, unknown>[] = [];
 		cloud.set("/v1/auth/device/start", async (req: Request) => {
 			started.push((await req.json()) as Record<string, unknown>);
 			return Response.json({ approvalId: "ap-1", pollToken: "poll", userCode: "ABCD-1234", verificationUrl: `${cloud.url}/approve`, expiresAt: Date.now() + 60_000 });
 		});
 		cloud.set("/v1/auth/device/poll", { status: "approved", sessionToken: "session", sessionId: "s-1", expiresAt: Date.now() + 60_000, ...(signed && { linkProof: { assertion: signed, nonce: "nonce" } }) });
 		cloud.set("/v1/account", account({ computers }));
-		cloud.set("/v1/computers/link", { computerId: "c-1", daemonToken: "daemon-token" });
+		cloud.set("/v1/computers/link", async (req: Request) => {
+			listed.push((await req.json()) as Record<string, unknown>);
+			return Response.json({ computerId: "c-1" });
+		});
 		cloud.set("/v1/computers/c-1", (req: Request) => {
 			deleted.push(`${req.method} ${new URL(req.url).search}`);
 			return new Response(null, { status: 204 });
 		});
-		const { linkBodies, local } = fakeDaemon(linkStatus);
+		const { daemon, linkBodies, local } = fakeDaemon(linkStatus);
+		// a paired computer linked this one while its own link failed
+		if (linkedMeanwhile) daemon.set("/cloud/link", () => {
+			daemon.set("/cloud/status", { linked: true, identityPublicKey: "id-key", localComputerId: "c-1", computerId: "c-1", accountId: "acct-1", meshId: "m" });
+			return Response.json({ error: "Link challenge superseded or expired" }, { status: 400 });
+		});
 		const { made } = manager(cloud, { appOriginOverride: "https://app.example.test", localDaemon: local });
 		await made.startSignIn();
 		await waitFor("the sign-in to end", () => made.pollSignIn("ap-1").status !== "pending");
-		return { result: made.pollSignIn("ap-1"), started, deleted, linkBodies };
+		return { result: made.pollSignIn("ap-1"), started, deleted, linkBodies, listed };
 	}
 
 	test("the approval carries the computer's challenge, and its signature pins the passkey at the app origin", async () => {
-		const { result, started, linkBodies, deleted } = await signIn([], 200);
+		const { result, started, linkBodies, deleted, listed } = await signIn([], 200);
 		expect(result).toEqual({ status: "approved" });
 		expect(started[0]).toMatchObject({ kind: "desktop", linkChallenge: "local-challenge" });
-		expect(linkBodies[0]).toMatchObject({ computerId: "c-1", appOrigin: "https://app.example.test", daemonToken: "daemon-token", assertion, approvalNonce: "nonce", passkey: { id: "pk-1" } });
+		// Cloud gets only the hash of the token the computer holds, and hands none back
+		expect(listed[0]).toMatchObject({ computerId: "c-1", daemonTokenHash: "token-hash" });
+		expect(linkBodies[0]).toMatchObject({ computerId: "c-1", appOrigin: "https://app.example.test", assertion, approvalNonce: "nonce", passkey: { id: "pk-1" } });
+		expect(linkBodies[0]).not.toHaveProperty("daemonToken");
+		expect(deleted).toEqual([]);
+	});
+
+	test("a new computer a paired computer linked meanwhile stays on the account", async () => {
+		const { result, deleted } = await signIn([], 400, assertion, true);
+		expect(result).toEqual({ status: "approved" });
 		expect(deleted).toEqual([]);
 	});
 

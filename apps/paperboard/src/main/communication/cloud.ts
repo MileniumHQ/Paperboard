@@ -61,6 +61,8 @@ interface PendingApproval {
     linkError?: string;
     /** the computer whose link challenge the approval signs */
     daemon: LocalDaemon;
+    /** the hash of the daemon token that computer links with; the token itself never leaves it */
+    daemonTokenHash: string;
     timer: ReturnType<typeof setInterval> | null;
     checking: boolean;
 }
@@ -283,7 +285,7 @@ export class DesktopCloudManager {
         const daemon = await (this.deps.localDaemon ?? poolDaemon)();
         const challengeRes = await this.localFetch(daemon, "link/challenge", { method: "POST" });
         if (!challengeRes.ok) throw new Error(t("account.errors.computerStatus", { status: challengeRes.status }));
-        const { challenge } = await challengeRes.json() as { challenge: string };
+        const { challenge, daemonTokenHash } = await challengeRes.json() as { challenge: string; daemonTokenHash: string };
         const started = await this.cloudFetch<CloudDeviceApprovalStart>("/v1/auth/device/start", {
             method: "POST",
             requireAuth: false,
@@ -307,6 +309,7 @@ export class DesktopCloudManager {
             expiresAt: started.expiresAt,
             status: "pending",
             daemon,
+            daemonTokenHash,
             timer: null,
             checking: false,
         };
@@ -389,7 +392,7 @@ export class DesktopCloudManager {
             let linkError: string | undefined;
             try {
                 if (!poll.linkProof) throw new Error(t("account.errors.linkNotSigned"));
-                await this.linkComputer(entry.daemon, poll.linkProof);
+                await this.linkComputer(entry, poll.linkProof);
             } catch (err) {
                 // quiet: signed in either way; the sheet shows why the computer didn't link
                 linkError = err instanceof Error ? err.message : String(err);
@@ -539,7 +542,8 @@ export class DesktopCloudManager {
      * Links the computer to the account just signed in, pinning only the
      * passkey that signed its challenge as the owner approved the sign-in.
      */
-    private async linkComputer(daemon: LocalDaemon, proof: CloudDeviceLinkProof): Promise<void> {
+    private async linkComputer(entry: PendingApproval, proof: CloudDeviceLinkProof): Promise<void> {
+        const { daemon } = entry;
         const { assertion } = proof;
         const origin = this.requireOrigin();
         const appOrigin = this.getConfig().appOrigin ?? origin;
@@ -568,7 +572,7 @@ export class DesktopCloudManager {
         // a computer the account already had keeps its Cloud link if this one fails
         const wasLinked = accountState.computers.some((c) => c.id === computerId);
 
-        const linked = await this.cloudFetch<{ computerId: string; daemonToken: string }>(
+        const linked = await this.cloudFetch<{ computerId: string }>(
             "/v1/computers/link",
             {
                 method: "POST",
@@ -579,6 +583,7 @@ export class DesktopCloudManager {
                     arch: process.arch,
                     daemonVersion: PAPERCRANE_VERSION,
                     identityPublicKey: daemonStatus.identityPublicKey,
+                    daemonTokenHash: entry.daemonTokenHash,
                     pinnedPasskeyCount: 1,
                     meshId: existingMeshId,
                 }),
@@ -596,7 +601,6 @@ export class DesktopCloudManager {
                     accountId: accountState.account.id,
                     cloudOrigin: origin,
                     appOrigin,
-                    daemonToken: linked.daemonToken,
                     meshId: existingMeshId,
                     passkey: { id: passkey.id, publicKeyCose: passkey.publicKeyCose, algorithm: passkey.algorithm, name: passkey.name },
                     assertion,
@@ -611,21 +615,28 @@ export class DesktopCloudManager {
                 throw new Error(t("account.errors.pinFailed", { status: pinRes.status, detail: errText }));
             }
         } catch (err) {
-            if (!wasLinked) await this.forgetHalfLink(linked.computerId);
+            // a paired computer linked this new one meanwhile: it is linked after all
+            if (!wasLinked && await this.forgetHalfLink(daemon, linked.computerId, accountState.account.id)) return;
             throw err;
         }
     }
 
     // Cloud listed a computer that never took its link: take it back off, so
     // the account doesn't show one it can't reach. Unlike unlinking it by
-    // hand, its paired computers may still link it.
-    private async forgetHalfLink(computerId: string): Promise<void> {
+    // hand, its paired computers may still link it. A paired computer may have
+    // linked it meanwhile: then it stays, and this says true.
+    private async forgetHalfLink(daemon: LocalDaemon, computerId: string, accountId: string): Promise<boolean> {
         try {
+            const statusRes = await this.localFetch(daemon, "status");
+            if (!statusRes.ok) throw new Error(t("account.errors.computerStatus", { status: statusRes.status }));
+            const status = (await statusRes.json()) as { linked: boolean; computerId: string | null; accountId: string | null };
+            if (status.linked && status.computerId === computerId && status.accountId === accountId) return true;
             await this.cloudFetch<unknown>(`/v1/computers/${encodeURIComponent(computerId)}?unfinished=1`, { method: "DELETE" });
         } catch (err) {
             // quiet: the link's own failure is what the person sees; this one only leaves a stale entry to remove
             logger.warn("[Cloud] couldn't take back a half-made computer link:", err);
         }
+        return false;
     }
 
     dispose(): void {

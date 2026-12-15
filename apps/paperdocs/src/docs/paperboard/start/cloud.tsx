@@ -49,7 +49,7 @@ export default function CloudDoc() {
             <PaperTextList>
                 <li><PaperCode>Account</PaperCode>: your email, signing out, and deleting the account.</li>
                 <li><PaperCode>Subscription</PaperCode> and <PaperCode>Billing</PaperCode>: your plan, your card, and every charge with its receipt.</li>
-                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and linking or unlinking one.</li>
+                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and unlinking one.</li>
                 <li><PaperCode>Devices</PaperCode>: everywhere you're signed in. Rename one, sign it out, or sign out all others.</li>
                 <li><PaperCode>Passkeys</PaperCode>: add, rename and remove them. Your last passkey can't be removed.</li>
                 <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your Paperboard. Revoke one to cut it off.</li>
