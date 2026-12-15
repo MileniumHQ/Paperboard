@@ -153,6 +153,10 @@
                     "name": "PaperIcon",
                     "file": "paper-icon"
                 },
+                "paperimage": {
+                    "name": "PaperImage",
+                    "file": "paper-image"
+                },
                 "paperinlinechip": {
                     "name": "PaperInlineChip",
                     "file": "paper-inline-chip"
@@ -177,6 +181,10 @@
                     "name": "PaperList",
                     "file": "paper-list"
                 },
+                "paperliveregion": {
+                    "name": "PaperLiveRegion",
+                    "file": "paper-live-region"
+                },
                 "paperloader": {
                     "name": "PaperLoader",
                     "file": "paper-loader"
@@ -184,10 +192,6 @@
                 "papermarkdown": {
                     "name": "PaperMarkdown",
                     "file": "paper-markdown"
-                },
-                "paperliveregion": {
-                    "name": "PaperLiveRegion",
-                    "file": "paper-live-region"
                 },
                 "papermediacard": {
                     "name": "PaperMediaCard",

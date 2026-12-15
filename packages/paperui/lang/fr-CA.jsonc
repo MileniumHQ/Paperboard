@@ -22,6 +22,11 @@
     "editorBar": {
         "renameFailed": "Impossible de renommer"
     },
+    "image": {
+        "open": "Ouvrir {name} en grand",
+        "failed": "Impossible d’afficher cette image",
+        "failedNamed": "Impossible d’afficher {name}"
+    },
     "copyButton": {
         "copy": "Copier",
         "failed": "Impossible de copier"

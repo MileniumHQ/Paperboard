@@ -23,6 +23,12 @@
     "editorBar": {
         "renameFailed": "Couldn't rename"
     },
+    "image": {
+        // {name} is what the image shows, as its alt text says
+        "open": "Open {name} larger",
+        "failed": "This image couldn't be shown",
+        "failedNamed": "{name} couldn't be shown"
+    },
     "copyButton": {
         "copy": "Copy",
         "failed": "Couldn't copy"

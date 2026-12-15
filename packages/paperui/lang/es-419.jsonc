@@ -22,6 +22,11 @@
     "editorBar": {
         "renameFailed": "No se pudo cambiar el nombre"
     },
+    "image": {
+        "open": "Abrir {name} en grande",
+        "failed": "No se pudo mostrar esta imagen",
+        "failedNamed": "No se pudo mostrar {name}"
+    },
     "copyButton": {
         "copy": "Copiar",
         "failed": "No se pudo copiar"
