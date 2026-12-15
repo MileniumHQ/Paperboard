@@ -469,6 +469,8 @@ export interface ShellWire {
     /** the payload of each push on `channel`; returns what stops listening */
     on(channel: string, listener: (payload: unknown) => void): () => void;
     /** a wire a web page's own host gives it: the shell runs as in a
-     * browser, its panels served from the page's origin */
+     * browser, its panels served from `panelOrigin` (or the page's origin) */
     browser?: boolean;
+    /** separate origin that serves `/_panel/...` in a browser host (e.g. Paperboard Cloud) */
+    panelOrigin?: string;
 }

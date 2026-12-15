@@ -134,6 +134,7 @@ const PanelWidgetFrame: Component<PanelWidgetFrameProps> = (props) => {
                 class={styles.frame}
                 title={props.label}
                 sandbox="allow-scripts allow-same-origin allow-forms allow-popups" /* strings: iframe permissions */
+                allow="publickey-credentials-get 'none'; publickey-credentials-create 'none'"
                 classList={{ [styles.unpainted]: !ready() || Boolean(failure()) }}
                 onLoad={() => {
                     // a load of an earlier attempt's document, before this one's src is set
