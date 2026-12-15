@@ -40,21 +40,45 @@ async function cloudRoute<T = Record<string, unknown>>(crane: CraneProcess, rout
 }
 const statusOf = async (crane: CraneProcess) => (await cloudRoute<Status>(crane, "status")).body;
 
-/** a Cloud that keeps what each mesh lists, and carries the approval page's answer back to the desktop */
+type Listed = { computers: Array<{ computerId: string; meshId: string }>; removed: string[]; rotations: Array<{ computerId: string; rotation: unknown }> };
+
+/**
+ * A Cloud that keeps what each mesh lists and the rotations sealed to each
+ * computer, takes listings off as computers leave, and carries the approval
+ * page's answer back to the desktop.
+ */
 function meshCloud() {
-    const routes: Record<string, CloudRoute> = {};
+    const rotations = new Map<string, unknown[]>();
+    /** the computers that took their listing off, in order */
+    const left: string[] = [];
+    // each computer's own routes, by its id
+    const own: Record<string, (id: string) => CloudRoute> = {
+        "GET /v1/computers/:id/rotations": (id) => () => ({ rotations: rotations.get(id) ?? [] }),
+        "DELETE /v1/computers/:id": (id) => () => {
+            left.push(id);
+            return { ok: true };
+        },
+    };
+    const routes = new Proxy<Record<string, CloudRoute>>({}, {
+        get(fixed, route: string) {
+            if (route in fixed) return fixed[route];
+            const match = /^(GET|DELETE) \/v1\/computers\/([^/]+)(\/rotations)?$/.exec(route);
+            return match ? own[`${match[1]} /v1/computers/:id${match[3] ?? ""}`]?.(decodeURIComponent(match[2]!)) : undefined;
+        },
+    });
     const cloud = lyingCloud(routes);
-    const listings = new Map<string, Array<{ computers: Array<{ computerId: string; meshId: string }>; removed: string[] }>>();
-    const deleted: string[] = [];
+    const listings = new Map<string, Listed[]>();
     let answer: unknown = null;
     return {
         cloud,
         listings,
-        deleted,
-        /** where this mesh's listings and unlink land */
+        left,
+        /** where this mesh's listings and facts land */
         serve(meshId: string) {
             routes[`POST /v1/meshes/${meshId}/computers`] ??= (body) => {
-                listings.set(meshId, [...(listings.get(meshId) ?? []), body as never]);
+                const listed = body as Listed;
+                listings.set(meshId, [...(listings.get(meshId) ?? []), listed]);
+                for (const { computerId, rotation } of listed.rotations) rotations.set(computerId, [rotation]);
                 return { computers: {} };
             };
             // Cloud keeps each computer's latest sealed facts, and hands them all back
@@ -64,10 +88,6 @@ function meshCloud() {
                 return { ok: true };
             };
             routes[`GET /v1/mesh/${meshId}/facts`] ??= () => ({ envelopes: [...facts.values()] });
-            routes[`DELETE /v1/meshes/${meshId}`] ??= () => {
-                deleted.push(meshId);
-                return { ok: true };
-            };
         },
         /** the desktop's sign-in: the daemon starts, the owner touches on the page, the daemon finishes */
         /** links through `cloudOrigin`, which the relay then connects to */
@@ -194,21 +214,23 @@ describe("Linking paired computers", () => {
                 return sa!.meshId !== meshId && sa!.meshId === sb!.meshId && sa!.linked && sb!.linked && sa!.needsEndorsement && sc!.meshId !== meshId && sc!.meshId !== sa!.meshId && !sc!.linked;
             }, AT_ONCE);
 
-            // linking again endorses the rotated mesh; unlinking on either unlinks both, and asks Cloud to drop it
+            // c, taken out, takes its own listing off Cloud
+            await waitFor("c to leave Cloud", () => fake.left.includes(ids[2]!), AT_ONCE);
+
+            // linking again endorses the rotated mesh; unlinking on either unlinks both, and each takes only its own listing off
             const relinked = await fake.link(a, owner, "home", front.url);
             expect(relinked.status).toBe(200);
             await waitFor("b to take the endorsed mesh", async () => !(await statusOf(b)).needsEndorsement, AT_ONCE);
             const before = fake.cloud.requests.length;
             const unlinked = await cloudRoute<{ ok: boolean; cloud: { ok: boolean } }>(b, "unlink", {});
             expect(unlinked.body).toEqual({ ok: true, cloud: { ok: true } });
-            expect(fake.deleted).toEqual([relinked.body.meshId]);
-            // the unlinked record is left for computers that meet only through Cloud, before Cloud forgets the mesh
-            const bId = (await statusOf(b)).computerId;
+            await waitFor("both to unlink and leave Cloud", async () => (await Promise.all([a, b].map(statusOf))).every((s) => !s.linked) && fake.left.includes(ids[0]!), AT_ONCE);
+            expect(fake.left.filter((id) => id !== ids[2]).sort()).toEqual([ids[0]!, ids[1]!].sort());
+            // the unlinked record is left for computers that meet only through Cloud, before b's listing comes off
             const after = fake.cloud.requests.slice(before);
-            const pushed = after.findIndex((r) => r.route === `PUT /v1/mesh/${relinked.body.meshId}/facts` && (r.body as { computerId?: string }).computerId === bId);
+            const pushed = after.findIndex((r) => r.route === `PUT /v1/mesh/${relinked.body.meshId}/facts` && (r.body as { computerId?: string }).computerId === ids[1]);
             expect(pushed).toBeGreaterThanOrEqual(0);
-            expect(pushed).toBeLessThan(after.findIndex((r) => r.route === `DELETE /v1/meshes/${relinked.body.meshId}`));
-            await waitFor("both to unlink", async () => (await Promise.all([a, b].map(statusOf))).every((s) => !s.linked), AT_ONCE);
+            expect(pushed).toBeLessThan(after.findIndex((r) => r.route === `DELETE /v1/computers/${ids[1]}`));
         } finally {
             for (const crane of cranes) await crane.stop();
             await front.close();

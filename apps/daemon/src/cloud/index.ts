@@ -1,7 +1,8 @@
 // Daemon Cloud runtime coordinator: owns CloudTrustStore (the only keeper of
 // what this computer trusts), CloudRelayClient, CloudMeshSync and CloudMeshLink
 // (which has Cloud list the mesh's computers), hands the mesh to paired
-// computers through Peers, and serves the local host-authenticated /cloud/*
+// computers through Peers, takes this computer's listing off each Cloud it's
+// no longer linked to, and serves the local host-authenticated /cloud/*
 // routes the desktop app links, unlinks and inspects trust with.
 
 import { CloudContractError, type Codec, decode, id, object, origin, parseJson, text, type Untrusted, Verified, untrusted } from "@mileniumhq/paperapi/cloud/trust";
@@ -15,13 +16,16 @@ import type { Peers } from "../peers/peers";
 import { CloudTrustStore, TrustRefusal, computerIdOf } from "./trustStore";
 import { CloudRelayClient } from "./relayClient";
 import { createRemoteTunnelHandlers, type OpenRemoteChannel } from "./remoteDispatch";
-import { CloudMeshSync } from "./meshSync";
-import { type CloudFetch, CloudMeshLink, cloudRefusal } from "./meshLink";
+import { CloudMeshSync, type Listing } from "./meshSync";
+import { type CloudFetch, CloudMeshLink, CloudRefused, cloudRefusal } from "./meshLink";
 import { PAPERCRANE_VERSION } from "../system/discovery";
+import { unrefTimer } from "../core/storage";
 
 export const CLOUD_HTTP_PREFIX = "/cloud/";
 const MAX_LOCAL_BODY = 256 * 1024;
 const CLOUD_TIMEOUT_MS = 20_000;
+const LEAVE_RETRY_MS = 30_000;
+const LEAVE_RETRY_MAX_MS = 30 * 60_000;
 
 // what the desktop sends each local route; the link answer is Cloud's and stays Untrusted
 const startBody = object({ cloudOrigin: origin, appOrigin: origin });
@@ -53,6 +57,10 @@ export class DaemonCloud {
     private handedOver = "";
     /** the link the relay and mesh sync run for, or "" while they're off */
     private online = "";
+    /** leaves run one at a time, so a Cloud is never left twice at once */
+    private leaving: Promise<unknown> = Promise.resolve();
+    private leaveRetry: ReturnType<typeof setTimeout> | null = null;
+    private leaveFailures = 0;
 
     constructor(private readonly opts: DaemonCloudOptions) {
         this.trustStore = new CloudTrustStore(opts.dir);
@@ -119,6 +127,7 @@ export class DaemonCloud {
         return {
             identityPublicKey: identity.publicKeyBase64Url,
             daemonTokenHash: this.trustStore.daemonTokenHash(),
+            sealPublicKey: this.trustStore.sealPublicKey(),
             os: process.platform,
             arch: process.arch,
             daemonVersion: PAPERCRANE_VERSION,
@@ -130,6 +139,8 @@ export class DaemonCloud {
         this.stopListening?.();
         this.stopListening = null;
         this.opts.peers.off("change", this.followComputers);
+        if (this.leaveRetry) clearTimeout(this.leaveRetry);
+        this.leaveRetry = null;
         this.goOffline();
     }
 
@@ -142,6 +153,12 @@ export class DaemonCloud {
             this.opts.peers.meshChanged();
         }
         void this.meshLink.check();
+        // versions that can't be read keep Cloud off: every /cloud/* route answers why
+        if (this.meshSync.unreadable) return;
+        const linkedTo = this.linkedOrigin();
+        // Cloud knows a rotated mesh only once a passkey endorses it; until then this computer is listed in the one before
+        if (linkedTo && !this.trustStore.needsEndorsement()) this.meshSync.listedWith({ cloudOrigin: linkedTo, meshId: this.trustStore.meshView().meshId });
+        if (this.meshSync.listings().some((l) => l.cloudOrigin !== linkedTo)) void this.leave();
         const view = this.trustStore.isLinked() && !this.trustStore.needsEndorsement() ? this.trustStore.meshView() : null;
         const want = view ? `${view.meshId}\n${view.epoch}` : "";
         if (want === this.online) return;
@@ -157,6 +174,80 @@ export class DaemonCloud {
         this.meshLink.stop();
         this.relay.stop();
         this.meshSync.stop();
+    }
+
+    /** the Cloud the mesh is linked to, or null. Only after ready(). */
+    private linkedOrigin(): string | null {
+        return Verified.expect(this.trustStore.meshView().record, "link_record").record.linked?.cloudOrigin ?? null;
+    }
+
+    /**
+     * Takes this computer's listing off every Cloud it's listed with but no
+     * longer linked to, leaving its unlinked record there first so computers
+     * that only meet through that Cloud learn of the unlink. Cloud drops the
+     * mesh once no computer is left in it. Failures are retried with backoff
+     * and returned by Cloud.
+     */
+    private leave(): Promise<Map<string, string>> {
+        const pass = this.leaving.then(() => this.leaveOnce());
+        // quiet: the caller gets the failure through `pass`; the queue only waits for it
+        this.leaving = pass.catch(() => undefined);
+        return pass;
+    }
+
+    private async leaveOnce(): Promise<Map<string, string>> {
+        const failed = new Map<string, string>();
+        for (const listing of this.meshSync.listings()) {
+            if (!this.started || listing.cloudOrigin === this.linkedOrigin()) continue;
+            try {
+                await this.leaveCloud(listing);
+                this.meshSync.left(listing.cloudOrigin);
+            } catch (err) {
+                // quiet: retried below with backoff, and /cloud/unlink reports it to the app
+                logger.warn(`[DaemonCloud] this computer's listing didn't come off ${listing.cloudOrigin}:`, err instanceof Error ? err.message : String(err));
+                failed.set(listing.cloudOrigin, err instanceof Error ? err.message : String(err));
+            }
+        }
+        if (failed.size === 0) {
+            this.leaveFailures = 0;
+        } else if (this.started && !this.leaveRetry) {
+            const wait = Math.min(LEAVE_RETRY_MS * 2 ** this.leaveFailures++, LEAVE_RETRY_MAX_MS);
+            this.leaveRetry = setTimeout(() => {
+                this.leaveRetry = null;
+                void this.leave();
+            }, wait);
+            unrefTimer(this.leaveRetry);
+        }
+        return failed;
+    }
+
+    /**
+     * Leaves the unlinked record with the mesh it was listed in, then takes the
+     * listing off. A 401 means Cloud no longer knows this computer: its listing
+     * is already off. Cloud refusing the record otherwise doesn't hold the leave
+     * up; no answer, or a 5xx, is tried again.
+     */
+    private async leaveCloud(listing: Listing): Promise<void> {
+        if (this.trustStore.meshView().meshId === listing.meshId) {
+            try {
+                await this.meshSync.pushNow(listing.cloudOrigin);
+            } catch (err) {
+                if (!(err instanceof CloudRefused) || err.status >= 500) throw err;
+                if (err.status === 401) return;
+                // quiet: Cloud won't keep the record; the leave goes on, and computers that meet directly still learn of it
+                logger.warn(`[DaemonCloud] ${listing.cloudOrigin} didn't keep this computer's unlinked record:`, err.message);
+            }
+        }
+        // linked again to this Cloud while the record went up: the listing stays
+        if (listing.cloudOrigin === this.linkedOrigin()) return;
+        const res = await this.fetchImpl(`${listing.cloudOrigin}/v1/computers/${encodeURIComponent(this.trustStore.computerId())}`, {
+            method: "DELETE",
+            redirect: "error",
+            headers: { Authorization: `Bearer ${this.trustStore.daemonToken()}` },
+            signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
+        });
+        if (!res.ok && res.status !== 401) throw await cloudRefusal(res);
+        await res.body?.cancel();
     }
 
     async status() {
@@ -201,29 +292,15 @@ export class DaemonCloud {
 
     /**
      * Unlinks every paired computer at once. The unlink stands whatever Cloud
-     * says; the unlinked record is left with Cloud for computers that only meet
-     * there, then Cloud is asked to forget the mesh. Cloud's answers are only reported.
+     * says; this computer then leaves Cloud (see leave), and what Cloud
+     * answered is only reported.
      */
     private async unlink(): Promise<{ ok: true; cloud: { ok: true } | { ok: false; error: string } }> {
         const before = await this.trustStore.link();
         await this.trustStore.unlink();
         if (!before) return { ok: true, cloud: { ok: true } };
-        const failed: string[] = [];
-        const report = (err: unknown) => failed.push(err instanceof Error ? err.message : String(err));
-        await this.meshSync.pushNow(before.target.cloudOrigin).catch(report);
-        try {
-            const res = await this.fetchImpl(`${before.target.cloudOrigin}/v1/meshes/${encodeURIComponent(before.meshId)}`, {
-                method: "DELETE",
-                redirect: "error",
-                headers: { Authorization: `Bearer ${this.trustStore.daemonToken()}` },
-                signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
-            });
-            if (!res.ok) throw await cloudRefusal(res);
-            await res.body?.cancel();
-        } catch (err) {
-            report(err);
-        }
-        return { ok: true, cloud: failed.length === 0 ? { ok: true } : { ok: false, error: failed.join(" ") } };
+        const error = (await this.leave()).get(before.target.cloudOrigin);
+        return { ok: true, cloud: error === undefined ? { ok: true } : { ok: false, error } };
     }
 
     /** Handles local host-authenticated HTTP control routes under /cloud/*. */
@@ -248,6 +325,8 @@ export class DaemonCloud {
         };
 
         const run = async () => {
+            await this.trustStore.ready();
+            if (this.meshSync.unreadable) throw this.meshSync.unreadable;
             const method = (req.method || "GET").toUpperCase();
             if (pathname === "/cloud/status" && method === "GET") {
                 sendJson(200, await this.status());

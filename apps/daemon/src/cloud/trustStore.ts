@@ -26,6 +26,8 @@ import {
     type Controller,
     credentialId as credentialIdCodec,
     decode,
+    type Endorsement,
+    endorsement as endorsementCodec,
     id,
     int,
     list,
@@ -37,11 +39,16 @@ import {
     type MeshState,
     nullable,
     object,
+    openMeshRotation,
     PendingLink,
     type RelyingParty,
     relyingPartyOf,
     MESH_PASSKEYS_MAX,
     parseJson,
+    SealKey,
+    type SealedRotation,
+    sealedRotation,
+    sealMeshRotation,
     settleMesh,
     type SignedLinkRecord,
     signedLinkRecord,
@@ -84,6 +91,8 @@ export class TrustRefusal extends Error {
 // ---------------------------------------------------------------------------
 
 const ED25519_PKCS8_BYTES = 48;
+/** an X25519 PKCS#8 key and a 64-byte ML-KEM seed */
+const SEAL_KEY_BYTES = 48 + 64;
 
 interface StoredMesh {
     /** the mesh's private key, PKCS#8 */
@@ -93,6 +102,8 @@ interface StoredMesh {
     record: SignedLinkRecord;
     /** a passkey certified this meshId (Cloud keeps that endorsement for browsers) */
     endorsed: boolean;
+    /** that touch, kept by the computer that made the mesh's rotation, to seal to the others */
+    endorsement: Endorsement | null;
     /** unrelated meshes this computer's mesh took the place of, oldest first (a rotation's are in its record's lineage) */
     left: string[];
     /** this mesh is a rotation this computer made for an unpair: if another rotation wins, it rotates again */
@@ -113,6 +124,8 @@ interface StoredGrant {
 interface TrustState {
     version: 3;
     identityKey: { publicKey: string; privateKeyPkcs8: string } | null;
+    /** this computer's seal key (SealKey.export): a rotation of its mesh is sealed to it through Cloud */
+    sealKey: string | null;
     /** the one daemon token this computer has; only its hash ever leaves */
     daemonToken: string | null;
     mesh: StoredMesh | null;
@@ -124,12 +137,14 @@ const revokedGrant = object({ grantId: id, until: int(0) });
 const trustState = object({
     version: int(3, 3),
     identityKey: nullable(object({ publicKey: b64_32, privateKeyPkcs8: b64(ED25519_PKCS8_BYTES) })),
+    sealKey: nullable(b64(SEAL_KEY_BYTES)),
     daemonToken: nullable(text(64)),
     mesh: nullable(object({
         key: b64(ED25519_PKCS8_BYTES),
         secret: b64_32,
         record: signedLinkRecord,
         endorsed: bool,
+        endorsement: nullable(endorsementCodec),
         left: list(id, LEFT_MAX),
         rotatedHere: bool,
     })),
@@ -137,7 +152,7 @@ const trustState = object({
     revokedGrants: list(revokedGrant, REVOKED_MAX),
 });
 
-const EMPTY_STATE: TrustState = { version: 3, identityKey: null, daemonToken: null, mesh: null, grants: [], revokedGrants: [] };
+const EMPTY_STATE: TrustState = { version: 3, identityKey: null, sealKey: null, daemonToken: null, mesh: null, grants: [], revokedGrants: [] };
 
 /** What one paired computer hands another: the mesh, key and all. Pairing is full trust. */
 export interface MeshHandover {
@@ -204,6 +219,7 @@ export interface GrantView {
 interface Mesh extends MeshState {
     secret: string;
     endorsed: boolean;
+    endorsement: Endorsement | null;
     left: string[];
     rotatedHere: boolean;
 }
@@ -213,6 +229,7 @@ export class CloudTrustStore {
     private state: TrustState;
     private mesh: Mesh | null = null;
     private identity: DaemonIdentityKeyPair | null = null;
+    private seal: SealKey | null = null;
     private ownComputerId: string | null = null;
     private loading: Promise<void> | null = null;
     /** every mesh change waits its turn, so two never interleave */
@@ -240,7 +257,7 @@ export class CloudTrustStore {
     private unreadable: TrustRefusal | null = null;
 
     private unreadableFile(err: unknown): TrustRefusal {
-        return new TrustRefusal("trust_unreadable", `Paperboard Cloud is off: ${this.filePath} can't be read (${err instanceof Error ? err.message : String(err)})`);
+        return new TrustRefusal("trust_unreadable", `${this.filePath} can't be read (${err instanceof Error ? err.message : String(err)})`);
     }
 
     /** Loads the identity key and the mesh, making each the first time. Everything else waits for it. */
@@ -254,6 +271,7 @@ export class CloudTrustStore {
     private async load(): Promise<void> {
         if (this.unreadable) throw this.unreadable;
         this.identity = await this.loadIdentity();
+        this.seal = await this.loadSealKey();
         this.ownComputerId = await computerIdOf(this.identity.publicKeyBase64Url);
         this.ownToken();
         // nothing else touches the mesh before this: every change waits for ready()
@@ -267,7 +285,7 @@ export class CloudTrustStore {
             }
             return;
         }
-        await this.#take({ ...(await MeshKey.create()), secret: freshSecret(), endorsed: false, left: [], rotatedHere: false });
+        await this.#take({ ...(await MeshKey.create()), secret: freshSecret(), endorsed: false, endorsement: null, left: [], rotatedHere: false });
     }
 
     // ── identity ──
@@ -284,6 +302,12 @@ export class CloudTrustStore {
 
     daemonToken(): string {
         return this.ownToken();
+    }
+
+    /** what this computer publishes for a rotation to be sealed to it. Only after ready(). */
+    sealPublicKey(): string {
+        if (!this.seal) throw new Error("The Cloud trust store isn't loaded yet");
+        return this.seal.publicKey;
     }
 
     daemonTokenHash(): string {
@@ -385,7 +409,8 @@ export class CloudTrustStore {
             if (record.controllers.length >= MESH_PASSKEYS_MAX && !record.controllers.some((c) => c.credentialId === controller.credentialId)) {
                 throw new TrustRefusal("too_many_passkeys", `A computer trusts at most ${MESH_PASSKEYS_MAX} passkeys`);
             }
-            await this.#take({ ...mesh, record: await mesh.meshKey.link(mesh.record, approval, accountId), endorsed: true });
+            const { endorsement } = Verified.expect(approval, "link_approval");
+            await this.#take({ ...mesh, record: await mesh.meshKey.link(mesh.record, approval, accountId), endorsed: true, endorsement });
         });
         return approval;
     }
@@ -427,7 +452,7 @@ export class CloudTrustStore {
             const h = decode(meshHandover, handed, "mesh");
             const meshKey = await MeshKey.fromPairing(h.key);
             const record = await verifyLinkRecord({ signed: untrusted(h.record), meshKey });
-            const offered: Mesh = { meshKey, record, secret: h.secret, endorsed: h.endorsed, left: h.left, rotatedHere: false };
+            const offered: Mesh = { meshKey, record, secret: h.secret, endorsed: h.endorsed, endorsement: null, left: h.left, rotatedHere: false };
             const mine = this.current();
             let changed = this.takeRevocations(h.revokedGrants);
             const mineId = mine.meshKey.meshId;
@@ -480,6 +505,40 @@ export class CloudTrustStore {
         });
     }
 
+    /**
+     * A rotation of this mesh another computer sealed to this one, as Cloud
+     * handed it over: the door opens it only with a passkey endorsement of the
+     * new mesh by one this mesh trusts, and it settles as a paired computer's
+     * would. A rotation this computer already holds, or one it moved past,
+     * isn't opened. Whether anything changed.
+     */
+    takeRotation(sealed: Untrusted): Promise<boolean> {
+        return this.serial(async () => {
+            const mine = this.current();
+            const offeredId = decode(sealedRotation, sealed, "rotation").meshId;
+            const { lineage } = Verified.expect(mine.record, "link_record").record;
+            if (offeredId === mine.meshKey.meshId || lineage.includes(offeredId) || mine.left.includes(offeredId)) return false;
+            const opened = await openMeshRotation({ sealed, sealKey: this.ownSeal(), current: mine.record });
+            const { from, meshId } = Verified.expect(opened.rotation, "mesh_rotation");
+            if (from !== mine.meshKey.meshId || meshId !== opened.mesh.meshKey.meshId) throw new CloudContractError("wrong_target", "rotation", "a rotation for another mesh");
+            const offered: Mesh = { ...opened.mesh, secret: opened.secret, endorsed: true, endorsement: opened.endorsement, left: mine.left, rotatedHere: false };
+            const settled = await settleMesh(mine, offered);
+            if (settled.kept === "current") return false;
+            await this.#take({ ...(settled.meshKey.meshId === mine.meshKey.meshId ? mine : offered), record: settled.record });
+            // this computer's own unpair was in the rotation that lost: it holds only if the winner rotates again
+            if (settled.lostRotation && mine.rotatedHere) await this.rotateNow();
+            return true;
+        });
+    }
+
+    /** The mesh this computer rotated to, sealed to a computer's published seal key; null until a passkey endorsed it here. */
+    async sealRotation(to: string): Promise<SealedRotation | null> {
+        await this.ready();
+        const mesh = this.current();
+        if (!mesh.endorsement || mesh.endorsement.meshId !== mesh.meshKey.meshId) return null;
+        return sealMeshRotation({ to, mesh, secret: mesh.secret, endorsement: mesh.endorsement });
+    }
+
     private async adoptUnrelated(offered: Mesh, mine: Mesh): Promise<boolean> {
         await this.#take({ ...offered, left: mergeLeft(offered.left, mine.left, [mine.meshKey.meshId]) });
         return true;
@@ -497,14 +556,14 @@ export class CloudTrustStore {
     private async rotateNow(): Promise<void> {
         const mesh = this.current();
         const next = await mesh.meshKey.rotate(mesh.record);
-        await this.#take({ ...next, secret: freshSecret(), endorsed: false, left: mesh.left, rotatedHere: true });
+        await this.#take({ ...next, secret: freshSecret(), endorsed: false, endorsement: null, left: mesh.left, rotatedHere: true });
     }
 
     /** This computer left its mesh: it starts a lone, unlinked one. */
     resetMesh(): Promise<void> {
         return this.serial(async () => {
             const mesh = this.current();
-            await this.#take({ ...(await MeshKey.create()), secret: freshSecret(), endorsed: false, left: mergeLeft(mesh.left, [], [mesh.meshKey.meshId]), rotatedHere: false });
+            await this.#take({ ...(await MeshKey.create()), secret: freshSecret(), endorsed: false, endorsement: null, left: mergeLeft(mesh.left, [], [mesh.meshKey.meshId]), rotatedHere: false });
         });
     }
 
@@ -622,6 +681,7 @@ export class CloudTrustStore {
             secret: mesh.secret,
             record: structuredClone(signed),
             endorsed: mesh.endorsed,
+            endorsement: mesh.endorsement && structuredClone(mesh.endorsement),
             left: [...mesh.left],
             rotatedHere: mesh.rotatedHere,
         };
@@ -644,6 +704,26 @@ export class CloudTrustStore {
             }
         }
         this.state = next;
+    }
+
+    private ownSeal(): SealKey {
+        if (!this.seal) throw new Error("The Cloud trust store isn't loaded yet");
+        return this.seal;
+    }
+
+    private async loadSealKey(): Promise<SealKey> {
+        const kept = this.state.sealKey;
+        if (kept) {
+            try {
+                return await SealKey.fromStored(kept);
+            } catch (err) {
+                this.unreadable = this.unreadableFile(err);
+                throw this.unreadable;
+            }
+        }
+        const made = await SealKey.create();
+        this.commit({ ...this.state, sealKey: made.export() });
+        return made;
     }
 
     private ownToken(): string {
@@ -690,7 +770,7 @@ function readTrustFile(file: string): TrustState {
 async function meshFrom(stored: StoredMesh): Promise<Mesh> {
     const meshKey = await MeshKey.fromPairing(stored.key);
     const record = await verifyLinkRecord({ signed: untrusted(stored.record), meshKey });
-    return { meshKey, record, secret: stored.secret, endorsed: stored.endorsed, left: [...stored.left], rotatedHere: stored.rotatedHere };
+    return { meshKey, record, secret: stored.secret, endorsed: stored.endorsed, endorsement: stored.endorsement, left: [...stored.left], rotatedHere: stored.rotatedHere };
 }
 
 function mergeLeft(a: readonly string[], b: readonly string[], add: readonly string[]): string[] {

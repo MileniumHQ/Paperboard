@@ -259,7 +259,7 @@ describe("Cloud's answers never erase trust", () => {
         const identity = await store.getIdentityKeyPair();
         const self = {
             name: "Desk",
-            cloud: { identityPublicKey: identity.publicKeyBase64Url, daemonTokenHash: store.daemonTokenHash(), os: "linux", arch: "x64", daemonVersion: "1.0.0" },
+            cloud: { identityPublicKey: identity.publicKeyBase64Url, daemonTokenHash: store.daemonTokenHash(), sealPublicKey: store.sealPublicKey(), os: "linux", arch: "x64", daemonVersion: "1.0.0" },
         };
         const link = new CloudMeshLink({
             trustStore: store,
@@ -545,14 +545,16 @@ describe("trust through Cloud alone", () => {
         await linkGenuinely(a, laptop, device);
         await hand(a, b, "join");
         const meshId = a.meshView().meshId;
-        // Cloud keeps one envelope per computer
+        // Cloud keeps one envelope per computer, and the rotations sealed to b
         const kept = new Map<string, unknown>();
+        const rotations: unknown[] = [];
         const facts = lyingCloud({
             [`PUT /v1/mesh/${meshId}/facts`]: (body) => {
                 kept.set((body as { computerId: string }).computerId, body);
                 return { ok: true };
             },
             [`GET /v1/mesh/${meshId}/facts`]: () => ({ envelopes: [...kept.values()] }),
+            [`GET /v1/computers/${b.computerId()}/rotations`]: () => ({ rotations }),
         });
         clouds.push(facts);
         const toFacts = (url: string | URL | Request, init?: RequestInit) => fetch(String(url).replace(device.cloud.url, facts.url), init);
@@ -572,7 +574,7 @@ describe("trust through Cloud alone", () => {
         /** an envelope a's own keys seal, as if a said it: only a's computer could make one */
         const sayAsA = async (facts: unknown) =>
             sealMeshFacts({ meshId, computerId: a.computerId(), version: Date.now() + 1_000_000, now: Date.now(), meshSecret: a.meshSecretBytes(), identityKey: (await a.getIdentityKeyPair()).privateKey, facts });
-        return { a, b, owner, laptop, kept, facts, meshId, cloudOrigin: device.cloud.url, syncA: sync(dirA, a), syncB: sync(dirB, b), sayAsA };
+        return { a, b, dirB, owner, laptop, device, kept, rotations, facts, meshId, cloudOrigin: device.cloud.url, syncA: sync(dirA, a), syncB: sync(dirB, b), sayAsA };
     }
     const controllersOf = async (store: CloudTrustStore) => (await store.link())?.controllers.map((c) => c.credentialId).sort() ?? null;
 
@@ -630,5 +632,74 @@ describe("trust through Cloud alone", () => {
             expect(rejected).toBe(1);
         }
         expect(await controllersOf(b)).not.toContain(laptop.credentialId);
+    });
+
+    test("a rotation reaches a computer that meets the others only through Cloud, once a passkey endorses it", async () => {
+        const { a, b, dirB, owner, device, rotations, facts, syncB } = await overCloud();
+        const gone = await freshStore();
+        await hand(a, gone, "join");
+        const route = `GET /v1/computers/${b.computerId()}/rotations`;
+        await a.rotateMesh();
+        // nothing to seal until a passkey endorses the new mesh, on a or on the computer taken out
+        expect(await a.sealRotation(b.sealPublicKey())).toBeNull();
+        await gone.rotateMesh();
+        expect(await gone.sealRotation(b.sealPublicKey())).toBeNull();
+
+        await linkGenuinely(a, owner, device);
+        const sealed = await a.sealRotation(b.sealPublicKey());
+        expect(sealed).not.toBeNull();
+
+        // held back: b stays on the old mesh
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
+        rotations.push(sealed);
+        facts.lie(route, lies.set("rotations", []));
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
+
+        expect(await syncB.takeRotations()).toBe(true);
+        expect(b.meshView().meshId).toBe(a.meshView().meshId);
+        expect(b.meshSecretBytes()).toEqual(a.meshSecretBytes());
+        expect(b.needsEndorsement()).toBe(false);
+        // kept across a restart, with the same key to seal the next one to
+        const restarted = await freshStore(dirB);
+        expect(await trustOf(restarted)).toEqual(await trustOf(b));
+        expect(restarted.sealPublicKey()).toBe(b.sealPublicKey());
+
+        // replayed, as it was or after the mesh moved on again
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
+        await a.rotateMesh();
+        await linkGenuinely(a, owner, device);
+        rotations.splice(0, rotations.length, await a.sealRotation(b.sealPublicKey()));
+        expect(await syncB.takeRotations()).toBe(true);
+        rotations.splice(0, rotations.length, sealed);
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
+    });
+});
+
+describe("the mesh facts file", () => {
+    test("one that won't read keeps Cloud off and is never written over", async () => {
+        const dir = dataDir();
+        const store = await freshStore(dir);
+        const file = path.join(dir, "local", MESH_FACTS_FILE);
+        fs.writeFileSync(file, "{\"own\": 3, \"pee");
+        const bytes = fs.readFileSync(file);
+        let fetched = 0;
+        const sync = new CloudMeshSync({
+            dir: path.join(dir, "local"),
+            trustStore: store,
+            getLocalFacts: () => [],
+            mergePeerFacts: () => false,
+            peerIdentityKey: async () => null,
+            fetchImpl: (async () => {
+                fetched++;
+                return Response.json({});
+            }) as unknown as typeof fetch,
+        });
+        expect(sync.unreadable?.code).toBe("trust_unreadable");
+        sync.start();
+        sync.stop();
+        expect(await refusalOf(() => sync.pushNow(APP))).toBe("trust_unreadable");
+        expect(() => sync.listedWith({ cloudOrigin: APP, meshId: store.meshView().meshId })).toThrow(TrustRefusal);
+        expect(fetched).toBe(0);
+        expect(fs.readFileSync(file)).toEqual(bytes);
     });
 });

@@ -1,10 +1,13 @@
 // Has Cloud list every computer of the mesh while it is linked and this
 // computer's relay is up (DaemonCloud starts and stops it with the relay),
 // each with the mesh key's certificate for its identity key, and take off the
-// ones removed.
+// ones removed. After an unpair, the computer that rotated the mesh also
+// leaves the new mesh with Cloud for each computer that stays, sealed to its
+// published seal key (the door's sealMeshRotation), so computers that meet
+// only through Cloud move too.
 // Cloud's answer grants nothing and takes nothing: a refusal is tried again
 // later, and never changes what this computer trusts.
-import { cloudError, decode, readJsonResponse, type ComputerListing } from "@mileniumhq/paperapi/cloud/trust";
+import { cloudError, decode, readJsonResponse, type ComputerListing, type SealedRotation, Verified } from "@mileniumhq/paperapi/cloud/trust";
 import { logger } from "../core/logger";
 import { unrefTimer } from "../core/storage";
 import type { CloudFacts } from "../peers/cloudLine";
@@ -110,20 +113,37 @@ export class CloudMeshLink {
         return (await this.listings(link)).own;
     }
 
-    private async listings(link: LinkView): Promise<{ own: ComputerListing; computers: ComputerListing[]; removed: string[] }> {
+    private async listings(link: LinkView): Promise<{ own: ComputerListing; computers: ComputerListing[]; removed: string[]; sealTo: Map<string, string> }> {
         const ownId = link.computerId;
         const self = await this.opts.own();
         const own = await this.listing(link, ownId, self.name, self.cloud);
         const computers: ComputerListing[] = [own];
         const removed: string[] = [];
+        const sealTo = new Map<string, string>();
         for (const computer of this.opts.computers()) {
             if (!computer.cloud) continue;
             const computerId = await computerIdOf(computer.cloud.identityPublicKey);
             if (computerId === ownId) continue;
-            if (computer.gone) removed.push(computerId);
-            else computers.push(await this.listing(link, computerId, computer.name, computer.cloud));
+            if (computer.gone) {
+                removed.push(computerId);
+                continue;
+            }
+            computers.push(await this.listing(link, computerId, computer.name, computer.cloud));
+            sealTo.set(computerId, computer.cloud.sealPublicKey);
         }
-        return { own, computers, removed: removed.filter((id) => !computers.some((c) => c.computerId === id)) };
+        return { own, computers, removed: removed.filter((id) => !computers.some((c) => c.computerId === id)), sealTo };
+    }
+
+    /** a rotated mesh, sealed to each computer listed with it; none until a passkey endorsed it here */
+    private async rotations(link: LinkView, sealTo: Map<string, string>): Promise<Array<{ computerId: string; rotation: SealedRotation }>> {
+        if (Verified.expect(link.record, "link_record").record.lineage.length === 0) return [];
+        const sealed: Array<{ computerId: string; rotation: SealedRotation }> = [];
+        for (const [computerId, to] of [...sealTo].sort(([a], [b]) => (a < b ? -1 : 1))) {
+            const rotation = await this.opts.trustStore.sealRotation(to);
+            if (!rotation) return [];
+            sealed.push({ computerId, rotation });
+        }
+        return sealed;
     }
 
     private async listing(link: LinkView, computerId: string, name: string, cloud: CloudFacts): Promise<ComputerListing> {
@@ -149,12 +169,13 @@ export class CloudMeshLink {
         const link = await trustStore.link();
         // a passkey endorses a rotated mesh before Cloud knows it
         if (!link || !link.endorsed) return;
-        const { computers, removed } = await this.listings(link);
+        const { computers, removed, sealTo } = await this.listings(link);
         computers.sort((a, b) => (a.computerId < b.computerId ? -1 : 1));
         removed.sort();
-        const body = JSON.stringify({ computers, removed });
-        const sending = `${link.target.cloudOrigin}\n${link.meshId}\n${body}`;
+        // each seal is fresh, so the listing and who it's sealed to say whether anything is new
+        const sending = `${link.target.cloudOrigin}\n${link.meshId}\n${JSON.stringify({ computers, removed, sealTo: [...sealTo].sort() })}`;
         if (sending === this.sent) return;
+        const body = JSON.stringify({ computers, removed, rotations: await this.rotations(link, sealTo) });
 
         const res = await (this.opts.fetchImpl ?? fetch)(`${link.target.cloudOrigin}/v1/meshes/${encodeURIComponent(link.meshId)}/computers`, {
             method: "POST",
@@ -170,13 +191,21 @@ export class CloudMeshLink {
     }
 }
 
+/** Cloud turned a request down; the status says how */
+export class CloudRefused extends Error {
+    constructor(readonly status: number, message: string) {
+        super(message);
+        this.name = "CloudRefused";
+    }
+}
+
 /** an Error saying what Cloud refused, from its answer as far as it can be read */
-export async function cloudRefusal(res: Response): Promise<Error> {
+export async function cloudRefusal(res: Response): Promise<CloudRefused> {
     let said = "";
     try {
         said = `: ${decode(cloudError, await readJsonResponse(res, ERROR_BODY_MAX), "error").error}`;
     } catch {
         // quiet: an answer that isn't Cloud's error shape is said by its status alone
     }
-    return new Error(`Paperboard Cloud answered ${res.status}${said}`);
+    return new CloudRefused(res.status, `Paperboard Cloud answered ${res.status}${said}`);
 }

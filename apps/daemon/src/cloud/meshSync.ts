@@ -13,23 +13,53 @@
 //
 // A peer's record and revocations are taken the way a paired computer's are
 // (the trust store's takeRecord), so an unlink, a removed passkey or a
-// revoked grant reaches computers that only meet through Cloud.
+// revoked grant reaches computers that only meet through Cloud. Before that,
+// each sync takes the rotations other computers sealed to this one
+// (GET /v1/computers/:id/rotations, the trust store's takeRotation), so an
+// unpair moves computers that only meet through Cloud to the new mesh.
+//
+// The versions file is what keeps Cloud from replaying an old envelope: a
+// missing one starts fresh, but one that's there and won't read keeps Cloud
+// off (trust_unreadable) and is never written over.
 
+import * as fs from "fs";
 import * as path from "path";
 import type { CloudMeshFactEnvelope } from "@mileniumhq/paperapi/cloud";
-import { bool, type Codec, decode, int, list, meshFactEnvelope, object, openMeshFacts, optional, readJsonResponse, sealMeshFacts, text, untrusted } from "@mileniumhq/paperapi/cloud/trust";
+import {
+    bool,
+    CloudContractError,
+    type Codec,
+    decode,
+    id,
+    int,
+    list,
+    meshFactEnvelope,
+    object,
+    openMeshFacts,
+    optional,
+    origin,
+    parseJson,
+    readJsonResponse,
+    sealMeshFacts,
+    text,
+    type Untrusted,
+    untrusted,
+} from "@mileniumhq/paperapi/cloud/trust";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { logger } from "../core/logger";
-import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
+import { unrefTimer, writeJsonAtomicSync } from "../core/storage";
 import { ensurePrivateDir } from "../core/paths";
 import { type CloudFetch, cloudRefusal } from "./meshLink";
-import type { CloudTrustStore } from "./trustStore";
+import { type CloudTrustStore, TrustRefusal } from "./trustStore";
 
 export const MESH_FACTS_FILE = "mesh_facts.json";
 const DEFAULT_SYNC_INTERVAL_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const ENVELOPES_MAX = 256;
 const ANSWER_MAX_BYTES = 32 * 1024 * 1024;
+const STATE_MAX_BYTES = 1024 * 1024;
+const ROTATIONS_MAX = 16;
+const LISTED_MAX = 16;
 
 export interface MeshFactsPayload {
     lines: SharedLine[];
@@ -39,6 +69,8 @@ export interface MeshFactsPayload {
 }
 
 const pullAnswer = object({ envelopes: list(meshFactEnvelope, ENVELOPES_MAX) });
+// each one is the trust store's to read
+const rotationsAnswer = object({ rotations: list((value): Untrusted => untrusted(value), ROTATIONS_MAX) });
 
 // a line's shape; whether it can stand is the shared list's to judge (SharedList.allows)
 const lineFields = object({ key: text(256), value: (value) => value, by: text(128, 0), count: int(1), life: int(1), gone: optional(bool) });
@@ -53,16 +85,42 @@ const payloadCodec: Codec<MeshFactsPayload> = object({
     revokedGrants: (value) => value,
 });
 
+/** a Cloud this computer is listed with, and the mesh it was listed in there */
+export interface Listing {
+    cloudOrigin: string;
+    meshId: string;
+}
+
 interface Versions {
     /** the highest version this computer numbered its own facts with */
     own: number;
     /** the highest version taken from each peer, by Cloud computer id */
     peers: Record<string, number>;
+    /** the Clouds this computer is listed with: the one it's linked to, and any it still has to leave */
+    listed: Listing[];
 }
 
-function isVersions(value: unknown): value is Versions {
-    return isRecord(value) && Number.isSafeInteger(value.own) && isRecord(value.peers)
-        && Object.values(value.peers).every((v) => Number.isSafeInteger(v));
+const version: Codec<number> = int(0);
+const peerVersions: Codec<Record<string, number>> = (value, path) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) throw new CloudContractError("malformed", path, "not an object");
+    return Object.fromEntries(Object.entries(value).map(([computerId, v]) => [id(computerId, `${path}.key`), version(v, `${path}.${computerId}`)]));
+};
+const versionsCodec: Codec<Versions> = object({
+    own: version,
+    peers: peerVersions,
+    listed: list(object({ cloudOrigin: origin, meshId: id }), LISTED_MAX),
+});
+
+/** the versions file as kept; a missing one is fresh, and one that won't read throws */
+function readVersions(file: string): Versions {
+    let raw: string;
+    try {
+        raw = fs.readFileSync(file, "utf8");
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return { own: 0, peers: {}, listed: [] };
+        throw err;
+    }
+    return decode(versionsCodec, parseJson(raw, STATE_MAX_BYTES), "versions");
 }
 
 export interface CloudMeshSyncOptions {
@@ -87,6 +145,8 @@ export interface MeshPullResult {
 export class CloudMeshSync {
     private readonly file: string;
     private versions: Versions;
+    /** why the versions file can't be used: Cloud stays off until someone fixes or removes it */
+    readonly unreadable: TrustRefusal | null = null;
     private timer: ReturnType<typeof setInterval> | null = null;
     private running = false;
     private generation = 0;
@@ -95,12 +155,20 @@ export class CloudMeshSync {
     constructor(private readonly opts: CloudMeshSyncOptions) {
         ensurePrivateDir(opts.dir);
         this.file = path.join(opts.dir, MESH_FACTS_FILE);
-        this.versions = readStateFileSync<Versions>(this.file, { own: 0, peers: {} }, "mesh facts", isVersions);
+        try {
+            this.versions = readVersions(this.file);
+        } catch (err) {
+            this.versions = { own: 0, peers: {}, listed: [] };
+            this.unreadable = new TrustRefusal(
+                "trust_unreadable",
+                `${this.file} can't be read (${err instanceof Error ? err.message : String(err)})`,
+            );
+        }
         this.fetchImpl = opts.fetchImpl ?? fetch;
     }
 
     start(): void {
-        if (this.running) return;
+        if (this.running || this.unreadable) return;
         this.running = true;
         const tick = () => {
             if (!this.opts.trustStore.isLinked() || this.opts.trustStore.needsEndorsement()) return;
@@ -122,8 +190,28 @@ export class CloudMeshSync {
     }
 
     private save(next: Versions): void {
+        if (this.unreadable) throw this.unreadable;
         writeJsonAtomicSync(this.file, next, { mode: 0o600 });
         this.versions = next;
+    }
+
+    /** the Clouds this computer is listed with, oldest first */
+    listings(): Listing[] {
+        return this.versions.listed.map((l) => ({ ...l }));
+    }
+
+    /** remembers that this computer is listed with a Cloud, in this mesh; kept across restarts so it's left after an unlink */
+    listedWith(listing: Listing): void {
+        const now = this.versions.listed.find((l) => l.cloudOrigin === listing.cloudOrigin);
+        if (now?.meshId === listing.meshId) return;
+        const listed = [...this.versions.listed.filter((l) => l.cloudOrigin !== listing.cloudOrigin), { ...listing }].slice(-LISTED_MAX);
+        this.save({ ...this.versions, listed });
+    }
+
+    /** forgets a Cloud once this computer's listing is off it */
+    left(cloudOrigin: string): void {
+        if (!this.versions.listed.some((l) => l.cloudOrigin === cloudOrigin)) return;
+        this.save({ ...this.versions, listed: this.versions.listed.filter((l) => l.cloudOrigin !== cloudOrigin) });
     }
 
     /** the next version of this computer's own facts: past every one it used, even if the clock went back */
@@ -211,7 +299,34 @@ export class CloudMeshSync {
         return result;
     }
 
+    /**
+     * Takes the rotations other computers sealed to this one, until one moves
+     * it to a new mesh (the sync then starts over for that mesh). Whether one did.
+     */
+    async takeRotations(): Promise<boolean> {
+        const link = await this.opts.trustStore.link();
+        if (!link) throw new Error("This computer isn't linked to Paperboard Cloud");
+        const res = await this.fetchImpl(`${link.target.cloudOrigin}/v1/computers/${encodeURIComponent(link.computerId)}/rotations`, {
+            method: "GET",
+            redirect: "error",
+            headers: { Authorization: `Bearer ${this.opts.trustStore.daemonToken()}` },
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        if (!res.ok) throw await cloudRefusal(res);
+        const { rotations } = decode(rotationsAnswer, await readJsonResponse(res, ANSWER_MAX_BYTES), "rotations");
+        for (const rotation of rotations) {
+            try {
+                if (await this.opts.trustStore.takeRotation(rotation)) return true;
+            } catch (err) {
+                // quiet: Cloud handed one that doesn't open or isn't endorsed by a passkey this mesh trusts; it changes nothing
+                logger.warn("[CloudMeshSync] left out a rotation:", err instanceof Error ? err.message : String(err));
+            }
+        }
+        return false;
+    }
+
     async syncOnce(): Promise<MeshPullResult> {
+        if (await this.takeRotations()) return { applied: 0, rejected: 0, changed: true };
         await this.pushNow();
         return this.pullNow();
     }
