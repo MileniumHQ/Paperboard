@@ -104,7 +104,6 @@ interface StoredMesh {
     endorsed: boolean;
     /** that touch, kept by the computer that made the mesh's rotation, to seal to the others */
     endorsement: Endorsement | null;
-    /** unrelated meshes this computer's mesh took the place of, oldest first (a rotation's are in its record's lineage) */
     /** this mesh is a rotation this computer made for an unpair: if another rotation wins, it rotates again */
     rotatedHere: boolean;
 }
