@@ -6,12 +6,12 @@ import { logger } from "daemon/core/logger";
 import { PAPERCRANE_MDNS_TYPE } from "daemon/system/discovery";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import type { DiscoveredComputer } from "../../shared/shellContract";
-import { computerIcon } from "@mileniumhq/paperapi/protocol";
-import type { ComputerIcon } from "@mileniumhq/paperapi";
+import { isComputerIcon } from "@mileniumhq/paperapi/protocol";
+import type { PaperSymbol } from "@mileniumhq/paperapi";
 import { t } from "../../shared/lang";
 
 // a server from before it said what kind of computer it is: its system's own
-const OS_ICONS: Record<string, ComputerIcon> = { darwin: "desktop_mac", win32: "desktop_windows", linux: "computer" };
+const OS_ICONS: Record<string, PaperSymbol> = { darwin: "desktop_mac", win32: "desktop_windows", linux: "computer" };
 
 interface DiscoveredEntry extends DiscoveredComputer {
     fqdn: string;
@@ -130,6 +130,11 @@ export class DiscoveryService extends EventEmitter {
             );
             return false;
         }
+        const icon = service?.txt?.icon;
+        if (service?.txt && Object.hasOwn(service.txt, "icon") && !isComputerIcon(icon)) {
+            logger.warn("[Discovery] rejecting an announcement with an invalid computer icon");
+            return false;
+        }
         this.confirming?.seen.add(key);
         const entry: DiscoveredEntry = {
             id: key,
@@ -156,7 +161,7 @@ export class DiscoveryService extends EventEmitter {
                 typeof service?.txt?.os === "string"
                     ? service.txt.os
                     : undefined,
-            icon: typeof service?.txt?.icon === "string" ? computerIcon(service.txt.icon) : (OS_ICONS[service?.txt?.os] ?? computerIcon(undefined)),
+            icon: icon ?? (Object.hasOwn(OS_ICONS, service?.txt?.os) ? OS_ICONS[service.txt.os]! : "indeterminate_question_box"),
             fqdn: typeof service?.fqdn === "string" ? service.fqdn : key,
         };
         this.services.set(key, entry);

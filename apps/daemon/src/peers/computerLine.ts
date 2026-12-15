@@ -1,8 +1,8 @@
 // What the shared list says of a computer: "computer/" and its certificate's
 // fingerprint, its name, and where it was reached.
 import * as crypto from "crypto";
-import type { ComputerIcon } from "@mileniumhq/paperapi";
-import type { SharedLine } from "@mileniumhq/paperapi/protocol";
+import type { PaperSymbol } from "@mileniumhq/paperapi";
+import { isComputerIcon, type SharedLine } from "@mileniumhq/paperapi/protocol";
 import { certFingerprint } from "../security/pinnedTls";
 import { isLoopbackHost } from "../system/discovery";
 
@@ -12,8 +12,10 @@ export interface ComputerFacts {
     port: number;
     /** where it was reached, newest first, at most HOSTS_MAX */
     hosts: string[];
-    /** what kind it is, once it said */
-    icon?: ComputerIcon;
+    /** the chosen symbol, separate so another computer can reset it even while this one is offline */
+    customIcon?: PaperSymbol | null;
+    /** the detected icon, once it said */
+    icon?: PaperSymbol;
 }
 
 const PREFIX = "computer/";
@@ -31,13 +33,13 @@ export const factsIn = (line: SharedLine): ComputerFacts => line.value as Comput
 /** Whether a line of the list can stand: a computer's has to carry the certificate it is named after. */
 export function makesSense(line: SharedLine): boolean {
     if (!isComputerLine(line)) return true;
-    const { name, cert, port, hosts, icon } = (line.value ?? {}) as Partial<ComputerFacts>;
+    const { name, cert, port, hosts, icon, customIcon } = (line.value ?? {}) as Partial<ComputerFacts>;
     if (typeof name !== "string" || !name || name.length > 256) return false;
     if (typeof cert !== "string" || cert.length > 8192) return false;
     if (!Number.isInteger(port) || port! < 1 || port! > 65535) return false;
     if (!Array.isArray(hosts) || hosts.length > HOSTS_MAX || hosts.some((host) => typeof host !== "string" || !host || host.length > 256)) return false;
-    // an icon is drawn by its name, so nothing else is let through
-    if (icon !== undefined && (typeof icon !== "string" || !/^[a-z_]{1,64}$/.test(icon))) return false;
+    if (icon !== undefined && !isComputerIcon(icon)) return false;
+    if (customIcon !== undefined && customIcon !== null && !isComputerIcon(customIcon)) return false;
     try {
         const key = new crypto.X509Certificate(cert).publicKey;
         return printOf(cert) === printIn(line) && key.asymmetricKeyDetails?.namedCurve === "prime256v1";

@@ -1,6 +1,7 @@
 // The Blocks editor for one project: a top bar with its name, menus, its
-// switch, Stop and Run, then the Library (a rail of categories, and the
-// chosen one's blocks in Blockly's flyout) and the canvas, with a dock under
+// switch, Stop and Run, then the Library (a rail of categories that always
+// shows, and the chosen one's blocks in Blockly's flyout, which a category
+// opens) and the canvas, with a dock under
 // it for the run log. A one-off failure is a toast; flows that can't load
 // say why over the canvas. Edits save as you make them; the service runs
 // the flows.
@@ -80,7 +81,6 @@ export default function Editor(props: {
     const state = () => place()?.state ?? blocksContract.state.initial;
     let host!: HTMLDivElement;
     let trashTile!: HTMLDivElement;
-    let expandButton!: HTMLDivElement;
     const [trash, setTrash] = createSignal<TrashState>({ dragging: false, over: false });
     let workspace: Blockly.WorkspaceSvg | undefined;
     // the Library is collapsed as the person chose, or else while the editor is too narrow
@@ -120,8 +120,8 @@ export default function Editor(props: {
             showRunProgress();
         },
         needsPreview: () => props.project().preview === null,
-        // a gap in, and under the Library's button when it's collapsed
-        start: () => ({ left: uiGap(), top: collapsed() ? expandButton.offsetTop + expandButton.offsetHeight + uiGap() : uiGap() }),
+        // a gap in
+        start: () => ({ left: uiGap(), top: uiGap() }),
     });
     // Try again waits on the load it started; a load that fails says why over the canvas
     const [loadingAgain, setLoadingAgain] = createSignal(false);
@@ -366,9 +366,15 @@ export default function Editor(props: {
         }),
     );
 
-    // the Library is hidden while it's collapsed, and while the flows couldn't be loaded
+    // the Library's list is hidden while it's collapsed, and the whole Library while the flows couldn't be loaded
     const libraryShown = () => !collapsed() && !flows.loadError();
-    // the list (Blockly's) moves in and out with the rail and the header (PaperPresence):
+    // a category on the rail opens its blocks, and the open one closes them again
+    const chooseCategory = (id: string) => {
+        const open = !collapsed() && id === library.selected();
+        library.choose(id);
+        setCollapsed(open);
+    };
+    // the list (Blockly's) moves in and out with the header (PaperPresence), from behind the rail:
     // it goes once its way out has played, and a newer open or collapse drops an older one's end
     let libraryMove = 0;
     let body!: HTMLDivElement;
@@ -401,8 +407,8 @@ export default function Editor(props: {
                 flyout.setShown(true);
                 resizeCanvas(workspace);
             }
-            // the whole Library moves its own width, the rail and the list together
-            body.style.setProperty("--library-slide", `${list.getBoundingClientRect().right - body.getBoundingClientRect().left}px`);
+            // the list and the header move their own width, out from the rail's edge
+            body.style.setProperty("--library-slide", `${list.getBoundingClientRect().right - host.getBoundingClientRect().left}px`);
             // read between the classes, so the way out doesn't pick up where the way in left off
             void getComputedStyle(list).animationName;
             for (const el of moving) el.classList.add(shown ? styles.libraryEnter! : styles.libraryExit!);
@@ -562,7 +568,7 @@ export default function Editor(props: {
                     /* where it runs, as its card says: with one computer there's nowhere else */
                     <Show when={props.projects.several()}>
                         <PaperFlex direction="row" align="center" gap="onefourth" title={t("editor.runsOn", { computer: props.project().computerName })}>
-                            <PaperIcon>{props.project().computerIcon}</PaperIcon>
+                            <PaperIcon symbol={props.project().computerIcon} />
                             <PaperText preset="section">{props.project().computerName}</PaperText>
                         </PaperFlex>
                     </Show>
@@ -673,9 +679,10 @@ export default function Editor(props: {
                 onClose={() => setDeleting(false)}
             />
             <div class={styles.body} ref={bodyRef}>
-                <PaperPresence when={libraryShown()} enterClass={styles.libraryEnter} exitClass={styles.libraryExit}>
-                    <LibraryRail builtins={library.builtins} panels={library.panels()} core={library.core()} selected={library.selected()} onSelect={library.choose} />
-                </PaperPresence>
+                <Show when={!flows.loadError()}>
+                    {/* no category is lit while the list is collapsed: none is open */}
+                    <LibraryRail builtins={library.builtins} panels={library.panels()} core={library.core()} selected={collapsed() ? "" : library.selected()} onSelect={chooseCategory} />
+                </Show>
                 <div class={styles.main}>
                     <div class={styles.stage}>
                         <div ref={host} class={styles.canvas} />
@@ -693,14 +700,6 @@ export default function Editor(props: {
                             )}
                         </Show>
                         <Show when={!flows.loadError()}>
-                            <Show when={collapsed()}>
-                                <div ref={expandButton} class={styles.expand}>
-                                    <PaperButton size="tiny" onClick={() => setCollapsed(false)} title={t("editor.openLibrary")}>
-                                        <PaperIcon>menu_open</PaperIcon>
-                                        {t("editor.library")}
-                                    </PaperButton>
-                                </div>
-                            </Show>
                             <PaperPresence when={!collapsed()} enterClass={styles.libraryEnter} exitClass={styles.libraryExit}>
                                 <LibraryHeader
                                     computers={libraryComputers()}

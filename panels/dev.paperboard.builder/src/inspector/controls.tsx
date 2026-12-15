@@ -21,7 +21,6 @@ import { ALIGNS, BACKGROUNDS, SPACINGS, type Choice, type PropSpec } from "../li
 import { GRADIENT_DIRECTIONS, isFill, isNavLinks, isRichText, isValueRef, type HexColor, type NavLink, type PropValue, type ValueDefinition } from "../lib/contract";
 import { isPicture, keepImage, pickImage, useImageUrl } from "../editor/images";
 import { RichTextField } from "../fields/RichTextField";
-import { IconField } from "../fields/IconField";
 import { ColorField } from "../fields/ColorField";
 import { accentHex, backgroundSwatches, isDark as isDarkColor, lighten } from "../canvas/look";
 import { useEditor } from "../editor";
@@ -92,7 +91,7 @@ export function PropControl(props: {
                 <PaperInput fullWidth label={label()} value={text()} onInput={(e) => props.set(e.currentTarget.value)} />
             </Match>
             <Match when={props.spec.control === "icon"}>
-                <IconField name={name()} label={label()} value={text()} optional={props.initial === ""} onChange={props.set} />
+                <IconControl label={label()} value={text()} optional={props.initial === ""} set={props.set} />
             </Match>
             <Match when={props.spec.control === "image"}>
                 <ImageControl label={label()} value={text()} optional={props.initial === ""} set={props.set} />
@@ -404,6 +403,27 @@ function NumberControl(props: { name: string; label: string; value: PropValue | 
                 />
             </Show>
         </PaperFlex>
+    );
+}
+
+/** An icon, an emoji or a monogram, picked in PaperUI's symbol picker. One that starts empty can go back to none. */
+function IconControl(props: { label: string; value: string; optional: boolean; set: (value: string) => void }) {
+    return (
+        <PaperInput
+            type="symbol"
+            fullWidth
+            label={props.label}
+            placeholder={t("inspector.noIcon")}
+            value={props.value}
+            onChange={(e) => props.set(e.currentTarget.value)}
+            action={
+                <Show when={props.optional && props.value}>
+                    <PaperButton variant="text" icon title={t("inspector.removeIcon")} aria-label={t("inspector.removeIcon")} onClick={() => props.set("")}>
+                        <PaperIcon>delete</PaperIcon>
+                    </PaperButton>
+                </Show>
+            }
+        />
     );
 }
 

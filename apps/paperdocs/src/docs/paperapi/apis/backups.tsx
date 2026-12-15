@@ -83,8 +83,8 @@ interface BackupLocation {
     kind: "local" | "computer" | "device" | "s3" | "gdrive" | "onedrive" | "dropbox";
     /** a computer's is its name */
     label: string;
-    /** what kind of computer it is, for one that is a computer */
-    icon?: ComputerIcon;
+    /** the chosen or detected symbol for a computer location */
+    icon?: PaperSymbol;
     /** where it is, for people: a folder, a bucket, an account */
     detail: string;
     /** false for computers, which are locations by being paired */

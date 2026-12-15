@@ -9,7 +9,7 @@ import * as path from "path";
 import * as crypto from "crypto";
 import { startPaperCraneServer, ServerInstance, DEFAULT_PORT } from "daemon";
 import { PROTOCOL_VERSION } from "daemon/core/protocol";
-import type { ProgressEvent, RpcAction, RpcParams, RpcResult } from "@mileniumhq/paperapi/protocol";
+import { isComputerIcon, type ProgressEvent, type RpcAction, type RpcParams, type RpcResult } from "@mileniumhq/paperapi/protocol";
 import {
     readCraneHandshake, verifyDaemonProof,
     DAEMON_CHALLENGE_HEADER, DAEMON_PROOF_TYPE,
@@ -440,7 +440,9 @@ export class PaperCraneConnection extends EventEmitter {
                     try {
                         // the daemon answers with what the computer is now: an OS
                         // upgrade since pairing shows on the next sign-in
-                        this.emit("facts", await this.request_("auth:verify", {}, AUTH_TIMEOUT_MS, ws));
+                        const facts = await this.request_("auth:verify", {}, AUTH_TIMEOUT_MS, ws);
+                        if (facts.icon !== undefined && !isComputerIcon(facts.icon)) throw new Error(t("connection.badIcon"));
+                        this.emit("facts", facts);
                     } catch (err) {
                         if (!current()) return superseded();
                         const reason = errorMessage(err);

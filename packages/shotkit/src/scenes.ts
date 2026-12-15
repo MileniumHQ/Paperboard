@@ -32,6 +32,8 @@ export interface Scene {
     frame?: "app" | "panel";
     /** the panel's store screenshot this scene is, numbered as in its manifest (store/<n>-<theme>.png) */
     store?: number;
+    /** runs after the group’s prepare on a stage shared only by this scene’s themes */
+    prepare?: Shots["prepare"];
     /** gets the stage to the screen, or none for Home as the app loads; the shot is taken once what moves has come to rest */
     go?(scene: SceneContext): Promise<void>;
 }

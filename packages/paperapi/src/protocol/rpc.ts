@@ -1,12 +1,13 @@
 // The daemon's RPC, declared once: each action's params shape (checked by the
 // daemon before its handler runs) and its typed result.
+import { isComputerIcon } from "../computerIcon";
 import { shape, type ObjectOf, type ObjectShape, type Shape } from "../shape";
 import type { WidgetDeclaration } from "../widgetManifest";
 import type { EndpointDeclarations, EndpointOwner } from "../endpointManifest";
 import type { BackupFolder, BackupLocation, BackupLocationUsage, BackupsAtLocation, BackupProgress, BackupRecord, FoundDrive, NewBackupLocation } from "../backups";
 import type { PortClaim, PortPolicy } from "../ports";
 import type { PanelProblem } from "../problemShape";
-import type { ComputerIcon, GpuInfo, IdentityPart, UsageReport } from "../system";
+import type { PaperSymbol, GpuInfo, IdentityPart, UsageReport } from "../system";
 import type { Device } from "../devices";
 import type { ListedFileEntry } from "../file";
 import type { InstalledPackageRecord, PendingPackageUpdate } from "../package";
@@ -15,6 +16,16 @@ import type { BlockSchema, BlockTemplateSchema } from "../blocksSchema";
 import type { InvalidPanel } from "../panels";
 import { LANGUAGES, type Language } from "../strings";
 import { anyText, configPath, envMap, flag, id, InvalidParamsError, list, numeric, object, opt, panelId, readValue, text, typed } from "./fields";
+
+/** Exchanged only on authenticated peer sync, never in replicated shared lines. */
+export interface PeerCloudKeys {
+    computerId: string;
+    cloudOrigin: string;
+    accountId: string;
+    identityPublicKey: string;
+    meshId: string;
+    meshSecret?: string;
+}
 
 /** The longest project picture: a data URL of a 256 KB server icon fits. */
 export const MAX_PROJECT_IMAGE = 512 * 1024;
@@ -109,7 +120,7 @@ export interface RpcOsFacts {
     machine?: IdentityPart;
     board?: string;
     operator?: IdentityPart;
-    icon?: ComputerIcon;
+    icon?: PaperSymbol;
 }
 
 // the .local name a computer says it answers to: a hint, kept only once its
@@ -167,6 +178,10 @@ export type SharedValues = Record<string, Record<string, unknown>>;
 
 /** A computer paired with this one: its certificate is who it is, its addresses only where. */
 export interface PeerRecord {
+    /** what it shows: the icon chosen for it, else the one its kind of computer has */
+    icon: PaperSymbol;
+    /** the icon someone chose for it; absent while it shows its kind's */
+    customIcon?: PaperSymbol;
     id: string;
     name: string;
     host: string;
@@ -182,6 +197,9 @@ export interface PeerRecord {
 }
 
 const nothing = object({});
+const computerSymbol: Shape<PaperSymbol> = {
+    check: (value, at) => isComputerIcon(value) ? null : `Invalid parameter: ${at} must be a computer symbol`,
+};
 const tcpPort = (): Shape<number> => ({
     check: (value, at) => (Number.isInteger(value) && (value as number) > 0 && (value as number) <= 65535 ? null : `Invalid parameter: ${at} must be a port`),
 });
@@ -378,12 +396,22 @@ export const RPC = {
     "peer:keep": { params: object({ answer: object({ lines: sharedLines(), fresh: flag() }), cert: text(8192), ...where }), host: true },
     // joined: the computer that took this one in before the pairing stopped, which is asked to forget it
     "peer:abandon": { params: object({ joined: opt(object({ cert: text(8192), ...where })) }), host: true },
+    "peer:set-icon": { params: object({ cert: opt(text(8192)), icon: shape.nullable(computerSymbol) }), host: true },
     "peer:rename": { params: object({ cert: opt(text(8192)), name: text(256) }), host: true },
     "peer:remove": { params: object({ cert: text(8192) }), host: true },
     "peer:moved": { params: object({ cert: text(8192), ...where }), host: true },
     "peer:group": { params: nothing, host: true },
     "peer:join": { params: object({ from: text(8192), lines: sharedLines() }), host: true },
-    "peer:sync": { params: object({ lines: sharedLines() }), host: true },
+    "peer:sync": {
+        params: object({
+            lines: sharedLines(),
+            cloud: opt(object({
+                cloudOrigin: text(2048), accountId: text(256), computerId: text(256), identityPublicKey: text(43),
+                meshId: text(256), meshSecret: opt(text(43)),
+            })),
+        }),
+        host: true,
+    },
     "peer:panels": { params: object({ fingerprints: shape.record(shape.text()) }), host: true },
     "peer:panel": { params: object({ panelId: panelId(), list: panelList() }), host: true },
     "peer:call-back": { params: nothing, host: true },
@@ -577,20 +605,21 @@ export interface RpcResults {
     /** each arrangement as it was last saved on any of them, null where none was; `computerId` is this computer's */
     "home:get": { layouts: Record<HomeLayoutName, unknown>; computerId: string };
     "home:set": Success;
-    "computers:list": { computers: { id: string; name: string; icon: ComputerIcon; isThis: boolean }[] };
-    "peer:list": { peers: PeerRecord[]; over: string[]; open: boolean };
+    "computers:list": { computers: { id: string; name: string; icon: PaperSymbol; isThis: boolean }[] };
+    "peer:list": { icon: PaperSymbol; customIcon?: PaperSymbol; peers: PeerRecord[]; over: string[]; open: boolean };
     "peer:invite": { lines: SharedLine[]; cert: string; id: string };
     "peer:code-show": { code: string; name: string; address: string; until: number };
     "peer:code-status": { waiting: boolean; paired: string | null };
     "peer:code-hide": Success;
     "peer:keep": { id: string };
     "peer:abandon": Success;
+    "peer:set-icon": Success;
     "peer:rename": Success;
     "peer:remove": Success;
     "peer:moved": Success;
-    "peer:group": { computers: { id: string; name: string }[] };
+    "peer:group": { computers: { id: string; name: string; icon: PaperSymbol }[] };
     "peer:join": { lines: SharedLine[]; fresh?: boolean };
-    "peer:sync": { lines: SharedLine[] };
+    "peer:sync": { lines: SharedLine[]; cloud?: PeerCloudKeys };
     "peer:panels": { differ: string[] };
     "peer:panel": { list: PanelList };
     "peer:call-back": { reachable: boolean; error?: string };

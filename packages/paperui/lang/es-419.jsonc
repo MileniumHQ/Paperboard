@@ -16,6 +16,50 @@
         "zoomIn": "Acercar",
         "zoomOut": "Alejar"
     },
+    "colorInput": {
+        "label": "Color",
+        "spectrum": "Saturación y brillo",
+        "levels": "{s}% de saturación, {b}% de brillo",
+        "hue": "Tono",
+        "opacity": "Opacidad",
+        "hex": "Hex"
+    },
+    "symbolInput": {
+        "label": "Ícono",
+        "tabs": {
+            "icon": "Ícono",
+            "emoji": "Emoji",
+            "monogram": "Monograma"
+        },
+        "search": "Buscar",
+        "noResults": "Nada coincide con “{query}”",
+        "iconsFailed": "No se pudieron cargar los íconos",
+        "emojiFailed": "No se pudieron cargar los emojis",
+        "sectionsLabel": "Secciones",
+        "sections": {
+            "smileys": "Caras y emociones",
+            "people": "Personas y cuerpo",
+            "animals": "Animales y naturaleza",
+            "food": "Comida y bebida",
+            "travel": "Viajes y lugares",
+            "activities": "Actividades",
+            "objects": "Objetos",
+            "symbols": "Símbolos",
+            "flags": "Banderas"
+        },
+        "tone": "Tono de piel",
+        "tones": {
+            "default": "Predeterminado",
+            "light": "Claro",
+            "mediumLight": "Claro medio",
+            "medium": "Medio",
+            "mediumDark": "Oscuro medio",
+            "dark": "Oscuro"
+        },
+        "letters": "Letras",
+        "lettersHint": "Usa hasta {count} letras o números",
+        "use": "Usar"
+    },
     "button": {
         "done": "Listo"
     },

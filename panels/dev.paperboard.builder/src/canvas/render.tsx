@@ -291,7 +291,7 @@ function read(props: ViewProps) {
         /** a text prop, or undefined when it is empty */
         optional: (key: string) => textOf(prop(key), source.values(), source.editing) || undefined,
         choice: <T extends string>(key: string) => prop(key) as T,
-        /** an icon name, or undefined for none */
+        /** a PaperSymbol (an icon, an emoji or a monogram), or undefined for none */
         icon: () => (prop("icon") as string | undefined) || undefined,
     };
 }
@@ -352,7 +352,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
     },
     icon: (props) => {
         const r = read(props);
-        return <PaperIcon>{r.icon() ?? specOf("icon").icon}</PaperIcon>;
+        return <PaperIcon symbol={r.icon() ?? specOf("icon").icon} />;
     },
     image: (props) => {
         const r = read(props);
@@ -387,7 +387,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         return (
             <Raised on={r.prop("raised") === true} variant={r.choice<string>("style") === "danger" ? "danger" : undefined} colorless={r.choice<string>("style") === "outline"}>
                 <PaperButton variant={BUTTON[r.choice<string>("style")]} onClick={press}>
-                    <Show when={r.icon()}>{(icon) => <PaperIcon>{icon()}</PaperIcon>}</Show>
+                    <Show when={r.icon()}>{(icon) => <PaperIcon symbol={icon()} />}</Show>
                     {r.text("label")}
                 </PaperButton>
             </Raised>
@@ -502,7 +502,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
                         label={r.text("title")}
                         brand={
                             <>
-                                <Show when={logo()} fallback={<Show when={r.icon()}>{(icon) => <PaperIcon>{icon()}</PaperIcon>}</Show>}>
+                                <Show when={logo()} fallback={<Show when={r.icon()}>{(icon) => <PaperIcon symbol={icon()} />}</Show>}>
                                     {(src) => <PaperIcon class={styles.logo} src={src()} />}
                                 </Show>
                                 {/* a site's name: a title, at a bar's size */}

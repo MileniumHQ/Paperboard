@@ -1,3 +1,4 @@
+import { isSymbol } from "@mileniumhq/paperapi/symbol";
 import { t } from "../lang";
 import { ALIGNS, BACKGROUNDS, SPACINGS, specOf, type PropSpec } from "../lib/components";
 import { isFill, isImageName, isNavLinks, isRichText, isValueRef, PAGE, STACK, type PageDocument, type PageNode, type PropValue, type ValueType } from "../lib/contract";
@@ -5,8 +6,10 @@ import { isFill, isImageName, isNavLinks, isRichText, isValueRef, PAGE, STACK, t
 function accepts(prop: PropSpec, value: PropValue, types: Map<string, ValueType>): boolean {
     switch (prop.control) {
         case "text":
-        case "icon":
             return typeof value === "string";
+        case "icon":
+            // empty is no icon
+            return value === "" || isSymbol(value);
         case "toggle":
             return typeof value === "boolean";
         case "image":

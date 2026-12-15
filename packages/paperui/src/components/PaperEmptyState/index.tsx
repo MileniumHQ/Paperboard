@@ -1,11 +1,13 @@
 import styles from "./index.module.css";
 import { splitProps, Show, children, type JSX, type ParentProps } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
+import type { PaperSymbol } from "../../symbols";
 import { PaperText } from "../PaperText";
 import { cx } from "../../utils/cx";
 
 export interface PaperEmptyStateProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title"> {
-    icon?: JSX.Element | string;
+    /** a string is a PaperSymbol: an icon name, an emoji or a monogram */
+    icon?: JSX.Element | PaperSymbol;
     title?: JSX.Element | string;
     description?: JSX.Element | string;
 }
@@ -32,7 +34,7 @@ export function PaperEmptyState(props: ParentProps<PaperEmptyStateProps>) {
     return (
         <div {...rest} class={className()} classList={local.classList}>
             <Show when={icon()}>
-                {typeof icon() === "string" ? <PaperIcon class={styles.icon}>{icon()}</PaperIcon> : icon()}
+                {typeof icon() === "string" ? <PaperIcon class={styles.icon} symbol={icon() as string} /> : icon()}
             </Show>
             <Show when={title()}>
                 <PaperText preset="label" class={styles.text}>{title()}</PaperText>

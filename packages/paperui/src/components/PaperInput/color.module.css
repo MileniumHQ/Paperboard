@@ -1,0 +1,52 @@
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--gap) * 1.5);
+    padding: var(--gap);
+}
+
+.track {
+    position: relative;
+    height: var(--gap);
+    border-radius: var(--radius);
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    box-shadow: inset 0 0 0 calc(var(--ring) / 2) var(--edge);
+}
+/* Expand the touch target into the gap on both sides of the rail. */
+.track:not(.spectrum)::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--gap) / -2) 0;
+}
+.track:focus-visible {
+    outline: var(--focus);
+    outline-offset: var(--ring);
+}
+.spectrum {
+    height: auto;
+    aspect-ratio: 2;
+    cursor: crosshair;
+}
+.handle {
+    position: absolute;
+    transform: translate(-50%, 50%);
+    width: var(--handle);
+    height: var(--handle);
+    border-radius: 50%;
+    border: var(--ring) solid var(--outline);
+    box-shadow: 0 0 0 calc(var(--ring) / 2) var(--edge), var(--shadow);
+    pointer-events: none;
+}
+.presets {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, calc(var(--gap) * 2));
+    justify-content: space-between;
+    gap: calc(var(--gap) * 2 / 3);
+}
+.presets > button {
+    width: calc(var(--gap) * 2);
+    height: calc(var(--gap) * 2);
+    box-shadow: inset 0 0 0 calc(var(--ring) / 2) var(--edge);
+}

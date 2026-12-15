@@ -22,7 +22,7 @@ let bridgeKey: string;
 const calls = () =>
     createShellInvokeHandlers({
         appVersion: () => "0.0.0-test",
-        launchOptions: () => ({ mobile: false }),
+        launchOptions: () => ({ mobile: false, cloud: false }),
         graphics: () => ({ gpu: true }),
         openPath: async () => "",
         appSettingsChanged: async () => null,

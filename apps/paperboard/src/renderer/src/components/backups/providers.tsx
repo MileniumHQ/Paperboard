@@ -63,7 +63,7 @@ export function LocationLogo(props: { kind: BackupLocation["kind"]; icon?: Backu
     const size = () => styles[props.size ?? "medium"];
     const cloud = () => (isCloudKind(props.kind) ? props.kind : null);
     return (
-        <Switch fallback={<PaperIcon class={`${styles.symbol} ${size()}`}>{props.icon ?? (props.kind === "device" ? "hard_drive" : "computer")}</PaperIcon>}>
+        <Switch fallback={<PaperIcon class={`${styles.symbol} ${size()}`} symbol={props.icon ?? (props.kind === "device" ? "hard_drive" : "computer")} />}>
             <Match when={cloud()}>{(kind) => <img src={CLOUD_LOGOS[kind()]} alt="" class={`${styles.logo} ${size()}`} />}</Match>
             <Match when={props.kind === "s3"}>
                 <span class={`${styles.logo} ${size()}`}><S3Logo /></span>
