@@ -4,6 +4,9 @@
 import { currentLanguage } from "@mileniumhq/paperapi/strings";
 import type { Condition, PropValue, ValueData } from "../lib/contract";
 
+/** A number as words, in Paperboard's language. */
+export const numberText = (value: number): string => value.toLocaleString(currentLanguage());
+
 /** The page's values now, by name; a value Blocks never set is absent. */
 export type Values = Record<string, ValueData>;
 
@@ -15,7 +18,7 @@ export type Values = Record<string, ValueData>;
 export function textOf(value: PropValue | undefined, values: Values, editing: boolean): string {
     if (value === undefined || typeof value === "boolean") return "";
     if (typeof value === "string") return value;
-    if (typeof value === "number") return value.toLocaleString(currentLanguage());
+    if (typeof value === "number") return numberText(value);
     if (Array.isArray(value)) return value.map((segment) => ("text" in segment ? segment.text : wordsOf(segment.value, values, editing))).join("");
     return wordsOf(value.value, values, editing);
 }
@@ -24,7 +27,7 @@ function wordsOf(name: string, values: Values, editing: boolean): string {
     const data = Object.hasOwn(values, name) ? values[name] : undefined;
     if (!data) return editing ? `{${name}}` : "";
     if (data.type === "text") return data.value;
-    if (data.type === "number") return data.value.toLocaleString(currentLanguage());
+    if (data.type === "number") return numberText(data.value);
     return data.value.join(", ");
 }
 

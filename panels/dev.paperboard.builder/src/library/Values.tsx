@@ -5,6 +5,7 @@
 // wrong type).
 import { createSignal, For, Show } from "solid-js";
 import { PaperButton, PaperEmptyState, PaperFlex, PaperIcon, PaperInput, PaperList, PaperListItem, PaperModal, PaperSelector, PaperSelectorItem } from "@mileniumhq/paperui";
+import { numberText } from "../canvas/values";
 import { useEditor } from "../editor";
 import type { ValueData, ValueType } from "../lib/contract";
 import { t } from "../lang";
@@ -20,7 +21,7 @@ function describe(data: ValueData | undefined): string {
         case "text":
             return data.value;
         case "number":
-            return data.value.toLocaleString();
+            return numberText(data.value);
         case "list":
             return t("values.items", { count: data.value.length });
     }
