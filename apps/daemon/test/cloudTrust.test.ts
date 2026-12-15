@@ -9,11 +9,11 @@ import { everyLie, expectTrustUnchanged, lies, lyingCloud, VirtualPasskey, insta
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as fs from "fs";
 import * as path from "path";
-import { approveDevice, CloudContractError, readApprovalFragment, relyingPartyOf, untrusted, type Untrusted } from "@mileniumhq/paperapi/cloud/trust";
+import { approveDevice, CloudContractError, readApprovalFragment, relyingPartyOf, sealMeshFacts, untrusted, type Untrusted } from "@mileniumhq/paperapi/cloud/trust";
 import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import { CLOUD_TRUST_FILE, CloudTrustStore, TrustRefusal } from "../src/cloud/trustStore";
-import { CloudMeshLink, type MeshComputer } from "../src/cloud/meshLink";
+import { CloudMeshLink } from "../src/cloud/meshLink";
 import { CloudMeshSync, MESH_FACTS_FILE } from "../src/cloud/meshSync";
 
 const APP = "https://app.paperboard.test";
@@ -257,14 +257,14 @@ describe("Cloud's answers never erase trust", () => {
         const meshCloud = lyingCloud({ [`POST /v1/meshes/${meshId}/computers`]: () => ({ computers: {} }) });
         clouds.push(meshCloud);
         const identity = await store.getIdentityKeyPair();
-        const self: MeshComputer = {
+        const self = {
             name: "Desk",
             cloud: { identityPublicKey: identity.publicKeyBase64Url, daemonTokenHash: store.daemonTokenHash(), os: "linux", arch: "x64", daemonVersion: "1.0.0" },
-            gone: false,
         };
         const link = new CloudMeshLink({
             trustStore: store,
-            computers: () => [self],
+            own: async () => self,
+            computers: () => [],
             fetchImpl: (url, init) => {
                 listed.push(JSON.parse(String(init?.body)));
                 return fetch(String(url).replace(device.cloud.url, meshCloud.url), init);
@@ -502,5 +502,106 @@ describe("mesh facts through Cloud", () => {
         expect(merged).toHaveLength(2);
         facts.lie(`GET /v1/mesh/${meshId}/facts`, lies.status(401));
         await expectTrustUnchanged(() => trustOf(b), () => restarted.pullNow());
+    });
+});
+
+describe("trust through Cloud alone", () => {
+    /** a and b share a linked mesh with two passkeys, and meet only through Cloud's facts store */
+    async function overCloud() {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const laptop = await VirtualPasskey.create("Ed25519", new URL(APP).hostname);
+        const dirA = dataDir();
+        const dirB = dataDir();
+        const a = await freshStore(dirA);
+        const b = await freshStore(dirB);
+        const device = await linkGenuinely(a, owner);
+        await linkGenuinely(a, laptop, device);
+        await hand(a, b, "join");
+        const meshId = a.meshView().meshId;
+        // Cloud keeps one envelope per computer
+        const kept = new Map<string, unknown>();
+        const facts = lyingCloud({
+            [`PUT /v1/mesh/${meshId}/facts`]: (body) => {
+                kept.set((body as { computerId: string }).computerId, body);
+                return { ok: true };
+            },
+            [`GET /v1/mesh/${meshId}/facts`]: () => ({ envelopes: [...kept.values()] }),
+        });
+        clouds.push(facts);
+        const toFacts = (url: string | URL | Request, init?: RequestInit) => fetch(String(url).replace(device.cloud.url, facts.url), init);
+        const keys = new Map([
+            [a.computerId(), (await a.getIdentityKeyPair()).publicKeyBase64Url],
+            [b.computerId(), (await b.getIdentityKeyPair()).publicKeyBase64Url],
+        ]);
+        const sync = (dir: string, store: CloudTrustStore) =>
+            new CloudMeshSync({
+                dir: path.join(dir, "local"),
+                trustStore: store,
+                getLocalFacts: () => [],
+                mergePeerFacts: () => false,
+                peerIdentityKey: async (id) => keys.get(id) ?? null,
+                fetchImpl: toFacts as typeof fetch,
+            });
+        /** an envelope a's own keys seal, as if a said it: only a's computer could make one */
+        const sayAsA = async (facts: unknown) =>
+            sealMeshFacts({ meshId, computerId: a.computerId(), version: Date.now() + 1_000_000, now: Date.now(), meshSecret: a.meshSecretBytes(), identityKey: (await a.getIdentityKeyPair()).privateKey, facts });
+        return { a, b, owner, laptop, kept, facts, meshId, cloudOrigin: device.cloud.url, syncA: sync(dirA, a), syncB: sync(dirB, b), sayAsA };
+    }
+    const controllersOf = async (store: CloudTrustStore) => (await store.link())?.controllers.map((c) => c.credentialId).sort() ?? null;
+
+    test("a removed passkey, a revoked grant and an unlink reach a computer that meets the others only through Cloud", async () => {
+        const { a, b, owner, laptop, cloudOrigin, syncA, syncB } = await overCloud();
+        await a.removePasskey(laptop.credentialId);
+        const grantId = fill(13);
+        a.revokeGrant(grantId);
+        await syncA.pushNow();
+        expect(await syncB.pullNow()).toMatchObject({ applied: 1, rejected: 0, changed: true });
+        expect(await controllersOf(b)).toEqual([owner.credentialId]);
+        expect(b.meshView().epoch).toBe(a.meshView().epoch);
+        expect(b.isRevoked(grantId)).toBe(true);
+
+        // an unlink goes out once more, after this computer is no longer linked
+        await a.unlink();
+        await syncA.pushNow(cloudOrigin);
+        expect(await syncB.pullNow()).toMatchObject({ applied: 1, changed: true });
+        expect(b.isLinked()).toBe(false);
+    });
+
+    test("Cloud can't hold back, replay or forge its way past a removal", async () => {
+        const { a, b, laptop, kept, facts, meshId, syncA, syncB, sayAsA } = await overCloud();
+        const before = a.handover()!;
+        await syncA.pushNow();
+        const old = kept.get(a.computerId());
+        await syncB.pullNow();
+        await a.removePasskey(laptop.credentialId);
+        await syncA.pushNow();
+
+        // held back: b keeps what it had until Cloud passes it on
+        facts.lie(`GET /v1/mesh/${meshId}/facts`, lies.set("envelopes", []));
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.pullNow());
+        await syncB.pullNow();
+        expect(await controllersOf(b)).not.toContain(laptop.credentialId);
+
+        // the envelope from before the removal, as it was and with a newer number
+        for (const replayed of [old, { ...(old as Record<string, unknown>), version: Date.now() + 2_000_000 }]) {
+            kept.set(a.computerId(), replayed);
+            await expectTrustUnchanged(() => trustOf(b), () => syncB.pullNow());
+        }
+
+        // even a's own keys can't bring the passkey back with the record from before
+        kept.set(a.computerId(), await sayAsA({ lines: [], record: before.record, revokedGrants: [] }));
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.pullNow());
+
+        // nor hand b another mesh's record, or a record this mesh's key never signed
+        const stranger = await freshStore();
+        const forged = structuredClone(a.handover()!.record);
+        forged.record.controllers.push({ ...forged.record.controllers[0]!, credentialId: laptop.credentialId });
+        for (const record of [stranger.handover()!.record, forged]) {
+            kept.set(a.computerId(), await sayAsA({ lines: [], record, revokedGrants: [] }));
+            let rejected = 0;
+            await expectTrustUnchanged(() => trustOf(b), async () => (rejected = (await syncB.pullNow()).rejected));
+            expect(rejected).toBe(1);
+        }
+        expect(await controllersOf(b)).not.toContain(laptop.credentialId);
     });
 });
