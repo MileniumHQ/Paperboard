@@ -1429,6 +1429,7 @@
             "noPasskeys": "Add a passkey to your account first.",
             "computerNotReady": "This computer isn't ready yet. Try again in a moment.",
             "computerStatus": "This computer didn't answer ({status}).",
+            "trustUnreadable": "Paperboard Cloud is off on this computer until this is fixed and Paperboard restarts: {reason}",
             "linkNotSigned": "The sign-in was approved without your passkey, so this computer isn't linked.",
             "unknown": "Paperboard Cloud answered {code} ({status})."
         },

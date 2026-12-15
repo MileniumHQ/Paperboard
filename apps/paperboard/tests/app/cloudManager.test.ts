@@ -228,3 +228,14 @@ test("localState preserves controllers and passkey.remove calls the local daemon
 	f.daemon.lie("POST /cloud/passkeys/remove", lies.status(400, { error: "last_passkey", message: "Cannot remove last passkey" }));
 	await expect(f.made.performAction({ kind: "passkey.remove", credentialId: f.credentialId })).rejects.toThrow();
 });
+
+test("a computer whose Cloud trust won't read says why, until it's fixed", async () => {
+	const f = await fixture();
+	const reason = "/home/desk/.paperboard/local/mesh_facts.json can't be read (Unexpected end of JSON input)";
+	f.daemon.lie("GET /cloud/status", lies.status(400, { error: "trust_unreadable", message: reason }), 2);
+	await expect(f.made.localState()).rejects.toThrow(t("account.errors.trustUnreadable", { reason }));
+	await expect(f.made.localState()).rejects.toThrow(t("account.errors.trustUnreadable", { reason }));
+	f.daemon.lie("GET /cloud/status", lies.status(400, { error: "bad_request", message: "nope" }));
+	await expect(f.made.localState()).rejects.toThrow(t("account.errors.computerStatus", { status: 400 }));
+	expect((await f.made.localState()).linked).toBe(true);
+});

@@ -1418,6 +1418,7 @@
             "noPasskeys": "Ajoutez d’abord une clé d’accès à votre compte.",
             "computerNotReady": "Cet ordinateur n’est pas encore prêt. Réessayez dans un instant.",
             "computerStatus": "Cet ordinateur n’a pas répondu ({status}).",
+            "trustUnreadable": "Paperboard Cloud est désactivé sur cet ordinateur jusqu’à ce que ce soit corrigé et que Paperboard redémarre : {reason}",
             "linkNotSigned": "La connexion a été approuvée sans votre clé d’accès : cet ordinateur n’est donc pas lié.",
             "unknown": "Paperboard Cloud a répondu {code} ({status})."
         },

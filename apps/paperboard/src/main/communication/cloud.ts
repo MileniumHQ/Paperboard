@@ -5,7 +5,7 @@ import * as os from "os";
 import * as path from "path";
 import {
     bool, computerListing, credentialId, decode, deviceStartAnswer, endorsement, id, int, linkAnswer, list, nullable, object, oneOf,
-    optional, origin, readJsonResponse, text, type Codec, type DeviceStartAnswer, type LinkAnswer,
+    optional, origin, readJsonResponse, text, type Codec, type DeviceStartAnswer, type LinkAnswer, type Untrusted,
 } from "@mileniumhq/paperapi/cloud/trust";
 import { ensurePrivateDir, getLocalDir } from "daemon/core/paths";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "daemon/core/storage";
@@ -50,6 +50,20 @@ const pollAnswer = object({
     status: oneOf("approved", "denied", "pending", "expired"), sessionToken: optional(id), sessionId: optional(text(128)),
     expiresAt: optional(int(0)), linkAnswer: optional(linkAnswer),
 });
+// what a computer's daemon answers when it turns a /cloud/* request down
+const daemonRefusal = object({ error: text(64), message: text(4096) });
+
+/** a computer's refusal; its trust files not reading stands until they're fixed, so it says why */
+function localRefusal(status: number, data: Untrusted): Error {
+    try {
+        const refusal = decode(daemonRefusal, data);
+        if (refusal.error === "trust_unreadable") return new Error(t("account.errors.trustUnreadable", { reason: refusal.message }));
+    } catch {
+        // quiet: any other answer is said by its status below
+    }
+    return new Error(t("account.errors.computerStatus", { status }));
+}
+
 const localStatus = object({
     linked: bool, connected: bool, computerId: id, identityPublicKey: id, meshId: id, meshPublicKey: id, epoch: int(0), linkId: id,
     link: nullable(object({ cloudOrigin: origin, appOrigin: origin, accountId: text(64) })),
@@ -138,7 +152,7 @@ export class DesktopCloudManager {
             redirect: "manual", signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
         });
         const data = await readJsonResponse(response, 256 * 1024);
-        if (!response.ok) throw new Error(t("account.errors.computerStatus", { status: response.status }));
+        if (!response.ok) throw localRefusal(response.status, data);
         return decode(codec, data);
     }
 

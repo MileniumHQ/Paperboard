@@ -63,6 +63,7 @@
     "account.errors.recovery": "47975b56 cd79927c 9e0d371d",
     "account.errors.signedOut": "610a9655 f872bdfc 39b24367",
     "account.errors.stale": "c0c231f9 d803ead9 1c5625e5",
+    "account.errors.trustUnreadable": "6a0786a6 6830e660 27eb5ec9",
     "account.errors.unknown": "74d1cf0c 8acd17e7 206bdcfb",
     "account.errors.wrongSignInPage": "3f2e4ccd 92ef1c24 d9215135",
     "account.features.backupStorage": "9e50f491 80e24794 55e31f5b",
