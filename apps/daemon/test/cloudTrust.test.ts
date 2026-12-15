@@ -308,6 +308,29 @@ describe("the mesh across paired computers", () => {
         expect(await refusalOf(() => b.removePasskey(owner.credentialId))).toBe("not_linked");
     });
 
+    test("a passkey removed on the mesh a rotation replaced stays removed on the rotated one", async () => {
+        const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const laptop = await VirtualPasskey.create("ES256", new URL(APP).hostname);
+        const a = await freshStore();
+        const b = await freshStore();
+        const device = await linkGenuinely(a, owner);
+        await linkGenuinely(a, laptop, device);
+        await hand(a, b, "join");
+
+        // a rotates while b, not hearing it yet, removes the laptop on the mesh a left
+        await a.rotateMesh();
+        const rotated = a.meshView().meshId;
+        await b.removePasskey(laptop.credentialId);
+        expect(await hand(a, b, "sync")).toBe(true);
+        expect(b.meshView().meshId).toBe(rotated);
+        expect(b.needsEndorsement()).toBe(true);
+        expect((await b.link())!.controllers.map((c) => c.credentialId)).toEqual([owner.credentialId]);
+        await hand(b, a, "sync");
+        expect((await a.link())!.controllers.map((c) => c.credentialId)).toEqual([owner.credentialId]);
+        // handing it on again changes nothing
+        expect(await hand(a, b, "sync")).toBe(false);
+    });
+
     test("removing a computer rotates the mesh, and neither it nor an offline peer can bring an old one back", async () => {
         const owner = await VirtualPasskey.create("ES256", new URL(APP).hostname);
         const [a, b, gone] = [await freshStore(), await freshStore(), await freshStore()];

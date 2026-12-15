@@ -425,15 +425,17 @@ export class CloudTrustStore {
                 return theirsWins ? (await this.adoptUnrelated(offered, mine)) || changed : changed;
             }
 
+            // the winner's key with the record settled for it, which may hold the loser's removed passkeys too
             const settled = await settleMesh(mine, offered);
             if (settled.kept === "current") return changed;
-            if (settled.kept === "merged" || settled.meshKey.meshId === mineId) {
-                const endorsed = mine.endorsed || offered.endorsed;
+            if (settled.meshKey.meshId === mineId) {
+                // an endorsement counts only for the mesh it endorsed
+                const endorsed = mine.endorsed || (theirsId === mineId && offered.endorsed);
                 await this.#take({ ...mine, record: settled.record, endorsed, left: mergeLeft(mine.left, offered.left, []) });
                 return true;
             }
             // a rotation of this mesh, or a sibling rotation that won over this one
-            await this.#take({ ...offered, left: mergeLeft(offered.left, mine.left, []) });
+            await this.#take({ ...offered, record: settled.record, left: mergeLeft(offered.left, mine.left, []) });
             // this computer's own unpair was in the rotation that lost: it holds only if the winner rotates again
             if (settled.lostRotation && mine.rotatedHere) await this.rotateNow();
             return true;
