@@ -35,8 +35,8 @@
 //  trust-internals  code outside packages/paperapi/src/cloud/trust imports
 //                it only through its index (`@mileniumhq/paperapi/cloud/trust`),
 //                which keeps the door's session-only pieces in. paperapi's
-//                own tests may reach in to test them. This repo only: the
-//                Cloud checkout reads the codecs from its subtree directly.
+//                own tests may reach in to test them. The Cloud checkout
+//                imports the subtree's index file the same way.
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -121,8 +121,6 @@ interface Scope {
     files: string[];
     cloudFacing: (file: string, text: string) => boolean;
     otherDomains: Record<string, string>;
-    /** whether the trust-internals rule applies (this repo only) */
-    sealsTrust: boolean;
 }
 
 function walk(dir: string): string[] {
@@ -145,7 +143,7 @@ function repoScope(): Scope {
         !f.startsWith("packages/paperapi/src/cloud/trust/") &&
         f !== "packages/paperapi/src/cloud/webauthn.ts" &&
         (CLOUD_PATHS.some((re) => re.test(f)) || IMPORTS_CLOUD.test(text));
-    return { root, files, cloudFacing, otherDomains: OTHER_DOMAINS, sealsTrust: true };
+    return { root, files, cloudFacing, otherDomains: OTHER_DOMAINS };
 }
 
 function dirScope(args: string[]): Scope {
@@ -161,7 +159,7 @@ function dirScope(args: string[]): Scope {
     }
     if (dirs.length === 0) throw new Error("Usage: check-trust-door.ts --dir <dir>… [--allow <file>…]");
     const files = dirs.flatMap((d) => walk(join(root, d)).map((f) => relative(root, f))).filter(isCode);
-    return { root, files, cloudFacing: (f) => !isTest(f), otherDomains: allowed, sealsTrust: false };
+    return { root, files, cloudFacing: (f) => !isTest(f), otherDomains: allowed };
 }
 
 const scope = process.argv.length > 2 ? dirScope(process.argv.slice(2)) : repoScope();
@@ -175,7 +173,7 @@ for (const file of scope.files) {
         ["cloud-json", () => linesOf(text, CLOUD_JSON), !scope.cloudFacing(file, text), "read Cloud's answers as Untrusted (readJsonResponse/parseJson) and decode them with a codec"],
         ["json-cast", () => linesOf(text, JSON_CAST), !scope.cloudFacing(file, text), "decode parsed JSON through a codec instead of casting with `as`"],
         ["trust-file", () => linesOf(text, TRUST_FILE), file === "apps/daemon/src/cloud/trustStore.ts" || file.startsWith("apps/daemon/test/"), "change Cloud trust only through the trust store's mutators"],
-        ["trust-internals", () => linesOf(text, TRUST_INTERNALS), !scope.sealsTrust || file.startsWith(TRUST_DIR) || file.startsWith("packages/paperapi/test/"), "import Cloud trust only through @mileniumhq/paperapi/cloud/trust (its index)"],
+        ["trust-internals", () => linesOf(text, TRUST_INTERNALS), file.startsWith(TRUST_DIR) || file.startsWith("packages/paperapi/test/"), "import Cloud trust only through @mileniumhq/paperapi/cloud/trust (its index)"],
     ];
     for (const [rule, find, allowed, why] of rules) {
         if (allowed) continue;
