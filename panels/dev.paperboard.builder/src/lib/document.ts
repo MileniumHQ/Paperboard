@@ -51,7 +51,7 @@ export function findNode(doc: PageDocument, id: string): PageNode | undefined {
     return pathTo(doc, id)?.at(-1);
 }
 
-/** Every node from the page down to this one, for the breadcrumb; undefined when the document has no such node. */
+/** Every node from the page down to this one; undefined when the document has no such node. */
 export function pathTo(doc: PageDocument, id: string): PageNode[] | undefined {
     const walk = (node: PageNode): PageNode[] | undefined => {
         if (node.id === id) return [node];

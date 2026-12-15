@@ -7,11 +7,12 @@
 // (zones.ts), so the room the page makes never moves the target under the
 // pointer.
 import { batch, createEffect, createMemo, createSignal, Index, Match, on, onCleanup, onMount, Show, Switch, untrack, type JSX } from "solid-js";
-import { cx, PaperBreadcrumbs, PaperError, PaperFlex, PaperLoader } from "@mileniumhq/paperui";
+import { cx, PaperError, PaperFlex, PaperLoader } from "@mileniumhq/paperui";
 import { PAGE, type PageDocument, type PageNode } from "../lib/contract";
-import { createNode, labelOf, insertNode, moveNode, pathTo, removeNode, type DropTarget } from "../lib/document";
+import { createNode, labelOf, insertNode, moveNode, pathTo, type DropTarget } from "../lib/document";
 import { specOf } from "../lib/components";
 import { useEditor } from "../editor";
+import { deleteSelected, selectParent } from "../editor/selection";
 import { deviceWidth } from "../shell/view";
 import { DeviceFrame } from "../preview/DeviceFrame";
 import { PageView, type ItemProps, type PageSource } from "./render";
@@ -360,16 +361,13 @@ function Editing(): JSX.Element {
         if (e.defaultPrevented || untrack(editor.drag)) return;
         if (e.key !== "Escape" && e.key !== "Delete" && e.key !== "Backspace") return;
         const at = e.target instanceof Element ? e.target : null;
-        if (at?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], [role='menu'], [role='listbox']")) return;
-        const id = untrack(editor.selected);
-        if (id === undefined || id === untrack(rootId)) return;
-        const parent = pathTo(untrack(saved), id)?.at(-2)?.id;
-        e.preventDefault();
+        if (at?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], [role='menu'], [role='menubar'], [role='listbox']")) return;
         const onPage = frame.contains(document.activeElement);
-        if (e.key !== "Escape") editor.apply((doc) => removeNode(doc, id));
-        editor.select(parent);
+        const parent = e.key === "Escape" ? selectParent(editor) : deleteSelected(editor);
+        if (parent === undefined) return;
+        e.preventDefault();
         // focus leaves with a removed node: it goes to the parent, if it was on the page
-        if (parent !== undefined && onPage) focusNode(parent);
+        if (onPage) focusNode(parent);
     };
     onMount(() => window.addEventListener("keydown", onWindowKey));
     onCleanup(() => window.removeEventListener("keydown", onWindowKey));
@@ -482,24 +480,8 @@ function Editing(): JSX.Element {
         Item: EditItem,
     };
 
-    const crumbs = createMemo(() => {
-        const id = editor.selected();
-        return (id === undefined ? undefined : pathTo(saved(), id)) ?? [];
-    });
-
     return (
         <PaperFlex direction="column" fullWidth fullHeight minHeight={0}>
-            <PaperFlex paddingX="full" paddingY="half" shrink={0}>
-                <PaperBreadcrumbs
-                    title={specOf(PAGE).label()}
-                    crumbs={crumbs().slice(1).map(labelOf)}
-                    onSelect={(index) => {
-                        const id = crumbs()[index + 1]?.id ?? rootId();
-                        editor.select(id);
-                        focusNode(id);
-                    }}
-                />
-            </PaperFlex>
             <div ref={scroller} class={styles.scroller}>
                 <div
                     ref={stage}

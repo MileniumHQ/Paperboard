@@ -1,14 +1,12 @@
-/* The canvas's own chrome: the dotted ground the page sits on, the
-   selection, the hover outline, the drop zones and the name tag. The page
-   itself is PaperUI (render.tsx). */
+/* The canvas's own chrome: the ground the page sits on, the selection,
+   the hover outline, the drop zones and the name tag. The page itself is
+   PaperUI (render.tsx). */
 
 .scroller {
     flex: 1;
     min-height: 0;
     overflow: auto;
     background-color: var(--paper-surface-sunken);
-    background-image: radial-gradient(var(--paper-border-strong) var(--paper-border-width), transparent var(--paper-border-width));
-    background-size: var(--paper-uigap-double) var(--paper-uigap-double);
 }
 
 .stage {
@@ -73,30 +71,38 @@
 .box {
     position: absolute;
     box-sizing: border-box;
+    /* how far an outline stands off what it outlines, so it never sits on its edge */
+    --builder-outline-gap: var(--paper-uigap-onefourth);
 }
 
-.hover {
+.hover::before,
+.selection::before,
+.focus::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--builder-outline-gap));
+    border-radius: calc(var(--paper-border-radius-half) + var(--builder-outline-gap));
+}
+
+.hover::before {
     border: var(--paper-border-width) solid var(--paper-primary);
-    border-radius: var(--paper-border-radius-half);
     opacity: var(--paper-opacity-soft);
 }
 
-.selection {
+.selection::before {
     border: var(--paper-thick-border-width) solid var(--paper-primary);
-    border-radius: var(--paper-border-radius-half);
 }
 
 /* a focused node that isn't the selected one */
-.focus {
+.focus::before {
     border: var(--paper-focus-ring);
     opacity: var(--paper-opacity-soft);
-    border-radius: var(--paper-border-radius-half);
 }
 
 .tag {
     position: absolute;
-    bottom: 100%;
-    left: calc(-1 * var(--paper-thick-border-width));
+    bottom: calc(100% + var(--builder-outline-gap));
+    left: calc(-1 * var(--builder-outline-gap));
     padding: 0 var(--paper-uigap-half);
     border-radius: var(--paper-border-radius-half) var(--paper-border-radius-half) 0 0;
     background: var(--paper-primary);
