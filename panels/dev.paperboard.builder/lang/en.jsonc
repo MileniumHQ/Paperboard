@@ -42,7 +42,20 @@
     },
     "pages": {
         "none": "No pages yet",
-        "noneHint": "Make a page, then drag components onto it."
+        "noneHint": "Make a page, then drag components onto it.",
+        "new": "New page",
+        // a new page's name until it is renamed
+        "numbered": "Page {number}",
+        "rename": "Rename page",
+        "name": "Page name",
+        "delete": "Delete page",
+        "deleteAsk": "Delete “{name}”?",
+        "deleteHint": "The page and everything on it will be deleted. This can't be undone.",
+        "loadFailed": "Couldn't load the pages",
+        "createFailed": "Couldn't make a page",
+        "renameFailed": "Couldn't rename the page",
+        "deleteFailed": "Couldn't delete the page",
+        "reorderFailed": "Couldn't move the page"
     },
     // the library's sections
     "categories": {
@@ -166,6 +179,68 @@
         // a change to the open page that did not save; it goes back to what was saved
         "saveFailed": "Couldn't save the page",
         "valuesFailed": "Couldn't read the page's values"
+    },
+    "common": {
+        "cancel": "Cancel",
+        "save": "Save",
+        "saving": "Saving…",
+        "tryAgain": "Try again"
+    },
+    // the top bar
+    "shell": {
+        "preview": "Preview",
+        // the width a page is shown at
+        "device": {
+            "label": "Width",
+            "desktop": "Desktop",
+            "tablet": "Tablet",
+            "phone": "Phone"
+        }
+    },
+    // the components to drag onto a page
+    "library": {
+        "search": "Search",
+        "searchPlaceholder": "Search components",
+        "noMatch": "No components match",
+        "noMatchHint": "Try another word.",
+        // a component's card: pressing adds it, dragging places it
+        "add": "Add {component}"
+    },
+    // the page's values, set by flows in Blocks
+    "values": {
+        "title": "Values",
+        "new": "New value",
+        "name": "Name",
+        "type": "Type",
+        "text": "Text",
+        "number": "Number",
+        "list": "List",
+        "none": "No values yet",
+        "noneHint": "A value is set by a flow in Blocks, and the page shows it.",
+        // a value Blocks hasn't set yet
+        "unset": "Not set yet",
+        "items": {
+            "one": "{count} item",
+            "other": "{count} items"
+        },
+        "nameTaken": "Another value has this name.",
+        "create": "Create"
+    },
+    // the settings beside the page
+    "inspector": {
+        // where the selected component sits, such as "in Group › Card"
+        "in": "in {path}",
+        "delete": "Delete",
+        "content": "Content",
+        "more": "More settings",
+        "pressed": "When pressed",
+        "event": "Event name",
+        "eventHint": "The flow it runs lives in Blocks: start it with “When a page button is pressed” and this event name.",
+        "iconPlaceholder": "Icon",
+        // a number setting shows a fixed number or one of the page's number values
+        "fixedNumber": "Fixed number",
+        "pickList": "Choose a list value",
+        "noLists": "Make a list value in Values first."
     },
     // rich text and show-when condition inputs
     "fields": {

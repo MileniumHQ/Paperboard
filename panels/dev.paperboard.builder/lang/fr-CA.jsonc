@@ -41,7 +41,19 @@
     },
     "pages": {
         "none": "Aucune page pour l’instant",
-        "noneHint": "Créez une page, puis glissez-y des composants."
+        "noneHint": "Créez une page, puis glissez-y des composants.",
+        "new": "Nouvelle page",
+        "numbered": "Page {number}",
+        "rename": "Renommer la page",
+        "name": "Nom de la page",
+        "delete": "Supprimer la page",
+        "deleteAsk": "Supprimer « {name} »?",
+        "deleteHint": "La page et tout ce qu’elle contient seront supprimés. Cette action est irréversible.",
+        "loadFailed": "Impossible de charger les pages",
+        "createFailed": "Impossible de créer une page",
+        "renameFailed": "Impossible de renommer la page",
+        "deleteFailed": "Impossible de supprimer la page",
+        "reorderFailed": "Impossible de déplacer la page"
     },
     "categories": {
         "common": "Courants",
@@ -158,6 +170,60 @@
         "saveFailed": "Impossible d’enregistrer la page",
         "valuesFailed": "Impossible de lire les valeurs de la page"
     },
+    "common": {
+        "cancel": "Annuler",
+        "save": "Enregistrer",
+        "saving": "Enregistrement…",
+        "tryAgain": "Réessayer"
+    },
+    "shell": {
+        "preview": "Aperçu",
+        "device": {
+            "label": "Largeur",
+            "desktop": "Ordinateur",
+            "tablet": "Tablette",
+            "phone": "Téléphone"
+        }
+    },
+    "library": {
+        "search": "Recherche",
+        "searchPlaceholder": "Rechercher des composants",
+        "noMatch": "Aucun composant ne correspond",
+        "noMatchHint": "Essayez un autre mot.",
+        "add": "Ajouter {component}"
+    },
+    "values": {
+        "title": "Valeurs",
+        "new": "Nouvelle valeur",
+        "name": "Nom",
+        "type": "Type",
+        "text": "Texte",
+        "number": "Nombre",
+        "list": "Liste",
+        "none": "Aucune valeur pour l’instant",
+        "noneHint": "Un flux dans Blocs définit chaque valeur, et la page l’affiche.",
+        "unset": "Pas encore définie",
+        "items": {
+            "one": "{count} élément",
+            "many": "{count} d’éléments",
+            "other": "{count} éléments"
+        },
+        "nameTaken": "Une autre valeur porte ce nom.",
+        "create": "Créer"
+    },
+    "inspector": {
+        "in": "dans {path}",
+        "delete": "Supprimer",
+        "content": "Contenu",
+        "more": "Plus de paramètres",
+        "pressed": "Au clic",
+        "event": "Nom de l’événement",
+        "eventHint": "Le flux qu’il lance se trouve dans Blocs : commencez-le par « Au clic sur un bouton de page » avec ce nom d’événement.",
+        "iconPlaceholder": "Icône",
+        "fixedNumber": "Nombre fixe",
+        "pickList": "Choisissez une valeur de liste",
+        "noLists": "Créez d’abord une valeur de liste dans Valeurs."
+    },
     "fields": {
         "noValues": "Les valeurs viennent de Blocs.",
         "valueType": {
@@ -195,6 +261,11 @@
         "emptyPage": "Glissez un composant ici",
         "emptyCard": "Glissez un composant dans la carte",
         "emptyList": "Choisissez une valeur de liste pour ses éléments",
-        "noAddress": "Ajoutez son adresse dans Paramètres"
+        "noAddress": "Ajoutez son adresse dans Paramètres",
+        "layout": "Mise en page",
+        "row": "Rangée",
+        "column": "Colonne",
+        "selected": "Sélection : {name}",
+        "loadFailed": "Impossible de charger cette page"
     }
 }
