@@ -1,23 +1,29 @@
-// Builder's background service: it keeps the pages, their documents and
-// their values, fires a page's button events into Blocks, and registers
-// Builder's blocks (src/blocks.ts). The work lives in src/service/.
-import { definePanelService } from "@mileniumhq/paperapi";
-import { builderContract } from "./lib/contract";
+import { blocksApi, definePanelService } from "@mileniumhq/paperapi";
+import { builderBlocks, PRESSED } from "./blocks";
+import { t } from "./lang";
+import { builderContract, PANEL_ID } from "./lib/contract";
+import { Pages } from "./service/pages";
 
-// the contract is settled before the service behind it: every call says so until src/service/ answers it
-const notBuilt = (call: string) => (): never => {
-    throw new Error(`Builder's service doesn't answer ${call} yet`);
-};
+const blocks = blocksApi.panel(PANEL_ID);
+let pages: Pages;
 
 export default definePanelService({
     contract: builderContract,
+    async onInit(ctx) {
+        pages = new Pages(ctx);
+        await pages.init();
+        await blocks.register(() => builderBlocks(pages));
+    },
     calls: {
-        createPage: notBuilt("createPage"),
-        renamePage: notBuilt("renamePage"),
-        closePage: notBuilt("closePage"),
-        reorderPages: notBuilt("reorderPages"),
-        loadPage: notBuilt("loadPage"),
-        savePage: notBuilt("savePage"),
-        fireEvent: notBuilt("fireEvent"),
+        createPage: ({ name }) => pages.create(name),
+        renamePage: ({ id, name }) => pages.rename(id, name),
+        closePage: ({ id }) => pages.close(id),
+        reorderPages: ({ ids }) => pages.reorder(ids),
+        loadPage: ({ id }) => pages.load(id),
+        savePage: ({ id, document }) => pages.save(id, document),
+        fireEvent: ({ page, event }) => {
+            if (!pages.events(page).has(event)) throw new Error(t("service.event", { event }));
+            return blocks.fire(PRESSED, { page, event });
+        },
     },
 });
