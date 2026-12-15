@@ -142,8 +142,9 @@ function EmptyHint(props: { text: string }): JSX.Element {
 const INLINE = new Set(["button", "badge", "icon", "avatar", "link"]);
 
 /** A node's share of its container: see render.module.css. */
-function layout(inline: boolean, axis: Axis): string | undefined {
-    if (axis === "row") return inline ? styles.inlineInRow : styles.blockInRow;
+function layout(type: string, axis: Axis): string | undefined {
+    const inline = INLINE.has(type);
+    if (axis === "row") return inline ? styles.inlineInRow : specOf(type).children ? styles.containerInRow : styles.blockInRow;
     return inline ? undefined : styles.block;
 }
 
@@ -166,7 +167,7 @@ function Node(props: { id: string; spacing: Spacing; align: Align; axis: Axis })
     const Item = source.Item ?? PlainItem;
     return (
         <Show when={node() && (source.editing || !unmet())}>
-            <Item id={props.id} unmet={unmet()} class={cx(styles.item, layout(INLINE.has(node()!.type), props.axis), unmet() && styles.unmet)}>
+            <Item id={props.id} unmet={unmet()} class={cx(styles.item, layout(node()!.type, props.axis), unmet() && styles.unmet)}>
                 <Dynamic component={VIEWS[node()!.type] ?? Unknown} node={() => node()!} spacing={props.spacing} align={props.align} />
             </Item>
         </Show>

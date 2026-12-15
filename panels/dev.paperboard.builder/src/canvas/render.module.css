@@ -9,14 +9,27 @@
 
 /* In a column, a block (a card, text, a stat) takes the whole width and an
    inline thing (a button, a badge) keeps its own size and follows the
-   container's Align. In a row, blocks share the width evenly and inline
-   things keep their size at the top. */
+   container's Align. In a row, blocks share the width evenly: a container
+   (a card, a column) fills the row's height so cards side by side line up,
+   and anything else keeps its own height, so its box is what it draws.
+   fit-content rather than align-self, so a row stacked when narrow still
+   gives each block the whole width. Inline things keep their size at the
+   top. */
 .block {
     align-self: stretch;
 }
 
 .blockInRow {
     flex: 1 1 0;
+    height: fit-content;
+}
+
+.containerInRow {
+    flex: 1 1 0;
+}
+
+.containerInRow > * {
+    flex: 1 1 auto;
 }
 
 .inlineInRow {
