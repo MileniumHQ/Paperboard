@@ -24,6 +24,6 @@ The Blocks panel and a page talk two ways, each one way only. Blocks sets a page
 - `src/canvas/` - the renderer (each component type to its PaperUI component), drop zones, selection and the breadcrumb.
 - `src/inspector/` - a selected node's settings.
 - `src/service.ts` and `src/service/` - the service: pages and their documents, values, and events.
-- `src/blocks.ts` - Builder's blocks: "Set page value" and the button-pressed trigger.
+- `src/blocks.ts` - Builder's blocks: Set page value, Clear page value, Page value, List pages, and the When a page button is pressed trigger.
 - `lang/` - every word the panel shows, in each language.
 - `test/` - the document rules.
