@@ -57,6 +57,39 @@
         "deleteFailed": "Couldn't delete the page",
         "reorderFailed": "Couldn't move the page"
     },
+    // how the open page looks to visitors: the library's Styling
+    "styling": {
+        "title": "Styling",
+        "accent": "Accent color",
+        "accents": {
+            "blue": "Blue",
+            "purple": "Purple",
+            "green": "Green",
+            "orange": "Orange",
+            "pink": "Pink",
+            "teal": "Teal"
+        },
+        "corners": "Corners",
+        "cornerChoices": {
+            "sharp": "Sharp",
+            "normal": "Normal",
+            "round": "Round"
+        },
+        "font": "Font",
+        "fonts": {
+            "standard": "Standard",
+            "rounded": "Rounded",
+            "mono": "Mono"
+        },
+        // light or dark
+        "mode": "Appearance",
+        "modes": {
+            "auto": "Auto",
+            "light": "Light",
+            "dark": "Dark"
+        },
+        "autoHint": "Follows each visitor's light or dark setting"
+    },
     // the library's sections
     "categories": {
         "common": "Common",

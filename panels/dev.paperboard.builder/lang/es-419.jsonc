@@ -55,6 +55,37 @@
         "deleteFailed": "No se pudo eliminar la página",
         "reorderFailed": "No se pudo mover la página"
     },
+    "styling": {
+        "title": "Estilo",
+        "accent": "Color de acento",
+        "accents": {
+            "blue": "Azul",
+            "purple": "Morado",
+            "green": "Verde",
+            "orange": "Naranja",
+            "pink": "Rosa",
+            "teal": "Verde azulado"
+        },
+        "corners": "Esquinas",
+        "cornerChoices": {
+            "sharp": "Rectas",
+            "normal": "Normales",
+            "round": "Redondas"
+        },
+        "font": "Fuente",
+        "fonts": {
+            "standard": "Estándar",
+            "rounded": "Redondeada",
+            "mono": "Monoespaciada"
+        },
+        "mode": "Apariencia",
+        "modes": {
+            "auto": "Automática",
+            "light": "Clara",
+            "dark": "Oscura"
+        },
+        "autoHint": "Sigue el modo claro u oscuro de cada visitante"
+    },
     "categories": {
         "common": "Comunes",
         "text": "Texto",

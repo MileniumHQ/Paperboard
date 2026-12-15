@@ -53,8 +53,15 @@
     opacity: var(--paper-opacity-muted);
 }
 
+/* the page's own look (look.tsx) fills its frame, and the page fills it */
+.look {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+}
+
 .page {
-    min-height: 100%;
+    flex: 1 1 auto;
     box-sizing: border-box;
 }
 

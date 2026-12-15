@@ -1,5 +1,5 @@
-// The library, Blocks' sibling: a rail of the Pages, the categories and the
-// page's Values, and beside it a flyout with the section's name, a search
+// The library, Blocks' sibling: a rail of the Pages, the page's Styling, the
+// categories and the page's Values, and beside it a flyout with the section's name, a search
 // over every component, and the components as cards to drag onto the page.
 // Pressing a card without dragging adds it after the selection, or at the
 // end of the page. Picking the open section again folds the flyout away.
@@ -22,11 +22,12 @@ import { createNode, findNode, insertNode, type DropTarget } from "../lib/docume
 import { ComponentPreview } from "../canvas/render";
 import { followPress } from "./press";
 import { NewPageButton, PagesList } from "./Pages";
+import { StylingPane } from "./Styling";
 import { NewValueButton, ValuesList } from "./Values";
 import { t } from "../lang";
 import styles from "./Library.module.css";
 
-type Section = "pages" | Category | "values";
+type Section = "pages" | "styling" | Category | "values";
 
 const CATEGORY_ICONS: Record<Category, string> = {
     common: "star",
@@ -43,17 +44,19 @@ export function Library() {
     const [open, setOpen] = createSignal(true);
     const [search, setSearch] = createSignal("");
     const query = () => search().trim().toLocaleLowerCase();
-    const listing = () => section() === "pages" || section() === "values";
+    /** a section of its own, not components: it has no search */
+    const listing = () => section() === "pages" || section() === "styling" || section() === "values";
     const searching = () => !listing() && query() !== "";
     const shown = createMemo(() => {
         const now = section();
         if (searching()) return COMPONENTS.filter((spec) => spec.label().toLocaleLowerCase().includes(query()));
-        return now === "pages" || now === "values" ? [] : componentsIn(now);
+        return now === "pages" || now === "styling" || now === "values" ? [] : componentsIn(now);
     });
     const title = () => {
         const now = section();
         if (searching()) return t("library.search");
         if (now === "pages") return t("regions.pages");
+        if (now === "styling") return t("styling.title");
         return now === "values" ? t("values.title") : categoryLabel(now);
     };
 
@@ -85,6 +88,7 @@ export function Library() {
             <div class={styles.rail}>
                 <PaperRail name="builder-library" value={open() ? section() : ""} onValueChange={(value) => choose(value as Section)} showLabels>
                     <PaperRailItem value="pages" icon="web_stories" label={t("regions.pages")} showLabel />
+                    <PaperRailItem value="styling" icon="palette" label={t("styling.title")} showLabel />
                     <PaperSeparator direction="horizontal" class={styles.railSeparator} />
                     <For each={CATEGORIES}>{(category) => <PaperRailItem value={category} icon={CATEGORY_ICONS[category]} label={categoryLabel(category)} showLabel />}</For>
                     <PaperSeparator direction="horizontal" class={styles.railSeparator} />
@@ -115,6 +119,11 @@ export function Library() {
                         <Switch>
                             <Match when={section() === "pages"}>
                                 <PagesList />
+                            </Match>
+                            <Match when={section() === "styling"}>
+                                <PaperFlex direction="column" paddingX="full" class={styles.grid}>
+                                    <StylingPane />
+                                </PaperFlex>
                             </Match>
                             <Match when={section() === "values"}>
                                 <ValuesList />

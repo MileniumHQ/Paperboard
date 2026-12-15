@@ -98,12 +98,36 @@ const pageNodeFields = shape.object({
     event: shape.optional(shape.text()),
 });
 
+// ─── The page's look ────────────────────────────────────────────────────────
+// A few choices, each a PaperUI token set over the page alone (canvas/look.tsx):
+// the editor around it keeps Paperboard's own look.
+
+/** The page's main color: buttons, links, progress. */
+export const ACCENTS = ["blue", "purple", "green", "orange", "pink", "teal"] as const;
+export const CORNERS = ["sharp", "normal", "round"] as const;
+export const FONTS = ["standard", "rounded", "mono"] as const;
+/** auto follows the visitor's light or dark setting */
+export const MODES = ["auto", "light", "dark"] as const;
+
+const pageStyle = shape.object({
+    accent: shape.oneOf(...ACCENTS),
+    corners: shape.oneOf(...CORNERS),
+    font: shape.oneOf(...FONTS),
+    mode: shape.oneOf(...MODES),
+});
+/** How the page looks, over PaperUI's own look. */
+export type PageStyle = Infer<typeof pageStyle>;
+
+/** A new page's look: PaperUI's own. */
+export const DEFAULT_STYLE: PageStyle = { accent: "blue", corners: "normal", font: "standard", mode: "auto" };
+
 const pageDocument = shape.object({
     values: shape.list(valueDefinition),
+    style: pageStyle,
     /** the page itself: a node of type PAGE, its children stacked */
     root: pageNode,
 });
-/** Everything a page is: its values and its tree of nodes. */
+/** Everything a page is: its values, its look and its tree of nodes. */
 export type PageDocument = Infer<typeof pageDocument>;
 
 const pageSummary = shape.object({ id: shape.text(), name: shape.text() });

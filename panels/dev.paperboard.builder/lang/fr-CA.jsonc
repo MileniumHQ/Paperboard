@@ -55,6 +55,37 @@
         "deleteFailed": "Impossible de supprimer la page",
         "reorderFailed": "Impossible de déplacer la page"
     },
+    "styling": {
+        "title": "Style",
+        "accent": "Couleur d’accent",
+        "accents": {
+            "blue": "Bleu",
+            "purple": "Violet",
+            "green": "Vert",
+            "orange": "Orange",
+            "pink": "Rose",
+            "teal": "Sarcelle"
+        },
+        "corners": "Coins",
+        "cornerChoices": {
+            "sharp": "Droits",
+            "normal": "Normaux",
+            "round": "Arrondis"
+        },
+        "font": "Police",
+        "fonts": {
+            "standard": "Standard",
+            "rounded": "Arrondie",
+            "mono": "Chasse fixe"
+        },
+        "mode": "Apparence",
+        "modes": {
+            "auto": "Automatique",
+            "light": "Clair",
+            "dark": "Sombre"
+        },
+        "autoHint": "Suit le mode clair ou sombre de chaque visiteur"
+    },
     "categories": {
         "common": "Courants",
         "text": "Texte",

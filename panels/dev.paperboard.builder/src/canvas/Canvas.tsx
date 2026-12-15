@@ -15,6 +15,7 @@ import { useEditor } from "../editor";
 import { deleteSelected, selectParent } from "../editor/selection";
 import { deviceWidth } from "../shell/view";
 import { DeviceFrame } from "../preview/DeviceFrame";
+import { PageLook } from "./look";
 import { PageView, type ItemProps, type PageSource } from "./render";
 import { nearestZones, type Rect, type Zone } from "./zones";
 import { t } from "../lang";
@@ -507,7 +508,9 @@ function Editing(): JSX.Element {
                         aria-label={specOf(PAGE).label()}
                         tabIndex={tabStop() === rootId() ? 0 : -1}
                     >
-                        <PageView source={source} root={rootId()} />
+                        <PageLook style={editor.document()?.style}>
+                            <PageView source={source} root={rootId()} />
+                        </PageLook>
                     </DeviceFrame>
                     <div class={styles.overlay} aria-hidden="true">
                         <Index each={boxes()}>

@@ -10,7 +10,7 @@
 // goes, one with a single child gives way to it, and one running the same
 // way as its parent joins it. A stack with a Show when condition is kept
 // while it has children, so the condition isn't lost.
-import { PAGE, STACK, type Condition, type PageDocument, type PageNode, type PropValue } from "./contract";
+import { DEFAULT_STYLE, PAGE, STACK, type Condition, type PageDocument, type PageNode, type PropValue } from "./contract";
 import { specOf } from "./components";
 import { t } from "../lang";
 
@@ -32,7 +32,7 @@ export function createNode(type: string): PageNode {
 
 /** A new, empty page document. */
 export function createDocument(): PageDocument {
-    return { values: [], root: createNode(PAGE) };
+    return { values: [], style: { ...DEFAULT_STYLE }, root: createNode(PAGE) };
 }
 
 /** The axis a container lays its children out along. */
@@ -52,7 +52,7 @@ export function findNode(doc: PageDocument, id: string): PageNode | undefined {
 }
 
 /** Every node from the page down to this one; undefined when the document has no such node. */
-export function pathTo(doc: PageDocument, id: string): PageNode[] | undefined {
+export function pathTo(doc: Pick<PageDocument, "root">, id: string): PageNode[] | undefined {
     const walk = (node: PageNode): PageNode[] | undefined => {
         if (node.id === id) return [node];
         for (const child of node.children ?? []) {
@@ -144,13 +144,13 @@ function edit(node: PageNode, id: string, change: (node: PageNode) => PageNode):
 
 /** `root` without the node `id`, untidied. */
 function detach(root: PageNode, id: string): PageNode {
-    const parent = pathTo({ values: [], root }, id)!.at(-2)!;
+    const parent = pathTo({ root }, id)!.at(-2)!;
     return edit(root, parent.id, (node) => ({ ...node, children: node.children!.filter((child) => child.id !== id) }));
 }
 
 /** `root` with `node` placed at `target`, untidied. */
 function place(root: PageNode, node: PageNode, target: DropTarget): PageNode {
-    const path = pathTo({ values: [], root }, target.of);
+    const path = pathTo({ root }, target.of);
     if (!path) throw new Error(`The page has no node ${target.of}`);
     const of = path[path.length - 1];
     if (target.kind === "inside") {

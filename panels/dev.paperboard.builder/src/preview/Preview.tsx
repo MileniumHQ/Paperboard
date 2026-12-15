@@ -1,6 +1,7 @@
 import { createMemo, Match, onCleanup, onMount, Switch } from "solid-js";
 import { PaperError, PaperFlex, PaperLoader } from "@mileniumhq/paperui";
 import { showError } from "@mileniumhq/paperui/headless";
+import { PageLook } from "../canvas/look";
 import { PageView, type PageSource } from "../canvas/render";
 import { builder, useEditor } from "../editor";
 import { t } from "../lang";
@@ -63,7 +64,9 @@ function VisitorPage(props: { page: string }) {
     return (
         <PaperFlex direction="row" shrink={0} minHeight="100%" padding={deviceWidth() ? "double" : undefined}>
             <DeviceFrame>
-                <PageView source={source} root={root().id} />
+                <PageLook style={editor.document()!.style}>
+                    <PageView source={source} root={root().id} />
+                </PageLook>
             </DeviceFrame>
         </PaperFlex>
     );
