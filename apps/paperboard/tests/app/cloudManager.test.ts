@@ -99,7 +99,7 @@ describe("Desktop Cloud sign-in", () => {
 		cloud.set("/v1/auth/device/poll", (req: Request) => {
 			polls += 1;
 			if (req.headers.get("x-poll-token") !== "poll") return Response.json({ error: "bad_token" }, { status: 403 });
-			return Response.json(approve ? { status: "approved", sessionToken: "session", sessionId: "s-1", expiresAt: Date.now() + 60_000, linkAssertion: assertion } : { status: "pending" });
+			return Response.json(approve ? { status: "approved", sessionToken: "session", sessionId: "s-1", expiresAt: Date.now() + 60_000, linkProof: { assertion, nonce: "nonce" } } : { status: "pending" });
 		});
 		cloud.set("/v1/account", account());
 		cloud.set("/v1/computers/link", { computerId: "c-1", daemonToken: "daemon-token" });
@@ -144,11 +144,11 @@ describe("Signing in links the computer", () => {
 			started.push((await req.json()) as Record<string, unknown>);
 			return Response.json({ approvalId: "ap-1", pollToken: "poll", userCode: "ABCD-1234", verificationUrl: `${cloud.url}/approve`, expiresAt: Date.now() + 60_000 });
 		});
-		cloud.set("/v1/auth/device/poll", { status: "approved", sessionToken: "session", sessionId: "s-1", expiresAt: Date.now() + 60_000, ...(signed && { linkAssertion: signed }) });
+		cloud.set("/v1/auth/device/poll", { status: "approved", sessionToken: "session", sessionId: "s-1", expiresAt: Date.now() + 60_000, ...(signed && { linkProof: { assertion: signed, nonce: "nonce" } }) });
 		cloud.set("/v1/account", account({ computers }));
 		cloud.set("/v1/computers/link", { computerId: "c-1", daemonToken: "daemon-token" });
 		cloud.set("/v1/computers/c-1", (req: Request) => {
-			deleted.push(req.method);
+			deleted.push(`${req.method} ${new URL(req.url).search}`);
 			return new Response(null, { status: 204 });
 		});
 		const { linkBodies, local } = fakeDaemon(linkStatus);
@@ -162,7 +162,7 @@ describe("Signing in links the computer", () => {
 		const { result, started, linkBodies, deleted } = await signIn([], 200);
 		expect(result).toEqual({ status: "approved" });
 		expect(started[0]).toMatchObject({ kind: "desktop", linkChallenge: "local-challenge" });
-		expect(linkBodies[0]).toMatchObject({ computerId: "c-1", appOrigin: "https://app.example.test", daemonToken: "daemon-token", assertion, passkey: { id: "pk-1" } });
+		expect(linkBodies[0]).toMatchObject({ computerId: "c-1", appOrigin: "https://app.example.test", daemonToken: "daemon-token", assertion, approvalNonce: "nonce", passkey: { id: "pk-1" } });
 		expect(deleted).toEqual([]);
 	});
 
@@ -170,7 +170,8 @@ describe("Signing in links the computer", () => {
 		const { result, deleted } = await signIn([], 400);
 		expect(result.status).toBe("approved");
 		expect(result.linkError).toContain("Missing or expired link challenge");
-		expect(deleted).toEqual(["DELETE"]);
+		// taken back as unfinished, not unlinked by hand, so its paired computers can still link it
+		expect(deleted).toEqual(["DELETE ?unfinished=1"]);
 	});
 
 	test("a computer the account already had keeps its Cloud link when relinking fails", async () => {

@@ -167,14 +167,14 @@ export function createCloudApi(options: CloudApiOptions) {
                 "GET",
                 `/v1/auth/device/info?approvalId=${encodeURIComponent(approvalId)}`,
             ),
-        /** a desktop's approval carries its link challenge signed by the passkey; a denial or a phone's carries none */
-        deviceApprove: (approvalId: string, userCode: string, approve: boolean, linkAssertion?: WebAuthnAssertionPayload) =>
-            request<{ ok: true }>("POST", "/v1/auth/device/approve", {
-                approvalId,
-                userCode,
-                approve,
-                ...(linkAssertion && { linkAssertion: linkAssertion as unknown as Json }),
-            }),
+        /**
+         * Approving is the passkey signing the approval's challenge, which signs
+         * the browser in too when it wasn't; denying needs no passkey.
+         */
+        deviceApprove: (approvalId: string, userCode: string, assertion: WebAuthnAssertionPayload) =>
+            state(request("POST", "/v1/auth/device/approve", { approvalId, userCode, approve: true, assertion: assertion as unknown as Json })),
+        deviceDeny: (approvalId: string, userCode: string) =>
+            request<{ ok: true }>("POST", "/v1/auth/device/approve", { approvalId, userCode, approve: false }),
 
         renamePasskey: (id: string, name: string) => state(request("PATCH", `/v1/account/passkeys/${encodeURIComponent(id)}`, { name })),
         /** null when it was the passkey this session signed in with: Cloud signed it out */

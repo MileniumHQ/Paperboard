@@ -718,6 +718,14 @@ export class CloudRelayClient extends EventEmitter {
             this.scheduleReconnect();
         });
 
+        // Cloud refusing this computer's token means the account unlinked it
+        ws.on("unexpected-response", (_req, res) => {
+            if (this.ws !== ws) return;
+            const revoked = res.statusCode === 401;
+            ws.terminate();
+            if (revoked) this.emit("revoked");
+        });
+
         ws.on("error", (err) => {
             if (this.ws !== ws) return;
             logger.warn("[CloudRelay] socket error:", err.message);

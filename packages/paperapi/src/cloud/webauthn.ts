@@ -51,6 +51,16 @@ export async function sha256(data: Uint8Array): Promise<Uint8Array<ArrayBuffer>>
     return new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
 }
 
+/**
+ * What a passkey signs to approve a device's sign-in: Cloud's nonce for the
+ * approval and, for a desktop, its computer's link challenge, so one touch
+ * both approves the sign-in and links the computer.
+ */
+export async function deviceApprovalChallenge(nonce: string, linkChallenge: string | null): Promise<string> {
+    const text = `paperboard device approval\n${nonce}\n${linkChallenge ?? ""}`;
+    return base64UrlEncode(await sha256(new TextEncoder().encode(text)));
+}
+
 // ---------------------------------------------------------------------------
 // Minimal RFC 8949 CBOR decoder (supports ints, bytes, strings, arrays, maps,
 // booleans, null — everything WebAuthn attestationObject & COSE keys use).

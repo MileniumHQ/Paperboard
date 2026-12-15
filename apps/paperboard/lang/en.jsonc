@@ -1469,7 +1469,7 @@
         "unlink": "Unlink",
         "unlinkNamed": "Unlink {name}",
         "unlinkTitle": "Unlink {name}?",
-        "unlinkBody": "It can't be reached from anywhere until you link it again. Nothing on it is removed.",
+        "unlinkBody": "It can't be reached from anywhere until you sign in to Paperboard again. Nothing on it is removed.",
         "unlinkFailed": "Couldn't unlink the computer",
         "signOutOthers": "Sign out all other devices",
         "signOutOthersFailed": "Couldn't sign out the other devices",

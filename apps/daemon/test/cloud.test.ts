@@ -3,6 +3,7 @@ import { startCrane, type CraneProcess } from "testkit/crane";
 import { dataDir } from "testkit/fs";
 import { pairCranes } from "testkit/pairing";
 import { waitFor, within, TEST_TIMEOUT_MS } from "testkit/wait";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { describe, expect, spyOn, test } from "bun:test";
 import * as fs from "fs";
@@ -17,6 +18,7 @@ import {
     computeHandshakeTranscriptHash,
     concatBytes,
     deriveTunnelSessionKeys,
+    deviceApprovalChallenge,
     E2ETunnelCipher,
     generateHybridClientKeyPair,
     sha256,
@@ -38,6 +40,7 @@ import type { SharedLine } from "@mileniumhq/paperapi/protocol";
 import {
     CLOUD_TRUST_FILE,
     CloudMeshSync,
+    CloudPeerLinker,
     CloudRelayClient,
     CloudTrustStore,
     computeMcpGrantChallenge,
@@ -167,6 +170,12 @@ async function createVirtualPasskey(id: string, name = "Test Passkey"): Promise<
     return passkey;
 }
 
+/** A passkey approving a sign-in that carries this computer's link challenge, as the browser signs it. */
+async function signApproval(passkey: VirtualPasskey, challenge: string, site: { origin: string; rpId: string }, approvalNonce = "approval-nonce") {
+    const signed = await deviceApprovalChallenge(approvalNonce, challenge);
+    return { approvalNonce, assertion: await passkey.signAssertion({ ...site, challenge: signed }) };
+}
+
 async function createLinkedTrustStore(
     dir: string,
     passkey: VirtualPasskey,
@@ -191,7 +200,7 @@ async function createLinkedTrustStore(
         daemonToken: opts.daemonToken ?? "daemon-tok-secret",
         meshId: opts.meshId ?? "mesh-1",
         passkey,
-        assertion: await passkey.signAssertion({ challenge, origin, rpId: new URL(origin).hostname }),
+        ...(await signApproval(passkey, challenge, { origin, rpId: new URL(origin).hostname })),
     });
     return store;
 }
@@ -208,15 +217,24 @@ describe("CloudTrustStore", () => {
             const link = { passkey, cloudOrigin: origin, appOrigin: origin, computerId: "c", accountId: "a", meshId: "m", daemonToken: "token" };
             const first = store.issueLinkChallenge();
             expect(base64UrlDecode(first.challenge)).toHaveLength(32);
-            const unsigned = await passkey.signAssertion({ ...site, challenge: first.challenge, userVerified: false });
-            await expect(store.linkLocal({ ...link, assertion: unsigned })).rejects.toThrow("verification");
-            const replay = await passkey.signAssertion({ ...site, challenge: first.challenge });
-            await expect(store.linkLocal({ ...link, assertion: replay })).rejects.toThrow("challenge");
+            const approvalNonce = "nonce";
+            const approved = (challenge: string) => deviceApprovalChallenge(approvalNonce, challenge);
+            const unsigned = await passkey.signAssertion({ ...site, challenge: await approved(first.challenge), userVerified: false });
+            await expect(store.linkLocal({ ...link, approvalNonce, assertion: unsigned })).rejects.toThrow("verification");
+            const replay = await passkey.signAssertion({ ...site, challenge: await approved(first.challenge) });
+            await expect(store.linkLocal({ ...link, approvalNonce, assertion: replay })).rejects.toThrow("challenge");
             store.issueLinkChallenge();
-            await expect(store.linkLocal({ ...link, assertion: replay })).rejects.toThrow("challenge");
-            const { challenge } = store.issueLinkChallenge();
-            const assertion = await other.signAssertion({ ...site, challenge });
-            await expect(store.linkLocal({ ...link, assertion })).rejects.toThrow("signature");
+            await expect(store.linkLocal({ ...link, approvalNonce, assertion: replay })).rejects.toThrow("challenge");
+            let { challenge } = store.issueLinkChallenge();
+            const assertion = await other.signAssertion({ ...site, challenge: await approved(challenge) });
+            await expect(store.linkLocal({ ...link, approvalNonce, assertion })).rejects.toThrow("signature");
+            // the passkey signed this computer's challenge inside another sign-in's approval, or bare
+            ({ challenge } = store.issueLinkChallenge());
+            const elsewhere = await passkey.signAssertion({ ...site, challenge: await approved(challenge) });
+            await expect(store.linkLocal({ ...link, approvalNonce: "another", assertion: elsewhere })).rejects.toThrow("challenge");
+            ({ challenge } = store.issueLinkChallenge());
+            const bare = await passkey.signAssertion({ ...site, challenge });
+            await expect(store.linkLocal({ ...link, approvalNonce, assertion: bare })).rejects.toThrow("challenge");
             expect(store.isLinked()).toBe(false);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
@@ -260,6 +278,217 @@ describe("CloudTrustStore", () => {
             await expect(reloaded.pinPasskeyWithAssertion(ownerAssertion)).rejects.toThrow("challenge");
             expect(reloaded.getPinnedPasskeyIds().sort()).toEqual(["pk-owner", "pk-second"]);
         } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
+describe("Linking paired computers", () => {
+    test("a paired computer takes its peer's link only for its own join, with the token it made", async () => {
+        const dirs = [makeTempDir(), makeTempDir()];
+        try {
+            const owner = await createVirtualPasskey("owner");
+            const linked = await createLinkedTrustStore(dirs[0]!, owner, { meshId: "mesh-home" });
+            const joining = new CloudTrustStore(dirs[1]!);
+            expect(joining.joinRequest()).toBeNull();
+            const identityPublicKey = await joining.getIdentityPublicKey();
+            const join = joining.joinRequest()!;
+            expect(join.identityPublicKey).toBe(identityPublicKey);
+            expect(joining.joinRequest()!.daemonTokenHash).toBe(join.daemonTokenHash);
+            expect(linked.joinRequest()).toBeNull();
+
+            const handover = linked.handover("comp-beta", join.daemonTokenHash)!;
+            await expect(joining.adoptPeerLink("comp-gamma", handover)).rejects.toThrow("another computer");
+            await expect(joining.adoptPeerLink("comp-beta", { ...handover, daemonTokenHash: "x".repeat(43) })).rejects.toThrow("older join");
+            await expect(joining.adoptPeerLink("comp-beta", { ...handover, passkeys: [] })).rejects.toThrow("Invalid");
+            expect(joining.isLinked()).toBe(false);
+
+            const link = await joining.adoptPeerLink("comp-beta", handover);
+            expect(link).toMatchObject({ computerId: "comp-beta", accountId: "acct-1", meshId: "mesh-home", meshSecret: linked.getLink()!.meshSecret });
+            // Cloud got only the hash of the token the computer signs in with
+            expect(base64UrlEncode(await sha256(encoder.encode(link.daemonToken)))).toBe(join.daemonTokenHash);
+            expect(new CloudTrustStore(dirs[1]!).getPinnedPasskeyIds()).toEqual(["owner"]);
+            expect(joining.joinRequest()).toBeNull();
+            await expect(joining.adoptPeerLink("comp-beta", handover)).rejects.toThrow("already linked");
+
+            // unlinked again, it asks with a new token, so the old link is spent
+            joining.unlinkLocal();
+            expect(joining.joinRequest()!.daemonTokenHash).not.toBe(join.daemonTokenHash);
+            await expect(joining.adoptPeerLink("comp-beta", handover)).rejects.toThrow("older join");
+        } finally {
+            for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("a linked computer has Cloud list its unlinked peer, then hands it the link; a refusal links nothing", async () => {
+        const dirs = [makeTempDir(), makeTempDir()];
+        try {
+            const owner = await createVirtualPasskey("owner");
+            const storeA = await createLinkedTrustStore(dirs[0]!, owner, { computerId: "comp-a", daemonToken: "token-a", cloudOrigin: "https://cloud.test" });
+            const storeB = new CloudTrustStore(dirs[1]!);
+            await storeB.getIdentityPublicKey();
+            const enrolled: { authorization: string | null; body: Record<string, unknown> }[] = [];
+            let refuse = true;
+            const cloud = (async (input: RequestInfo | URL, init?: RequestInit) => {
+                expect(String(input)).toBe("https://cloud.test/v1/computers/enroll");
+                enrolled.push({ authorization: new Headers(init?.headers).get("authorization"), body: JSON.parse(String(init?.body)) });
+                return refuse ? new Response('{"error":"computer_unlinked"}', { status: 409 }) : Response.json({ computerId: "comp-b" });
+            }) as typeof fetch;
+            const facts = { name: "Beta", os: "linux", arch: "x64", daemonVersion: "1.0.0" };
+            const ready: string[] = [];
+            let bLinked = 0;
+            const linkerA = new CloudPeerLinker({ trustStore: storeA, ownId: () => "comp-a", ownFacts: () => facts, onReady: (id) => ready.push(id), onLinked: () => {}, fetchImpl: cloud });
+            const linkerB = new CloudPeerLinker({ trustStore: storeB, ownId: () => "comp-b", ownFacts: () => facts, onReady: () => {}, onLinked: () => bLinked++, fetchImpl: cloud });
+
+            // Cloud refuses (unlinked by hand): nothing's handed over, and it isn't asked again at once
+            const warn = spyOn(console, "warn").mockImplementation(() => {});
+            try {
+                linkerA.hear("comp-b", linkerB.say("comp-a"), false);
+                await waitFor("Cloud's answer", () => enrolled.length === 1);
+                linkerA.hear("comp-b", linkerB.say("comp-a"), false);
+                expect(linkerA.say("comp-b")).toEqual({});
+            } finally {
+                warn.mockRestore();
+            }
+            expect(enrolled).toHaveLength(1);
+
+            // signing in again clears it: the next join goes through
+            refuse = false;
+            linkerA.reset();
+            const join = linkerB.say("comp-a");
+            linkerA.hear("comp-b", join, false);
+            await waitFor("the link to be ready", () => ready.includes("comp-b"));
+            const sent = enrolled[1]!;
+            expect(sent.authorization).toBe("Bearer token-a");
+            expect(sent.body).toMatchObject({ computerId: "comp-b", name: "Beta", daemonTokenHash: join.join!.daemonTokenHash, identityPublicKey: await storeB.getIdentityPublicKey() });
+            expect(JSON.stringify(sent.body)).not.toContain("token-a");
+
+            // the same join, heard again before B took the link, doesn't enroll twice
+            linkerA.hear("comp-b", linkerB.say("comp-a"), false);
+            expect(enrolled).toHaveLength(2);
+
+            linkerB.hear("comp-a", linkerA.say("comp-b"), true);
+            await waitFor("B to take the link", () => bLinked === 1);
+            expect(storeB.getLink()).toMatchObject({ computerId: "comp-b", accountId: "acct-1", meshId: storeA.getLink()!.meshId });
+            expect(linkerB.say("comp-a")).toEqual({});
+            // linked, B stops asking, and A lets go of the link it held for it
+            linkerA.hear("comp-b", linkerB.say("comp-a"), true);
+            expect(linkerA.say("comp-b")).toEqual({});
+        } finally {
+            for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test("signing in on one computer links the computer paired with it, which unlinks itself once Cloud drops it", async () => {
+        // a fake Cloud: lists what a linked computer enrolls, and takes relay sockets only with a listed token
+        const listed = new Map<string, string>();
+        const unlinked = new Set<string>();
+        let unlinkedAsked = 0;
+        const enrolled: Record<string, unknown>[] = [];
+        const server = createServer((req, res) => {
+            let body = "";
+            req.on("data", (chunk) => (body += chunk));
+            req.on("end", () => {
+                if (req.url === "/v1/computers/enroll" && req.headers.authorization === "Bearer daemon-a") {
+                    const sent = JSON.parse(body) as Record<string, string>;
+                    if (unlinked.has(sent.computerId!)) {
+                        unlinkedAsked++;
+                        res.statusCode = 409;
+                        res.end('{"error":"computer_unlinked"}');
+                        return;
+                    }
+                    enrolled.push(sent);
+                    listed.set(`hash:${sent.daemonTokenHash}`, sent.computerId!);
+                    res.setHeader("content-type", "application/json");
+                    res.end(JSON.stringify({ computerId: sent.computerId }));
+                    return;
+                }
+                res.end('{"envelopes":[]}');
+            });
+        });
+        const relay = new WebSocketServer({ noServer: true });
+        const relayed: string[] = [];
+        server.on("upgrade", (req, socket, head) => {
+            const token = req.headers.authorization?.replace(/^Bearer /, "") ?? "";
+            const hash = `hash:${base64UrlEncode(new Uint8Array(createHash("sha256").update(token).digest()))}`;
+            const computer = listed.get(token) ?? listed.get(hash);
+            if (!computer) {
+                socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                return;
+            }
+            relayed.push(computer);
+            relay.handleUpgrade(req, socket, head, () => {});
+        });
+        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+        const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+        const site = { origin, rpId: "127.0.0.1" };
+        const cranes: CraneProcess[] = [];
+        try {
+            const request = async (crane: CraneProcess, route: string, body?: object) => {
+                const result = await fetch(crane.httpUrl + "/cloud/" + route, {
+                    method: body ? "POST" : "GET",
+                    headers: { Authorization: `Bearer ${crane.token}`, "Content-Type": "application/json" },
+                    body: body && JSON.stringify(body),
+                });
+                const response = (await result.json()) as Record<string, string>;
+                if (!result.ok) throw new Error(response.error);
+                return response;
+            };
+            const owner = await createVirtualPasskey("owner");
+            for (let i = 0; i < 2; i++) cranes.push(await startCrane({ dataDir: dataDir(), host: "0.0.0.0" }));
+            const [a, b] = cranes as [CraneProcess, CraneProcess];
+            const load = (crane: CraneProcess) => new CloudTrustStore(path.join(crane.dataDir, "local"));
+            const idA = (await request(a, "status")).localComputerId!;
+            const idB = (await request(b, "status")).localComputerId!;
+            const { challenge } = await request(a, "link/challenge", {});
+            await request(a, "link", {
+                computerId: idA, accountId: "home", cloudOrigin: origin, appOrigin: origin, daemonToken: "daemon-a",
+                meshId: "mesh-home", passkey: owner, ...(await signApproval(owner, challenge, site)),
+            });
+            listed.set("daemon-a", idA);
+
+            await pairCranes(a, b);
+            await waitFor("B to be linked through A", () => load(b).isLinked());
+            const linkB = load(b).getLink()!;
+            expect(linkB).toMatchObject({ computerId: idB, accountId: "home", meshId: "mesh-home", cloudOrigin: origin, meshSecret: load(a).getLink()!.meshSecret });
+            expect(load(b).getPinnedPasskeyIds()).toEqual(["owner"]);
+            expect(enrolled).toHaveLength(1);
+            expect(enrolled[0]).toMatchObject({ computerId: idB, identityPublicKey: (await request(b, "status")).identityPublicKey });
+            expect(JSON.stringify(enrolled)).not.toContain(linkB.daemonToken);
+            await waitFor("B to reach the relay with its own token", () => relayed.includes(idB));
+
+            // Cloud unlinks B: its relay is refused, B unlinks itself, and A can't link it back
+            unlinked.add(idB);
+            listed.delete(`hash:${enrolled[0]!.daemonTokenHash as string}`);
+            for (const ws of relay.clients) ws.terminate();
+            await waitFor("B to unlink itself", () => !load(b).getLink());
+            await waitFor("A to ask Cloud again and be refused", () => enrolled.length === 1 && unlinkedAsked > 0);
+            expect(load(b).getLink()).toBeNull();
+            expect(load(a).isLinked()).toBe(true);
+        } finally {
+            for (const crane of cranes) await crane.stop();
+            for (const ws of relay.clients) ws.terminate();
+            relay.close();
+            server.close();
+        }
+    }, TEST_TIMEOUT_MS);
+
+    test("the relay refusing this computer's token reports it revoked", async () => {
+        const dir = makeTempDir();
+        const server = createServer((_req, res) => res.end());
+        server.on("upgrade", (_req, socket) => socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+        const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+        const store = await createLinkedTrustStore(dir, await createVirtualPasskey("owner"), { cloudOrigin: origin });
+        const relay = new CloudRelayClient({ trustStore: store, initialBackoffMs: 60_000, handlers: { onRpcRequest: async () => ({ result: null }) } });
+        try {
+            const revoked = new Promise<void>((resolve) => relay.once("revoked", () => resolve()));
+            relay.start();
+            await within("the relay to report the token revoked", revoked);
+            expect(store.isLinked()).toBe(true);
+        } finally {
+            relay.stop();
+            server.close();
             fs.rmSync(dir, { recursive: true, force: true });
         }
     });
@@ -895,8 +1124,7 @@ describe("CloudMeshSync", () => {
             cranes.push(crane);
             const { localComputerId, identityPublicKey } = await request(crane, "status");
             const { challenge } = await request(crane, "link/challenge", {});
-            const assertion = await owner.signAssertion({ ...site, challenge });
-            const link = { computerId: localComputerId, accountId: "home", cloudOrigin: origin, appOrigin: origin, daemonToken: "daemon", meshId, passkey: owner, assertion };
+            const link = { computerId: localComputerId, accountId: "home", cloudOrigin: origin, appOrigin: origin, daemonToken: "daemon", meshId, passkey: owner, ...(await signApproval(owner, challenge, site)) };
             await request(crane, "link", link);
             await expect(request(crane, "link", link)).rejects.toThrow("challenge");
             return { crane, id: localComputerId, identityPublicKey, load: () => new CloudTrustStore(path.join(crane.dataDir, "local")) };
@@ -1324,7 +1552,7 @@ describe("Cloud hardening", () => {
             const { challenge } = await local("link/challenge", {});
             await local("link", {
                 computerId: localComputerId, accountId: "home", cloudOrigin: origin, appOrigin: origin,
-                daemonToken: "daemon", meshId: "m", passkey: owner, assertion: await owner.signAssertion({ ...site, challenge }),
+                daemonToken: "daemon", meshId: "m", passkey: owner, ...(await signApproval(owner, challenge, site)),
             });
             const ws = await waitFor("the daemon to reach the relay", () => relaySockets[0]);
             const inbox = relayInbox(ws);

@@ -1458,7 +1458,7 @@
         "unlink": "Desvincular",
         "unlinkNamed": "Desvincular {name}",
         "unlinkTitle": "¿Desvincular {name}?",
-        "unlinkBody": "No se podrá llegar a ella desde ningún lugar hasta que la vuelvas a vincular. No se borra nada en ella.",
+        "unlinkBody": "No se podrá llegar a ella desde ningún lugar hasta que vuelvas a iniciar sesión en Paperboard. No se borra nada en ella.",
         "unlinkFailed": "No se pudo desvincular la computadora",
         "signOutOthers": "Cerrar sesión en los demás dispositivos",
         "signOutOthersFailed": "No se pudo cerrar sesión en los demás dispositivos",

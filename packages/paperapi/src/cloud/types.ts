@@ -199,8 +199,19 @@ export interface CloudDeviceApprovalPoll {
     sessionToken?: string;
     sessionId?: string;
     expiresAt?: number;
-    /** the owner's passkey signing the computer's link challenge, as they approved; the computer checks it itself */
-    linkAssertion?: WebAuthnAssertionPayload;
+    /** how the owner's passkey approved a desktop: the computer checks it against its own link challenge */
+    linkProof?: CloudDeviceLinkProof;
+}
+
+/**
+ * The passkey's approval of a desktop's sign-in. It signed
+ * deviceApprovalChallenge(nonce, the computer's link challenge), so the
+ * computer that issued that challenge can check it was the owner, itself.
+ */
+export interface CloudDeviceLinkProof {
+    assertion: WebAuthnAssertionPayload;
+    /** Cloud's own challenge for this approval */
+    nonce: string;
 }
 
 /** What the approval page shows about a sign-in waiting for it. */
@@ -210,8 +221,8 @@ export interface CloudDeviceApprovalInfo {
     kind: "desktop" | "mobile";
     userCode: string;
     expiresAt: number;
-    /** a computer's link challenge for the passkey to sign as the person approves; desktops send one */
-    linkChallenge?: string;
+    /** what the passkey signs to approve: deviceApprovalChallenge of Cloud's nonce and, for a desktop, its computer's link challenge */
+    challenge: string;
 }
 
 export interface WebAuthnRegistrationPayload {

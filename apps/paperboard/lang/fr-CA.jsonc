@@ -1458,7 +1458,7 @@
         "unlink": "Délier",
         "unlinkNamed": "Délier {name}",
         "unlinkTitle": "Délier {name}?",
-        "unlinkBody": "Il ne sera plus joignable de nulle part tant que vous ne le lierez pas de nouveau. Rien n’y est supprimé.",
+        "unlinkBody": "Il ne sera plus joignable de nulle part tant que vous ne vous reconnecterez pas à Paperboard. Rien n’y est supprimé.",
         "unlinkFailed": "Impossible de délier l’ordinateur",
         "signOutOthers": "Déconnecter tous les autres appareils",
         "signOutOthersFailed": "Impossible de déconnecter les autres appareils",

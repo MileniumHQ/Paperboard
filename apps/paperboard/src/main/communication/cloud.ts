@@ -7,8 +7,9 @@
 // - Handles device-flow sign-in (opening verificationUrl in default browser;
 //   main alone polls Cloud and the renderer reads what it found), authenticated
 //   desktop actions, and linking this computer as part of signing in: the
-//   browser's approval signs the daemon's challenge with the owner's passkey,
-//   and the daemon pins only that passkey.
+//   passkey that approves the sign-in in the browser signs the daemon's
+//   challenge too, and the daemon pins only that passkey. The daemon then
+//   links the computers paired with it (daemon/cloud/peerLink.ts).
 
 import * as fs from "fs";
 import * as os from "os";
@@ -18,7 +19,7 @@ import type {
     CloudAccountState,
     CloudDeviceApprovalPoll,
     CloudDeviceApprovalStart,
-    WebAuthnAssertionPayload,
+    CloudDeviceLinkProof,
 } from "@mileniumhq/paperapi/cloud";
 import { ensurePrivateDir, getLocalDir } from "daemon/core/paths";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "daemon/core/storage";
@@ -387,8 +388,8 @@ export class DesktopCloudManager {
             });
             let linkError: string | undefined;
             try {
-                if (!poll.linkAssertion) throw new Error(t("account.errors.linkNotSigned"));
-                await this.linkComputer(entry.daemon, poll.linkAssertion);
+                if (!poll.linkProof) throw new Error(t("account.errors.linkNotSigned"));
+                await this.linkComputer(entry.daemon, poll.linkProof);
             } catch (err) {
                 // quiet: signed in either way; the sheet shows why the computer didn't link
                 linkError = err instanceof Error ? err.message : String(err);
@@ -538,7 +539,8 @@ export class DesktopCloudManager {
      * Links the computer to the account just signed in, pinning only the
      * passkey that signed its challenge as the owner approved the sign-in.
      */
-    private async linkComputer(daemon: LocalDaemon, assertion: WebAuthnAssertionPayload): Promise<void> {
+    private async linkComputer(daemon: LocalDaemon, proof: CloudDeviceLinkProof): Promise<void> {
+        const { assertion } = proof;
         const origin = this.requireOrigin();
         const appOrigin = this.getConfig().appOrigin ?? origin;
         const currentSession = this.readSession();
@@ -598,6 +600,7 @@ export class DesktopCloudManager {
                     meshId: existingMeshId,
                     passkey: { id: passkey.id, publicKeyCose: passkey.publicKeyCose, algorithm: passkey.algorithm, name: passkey.name },
                     assertion,
+                    approvalNonce: proof.nonce,
                 }),
             });
             if (!pinRes.ok) {
@@ -614,10 +617,11 @@ export class DesktopCloudManager {
     }
 
     // Cloud listed a computer that never took its link: take it back off, so
-    // the account doesn't show one it can't reach
+    // the account doesn't show one it can't reach. Unlike unlinking it by
+    // hand, its paired computers may still link it.
     private async forgetHalfLink(computerId: string): Promise<void> {
         try {
-            await this.cloudFetch<unknown>(`/v1/computers/${encodeURIComponent(computerId)}`, { method: "DELETE" });
+            await this.cloudFetch<unknown>(`/v1/computers/${encodeURIComponent(computerId)}?unfinished=1`, { method: "DELETE" });
         } catch (err) {
             // quiet: the link's own failure is what the person sees; this one only leaves a stale entry to remove
             logger.warn("[Cloud] couldn't take back a half-made computer link:", err);

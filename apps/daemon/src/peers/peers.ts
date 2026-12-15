@@ -9,7 +9,7 @@
 import { EventEmitter } from "events";
 import * as path from "path";
 import type { PaperSymbol } from "@mileniumhq/paperapi";
-import { isComputerIcon, HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerCloudKeys, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
+import { isComputerIcon, HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerCloudJoin, type PeerCloudKeys, type PeerCloudLink, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
@@ -37,6 +37,12 @@ import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
 import { LINE_VALUE_MAX, SharedList, wins } from "./sharedList";
 import { t } from "../lang";
+
+/** What two computers tell each other about linking to Cloud in a sync. */
+export interface PeerCloudTalk {
+    join?: PeerCloudJoin;
+    link?: PeerCloudLink;
+}
 
 interface Where {
     host: string;
@@ -202,11 +208,21 @@ export class Peers extends EventEmitter {
     private cloud?: {
         offer(): PeerCloudKeys | undefined;
         exchange(peerId: string, keys: PeerCloudKeys): PeerCloudKeys | undefined;
+        /** what this computer says about linking: a join while it's unlinked, a peer's link once it's ready */
+        say(peerId: string): PeerCloudTalk;
+        /** linked: the peer offered its own Cloud keys, so it needs no link */
+        hear(peerId: string, talk: PeerCloudTalk, linked: boolean): void;
     };
 
     setCloudExchange(exchange: Peers["cloud"]): void {
         this.cloud = exchange;
         if (exchange) this.round();
+    }
+
+    /** Asks a paired computer now, by its id, rather than at the next round. */
+    askNow(peerId: string): void {
+        const line = this.others().find((other) => computerId(printIn(other)) === peerId);
+        if (line) this.ask(printIn(line));
     }
 
     /** Snapshot of all shared mesh fact lines held by this computer. */
@@ -466,15 +482,17 @@ export class Peers extends EventEmitter {
     // ── keeping up ──
 
     /** Another computer says what it knows, and hears what this one does. */
-    sync(token: string, lines: SharedLine[], remoteAddress: string, cloud?: PeerCloudKeys): { lines: SharedLine[]; cloud?: PeerCloudKeys } {
+    sync(token: string, lines: SharedLine[], remoteAddress: string, cloud?: PeerCloudKeys, talk: PeerCloudTalk = {}): { lines: SharedLine[]; cloud?: PeerCloudKeys } & PeerCloudTalk {
         const line = this.lineOf(token);
         if (!line) throw new Refusal(t("pairing.notOnList"), ErrorCode.FORBIDDEN);
         const print = printIn(line);
+        const peerId = computerId(print);
         this.stand(print, { state: "paired" });
         this.learn(print, [seenAs(remoteAddress)]);
         // answered before it can end what carries the answer
-        const keys = cloud && this.cloud?.exchange(computerId(print), cloud);
-        const answer = { lines: this.list.all(), ...(keys && { cloud: keys }) };
+        const keys = cloud && this.cloud?.exchange(peerId, cloud);
+        this.cloud?.hear(peerId, talk, !!cloud);
+        const answer = { lines: this.list.all(), ...(keys && { cloud: keys }), ...this.cloud?.say(peerId) };
         setImmediate(() => {
             try { this.take(lines); }
             catch (err) { logger.error("[peers] what another computer knows wasn't kept:", err); }
@@ -829,10 +847,12 @@ export class Peers extends EventEmitter {
         try {
             const exchange = this.cloud;
             const offer = exchange?.offer();
-            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all(), cloud: offer });
+            const peerId = computerId(print);
+            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all(), cloud: offer, ...exchange?.say(peerId) });
             if (!this.running || !this.isPresent(line.key)) return;
-            const reply = answer as { lines?: SharedLine[]; cloud?: PeerCloudKeys } | null;
+            const reply = answer as ({ lines?: SharedLine[]; cloud?: PeerCloudKeys } & PeerCloudTalk) | null;
             lines = reply?.lines ?? [];
+            if (exchange === this.cloud) this.cloud?.hear(peerId, { join: reply?.join, link: reply?.link }, !!reply?.cloud);
             if (offer && exchange === this.cloud && reply?.cloud?.meshSecret) {
                 const keys = this.cloud?.exchange(computerId(print), reply.cloud);
                 // Only return the secret once this pinned peer confirmed the same account.
@@ -930,7 +950,8 @@ export class Peers extends EventEmitter {
         return this.customIcon() ?? this.options.icon;
     }
 
-    private ownName(): string {
+    /** what this computer is called */
+    ownName(): string {
         const line = this.list.get(computerKey(this.ownPrint()));
         return line ? factsIn(line).name : this.kept.name || computerHostname() || "Paperboard";
     }

@@ -1,6 +1,7 @@
-// Daemon Cloud runtime coordinator: owns CloudTrustStore, CloudRelayClient, and CloudMeshSync,
-// plus local host-authenticated HTTP routes (/cloud/*) for the desktop app to link/unlink
-// and inspect local trust state.
+// Daemon Cloud runtime coordinator: owns CloudTrustStore, CloudRelayClient, CloudMeshSync and
+// CloudPeerLinker (which links paired computers along with this one), plus local
+// host-authenticated HTTP routes (/cloud/*) for the desktop app to link/unlink and inspect
+// local trust state.
 
 import type { WebAuthnAssertionPayload } from "@mileniumhq/paperapi/cloud";
 import type * as http from "http";
@@ -20,6 +21,8 @@ import {
     type RelayTunnelHandlers,
 } from "./relayClient";
 import { CloudMeshSync } from "./meshSync";
+import { CloudPeerLinker } from "./peerLink";
+import { PAPERCRANE_VERSION } from "../system/discovery";
 
 export { CloudTrustStore, CLOUD_TRUST_FILE } from "./trustStore";
 export type { CloudLinkRecord, DaemonIdentityKeyPair, PinnedPasskey, PinnedPasskeyInput } from "./trustStore";
@@ -50,6 +53,7 @@ export type {
     TunnelRpcResponse,
 } from "./relayClient";
 export { CloudMeshSync } from "./meshSync";
+export { CloudPeerLinker } from "./peerLink";
 export type { CloudMeshSyncOptions, MeshFactsPayload, MeshPullResult, PeerIdentityLookup } from "./meshSync";
 
 export const CLOUD_HTTP_PREFIX = "/cloud/";
@@ -106,6 +110,7 @@ export class DaemonCloud {
     readonly trustStore: CloudTrustStore;
     readonly relay: CloudRelayClient;
     readonly meshSync: CloudMeshSync;
+    readonly peerLinker: CloudPeerLinker;
     private readonly mcpSession;
     private started = false;
 
@@ -124,6 +129,19 @@ export class DaemonCloud {
             trustStore: this.trustStore,
             handlers,
         });
+        // Cloud no longer knows this computer's token: it was unlinked from the account
+        this.relay.on("revoked", () => {
+            logger.warn("[DaemonCloud] Cloud no longer takes this computer's link; unlinking it here");
+            this.unlinked();
+        });
+
+        this.peerLinker = new CloudPeerLinker({
+            trustStore: this.trustStore,
+            ownId: () => this.opts.peers.ownId(),
+            ownFacts: () => ({ name: this.opts.peers.ownName(), os: process.platform, arch: process.arch, daemonVersion: PAPERCRANE_VERSION }),
+            onReady: (peerId) => this.opts.peers.askNow(peerId),
+            onLinked: () => this.linked(),
+        });
 
         this.meshSync = new CloudMeshSync({
             trustStore: this.trustStore,
@@ -137,21 +155,45 @@ export class DaemonCloud {
         });
     }
 
-    private connectMesh(): void {
+    // paired computers hear this one's keys once it's linked, and link it while it isn't
+    private talkToPeers(): void {
         this.opts.peers.setCloudExchange({
             offer: () => this.trustStore.peerOffer(),
             exchange: (id, keys) => this.trustStore.registerPeerIdentityKey(id, keys),
+            say: (id) => this.peerLinker.say(id),
+            hear: (id, talk, linked) => this.peerLinker.hear(id, talk, linked),
         });
-        this.meshSync.start();
     }
 
     start(): void {
         if (this.started) return;
         this.started = true;
+        // a join carries the identity key, so it's made before the first sync
+        void this.trustStore.getIdentityKeyPair().catch((err) => logger.error("[DaemonCloud] this computer's identity key wasn't made:", err));
         if (this.trustStore.isLinked()) {
             this.relay.start();
-            this.connectMesh();
+            this.meshSync.start();
         }
+        this.talkToPeers();
+    }
+
+    /** This computer just linked, itself or through a peer: go online and tell the peers at once. */
+    private linked(): void {
+        this.peerLinker.reset();
+        if (!this.started) return;
+        this.relay.reconnectNow();
+        this.meshSync.stop();
+        this.meshSync.start();
+        this.talkToPeers();
+    }
+
+    /** This computer was unlinked: go offline, and ask the peers to link it again at once (Cloud says whether they may). */
+    private unlinked(): void {
+        this.relay.stop();
+        this.meshSync.stop();
+        this.trustStore.unlinkLocal();
+        this.peerLinker.reset();
+        if (this.started) this.talkToPeers();
     }
 
     stop(): void {
@@ -227,12 +269,9 @@ export class DaemonCloud {
                     meshId: requiredString(body.meshId),
                     passkey: body.passkey as PinnedPasskeyInput,
                     assertion: body.assertion as WebAuthnAssertionPayload,
+                    approvalNonce: requiredString(body.approvalNonce),
                 });
-                if (this.started) {
-                    this.relay.reconnectNow();
-                    this.meshSync.stop();
-                    this.connectMesh();
-                }
+                this.linked();
                 sendJson(200, {
                     ok: true,
                     computerId: link.computerId,
@@ -242,10 +281,7 @@ export class DaemonCloud {
                 return;
             }
             if (pathname === "/cloud/unlink" && method === "POST") {
-                this.relay.stop();
-                this.meshSync.stop();
-                this.opts.peers.setCloudExchange(undefined);
-                this.trustStore.unlinkLocal();
+                this.unlinked();
                 sendJson(200, { ok: true });
                 return;
             }

@@ -27,6 +27,43 @@ export interface PeerCloudKeys {
     meshSecret?: string;
 }
 
+/** An unlinked computer asking a linked peer to link it to the same account, which the peer does with Cloud. */
+export interface PeerCloudJoin {
+    identityPublicKey: string;
+    /** sha256 of the daemon token this computer made for itself: Cloud keeps only that, and the token never leaves it */
+    daemonTokenHash: string;
+    name: string;
+    os: string;
+    arch: string;
+    daemonVersion: string;
+}
+
+/** A passkey a linked computer pinned, as a peer it links pins it too. */
+export interface PeerCloudPasskey {
+    id: string;
+    publicKeyCose: string;
+    algorithm: number;
+    name: string;
+    signCount: number;
+}
+
+/**
+ * A linked computer's account, mesh and pinned passkeys, handed to a paired
+ * peer once Cloud took the peer's join. Peers already trust each other fully,
+ * so the peer pins what this computer pinned; Cloud never hands out trust.
+ */
+export interface PeerCloudLink {
+    computerId: string;
+    accountId: string;
+    cloudOrigin: string;
+    appOrigin: string;
+    /** the join this answers: a computer that made a new token since takes no older link */
+    daemonTokenHash: string;
+    meshId: string;
+    meshSecret: string;
+    passkeys: PeerCloudPasskey[];
+}
+
 /** The longest project picture: a data URL of a 256 KB server icon fits. */
 export const MAX_PROJECT_IMAGE = 512 * 1024;
 /** The longest label a backup someone makes may carry. */
@@ -409,6 +446,15 @@ export const RPC = {
                 cloudOrigin: text(2048), accountId: text(256), computerId: text(256), identityPublicKey: text(43),
                 meshId: text(256), meshSecret: opt(text(43)),
             })),
+            join: opt(object({
+                identityPublicKey: text(43), daemonTokenHash: text(43), name: text(256), os: text(64), arch: text(32),
+                daemonVersion: text(64),
+            })),
+            link: opt(object({
+                computerId: text(256), accountId: text(256), cloudOrigin: text(2048), appOrigin: text(2048),
+                daemonTokenHash: text(43), meshId: text(256), meshSecret: text(43),
+                passkeys: list(object({ id: text(1024), publicKeyCose: text(4096), algorithm: numeric(), name: text(256), signCount: numeric() })),
+            })),
         }),
         host: true,
     },
@@ -619,7 +665,7 @@ export interface RpcResults {
     "peer:moved": Success;
     "peer:group": { computers: { id: string; name: string; icon: PaperSymbol }[] };
     "peer:join": { lines: SharedLine[]; fresh?: boolean };
-    "peer:sync": { lines: SharedLine[]; cloud?: PeerCloudKeys };
+    "peer:sync": { lines: SharedLine[]; cloud?: PeerCloudKeys; join?: PeerCloudJoin; link?: PeerCloudLink };
     "peer:panels": { differ: string[] };
     "peer:panel": { list: PanelList };
     "peer:call-back": { reachable: boolean; error?: string };
