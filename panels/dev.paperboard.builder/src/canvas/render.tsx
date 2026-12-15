@@ -436,20 +436,23 @@ const VIEWS: Record<string, Component<ViewProps>> = {
     card: (props) => {
         const r = read(props);
         const spacing = () => r.choice<Spacing>("spacing");
+        // with no surface and no border there is no box to keep its content
+        // off: its content lines up with what is beside it, as a group's does
+        const bare = () => r.prop("background") === "transparent" && r.prop("border") !== true;
         return (
             <Raised on={r.prop("raised") === true} still fullWidth colorless>
                 <MaybeFilled fill={r.prop("background")} class={styles.cardFill}>
-                <PaperCard
-                    surface={isFill(r.prop("background")) ? "transparent" : r.choice<PaperCardSurface>("background")}
-                    borderless={r.prop("border") !== true}
-                    padding={SPACING[spacing()]}
-                >
-                    <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]} style={flow(spacing())}>
-                        <InCard.Provider value={true}>
-                            <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
-                        </InCard.Provider>
-                    </PaperFlex>
-                </PaperCard>
+                    <PaperCard
+                        surface={isFill(r.prop("background")) ? "transparent" : r.choice<PaperCardSurface>("background")}
+                        borderless={r.prop("border") !== true}
+                        padding={bare() ? "none" : SPACING[spacing()]}
+                    >
+                        <PaperFlex direction="column" gap={SPACING[spacing()]} align={ALIGN[r.choice<Align>("align")]} style={flow(spacing())}>
+                            <InCard.Provider value={true}>
+                                <Children of={props.node} spacing={spacing()} align={r.choice<Align>("align")} empty={t("canvas.emptyCard")} />
+                            </InCard.Provider>
+                        </PaperFlex>
+                    </PaperCard>
                 </MaybeFilled>
             </Raised>
         );
