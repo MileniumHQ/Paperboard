@@ -1,0 +1,84 @@
+// The pages, as the tabs show them, and what can be done to them: make,
+// rename, delete and reorder, each through the service. The open page is
+// the editor's; when it goes (deleted here or in another window), the tab
+// beside it opens.
+import { createEffect, on, untrack } from "solid-js";
+import { createRead, showError } from "@mileniumhq/paperui";
+import { builder, type Editor } from "../editor";
+import type { PageSummary } from "../lib/contract";
+import { t } from "../lang";
+
+export type Pages = ReturnType<typeof createPages>;
+
+/** Call it in a component, which owns it. */
+export function createPages(editor: Editor) {
+    const read = createRead(() => builder.state.refresh(), {
+        follow: (land) => builder.state.subscribe((state) => land(state)),
+    });
+    /** every page in tab order; undefined until the first answer */
+    const pages = () => read.value()?.pages;
+
+    // where the open page was, so the one that takes its place when it goes is its neighbor
+    let openAt = 0;
+    createEffect(
+        on([pages, editor.page], ([list, open]) => {
+            if (!list) return;
+            const at = list.findIndex((page) => page.id === open);
+            if (at >= 0) {
+                openAt = at;
+                return;
+            }
+            const next = list[Math.min(openAt, list.length - 1)];
+            editor.open(next?.id);
+        }),
+    );
+
+    /** a name no page has yet: Page 1, Page 2, … */
+    const freshName = () => {
+        const taken = new Set((pages() ?? []).map((page) => page.name));
+        let number = (pages()?.length ?? 0) + 1;
+        while (taken.has(t("pages.numbered", { number }))) number++;
+        return t("pages.numbered", { number });
+    };
+
+    return {
+        pages,
+        /** why the pages couldn't be read, until they are */
+        error: read.error,
+        reload: read.reload,
+        /** Makes a page at the end of the tabs and opens it. */
+        create: async () => {
+            try {
+                const id = await builder.calls.createPage({ name: freshName() });
+                // its tab may not have arrived yet: the pages read again first, so it doesn't count as gone
+                await read.reload();
+                editor.open(id);
+            } catch (err) {
+                showError(t("pages.createFailed"), err);
+            }
+        },
+        /** Renames a page; rejects with the service's refusal, for the rename dialog to show. */
+        rename: (id: string, name: string) => builder.calls.renamePage({ id, name }),
+        /** Deletes a page, its document and its values. Resolves whether it went. */
+        remove: async (id: string) => {
+            try {
+                await builder.calls.closePage({ id });
+                return true;
+            } catch (err) {
+                showError(t("pages.deleteFailed"), err);
+                return false;
+            }
+        },
+        /** Puts the pages in this order: at once, and back if the service refuses. */
+        reorder: (ids: string[]) => {
+            const before = untrack(pages);
+            if (!before) return;
+            const byId = new Map(before.map((page) => [page.id, page]));
+            read.set((state) => state && { ...state, pages: ids.map((id) => byId.get(id)).filter((page): page is PageSummary => page !== undefined) });
+            builder.calls.reorderPages({ ids }).catch((err: unknown) => {
+                showError(t("pages.reorderFailed"), err);
+                void read.reload();
+            });
+        },
+    };
+}
