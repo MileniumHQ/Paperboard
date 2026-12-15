@@ -85,7 +85,8 @@
         "divider": "Separador",
         "space": "Espacio",
         "page": "Página",
-        "stack": "Grupo"
+        "row": "Fila",
+        "column": "Columna"
     },
     "defaults": {
         "title": "Título",
@@ -266,8 +267,6 @@
         "emptyList": "Elige un valor de lista para sus elementos",
         "noAddress": "Agrega su dirección en Configuración",
         "layout": "Diseño de la página",
-        "row": "Fila",
-        "column": "Columna",
         "selected": "Selección: {name}",
         "loadFailed": "No se pudo cargar esta página"
     }

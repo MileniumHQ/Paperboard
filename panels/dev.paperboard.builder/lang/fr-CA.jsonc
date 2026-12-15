@@ -85,7 +85,8 @@
         "divider": "Séparateur",
         "space": "Espace",
         "page": "Page",
-        "stack": "Groupe"
+        "row": "Rangée",
+        "column": "Colonne"
     },
     "defaults": {
         "title": "Titre",
@@ -266,8 +267,6 @@
         "emptyList": "Choisissez une valeur de liste pour ses éléments",
         "noAddress": "Ajoutez son adresse dans Paramètres",
         "layout": "Mise en page",
-        "row": "Rangée",
-        "column": "Colonne",
         "selected": "Sélection : {name}",
         "loadFailed": "Impossible de charger cette page"
     }

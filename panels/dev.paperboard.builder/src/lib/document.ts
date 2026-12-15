@@ -12,6 +12,7 @@
 // while it has children, so the condition isn't lost.
 import { PAGE, STACK, type Condition, type PageDocument, type PageNode, type PropValue } from "./contract";
 import { specOf } from "./components";
+import { t } from "../lang";
 
 /** Where a dragged node lands: above, below, left or right of a node, or inside an empty container. */
 export type DropKind = "before" | "after" | "left" | "right" | "inside";
@@ -37,6 +38,12 @@ export function createDocument(): PageDocument {
 /** The axis a container lays its children out along. */
 export function axisOf(node: PageNode): Axis {
     return node.type === STACK && node.props.direction === "row" ? "row" : "column";
+}
+
+/** What a node is called where people see it: its component's name, and a stack by its axis. */
+export function labelOf(node: PageNode): string {
+    if (node.type === STACK) return axisOf(node) === "row" ? t("components.row") : t("components.column");
+    return specOf(node.type).label();
 }
 
 /** The node with this id, or undefined. */

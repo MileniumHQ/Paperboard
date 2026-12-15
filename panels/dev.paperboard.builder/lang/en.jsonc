@@ -90,8 +90,9 @@
         "space": "Space",
         // the page itself, as the breadcrumb and the inspector name it
         "page": "Page",
-        // children side by side or stacked, made by dropping
-        "stack": "Group"
+        // children side by side (a row) or stacked (a column), made by dropping
+        "row": "Row",
+        "column": "Column"
     },
     // what a new component says until it's changed: the kind of thing, not an example
     "defaults": {
@@ -286,10 +287,8 @@
         "emptyList": "Choose a list value for its items",
         // a video or audio with no address yet, while it is edited
         "noAddress": "Add its address in Settings",
-        // what the page and its nodes are called while it is edited
+        // the canvas's name for screen readers
         "layout": "Page layout",
-        "row": "Row",
-        "column": "Column",
         "selected": "{name} selected",
         "loadFailed": "Couldn't load this page"
     }

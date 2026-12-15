@@ -381,7 +381,8 @@ export const STACK_SPEC: ComponentSpec = {
     type: STACK,
     category: "layout",
     children: true,
-    label: () => t("components.stack"),
+    // a new stack is a row; one on a page is named by its axis (labelOf)
+    label: () => t("components.row"),
     icon: "view_column",
     defaults: () => ({ direction: "row" }),
     props: [

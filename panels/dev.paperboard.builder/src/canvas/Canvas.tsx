@@ -8,8 +8,8 @@
 // pointer.
 import { batch, createEffect, createMemo, createSignal, Index, Match, on, onCleanup, onMount, Show, Switch, untrack, type JSX } from "solid-js";
 import { cx, PaperBreadcrumbs, PaperError, PaperFlex, PaperLoader } from "@mileniumhq/paperui";
-import { PAGE, STACK, type PageDocument, type PageNode } from "../lib/contract";
-import { axisOf, createNode, insertNode, moveNode, pathTo, removeNode, type DropTarget } from "../lib/document";
+import { PAGE, type PageDocument, type PageNode } from "../lib/contract";
+import { createNode, labelOf, insertNode, moveNode, pathTo, removeNode, type DropTarget } from "../lib/document";
 import { specOf } from "../lib/components";
 import { useEditor } from "../editor";
 import { deviceWidth } from "../shell/view";
@@ -26,12 +26,6 @@ const HOLD = 350;
 /** How near the top or bottom of the canvas a drag scrolls it, in CSS pixels, and how fast at the very edge. */
 const SCROLL_EDGE = 48;
 const SCROLL_SPEED = 16;
-
-/** What a node is called on the canvas: its component's name, and a stack by its direction. */
-function nameOf(node: PageNode): string {
-    if (node.type === STACK) return axisOf(node) === "row" ? t("canvas.row") : t("canvas.column");
-    return specOf(node.type).label();
-}
 
 const sameTarget = (a: DropTarget | undefined, b: DropTarget | undefined) => a?.kind === b?.kind && a?.of === b?.of;
 
@@ -400,7 +394,7 @@ function Editing(): JSX.Element {
             () => editor.selected(),
             (id) => {
                 const node = id === undefined ? undefined : byId().get(id);
-                setSaid(node ? t("canvas.selected", { name: nameOf(node) }) : "");
+                setSaid(node ? t("canvas.selected", { name: labelOf(node) }) : "");
             },
             { defer: true },
         ),
@@ -440,7 +434,7 @@ function Editing(): JSX.Element {
             if (hover !== undefined && hover !== picked && hover !== rootId()) add(hover, styles.hover);
             if (focus !== undefined && focus !== picked) add(focus, styles.focus);
             const node = picked === undefined ? undefined : byId().get(picked);
-            if (node) add(picked, styles.selection, nameOf(node));
+            if (node) add(picked, styles.selection, labelOf(node));
         }
         setBoxes(next);
     };
@@ -473,7 +467,7 @@ function Editing(): JSX.Element {
                 role="treeitem"
                 aria-level={levels().get(props.id)}
                 aria-selected={editor.selected() === props.id}
-                aria-label={node() ? nameOf(node()!) : undefined}
+                aria-label={node() ? labelOf(node()!) : undefined}
                 tabIndex={tabStop() === props.id ? 0 : -1}
             >
                 {props.children}
@@ -498,7 +492,7 @@ function Editing(): JSX.Element {
             <PaperFlex paddingX="full" paddingY="half" shrink={0}>
                 <PaperBreadcrumbs
                     title={specOf(PAGE).label()}
-                    crumbs={crumbs().slice(1).map(nameOf)}
+                    crumbs={crumbs().slice(1).map(labelOf)}
                     onSelect={(index) => {
                         const id = crumbs()[index + 1]?.id ?? rootId();
                         editor.select(id);

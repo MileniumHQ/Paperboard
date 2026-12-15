@@ -8,7 +8,7 @@ import { PaperButton, PaperCollapsible, PaperFlex, PaperIcon, PaperInput, PaperS
 import { useEditor } from "../editor";
 import { specOf, type PropSpec } from "../lib/components";
 import { STACK, type PropValue } from "../lib/contract";
-import { pathTo, removeNode, updateNode } from "../lib/document";
+import { labelOf, pathTo, removeNode, updateNode } from "../lib/document";
 import { PropControl } from "./controls";
 import { ShowWhenField } from "../fields/ShowWhenField";
 import { t } from "../lang";
@@ -61,7 +61,7 @@ function NodeSettings(props: { id: string }) {
                 const where = () =>
                     path()!
                         .slice(1, -1)
-                        .map((above) => specOf(above.type).label())
+                        .map(labelOf)
                         .join(" › ") || specOf(path()![0].type).label();
                 const main = spec.props.filter((prop) => !prop.more && !PLAIN.has(prop.control));
                 const plain = spec.props.filter((prop) => !prop.more && PLAIN.has(prop.control));
@@ -76,7 +76,7 @@ function NodeSettings(props: { id: string }) {
                             <PaperIcon>{spec.icon}</PaperIcon>
                             <PaperFlex direction="column" flex minWidth={0}>
                                 <PaperText preset="heading" truncate>
-                                    {spec.label()}
+                                    {labelOf(shown())}
                                 </PaperText>
                                 <Show when={!isPage()}>
                                     <PaperText preset="hint" truncate>
@@ -91,7 +91,7 @@ function NodeSettings(props: { id: string }) {
                             </Show>
                         </PaperFlex>
                         <Show when={main.length > 0}>
-                            {/* a group has only how it arranges what it holds: no heading over one setting */}
+                            {/* a row or column has only how it arranges what it holds: no heading over one setting */}
                             <Section title={spec.type === STACK ? undefined : t("inspector.content")}>
                                 <For each={main}>{control}</For>
                             </Section>
