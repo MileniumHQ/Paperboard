@@ -362,6 +362,9 @@
         // the menu button at the end of a value's row
         "actions": "Value actions",
         "deleteFailed": "Couldn't delete the value",
+        "deleteAsk": "Delete “{name}”?",
+        "deleteHint": "The value and what Blocks set it to will be deleted. This can't be undone.",
+        "renameFailed": "Couldn't rename the value",
         "inUse": "The page still shows “{name}”. Remove it from the page first."
     },
     // the settings beside the page

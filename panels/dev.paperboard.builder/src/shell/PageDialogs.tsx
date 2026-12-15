@@ -1,9 +1,8 @@
-// The pages' two dialogs, from the top bar and the Pages list. Rename stays open until the service has the
-// new name, so a refusal is a toast over it and the name typed is still
-// there to retry (as Terminal's does). Delete asks first, because a page
-// deleted is gone with everything on it.
+// The Rename page dialog, from the top bar and the Pages list. It stays open
+// until the service has the new name, so a refusal is a toast over it and
+// the name typed is still there to retry (as Terminal's does).
 import { createSignal } from "solid-js";
-import { PaperButton, PaperFlex, PaperInput, PaperModal, PaperText, showError } from "@mileniumhq/paperui";
+import { PaperButton, PaperFlex, PaperInput, PaperModal, showError } from "@mileniumhq/paperui";
 import type { PageSummary } from "../lib/contract";
 import { t } from "../lang";
 
@@ -67,44 +66,4 @@ export function createRenamePage(rename: (id: string, name: string) => Promise<v
         </PaperModal>
     );
     return { open, modal };
-}
-
-interface DeleteAsk {
-    name: string;
-    answer: (go: boolean) => void;
-}
-
-export function createDeleteConfirm() {
-    const [ask, setAsk] = createSignal<DeleteAsk | null>(null);
-
-    /** resolves true to delete; a newer ask answers the one before it with no */
-    const confirm = (page: PageSummary) =>
-        new Promise<boolean>((resolve) => {
-            ask()?.answer(false);
-            setAsk({
-                name: page.name,
-                answer: (go) => {
-                    setAsk(null);
-                    resolve(go);
-                },
-            });
-        });
-
-    const modal = (
-        <PaperModal
-            open={ask() !== null}
-            onClose={() => ask()?.answer(false)}
-            title={t("pages.deleteAsk", { name: ask()?.name ?? "" })}
-            size="small"
-            footer={
-                <>
-                    <PaperButton variant="text" onClick={() => ask()?.answer(false)}>{t("common.cancel")}</PaperButton>
-                    <PaperButton variant="danger" onClick={() => ask()?.answer(true)} autofocus>{t("pages.delete")}</PaperButton>
-                </>
-            }
-        >
-            <PaperText preset="body">{t("pages.deleteHint")}</PaperText>
-        </PaperModal>
-    );
-    return { confirm, modal };
 }

@@ -6,7 +6,8 @@ import { Match, Switch, type JSX } from "solid-js";
 import { PaperButton, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperLoader } from "@mileniumhq/paperui";
 import { useEditor } from "../editor";
 import { createPages, PageActionsContext, type PageActions } from "./pages";
-import { createDeleteConfirm, createRenamePage } from "./PageDialogs";
+import { createDeleteConfirm } from "./DeleteConfirm";
+import { createRenamePage } from "./PageDialogs";
 import { TopBar } from "./TopBar";
 import { t } from "../lang";
 
@@ -14,7 +15,11 @@ export function Shell(props: { children: JSX.Element }) {
     const editor = useEditor();
     const pages = createPages(editor);
     const rename = createRenamePage(pages.rename);
-    const deleteConfirm = createDeleteConfirm();
+    const deleteConfirm = createDeleteConfirm({
+        ask: (name) => t("pages.deleteAsk", { name }),
+        hint: () => t("pages.deleteHint"),
+        action: () => t("pages.delete"),
+    });
     const pageOf = (id: string | undefined) => pages.pages()?.find((page) => page.id === id);
 
     const actions: PageActions = {
@@ -28,7 +33,7 @@ export function Shell(props: { children: JSX.Element }) {
         // a page deleted is gone with everything on it, so it is asked first
         remove: async (id) => {
             const page = pageOf(id);
-            if (!page || !(await deleteConfirm.confirm(page))) return false;
+            if (!page || !(await deleteConfirm.confirm(page.name))) return false;
             return pages.remove(id);
         },
         reorder: pages.reorder,

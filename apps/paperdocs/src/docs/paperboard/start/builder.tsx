@@ -46,7 +46,7 @@ export default function BuilderDoc() {
             </PaperText>
             <PaperText preset="body" as="p">
                 To rename or delete a value, open its menu in <b>Values</b>. Renaming it updates everywhere the page shows it.
-                You can delete a value only after you remove it from the page.
+                You can delete a value only after you remove it from the page, and what Blocks set it to is deleted with it.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="buttons">Start a flow with a button</PaperText>

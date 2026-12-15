@@ -324,6 +324,9 @@
         "delete": "Eliminar valor",
         "actions": "Acciones del valor",
         "deleteFailed": "No se pudo eliminar el valor",
+        "deleteAsk": "¿Eliminar “{name}”?",
+        "deleteHint": "Se eliminará el valor con lo que Bloques definió en él. No se puede deshacer.",
+        "renameFailed": "No se pudo cambiar el nombre del valor",
         "inUse": "La página todavía muestra “{name}”. Quítalo de la página primero."
     },
     "inspector": {

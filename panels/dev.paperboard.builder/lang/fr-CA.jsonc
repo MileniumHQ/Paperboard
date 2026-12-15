@@ -324,6 +324,9 @@
         "delete": "Supprimer la valeur",
         "actions": "Actions de la valeur",
         "deleteFailed": "Impossible de supprimer la valeur",
+        "deleteAsk": "Supprimer « {name} »?",
+        "deleteHint": "La valeur et ce que Blocs y a défini seront supprimés. Cette action est irréversible.",
+        "renameFailed": "Impossible de renommer la valeur",
         "inUse": "La page affiche encore « {name} ». Retirez-la d’abord de la page."
     },
     "inspector": {

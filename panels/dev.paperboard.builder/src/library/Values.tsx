@@ -1,8 +1,8 @@
 // The library's Values: the page's declared values, each with what Blocks
 // has set it to now, and a way to declare a new one. Each row's menu (its
 // button, a right-click or a long press) renames a value everywhere the page
-// names it, or deletes it once the page no longer shows it. A value isn't
-// retyped: the page's settings and Show when depend on its type.
+// names it, or deletes it, after asking, once the page no longer shows it. A
+// value isn't retyped: the page's settings and Show when depend on its type.
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import {
     PaperButton,
@@ -24,6 +24,7 @@ import { numberText } from "../canvas/values";
 import { useEditor } from "../editor";
 import type { ValueData, ValueType } from "../lib/contract";
 import { removeValue } from "../lib/document";
+import { createDeleteConfirm } from "../shell/DeleteConfirm";
 import { t } from "../lang";
 
 const TYPES: readonly ValueType[] = ["text", "number", "list"];
@@ -62,10 +63,22 @@ export function ValuesList() {
     };
 
     const rename = createRenameValue();
-    const remove = (name: string) => {
+    const deleteConfirm = createDeleteConfirm({
+        ask: (name) => t("values.deleteAsk", { name }),
+        hint: () => t("values.deleteHint"),
+        action: () => t("values.delete"),
+    });
+    // what Blocks set it to goes with the save and can't be brought back, so it is asked first
+    const remove = async (name: string) => {
         try {
-            // refused while the page still shows it; what Blocks set it to goes with the save
-            editor.apply((doc) => removeValue(doc, name));
+            // refused while the page still shows it: said at once, before asking
+            const page = editor.page();
+            const doc = editor.document();
+            if (!doc) return;
+            removeValue(doc, name);
+            // the value belongs to the page it was asked on
+            if (!(await deleteConfirm.confirm(name)) || editor.page() !== page) return;
+            editor.apply((now) => removeValue(now, name));
         } catch (err) {
             showError(t("values.deleteFailed"), err);
         }
@@ -113,11 +126,12 @@ export function ValuesList() {
                 <PaperContextMenuItem icon="edit" onClick={fromMenu(rename.open)}>
                     {t("values.rename")}
                 </PaperContextMenuItem>
-                <PaperContextMenuItem icon="delete" danger onClick={fromMenu(remove)}>
+                <PaperContextMenuItem icon="delete" danger onClick={fromMenu((name) => void remove(name))}>
                     {t("values.delete")}
                 </PaperContextMenuItem>
             </PaperContextMenu>
             {rename.modal}
+            {deleteConfirm.modal}
         </>
     );
 }
@@ -140,9 +154,14 @@ function createRenameValue() {
     const save = () => {
         const old = from();
         if (old === null || !canSave()) return;
-        // shows at once everywhere the page names it; the store saves it, and puts it back with a toast if the save fails
-        editor.renameValue(old, trimmed());
-        close();
+        try {
+            // shows at once everywhere the page names it; the store saves it, and puts it back with a toast if the save fails
+            editor.renameValue(old, trimmed());
+            close();
+        } catch (err) {
+            // the page changed under the dialog (another window removed the value, or took the name)
+            showError(t("values.renameFailed"), err);
+        }
     };
     const modal = (
         <PaperModal
