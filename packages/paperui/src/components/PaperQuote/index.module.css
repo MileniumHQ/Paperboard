@@ -8,6 +8,7 @@
     color: var(--paper-text);
     position: relative;
     overflow: hidden;
+    box-sizing: border-box;
     /* an overflow-clipped flex item has min-size 0: without this a short
        column crushes the quote into its own text */
     min-height: max-content;
@@ -63,6 +64,7 @@
     gap: var(--paper-uigap-onefourth);
     flex: 1;
     min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .quoteTitle {

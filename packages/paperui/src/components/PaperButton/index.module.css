@@ -14,6 +14,8 @@
         opacity var(--paper-short-transition),
         filter var(--paper-short-transition);
     width: fit-content;
+    max-width: 100%;
+    overflow: hidden;
     font-weight: var(--paper-weight-medium);
     display: flex;
     align-items: center;

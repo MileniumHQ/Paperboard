@@ -32,6 +32,7 @@
     min-width: 0;
     flex: 1;
     gap: var(--paper-uigap-onefourth);
+    overflow-wrap: anywhere;
 }
 
 .value {

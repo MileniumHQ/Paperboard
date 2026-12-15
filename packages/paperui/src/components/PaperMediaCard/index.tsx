@@ -353,7 +353,7 @@ export function PaperMediaCardGroup(props: ParentProps<PaperMediaCardGroupProps>
             class={cx(styles.cardGroup, local.class)}
             classList={local.classList}
             style={mergeStyle(
-                { "grid-template-columns": `repeat(auto-fill, minmax(${resolveSize(local.minCardWidth ?? "card-min")}, 1fr))` },
+                { "grid-template-columns": `repeat(auto-fill, minmax(min(100%, ${resolveSize(local.minCardWidth ?? "card-min")}), 1fr))` },
                 local.style,
             )}
         >
