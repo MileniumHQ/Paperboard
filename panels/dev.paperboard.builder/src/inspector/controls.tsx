@@ -2,8 +2,9 @@
 // change goes to `set`, which applies it to the page at once.
 import { createEffect, createSignal, For, Match, on, onCleanup, Show, Switch, type JSX } from "solid-js";
 import {
-    getVarCss,
+    cx,
     PaperButton,
+    PaperDropZone,
     PaperFlex,
     PaperIcon,
     PaperInput,
@@ -17,11 +18,12 @@ import {
 } from "@mileniumhq/paperui";
 import { ALIGNS, BACKGROUNDS, SPACINGS, type Choice, type PropSpec } from "../lib/components";
 import type { PropValue, ValueDefinition } from "../lib/contract";
-import { pickImage, useImageUrl } from "../editor/images";
+import { isPicture, keepImage, pickImage, useImageUrl } from "../editor/images";
 import { RichTextField } from "../fields/RichTextField";
 import { IconField } from "../fields/IconField";
 import { Segmented } from "./Segmented";
 import { t } from "../lang";
+import styles from "./Inspector.module.css";
 
 /** What each Align choice looks like. */
 const ALIGN_ICONS: Record<string, string> = { start: "align_horizontal_left", center: "align_horizontal_center", end: "align_horizontal_right" };
@@ -37,15 +39,10 @@ const BACKGROUND_COLORS: Record<string, PaperColor | undefined> = {
 const isRef = (value: PropValue | undefined): value is { value: string } => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A setting's name over its control, for the controls with no label of their own. */
-function Labelled(props: { label: string; children: JSX.Element; aside?: string }) {
+function Labelled(props: { label: string; children: JSX.Element }) {
     return (
         <PaperFlex direction="column" gap="onefourth" minWidth={0}>
-            <PaperFlex direction="row" align="center" justify="space-between" gap="half">
-                <PaperText preset="caption">{props.label}</PaperText>
-                <Show when={props.aside}>
-                    <PaperText preset="caption" color="text-subtle">{props.aside}</PaperText>
-                </Show>
-            </PaperFlex>
+            <PaperText preset="caption">{props.label}</PaperText>
             {props.children}
         </PaperFlex>
     );
@@ -111,7 +108,7 @@ export function PropControl(props: {
                 <Choices label={label()} choices={SPACINGS} value={props.value} set={props.set} />
             </Match>
             <Match when={props.spec.control === "align"}>
-                <Labelled label={label()} aside={ALIGNS.find((choice) => choice.value === props.value)?.label()}>
+                <Labelled label={label()}>
                     <Segmented
                         label={label()}
                         iconOnly
@@ -122,7 +119,7 @@ export function PropControl(props: {
                 </Labelled>
             </Match>
             <Match when={props.spec.control === "background"}>
-                <Labelled label={label()} aside={BACKGROUNDS.find((choice) => choice.value === props.value)?.label()}>
+                <Labelled label={label()}>
                     <Segmented
                         label={label()}
                         iconOnly
@@ -218,10 +215,14 @@ function NumberControl(props: { name: string; label: string; value: PropValue | 
     );
 }
 
-/** A picture chosen from the owner's computer: a button when empty, or a small thumbnail with Replace and (when optional) Remove. */
+/**
+ * A picture chosen from the owner's computer: the picture itself, in its own
+ * shape, to press or drop another on, with a quiet Remove over it when the
+ * setting can be empty; a dashed place to press or drop one while there is none.
+ */
 function ImageControl(props: { label: string; value: string; optional: boolean; set: (value: string) => void }) {
     const url = useImageUrl(() => props.value || undefined);
-    const [picking, setPicking] = createSignal(false);
+    const [busy, setBusy] = createSignal(false);
     const [broken, setBroken] = createSignal(false);
     createEffect(
         on(
@@ -236,66 +237,64 @@ function ImageControl(props: { label: string; value: string; optional: boolean; 
         alive = false;
     });
 
-    const pick = async () => {
-        if (picking()) return;
-        setPicking(true);
+    /** keeps a picture the way `get` brings it, and shows it */
+    const take = async (get: () => Promise<string | undefined>, failed: string) => {
+        if (busy()) return;
+        setBusy(true);
         try {
-            const name = await pickImage();
+            const name = await get();
             if (alive && name !== undefined) props.set(name);
         } catch (err: unknown) {
-            if (alive) showError(t("images.pickFailed"), err);
+            if (alive) showError(failed, err);
         } finally {
-            if (alive) setPicking(false);
+            if (alive) setBusy(false);
         }
     };
+    const drop = (dropped: File[]) => {
+        const file = dropped.find(isPicture);
+        if (!file) {
+            showError(t("images.dropFailed"), new Error(t("images.notPicture")));
+            return;
+        }
+        void take(() => keepImage(file), t("images.dropFailed"));
+    };
+    const pick = () => void take(pickImage, t("images.pickFailed"));
 
     return (
         <Labelled label={props.label}>
             <Show
                 when={props.value}
                 fallback={
-                    <PaperButton variant="outline" fullWidth busy={picking()} onClick={() => void pick()}>
-                        <PaperIcon>image</PaperIcon>
-                        {t("inspector.chooseImage")}
-                    </PaperButton>
+                    <PaperDropZone label={t("inspector.chooseImage")} busy={busy()} onPick={pick} onDrop={drop}>
+                        <PaperIcon class={styles.dropIcon}>add_photo_alternate</PaperIcon>
+                        <PaperText preset="label" color="text-subtle">
+                            {t("inspector.chooseImage")}
+                        </PaperText>
+                        <PaperText preset="hint">{t("inspector.dropImage")}</PaperText>
+                    </PaperDropZone>
                 }
             >
-                <PaperFlex direction="row" align="center" gap="half">
-                    <span
-                        style={{
-                            display: "grid",
-                            "place-items": "center",
-                            "flex-shrink": "0",
-                            overflow: "hidden",
-                            width: getVarCss("field-size-large"),
-                            height: getVarCss("field-size-large"),
-                            border: `${getVarCss("border-width")} solid ${getVarCss("border")}`,
-                            "border-radius": getVarCss("border-radius-half"),
-                            background: getVarCss("surface-element"),
-                            color: getVarCss("text-subtle"),
-                        }}
-                    >
-                        <Show when={url() && !broken()} fallback={<PaperIcon>{broken() ? "broken_image" : "image"}</PaperIcon>}>
-                            <img
-                                src={url()}
-                                alt={props.label}
-                                draggable={false}
-                                onError={() => setBroken(true)}
-                                style={{ width: "100%", height: "100%", "object-fit": "cover", display: "block" }}
-                            />
-                        </Show>
-                    </span>
-                    <PaperFlex direction="row" align="center" gap="onefourth" flex wrap minWidth={0}>
-                        <PaperButton size="small" variant="outline" busy={picking()} onClick={() => void pick()}>
-                            {t("inspector.replaceImage")}
-                        </PaperButton>
+                <PaperDropZone
+                    label={t("inspector.replaceImage")}
+                    filled
+                    busy={busy()}
+                    onPick={pick}
+                    onDrop={drop}
+                    actions={
                         <Show when={props.optional}>
-                            <PaperButton size="small" variant="text" onClick={() => props.set("")}>
-                                {t("inspector.removeImage")}
+                            <PaperButton size="small" variant="text" icon title={t("inspector.removeImage")} aria-label={t("inspector.removeImage")} onClick={() => props.set("")}>
+                                <PaperIcon>delete</PaperIcon>
                             </PaperButton>
                         </Show>
-                    </PaperFlex>
-                </PaperFlex>
+                    }
+                >
+                    <Show
+                        when={url() && !broken()}
+                        fallback={<PaperIcon class={cx(styles.dropIcon, styles.imageWaiting)}>{broken() ? "broken_image" : "image"}</PaperIcon>}
+                    >
+                        <img class={styles.image} src={url()} alt={props.label} draggable={false} onError={() => setBroken(true)} />
+                    </Show>
+                </PaperDropZone>
             </Show>
         </Labelled>
     );

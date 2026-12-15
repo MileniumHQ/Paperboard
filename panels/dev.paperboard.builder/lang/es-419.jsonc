@@ -1,4 +1,8 @@
 {
+    "phone": {
+        "title": "Builder aún no está disponible en teléfonos",
+        "description": "Abre Builder en una computadora para crear y editar páginas."
+    },
     "blocks": {
         "page": "Página",
         "name": "Nombre del valor",
@@ -60,7 +64,9 @@
         // the kind of file the picker asks for
         "kind": "Imágenes",
         "failed": "No se pudo mostrar la imagen",
-        "pickFailed": "No se pudo elegir la imagen"
+        "pickFailed": "No se pudo elegir la imagen",
+        "dropFailed": "No se pudo agregar la imagen",
+        "notPicture": "Suelta una imagen PNG, JPEG, GIF, WebP o AVIF."
     },
     "styling": {
         "title": "Estilo",
@@ -273,12 +279,12 @@
         "noIcon": "Ninguno",
         "searchIcons": "Buscar íconos",
         "chooseImage": "Elegir imagen",
-        "replaceImage": "Reemplazar",
-        "removeImage": "Quitar",
+        "dropImage": "o suelta una aquí",
+        "replaceImage": "Reemplazar imagen",
+        "removeImage": "Quitar imagen",
         "eventPlaceholder": "Nombre del evento"
     },
     "fields": {
-        "noValues": "Los valores vienen de Bloques.",
         "valueType": {
             "text": "Texto",
             "number": "Número",

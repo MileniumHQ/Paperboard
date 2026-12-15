@@ -1,16 +1,21 @@
-// The page's side of pictures (service/images.ts): choosing one copies it
-// into the panel's files under a fresh name, and showing one reads it from
+// The page's side of pictures (service/images.ts): choosing or dropping one
+// copies it into the panel's files under a fresh name, and showing one reads it from
 // the service in pieces into a blob URL. A name never changes what it holds,
 // so the URL is kept by name, and a picture on screen holds its own.
 import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
-import { createBlobUrlCache, files, readInPieces } from "@mileniumhq/paperapi";
+import { createBlobUrlCache, files, readInPieces, sendInPieces } from "@mileniumhq/paperapi";
 import { showError } from "@mileniumhq/paperui";
-import { IMAGES, PANEL_ID } from "../lib/contract";
+import { IMAGE_PIECE_BYTES, IMAGES, PANEL_ID } from "../lib/contract";
 import { t } from "../lang";
 import { builder } from "./client";
 
 /** What the picker offers: pictures a page can show, and no SVG, which can carry script. */
 const EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif"];
+/** The same pictures by media type, for a dropped file. */
+const TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
+
+/** Whether a dropped file is a picture a page can show. */
+export const isPicture = (file: File): boolean => TYPES.has(file.type) && file.size > 0;
 
 const urls = createBlobUrlCache({ files: 32, bytes: 96 * 1024 * 1024 });
 
@@ -19,6 +24,20 @@ export async function pickImage(): Promise<string | undefined> {
     const name = crypto.randomUUID();
     const result = await files.importFile(`${IMAGES}/${name}`, PANEL_ID, { filters: [{ name: t("images.kind"), extensions: EXTENSIONS }] });
     return result.status === "imported" ? name : undefined;
+}
+
+/** Keeps a copy of a dropped picture (see isPicture); its name. */
+export async function keepImage(file: File): Promise<string> {
+    const name = crypto.randomUUID();
+    await sendInPieces(file, {
+        pieceBytes: IMAGE_PIECE_BYTES,
+        begin: async () => ({
+            put: (offset, data) => builder.calls.putImage({ name, offset, data }),
+            finish: () => builder.calls.finishImage({ name }),
+            cancel: () => builder.calls.cancelImage({ name }),
+        }),
+    });
+    return name;
 }
 
 /**

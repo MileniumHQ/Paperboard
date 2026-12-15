@@ -66,6 +66,8 @@ export interface PageSource {
     Item?: Component<ItemProps>;
     /** a button with an event was pressed; not given while editing */
     fire?(event: string): void;
+    /** the library's thumbnail: an empty container sketches content in it, so what it is for reads at a glance */
+    sketch?: true;
 }
 
 const Source = createContext<PageSource>();
@@ -128,7 +130,7 @@ function Children(props: { of: Accessor<PageNode>; spacing: Spacing; align: Alig
     });
     const axis = () => axisOf(props.of());
     return (
-        <Show when={ids().length > 0} fallback={<Show when={source.editing}>{<EmptyHint text={props.empty} />}</Show>}>
+        <Show when={ids().length > 0} fallback={source.sketch ? <Sketch /> : <Show when={source.editing}>{<EmptyHint text={props.empty} />}</Show>}>
             <For each={ids()}>{(id) => <Node id={id} spacing={props.spacing} align={props.align} axis={axis()} />}</For>
         </Show>
     );
@@ -140,6 +142,17 @@ function EmptyHint(props: { text: string }): JSX.Element {
             <PaperText preset="hint" align="center">
                 {props.text}
             </PaperText>
+        </PaperFlex>
+    );
+}
+
+/** Lines standing in for content, in the accent color: an empty container in the library. */
+function Sketch(): JSX.Element {
+    return (
+        <PaperFlex direction="column" gap="half" fullWidth>
+            <span class={cx(styles.sketchLine, styles.sketchTitle)} />
+            <span class={styles.sketchLine} />
+            <span class={cx(styles.sketchLine, styles.sketchShort)} />
         </PaperFlex>
     );
 }
@@ -231,7 +244,8 @@ const VIEWS: Record<string, Component<ViewProps>> = {
     },
     sectionHeader: (props) => {
         const r = read(props);
-        return <PaperSectionHeader title={r.text("title")} icon={r.icon()} />;
+        // its title sits in from a card's edge below it; a thumbnail has no card, so it sits centered
+        return <PaperSectionHeader class={r.source.sketch ? styles.flush : undefined} title={r.text("title")} icon={r.icon()} />;
     },
     link: (props) => {
         const r = read(props);
@@ -435,11 +449,11 @@ function NoMedia(props: { type: "image" | "video" | "audio" }): JSX.Element {
  */
 export function ComponentPreview(props: { type: string }): JSX.Element {
     return (
-        <div class={styles.thumbnail} inert aria-hidden="true">
+        <div class={cx(styles.thumbnail, specOf(props.type).wideTile && styles.wide)} inert aria-hidden="true">
             <Show when={props.type} keyed>
                 {(type) => {
                     const node = createNode(type);
-                    const source: PageSource = { node: (id) => (id === node.id ? node : undefined), values: () => ({}), editing: false };
+                    const source: PageSource = { node: (id) => (id === node.id ? node : undefined), values: () => ({}), editing: false, sketch: true };
                     return (
                         <Source.Provider value={source}>
                             <Node id={node.id} spacing="normal" align="center" axis="column" />

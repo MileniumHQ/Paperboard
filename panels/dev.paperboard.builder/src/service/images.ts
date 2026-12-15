@@ -1,7 +1,10 @@
 // Pictures on pages: each one a file the owner chose, which the page copied
-// into the panel's files as images/<name>. A page reads one back in pieces.
-// One that no page shows any more is deleted when the service starts, never
-// while it runs: a picture just chosen isn't in a saved document yet.
+// into the panel's files as images/<name>. A picked one the shell copies; a
+// dropped one the page sends in pieces into images/<name>.part, which becomes
+// the picture once it is whole. A page reads one back in pieces. One that no
+// page shows any more, and a dropped one that never finished, is deleted when
+// the service starts, never while it runs: a picture just chosen isn't in a
+// saved document yet.
 import fs from "node:fs";
 import path from "node:path";
 import { files } from "@mileniumhq/paperapi";
@@ -28,6 +31,37 @@ export async function readImage(name: string, offset: number): Promise<{ data: s
     }
 }
 
+/** Where a dropped picture's pieces gather until it is whole. */
+const PART = ".part";
+
+/** Puts the piece of new picture `name` at `offset`: the first starts it over, and each next one follows the last. */
+export async function putImage(name: string, offset: number, data: string): Promise<void> {
+    const full = await fileOf(name);
+    const bytes = Buffer.from(data, "base64");
+    if (bytes.length > IMAGE_PIECE_BYTES || !Number.isSafeInteger(offset) || offset < 0) throw new Error(t("service.image"));
+    if (offset === 0) {
+        if (fs.existsSync(full)) throw new Error(t("service.image"));
+        await fs.promises.mkdir(path.dirname(full), { recursive: true });
+        await fs.promises.writeFile(full + PART, bytes);
+        return;
+    }
+    const { size } = await fs.promises.stat(full + PART);
+    if (offset !== size) throw new Error(t("service.image"));
+    await fs.promises.appendFile(full + PART, bytes);
+}
+
+/** Every piece of picture `name` is in: it becomes the picture. */
+export async function finishImage(name: string): Promise<void> {
+    const full = await fileOf(name);
+    if (fs.existsSync(full)) throw new Error(t("service.image"));
+    await fs.promises.rename(full + PART, full);
+}
+
+/** Drops what was put of picture `name`. */
+export async function cancelImage(name: string): Promise<void> {
+    await fs.promises.rm((await fileOf(name)) + PART, { force: true });
+}
+
 /** The pictures these documents show. */
 function shown(documents: Iterable<PageDocument>): Set<string> {
     const names = new Set<string>();
@@ -39,11 +73,12 @@ function shown(documents: Iterable<PageDocument>): Set<string> {
     return names;
 }
 
-/** Deletes the pictures no document shows. */
+/** Deletes the pictures no document shows, and dropped ones that never finished. */
 export async function sweepImages(documents: Iterable<PageDocument>): Promise<void> {
     if (!(await files.exists(IMAGES, PANEL_ID))) return;
     const keep = shown(documents);
     for (const { name } of await files.list(IMAGES, PANEL_ID)) {
-        if (isImageName(name) && !keep.has(name)) await files.delete(`${IMAGES}/${name}`, PANEL_ID);
+        const unfinished = name.endsWith(PART) && isImageName(name.slice(0, -PART.length));
+        if (unfinished || (isImageName(name) && !keep.has(name))) await files.delete(`${IMAGES}/${name}`, PANEL_ID);
     }
 }

@@ -1,4 +1,9 @@
 {
+    // at a phone's width, in place of the editor
+    "phone": {
+        "title": "Builder isn't on phones yet",
+        "description": "Open Builder on a computer to make and edit pages."
+    },
     "blocks": {
         "page": "Page",
         "name": "Value name",
@@ -62,7 +67,10 @@
         // the kind of file the picker asks for
         "kind": "Images",
         "failed": "Couldn't show the image",
-        "pickFailed": "Couldn't choose the image"
+        "pickFailed": "Couldn't choose the image",
+        "dropFailed": "Couldn't add the image",
+        // a file dropped on the Image setting that isn't a PNG, JPEG, GIF, WebP or AVIF picture
+        "notPicture": "Drop a PNG, JPEG, GIF, WebP or AVIF image."
     },
     // how the open page looks to visitors: the library's Styling
     "styling": {
@@ -296,16 +304,16 @@
         // the Icon setting with no icon chosen
         "noIcon": "None",
         "searchIcons": "Search icons",
-        // the Image setting: choosing, replacing, or clearing its picture
+        // the Image setting: choosing, replacing, or clearing its picture; a picture can also be dropped on it
         "chooseImage": "Choose image",
-        "replaceImage": "Replace",
-        "removeImage": "Remove",
+        "dropImage": "or drop one here",
+        "replaceImage": "Replace image",
+        "removeImage": "Remove image",
         // what the When pressed field holds: the event a Blocks flow listens for
         "eventPlaceholder": "Event name"
     },
     // rich text and show-when condition inputs
     "fields": {
-        "noValues": "Values come from Blocks.",
         "valueType": {
             "text": "Text",
             "number": "Number",

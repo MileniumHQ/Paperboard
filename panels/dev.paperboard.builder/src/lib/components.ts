@@ -67,6 +67,8 @@ export interface ComponentSpec {
     fires?: true;
     /** its library tile shows its icon: at its defaults it draws nothing, or too little to see */
     iconTile?: true;
+    /** its library tile draws it across the tile, since it has no width of its own (a line, a bar, a card); anything else is drawn at its own size, centered */
+    wideTile?: true;
 }
 
 // ─── The plain-word settings ────────────────────────────────────────────────
@@ -306,6 +308,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         category: "data",
         label: () => t("components.progress"),
         icon: "linear_scale",
+        wideTile: true,
         defaults: () => ({ value: 0, max: 100, tone: "primary" }),
         props: [
             { key: "value", label: () => t("props.value"), control: "number" },
@@ -349,6 +352,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         children: true,
         label: () => t("components.card"),
         icon: "crop_square",
+        wideTile: true,
         defaults: () => ({ spacing: "normal", align: "start", background: "front", raised: false }),
         props: [spacing, align, background, raised],
     },
@@ -358,6 +362,7 @@ export const COMPONENTS: readonly ComponentSpec[] = [
         common: true,
         label: () => t("components.divider"),
         icon: "horizontal_rule",
+        wideTile: true,
         defaults: () => ({}),
         props: [],
     },

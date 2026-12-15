@@ -65,12 +65,13 @@ export type PropValue = Infer<typeof propValue>;
 
 // ─── Images ─────────────────────────────────────────────────────────────────
 // An Image node names a picture the owner chose: the page copies it into the
-// panel's files as images/<name>, and reads it back in pieces (readImage).
+// panel's files as images/<name>, picked (files.importFile) or dropped
+// (putImage, then finishImage), and reads it back in pieces (readImage).
 // A name is only ever made once, so a picture never changes under its name.
 
 /** The folder of the panel's files that pictures are kept in. */
 export const IMAGES = "images";
-/** The most bytes one readImage piece carries. */
+/** The most bytes one readImage or putImage piece carries. */
 export const IMAGE_PIECE_BYTES = 4 * 1024 * 1024;
 /** A picture's name: a random UUID, so it can't point anywhere else. */
 export const isImageName = (name: string): boolean => /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(name);
@@ -169,6 +170,12 @@ export const builderContract = defineContract(PANEL_ID, {
         fireEvent: { input: shape.object({ page: shape.text(), event: shape.text() }), output: shape.nothing() },
         /** the piece of picture `name` at `offset`, as base64, and the picture's whole size */
         readImage: { input: shape.object({ name: shape.text(), offset: shape.number() }), output: shape.object({ data: shape.text(), size: shape.number() }) },
+        /** the piece of new picture `name` at `offset`, as base64; the picture can't be shown until finishImage */
+        putImage: { input: shape.object({ name: shape.text(), offset: shape.number(), data: shape.text() }), output: shape.nothing() },
+        /** every piece of picture `name` is in: it can be shown */
+        finishImage: { input: shape.object({ name: shape.text() }), output: shape.nothing() },
+        /** drops the pieces of picture `name` put so far */
+        cancelImage: { input: shape.object({ name: shape.text() }), output: shape.nothing() },
     },
     state: {
         shape: shape.object({

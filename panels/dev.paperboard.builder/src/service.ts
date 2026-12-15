@@ -2,7 +2,7 @@ import { blocksApi, definePanelService } from "@mileniumhq/paperapi";
 import { builderBlocks, PRESSED } from "./blocks";
 import { t } from "./lang";
 import { builderContract, PANEL_ID } from "./lib/contract";
-import { readImage, sweepImages } from "./service/images";
+import { cancelImage, finishImage, putImage, readImage, sweepImages } from "./service/images";
 import { Pages } from "./service/pages";
 
 const blocks = blocksApi.panel(PANEL_ID);
@@ -28,5 +28,8 @@ export default definePanelService({
             return blocks.fire(PRESSED, { page, event });
         },
         readImage: ({ name, offset }) => readImage(name, offset),
+        putImage: ({ name, offset, data }) => putImage(name, offset, data),
+        finishImage: ({ name }) => finishImage(name),
+        cancelImage: ({ name }) => cancelImage(name),
     },
 });

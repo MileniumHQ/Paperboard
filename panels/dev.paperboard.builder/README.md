@@ -7,7 +7,7 @@ Drag PaperUI components onto pages to make a site, a dashboard or a panel's scre
 - **Live values** - A page shows values that flows in the Blocks panel set, in its text or to decide what shows.
 - **Buttons run flows** - A button fires an event, and a flow in Blocks runs when it's pressed.
 - **Styling** - Each page picks its accent color, corners, font and light or dark look.
-- **Your own pictures** - An Image shows a picture you choose from your computer; a press opens it larger.
+- **Your own pictures** - An Image shows a picture you choose from your computer or drop on it; a press opens it larger.
 
 ## How it works
 

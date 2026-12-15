@@ -18,3 +18,24 @@
 .settings {
     padding-bottom: var(--paper-uigap-double);
 }
+
+/* the Image setting's picture, in its own shape: a tall one stops at a
+   tile's height, letterboxed on the element ground */
+.image {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: var(--paper-size-card-min);
+    object-fit: contain;
+}
+
+.dropIcon {
+    font-size: var(--paper-icon-size-xlarge);
+}
+
+/* the picture is still on its way: a picture's room, with its sign */
+.imageWaiting {
+    aspect-ratio: 16 / 9; /* paper-literal-ok: a picture's shape, not a size */
+    width: 100%;
+    color: var(--paper-text-subtle);
+}
