@@ -8,8 +8,9 @@ import { isPanelId, requirePanelId } from "./panelIdentity";
 export const PANEL_PATH_ROOT = "/_panel/";
 
 // computer ids are the host's own names for them ("local", a remote's id, a
-// cloud device id); one path segment each
-const COMPUTER_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+// Cloud computer id, which is base64url); one path segment each, never a dot
+// segment
+const COMPUTER_ID_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/;
 
 function requireComputerId(computerId: string): string {
     if (!COMPUTER_ID_PATTERN.test(computerId)) {
