@@ -255,3 +255,21 @@ test("a page whose file breaks is listed with why, keeps every picture, and can 
     expect(existsSync(join(folder, "images", unseen))).toBe(false);
     await call("closePage", { id: good });
 });
+
+test("what Blocks set a value to moves with its rename, and goes with the value", async () => {
+    const page = await create("Renames");
+    const document = createDocument();
+    const declare = (...names: string[]) => ({ ...document, values: names.map((name) => ({ name, type: "number" as const })) });
+    await call("savePage", { id: page, document: declare("Count", "Other") });
+    await block("command.set-page-value", { page, name: "Count", value: 3 });
+    await block("command.set-page-value", { page, name: "Other", value: 4 });
+    // a rename the document doesn't carry out (its save failed and it was put back) leaves the value where it is
+    await call("savePage", { id: page, document: declare("Count", "Other"), renamed: [{ from: "Count", to: "Total" }] });
+    expect(await live(page)).toEqual({ Count: { type: "number", value: 3 }, Other: { type: "number", value: 4 } });
+    // renamed twice before one save: it follows both
+    await call("savePage", { id: page, document: declare("Sum", "Other"), renamed: [{ from: "Count", to: "Total" }, { from: "Total", to: "Sum" }] });
+    expect(await live(page)).toEqual({ Sum: { type: "number", value: 3 }, Other: { type: "number", value: 4 } });
+    await call("savePage", { id: page, document: declare("Sum") });
+    expect(await live(page)).toEqual({ Sum: { type: "number", value: 3 } });
+    await call("closePage", { id: page });
+});

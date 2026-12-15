@@ -202,13 +202,25 @@ export class Pages {
         return this.page(id).document;
     }
 
-    save(id: string, document: PageDocument) {
+    /**
+     * Keeps the page's document. What Blocks set a value to follows it
+     * through `renamed`, and goes when the document no longer declares it
+     * with that type.
+     */
+    save(id: string, document: PageDocument, renamed: readonly { from: string; to: string }[] = []) {
         return this.update(id, (page) => {
             validateDocument(document);
             const types = new Map(document.values.map(({ name, type }) => [name, type]));
-            const entries = Object.entries(page.values);
+            let values = page.values;
+            for (const { from, to } of renamed) {
+                // a value still declared by its old name keeps its data there (the rename was called off)
+                if (!Object.hasOwn(values, from) || types.has(from)) continue;
+                const { [from]: data, ...rest } = values;
+                values = { ...rest, [to]: data };
+            }
+            const entries = Object.entries(values);
             const kept = entries.filter(([name, data]) => types.get(name) === data.type);
-            return { ...page, document, values: kept.length === entries.length ? page.values : Object.fromEntries(kept) };
+            return { ...page, document, values: kept.length === entries.length ? values : Object.fromEntries(kept) };
         });
     }
 

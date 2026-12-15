@@ -355,7 +355,14 @@
             "other": "{count} items"
         },
         "nameTaken": "Another value has this name.",
-        "create": "Create"
+        "create": "Create",
+        "nameNeeded": "Enter a name.",
+        "rename": "Rename value",
+        "delete": "Delete value",
+        // the menu button at the end of a value's row
+        "actions": "Value actions",
+        "deleteFailed": "Couldn't delete the value",
+        "inUse": "The page still shows “{name}”. Remove it from the page first."
     },
     // the settings beside the page
     "inspector": {

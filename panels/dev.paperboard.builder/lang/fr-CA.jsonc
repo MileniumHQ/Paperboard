@@ -318,7 +318,13 @@
             "other": "{count} éléments"
         },
         "nameTaken": "Une autre valeur porte ce nom.",
-        "create": "Créer"
+        "create": "Créer",
+        "nameNeeded": "Entrez un nom.",
+        "rename": "Renommer la valeur",
+        "delete": "Supprimer la valeur",
+        "actions": "Actions de la valeur",
+        "deleteFailed": "Impossible de supprimer la valeur",
+        "inUse": "La page affiche encore « {name} ». Retirez-la d’abord de la page."
     },
     "inspector": {
         "in": "dans {path}",

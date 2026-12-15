@@ -239,8 +239,16 @@ export const builderContract = defineContract(PANEL_ID, {
         /** puts the pages in this order; `ids` names every page once */
         reorderPages: { input: shape.object({ ids: shape.list(shape.text()) }), output: shape.nothing() },
         loadPage: { input: byId, output: pageDocument },
-        /** keeps the page's document; every other window editing it hears the change (onChanged) */
-        savePage: { input: shape.object({ id: shape.text(), document: pageDocument }), output: shape.nothing(), changes: true },
+        /**
+         * Keeps the page's document; every other window editing it hears the
+         * change (onChanged). `renamed` lists the values renamed since the
+         * last save, in order: what Blocks set each to moves with it.
+         */
+        savePage: {
+            input: shape.object({ id: shape.text(), document: pageDocument, renamed: shape.optional(shape.list(shape.object({ from: shape.text(), to: shape.text() }))) }),
+            output: shape.nothing(),
+            changes: true,
+        },
         /**
          * A button on the page was pressed: Blocks' "When <page> button
          * <button> is pressed" runs. Refused for an event the page's

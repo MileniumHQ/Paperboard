@@ -318,7 +318,13 @@
             "other": "{count} elementos"
         },
         "nameTaken": "Otro valor ya tiene este nombre.",
-        "create": "Crear"
+        "create": "Crear",
+        "nameNeeded": "Escribe un nombre.",
+        "rename": "Cambiar nombre del valor",
+        "delete": "Eliminar valor",
+        "actions": "Acciones del valor",
+        "deleteFailed": "No se pudo eliminar el valor",
+        "inUse": "La página todavía muestra “{name}”. Quítalo de la página primero."
     },
     "inspector": {
         "in": "en {path}",

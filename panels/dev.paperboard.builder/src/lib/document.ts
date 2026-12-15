@@ -128,6 +128,71 @@ export function updateNode(
     return tidy(doc, root);
 }
 
+// ─── Values ─────────────────────────────────────────────────────────────────
+// A value is named in three places: rich text, a number or list setting
+// showing it, and a node's Show when. Renaming one renames it in all of them.
+
+/** Whether a setting's value mentions value `name`. */
+function mentions(value: PropValue, name: string): boolean {
+    if (Array.isArray(value)) return value.some((part) => "value" in part && part.value === name);
+    return typeof value === "object" && "value" in value && value.value === name;
+}
+
+/** `value` (a setting's value) with every mention of value `from` named `to` instead; the same object when it has none. */
+function renamedIn(value: PropValue, from: string, to: string): PropValue {
+    if (!mentions(value, from)) return value;
+    if (Array.isArray(value)) return value.map((part) => ("value" in part && part.value === from ? { value: to } : part)) as PropValue;
+    return { value: to };
+}
+
+/** `node` and everything in it with value `from` named `to`; the same object when nothing in it names `from`. */
+function renameIn(node: PageNode, from: string, to: string): PageNode {
+    let changed = false;
+    const props: Record<string, PropValue> = {};
+    for (const [key, value] of Object.entries(node.props)) {
+        props[key] = renamedIn(value, from, to);
+        if (props[key] !== value) changed = true;
+    }
+    const showWhen = node.showWhen?.value === from ? { ...node.showWhen, value: to } : node.showWhen;
+    const children = node.children?.map((child) => renameIn(child, from, to));
+    if (showWhen !== node.showWhen || children?.some((child, i) => child !== node.children![i])) changed = true;
+    if (!changed) return node;
+    const next: PageNode = { ...node, props };
+    if (showWhen) next.showWhen = showWhen;
+    if (children) next.children = children;
+    return next;
+}
+
+/** Whether anything on the page shows value `name` or depends on it. */
+export function usesValue(doc: PageDocument, name: string): boolean {
+    const uses = (node: PageNode): boolean =>
+        node.showWhen?.value === name || Object.values(node.props).some((value) => mentions(value, name)) || !!node.children?.some(uses);
+    return uses(doc.root);
+}
+
+/**
+ * Renames value `from` to `to`, everywhere the page names it. Throws when
+ * the page has no `from`, or `to` is blank or another value's name.
+ */
+export function renameValue(doc: PageDocument, from: string, to: string): PageDocument {
+    if (!doc.values.some((value) => value.name === from)) throw new Error(`The page has no value ${from}`);
+    if (!to.trim() || to !== to.trim()) throw new Error(t("values.nameNeeded"));
+    if (to === from) return doc;
+    if (doc.values.some((value) => value.name === to)) throw new Error(t("values.nameTaken"));
+    return {
+        ...doc,
+        values: doc.values.map((value) => (value.name === from ? { ...value, name: to } : value)),
+        root: renameIn(doc.root, from, to),
+    };
+}
+
+/** Removes value `name`. Throws while the page still shows it or depends on it. */
+export function removeValue(doc: PageDocument, name: string): PageDocument {
+    if (!doc.values.some((value) => value.name === name)) throw new Error(`The page has no value ${name}`);
+    if (usesValue(doc, name)) throw new Error(t("values.inUse", { name }));
+    return { ...doc, values: doc.values.filter((value) => value.name !== name) };
+}
+
 // ─── Inside ─────────────────────────────────────────────────────────────────
 
 /** `node` with the node `id` replaced by what `change` makes of it; the same object when `id` isn't under it. */

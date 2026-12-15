@@ -1,13 +1,29 @@
 // The library's Values: the page's declared values, each with what Blocks
-// has set it to now, and a way to declare a new one. A value isn't deleted
-// or retyped here: the page's rich text and Show when name values, and the
-// service refuses a page that names one it doesn't declare (or as the
-// wrong type).
-import { createSignal, For, Show } from "solid-js";
-import { PaperButton, PaperEmptyState, PaperFlex, PaperIcon, PaperInput, PaperList, PaperListItem, PaperModal, PaperSelector, PaperSelectorItem } from "@mileniumhq/paperui";
+// has set it to now, and a way to declare a new one. Each row's menu (its
+// button, a right-click or a long press) renames a value everywhere the page
+// names it, or deletes it once the page no longer shows it. A value isn't
+// retyped: the page's settings and Show when depend on its type.
+import { createEffect, createSignal, For, on, Show } from "solid-js";
+import {
+    PaperButton,
+    PaperContextMenu,
+    PaperContextMenuItem,
+    PaperEmptyState,
+    PaperFlex,
+    PaperIcon,
+    PaperInput,
+    PaperList,
+    PaperListItem,
+    PaperModal,
+    PaperSelector,
+    PaperSelectorItem,
+    showError,
+    useContextMenuState,
+} from "@mileniumhq/paperui";
 import { numberText } from "../canvas/values";
 import { useEditor } from "../editor";
 import type { ValueData, ValueType } from "../lib/contract";
+import { removeValue } from "../lib/document";
 import { t } from "../lang";
 
 const TYPES: readonly ValueType[] = ["text", "number", "list"];
@@ -31,19 +47,134 @@ function describe(data: ValueData | undefined): string {
 export function ValuesList() {
     const editor = useEditor();
     const declared = () => editor.document()?.values ?? [];
+
+    const menu = useContextMenuState();
+    const [menuValue, setMenuValue] = createSignal<string | null>(null);
+    const closeMenu = () => {
+        menu.close();
+        setMenuValue(null);
+    };
+    // each item acts on the row the menu was opened on
+    const fromMenu = (act: (name: string) => void) => () => {
+        const name = menuValue();
+        closeMenu();
+        if (name !== null) act(name);
+    };
+
+    const rename = createRenameValue();
+    const remove = (name: string) => {
+        try {
+            // refused while the page still shows it; what Blocks set it to goes with the save
+            editor.apply((doc) => removeValue(doc, name));
+        } catch (err) {
+            showError(t("values.deleteFailed"), err);
+        }
+    };
+
     return (
-        <Show when={declared().length > 0} fallback={<PaperEmptyState icon="data_object" title={t("values.none")} description={t("values.noneHint")} />}>
-            <PaperList name="builder-values" fullWidth borderless background="transparent" selectable={false}>
-                <For each={declared()}>
-                    {(value) => (
-                        <PaperListItem value={value.name} icon={TYPE_ICONS[value.type]} title={value.name} description={describe(editor.values()[value.name])}>
-                            {value.name}
-                        </PaperListItem>
-                    )}
-                </For>
-            </PaperList>
-        </Show>
+        <>
+            <Show when={declared().length > 0} fallback={<PaperEmptyState icon="data_object" title={t("values.none")} description={t("values.noneHint")} />}>
+                <PaperList name="builder-values" fullWidth borderless background="transparent" selectable={false}>
+                    <For each={declared()}>
+                        {(value) => (
+                            <PaperListItem
+                                value={value.name}
+                                icon={TYPE_ICONS[value.type]}
+                                title={value.name}
+                                description={describe(editor.values()[value.name])}
+                                onContextMenu={(e: MouseEvent) => {
+                                    e.stopPropagation();
+                                    setMenuValue(value.name);
+                                    menu.openAtMouse(e);
+                                }}
+                                actions={
+                                    <PaperButton
+                                        size="tiny"
+                                        variant="text"
+                                        icon
+                                        title={t("values.actions")}
+                                        aria-label={t("values.actions")}
+                                        onClick={(e: MouseEvent) => {
+                                            setMenuValue(value.name);
+                                            menu.openBelow(e, { align: "right" });
+                                        }}
+                                    >
+                                        <PaperIcon>more_horiz</PaperIcon>
+                                    </PaperButton>
+                                }
+                            >
+                                {value.name}
+                            </PaperListItem>
+                        )}
+                    </For>
+                </PaperList>
+            </Show>
+            <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={closeMenu}>
+                <PaperContextMenuItem icon="edit" onClick={fromMenu(rename.open)}>
+                    {t("values.rename")}
+                </PaperContextMenuItem>
+                <PaperContextMenuItem icon="delete" danger onClick={fromMenu(remove)}>
+                    {t("values.delete")}
+                </PaperContextMenuItem>
+            </PaperContextMenu>
+            {rename.modal}
+        </>
     );
+}
+
+/** The Rename value dialog: `open` starts it on a value's name, and `modal` is put in the view. */
+function createRenameValue() {
+    const editor = useEditor();
+    const [from, setFrom] = createSignal<string | null>(null);
+    const [name, setName] = createSignal("");
+    const trimmed = () => name().trim();
+    const taken = () => trimmed() !== from() && (editor.document()?.values.some((value) => value.name === trimmed()) ?? false);
+    const canSave = () => trimmed() !== "" && !taken();
+    const close = () => setFrom(null);
+    // the value belongs to the page it was opened on
+    createEffect(on(editor.page, close, { defer: true }));
+    const open = (value: string) => {
+        setName(value);
+        setFrom(value);
+    };
+    const save = () => {
+        const old = from();
+        if (old === null || !canSave()) return;
+        // shows at once everywhere the page names it; the store saves it, and puts it back with a toast if the save fails
+        editor.renameValue(old, trimmed());
+        close();
+    };
+    const modal = (
+        <PaperModal
+            open={from() !== null}
+            onClose={close}
+            title={t("values.rename")}
+            size="small"
+            footer={
+                <>
+                    <PaperButton variant="text" onClick={close}>
+                        {t("common.cancel")}
+                    </PaperButton>
+                    <PaperButton disabled={!canSave()} onClick={save}>
+                        {t("common.save")}
+                    </PaperButton>
+                </>
+            }
+        >
+            <PaperInput
+                fullWidth
+                label={t("values.name")}
+                value={name()}
+                error={taken() ? t("values.nameTaken") : undefined}
+                onInput={(e) => setName(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter") save();
+                }}
+                autofocus
+            />
+        </PaperModal>
+    );
+    return { open, modal };
 }
 
 /** The flyout header's "New value" button, and the dialog it opens. */

@@ -57,7 +57,7 @@ function calls<I, O>() {
 /** A service whose every load and save waits until the test answers it. */
 function service() {
     const loads = calls<{ id: string }, PageDocument>();
-    const saves = calls<{ id: string; document: PageDocument }, void>();
+    const saves = calls<{ id: string; document: PageDocument; renamed?: { from: string; to: string }[] }, void>();
     const values: KeyedState<Record<string, ValueData>> = {
         read: async () => undefined,
         readAll: async () => ({}),
@@ -139,6 +139,36 @@ describe("the editor", () => {
             await until(() => errors().length > 0);
             expect(count(editor.document())).toBe(1);
             expect(errors()).toHaveLength(1);
+        });
+    });
+
+    it("sends a rename with the save that first carries it, until one lands", async () => {
+        const s = service();
+        setErrors([]);
+        await opened(s, async (editor) => {
+            editor.apply((doc) => ({ ...doc, values: [{ name: "Count", type: "number" }] }));
+            const first = await s.saves.next();
+            // renamed while the value's own save is still out: it waits for the next save
+            editor.renameValue("Count", "Total");
+            expect(editor.document()?.values).toEqual([{ name: "Total", type: "number" }]);
+            first.resolve();
+            const second = await s.saves.next();
+            expect(second.input.renamed).toEqual([{ from: "Count", to: "Total" }]);
+            expect(first.input.renamed).toBeUndefined();
+            // it failed: the rename stays for the next save, which the service skips while Count is declared again
+            second.reject(new Error("disk full"));
+            await until(() => errors().length > 0);
+            expect(editor.document()?.values).toEqual([{ name: "Count", type: "number" }]);
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
+            const third = await s.saves.next();
+            expect(third.input.renamed).toEqual([{ from: "Count", to: "Total" }]);
+            third.resolve();
+            await until(() => !editor.saving());
+            editor.renameValue("Count", "Sum");
+            const fourth = await s.saves.next();
+            expect(fourth.input.renamed).toEqual([{ from: "Count", to: "Sum" }]);
+            fourth.resolve();
+            await until(() => !editor.saving());
         });
     });
 

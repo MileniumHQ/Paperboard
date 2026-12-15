@@ -23,7 +23,7 @@ export default definePanelService({
         closePage: ({ id }) => pages.close(id),
         reorderPages: ({ ids }) => pages.reorder(ids),
         loadPage: ({ id }) => pages.load(id),
-        savePage: ({ id, document }) => pages.save(id, document),
+        savePage: ({ id, document, renamed }) => pages.save(id, document, renamed),
         fireEvent: ({ page, event }) => {
             if (!pages.events(page).has(event)) throw new Error(t("service.event", { event }));
             return blocks.fire(PRESSED, { page, event });

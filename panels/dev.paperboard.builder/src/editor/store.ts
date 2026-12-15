@@ -4,13 +4,20 @@
 // save that fails puts the last saved document back. A page's load waits for
 // its own saves made before it, so a page read again has every change made to it.
 // A preview (a color being dragged) shows without saving until it is applied
-// or dropped.
+// or dropped. A value renamed goes to the service with the save of the
+// document that renamed it, so what Blocks set it to moves with it.
 import { batch, createEffect, createMemo, createRoot, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
 import { SerialQueue, type KeyedState } from "@mileniumhq/paperapi";
 import { createLatest, createSavedValue, createStateSignal, keepUnchanged, showError, type SavedValue } from "@mileniumhq/paperui/headless";
 import type { PageDocument, ValueData } from "../lib/contract";
-import { findNode } from "../lib/document";
+import { findNode, renameValue } from "../lib/document";
 import { t } from "../lang";
+
+/** A value renamed, from its old name to its new one. */
+export interface Rename {
+    from: string;
+    to: string;
+}
 
 /** What is being dragged: a component from the library, or a node already on the page. */
 export type Drag = { kind: "new"; type: string } | { kind: "move"; id: string };
@@ -18,7 +25,7 @@ export type Drag = { kind: "new"; type: string } | { kind: "move"; id: string };
 /** The part of Builder's service client the editor uses (see ./client.ts). */
 export interface EditorService {
     loadPage(input: { id: string }): Promise<PageDocument>;
-    savePage(input: { id: string; document: PageDocument }): Promise<void>;
+    savePage(input: { id: string; document: PageDocument; renamed?: Rename[] }): Promise<void>;
     /** hears that a saved page may have changed, here or in another window */
     onChanged(listener: () => void): () => void;
     /** each page's values, by page id */
@@ -44,6 +51,12 @@ export interface Editor {
      * `change` throws.
      */
     apply(change: (doc: PageDocument) => PageDocument): void;
+    /**
+     * Renames the open page's value `from` to `to`, everywhere the page
+     * names it, as `apply` does; what Blocks set it to keeps with it. Throws
+     * when `to` is blank or taken.
+     */
+    renameValue(from: string, to: string): void;
     /** a change of the open page is saving or waiting to */
     saving: Accessor<boolean>;
     /** a change of any page is saving or waiting to: leaving now would lose it */
@@ -81,6 +94,8 @@ interface Opened {
     stored: Accessor<PageDocument>;
     store(doc: PageDocument): void;
     saved: SavedValue<PageDocument>;
+    /** Saves `next` as SavedValue.set does, with the values it renamed. */
+    save(next: PageDocument, renamed?: Rename): Promise<void>;
     dispose(): void;
 }
 
@@ -103,11 +118,25 @@ export function createEditor(service: EditorService): Editor {
         // a root of its own: disposed when another page opens, or the editor goes
         return createRoot((dispose) => {
             const [stored, store] = createStateSignal(doc);
+            // the renames not saved yet, each with the change that made it; a
+            // save sends those up to its own, and they go once it lands (a
+            // newer save sends them when this one is skipped or fails)
+            let changes = 0;
+            const changeOf = new WeakMap<PageDocument, number>();
+            let renames: (Rename & { change: number })[] = [];
             const saved = createSavedValue(stored, async (next: PageDocument) => {
-                await service.savePage({ id, document: next });
+                const upTo = changeOf.get(next) ?? changes;
+                const renamed = renames.filter((rename) => rename.change <= upTo).map(({ from, to }) => ({ from, to }));
+                await service.savePage({ id, document: next, ...(renamed.length ? { renamed } : {}) });
+                renames = renames.filter((rename) => rename.change > upTo);
                 store(next);
             }, { queue });
-            return { id, stored, store, saved, dispose };
+            const save = (next: PageDocument, renamed?: Rename) => {
+                changeOf.set(next, ++changes);
+                if (renamed) renames.push({ ...renamed, change: changes });
+                return saved.set(next);
+            };
+            return { id, stored, store, saved, save, dispose };
         });
     }
 
@@ -184,6 +213,26 @@ export function createEditor(service: EditorService): Editor {
         }),
     );
 
+    function apply(change: (doc: PageDocument) => PageDocument, renamed?: Rename): void {
+        const now = untrack(opened);
+        if (!now) throw new Error("No page is open to change");
+        const before = untrack(now.saved.value);
+        const next = change(before);
+        batch(() => {
+            setDraft(undefined);
+            if (next === before) return;
+            setPending((count) => count + 1);
+            const done: Promise<void> = now
+                .save(next, renamed)
+                .catch((err: unknown) => void showError(t("editor.saveFailed"), err))
+                .finally(() => {
+                    setPending((count) => count - 1);
+                    if (lastSave.get(now.id) === done) lastSave.delete(now.id);
+                });
+            lastSave.set(now.id, done);
+        });
+    }
+
     return {
         page,
         open: (id) => setPage(id),
@@ -193,25 +242,8 @@ export function createEditor(service: EditorService): Editor {
             const id = untrack(page);
             if (id !== undefined) load(id);
         },
-        apply: (change) => {
-            const now = untrack(opened);
-            if (!now) throw new Error("No page is open to change");
-            const before = untrack(now.saved.value);
-            const next = change(before);
-            batch(() => {
-                setDraft(undefined);
-                if (next === before) return;
-                setPending((count) => count + 1);
-                const done: Promise<void> = now.saved
-                    .set(next)
-                    .catch((err: unknown) => void showError(t("editor.saveFailed"), err))
-                    .finally(() => {
-                        setPending((count) => count - 1);
-                        if (lastSave.get(now.id) === done) lastSave.delete(now.id);
-                    });
-                lastSave.set(now.id, done);
-            });
-        },
+        apply: (change) => apply(change),
+        renameValue: (from, to) => apply((doc) => renameValue(doc, from, to), { from, to }),
         saving: () => opened()?.saved.saving() ?? false,
         unsaved: () => pending() > 0,
         settled: () => line.settled(),

@@ -1,9 +1,10 @@
 // The layout rules a page document keeps: dropping beside makes a row, a row
 // left with one child dissolves, no empty stacks are left over, and a node
-// can't be moved into itself.
+// can't be moved into itself. A value renamed is renamed everywhere the page
+// names it, and one the page names can't be deleted.
 import { describe, expect, it } from "bun:test";
 import { STACK, type PageDocument, type PageNode } from "../src/lib/contract";
-import { createDocument, createNode, dropTargets, insertNode, moveNode, pathTo, removeNode, updateNode } from "../src/lib/document";
+import { createDocument, createNode, dropTargets, insertNode, moveNode, pathTo, removeNode, removeValue, renameValue, updateNode, usesValue } from "../src/lib/document";
 
 /** The tree as types, stacks with their direction: compact enough to compare whole. */
 function outline(node: PageNode): unknown {
@@ -166,5 +167,52 @@ describe("moving", () => {
         next = moveNode(next, ids.b, { kind: "right", of: ids.a });
         expect(outline(next.root)).toEqual({ page: ["text", { card: [{ "stack:row": ["text", "text"] }] }] });
         expect(pathTo(next, ids.b)!.map((node) => node.type)).toEqual(["page", "card", STACK, "text"]);
+    });
+});
+
+describe("values", () => {
+    /** A page naming Title in rich text, Count in a progress bar's value and a Show when, and Names in a list. */
+    function named(): PageDocument {
+        const doc = createDocument();
+        doc.values = [{ name: "Title", type: "text" }, { name: "Count", type: "number" }, { name: "Names", type: "list" }, { name: "Spare", type: "text" }];
+        const text = { ...createNode("text"), props: { text: [{ text: "Hi " }, { value: "Title" }] } };
+        const progress = { ...createNode("progress"), props: { value: { value: "Count" }, max: 10 }, showWhen: { value: "Count", op: "more" as const, to: 1 } };
+        const list = { ...createNode("list"), props: { items: { value: "Names" } } };
+        doc.root.children = [{ ...createNode("card"), children: [text, progress] }, list];
+        return doc;
+    }
+
+    it("renames a value in its rich text, settings and Show when, and nothing else", () => {
+        const doc = named();
+        let next = renameValue(doc, "Title", "Heading");
+        next = renameValue(next, "Count", "Total");
+        next = renameValue(next, "Names", "People");
+        expect(next.values.map((value) => value.name)).toEqual(["Heading", "Total", "People", "Spare"]);
+        const [card, list] = next.root.children!;
+        const [text, progress] = card.children!;
+        expect(text.props.text).toEqual([{ text: "Hi " }, { value: "Heading" }]);
+        expect(progress.props).toEqual({ value: { value: "Total" }, max: 10 });
+        expect(progress.showWhen).toEqual({ value: "Total", op: "more", to: 1 });
+        expect(list.props.items).toEqual({ value: "People" });
+        // a rename that touches nothing keeps every node as it was
+        expect(renameValue(doc, "Spare", "Other").root).toBe(doc.root);
+        expect(renameValue(doc, "Title", "Title")).toBe(doc);
+    });
+
+    it("refuses a name that is blank or taken", () => {
+        const doc = named();
+        expect(() => renameValue(doc, "Title", "Count")).toThrow();
+        expect(() => renameValue(doc, "Title", "  ")).toThrow();
+        expect(() => renameValue(doc, "Missing", "Other")).toThrow();
+    });
+
+    it("deletes only a value the page doesn't name", () => {
+        const doc = named();
+        for (const name of ["Title", "Count", "Names"]) {
+            expect(usesValue(doc, name)).toBe(true);
+            expect(() => removeValue(doc, name)).toThrow(name);
+        }
+        expect(usesValue(doc, "Spare")).toBe(false);
+        expect(removeValue(doc, "Spare").values.map((value) => value.name)).toEqual(["Title", "Count", "Names"]);
     });
 });
