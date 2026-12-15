@@ -207,6 +207,7 @@ function buildCounterIv(directionByte: number, seq: number): Uint8Array<ArrayBuf
 export class E2ETunnelCipher {
     private sendSeq = 0;
     private recvSeq = 0;
+    private broken = false;
     private readonly sendKey: CryptoKey;
     private readonly recvKey: CryptoKey;
     private readonly sendDir: number;
@@ -236,17 +237,29 @@ export class E2ETunnelCipher {
         return { seq, ciphertext: base64UrlEncode(ct) };
     }
 
+    /**
+     * Frames must come in order; the next number is taken before decrypting,
+     * so two copies of one frame can't both pass, and a frame that fails to
+     * decrypt ends the tunnel for good.
+     */
     async decryptJson<T = unknown>(seq: number, ciphertextBase64Url: string): Promise<T> {
+        if (this.broken) throw new Error("Tunnel closed after a bad frame");
         if (seq !== this.recvSeq) {
+            this.broken = true;
             throw new Error(`Out-of-order or replayed tunnel frame: expected ${this.recvSeq}, got ${seq}`);
         }
-        const iv = buildCounterIv(this.recvDir, seq);
-        const ct = base64UrlDecode(ciphertextBase64Url);
-        const pt = new Uint8Array(
-            await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: iv }, this.recvKey, ct),
-        );
         this.recvSeq++;
-        return JSON.parse(decoder.decode(pt)) as T;
+        const iv = buildCounterIv(this.recvDir, seq);
+        try {
+            const ct = base64UrlDecode(ciphertextBase64Url);
+            const pt = new Uint8Array(
+                await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: iv }, this.recvKey, ct),
+            );
+            return JSON.parse(decoder.decode(pt)) as T;
+        } catch (err) {
+            this.broken = true;
+            throw err;
+        }
     }
 }
 
