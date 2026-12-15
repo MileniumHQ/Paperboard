@@ -315,7 +315,7 @@ const VIEWS: Record<string, Component<ViewProps>> = {
         };
         return (
             <Show when={items().length > 0} fallback={<Show when={r.source.editing}>{<EmptyHint text={hint()} />}</Show>}>
-                <PaperTextList ordered={r.prop("ordered") === true}>
+                <PaperTextList preset="body" ordered={r.prop("ordered") === true}>
                     <Index each={items()}>{(item) => <PaperTextList.Item>{item()}</PaperTextList.Item>}</Index>
                 </PaperTextList>
             </Show>
