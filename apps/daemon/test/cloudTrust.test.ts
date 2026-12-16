@@ -894,6 +894,22 @@ describe("trust through Cloud alone", () => {
         expect(await controllersOf(b)).toEqual([owner.credentialId, laptop.credentialId].sort());
     });
 
+    // Inventory: Security — a rotation's members are let in before its mesh settles, so only the mesh's own rotations are opened.
+    test("a mesh of its own, endorsed by the owner's passkey, can't hand a computer members as a rotation", async () => {
+        const { b, owner, rotations, heardB, syncB } = await overCloud();
+        // a computer taken out and linked again by the owner, on a mesh of its own
+        const stranger = await freshStore();
+        await linkGenuinely(stranger, owner);
+        await stranger.rotateMesh();
+        await linkGenuinely(stranger, owner);
+        const member = { key: "computer/stranger", value: { name: "Stranger" }, by: "stranger", count: 1, life: 1 };
+        const sealed = await stranger.sealRotation(b.sealPublicKey(), [member]);
+        expect(sealed).not.toBeNull();
+        rotations.push(sealed);
+        await expectTrustUnchanged(() => trustOf(b), () => syncB.takeRotations());
+        expect(heardB).not.toContain(member.key);
+    });
+
     test("a rotation reaches a computer that meets the others only through Cloud, once a passkey endorses it", async () => {
         const { a, b, dirB, owner, device, rotations, facts, syncB } = await overCloud();
         const gone = await freshStore();

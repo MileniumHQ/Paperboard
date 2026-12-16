@@ -1336,7 +1336,8 @@ export async function sealMeshRotation(opts: { to: string; mesh: MeshState; secr
 /**
  * Opens a rotation sealed to this computer, as Cloud handed it over: the new
  * mesh verifies under its own key, and one of the passkeys this computer's
- * mesh (`current`) trusts endorsed exactly that mesh. Which mesh to keep is
+ * mesh (`current`) trusts endorsed exactly that mesh, which is `current`'s own or
+ * one of its rotations (lineages meet). Which mesh to keep is
  * still settleMesh's rule; this only says the offer is real. `members` is
  * the sealer's word, for the caller's own codec: only a computer that holds
  * the new mesh could have sealed it.
@@ -1362,6 +1363,12 @@ export async function openMeshRotation(opts: { sealed: Untrusted; sealKey: SealK
     const meshKey = await MeshKey.fromPairing(contents.key);
     if (meshKey.meshId !== sealed.meshId) throw new CloudContractError("wrong_target", "rotation.meshId");
     const record = await verifyLinkRecord({ signed: untrusted(contents.record), meshKey });
+    // only a rotation of this computer's own mesh: the members it names are let in before the mesh settles,
+    // so one of an unrelated mesh (a computer removed and linked again on its own) is refused here
+    const mine = Verified.expect(opts.current, "link_record").record;
+    const offered = Verified.expect(record, "link_record").record;
+    const related = offered.meshId === mine.meshId || offered.lineage.includes(mine.meshId) || mine.lineage.includes(offered.meshId) || mine.lineage.some((id) => offered.lineage.includes(id));
+    if (!related) throw new CloudContractError("wrong_target", "rotation.meshId", "an unrelated mesh");
 
     const e = contents.endorsement;
     if (!(await endorsedBy(e, meshKey.meshId, opts.current, "rotation.endorsement"))) throw new CloudContractError("wrong_target", "rotation.endorsement", "not a passkey this computer trusts");
