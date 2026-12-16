@@ -191,9 +191,9 @@ export class CloudMeshLink {
         const { computers, removed, sealTo } = await this.listings(link);
         computers.sort((a, b) => (a.computerId < b.computerId ? -1 : 1));
         removed.sort();
-        // each seal is fresh, so the listing and who it's sealed to say whether anything is new
         // the mesh's signed record, so browsers can tell a mesh an unpair replaced
         const record = Verified.expect(link.record, "link_record");
+        // seals are new each time, so what's compared is the listing and whom it's sealed to
         const sending = `${link.target.cloudOrigin}\n${link.meshId}\n${JSON.stringify({ computers, removed, record, sealTo: [...sealTo].sort() })}`;
         if (sending === this.sent) return;
         const body = JSON.stringify({ computers, removed, record, rotations: await this.rotations(link, sealTo) });

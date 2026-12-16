@@ -1,8 +1,9 @@
 // Remote operator dispatch: every request from an E2E passkey session runs
 // under an explicit remote principal — never with the host bearer token.
 // The actions the RPC table marks cloud: "deny" (credential minting, pairing,
-// trust management, proxying) and nested/tunneled frames are refused, normal panel
-// scope checks stay in force, and HTTP through the tunnel serves only
+// trust management, proxying) are refused; a tunnel it opens to another computer
+// of the mesh is narrowed the same way there. Normal panel scope checks stay
+// in force, and HTTP through the tunnel serves only
 // normalized panel asset reads with fixed headers and no redirects: this
 // computer's, or another computer's of the mesh, which it brings over.
 

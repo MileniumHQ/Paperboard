@@ -289,10 +289,14 @@ export class Peers extends EventEmitter {
         return null;
     }
 
-    /** The list's computer lines, gone ones too: who a rotation sealed through Cloud says is in the mesh. */
-    /** the computers taken out of the list, as their lines stand */
-    removedComputerLines(): SharedLine[] {
-        return this.list.all().filter((line) => line.gone && isComputerLine(line));
+    /**
+     * What a rotation carries: the computers taken out of the list, and this
+     * one's own line, so a computer it moves can tell its sealer is of the mesh
+     * even if they never met.
+     */
+    rotationLines(): SharedLine[] {
+        const own = computerKey(this.ownPrint());
+        return this.list.all().filter((line) => isComputerLine(line) && (line.gone || line.key === own));
     }
 
     /** All the lines this computer holds, for Cloud to keep sealed for the others. */
@@ -1022,11 +1026,17 @@ export class Peers extends EventEmitter {
         // the removals waiting when this ask starts: it carries the list they wrote
         const waiting = this.hearing.get(print) ?? [];
         this.hearing.delete(print);
-        let heard = false;
+        // answered once it took the list, not after the panels are compared too
+        let answered = false;
+        const answer = (heard: boolean) => {
+            if (answered) return;
+            answered = true;
+            for (const told of waiting) told(heard);
+        };
         try {
-            await this.syncWith(print, () => { heard = true; });
+            await this.syncWith(print, () => answer(true));
         } finally {
-            for (const answer of waiting) answer(heard);
+            answer(false);
         }
     }
 
@@ -1079,7 +1089,9 @@ export class Peers extends EventEmitter {
     private stand(print: string, standing: Standing): void {
         const before = this.standing.get(print);
         this.standing.set(print, standing);
-        if (before?.state !== standing.state) this.emit("change");
+        // whether it's online is said too, not only whether it's paired
+        const down = (s?: Standing) => s?.state === "waiting" && s.unreachable;
+        if (before?.state !== standing.state || down(before) !== down(standing)) this.emit("change");
     }
 
     // what answered is where it is dialed first from now on

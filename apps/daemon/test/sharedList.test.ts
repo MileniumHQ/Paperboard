@@ -299,6 +299,17 @@ describe("pairing two lists", () => {
 		expect(c.others()).toEqual(certs(a, b));
 	});
 
+	// Inventory: Security — a computer a rotation moves can tell who sealed it, even if the two never met.
+	test("a rotation carries the removed computers and its sealer, and no other", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		void a.peers.remove(c.cert); // quiet: only the lines a rotation carries are read here
+		const carried = a.peers.rotationLines().map((line) => ({ key: line.key, gone: line.gone === true }));
+		expect(carried).toEqual(expect.arrayContaining([{ key: computerKey(printOf(a.cert)), gone: false }, { key: computerKey(printOf(c.cert)), gone: true }]));
+		expect(carried).toHaveLength(2);
+	});
+
 	test("a removed computer hears it from any other, and is let in by none", async () => {
 		const [a, b, c] = [computer(1), computer(2), computer(3)];
 		await pair(a, b);
