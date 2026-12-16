@@ -291,7 +291,8 @@ function firstAnswer(hosts: readonly string[], ask: (host: string, signal: Abort
             if (stop.signal.aborted || next >= all.length) return;
             const host = all[next++]!;
             pending++;
-            ask(host, stop.signal).then(done, (err: unknown) => {
+            // an ask that throws at once fails like one that answered with an error
+            Promise.resolve().then(() => ask(host, stop.signal)).then(done, (err: unknown) => {
                 // quiet: the next address is asked, and the last failure is answered
                 pending--;
                 if (next < all.length) askNext();

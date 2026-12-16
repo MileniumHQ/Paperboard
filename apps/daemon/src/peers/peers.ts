@@ -569,7 +569,8 @@ export class Peers extends EventEmitter {
         const changed = this.list.take(lines);
         const answer = { lines: this.list.all(), ...this.meshField() };
         setImmediate(() => {
-            if (changed) this.took(was);
+            try { if (changed) this.took(was); }
+            catch (err) { logger.error("[peers] what another computer knows wasn't followed:", err); }
             // after its lines: a removal they carry is heard before the mesh it rotated
             if (mesh !== undefined && this.isPresent(line.key)) this.takeMesh(mesh);
         });
@@ -1040,7 +1041,9 @@ export class Peers extends EventEmitter {
         }
     }
 
-    // hands a computer this computer's list and takes what it knows; handed() once it took the list
+    // hands a computer this computer's list and takes what it knows; handed() once it took the list.
+    // What it answers is taken right after, with no await between: those waiting on handed() (the
+    // startup hold among them) go on only once a removal it carried is in force here
     private async syncWith(print: string, handed: () => void): Promise<void> {
         const line = this.list.get(computerKey(print));
         if (!line || !this.running) return;
