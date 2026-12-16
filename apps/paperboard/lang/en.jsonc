@@ -1606,6 +1606,7 @@
         "revokeFailed": "Couldn't revoke access",
         "signIn": "Sign in",
         "signInBody": "Sign in or create an account in your browser.",
+        "signInStarting": "Starting sign-in…",
         "signInFailed": "Couldn't start signing in",
         "signInUnavailable": "This app can't sign in to Paperboard Cloud.",
         "openSignIn": "Open sign-in page",

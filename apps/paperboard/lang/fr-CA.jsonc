@@ -1599,6 +1599,7 @@
         "revokeFailed": "Impossible de révoquer l’accès",
         "signIn": "Se connecter",
         "signInBody": "Connectez-vous ou créez un compte dans votre navigateur.",
+        "signInStarting": "Début de la connexion…",
         "signInFailed": "Impossible de commencer la connexion",
         "signInUnavailable": "Cette application ne peut pas se connecter à Paperboard Cloud.",
         "openSignIn": "Ouvrir la page de connexion",

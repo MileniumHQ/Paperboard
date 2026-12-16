@@ -1599,6 +1599,7 @@
         "revokeFailed": "No se pudo revocar el acceso",
         "signIn": "Iniciar sesión",
         "signInBody": "Inicia sesión o crea una cuenta en tu navegador.",
+        "signInStarting": "Iniciando sesión…",
         "signInFailed": "No se pudo empezar a iniciar sesión",
         "signInUnavailable": "Esta app no puede iniciar sesión en Paperboard Cloud.",
         "openSignIn": "Abrir la página de inicio de sesión",

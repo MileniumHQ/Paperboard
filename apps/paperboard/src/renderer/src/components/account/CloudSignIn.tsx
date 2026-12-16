@@ -1,4 +1,5 @@
 import { createEffect, createSignal, Match, on, onCleanup, Switch } from "solid-js";
+import { errorMessage } from "@mileniumhq/paperapi";
 import { createAction, createPolling, PaperButton, PaperCopyButton, PaperEffect, PaperError, PaperFlex, PaperIcon, PaperLoader, PaperModal, PaperQuote, PaperText, showError } from "@mileniumhq/paperui";
 import type { CloudSignInStartResult } from "../../../../shared/shellContract";
 import type { CloudAccountHost } from "./host";
@@ -29,14 +30,17 @@ export default function CloudSignIn(props: { open: boolean; again?: boolean; onC
     const begin = () =>
         void start.run(t("account.signInFailed"), async () => {
             const signIn = props.host.signIn;
-            if (!signIn) throw new Error(t("account.signInUnavailable"));
+            if (!signIn) {
+                setStep({ kind: "failed", error: t("account.signInUnavailable") });
+                return;
+            }
             const id = active = crypto.randomUUID();
             try {
                 const started = await signIn.start(id);
                 if (active === id) setStep({ kind: "code", started });
             } catch (err) {
-                // quiet: closing this sheet also cancels a start in flight
-                if (active === id) throw err;
+                // quiet: shown in place, with a way to try again; closing this sheet also cancels a start in flight
+                if (active === id) setStep({ kind: "failed", error: errorMessage(err) });
             }
         });
     createEffect(on(() => props.open && props.again === true, (go) => {
@@ -68,6 +72,10 @@ export default function CloudSignIn(props: { open: boolean; again?: boolean; onC
     return (
         <PaperModal open={props.open} onClose={close} title={t("account.cloudTitle")} size="small">
             <Switch>
+                {/* signing in again goes straight to the code: no intro while it's asked for */}
+                <Match when={step().kind === "intro" && props.again}>
+                    <PaperLoader role="status" loaderStatus="indeterminate" label={t("account.signInStarting")} />
+                </Match>
                 <Match when={step().kind === "intro"}>
                     <PaperFlex direction="column" gap="full">
                         <img class={styles.scene} src={banner} alt="" />
