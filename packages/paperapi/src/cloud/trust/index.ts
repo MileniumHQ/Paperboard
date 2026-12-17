@@ -40,6 +40,7 @@ export {
     type VerifiedRegistrationProof,
     type VerifiedSession,
     verifyComputer,
+    verifyEndorsement,
     verifyLinkAnswer,
     verifyMcpGrant,
     verifyPassComputer,

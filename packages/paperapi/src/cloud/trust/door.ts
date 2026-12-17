@@ -29,6 +29,7 @@ import {
     type ComputerCert,
     type Controller,
     type Endorsement,
+    endorsement as endorsementCodec,
     endorsements as endorsementsCodec,
     FACTS_MAX_BYTES,
     FACTS_RECIPIENTS_MAX,
@@ -852,9 +853,7 @@ export async function verifyComputer(opts: {
     let known = mergeMembers([], opts.known);
     for (const [i, e] of decode(endorsementsCodec, opts.endorsements, "endorsements").entries()) {
         if (e.credentialId !== passkey.credentialId) continue;
-        if (e.assertion.rawId !== e.credentialId) throw new CloudContractError("wrong_target", `endorsements[${i}].credentialId`);
-        const purpose: Purpose = { kind: "link", approvalId: e.approvalId, nonce: e.nonce, secretHash: e.secretHash, membersDigest: await membersDigest(e.members) };
-        await checkAssertion({ purpose, assertion: e.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: `endorsements[${i}]` });
+        await checkEndorsement(e, passkey.publicKeyCose, opts.rp, `endorsements[${i}]`);
         known = mergeMembers(known, e.members);
     }
     for (const [i, r] of decode(unlockRecordsCodec, opts.unlocks, "unlocks").entries()) {
@@ -864,6 +863,24 @@ export async function verifyComputer(opts: {
     }
     const members = await trustedWith(opts.listing, known, opts.helloMembers, opts.now);
     return mint("computer", { computerId: opts.listing.computerId, daemonKey: transcript.daemonKey, credentialId: passkey.credentialId, sessionDigest: digest, members });
+}
+
+async function checkEndorsement(e: Endorsement, publicKeyCose: string, rp: RelyingParty, path: string): Promise<void> {
+    if (e.assertion.rawId !== e.credentialId) throw new CloudContractError("wrong_target", `${path}.credentialId`);
+    const purpose: Purpose = { kind: "link", approvalId: e.approvalId, nonce: e.nonce, secretHash: e.secretHash, membersDigest: await membersDigest(e.members) };
+    await checkAssertion({ purpose, assertion: e.assertion, publicKeyCose, rp, path });
+}
+
+/**
+ * Cloud's check of a link touch before it keeps it: the account's passkey
+ * (`publicKeyCose`, as Cloud stores it) made the touch over the computers
+ * and approval it names. One that fails would stop every browser's unlock
+ * with that passkey (`verifyComputer`), so Cloud keeps none that would.
+ */
+export async function verifyEndorsement(opts: { endorsement: Untrusted; publicKeyCose: string; rp: RelyingParty }): Promise<Endorsement> {
+    const endorsement = decode(endorsementCodec, opts.endorsement, "endorsement");
+    await checkEndorsement(endorsement, opts.publicKeyCose, opts.rp, "endorsement");
+    return endorsement;
 }
 
 const unlockBytes = (r: Pick<UnlockRecord, "credentialId" | "sessionDigest" | "members">) =>
