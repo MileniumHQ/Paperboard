@@ -14,6 +14,7 @@ import { PanelSync } from "../src/peers/panelSync";
 import { PanelKeeper } from "../src/peers/panelKeeper";
 import { PaperCraneEngine } from "../src/engine/index";
 import { SharedList } from "../src/peers/sharedList";
+import { isVouchLine, vouchLineKey } from "../src/peers/vouchLine";
 import { proveCode } from "../src/security/pairingCode";
 import { PaperCraneAuth } from "../src/security/auth";
 import { peerTokens } from "../src/peers/peerToken";
@@ -234,18 +235,20 @@ describe("pairing two lists", () => {
 		await sync(b, a);
 		await sync(c, a);
 		await a.peers.remove(b.cert);
-		const own = (await b.peers.sharedLines()).find((l) => l.key === b.key)!;
+		const handed = await b.peers.sharedLines();
+		const own = handed.find((l) => l.key === b.key)!;
+		// its vouches for the others still go along, as an updated computer's do
+		const others = handed.filter(isVouchLine);
+		expect(others.some((l) => l.by === printOf(b.cert))).toBe(true);
 		const life = own.life + 1;
-		const signed = async (by: Computer) => ({
-			life,
+		const signed = async (by: Computer): Promise<SharedLine> => line({ key: vouchLineKey(printOf(b.cert), printOf(by.cert)), by: printOf(by.cert), life, value: {
 			sig: await vouch(await vouchKey(new Uint8Array(crypto.createPrivateKey(loadOrCreateTlsIdentity(by.dir).key).export({ type: "pkcs8", format: "der" }))), printOf(b.cert), life),
-		});
-		const vouches = { [printOf(b.cert)]: await signed(b), [printOf(outsider.cert)]: await signed(outsider) };
-		const raised = { ...own, life, count: own.count + 1000, value: { ...(own.value as object), vouches } };
+		} });
+		const raised = { ...own, life, count: own.count + 1000 };
 		// the outsider's own line comes along, so its certificate is known
 		const outsiderLine = (await outsider.peers.invite()).lines.find((l) => l.key === outsider.key)!;
 		const token = b.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
-		await c.peers.sync(token, [raised, outsiderLine], "127.0.0.1");
+		await c.peers.sync(token, [raised, ...others, await signed(b), await signed(outsider), outsiderLine], "127.0.0.1");
 		expect(c.others()).toEqual(certs(a, b));
 		await sync(c, a);
 		await sync(a, c);
@@ -276,15 +279,27 @@ describe("pairing two lists", () => {
 		expect(a.others()).toEqual(certs(b, d, e));
 	});
 
-	/** what a v0.5 computer hands over: its lines, with no vouch of its own on any of them */
+	// Inventory: Data loss — what a person calls a computer isn't undone by another computer vouching for it meanwhile.
+	test("a computer renamed on one while another vouches for it keeps its new name everywhere", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		// b vouches for c, on top of changes of its own that count further, and a names c before it hears
+		b.peers.setIcon(undefined, "monogram:B");
+		b.peers.setIcon(undefined, null);
+		b.peers.setIcon(undefined, "monogram:B");
+		await b.peers.sharedLines();
+		a.peers.rename(c.cert, "Workshop");
+		await settleAll(a, b, c);
+		expect([a, b].map((x) => x.peers.peers().peers.find((p) => p.cert === c.cert)!.name)).toEqual(["Workshop", "Workshop"]);
+		expect(c.peers.ownName()).toBe("Workshop");
+	});
+
+	/** what a v0.5 computer hands over: its lines, with no vouch of its own among them */
 	async function handedByV05(from: Computer): Promise<SharedLine[]> {
 		const own = printOf(from.cert);
-		return (await from.peers.sharedLines()).map((line) => {
-			const vouches = (line.value as { vouches?: Record<string, unknown> } | null)?.vouches;
-			if (!vouches?.[own]) return line;
-			const { [own]: _, ...others } = vouches;
-			return { ...line, value: { ...(line.value as object), vouches: others } };
-		});
+		return (await from.peers.sharedLines()).filter((line) => !(isVouchLine(line) && line.by === own));
 	}
 	const tokenAt = (from: Computer, to: Computer) => from.peers.peers().peers.find((p) => p.cert === to.cert)!.token;
 
@@ -322,7 +337,7 @@ describe("pairing two lists", () => {
 		// b hasn't heard, and hands c d's line one life on, as d raised it there
 		const handed = await handedByV05(b);
 		const theirs = handed.find((l) => l.key === d.key)!;
-		const raised = { ...theirs, life: theirs.life + 1, count: theirs.count + 1000, value: { ...(theirs.value as object), vouches: {} } };
+		const raised = { ...theirs, life: theirs.life + 1, count: theirs.count + 1000 };
 		await c.peers.sync(tokenAt(b, c), [...handed.filter((l) => l !== theirs), raised], "127.0.0.1");
 		expect(c.others()).toEqual(certs(a, b));
 		await sync(c, a);
@@ -344,7 +359,7 @@ describe("pairing two lists", () => {
 		await a.peers.remove(d.cert);
 		const handed = await handedByV05(b);
 		const theirs = handed.find((l) => l.key === d.key)!;
-		const raised = { ...theirs, life: theirs.life + 1, count: theirs.count + 1000, value: { ...(theirs.value as object), vouches: {} } };
+		const raised = { ...theirs, life: theirs.life + 1, count: theirs.count + 1000 };
 		await c.peers.sync(tokenAt(b, c), [...handed.filter((l) => l !== theirs), raised], "127.0.0.1");
 		expect(c.others()).toEqual(certs(a, b));
 		// its first life is taken, and the removal ends it once c hears

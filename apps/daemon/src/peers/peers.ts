@@ -12,7 +12,7 @@
 // signed for that life: a removed computer can't raise its own line past its
 // removal, nor can one that hasn't heard of it, which never vouched that life.
 // Every computer vouches for every other it lists (up to VOUCHES_MAX each), so
-// removing one that vouched leaves the others' vouches standing.
+// removing one that vouched leaves the others' vouches standing (vouchLine.ts).
 import * as crypto from "crypto";
 import { EventEmitter } from "events";
 import * as path from "path";
@@ -38,7 +38,7 @@ import { computerIdOf, type Member, MEMBERS_MAX, vouch, vouchHolds, vouchKey } f
 import type { LinkPort } from "../cloud/trustStore";
 import { askPeer, PeerRefusal, PeerUnreachable, type AskOptions } from "./askPeer";
 import type { CloudFacts } from "./cloudLine";
-import { computerId, computerKey, factsIn, type ComputerFacts, isAddress, isComputerLine, makesSense, printIn, printOf, VOUCHES_MAX, withHosts, type Vouch } from "./computerLine";
+import { computerId, computerKey, factsIn, type ComputerFacts, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
 import { homeKey, homeMakesSense, isHomeLine } from "./homeLine";
 import { isLinkLine, LINK_KEY, linkLineMakesSense } from "./linkLines";
@@ -48,6 +48,7 @@ import { semverGt } from "@mileniumhq/release";
 import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
 import { LINE_VALUE_MAX, SharedList, wins } from "./sharedList";
+import { isVouchLine, type Vouch, vouchIn, vouchLineKey } from "./vouchLine";
 import { t } from "../lang";
 
 interface Where {
@@ -101,6 +102,8 @@ const TELL_AFTER_MS = 150;
 const INVITE_MAX_BYTES = PRE_AUTH_MAX_PAYLOAD - 64 * 1024;
 // how long a computer that joined has to give back what its code let in
 const SPENT_AFTER_MS = 30_000;
+// how many listed computers vouch for one: enough that removals leave some, and few enough to fit the list
+const VOUCHES_MAX = 16;
 // vouches already checked, past which the oldest are checked again
 const VOUCHED_MAX = 4096;
 
@@ -1106,35 +1109,27 @@ export class Peers extends EventEmitter {
 
     // ── vouching ──
 
-    /**
-     * Vouches for every other computer listed here at its line's life, and
-     * drops the vouches that no longer count: for another life, by the
-     * computer itself, or by one that isn't listed here.
-     */
+    /** Vouches for every other computer listed here, at its line's life, unless enough listed ones do already. */
     private async vouch(): Promise<void> {
         const own = this.ownPrint();
-        const owed = this.others().filter((line) => factsIn(line).vouches?.[own]?.life !== line.life);
-        const signed = new Map<string, Vouch>();
-        if (owed.length > 0) {
-            const key = await (this.vouchingKey ??= vouchKey(new Uint8Array(crypto.createPrivateKey(this.identity().key).export({ type: "pkcs8", format: "der" }))));
-            for (const line of owed) signed.set(line.key, { life: line.life, sig: await vouch(key, printIn(line), line.life) });
-        }
-        // the list as it stands after the signing
-        for (const line of this.list.all()) {
-            if (!isComputerLine(line) || line.gone) continue;
-            const facts = factsIn(line);
-            const subject = printIn(line);
-            const vouches = Object.fromEntries(Object.entries(facts.vouches ?? {})
-                .filter(([by, v]) => v.life === line.life && by !== subject && this.isPresent(computerKey(by))));
-            const mine = signed.get(line.key);
-            if (mine?.life === line.life && !vouches[own] && Object.keys(vouches).length < VOUCHES_MAX) vouches[own] = mine;
-            if (JSON.stringify(vouches) === JSON.stringify(facts.vouches ?? {})) continue;
-            this.list.set(line.key, { ...facts, vouches }, own);
-        }
+        const vouches = vouchesIn(this.list.all());
+        const owed = this.others().filter((line) => {
+            const standing = (vouches.get(printIn(line)) ?? []).filter((v) => v.life === line.life && this.isPresent(computerKey(v.by)));
+            return standing.length < VOUCHES_MAX && !standing.some((v) => v.by === own);
+        });
+        if (owed.length === 0) return;
+        const key = await (this.vouchingKey ??= vouchKey(new Uint8Array(crypto.createPrivateKey(this.identity().key).export({ type: "pkcs8", format: "der" }))));
+        const signed = await Promise.all(owed.map(async (line) => ({ line, sig: await vouch(key, printIn(line), line.life) })));
+        this.list.edit(() => {
+            // the list as it stands after the signing
+            for (const { line, sig } of signed) {
+                if (this.isPresent(line.key) && this.list.get(line.key)!.life === line.life) this.list.start(vouchLineKey(printIn(line), own), { sig }, own, line.life - 1);
+            }
+        });
     }
     private vouchingKey: Promise<CryptoKey> | undefined;
 
-    /** Checks the vouches of the lines that would let a computer in, for admitted() to count. */
+    /** Checks the vouches handed over with the lines that would let a computer in, for admitted() to count. */
     private async vet(lines: readonly SharedLine[]): Promise<void> {
         const asking = lines.filter((line) => this.wouldLetIn(line));
         if (asking.length === 0) return;
@@ -1142,14 +1137,14 @@ export class Peers extends EventEmitter {
         for (const line of [...this.list.all(), ...lines]) {
             if (isComputerLine(line) && !certs.has(printIn(line)) && makesSense(line)) certs.set(printIn(line), factsIn(line).cert);
         }
+        const vouches = vouchesIn(lines);
         for (const line of asking) {
-            const subject = printIn(line);
-            for (const [by, v] of Object.entries(factsIn(line).vouches ?? {})) {
-                const id = vouchId(by, subject, v);
-                const cert = certs.get(by);
-                if (v.life !== line.life || by === subject || !cert || this.vouched.has(id)) continue;
+            for (const v of vouches.get(printIn(line)) ?? []) {
+                const id = vouchId(v);
+                const cert = certs.get(v.by);
+                if (v.life !== line.life || !cert || this.vouched.has(id)) continue;
                 const spki = new Uint8Array(new crypto.X509Certificate(cert).publicKey.export({ type: "spki", format: "der" }));
-                if (!(await vouchHolds(spki, subject, v.life, v.sig))) continue;
+                if (!(await vouchHolds(spki, v.subject, v.life, v.sig))) continue;
                 if (this.vouched.size >= VOUCHED_MAX) this.vouched.clear();
                 this.vouched.add(id);
             }
@@ -1179,11 +1174,11 @@ export class Peers extends EventEmitter {
         // for: never for itself, nor for a later life, which still needs a
         // vouch (it gets one once that computer updates), so a removal, which
         // ends a life no lower, still holds.
-        const unvouching = from !== undefined && listed.has(from)
-            && !lines.some((line) => isComputerLine(line) && !line.gone && factsIn(line).vouches?.[from]);
+        const vouches = vouchesIn(lines);
+        const unvouching = from !== undefined && listed.has(from) && ![...vouches.values()].flat().some((v) => v.by === from);
         const onItsWord = (line: SharedLine) => unvouching && line.life === 1 && printIn(line) !== from && !this.list.get(line.key);
-        const counts = (line: SharedLine) => onItsWord(line) || Object.entries(factsIn(line).vouches ?? {}).some(([by, v]) =>
-            listed.has(by) && this.vouched.has(vouchId(by, printIn(line), v)) && v.life === line.life && by !== printIn(line));
+        const counts = (line: SharedLine) => onItsWord(line)
+            || (vouches.get(printIn(line)) ?? []).some((v) => v.life === line.life && listed.has(v.by) && this.vouched.has(vouchId(v)));
         const let_ = new Set<SharedLine>();
         for (let more = true; more;) {
             more = false;
@@ -1325,9 +1320,19 @@ export class Peers extends EventEmitter {
 
 const lineMakesSense = (line: SharedLine): boolean =>
     isPanelLine(line) ? panelMakesSense(line) : isLocationLine(line) ? locationIn(line) !== null : isHomeLine(line) ? homeMakesSense(line)
-    : isLinkLine(line) ? linkLineMakesSense(line) : makesSense(line);
+    : isLinkLine(line) ? linkLineMakesSense(line) : isVouchLine(line) ? vouchIn(line) !== null : makesSense(line);
 
-const vouchId = (by: string, subject: string, v: Vouch) => `${by}:${subject}:${v.life}:${v.sig}`;
+const vouchId = (v: Vouch) => `${v.by}:${v.subject}:${v.life}:${v.sig}`;
+
+/** the vouches among these lines, by whom they are for */
+function vouchesIn(lines: readonly SharedLine[]): Map<string, Vouch[]> {
+    const all = new Map<string, Vouch[]>();
+    for (const line of lines) {
+        const v = isVouchLine(line) ? vouchIn(line) : null;
+        if (v) all.set(v.subject, [...(all.get(v.subject) ?? []), v]);
+    }
+    return all;
+}
 
 /** what two computers' lists say together once they pair, whatever one of them removed before */
 const joins = (line: SharedLine): boolean => isComputerLine(line) || isPanelLine(line) || isLocationLine(line);

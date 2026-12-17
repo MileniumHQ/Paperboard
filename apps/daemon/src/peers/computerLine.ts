@@ -1,6 +1,5 @@
 // What the shared list says of a computer: "computer/" and its certificate's
-// fingerprint, its name, where it was reached, and the other computers'
-// vouches that it is on the list at the life its line has.
+// fingerprint, its name, and where it was reached.
 import * as crypto from "crypto";
 import type { PaperSymbol } from "@mileniumhq/paperapi";
 import { isText } from "@mileniumhq/paperapi/cloud/trust";
@@ -23,22 +22,10 @@ export interface ComputerFacts {
     cloud?: CloudFacts;
     /** gone because it asked to be forgotten, its pairing stopped half way: pairing again doesn't count it as removed */
     stopped?: true;
-    /** each other computer's word, by its print, that this one is on the list at `life` (the door's vouch) */
-    vouches?: Record<string, Vouch>;
-}
-
-export interface Vouch {
-    life: number;
-    sig: string;
 }
 
 const PREFIX = "computer/";
 const HOSTS_MAX = 8;
-// what fits a line beside the rest of it (LINE_VALUE_MAX)
-export const VOUCHES_MAX = 64;
-const PRINT = /^[0-9a-f]{64}$/;
-// a P-256 signature, base64url
-const SIG = /^[A-Za-z0-9_-]{86}$/;
 
 /** a certificate's fingerprint, as names and ids say it */
 export const printOf = (cert: string): string => certFingerprint(cert).replace(/[^a-fA-F0-9]/g, "").toLowerCase();
@@ -52,7 +39,7 @@ export const factsIn = (line: SharedLine): ComputerFacts => line.value as Comput
 /** Whether a line of the list can stand: a computer's has to carry the certificate it is named after. */
 export function makesSense(line: SharedLine): boolean {
     if (!isComputerLine(line)) return true;
-    const { name, cert, port, hosts, icon, customIcon, cloud, stopped, vouches } = (line.value ?? {}) as Partial<ComputerFacts>;
+    const { name, cert, port, hosts, icon, customIcon, cloud, stopped } = (line.value ?? {}) as Partial<ComputerFacts>;
     if (!isText(name, 256)) return false;
     if (typeof cert !== "string" || cert.length > 8192) return false;
     if (!Number.isInteger(port) || port! < 1 || port! > 65535) return false;
@@ -60,7 +47,6 @@ export function makesSense(line: SharedLine): boolean {
     if (icon !== undefined && !isComputerIcon(icon)) return false;
     if (customIcon !== undefined && customIcon !== null && !isComputerIcon(customIcon)) return false;
     if (cloud !== undefined && !cloudFactsMakeSense(cloud)) return false;
-    if (vouches !== undefined && !vouchesMakeSense(vouches)) return false;
     if (stopped !== undefined && stopped !== true) return false;
     try {
         const key = new crypto.X509Certificate(cert).publicKey;
@@ -68,13 +54,6 @@ export function makesSense(line: SharedLine): boolean {
     } catch {
         return false; // quiet: the list says which line it leaves out
     }
-}
-
-function vouchesMakeSense(vouches: unknown): boolean {
-    if (typeof vouches !== "object" || vouches === null || Array.isArray(vouches)) return false;
-    const all = Object.entries(vouches);
-    return all.length <= VOUCHES_MAX && all.every(([print, v]) => PRINT.test(print) && typeof v === "object" && v !== null
-        && Number.isSafeInteger(v.life) && v.life > 0 && typeof v.sig === "string" && SIG.test(v.sig) && Object.keys(v).length === 2);
 }
 
 /** An address another computer could use too. */

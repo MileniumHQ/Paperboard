@@ -18,7 +18,7 @@ setDefaultTimeout(TEST_TIMEOUT_MS);
 const local = (dir: string, file: string) => path.join(dir, "local", file);
 const read = (dir: string, file: string) => JSON.parse(fs.readFileSync(local(dir, file), "utf8"));
 /** the computers on its list, itself included; none when it's alone */
-const listed = (dir: string): string[] => (read(dir, "shared.json").lines as Array<{ key: string; gone?: true }>).filter((l) => !l.gone).map((l) => l.key).sort();
+const listed = (dir: string): string[] => (read(dir, "shared.json").lines as Array<{ key: string; gone?: true }>).filter((l) => l.key.startsWith("computer/") && !l.gone).map((l) => l.key).sort();
 const code = async (crane: CraneProcess): Promise<string> => {
 	const rpc = await crane.rpc();
 	const shown = await rpc.ok("system:pairing-start");
