@@ -40,6 +40,7 @@ import {
 	verifyLinkAnswer,
 	verifyMcpGrant,
 	verifySessionTouch,
+	verifyUnlockRecord,
 } from "@mileniumhq/paperapi/cloud/trust";
 import { everyLie, expectTrustUnchanged, installPasskeys, lies, lyingCloud, lyingRelay, type LyingCloud, type Tamper, tampers, VirtualPasskey } from "../src/lyingCloud";
 
@@ -415,7 +416,10 @@ describe("which computers a browser trusts", () => {
 			["another passkey's record", { credentialId: attacker.credentialId }, "not_trusted"],
 		] as const) {
 			expect(await fresh([{ ...first.record, ...lie }]), name).toBe(expected);
+			// Cloud checks a record against the passkey it stores before keeping it, so a stolen session can't plant one that stops unlocks
+			if (expected === "bad_signature") expect(await code(() => verifyUnlockRecord({ record: untrusted({ ...first.record, ...lie }), publicKeyCose: env.passkey.publicKeyCose, rp: RP })), name).toBe(expected);
 		}
+		expect(await verifyUnlockRecord({ record: untrusted(first.record), publicKeyCose: env.passkey.publicKeyCose, rp: RP })).toEqual(first.record);
 	});
 
 	test("with nothing trusted left, the browser is told to link again from a computer", async () => {
@@ -472,7 +476,7 @@ describe("sessions", () => {
 						send(relay.daemon)(answer.daemonHello);
 					} else if (step === "auth") {
 						step = "frames";
-						({ session } = await pending.authenticate({ auth: untrusted(JSON.parse(raw)), trust: trust.trust, issuerKey: async (id) => (id === desk.computerId ? desk.key : null), computerId: desk.computerId, identityKey: desk.privateKey, dispatch: (body) => toDaemon.push(body), transmit: send(relay.daemon), now: NOW }));
+						({ session } = await pending.authenticate({ auth: untrusted(JSON.parse(raw)), trust: trust.trust, issuerKey: async (id) => (id === desk.computerId ? desk.key : null), passesNotBefore: 0, computerId: desk.computerId, identityKey: desk.privateKey, dispatch: (body) => toDaemon.push(body), transmit: send(relay.daemon), now: NOW }));
 						for (const frame of early.splice(0)) daemonReceives.push(session!.receive(untrusted(JSON.parse(frame)), NOW).catch((e) => e));
 						resolve(session!);
 					} else if (session) {
@@ -628,7 +632,7 @@ describe("sessions", () => {
 		const assertion = await passkey.assert(await purposeChallenge(await sessionPurpose(transcript, BROWSER_KEY)), ORIGIN);
 		// the passkey stopped counting between the hello and the touch
 		const removed: LinkTrust = { passkeys: [], rp: RP };
-		const noop = { dispatch: () => undefined, transmit: () => undefined, now: NOW, issuerKey: async () => null, computerId: desk.computerId, identityKey: desk.privateKey };
+		const noop = { dispatch: () => undefined, transmit: () => undefined, now: NOW, issuerKey: async () => null, passesNotBefore: 0, computerId: desk.computerId, identityKey: desk.privateKey };
 		const auth = untrusted({ type: "session:auth", assertion, browserKey: BROWSER_KEY });
 		expect(await code(() => pending.authenticate({ auth, trust: removed, ...noop }))).toBe("wrong_target");
 		// a handshake is used once

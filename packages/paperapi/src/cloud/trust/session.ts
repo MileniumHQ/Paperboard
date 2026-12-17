@@ -347,6 +347,8 @@ export class PendingDaemonSession {
             trust: LinkTrust;
             /** the identity key of a computer this one lists, by id, or null: a pass from it counts */
             issuerKey: (computerId: string) => Promise<string | null>;
+            /** a pass issued before this doesn't count (`verifySessionPass`); a touch always does */
+            passesNotBefore: number;
             computerId: string;
             identityKey: CryptoKey;
         } & SessionOptions,
@@ -356,7 +358,7 @@ export class PendingDaemonSession {
         const auth = decode(sessionAuth, opts.auth, "auth");
         const transcript = this.#transcript;
         const proof = "pass" in auth
-            ? await verifySessionPass({ transcript, pass: untrusted(auth.pass), signature: untrusted(auth.signature), trust: opts.trust, issuerKey: opts.issuerKey, now: opts.now })
+            ? await verifySessionPass({ transcript, pass: untrusted(auth.pass), signature: untrusted(auth.signature), trust: opts.trust, issuerKey: opts.issuerKey, passesNotBefore: opts.passesNotBefore, now: opts.now })
             : await verifySessionTouch({ transcript, assertion: untrusted(auth.assertion), browserKey: untrusted(auth.browserKey), trust: opts.trust });
         const keys = await sessionKeys(this.#sharedSecret, transcript, { session: proof });
         const pass = await issueBrowserPass({ identityKey: opts.identityKey, computerId: opts.computerId, session: proof, now: opts.now });

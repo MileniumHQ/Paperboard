@@ -1,7 +1,8 @@
 import { createResource, createSignal, For, Show } from "solid-js";
-import { PaperBadge, PaperButton, PaperError, PaperEmptyState, PaperFlex, PaperList, PaperListItem, PaperPage, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
+import { PaperBadge, PaperButton, PaperError, PaperEmptyState, PaperFlex, PaperList, PaperListItem, PaperPage, PaperSectionHeader, PaperText, showToast } from "@mileniumhq/paperui";
 import { useAccount } from "../accountContext";
 import ConfirmModal from "../ConfirmModal";
+import PasskeyButton, { withPasskey } from "../PasskeyButton";
 import { formatRelative } from "../format";
 import { t } from "../../../../../shared/lang";
 
@@ -20,6 +21,7 @@ export default function ComputersSection() {
     const account = useAccount();
     const [local, { refetch }] = createResource(() => account.host.service.local?.());
     const [unlinking, setUnlinking] = createSignal<string | null>(null);
+    const [ending, setEnding] = createSignal(false);
     const meshIds = () => [...new Set(account.state.computers.map((c) => c.meshId))];
     const members = (meshId: string) => account.state.computers.filter((c) => c.meshId === meshId);
     const current = () => !local.error && local()?.linked ? local()?.meshId : null;
@@ -27,6 +29,11 @@ export default function ComputersSection() {
     return (
         <PaperPage>
             <PaperSectionHeader icon="devices" title={t("account.sections.computers")}>
+                <Show when={account.state.computers.length > 0}>
+                    <PasskeyButton action="end_browser_access" failure={t("account.endBrowserAccessFailed")} webPath="/account#computers" icon="passkey" onPress={() => setEnding(true)}>
+                        {t("account.endBrowserAccess")}
+                    </PasskeyButton>
+                </Show>
                 <Show when={current()}>
                     {(meshId) => <PaperButton size="small" onClick={() => setUnlinking(meshId())}>{t("account.unlink")}</PaperButton>}
                 </Show>
@@ -84,6 +91,20 @@ export default function ComputersSection() {
                 }}
             >
                 <PaperText preset="text">{t("account.unlinkBody")}</PaperText>
+            </ConfirmModal>
+            <ConfirmModal
+                open={ending()}
+                onClose={() => setEnding(false)}
+                title={t("account.endBrowserAccessTitle")}
+                confirm={t("account.endBrowserAccessConfirm")}
+                failure={t("account.endBrowserAccessFailed")}
+                onConfirm={async () => {
+                    const went = await withPasskey(account, "end_browser_access", (token) => account.host.api!.endBrowserAccess(token));
+                    if (went) showToast({ title: t("account.endBrowserAccessDone") });
+                    return went;
+                }}
+            >
+                <PaperText preset="text">{t("account.endBrowserAccessBody")}</PaperText>
             </ConfirmModal>
         </PaperPage>
     );

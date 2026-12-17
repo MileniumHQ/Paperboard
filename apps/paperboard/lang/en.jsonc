@@ -1478,6 +1478,13 @@
         "unlinkLocal": "Unlink this computer and all paired computers?",
         "unlinkBody": "Remote access stops until you sign in again.",
         "unlinkFailed": "Couldn't unlink the computers",
+        // Computers section: makes every browser, this one too, unlock the computers with a passkey again
+        "endBrowserAccess": "Ask for passkey again",
+        "endBrowserAccessTitle": "Ask every browser for your passkey?",
+        "endBrowserAccessBody": "Every browser that opened your computers needs your passkey to open them again, this one too.",
+        "endBrowserAccessConfirm": "Ask again",
+        "endBrowserAccessFailed": "Couldn't ask the browsers for your passkey again",
+        "endBrowserAccessDone": "Every browser needs your passkey again",
         "signOutOthers": "Sign out all other devices",
         "signOutOthersFailed": "Couldn't sign out the other devices",
         "onlyThisDevice": "You're signed in only here.",

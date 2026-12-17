@@ -14,7 +14,7 @@ import type {
 } from "@mileniumhq/paperapi/cloud";
 import {
     b64, bool, credentialId, decode, deviceApprovalInfo, id, int, list, object, oneOf, optional,
-    readJsonResponse, reportedPasskeys, SENSITIVE_ACTIONS, text, untrusted, type Codec, type DeviceApproveRequest, type SignedMcpGrant,
+    readJsonResponse, reportedPasskeys, SENSITIVE_ACTIONS, text, untrusted, type Codec, type DeviceApproveRequest, type SignedMcpGrant, type UnlockRecord,
 } from "@mileniumhq/paperapi/cloud/trust";
 import { accountState, changedState, okAnswer, portalAnswer } from "../../../../shared/cloudAnswer";
 import { billingUrl } from "../../../../shared/cloudConfig";
@@ -190,6 +190,10 @@ export function createCloudApi(options: CloudApiOptions) {
         renameSession: (id: string, name: string) => state(() => request(changedState, "PATCH", `/v1/account/sessions/${encodeURIComponent(id)}`, { name })),
         revokeSession: (id: string) => state(() => request(changedState, "DELETE", `/v1/account/sessions/${encodeURIComponent(id)}`)),
         revokeOtherSessions: (reauthToken: string) => state(() => request(changedState, "POST", "/v1/account/sessions/revoke-others", { reauthToken })),
+        /** every browser has to unlock the account's computers with a passkey again, this one too */
+        endBrowserAccess: (reauthToken: string) => request(okAnswer, "POST", "/v1/account/end-browser-access", { reauthToken }),
+        /** what a touch unlock verified, for the account's other browsers (`recordUnlock`) */
+        keepUnlock: (record: UnlockRecord) => request(okAnswer, "POST", "/v1/account/unlocks", { record }),
         deleteAccount: async (reauthToken: string) => {
             const gen = generation;
             const got = await request(okAnswer, "DELETE", "/v1/account", { reauthToken });

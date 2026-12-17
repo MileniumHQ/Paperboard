@@ -52,13 +52,13 @@ export default function CloudDoc() {
             <PaperTextList>
                 <li><PaperCode>Account</PaperCode>: your email, signing out, and deleting the account.</li>
                 <li><PaperCode>Subscription</PaperCode> and <PaperCode>Billing</PaperCode>: your plan, your card, and every charge with its receipt.</li>
-                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and unlinking them.</li>
+                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and unlinking them. <PaperCode>Ask for passkey again</PaperCode> makes every browser that opened your computers, this one too, use your passkey to open them again.</li>
                 <li><PaperCode>Devices</PaperCode>: everywhere you're signed in. Rename one, sign it out, or sign out all others.</li>
                 <li><PaperCode>Passkeys</PaperCode>: add, rename and remove them. Your last passkey can't be removed.</li>
                 <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your Paperboard. Choose a computer and an expiry when you approve an app. Revoke access from the desktop app on any paired computer.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
-                Changing your email, deleting your account, and adding or removing passkeys ask for a passkey, so in the desktop app they open in your browser.
+                Changing your email, deleting your account, adding or removing passkeys, and asking every browser for your passkey again ask for a passkey, so in the desktop app they open in your browser.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="lost-passkey">Lost your passkeys</PaperText>

@@ -327,6 +327,63 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
         expect(await refused({ pass: kept })).toBe("wrong_target");
     });
 
+    test("ending browser access: passes from before stop counting and sessions from before end, but no touch and no later pass is refused", async () => {
+        const fixture = await createLinkedFixture();
+        const client = new CloudRelayClient({ trustStore: fixture.store, handlers: {}, handshakeTimeoutMs: 60_000 });
+        const touched = await connectOverLyingRelay(fixture);
+        const kept = touched.remember()!;
+        const known = Verified.expect(touched.computer, "computer").members;
+        touched.clientSession.close();
+        touched.daemonSession.close();
+
+        // a session through the relay client, as Cloud carries it: what the daemon answered, and the pass a touch got
+        const outbound = new Map<string, Array<Record<string, unknown>>>();
+        const open = async (clientId: string, pass?: RememberedPass) => {
+            const said: Array<Record<string, unknown>> = [];
+            outbound.set(clientId, said);
+            const send = (frame: object) => client.handleRawFrame(JSON.stringify({ ...frame, clientId }), (m) => said.push(m as Record<string, unknown>));
+            const { hello, pending } = await startSession(fixture.listing.computerId);
+            send(hello);
+            await waitFor("the daemon's hello", () => said.length > 0);
+            const { clientId: _routed, ...daemonHello } = said.shift()!;
+            const undo = pass ? () => undefined : installPasskeys([fixture.passkey], APP_ORIGIN);
+            const opened = await pending.finish({
+                daemonHello: untrusted(daemonHello),
+                listing: fixture.listing,
+                known,
+                unlock: pass ? { pass } : { touch: { passkeys: untrusted(fixture.passkeys), endorsements: untrusted(fixture.endorsements), unlocks: untrusted([]), rp: RP } },
+                dispatch: () => undefined,
+                transmit: send,
+                now: Date.now(),
+            }).finally(undo);
+            await waitFor("the daemon's answer", () => said.length > 0);
+            const answer = said.shift()!;
+            if (answer.type === "session:refused") return { outcome: answer.code, pass: null };
+            const { clientId: _again, ...ready } = answer;
+            await opened.session.receive(untrusted(ready), Date.now());
+            return { outcome: "ready", pass: opened.remember() };
+        };
+
+        expect((await open("before", kept)).outcome).toBe("ready");
+        // whoever runs Cloud ends every browser's access, and says so for a time far past this computer's clock
+        expect(await expectTrustUnchanged(fixture.readTrust, async () => {
+            client.handleRawFrame(JSON.stringify({ type: "relay:passes", notBefore: Date.now() + 365 * 24 * 60 * 60 * 1000 }), () => undefined);
+        })).toBeNull();
+        // the session open from before hears why it ended
+        expect(outbound.get("before")).toEqual([{ type: "session:refused", code: "access_ended", clientId: "before" }]);
+        expect((await open("old pass", kept)).outcome).toBe("expired");
+        // a fresh touch still opens, and the pass it gets works: the time past the clock was taken as now
+        const fresh = await open("touch");
+        expect(fresh.outcome).toBe("ready");
+        expect((await open("new pass", fresh.pass!)).outcome).toBe("ready");
+        // an older time, or a malformed one, changes nothing
+        client.handleRawFrame(JSON.stringify({ type: "relay:passes", notBefore: 1 }), () => undefined);
+        client.handleRawFrame(JSON.stringify({ type: "relay:passes", notBefore: "soon" }), () => undefined);
+        expect((await open("new pass again", fresh.pass!)).outcome).toBe("ready");
+        expect((await open("old pass again", kept)).outcome).toBe("expired");
+        client.stop();
+    });
+
     test("a lying relay can't swap the browser key a touch asks a pass for", async () => {
         const fixture = await createLinkedFixture();
         const stranger = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;

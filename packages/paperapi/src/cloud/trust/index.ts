@@ -47,6 +47,7 @@ export {
     verifyRegistration,
     verifySessionPass,
     verifySessionTouch,
+    verifyUnlockRecord,
     vouch,
     vouchHolds,
     vouchKey,

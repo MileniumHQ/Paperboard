@@ -50,6 +50,7 @@ import {
     type SignedMcpGrant,
     signedMcpGrant as signedMcpGrantCodec,
     type UnlockRecord,
+    unlockRecord as unlockRecordCodec,
     unlockRecords as unlockRecordsCodec,
     webAuthnAssertion as webAuthnAssertionCodec,
 } from "./contract";
@@ -755,8 +756,9 @@ export async function issueBrowserPass(opts: { identityKey: CryptoKey; computerI
 /**
  * The daemon's check of a session a pass opens: a computer this one lists
  * (`issuerKey` gives its identity key, or null) signed the pass, it hasn't
- * expired, this computer's link still trusts its passkey, and its browser
- * key signed this session.
+ * expired, it wasn't issued before `passesNotBefore` (the owner ended every
+ * browser's access then), this computer's link still trusts its passkey,
+ * and its browser key signed this session.
  */
 export async function verifySessionPass(opts: {
     transcript: SessionTranscript;
@@ -764,11 +766,13 @@ export async function verifySessionPass(opts: {
     signature: Untrusted;
     trust: LinkTrust;
     issuerKey: (computerId: string) => Promise<string | null>;
+    passesNotBefore: number;
     now: number;
 }): Promise<VerifiedSession> {
     const pass = decode(browserPassCodec, opts.pass, "pass");
     const signature = decode(browserSignatureCodec, opts.signature, "signature");
     if (pass.expiresAt <= opts.now) throw new CloudContractError("expired", "pass.expiresAt");
+    if (pass.expiresAt - BROWSER_PASS_MS < opts.passesNotBefore) throw new CloudContractError("expired", "pass.expiresAt", "browser access was ended after this pass");
     if (!opts.trust.passkeys.some((c) => c.credentialId === pass.credentialId)) throw new CloudContractError("wrong_target", "pass.credentialId", "not a passkey this computer trusts");
     const issuer = await opts.issuerKey(pass.computerId);
     if (issuer === null || (await computerIdOf(issuer)) !== pass.computerId) throw new CloudContractError("wrong_target", "pass.computerId", "not a computer this one lists");
@@ -855,9 +859,7 @@ export async function verifyComputer(opts: {
     }
     for (const [i, r] of decode(unlockRecordsCodec, opts.unlocks, "unlocks").entries()) {
         if (r.credentialId !== passkey.credentialId) continue;
-        if (r.assertion.rawId !== r.credentialId) throw new CloudContractError("wrong_target", `unlocks[${i}].credentialId`);
-        await checkAssertion({ purpose: { kind: "session", sessionDigest: r.sessionDigest, browserKey: r.browserKey }, assertion: r.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: `unlocks[${i}]` });
-        await browserKeyVerify(r.browserKey, r.signature, unlockBytes(r), `unlocks[${i}].signature`);
+        await checkUnlockRecord(r, passkey.publicKeyCose, opts.rp, `unlocks[${i}]`);
         known = mergeMembers(known, r.members);
     }
     const members = await trustedWith(opts.listing, known, opts.helloMembers, opts.now);
@@ -866,6 +868,24 @@ export async function verifyComputer(opts: {
 
 const unlockBytes = (r: Pick<UnlockRecord, "credentialId" | "sessionDigest" | "members">) =>
     canonBytes("pb-unlock-members-v1", [r.credentialId, r.sessionDigest, r.members.map((m) => `${m.key}.${m.life}.${m.gone ? 1 : 0}`)]);
+
+async function checkUnlockRecord(r: UnlockRecord, publicKeyCose: string, rp: RelyingParty, path: string): Promise<void> {
+    if (r.assertion.rawId !== r.credentialId) throw new CloudContractError("wrong_target", `${path}.credentialId`);
+    await checkAssertion({ purpose: { kind: "session", sessionDigest: r.sessionDigest, browserKey: r.browserKey }, assertion: r.assertion, publicKeyCose, rp, path });
+    await browserKeyVerify(r.browserKey, r.signature, unlockBytes(r), `${path}.signature`);
+}
+
+/**
+ * Cloud's check of an unlock record before it keeps it in place of the
+ * last one: the account's passkey (`publicKeyCose`, as Cloud stores it)
+ * made the touch, and its browser key signed the record. A record that
+ * fails would only stop browsers' unlocks, so Cloud keeps none that would.
+ */
+export async function verifyUnlockRecord(opts: { record: Untrusted; publicKeyCose: string; rp: RelyingParty }): Promise<UnlockRecord> {
+    const record = decode(unlockRecordCodec, opts.record, "record");
+    await checkUnlockRecord(record, opts.publicKeyCose, opts.rp, "record");
+    return record;
+}
 
 /**
  * What a touch unlock leaves for the account's other browsers, so the

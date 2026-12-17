@@ -217,7 +217,8 @@ export type CloudSensitiveAction =
     | "change_email"
     | "revoke_other_sessions"
     | "delete_account"
-    | "approve_mcp";
+    | "approve_mcp"
+    | "end_browser_access";
 
 // ---------------------------------------------------------------------------
 // E2E Encrypted Remote Access Protocol (Cloud DeviceLink DO relays blindly)

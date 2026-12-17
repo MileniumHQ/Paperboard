@@ -25,6 +25,7 @@ import {
     optional,
     parseJson,
     PendingDaemonSession,
+    relayPasses,
     respondToSession,
     Session,
     SESSION_IDLE_MS,
@@ -137,6 +138,8 @@ export interface DaemonRelaySessionOptions {
     maxQueuedFrames?: number;
     /** optional hook to gate concurrent KEM work (used by CloudRelayClient) */
     acquireKem?: () => (() => void) | null;
+    /** a browser pass issued before this doesn't open a session (CloudRelayClient's `relay:passes`) */
+    passesNotBefore?: () => number;
 }
 
 export type SessionState =
@@ -225,9 +228,12 @@ export class DaemonRelaySession {
     private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
     private lifetimeTimer: ReturnType<typeof setTimeout> | null = null;
     private readonly offTrustChange: () => void;
+    /** when the client's hello came */
+    readonly startedAt: number;
 
     constructor(private readonly opts: DaemonRelaySessionOptions) {
         this.now = opts.now ?? (() => Date.now());
+        this.startedAt = this.now();
         this.maxQueuedFrames = opts.maxQueuedFrames ?? MAX_QUEUED_FRAMES;
 
         this.handshakeTimer = setTimeout(() => {
@@ -296,6 +302,11 @@ export class DaemonRelaySession {
         }
         this.cranes.clear();
         this.opts.close?.(reason);
+    }
+
+    /** the owner ended every browser's access: the browser hears why, and the session closes */
+    endAccess(): void {
+        this.refuse("access_ended", "Browser access was ended");
     }
 
     private refuse(code: string, reason: string): void {
@@ -422,6 +433,7 @@ export class DaemonRelaySession {
                 auth: raw,
                 trust,
                 issuerKey: (computerId) => this.opts.trustStore.identityKeyOf(computerId),
+                passesNotBefore: this.opts.passesNotBefore?.() ?? 0,
                 computerId: this.opts.trustStore.computerId(),
                 identityKey: identity.privateKey,
                 dispatch: (body) => this.onDecryptedBody(body),
@@ -723,6 +735,12 @@ export class CloudRelayClient extends EventEmitter {
     /** the link revision the socket was opened under */
     private activeRevision: string | null = null;
     private readonly sessions = new Map<string, DaemonRelaySession>();
+    /**
+     * Browser passes issued before this don't count: the owner, or whoever
+     * runs Cloud, ended every browser's access (`relay:passes`). Cloud says
+     * it again whenever this computer connects, so it isn't kept on disk.
+     */
+    private passesNotBefore = 0;
     /** lives from start() to stop(), as the relay connection does */
     private mcpDispatcher: McpGrantDispatcher | null = null;
     private activeKem = 0;
@@ -1022,6 +1040,10 @@ export class CloudRelayClient extends EventEmitter {
             return;
         }
         if (type === "relay:pong") return;
+        if (type === "relay:passes") {
+            this.endPasses(frame);
+            return;
+        }
 
         const clientId = typeof frame.clientId === "string" ? frame.clientId : "";
         if (!clientId || clientId.length > MAX_CLIENT_ID_LENGTH) {
@@ -1056,6 +1078,7 @@ export class CloudRelayClient extends EventEmitter {
                 sessionHeartbeatMs: this.opts.sessionHeartbeatMs,
                 maxLifetimeMs: this.opts.maxSessionLifetimeMs,
                 acquireKem: () => this.acquireKem(),
+                passesNotBefore: () => this.passesNotBefore,
                 send: (out) => send({ ...out, clientId }),
                 close: () => {
                     if (this.sessions.get(clientId) === sess) this.sessions.delete(clientId);
@@ -1068,6 +1091,34 @@ export class CloudRelayClient extends EventEmitter {
 
         const active = this.sessions.get(clientId);
         if (active) this.deliver(active, untrusted(wirePayload));
+    }
+
+    /**
+     * Cloud's word that browser passes issued before `notBefore` no longer
+     * count, and sessions opened before it end. Cloud may say so because the
+     * worst it does is ask people to unlock again: a touch never checks it,
+     * nothing here touches trust, and a time past this computer's clock is
+     * taken as now, so no pass issued later is refused.
+     */
+    private endPasses(frame: Record<string, unknown>): void {
+        let notBefore: number;
+        try {
+            ({ notBefore } = decode(relayPasses, untrusted(frame), "relay:passes"));
+        } catch (err) {
+            logger.warn("[CloudRelay] dropped an invalid relay:passes frame:", err instanceof Error ? err.message : err);
+            return;
+        }
+        const at = Math.min(notBefore, this.opts.now?.() ?? Date.now());
+        if (at <= this.passesNotBefore) return;
+        this.passesNotBefore = at;
+        let ended = 0;
+        for (const [clientId, session] of [...this.sessions]) {
+            if (session.startedAt > at) continue;
+            this.sessions.delete(clientId);
+            session.endAccess();
+            ended++;
+        }
+        logger.info(`[CloudRelay] browser passes from before ${new Date(at).toISOString()} no longer count; ${ended} session(s) ended`);
     }
 
     private deliver(session: DaemonRelaySession, msg: Untrusted): void {

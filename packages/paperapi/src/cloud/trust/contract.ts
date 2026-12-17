@@ -107,8 +107,10 @@ export interface BrowserPass {
     signature: string;
 }
 export const browserPass: Codec<BrowserPass> = object({ computerId: id, credentialId, browserKey, expiresAt: int(0), signature: ed25519Signature });
+/** Cloud → a computer over its relay: browser passes issued before `notBefore` stop counting (the owner ended every browser's access) */
+export const relayPasses = object({ type: oneOf("relay:passes"), notBefore: int(0) });
 
-export const SENSITIVE_ACTIONS = ["add_passkey", "remove_passkey", "change_email", "revoke_other_sessions", "delete_account", "approve_mcp"] as const satisfies readonly CloudSensitiveAction[];
+export const SENSITIVE_ACTIONS = ["add_passkey", "remove_passkey", "change_email", "revoke_other_sessions", "delete_account", "approve_mcp", "end_browser_access"] as const satisfies readonly CloudSensitiveAction[];
 
 export const webAuthnAssertion: Codec<WebAuthnAssertionPayload> = object({
     id: text(1400),
