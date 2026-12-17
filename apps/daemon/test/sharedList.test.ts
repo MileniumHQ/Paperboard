@@ -37,6 +37,25 @@ describe("the shared list", () => {
 		expect(one.get("later/b")!.value).toEqual({ a: ["kept as it came"] });
 	});
 
+	// Inventory: Data loss — changes made as one reach the disk together, or not at all.
+	test("an edit saves its changes once, and none of them when it throws", () => {
+		const file = path.join(tempDir(), "shared.json");
+		const one = new SharedList(file, () => true);
+		one.start("note/a", 1, "x");
+		one.edit(() => {
+			one.start("note/b", 2, "x");
+			one.end("note/a", "x");
+			expect(new SharedList(file, () => true).all().map((l) => l.key)).toEqual(["note/a"]);
+		});
+		expect(new SharedList(file, () => true).get("note/a")).toMatchObject({ gone: true });
+		expect(() => one.edit(() => {
+			one.start("note/a", 3, "x");
+			throw new Error("crashed");
+		})).toThrow("crashed");
+		expect(one.get("note/a")).toMatchObject({ gone: true });
+		expect(new SharedList(file, () => true).get("note/a")).toMatchObject({ gone: true });
+	});
+
 	// Inventory: Security — a line taken out stays out, however new what a computer that missed it says.
 	test("a line taken out stays out until it's started again", () => {
 		const mine = list();

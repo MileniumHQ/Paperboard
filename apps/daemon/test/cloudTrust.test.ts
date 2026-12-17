@@ -7,7 +7,7 @@
 import "testkit/setup";
 import { tempDir } from "testkit/fs";
 import { everyLie, expectTrustUnchanged, installPasskeys, lies, lyingCloud, VirtualPasskey, type LyingCloud } from "testkit/lyingCloud";
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import * as fs from "fs";
 import * as path from "path";
 import {
@@ -24,6 +24,7 @@ import {
 } from "@mileniumhq/paperapi/cloud/trust";
 import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import type { SharedLine } from "@mileniumhq/paperapi/protocol";
+import * as storage from "../src/core/storage";
 import { CLOUD_TRUST_FILE, CloudTrustStore, TrustRefusal } from "../src/cloud/trustStore";
 import { CloudMeshLink } from "../src/cloud/meshLink";
 import { CloudMeshSync, MESH_FACTS_FILE, type MeshPullResult } from "../src/cloud/meshSync";
@@ -97,6 +98,34 @@ async function linkGenuinely(c: Computer, passkey: VirtualPasskey, device = devi
     await device.approve(start, passkey);
     await c.store.finishLink(await device.poll(), accountId);
     return device;
+}
+
+const listFile = (c: Computer) => path.join(c.dir, "shared.json");
+const listOnDisk = (c: Computer): SharedLine[] => JSON.parse(fs.readFileSync(listFile(c), "utf8")).lines;
+
+/**
+ * Runs `run`, and expects each copy of a computer's paired list that reached
+ * its disk meanwhile to be the list before or the one after: what a crash
+ * right then would leave.
+ */
+async function savesWhole(computers: Computer[], run: () => Promise<unknown>): Promise<void> {
+    const before = new Map(computers.map((c) => [listFile(c), listOnDisk(c)]));
+    const write = storage.writeJsonAtomicSync;
+    const saved: Array<{ file: string; lines: SharedLine[] }> = [];
+    const spy = spyOn(storage, "writeJsonAtomicSync").mockImplementation((file, value, options) => {
+        if (before.has(file)) saved.push({ file, lines: structuredClone((value as { lines: SharedLine[] }).lines) });
+        write(file, value, options);
+    });
+    try {
+        await run();
+    } finally {
+        spy.mockRestore();
+    }
+    expect(saved.length).toBeGreaterThan(0);
+    for (const { file, lines } of saved) {
+        const after = JSON.parse(fs.readFileSync(file, "utf8")).lines;
+        expect([before.get(file), after]).toContainEqual(lines);
+    }
 }
 
 async function refusalOf(run: () => Promise<unknown> | unknown): Promise<string> {
@@ -346,6 +375,40 @@ describe("the link across paired computers", () => {
         await pair(a, d);
         await settleAll(a, b, c, d, e);
         for (const each of [d, e]) expect(counted(each)).toEqual([owner.credentialId]);
+    });
+
+    // Attack: a crash while pairing
+    test("pairing saves each list once, so a crash can't bring back the group's ended link or take the joiner's", async () => {
+        const [a, b, c] = [await computer(1), await computer(2), await computer(3)];
+        await pair(b, a);
+        const owner = await VirtualPasskey.create("ES256", RP_ID);
+        const stranger = await VirtualPasskey.create("ES256", RP_ID);
+        await linkGenuinely(a, owner);
+        a.store.unlink();
+        await settleAll(a, b);
+        // c is linked on its own, and linked again since, so its link's line outlives the group's
+        const elsewhere = await linkGenuinely(c, stranger);
+        c.store.unlink();
+        await linkGenuinely(c, stranger, elsewhere);
+        // c enters a's code: a takes it in, and c keeps a's answer
+        const { lines, cert } = await c.peers.invite();
+        await savesWhole([a, c], () => c.peers.keep(a.peers.join(cert, lines, "127.0.0.1"), a.cert, { host: "127.0.0.1", port: 1 }));
+        for (const each of [a, c]) expect(await each.store.link()).toBeNull();
+        // and after a restart
+        a.peers.stop();
+        expect((await computer(1, a.dir)).store.isLinked()).toBe(false);
+    });
+
+    test("a computer that missed its removal and pairs again saves its list once, as does the one it pairs with", async () => {
+        const [a, b, c] = [await computer(1), await computer(2), await computer(3)];
+        await pair(b, a);
+        await pair(c, a);
+        await settleAll(a, b, c);
+        void a.peers.remove(b.cert); // quiet: a isn't running, so the removal is written at once
+        // b hasn't heard, and enters a's code again: it leaves the others and comes back with only itself
+        const { lines, cert } = await b.peers.invite();
+        await savesWhole([a, b], () => b.peers.keep(a.peers.join(cert, lines, "127.0.0.1"), a.cert, { host: "127.0.0.1", port: 1 }));
+        expect(b.others()).toEqual([a.cert, c.cert].sort());
     });
 
     // Attack: a crash mid-removal

@@ -263,12 +263,14 @@ export class Peers extends EventEmitter {
             lines: () => this.list.all().filter(isLinkLine),
             write: (changes) => {
                 const own = this.ownPrint();
-                for (const change of changes) {
-                    if (!isLinkLine({ key: change.key } as SharedLine)) throw new Error(`Not a link line: ${change.key}`);
-                    // a new life each time: a new link touch outlives a removal made meanwhile at the old one
-                    if ("end" in change) this.list.end(change.key, own);
-                    else this.list.start(change.key, change.value, own, this.list.get(change.key)?.life ?? 0);
-                }
+                this.list.edit(() => {
+                    for (const change of changes) {
+                        if (!isLinkLine({ key: change.key } as SharedLine)) throw new Error(`Not a link line: ${change.key}`);
+                        // a new life each time: a new link touch outlives a removal made meanwhile at the old one
+                        if ("end" in change) this.list.end(change.key, own);
+                        else this.list.start(change.key, change.value, own, this.list.get(change.key)?.life ?? 0);
+                    }
+                });
                 this.settle();
             },
             members: () => this.cloudMembers(),
@@ -392,14 +394,23 @@ export class Peers extends EventEmitter {
         const stands = [...said, ...(known ? [known] : [])].reduce((a, b) => (wins(b, a) ? b : a));
         const leftAgain = () => new Refusal(t("pairing.leftAgain"));
         if (stands.gone) throw leftAgain();
-        // it was removed from these computers' list, or this one from its: the old ones are over
-        if (answer.fresh) this.leave();
         this.joined(print);
-        this.take(answer.lines);
-        // this one was removed meanwhile, and left them all
-        if (!this.isPresent(key)) throw leftAgain();
+        // the list is saved once, as it all leaves it
+        let left: SharedLine[] = [];
+        this.list.edit(() => {
+            // it was removed from these computers' list, or this one from its: the old ones are over
+            if (answer.fresh) left = this.forget();
+            const was = this.others();
+            // this one was removed meanwhile: it leaves them all
+            if (this.list.take(answer.lines) && this.isRemoved() && (was.length > 0 || this.others().length > 0)) left = [...left, ...this.forget()];
+            if (this.isPresent(key)) this.bringPanels();
+        });
+        if (!this.isPresent(key)) {
+            this.settle(left);
+            throw leftAgain();
+        }
         this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
-        if (this.bringPanels()) this.settle();
+        this.settle(left);
         this.learn(print, [where.host, where.address]);
         return computerId(print);
     }
@@ -494,55 +505,60 @@ export class Peers extends EventEmitter {
         const key = computerKey(print);
         const theirSelf = theirs.find((line) => line.key === key && !line.gone);
         if (!theirSelf) throw new Refusal(t("pairing.pairingUnnamed"));
-        this.announce({ back: true });
+        // the list is saved once, as it all leaves it: a crash can't leave a line started here and not yet ended
+        let left: SharedLine[] = [];
+        const fresh = this.list.edit(() => {
+            this.announce({ back: true });
 
-        // removed from there, and not heard until now: this computer's others are over
-        const self = this.list.get(computerKey(own));
-        if (!self || self.gone) throw new Refusal(t("pairing.unreachable"));
-        const removedThere = theirs.find((line) => line.key === self.key && line.gone && !factsIn(line).stopped);
-        if (removedThere && removedThere.life >= self.life) {
-            this.leave();
-            this.announce({ back: true, past: removedThere.life });
-        }
-        this.bringPanels();
-        const known = this.list.get(key);
-        const together = known !== undefined && !known.gone;
-        const fresh = known?.gone === true && !factsIn(known).stopped && known.life >= theirSelf.life;
-        const brought = fresh ? [theirSelf] : theirs;
-        // Home stays this group's: what was here before
-        const homes = together ? [] : this.list.all().filter((line) => isHomeLine(line) && !line.gone);
-        // and so does its Cloud link, once it ever had one; a group that never linked takes the one that joins
-        const link = together || !this.list.get(LINK_KEY) ? [] : this.list.all().filter((line) => isLinkLine(line));
-        this.list.take(brought.filter((line) => !(line.gone && joins(line) && this.isPresent(line.key) && !together)));
-        // two lists become one: a computer or panel either still has, the other's old removal doesn't take
-        if (!together) {
-            for (const line of brought) {
-                if (!joins(line) || line.gone) continue;
-                if (this.list.get(line.key)?.gone) this.list.start(line.key, line.value, own);
+            // removed from there, and not heard until now: this computer's others are over
+            const self = this.list.get(computerKey(own));
+            if (!self || self.gone) throw new Refusal(t("pairing.unreachable"));
+            const removedThere = theirs.find((line) => line.key === self.key && line.gone && !factsIn(line).stopped);
+            if (removedThere && removedThere.life >= self.life) {
+                left = this.forget();
+                this.announce({ back: true, past: removedThere.life });
             }
-            for (const line of theirs) {
-                const mine = this.list.get(line.key);
-                if (line.gone && joins(line) && mine && !mine.gone && mine.life <= line.life) this.list.start(line.key, mine.value, own, line.life);
+            this.bringPanels();
+            const known = this.list.get(key);
+            const together = known !== undefined && !known.gone;
+            const fresh = known?.gone === true && !factsIn(known).stopped && known.life >= theirSelf.life;
+            const brought = fresh ? [theirSelf] : theirs;
+            // Home stays this group's: what was here before
+            const homes = together ? [] : this.list.all().filter((line) => isHomeLine(line) && !line.gone);
+            // and so does its Cloud link, once it ever had one; a group that never linked takes the one that joins
+            const link = together || !this.list.get(LINK_KEY) ? [] : this.list.all().filter((line) => isLinkLine(line));
+            this.list.take(brought.filter((line) => !(line.gone && joins(line) && this.isPresent(line.key) && !together)));
+            // two lists become one: a computer or panel either still has, the other's old removal doesn't take
+            if (!together) {
+                for (const line of brought) {
+                    if (!joins(line) || line.gone) continue;
+                    if (this.list.get(line.key)?.gone) this.list.start(line.key, line.value, own);
+                }
+                for (const line of theirs) {
+                    const mine = this.list.get(line.key);
+                    if (line.gone && joins(line) && mine && !mine.gone && mine.life <= line.life) this.list.start(line.key, mine.value, own, line.life);
+                }
+                // The computer that entered the code takes this group's Home; its
+                // own comes only where the group has none. A new
+                // life of each such line here outlives what it handed over, all of
+                // it, even on a fresh start that brings only itself.
+                for (const home of homes) {
+                    const came = theirs.find((line) => line.key === home.key);
+                    this.list.start(home.key, home.value, own, Math.max(home.life, came?.life ?? 0));
+                }
+                // its link lines as they were, unlinked ones too, each past what the one joining handed
+                for (const line of link) {
+                    const came = theirs.find((other) => other.key === line.key);
+                    this.list.start(line.key, line.value, own, Math.max(line.life, came?.life ?? 0));
+                    if (line.gone) this.list.end(line.key, own);
+                }
             }
-            // The computer that entered the code takes this group's Home; its
-            // own comes only where the group has none. A new
-            // life of each such line here outlives what it handed over, all of
-            // it, even on a fresh start that brings only itself.
-            for (const home of homes) {
-                const came = theirs.find((line) => line.key === home.key);
-                this.list.start(home.key, home.value, own, Math.max(home.life, came?.life ?? 0));
-            }
-            // its link lines as they were, unlinked ones too, each past what the one joining handed
-            for (const line of link) {
-                const came = theirs.find((other) => other.key === line.key);
-                this.list.start(line.key, line.value, own, Math.max(line.life, came?.life ?? 0));
-                if (line.gone) this.list.end(line.key, own);
-            }
-        }
+            return fresh;
+        });
         this.save({ untold: this.kept.untold.filter((p) => p !== print) });
         this.learn(print, [seenAs(remoteAddress)]);
         this.joined(print);
-        this.settle();
+        this.settle(left);
         if (this.shown) {
             this.letIn = factsIn(theirSelf).name;
             this.codeOver();
@@ -911,18 +927,25 @@ export class Peers extends EventEmitter {
         return this.list.get(computerKey(this.ownPrint()))?.gone === true;
     }
 
+    private leave(): void {
+        this.settle(this.forget());
+    }
+
     // Only this computer's own line stays, so that it comes back as more than
     // was removed, the backup locations, which its backups still go to, and
     // Home as it was arranged. The Cloud link goes: it is the group's, and
-    // this computer is unlinked.
-    private leave(): void {
+    // this computer is unlinked. The others it had are what it returns, for
+    // settle() to let go of.
+    private forget(): SharedLine[] {
         const left = this.others();
         const key = computerKey(this.ownPrint());
         const own = this.list.get(key);
         if (own) this.save({ customIcon: factsIn(own).customIcon ?? null });
-        this.list.end(key, this.ownPrint());
-        this.list.keepOnly([key, ...this.list.all().filter((line) => isLocationLine(line) || isHomeLine(line)).map((line) => line.key)]);
-        this.settle(left);
+        this.list.edit(() => {
+            this.list.end(key, this.ownPrint());
+            this.list.keepOnly([key, ...this.list.all().filter((line) => isLocationLine(line) || isHomeLine(line)).map((line) => line.key)]);
+        });
+        return left;
     }
 
     // The list changed: exactly its computers are let in, the app hears, and
