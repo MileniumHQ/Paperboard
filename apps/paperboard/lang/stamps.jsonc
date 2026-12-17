@@ -62,6 +62,7 @@
     "account.errors.lastPasskey": "c4a6c450 6ee10eaa 1cde55bb",
     "account.errors.linkNotSigned": "52e62b30 173bd0dc 3c124e26",
     "account.errors.noPasskeys": "bcde45b9 3d82b3c9 0532ec40",
+    "account.errors.notLinked": "64e3f1f1 ce1b1287 69d070d7",
     "account.errors.offline": "0bb2c800 af9ce49f a4a7e90e",
     "account.errors.rateLimited": "027c4c3b 74a95f2a a9a76b0b",
     "account.errors.reauth": "62be5de5 831ee713 c025e8db",

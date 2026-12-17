@@ -1421,6 +1421,7 @@
             "badCode": "Ce code est erroné ou expiré.",
             "rateLimited": "Trop d’essais. Attendez une minute et réessayez.",
             "recovery": "Connectez-vous avec une clé d’accès pour faire ceci.",
+            "notLinked": "Vos ordinateurs ne font pas encore confiance à cette clé d’accès. Connectez-vous d’abord avec elle dans l’application Paperboard sur l’un d’eux.",
             "wrongSignInPage": "Paperboard Cloud a envoyé une page de connexion d’un autre site, alors elle n’a pas été ouverte.",
             "noPasskeys": "Ajoutez d’abord une clé d’accès à votre compte.",
             "computerNotReady": "Cet ordinateur n’est pas encore prêt. Réessayez dans un instant.",

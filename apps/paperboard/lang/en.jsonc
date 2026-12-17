@@ -1431,6 +1431,7 @@
             "badCode": "That code is wrong or expired.",
             "rateLimited": "Too many tries. Wait a minute and try again.",
             "recovery": "Sign in with a passkey to do this.",
+            "notLinked": "Your computers don't trust this passkey yet. Sign in with it in the Paperboard app on one of them first.",
             "wrongSignInPage": "Paperboard Cloud sent a sign-in page on another site, so it wasn't opened.",
             "noPasskeys": "Add a passkey to your account first.",
             "computerNotReady": "This computer isn't ready yet. Try again in a moment.",

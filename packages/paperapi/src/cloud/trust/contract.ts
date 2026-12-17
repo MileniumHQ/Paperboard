@@ -54,6 +54,7 @@ export const CLOUD_ERROR_CODES = [
     "not_scheduled_to_cancel",
     "passkey_exists",
     "passkey_management_restricted",
+    "passkey_not_linked",
     "rate_limited",
     "reauth_required",
     "recovery_session_restricted",

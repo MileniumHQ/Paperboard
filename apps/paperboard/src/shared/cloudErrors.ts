@@ -26,6 +26,7 @@ export function cloudErrorMessage(status: number, code: string): string {
         case "no_passkeys": return t("account.errors.noPasskeys");
         case "passkey_management_restricted":
         case "recovery_session_restricted": return t("account.errors.recovery");
+        case "passkey_not_linked": return t("account.errors.notLinked");
         default: return t("account.errors.unknown", { status, code: CLOUD_ERROR_CODES.find((known) => code === known) ?? "unknown" });
     }
 }
