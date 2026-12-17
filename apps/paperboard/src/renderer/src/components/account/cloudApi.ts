@@ -195,7 +195,8 @@ export function createCloudApi(options: CloudApiOptions) {
         endBrowserAccess: (reauthToken: string) => request(okAnswer, "POST", "/v1/account/end-browser-access", { reauthToken }),
         /** what a touch unlock verified, for the account's other browsers (`recordUnlock`) */
         keepUnlock: (record: UnlockRecord) => request(okAnswer, "POST", "/v1/account/unlocks", { record }),
-        deleteAccount: async (reauthToken: string) => {
+        /** with a passkey's check, or without one from an email-code session */
+        deleteAccount: async (reauthToken?: string) => {
             const gen = generation;
             const got = await request(okAnswer, "DELETE", "/v1/account", { reauthToken });
             if (gen === generation) reset();

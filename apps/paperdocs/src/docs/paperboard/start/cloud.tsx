@@ -66,7 +66,7 @@ export default function CloudDoc() {
 
             <PaperText preset="subheader" as="h2" id="lost-passkey">Lost your passkeys</PaperText>
             <PaperText preset="body" as="p">
-                On app.paperboard.dev, choose to recover your account and enter your email. With the code it sends you, you can manage your subscription and billing, but not your passkeys.
+                On app.paperboard.dev, choose to recover your account and enter your email. With the code it sends you, you can manage your subscription and billing, or delete your account, but not manage your passkeys.
             </PaperText>
             <PaperText preset="body" as="p">
                 Email can't replace a lost passkey. Add a second one in <PaperCode>Account</PaperCode> › <PaperCode>Passkeys</PaperCode> while you still have your first.
