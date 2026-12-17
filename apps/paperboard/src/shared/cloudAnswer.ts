@@ -33,7 +33,7 @@ export const accountState: Codec<CloudAccountState> = object({
     session, sessions: list(session, 256), canManagePasskeys: bool, canChangeEmail: bool,
     passkeys: list(object({
         id: credentialId, name: text(128), algorithm: int(-257, -1), publicKeyCose,
-        createdAt: timestamp, lastUsedAt: nullable(timestamp), transports: list(text(32), 16), backedUp: bool, needsLink: bool,
+        createdAt: timestamp, lastUsedAt: nullable(timestamp), transports: list(text(32), 16), backedUp: bool,
     }), 64),
     computers: list(object({
         id, computerId: id, name: text(80), os: text(32), arch: text(32), daemonVersion: text(32), online: bool,

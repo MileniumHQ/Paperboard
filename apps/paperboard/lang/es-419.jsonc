@@ -1421,7 +1421,6 @@
             "badCode": "Ese código es incorrecto o ya venció.",
             "rateLimited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
             "recovery": "Inicia sesión con una llave de acceso para hacer esto.",
-            "notLinked": "Tus computadoras todavía no confían en esta llave de acceso. Primero inicia sesión con ella en la app de Paperboard en una de ellas.",
             "wrongSignInPage": "Paperboard Cloud envió una página de inicio de sesión de otro sitio, así que no se abrió.",
             "noPasskeys": "Primero agrega una llave de acceso a tu cuenta.",
             "computerNotReady": "Esta computadora aún no está lista. Inténtalo de nuevo en un momento.",

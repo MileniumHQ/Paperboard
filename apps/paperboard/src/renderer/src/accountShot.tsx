@@ -12,7 +12,7 @@ export function openAccountShot(section: AccountSectionId | "signin") {
     const state: ShellAccountState = {
         account: { id: "account", email: "alex@example.org", emailVerified: true, createdAt: now },
         session, sessions: [session], canManagePasskeys: false, canChangeEmail: false,
-        passkeys: [{ id: "key", name: "Mac", algorithm: -7, publicKeyCose: "key", createdAt: now, lastUsedAt: now, transports: [], backedUp: true, needsLink: false }],
+        passkeys: [{ id: "key", name: "Mac", algorithm: -7, publicKeyCose: "key", createdAt: now, lastUsedAt: now, transports: [], backedUp: true }],
         computers: ["Studio", "Laptop"].map((name) => ({
             id: name, computerId: name, linkId: name, meshId: "home", name, os: "darwin", arch: "arm64", daemonVersion: "1",
             online: true, lastSeenAt: now, linkedAt: now, identityPublicKey: name, certs: [], controllerCount: 1,
