@@ -16,6 +16,7 @@ import {
     COMPUTER_CERT_MS,
     computerIdOf,
     membersDigest,
+    mergeMembers,
     readApprovalFragment,
     relyingPartyOf,
     sealFacts,
@@ -462,6 +463,26 @@ describe("the link across paired computers", () => {
         expect(back.life).toBeGreaterThan(1);
         void a.peers.remove(renewed.cert); // quiet: a isn't running, so the removal is written at once
         expect(a.store.members().find((m) => m.key === b.identityKey)).toEqual({ key: b.identityKey, life: back.life, gone: true });
+    });
+
+    test("a removed computer linked on its own counts itself present, past its removal", async () => {
+        const [a, b] = [await computer(1), await computer(2)];
+        await pair(b, a);
+        await settleAll(a, b);
+        void a.peers.remove(b.cert); // quiet: a isn't running, so the removal is written at once
+        const removed = a.store.members().find((m) => m.key === b.identityKey)!;
+        await sync(b, a);
+        expect(b.others()).toEqual([]);
+        await linkGenuinely(b, await VirtualPasskey.create("ES256", RP_ID));
+        const alone = b.store.members();
+        expect(alone).toEqual([{ key: b.identityKey, life: removed.life + 1, gone: false }]);
+        // a browser that heard of the removal trusts it again
+        expect(mergeMembers([removed], alone)).toEqual(alone);
+        // pairing again is no older than that, and the next removal ends it
+        await pair(b, a);
+        expect(a.store.members().find((m) => m.key === b.identityKey)).toEqual(alone[0]);
+        void a.peers.remove(b.cert); // quiet: a isn't running, so the removal is written at once
+        expect(mergeMembers(alone, a.store.members()).find((m) => m.key === b.identityKey)).toEqual({ ...alone[0], gone: true });
     });
 
     test("a revoked grant reaches every paired computer and stays revoked", async () => {

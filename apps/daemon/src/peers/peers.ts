@@ -291,9 +291,9 @@ export class Peers extends EventEmitter {
     }
 
     /**
-     * The paired computers by identity key, this one too (at life 1 while it
-     * has no line), each at the lives of its lines added up and whether it is
-     * gone: what a link or unlock touch covers.
+     * The paired computers by identity key, this one too (present even
+     * while it has no line, or a gone one), each at the lives of its lines added
+     * up and whether it is gone: what a link or unlock touch covers.
      * One key on a present line and on a gone one (a computer that paired
      * again under a new certificate) counts as present, past the removal
      * (memberLives).
@@ -315,9 +315,13 @@ export class Peers extends EventEmitter {
             const was = lives.get(key) ?? { life: 0, gone: true };
             lives.set(key, { life: was.life + line.life, gone: was.gone && line.gone === true });
         }
-        // this computer counts itself, paired or not: only pairing puts its line on the list
+        // this computer counts itself, paired or not: only pairing puts its line
+        // on the list, and one that was removed is past that removal
         const own = this.ownCloud?.identityPublicKey;
-        if (own && !lives.has(own)) lives.set(own, { life: 1, gone: false });
+        if (own) {
+            const self = lives.get(own) ?? { life: 0, gone: true };
+            if (self.gone) lives.set(own, { life: self.life + 1, gone: false });
+        }
         return new Map([...lives].map(([key, { life, gone }]) => [key, { key, life, gone }]));
     }
 
