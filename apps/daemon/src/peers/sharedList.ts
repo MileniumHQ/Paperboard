@@ -70,11 +70,11 @@ export class SharedList {
         this.put([{ key, value, by, count: this.next(), life }]);
     }
 
-    /** Takes a line out, for good. False when it isn't there. */
-    end(key: string, by: string): boolean {
+    /** Takes a line out, for good, saying `value` last when given. False when it isn't there. */
+    end(key: string, by: string, value?: unknown): boolean {
         const line = this.lines.get(key);
         if (!line || line.gone) return false;
-        this.put([{ ...line, by, count: this.next(), gone: true }]);
+        this.put([{ ...line, ...(value !== undefined && { value }), by, count: this.next(), gone: true }]);
         return true;
     }
 

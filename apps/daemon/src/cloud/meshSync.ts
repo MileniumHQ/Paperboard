@@ -132,9 +132,9 @@ export interface CloudMeshSyncOptions {
     dir: string;
     trustStore: CloudTrustStore;
     /** what this computer's list says, to seal and leave with Cloud */
-    getLocalFacts: () => SharedLine[];
+    getLocalFacts: () => Promise<SharedLine[]>;
     /** takes what a peer's list said; whether anything changed */
-    mergePeerFacts: (lines: readonly SharedLine[]) => boolean;
+    mergePeerFacts: (lines: readonly SharedLine[]) => Promise<boolean>;
     /** a listed peer's identity key by its Cloud computer id, or null */
     peerIdentityKey: (computerId: string) => Promise<string | null>;
     fetchImpl?: CloudFetch;
@@ -235,7 +235,7 @@ export class CloudMeshSync {
         // everything below is read at once, so the record, id and secret are of one mesh
         const own = this.opts.trustStore.handover();
         if (!own) throw new Error("This computer's Cloud trust isn't loaded");
-        const payload: MeshFactsPayload = { lines: this.opts.getLocalFacts(), record: own.record, revokedGrants: own.revokedGrants, grantsRefusedUntil: own.grantsRefusedUntil };
+        const payload: MeshFactsPayload = { lines: await this.opts.getLocalFacts(), record: own.record, revokedGrants: own.revokedGrants, grantsRefusedUntil: own.grantsRefusedUntil };
         return sealMeshFacts({
             meshId: this.opts.trustStore.meshView().meshId,
             computerId: this.opts.trustStore.computerId(),
@@ -293,7 +293,7 @@ export class CloudMeshSync {
                 if (generation !== this.generation || this.opts.trustStore.meshView().meshId !== link.meshId) break;
                 const meshChanged = await this.opts.trustStore.takeRecord(said);
                 this.save({ ...this.versions, peers: { ...this.versions.peers, [envelope.computerId]: envelope.version } });
-                if (this.opts.mergePeerFacts(payload.lines) || meshChanged) result.changed = true;
+                if ((await this.opts.mergePeerFacts(payload.lines)) || meshChanged) result.changed = true;
                 result.applied++;
                 // the record moved this computer off the mesh it pulled for (an unlink stops sync)
                 if (generation !== this.generation) break;

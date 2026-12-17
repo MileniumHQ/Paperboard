@@ -631,8 +631,8 @@ describe("mesh facts through Cloud", () => {
             new CloudMeshSync({
                 dir: path.join(dir, "local"),
                 trustStore: store,
-                getLocalFacts: own,
-                mergePeerFacts: (lines) => {
+                getLocalFacts: async () => own(),
+                mergePeerFacts: async (lines) => {
                     if (store === b) merged.push([...lines]);
                     return true;
                 },
@@ -705,8 +705,8 @@ describe("trust through Cloud alone", () => {
             new CloudMeshSync({
                 dir: path.join(dir, "local"),
                 trustStore: store,
-                getLocalFacts: () => [],
-                mergePeerFacts: (lines) => {
+                getLocalFacts: async () => [],
+                mergePeerFacts: async (lines) => {
                     if (store === b) heardB.push(...lines.map((line) => line.key));
                     return false;
                 },
@@ -1012,8 +1012,8 @@ describe("the mesh facts file", () => {
         const sync = new CloudMeshSync({
             dir: path.join(dir, "local"),
             trustStore: store,
-            getLocalFacts: () => [],
-            mergePeerFacts: () => false,
+            getLocalFacts: async () => [],
+            mergePeerFacts: async () => false,
             peerIdentityKey: async () => null,
             fetchImpl: (async () => {
                 fetched++;

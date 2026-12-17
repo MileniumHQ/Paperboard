@@ -1177,6 +1177,39 @@ export async function verifyPassComputer(opts: { transcript: SessionTranscript; 
 }
 
 // ---------------------------------------------------------------------------
+// Vouches: a computer's own TLS key saying another is on its list, at a life
+// ---------------------------------------------------------------------------
+
+const vouchFields = (print: string, life: number) => [print, life];
+
+/** a computer's TLS key (P-256, PKCS#8), to vouch with */
+export function vouchKey(pkcs8: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+    return crypto.subtle.importKey("pkcs8", pkcs8, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+}
+
+/** this computer's word that the computer whose certificate has fingerprint `print` is on its list at `life` */
+export async function vouch(key: CryptoKey, print: string, life: number): Promise<string> {
+    return base64UrlEncode(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, canonBytes("pb-vouch-v1", vouchFields(print, life)))));
+}
+
+/** whether the computer whose certificate's key is `signerSpki` (DER) vouched for `print` at `life` */
+export async function vouchHolds(signerSpki: Uint8Array<ArrayBuffer>, print: string, life: number, signature: string): Promise<boolean> {
+    let key: CryptoKey;
+    try {
+        key = await crypto.subtle.importKey("spki", signerSpki, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    } catch {
+        return false; // quiet: a key that isn't one vouches for nothing
+    }
+    const sig = b64(64);
+    try {
+        sig(signature, "vouch");
+    } catch {
+        return false; // quiet: a signature that isn't one vouches for nothing
+    }
+    return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, base64UrlDecode(signature), canonBytes("pb-vouch-v1", vouchFields(print, life)));
+}
+
+// ---------------------------------------------------------------------------
 // MCP grants
 // ---------------------------------------------------------------------------
 

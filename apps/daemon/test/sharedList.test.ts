@@ -1,8 +1,10 @@
 // The list every paired computer holds: which line stands, and how two lists
 // become one when their computers pair.
 import { afterEach, describe, expect, jest, test } from "bun:test";
+import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { vouch, vouchKey } from "@mileniumhq/paperapi/cloud/trust";
 import { readParams, type SharedLine } from "@mileniumhq/paperapi/protocol";
 import { computerKey, printOf } from "../src/peers/computerLine";
 import { selectNetworkIp } from "../src/core/util";
@@ -14,6 +16,7 @@ import { PaperCraneEngine } from "../src/engine/index";
 import { SharedList } from "../src/peers/sharedList";
 import { proveCode } from "../src/security/pairingCode";
 import { PaperCraneAuth } from "../src/security/auth";
+import { peerTokens } from "../src/peers/peerToken";
 import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
 import { dataDir, tempDir } from "testkit/fs";
 import { waitFor } from "testkit/wait";
@@ -110,13 +113,20 @@ describe("pairing two lists", () => {
 	/** one hands its lines to the other, and hears what that one knows */
 	async function sync(from: Computer, to: Computer): Promise<void> {
 		const token = from.peers.peers().peers.find((p) => p.cert === to.cert)!.token;
-		const { lines } = await from.peers.invite();
+		await from.peers.invite();
+		const lines = await from.peers.sharedLines();
 		const removed = to.peers.removedLine(token);
-		const answer = removed ? { lines: [removed] } : to.peers.sync(token, lines, undefined, "127.0.0.1");
+		const answer = removed ? { lines: [removed] } : await to.peers.sync(token, lines, undefined, "127.0.0.1");
 		await new Promise((resolve) => setImmediate(resolve));
-		(from.peers as unknown as { take(lines: SharedLine[]): void }).take(answer.lines);
+		await from.peers.mergeSharedLines(answer.lines);
 	}
 	const certs = (...of: Computer[]) => of.map((c) => c.cert).sort();
+	/** every computer syncs with each one it lists, until a round changes nothing */
+	async function settleAll(...computers: Computer[]): Promise<void> {
+		for (let round = 0; round < 6; round++) {
+			for (const from of computers) for (const to of computers) if (from !== to && from.others().includes(to.cert)) await sync(from, to);
+		}
+	}
 
 	// Inventory: Security — each computer is let in by exactly the others, with what both work out.
 	test("two groups become one, each letting in the others", async () => {
@@ -175,6 +185,122 @@ describe("pairing two lists", () => {
 			}
 		}
 		expect(b.others()).toEqual([]);
+	});
+
+	// Inventory: Security — a removed computer can't put itself back, however high it counts its own line.
+	test("a removed computer that raises its own line at one that hasn't heard stays removed everywhere", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		await sync(c, a);
+		expect(c.others()).toEqual(certs(a, b));
+		await a.peers.remove(b.cert);
+		// b hasn't heard, and hands c its own line one life on, as new as it likes
+		const own = (await b.peers.sharedLines()).find((l) => l.key === b.key)!;
+		const raised = { ...own, life: own.life + 1, count: own.count + 1000 };
+		const token = b.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
+		await c.peers.sync(token, [raised], undefined, "127.0.0.1");
+		await sync(c, a);
+		await sync(a, c);
+		expect(a.others()).toEqual(certs(c));
+		expect(c.others()).toEqual(certs(a));
+	});
+
+	// Inventory: Security — only a listed computer's word lets one back in: not its own, nor one from outside the list.
+	test("a removed computer's line vouched for by itself or by a computer that isn't listed stays removed", async () => {
+		const [a, b, c, outsider] = [computer(1), computer(2), computer(3), computer(4)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		await sync(c, a);
+		await a.peers.remove(b.cert);
+		const own = (await b.peers.sharedLines()).find((l) => l.key === b.key)!;
+		const life = own.life + 1;
+		const signed = async (by: Computer) => ({
+			life,
+			sig: await vouch(await vouchKey(new Uint8Array(crypto.createPrivateKey(loadOrCreateTlsIdentity(by.dir).key).export({ type: "pkcs8", format: "der" }))), printOf(b.cert), life),
+		});
+		const vouches = { [printOf(b.cert)]: await signed(b), [printOf(outsider.cert)]: await signed(outsider) };
+		const raised = { ...own, life, count: own.count + 1000, value: { ...(own.value as object), vouches } };
+		// the outsider's own line comes along, so its certificate is known
+		const outsiderLine = (await outsider.peers.invite()).lines.find((l) => l.key === outsider.key)!;
+		const token = b.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
+		await c.peers.sync(token, [raised, outsiderLine], undefined, "127.0.0.1");
+		expect(c.others()).toEqual(certs(a, b));
+		await sync(c, a);
+		await sync(a, c);
+		expect(a.others()).toEqual(certs(c));
+		expect(c.others()).toEqual(certs(a));
+	});
+
+	// Inventory: Security — removing a computer that vouched for others leaves them listed, and their vouches still count.
+	test("removing the computer another joined through leaves that one listed, and those it brings are let in", async () => {
+		const [a, b, c, d, e] = [computer(1), computer(2), computer(3), computer(4), computer(5)];
+		await pair(a, b);
+		await pair(c, a);
+		await sync(b, a);
+		// d joins through c, which is the only one that vouched for it so far
+		await pair(d, c);
+		await sync(c, a);
+		await sync(b, a);
+		expect(b.others()).toEqual(certs(a, c, d));
+		await a.peers.remove(c.cert);
+		await sync(b, a);
+		await sync(d, a);
+		expect(b.others()).toEqual(certs(a, d));
+		// e joins through d: the others let it in on d's word
+		await pair(e, d);
+		await sync(d, b);
+		await sync(a, b);
+		expect(b.others()).toEqual(certs(a, d, e));
+		expect(a.others()).toEqual(certs(b, d, e));
+	});
+
+	// Inventory: Security — removals heard in any order leave every computer with the same list.
+	test("a computer and the one it joined through, removed in either order, or two that remove each other, leave one list", async () => {
+		const [a, b, c, d, e] = [computer(1), computer(2), computer(3), computer(4), computer(5)];
+		await pair(a, b);
+		await pair(c, a);
+		await pair(d, a);
+		await pair(e, d);
+		await settleAll(a, b, c, d, e);
+		expect(b.others()).toEqual(certs(a, c, d, e));
+		// a takes out d and then e, which joined through it; b takes them out the other way round
+		await a.peers.remove(d.cert);
+		await a.peers.remove(e.cert);
+		await b.peers.remove(e.cert);
+		await b.peers.remove(d.cert);
+		await settleAll(a, b, c, d, e);
+		expect([a.others(), b.others(), c.others()]).toEqual([certs(b, c), certs(a, c), certs(a, b)]);
+		expect([d.others(), e.others()]).toEqual([[], []]);
+		// and b and c each take the other out: whichever a hears first stands, everywhere
+		await b.peers.remove(c.cert);
+		await c.peers.remove(b.cert);
+		await settleAll(a, b, c);
+		const [kept, out] = a.others().includes(b.cert) ? [b, c] : [c, b];
+		expect([a.others(), kept.others(), out.others()]).toEqual([certs(kept), certs(a), []]);
+	});
+
+	// Inventory: Data loss — a pairing stopped half way doesn't count as a removal when the two pair again.
+	test("a computer whose pairing stopped after the other took it in pairs again and keeps its others", async () => {
+		const [a, b, q] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await sync(b, a);
+		const { lines, cert } = await a.peers.invite();
+		q.peers.join(cert, lines, "127.0.0.1");
+		// a never kept q, and asked it to forget a
+		q.peers.leaves(peerTokens(loadOrCreateTlsIdentity(a.dir), q.cert).theirs);
+		expect(q.others()).not.toContain(a.cert);
+		// a doesn't leave b on the way, not even for a moment
+		const seen: string[][] = [];
+		a.peers.on("change", () => seen.push(a.others()));
+		await pair(a, q);
+		expect(seen.filter((others) => !others.includes(b.cert))).toEqual([]);
+		expect(a.others()).toEqual(certs(b, q));
+		await settleAll(a, b, q);
+		expect(b.others()).toEqual(certs(a, q));
+		expect(q.others()).toEqual(certs(a, b));
 	});
 
 	test("a computer named before it pairs keeps the name, and pairs under it", async () => {
@@ -295,7 +421,7 @@ describe("pairing two lists", () => {
 		fs.mkdirSync(file);
 		const token = a.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
 		const { lines } = await a.peers.invite();
-		expect(() => c.peers.sync(token, lines, undefined, "127.0.0.1")).toThrow();
+		await expect(c.peers.sync(token, lines, undefined, "127.0.0.1")).rejects.toThrow();
 		expect(c.others()).toEqual(certs(a, b));
 	});
 

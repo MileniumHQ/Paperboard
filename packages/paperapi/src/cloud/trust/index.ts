@@ -56,5 +56,8 @@ export {
     verifyRegistration,
     verifySessionPass,
     verifySessionTouch,
+    vouch,
+    vouchHolds,
+    vouchKey,
 } from "./door";
 export * from "./session";

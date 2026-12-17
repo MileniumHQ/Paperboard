@@ -568,7 +568,7 @@ export class CloudTrustStore {
      * opened for that endorsement; one it holds endorsed, or one it moved
      * past, isn't opened. Whether anything changed.
      */
-    takeRotation(sealed: Untrusted, takeMembers: (members: Untrusted) => void): Promise<boolean> {
+    takeRotation(sealed: Untrusted, takeMembers: (members: Untrusted) => Promise<unknown>): Promise<boolean> {
         return this.serial(async () => {
             const mine = this.current();
             const offeredId = decode(sealedRotation, sealed, "rotation").meshId;
@@ -576,7 +576,7 @@ export class CloudTrustStore {
             const sameMesh = offeredId === mine.meshKey.meshId;
             if ((sameMesh && mine.endorsement !== null) || lineage.includes(offeredId)) return false;
             const opened = await openMeshRotation({ sealed, sealKey: this.ownSeal(), current: mine.record });
-            takeMembers(opened.members);
+            await takeMembers(opened.members);
             if (sameMesh) {
                 await this.#take({ ...mine, record: await settleRelayedRecord(mine, opened.mesh.record), endorsement: opened.endorsement });
                 return true;
