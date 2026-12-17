@@ -161,7 +161,7 @@ describe("linking", () => {
         const owner = await VirtualPasskey.create("ES256", RP_ID);
         const device = await linkGenuinely(a, owner);
         // a real touch of the same passkey, but Cloud says it's someone else's account
-        await expectTrustUnchanged(() => counted(a), () => linkGenuinely(a, owner, device, "acct-cloud-made-up"));
+        expect(await expectTrustUnchanged(() => counted(a), () => linkGenuinely(a, owner, device, "acct-cloud-made-up"))).toBeNull();
         // a new passkey under a made-up account is added beside the old one, never in its place
         const laptop = await VirtualPasskey.create("Ed25519", RP_ID);
         await linkGenuinely(a, laptop, device, "acct-other");

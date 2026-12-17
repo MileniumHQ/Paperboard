@@ -359,10 +359,22 @@ export function installPasskeys(passkeys: VirtualPasskey[], origin: string): () 
 // ---------------------------------------------------------------------------
 
 /**
+ * Whether `err` is a failed `expect` from bun:test. Bun throws a plain Error
+ * for those, so the matcher's frame on top of the stack is what tells it
+ * apart from a refusal; testkit's own tests check this still holds.
+ */
+export function isFailedExpect(err: unknown): boolean {
+	if (!(err instanceof Error) || typeof err.stack !== "string") return false;
+	const top = err.stack.split("\n").find((line) => line.trimStart().startsWith("at "));
+	return top !== undefined && /^at (?:to[A-Z]\w*|unreachable|pass|fail) \(unknown\)$/.test(top.trim());
+}
+
+/**
  * Runs a lying-Cloud scenario and fails if what `readTrust` returns changed:
  * the passkeys that count, the link, grants, anything a test chooses to read.
  * The scenario may throw (most lies should be refused); its error is returned
- * so the test can check it was the right refusal.
+ * so the test can check it was the right refusal. A failed `expect` inside the
+ * scenario is no refusal: it fails the test.
  */
 export async function expectTrustUnchanged(readTrust: () => unknown, scenario: () => Promise<unknown>): Promise<unknown> {
 	const before = structuredClone(await readTrust());
@@ -370,6 +382,7 @@ export async function expectTrustUnchanged(readTrust: () => unknown, scenario: (
 	try {
 		await scenario();
 	} catch (err) {
+		if (isFailedExpect(err)) throw err;
 		// quiet: a refusal is the expected outcome; it's returned for the test to check
 		error = err;
 	}

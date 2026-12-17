@@ -193,12 +193,12 @@ describe("Linking paired computers", () => {
 
             // Cloud refusing the listing isn't an unlink
             fake.cloud.lie(`POST /v1/meshes/${meshId}/computers`, lies.status(401, { error: "invalid_daemon_token" }), 4);
-            await expectTrustUnchanged(() => statusOf(a), async () => {
+            expect(await expectTrustUnchanged(() => statusOf(a), async () => {
                 const rpc = await a.rpc();
                 await rpc.ok("peer:rename", { name: "Desk" });
                 await rpc.close();
                 await waitFor("the refused listing", () => fake.cloud.requests.filter((r) => r.route.endsWith("/computers")).length > 1, AT_ONCE);
-            });
+            })).toBeNull();
 
             // removing c: the two that stay keep the link as it was; c, taken out, is unlinked and takes its listing off Cloud
             const rpc = await a.rpc();

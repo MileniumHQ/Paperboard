@@ -372,7 +372,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
         let handlerCalls = 0;
 
         // Client frame indices: 0 = session:hello, 1 = session:auth, 2 = ready (seq 0), 3 = msg1 (seq 1), 4 = msg2 (seq 2)
-        await expectTrustUnchanged(fixture.readTrust, async () => {
+        expect(await expectTrustUnchanged(fixture.readTrust, async () => {
             const { clientSession, daemonSession, relay } = await connectOverLyingRelay(fixture, {
                 tamper: tampers.swapWithNext("client", 3),
                 handlers: {
@@ -391,7 +391,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
             expect(daemonSession.getState()).toBe("closed");
             expect(handlerCalls).toBe(0);
             clientSession.close();
-        });
+        })).toBeNull();
     });
 
     test("duplicated encrypted frame closes the session and never runs handler twice", async () => {
@@ -399,7 +399,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
         let handlerCalls = 0;
 
         // Duplicate client frame 3 (first app message, seq 1)
-        await expectTrustUnchanged(fixture.readTrust, async () => {
+        expect(await expectTrustUnchanged(fixture.readTrust, async () => {
             const { clientSession, daemonSession, relay } = await connectOverLyingRelay(fixture, {
                 tamper: tampers.duplicate("client", 3),
                 handlers: {
@@ -417,7 +417,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
             expect(handlerCalls).toBe(1);
             expect(daemonSession.getState()).toBe("closed");
             clientSession.close();
-        });
+        })).toBeNull();
     });
 
     test("missing ready (client drops ready and sends seq 1, or times out before ready) yields zero handler calls", async () => {
@@ -425,7 +425,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
         let handlerCalls = 0;
 
         // Case 1: relay drops client's ready frame (index 2); next frame has seq 1 → rejected immediately
-        await expectTrustUnchanged(fixture.readTrust, async () => {
+        expect(await expectTrustUnchanged(fixture.readTrust, async () => {
             const { clientSession, daemonSession, relay } = await connectOverLyingRelay(fixture, {
                 tamper: tampers.drop("client", 2),
                 handlers: {
@@ -443,10 +443,10 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
             expect(daemonSession.getState()).toBe("closed");
             expect(handlerCalls).toBe(0);
             clientSession.close();
-        });
+        })).toBeNull();
 
         // Case 2: client never sends ready → handshake timeout closes session
-        await expectTrustUnchanged(fixture.readTrust, async () => {
+        expect(await expectTrustUnchanged(fixture.readTrust, async () => {
             const { clientSession, daemonSession } = await connectOverLyingRelay(fixture, {
                 tamper: tampers.drop("client", 2),
                 handshakeTimeoutMs: 40,
@@ -462,7 +462,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
             expect(daemonSession.getState()).toBe("closed");
             expect(handlerCalls).toBe(0);
             clientSession.close();
-        });
+        })).toBeNull();
     });
 
     test("oversized frames and many partial handshakes are bounded with zero handler calls", async () => {
@@ -483,7 +483,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
             },
         });
 
-        await expectTrustUnchanged(fixture.readTrust, async () => {
+        expect(await expectTrustUnchanged(fixture.readTrust, async () => {
             // Oversized raw wire frame is dropped cleanly without throwing
             const huge = JSON.stringify({ type: "session:hello", clientId: "c-big", pad: "x".repeat(5000) });
             client.handleRawFrame(huge, (m) => outbound.push(m));
@@ -502,7 +502,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
             expect(hellos.length).toBe(4);
             expect(refused.length).toBe(total - 4);
             expect(handlerCalls).toBe(0);
-        });
+        })).toBeNull();
 
         expect(MAX_PENDING_HANDSHAKES).toBeGreaterThan(0);
         client.stop();
@@ -864,7 +864,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
                 scopes: ["discover"],
                 expiresAt: now + 60_000,
             });
-            await expectTrustUnchanged(fixture.readTrust, async () => {
+            expect(await expectTrustUnchanged(fixture.readTrust, async () => {
                 const res = await dispatcher.handleForward(
                     untrusted({
                         kind: "mcp_request",
@@ -874,7 +874,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
                     }),
                 );
                 expect((res.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_INVALID);
-            });
+            })).toBeNull();
             expect(calls.length).toBe(0);
 
             // 2. Expired grant
@@ -885,7 +885,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
                 scopes: ["discover"],
                 expiresAt: now - 1,
             });
-            await expectTrustUnchanged(fixture.readTrust, async () => {
+            expect(await expectTrustUnchanged(fixture.readTrust, async () => {
                 const res = await dispatcher.handleForward(
                     untrusted({
                         kind: "mcp_request",
@@ -895,7 +895,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
                     }),
                 );
                 expect((res.payload as { error?: { code: number } }).error?.code).toBe(MCP_GRANT_INVALID);
-            });
+            })).toBeNull();
             expect(calls.length).toBe(0);
 
             // 3. Valid discover-only grant: filters tools/list, rejects out-of-scope tool, unknown tool, and unknown method
