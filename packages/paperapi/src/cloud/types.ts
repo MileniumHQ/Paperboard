@@ -105,6 +105,8 @@ export interface CloudPasskey {
     lastUsedAt: number | null;
     transports: string[];
     backedUp: boolean;
+    /** added with an email code: no computer trusts it until it links one */
+    needsLink: boolean;
 }
 
 export interface CloudSessionInfo {

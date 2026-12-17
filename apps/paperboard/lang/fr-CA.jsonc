@@ -1408,7 +1408,8 @@
         },
         "recovery": {
             "title": "Connecté avec un code par courriel",
-            "body": "Vous pouvez gérer votre compte et votre facturation ici. Connectez-vous avec une clé d’accès pour accéder à vos ordinateurs et à vos clés d’accès.",
+            "body": "Vous pouvez gérer votre compte et votre facturation ici. Vous avez perdu votre clé d’accès? Ajoutez-en une nouvelle, connectez-vous avec elle, puis liez de nouveau vos ordinateurs depuis l’application Paperboard.",
+            "passkeyAdded": "Clé d’accès ajoutée. Connectez-vous avec elle.",
             "needsPasskey": "Connectez-vous avec une clé d’accès pour faire ceci"
         },
         "errors": {

@@ -66,7 +66,12 @@ export default function CloudDoc() {
 
             <PaperText preset="subheader" as="h2" id="lost-passkey">Lost your passkeys</PaperText>
             <PaperText preset="body" as="p">
-                On app.paperboard.dev, choose to recover your account and enter your email. With the code it sends you, you can manage your subscription and billing, but not your passkeys.
+                On app.paperboard.dev, choose to recover your account and enter your email. With the code it sends you, you can manage your subscription and billing, and add a new passkey.
+                We email you when a passkey is added this way.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                Sign in with the new passkey. Your computers don't trust it yet: on one of them, sign out of the desktop app and sign back in with the new passkey.
+                That links the passkey on that computer and every computer paired with it. Your old passkeys stay on your account until you remove them in Account → Passkeys.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="delete">Delete your account</PaperText>

@@ -1,7 +1,7 @@
 import type { ShellAccountState } from "../../../../shared/shellContract";
 import { createEffect, createMemo, For, Match, on, Show, Switch } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { createLatest, createPaperCompact, PaperError, PaperFlex, PaperList, PaperListItem, PaperLoader, PaperModal, PaperQuote } from "@mileniumhq/paperui";
+import { createLatest, createPaperCompact, PaperError, PaperFlex, PaperList, PaperListItem, PaperLoader, PaperModal } from "@mileniumhq/paperui";
 
 import { AccountContext, type AccountContextValue } from "./accountContext";
 import type { CloudAccountHost } from "./host";
@@ -11,6 +11,7 @@ import ComputersSection from "./sections/ComputersSection";
 import ConnectedAppsSection from "./sections/ConnectedAppsSection";
 import DevicesSection from "./sections/DevicesSection";
 import PasskeysSection from "./sections/PasskeysSection";
+import RecoveryBanner from "./RecoveryBanner";
 import SubscriptionSection from "./sections/SubscriptionSection";
 import styles from "./Account.module.css";
 import { t } from "../../../../shared/lang";
@@ -139,11 +140,7 @@ export default function AccountMenu(props: {
                         return (
                             <AccountContext.Provider value={context}>
                                 <Show when={recovery()}>
-                                    <div class={styles.banner}>
-                                        <PaperQuote variant="warning" icon="mail_lock" title={t("account.recovery.title")}>
-                                            {t("account.recovery.body")}
-                                        </PaperQuote>
-                                    </div>
+                                    <RecoveryBanner />
                                 </Show>
                                 <Switch>
                                     <Match when={content() === "account"}>

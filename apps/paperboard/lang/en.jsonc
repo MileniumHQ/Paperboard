@@ -1418,7 +1418,8 @@
         },
         "recovery": {
             "title": "Signed in with an email code",
-            "body": "You can manage your account and billing here. Sign in with a passkey to reach your computers and passkeys.",
+            "body": "You can manage your account and billing here. Lost your passkey? Add a new one and sign in with it, then link your computers again from the Paperboard app.",
+            "passkeyAdded": "Passkey added. Sign in with it.",
             "needsPasskey": "Sign in with a passkey to do this"
         },
         "errors": {
