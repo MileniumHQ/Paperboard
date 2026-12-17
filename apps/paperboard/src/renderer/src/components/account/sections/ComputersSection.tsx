@@ -1,7 +1,6 @@
 import { createResource, createSignal, For, Show } from "solid-js";
-import { PaperBadge, PaperButton, PaperError, PaperEmptyState, PaperFlex, PaperList, PaperListItem, PaperPage, PaperQuote, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
+import { PaperBadge, PaperButton, PaperError, PaperEmptyState, PaperFlex, PaperList, PaperListItem, PaperPage, PaperSectionHeader, PaperText } from "@mileniumhq/paperui";
 import { useAccount } from "../accountContext";
-import CloudSignIn from "../CloudSignIn";
 import ConfirmModal from "../ConfirmModal";
 import { formatRelative } from "../format";
 import { t } from "../../../../../shared/lang";
@@ -21,7 +20,6 @@ export default function ComputersSection() {
     const account = useAccount();
     const [local, { refetch }] = createResource(() => account.host.service.local?.());
     const [unlinking, setUnlinking] = createSignal<string | null>(null);
-    const [signingIn, setSigningIn] = createSignal(false);
     const meshIds = () => [...new Set(account.state.computers.map((c) => c.meshId))];
     const members = (meshId: string) => account.state.computers.filter((c) => c.meshId === meshId);
     const current = () => !local.error && local()?.linked ? local()?.meshId : null;
@@ -34,16 +32,6 @@ export default function ComputersSection() {
                 </Show>
             </PaperSectionHeader>
             <Show when={local.error}>{(err) => <PaperError title={t("account.loadFailed")} error={String(err())} action={{ label: t("common.retry"), onClick: () => void refetch() }} />}</Show>
-            <Show when={!local.error && local()?.rotationProblem}>{(problem) => <PaperError title={t("account.rotationFailed")} error={problem()} />}</Show>
-            {/* a removal moved the mesh to a new key: a passkey vouches for it again by signing in here */}
-            <Show when={!local.error && local()?.needsEndorsement && account.host.signIn}>
-                <PaperQuote variant="warning" icon="passkey">
-                    <PaperFlex direction="column" align="start" gap="half">
-                        <PaperText preset="text">{t("account.endorseAgain")}</PaperText>
-                        <PaperButton size="small" variant="primary" onClick={() => setSigningIn(true)}>{t("account.endorseSignIn")}</PaperButton>
-                    </PaperFlex>
-                </PaperQuote>
-            </Show>
             <Show
                 when={account.state.computers.length > 0}
                 fallback={<PaperEmptyState icon="devices" title={t("account.noComputers")} description={account.host.signIn ? t("account.noComputersHint") : t("account.noComputersElsewhere")} />}
@@ -79,17 +67,6 @@ export default function ComputersSection() {
                     )}
                 </For>
             </Show>
-            <CloudSignIn
-                open={signingIn()}
-                again
-                host={account.host}
-                onClose={() => setSigningIn(false)}
-                onSignedIn={() => {
-                    setSigningIn(false);
-                    void refetch();
-                    void account.reload();
-                }}
-            />
             <ConfirmModal
                 open={!!unlinking()}
                 onClose={() => setUnlinking(null)}

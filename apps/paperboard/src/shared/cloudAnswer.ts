@@ -1,5 +1,5 @@
 import type { CloudAccountState } from "@mileniumhq/paperapi/cloud";
-import { meshInfo, ed25519Signature, bool, credentialId, id, int, list, nullable, object, oneOf, optional, publicKeyCose, text, type Codec } from "@mileniumhq/paperapi/cloud/trust";
+import { computerCert, endorsements, bool, credentialId, id, int, list, nullable, object, oneOf, optional, publicKeyCose, text, type Codec } from "@mileniumhq/paperapi/cloud/trust";
 
 // The contract audit checks declared fields. Cloud can also return undeclared
 // fields in JSON, including inside the session metadata handed to the shell.
@@ -26,7 +26,7 @@ export const plans = list(object({
 }), 3);
 export const grants = list(object({
     id, clientId: text(256), clientName: text(80), scopes: list(oneOf("discover", "read", "run", "run_dangerous"), 4),
-    computerId: id, meshId: id, createdAt: timestamp, expiresAt: timestamp, lastUsedAt: nullable(timestamp), credentialId,
+    computerId: id, createdAt: timestamp, expiresAt: timestamp, lastUsedAt: nullable(timestamp), credentialId,
 }), 256);
 export const accountState: Codec<CloudAccountState> = object({
     account: object({ id: text(64), email: text(320), emailVerified: bool, createdAt: timestamp }),
@@ -37,7 +37,8 @@ export const accountState: Codec<CloudAccountState> = object({
     }), 64),
     computers: list(object({
         id, computerId: id, name: text(80), os: text(32), arch: text(32), daemonVersion: text(32), online: bool,
-        lastSeenAt: timestamp, linkedAt: timestamp, identityPublicKey: id, controllerCount: int(0, 32), memberCert: ed25519Signature, linkId: id, meshId: id,
+        lastSeenAt: timestamp, linkedAt: timestamp, identityPublicKey: id, controllerCount: int(0, 32), linkId: id, meshId: id,
+        certs: list(computerCert, 64),
     }), 256),
     subscription: object({
         planId: nullable(planId), status: oneOf("none", "active", "past_due", "disputed", "suspended", "cancelled"),
@@ -50,7 +51,7 @@ export const accountState: Codec<CloudAccountState> = object({
         createdAt: timestamp, planId: optional(planId), previousPlanId: optional(planId), amountCents: optional(int(-Number.MAX_SAFE_INTEGER)),
         currency: optional(oneOf("USD")), receiptUrl: optional(text(2048)),
     }), 1024),
-    mcpGrants: grants, plans, meshes: list(meshInfo, 256),
+    endorsements, mcpGrants: grants, plans,
 });
 export const changedState = object({ state: accountState });
 export const okAnswer = object({ ok: bool });

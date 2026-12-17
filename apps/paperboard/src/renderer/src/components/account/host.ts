@@ -22,9 +22,9 @@ export interface AccountService {
     renameSession: (id: string, name: string) => Promise<ShellAccountState>;
     revokeSession: (id: string) => Promise<ShellAccountState>;
     local?: () => Promise<LocalCloudState>;
-    /** unlinks every computer in the mesh at once */
+    /** unlinks this computer and every computer paired with it at once */
     unlinkMesh?: (meshId: string) => Promise<void>;
-    /** removes a passkey controller from this computer's mesh */
+    /** stops a passkey from reaching this computer and every computer paired with it */
     removeLocalPasskey?: (credentialId: string) => Promise<void>;
     revokeMcpGrant?: (id: string) => Promise<void>;
     signOut: () => Promise<void>;

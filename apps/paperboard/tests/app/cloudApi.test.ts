@@ -25,7 +25,7 @@ function accountFixture(sessionId: string, accountId = "acct-1") {
         canChangeEmail: true,
         passkeys: [],
         computers: [],
-        meshes: [],
+        endorsements: [],
         mcpGrants: [],
         subscription: {
             planId: null,

@@ -27,35 +27,35 @@ async function fixture(deps: Partial<DesktopCloudDeps> = {}) {
 	const account: CloudAccountState = {
 		account: { id: fill(1), email: "p@example.org", emailVerified: true, createdAt: 1 },
 		session: { id: sessionId, kind: "desktop", name: "Desktop", createdAt: 1, lastSeenAt: 1, current: true, expiresAt, passkeyId: null },
-		canManagePasskeys: false, canChangeEmail: false, passkeys: [], sessions: [], computers: [], meshes: [],
+		canManagePasskeys: false, canChangeEmail: false, passkeys: [], sessions: [], computers: [], endorsements: [],
 		subscription: { planId: null, status: "none", revision: 1, currentPeriodEnd: null, cancelAtPeriodEnd: false, pendingPlanId: null, billingIssue: null, hasPaymentMethod: false, paymentSummary: null },
 		billingHistory: [], mcpGrants: [], plans: [],
 	};
 	const meshId = fill(3);
-	const pending = await PendingLink.create({ meshId, cloudOrigin: "https://api.example.test", appOrigin, now: Date.now() });
+	const pending = await PendingLink.create({ members: [{ key: fill(10), life: 1, gone: false }], cloudOrigin: "https://api.example.test", appOrigin, now: Date.now() });
 	const approval = await readApprovalFragment(pending.fragment);
 	const passkey = await VirtualPasskey.create("ES256", rp.rpId);
 	const { credentialId, publicKeyCose } = passkey;
 	const approvalId = fill(4);
-	const info = { approvalId, meshId, nonce: fill(5), secretHash: approval.secretHash };
+	const info = { approvalId, nonce: fill(5), secretHash: approval.secretHash, membersDigest: approval.membersDigest };
 	const undo = installPasskeys([passkey], appOrigin);
 	const { assertion, link } = await approveDevice({ approval, approvalId, info, passkeys: untrusted([{ credentialId, publicKeyCose }]), rp }).finally(undo);
 	const linkAnswer = { approvalId, nonce: info.nonce, assertion, ...link };
-	const listing = { computerId: fill(6), linkId: fill(7), meshId, meshPublicKey: fill(8), memberCert: fill(9, 64), identityPublicKey: fill(10), daemonTokenHash: fill(11), controllerCount: 1, name: "Desk", os: "linux", arch: "x64", daemonVersion: "1" };
+	const listing = { computerId: fill(6), linkId: fill(7), meshId, identityPublicKey: fill(10), daemonTokenHash: fill(11), controllerCount: 1, name: "Desk", os: "linux", arch: "x64", daemonVersion: "1" };
 	const pins: string[] = [];
 	const daemon = lyingCloud({
-		"POST /cloud/link/start": () => ({ fragment: approval.fragment, secretHash: approval.secretHash, meshId, userCode: approval.userCode, expiresAt }),
+		"POST /cloud/link/start": () => ({ fragment: approval.fragment, secretHash: approval.secretHash, membersDigest: approval.membersDigest, userCode: approval.userCode, expiresAt }),
 		"POST /cloud/link/finish": async (body) => {
 			const answer = (body as { answer: unknown }).answer;
 			// quiet: the test daemon reports rejected proofs as a bad_proof response below
 			const proof = await verifyLinkAnswer({ pending, answer: untrusted(answer), now: Date.now() }).catch(() => null);
 			if (!proof) return { error: "bad_proof" };
 			pins.push(proof.value.controller.credentialId);
-			return { meshId, epoch: 1, listing, endorsement: proof.value.endorsement };
+			return { meshId, listing, endorsement: proof.value.endorsement };
 		},
-		"GET /cloud/status": () => ({ linked: true, connected: true, meshId, epoch: 1, computerId: listing.computerId, identityPublicKey: listing.identityPublicKey, meshPublicKey: listing.meshPublicKey, linkId: listing.linkId, link: null, controllers: [{ credentialId }], needsEndorsement: false, rotationProblem: null, grants: [] }),
+		"GET /cloud/status": () => ({ linked: true, connected: true, meshId, computerId: listing.computerId, identityPublicKey: listing.identityPublicKey, linkId: listing.linkId, link: null, controllers: [{ credentialId }], grants: [] }),
 		"POST /cloud/unlink": () => ({ ok: true, cloud: { ok: true } }),
-		"POST /cloud/passkeys/remove": () => ({ ok: true, epoch: 2 }),
+		"POST /cloud/passkeys/remove": () => ({ ok: true }),
 		"POST /cloud/grants/revoke": () => ({ ok: true }),
 	});
 	const started = { approvalId, pollToken: fill(13), expiresAt };
@@ -88,13 +88,13 @@ async function fixture(deps: Partial<DesktopCloudDeps> = {}) {
 
 const startRoute = "POST /v1/auth/device/start";
 const pollRoute = "GET /v1/auth/device/poll";
-test("one touch links the daemon's mesh, with only main polling and no secret sent to Cloud", async () => {
+test("one touch links the daemon's computers, with only main polling and no secret sent to Cloud", async () => {
 	const f = await fixture();
 	f.cloud.lie(pollRoute, () => ({ status: 200, body: { status: "pending" } }));
 	expect(await f.signIn()).toEqual({ status: "approved" });
 	expect(f.made.pollSignIn("current")).toEqual({ status: "expired" });
 	expect(f.opened).toEqual([`${appOrigin}/auth/device?approvalId=${f.started.approvalId}#${f.approval.fragment}`]);
-	expect(f.cloud.requests[0]?.body).toEqual({ kind: "desktop", deviceName: "Desk", meshId: f.listing.meshId, secretHash: f.approval.secretHash });
+	expect(f.cloud.requests[0]?.body).toEqual({ kind: "desktop", deviceName: "Desk", membersDigest: f.approval.membersDigest, secretHash: f.approval.secretHash });
 	expect(JSON.stringify(f.cloud.requests)).not.toContain(f.approval.secret);
 	expect(f.cloud.requests.filter(r => r.route === pollRoute)).toHaveLength(2);
 	expect(f.daemon.requests[0]?.body).toEqual({ appOrigin, cloudOrigin: f.cloud.url });

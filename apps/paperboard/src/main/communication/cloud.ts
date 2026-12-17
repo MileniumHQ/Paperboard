@@ -44,8 +44,8 @@ interface Attempt {
     poll?: ReturnType<typeof setTimeout>;
 }
 
-const startAnswer = object({ fragment: text(128), secretHash: id, meshId: id, userCode: text(9, 9), expiresAt: int(0) });
-const finishAnswer = object({ meshId: id, epoch: int(0), listing: computerListing, endorsement });
+const startAnswer = object({ fragment: text(128), secretHash: id, membersDigest: id, userCode: text(9, 9), expiresAt: int(0) });
+const finishAnswer = object({ meshId: id, listing: computerListing, endorsement });
 const pollAnswer = object({
     status: oneOf("approved", "denied", "pending", "expired"), sessionToken: optional(id), sessionId: optional(text(128)),
     expiresAt: optional(int(0)), linkAnswer: optional(linkAnswer),
@@ -65,9 +65,9 @@ function localRefusal(status: number, data: Untrusted): Error {
 }
 
 const localStatus = object({
-    linked: bool, connected: bool, computerId: id, identityPublicKey: id, meshId: id, meshPublicKey: id, epoch: int(0), linkId: id,
+    linked: bool, connected: bool, computerId: id, identityPublicKey: id, meshId: nullable(id), linkId: nullable(id),
     link: nullable(object({ cloudOrigin: origin, appOrigin: origin, accountId: text(64) })),
-    controllers: list(object({ credentialId }), 32), needsEndorsement: bool, rotationProblem: nullable(text(4096)),
+    controllers: list(object({ credentialId }), 32),
     grants: list(object({ grantId: id, clientName: text(80), computerId: id, scopes: list(text(64), 32), expiresAt: int(0), credentialId, revoked: bool }), 1024),
 });
 
@@ -238,7 +238,7 @@ export class DesktopCloudManager {
         }
     }
 
-    private forShell({ meshes: _meshes, ...state }: ReturnType<typeof accountState>): ShellAccountState {
+    private forShell({ endorsements: _endorsements, ...state }: ReturnType<typeof accountState>): ShellAccountState {
         checkCloudAnswer(state);
         return state;
     }
@@ -287,7 +287,7 @@ export class DesktopCloudManager {
             this.guard(attempt);
             const started = await this.request(deviceStartAnswer, "/v1/auth/device/start", {
                 method: "POST", signal,
-                body: JSON.stringify({ deviceName: cutText(daemon.name || os.hostname(), 80), kind: "desktop", secretHash: local.secretHash, meshId: local.meshId }),
+                body: JSON.stringify({ deviceName: cutText(daemon.name || os.hostname(), 80), kind: "desktop", secretHash: local.secretHash, membersDigest: local.membersDigest }),
             }, "public");
             attempt.expiresAt = Math.min(attempt.expiresAt, started.expiresAt);
             this.guard(attempt);
@@ -401,7 +401,7 @@ export class DesktopCloudManager {
         const daemon = await (this.deps.localDaemon ?? poolDaemon)();
         const status = await this.local(daemon, "status", localStatus);
         return {
-            meshId: status.meshId, linked: status.linked, needsEndorsement: status.needsEndorsement, rotationProblem: status.rotationProblem,
+            meshId: status.meshId, linked: status.linked,
             controllers: status.controllers.map((c) => c.credentialId),
             grants: status.grants.filter((g) => !g.revoked && g.expiresAt > Date.now()).map(({ grantId, clientName, expiresAt }) => ({ grantId, clientName, expiresAt })),
         };
@@ -453,7 +453,7 @@ export class DesktopCloudManager {
             case "passkey.remove": {
                 const daemon = await (this.deps.localDaemon ?? poolDaemon)();
                 guard();
-                await this.local(daemon, "passkeys/remove", object({ ok: bool, epoch: int(0) }), {
+                await this.local(daemon, "passkeys/remove", okAnswer, {
                     credentialId: credentialId(req.credentialId, "credentialId"),
                 });
                 return null;

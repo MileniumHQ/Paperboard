@@ -166,16 +166,14 @@ export interface DataDirState {
     movable: boolean;
 }
 
-// Browser endorsements stay out of IPC. The member certificate and the
-// grant's credentialId are public identifiers, never bearer credentials.
-export type ShellAccountState = Omit<CloudAccountState, "meshes">;
+// Link touches stay out of IPC: only browsers check them. Computer
+// certificates and the grant's credentialId are public, never bearer credentials.
+export type ShellAccountState = Omit<CloudAccountState, "endorsements">;
 
 export interface LocalCloudState {
-    meshId: string;
+    /** the label Cloud groups this computer's paired computers under; null until it's linked */
+    meshId: string | null;
     linked: boolean;
-    needsEndorsement: boolean;
-    /** the mesh key wasn't replaced after a computer was taken out, and why; null when nothing's owed */
-    rotationProblem: string | null;
     controllers: string[];
     grants: { grantId: string; clientName: string; expiresAt: number }[];
 }

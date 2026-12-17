@@ -2,7 +2,6 @@ import { base64UrlEncode, type McpScope } from "@mileniumhq/paperapi/cloud";
 import { mcpGrant, passkeyAssert, type SignedMcpGrant } from "@mileniumhq/paperapi/cloud/trust";
 
 export async function signMcpGrant(input: {
-    meshId: string;
     computerId: string;
     clientName: string;
     scopes: McpScope[];
@@ -11,7 +10,6 @@ export async function signMcpGrant(input: {
 }): Promise<SignedMcpGrant> {
     const grant = mcpGrant({
         grantId: base64UrlEncode(crypto.getRandomValues(new Uint8Array(32))),
-        meshId: input.meshId,
         computerId: input.computerId,
         clientName: input.clientName,
         scopes: [...input.scopes].sort(),
