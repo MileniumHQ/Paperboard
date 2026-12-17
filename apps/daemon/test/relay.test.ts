@@ -223,7 +223,7 @@ async function connectOverLyingRelay(
             daemonHello: untrusted(daemonReply),
             listing: fixture.listing,
             known: opts.known ?? [],
-            unlock: opts.pass ? { pass: opts.pass } : { touch: { passkeys: untrusted(fixture.passkeys), endorsements: untrusted(fixture.endorsements), rp: RP } },
+            unlock: opts.pass ? { pass: opts.pass } : { touch: { passkeys: untrusted(fixture.passkeys), endorsements: untrusted(fixture.endorsements), unlocks: untrusted([]), rp: RP } },
             dispatch: (body) => clientInbox.push(body),
             transmit: (wire) => relay.client.send(JSON.stringify({ ...wire, clientId })),
             now: now(),

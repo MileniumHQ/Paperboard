@@ -238,7 +238,7 @@ export class DesktopCloudManager {
         }
     }
 
-    private forShell({ endorsements: _endorsements, ...state }: ReturnType<typeof accountState>): ShellAccountState {
+    private forShell({ endorsements: _endorsements, unlocks: _unlocks, ...state }: ReturnType<typeof accountState>): ShellAccountState {
         checkCloudAnswer(state);
         return state;
     }

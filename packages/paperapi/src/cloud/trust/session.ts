@@ -6,11 +6,12 @@
 // bad frame closes it for good.
 import { base64UrlDecode, base64UrlEncode, concatBytes } from "../webauthn";
 import { b64, b64_32, CloudContractError, type Codec, decode, int, list, object, oneOf, optional, parseJson, text, type Untrusted, untrusted } from "./codec";
-import { type BrowserPass, browserKey, browserPass, browserSignature, credentialId, ed25519Signature, id, type ListedComputer, type Member, members, webAuthnAssertion } from "./contract";
+import { type BrowserPass, browserKey, browserPass, browserSignature, credentialId, ed25519Signature, id, type ListedComputer, type Member, members, type UnlockRecord, webAuthnAssertion } from "./contract";
 import {
     createBrowserKey,
     issueBrowserPass,
     type LinkTrust,
+    recordUnlock,
     membersDigest,
     type RelyingParty,
     sessionDigest,
@@ -388,8 +389,8 @@ export class PendingClientSession {
     }
 
     /**
-     * Opens the session with a passkey touch (`touch`: the account's passkeys
-     * and link touches as Cloud lists them) or with a pass this browser kept
+     * Opens the session with a passkey touch (`touch`: the account's passkeys,
+     * link touches and unlock records as Cloud lists them) or with a pass this browser kept
      * (`pass`), checks the computer the way `verifyComputer` or
      * `verifyPassComputer` does against what this browser knows of the
      * paired computers (`known`), then sends the touch or the pass's
@@ -397,7 +398,8 @@ export class PendingClientSession {
      * comes with the session; its `members` is what the browser keeps.
      * Once the daemon's ready came, `remember` gives what a touch got to
      * keep: the pass, with the browser key the touch made for it (null when
-     * a pass opened the session).
+     * a pass opened the session). A touch also leaves `record`, for Cloud to
+     * keep for the account's other browsers (`recordUnlock`).
      */
     async finish(
         opts: {
@@ -406,10 +408,10 @@ export class PendingClientSession {
             listing: ListedComputer;
             known: readonly Member[];
             unlock:
-                | { touch: { passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>); endorsements: Untrusted; rp: RelyingParty } }
+                | { touch: { passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>); endorsements: Untrusted; unlocks: Untrusted; rp: RelyingParty } }
                 | { pass: RememberedPass };
         } & SessionOptions,
-    ): Promise<{ session: Session; computer: VerifiedComputer; remember: () => RememberedPass | null }> {
+    ): Promise<{ session: Session; computer: VerifiedComputer; record: UnlockRecord | null; remember: () => RememberedPass | null }> {
         if (this.#used) throw new CloudContractError("bad_proof", "session", "this handshake was already used");
         this.#used = true;
         const daemonHello = decode(sessionDaemonHello, opts.daemonHello, "daemonHello");
@@ -418,23 +420,25 @@ export class PendingClientSession {
         let proof: VerifiedComputer;
         let auth: SessionAuth;
         let browser: { privateKey: CryptoKey; publicKey: string } | null = null;
+        let record: UnlockRecord | null = null;
         if ("pass" in opts.unlock) {
             const { pass, privateKey } = opts.unlock.pass;
             proof = await verifyPassComputer({ ...hello, pass });
             auth = { type: "session:auth", pass, signature: await signSessionWithBrowserKey(privateKey, transcript) };
         } else {
-            const { passkeys, endorsements, rp } = opts.unlock.touch;
+            const { passkeys, endorsements, unlocks, rp } = opts.unlock.touch;
             browser = await createBrowserKey();
             const assertion = await sessionTouch(transcript, browser.publicKey, { rpId: rp.rpId, allow: daemonHello.controllerIds });
-            proof = await verifyComputer({ ...hello, assertion, browserKey: browser.publicKey, passkeys, endorsements, rp });
+            proof = await verifyComputer({ ...hello, assertion, browserKey: browser.publicKey, passkeys, endorsements, unlocks, rp });
             auth = { type: "session:auth", assertion, browserKey: browser.publicKey };
+            record = await recordUnlock({ computer: proof, assertion, browser });
         }
         const x25519Bits = await x25519Shared(this.#x25519, daemonHello.x25519);
         const kemSecret = ml_kem768.decapsulate(base64UrlDecode(daemonHello.mlKemCiphertext), this.#mlKem);
         const keys = await sessionKeys(concatBytes(x25519Bits, kemSecret), transcript, { computer: proof });
         opts.transmit(auth);
         const session = await openSession(keys, "client", opts);
-        return { session, computer: proof, remember: () => rememberPass(session, proof, browser) };
+        return { session, computer: proof, record, remember: () => rememberPass(session, proof, browser) };
     }
 }
 

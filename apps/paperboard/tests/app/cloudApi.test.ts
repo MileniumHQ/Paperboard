@@ -26,6 +26,7 @@ function accountFixture(sessionId: string, accountId = "acct-1") {
         passkeys: [],
         computers: [],
         endorsements: [],
+        unlocks: [],
         mcpGrants: [],
         subscription: {
             planId: null,

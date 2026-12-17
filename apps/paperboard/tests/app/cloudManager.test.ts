@@ -27,7 +27,7 @@ async function fixture(deps: Partial<DesktopCloudDeps> = {}) {
 	const account: CloudAccountState = {
 		account: { id: fill(1), email: "p@example.org", emailVerified: true, createdAt: 1 },
 		session: { id: sessionId, kind: "desktop", name: "Desktop", createdAt: 1, lastSeenAt: 1, current: true, expiresAt, passkeyId: null },
-		canManagePasskeys: false, canChangeEmail: false, passkeys: [], sessions: [], computers: [], endorsements: [],
+		canManagePasskeys: false, canChangeEmail: false, passkeys: [], sessions: [], computers: [], endorsements: [], unlocks: [],
 		subscription: { planId: null, status: "none", revision: 1, currentPeriodEnd: null, cancelAtPeriodEnd: false, pendingPlanId: null, billingIssue: null, hasPaymentMethod: false, paymentSummary: null },
 		billingHistory: [], mcpGrants: [], plans: [],
 	};

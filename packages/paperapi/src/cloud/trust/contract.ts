@@ -270,6 +270,31 @@ export const endorsement: Codec<Endorsement> = object({
 export const ENDORSEMENTS_MAX = 64;
 export const endorsements = list(endorsement, ENDORSEMENTS_MAX);
 
+/**
+ * What a touch unlock leaves for the account's other browsers: the touch
+ * named `browserKey`, and that key signed the paired computers the browser
+ * verified in that session (`members`). Cloud keeps the newest per passkey.
+ */
+export interface UnlockRecord {
+    credentialId: string;
+    /** the session the touch was for (`sessionDigest`) */
+    sessionDigest: string;
+    browserKey: string;
+    assertion: WebAuthnAssertionPayload;
+    members: Member[];
+    signature: string;
+}
+export const unlockRecord: Codec<UnlockRecord> = object({
+    credentialId,
+    sessionDigest: b64_32,
+    browserKey,
+    assertion: webAuthnAssertion,
+    members,
+    signature: browserSignature,
+});
+/** one per passkey: as many as an account has passkeys */
+export const unlockRecords = list(unlockRecord, 64);
+
 /** how long a computer's certificate for another lasts; renewed while both are paired */
 export const COMPUTER_CERT_MS = 30 * 24 * 60 * 60 * 1000;
 

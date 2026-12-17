@@ -38,6 +38,7 @@ import {
     sealFacts,
     type SessionTranscript,
     sessionDigest,
+    sessionPurpose,
     text,
     untrusted,
     Verified,
@@ -101,7 +102,7 @@ describe("vectors", () => {
             reauth: await purposeChallenge({ kind: "reauth", nonce: fill(3), action: "delete_account" }),
             device: await purposeChallenge({ kind: "device", approvalId: fill(4), nonce: fill(3), secretHash }),
             link: await purposeChallenge({ kind: "link", approvalId: fill(4), nonce: fill(3), secretHash, membersDigest: fill(13) }),
-            session: await purposeChallenge({ kind: "session", transcript, browserKey: BROWSER_KEY }),
+            session: await purposeChallenge(await sessionPurpose(transcript, BROWSER_KEY)),
             mcp_grant: await purposeChallenge({ kind: "mcp_grant", grant }),
         };
         expect(challenges).toEqual({

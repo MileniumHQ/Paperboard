@@ -49,6 +49,8 @@ import {
     type SealedTo,
     type SignedMcpGrant,
     signedMcpGrant as signedMcpGrantCodec,
+    type UnlockRecord,
+    unlockRecords as unlockRecordsCodec,
     webAuthnAssertion as webAuthnAssertionCodec,
 } from "./contract";
 import { ml_kem768, x25519Pair, x25519Shared } from "./hybrid";
@@ -153,7 +155,8 @@ export type Purpose =
     | { kind: "reauth"; nonce: string; action: CloudSensitiveAction }
     | { kind: "device"; approvalId: string; nonce: string; secretHash: string }
     | { kind: "link"; approvalId: string; nonce: string; secretHash: string; membersDigest: string }
-    | { kind: "session"; transcript: SessionTranscript; browserKey: string }
+    /** `sessionDigest` is the transcript's (`sessionDigest`), base64url */
+    | { kind: "session"; sessionDigest: string; browserKey: string }
     | { kind: "mcp_grant"; grant: McpGrant };
 
 /** H(SESSION_TAG, transcript): the session's one name, HKDF salt included */
@@ -175,12 +178,17 @@ export async function purposeChallenge(purpose: Purpose): Promise<string> {
         case "link":
             return canonDigestB64("pb-link-v2", [purpose.approvalId, purpose.nonce, purpose.secretHash, purpose.membersDigest]);
         case "session":
-            return canonDigestB64("pb-session-client-v3", [base64UrlEncode(await sessionDigest(purpose.transcript)), purpose.browserKey]);
+            return canonDigestB64("pb-session-client-v3", [purpose.sessionDigest, purpose.browserKey]);
         case "mcp_grant": {
             const g = purpose.grant;
             return canonDigestB64("pb-mcp-grant-v2", [g.grantId, g.computerId, g.clientName, g.scopes, g.expiresAt]);
         }
     }
+}
+
+/** the session purpose a browser's touch signs: the transcript's digest, and the browser key it asks a pass for */
+export async function sessionPurpose(transcript: SessionTranscript, browserKey: string): Promise<Purpose> {
+    return { kind: "session", sessionDigest: base64UrlEncode(await sessionDigest(transcript)), browserKey };
 }
 
 /** what a link or unlock touch covers of the paired computers */
@@ -389,8 +397,8 @@ export function passkeyAssert(purpose: AssertPurpose, opts: { rpId: string; allo
  * from its own fresh keys is ever signed, with the browser key it made for a
  * pass (`createBrowserKey`).
  */
-export function sessionTouch(transcript: SessionTranscript, browserKey: string, opts: { rpId: string; allow: string[] }): Promise<WebAuthnAssertionPayload> {
-    return touch({ kind: "session", transcript, browserKey }, opts.rpId, opts.allow);
+export async function sessionTouch(transcript: SessionTranscript, browserKey: string, opts: { rpId: string; allow: string[] }): Promise<WebAuthnAssertionPayload> {
+    return touch(await sessionPurpose(transcript, browserKey), opts.rpId, opts.allow);
 }
 
 // ---------------------------------------------------------------------------
@@ -730,7 +738,7 @@ export async function verifySessionTouch(opts: { transcript: SessionTranscript; 
     const browserKey = decode(browserKeyCodec, opts.browserKey, "browserKey");
     const passkey = opts.trust.passkeys.find((c) => c.credentialId === assertion.rawId);
     if (!passkey) throw new CloudContractError("wrong_target", "assertion", "not a passkey this computer trusts");
-    await checkAssertion({ purpose: { kind: "session", transcript: opts.transcript, browserKey }, assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.trust.rp, path: "assertion" });
+    await checkAssertion({ purpose: await sessionPurpose(opts.transcript, browserKey), assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.trust.rp, path: "assertion" });
     return mint("session", { credentialId: passkey.credentialId, sessionDigest: base64UrlEncode(await sessionDigest(opts.transcript)), browserKey });
 }
 
@@ -805,9 +813,10 @@ async function trustedWith(listing: ListedComputer, known: readonly Member[], he
 /**
  * The browser's check, after its own session touch and before it sends
  * anything else: the key Cloud says is its passkey made that touch, and the
- * computer is one that passkey's link touches covered (`endorsements`, each
- * checked under that same key), or one this browser already knows (`known`),
- * or one certified by a computer it knows. A removal the browser heard of
+ * computer is one that passkey's link touches covered (`endorsements`) or
+ * its unlocks in other browsers verified (`unlocks`), each checked under that
+ * same key, or one this browser already knows (`known`), or one certified by
+ * a computer it knows. A removal the browser heard of
  * stands over all of it. The paired list that comes back is what to keep.
  */
 export async function verifyComputer(opts: {
@@ -821,6 +830,8 @@ export async function verifyComputer(opts: {
     passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>);
     /** the link touches Cloud keeps for the account */
     endorsements: Untrusted;
+    /** the unlock records Cloud keeps for the account (`recordUnlock`) */
+    unlocks: Untrusted;
     /** the computer the person chose, as `readListings` read it */
     listing: ListedComputer;
     /** what this browser already knows of the paired computers */
@@ -832,7 +843,7 @@ export async function verifyComputer(opts: {
     const { transcript } = opts;
     const digest = await checkHello(transcript, opts.helloSignature, opts.helloMembers, opts.listing);
     const passkey = await reportedPasskey(opts.passkeys, opts.assertion.rawId, "passkeys");
-    await checkAssertion({ purpose: { kind: "session", transcript, browserKey: opts.browserKey }, assertion: opts.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: "assertion" });
+    await checkAssertion({ purpose: await sessionPurpose(transcript, opts.browserKey), assertion: opts.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: "assertion" });
 
     let known = mergeMembers([], opts.known);
     for (const [i, e] of decode(endorsementsCodec, opts.endorsements, "endorsements").entries()) {
@@ -842,8 +853,35 @@ export async function verifyComputer(opts: {
         await checkAssertion({ purpose, assertion: e.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: `endorsements[${i}]` });
         known = mergeMembers(known, e.members);
     }
+    for (const [i, r] of decode(unlockRecordsCodec, opts.unlocks, "unlocks").entries()) {
+        if (r.credentialId !== passkey.credentialId) continue;
+        if (r.assertion.rawId !== r.credentialId) throw new CloudContractError("wrong_target", `unlocks[${i}].credentialId`);
+        await checkAssertion({ purpose: { kind: "session", sessionDigest: r.sessionDigest, browserKey: r.browserKey }, assertion: r.assertion, publicKeyCose: passkey.publicKeyCose, rp: opts.rp, path: `unlocks[${i}]` });
+        await browserKeyVerify(r.browserKey, r.signature, unlockBytes(r), `unlocks[${i}].signature`);
+        known = mergeMembers(known, r.members);
+    }
     const members = await trustedWith(opts.listing, known, opts.helloMembers, opts.now);
     return mint("computer", { computerId: opts.listing.computerId, daemonKey: transcript.daemonKey, credentialId: passkey.credentialId, sessionDigest: digest, members });
+}
+
+const unlockBytes = (r: Pick<UnlockRecord, "credentialId" | "sessionDigest" | "members">) =>
+    canonBytes("pb-unlock-members-v1", [r.credentialId, r.sessionDigest, r.members.map((m) => `${m.key}.${m.life}.${m.gone ? 1 : 0}`)]);
+
+/**
+ * What a touch unlock leaves for the account's other browsers, so the
+ * computers it verified count for them as a link touch's do (rule 5). The
+ * touch alone can't: a browser touches before it checks the computer, so
+ * Cloud could stage a session of its own to collect a touch over a list it
+ * chose. Instead the browser key the touch named signs what this browser
+ * verified (`computer`), which it does only after the check. Another browser
+ * takes it under the same passkey only (`verifyComputer`).
+ */
+export async function recordUnlock(opts: { computer: VerifiedComputer; assertion: WebAuthnAssertionPayload; browser: { privateKey: CryptoKey; publicKey: string } }): Promise<UnlockRecord> {
+    const { credentialId, sessionDigest: digest, members } = Verified.expect(opts.computer, "computer");
+    if (opts.assertion.rawId !== credentialId) throw new CloudContractError("wrong_target", "assertion", "not the touch this session was verified by");
+    const record = { credentialId, sessionDigest: digest, browserKey: opts.browser.publicKey, assertion: opts.assertion, members: [...members] };
+    const signature = base64UrlEncode(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, opts.browser.privateKey, unlockBytes(record))));
+    return { ...record, signature };
 }
 
 /**

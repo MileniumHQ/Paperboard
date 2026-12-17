@@ -24,6 +24,7 @@ import {
 	membersDigest,
 	PendingLink,
 	purposeChallenge,
+	sessionPurpose,
 	readApprovalFragment,
 	readJsonResponse,
 	readListings,
@@ -271,12 +272,12 @@ describe("which computers a browser trusts", () => {
 			mlKemCiphertext: daemonHello.mlKemCiphertext,
 			membersDigest: await membersDigest(daemonHello.members),
 		};
-		const assertion = await env.passkey.assert(await purposeChallenge({ kind: "session", transcript, browserKey: BROWSER_KEY }), ORIGIN);
+		const assertion = await env.passkey.assert(await purposeChallenge(await sessionPurpose(transcript, BROWSER_KEY)), ORIGIN);
 		return { transcript, helloSignature: daemonHello.signature, helloMembers: daemonHello.members, assertion };
 	}
 
 	/** the browser's check at unlock, with what Cloud shows it and what it already knows */
-	async function unlock(env: Awaited<ReturnType<typeof linked>>, to: Computer, over: { listing?: unknown; known?: Member[]; endorsements?: unknown[]; passkeys?: unknown[]; members?: Member[]; hello?: Awaited<ReturnType<typeof handshake>> } = {}): Promise<VerifiedComputer> {
+	async function unlock(env: Awaited<ReturnType<typeof linked>>, to: Computer, over: { listing?: unknown; known?: Member[]; endorsements?: unknown[]; unlocks?: unknown[]; passkeys?: unknown[]; members?: Member[]; hello?: Awaited<ReturnType<typeof handshake>> } = {}): Promise<VerifiedComputer> {
 		const hello = over.hello ?? (await handshake(env, to, over.members ?? present(env.desk, env.server)));
 		const [listing] = await readListings(untrusted([over.listing ?? to.listing()]));
 		return verifyComputer({
@@ -284,6 +285,7 @@ describe("which computers a browser trusts", () => {
 			browserKey: BROWSER_KEY,
 			passkeys: untrusted(over.passkeys ?? env.passkeys),
 			endorsements: untrusted(over.endorsements ?? env.endorsements),
+			unlocks: untrusted(over.unlocks ?? []),
 			listing: listing as ListedComputer,
 			known: over.known ?? [],
 			rp: RP,
@@ -353,6 +355,67 @@ describe("which computers a browser trusts", () => {
 		// paired again, at a newer life, desk's certificate lets it back in
 		const back = Verified.expect(await unlock(env, env.server, { known, listing: env.server.listing([await env.desk.certify(env.server, 2)]), members: present(env.desk, env.server).map((m) => ({ ...m, life: 2 })) }), "computer");
 		expect(back.members.find((m) => m.key === env.server.key)).toEqual({ key: env.server.key, life: 2, gone: false });
+	});
+
+	/** a browser's whole touch unlock of `to`, as the web app runs it: the computer it verified, and the record it leaves */
+	async function touchUnlock(env: Awaited<ReturnType<typeof setup>>, to: Computer, cloudShows: { members: Member[]; listing: unknown; endorsements: unknown[]; unlocks: unknown[]; now: number }) {
+		const { hello, pending } = await startSession(to.computerId);
+		const { daemonHello } = await respondToSession({ hello: untrusted(hello), computerId: to.computerId, identityKey: to.privateKey, daemonKey: to.key, members: cloudShows.members, trust: env.trust.trust });
+		const [listing] = await readListings(untrusted([cloudShows.listing]));
+		const passkeys = [{ credentialId: env.passkey.credentialId, publicKeyCose: env.passkey.publicKeyCose }];
+		const { computer, record } = await pending.finish({
+			daemonHello: untrusted(daemonHello),
+			listing: listing!,
+			known: [],
+			unlock: { touch: { passkeys: untrusted(passkeys), endorsements: untrusted(cloudShows.endorsements), unlocks: untrusted(cloudShows.unlocks), rp: RP } },
+			dispatch: () => undefined,
+			transmit: () => undefined,
+			now: cloudShows.now,
+		});
+		return { members: Verified.expect(computer, "computer").members, record: record! };
+	}
+
+	// Rule 5. Link a laptop alone, pair a desktop with it, remove the laptop:
+	// the one link touch covers only the laptop, and the laptop's certificate
+	// for the desktop runs out with nobody left to renew it.
+	test("a touch unlock counts for the account's other browsers, so removing the computer you linked from locks no new browser out", async () => {
+		const env = await setup("Ed25519");
+		const laptop = env.desk;
+		const desktop = await computer("Desktop");
+		const endorsements = [Verified.expect(await link(env.cloud, env.trust, present(laptop)), "link_approval").endorsement];
+		const removed = [{ key: laptop.key, life: 1, gone: true }, { key: desktop.key, life: 1, gone: false }].sort((a, b) => (a.key < b.key ? -1 : 1));
+		const certified = desktop.listing([await laptop.certify(desktop, 1, NOW + COMPUTER_CERT_MS)]);
+		const later = NOW + COMPUTER_CERT_MS + 1;
+		// Cloud keeps only unexpired certificates
+		const uncertified = desktop.listing([]);
+
+		// one browser unlocks the desktop while the laptop's certificate lasts
+		const first = await touchUnlock(env, desktop, { members: removed, listing: certified, endorsements, unlocks: [], now: NOW });
+		expect(first.members).toEqual(removed);
+		expect(first.record.members).toEqual(removed);
+
+		// a browser that never unlocked, after the certificate ran out: the link touch alone doesn't cover the desktop
+		const fresh = (unlocks: unknown[]) => outcome(touchUnlock(env, desktop, { members: removed, listing: uncertified, endorsements, unlocks, now: later }).then((r) => r.members));
+		expect(await fresh([])).toBe("not_trusted");
+		// with the first browser's unlock it trusts the desktop, and knows the laptop is gone
+		expect((await touchUnlock(env, desktop, { members: removed, listing: uncertified, endorsements, unlocks: [first.record], now: later })).members).toEqual(removed);
+
+		// Cloud can't change what the record says, or pass off one touch's browser key or session as another's
+		const other = await touchUnlock(env, desktop, { members: removed, listing: certified, endorsements, unlocks: [], now: NOW });
+		const impostor = await computer("Desktop");
+		const attacker = await VirtualPasskey.create("Ed25519", RP.rpId);
+		for (const [name, lie, expected] of [
+			["members it didn't verify", { members: [...removed, { key: impostor.key, life: 1, gone: false }].sort((a, b) => (a.key < b.key ? -1 : 1)) }, "bad_signature"],
+			["the laptop back", { members: present(laptop, desktop) }, "bad_signature"],
+			["another touch's browser key", { browserKey: other.record.browserKey }, "bad_signature"],
+			["another touch's browser key and signature", { browserKey: other.record.browserKey, signature: other.record.signature }, "bad_signature"],
+			["another session", { sessionDigest: other.record.sessionDigest }, "bad_signature"],
+			["another touch", { assertion: other.record.assertion }, "bad_signature"],
+			["another passkey's touch", { assertion: { ...first.record.assertion, ...(await attacker.assert(fill(1), ORIGIN)), id: first.record.credentialId, rawId: first.record.credentialId } }, "bad_signature"],
+			["another passkey's record", { credentialId: attacker.credentialId }, "not_trusted"],
+		] as const) {
+			expect(await fresh([{ ...first.record, ...lie }]), name).toBe(expected);
+		}
 	});
 
 	test("with nothing trusted left, the browser is told to link again from a computer", async () => {
@@ -438,7 +501,7 @@ describe("sessions", () => {
 							daemonHello: untrusted(JSON.parse(raw)),
 							listing: listing!,
 							known: [],
-							unlock: { touch: { passkeys: untrusted(env.passkeys), endorsements: untrusted(env.endorsements), rp: RP } },
+							unlock: { touch: { passkeys: untrusted(env.passkeys), endorsements: untrusted(env.endorsements), unlocks: untrusted([]), rp: RP } },
 							dispatch: (body) => toClient.push(body),
 							transmit: send(relay.client),
 							now: NOW,
@@ -562,7 +625,7 @@ describe("sessions", () => {
 			mlKemCiphertext: daemonHello.mlKemCiphertext,
 			membersDigest: await membersDigest(daemonHello.members),
 		};
-		const assertion = await passkey.assert(await purposeChallenge({ kind: "session", transcript, browserKey: BROWSER_KEY }), ORIGIN);
+		const assertion = await passkey.assert(await purposeChallenge(await sessionPurpose(transcript, BROWSER_KEY)), ORIGIN);
 		// the passkey stopped counting between the hello and the touch
 		const removed: LinkTrust = { passkeys: [], rp: RP };
 		const noop = { dispatch: () => undefined, transmit: () => undefined, now: NOW, issuerKey: async () => null, computerId: desk.computerId, identityKey: desk.privateKey };

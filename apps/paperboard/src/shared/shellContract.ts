@@ -166,9 +166,9 @@ export interface DataDirState {
     movable: boolean;
 }
 
-// Link touches stay out of IPC: only browsers check them. Computer
-// certificates and the grant's credentialId are public, never bearer credentials.
-export type ShellAccountState = Omit<CloudAccountState, "endorsements">;
+// Link touches and unlock records stay out of IPC: only browsers check them.
+// Computer certificates and the grant's credentialId are public, never bearer credentials.
+export type ShellAccountState = Omit<CloudAccountState, "endorsements" | "unlocks">;
 
 export interface LocalCloudState {
     /** the label Cloud groups this computer's paired computers under; null until it's linked */

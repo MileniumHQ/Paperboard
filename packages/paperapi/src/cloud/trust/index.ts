@@ -27,6 +27,7 @@ export {
     relyingPartyOf,
     type SessionTranscript,
     sessionDigest,
+    sessionPurpose,
     SealKey,
     sealFacts,
     Verified,

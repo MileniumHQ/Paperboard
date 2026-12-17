@@ -1,7 +1,7 @@
 // Shared protocol & contract types for Paperboard Cloud (Worker, Daemon, Desktop, Web, Mobile).
 // No English prose in server responses: structured kinds + typed fields are localized on the client.
 
-import type { ComputerCert, Endorsement } from "./trust";
+import type { ComputerCert, Endorsement, UnlockRecord } from "./trust";
 
 export const CLOUD_E2E_ALG = "x25519-mlkem768-aes256gcm-v1" as const;
 export type CloudE2EAlgorithmId = typeof CLOUD_E2E_ALG;
@@ -179,6 +179,8 @@ export interface CloudAccountState {
     computers: CloudComputer[];
     /** the account's link touches: a browser checks them under its own passkey */
     endorsements: Endorsement[];
+    /** the account's touch unlocks in its browsers: a browser checks them under its own passkey too */
+    unlocks: UnlockRecord[];
     subscription: CloudSubscription;
     billingHistory: CloudBillingEvent[];
     mcpGrants: McpGrantSummary[];

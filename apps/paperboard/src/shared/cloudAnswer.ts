@@ -1,5 +1,5 @@
 import type { CloudAccountState } from "@mileniumhq/paperapi/cloud";
-import { computerCert, endorsements, bool, credentialId, id, int, list, nullable, object, oneOf, optional, publicKeyCose, text, type Codec } from "@mileniumhq/paperapi/cloud/trust";
+import { computerCert, endorsements, unlockRecords, bool, credentialId, id, int, list, nullable, object, oneOf, optional, publicKeyCose, text, type Codec } from "@mileniumhq/paperapi/cloud/trust";
 
 // The contract audit checks declared fields. Cloud can also return undeclared
 // fields in JSON, including inside the session metadata handed to the shell.
@@ -51,7 +51,7 @@ export const accountState: Codec<CloudAccountState> = object({
         createdAt: timestamp, planId: optional(planId), previousPlanId: optional(planId), amountCents: optional(int(-Number.MAX_SAFE_INTEGER)),
         currency: optional(oneOf("USD")), receiptUrl: optional(text(2048)),
     }), 1024),
-    endorsements, mcpGrants: grants, plans,
+    endorsements, unlocks: unlockRecords, mcpGrants: grants, plans,
 });
 export const changedState = object({ state: accountState });
 export const okAnswer = object({ ok: bool });
