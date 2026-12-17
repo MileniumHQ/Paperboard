@@ -312,6 +312,29 @@ describe("pairing two lists", () => {
 		expect(c.others()).toEqual(certs(a, b));
 	});
 
+	// Inventory: Security — a v0.5 computer's word is taken only for a first life, which any removal outranks.
+	// TODO(remove after v0.7): with the v0.5 word in Peers.admitted().
+	test("a computer that never heard of a removed one doesn't take a raised life of it on the word of one still on v0.5", async () => {
+		const [a, b, c, d] = [computer(1), computer(2), computer(3), computer(4)];
+		await pair(a, b);
+		await pair(a, c);
+		await settleAll(a, b, c);
+		// d pairs and is removed while c isn't listening; b, still on v0.5, heard of d but not of the removal
+		await pair(d, a);
+		await sync(b, a);
+		await a.peers.remove(d.cert);
+		const handed = await handedByV05(b);
+		const theirs = handed.find((l) => l.key === d.key)!;
+		const raised = { ...theirs, life: theirs.life + 1, count: theirs.count + 1000, value: { ...(theirs.value as object), vouches: {} } };
+		await c.peers.sync(tokenAt(b, c), [...handed.filter((l) => l !== theirs), raised], "127.0.0.1");
+		expect(c.others()).toEqual(certs(a, b));
+		// its first life is taken, and the removal ends it once c hears
+		await c.peers.sync(tokenAt(b, c), handed, "127.0.0.1");
+		expect(c.others()).toEqual(certs(a, b, d));
+		await sync(c, a);
+		expect(c.others()).toEqual(certs(a, b));
+	});
+
 	// Inventory: Security — removals heard in any order leave every computer with the same list.
 	test("a computer and the one it joined through, removed in either order, or two that remove each other, leave one list", async () => {
 		const [a, b, c, d, e] = [computer(1), computer(2), computer(3), computer(4), computer(5)];

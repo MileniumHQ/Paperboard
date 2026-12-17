@@ -1148,12 +1148,13 @@ export class Peers extends EventEmitter {
         // TODO(remove after v0.7): a v0.5 computer vouches for nobody, so one
         // it paired would never count here. A listed computer that hands its
         // lines over itself, vouching for none of them, is taken at its word
-        // for a computer this one has never had a line for: never for itself,
-        // nor for a new life of one, which still needs a vouch (it gets one
-        // once that computer updates), so a removal still holds.
+        // for a computer at its first life that this one has never had a line
+        // for: never for itself, nor for a later life, which still needs a
+        // vouch (it gets one once that computer updates), so a removal, which
+        // ends a life no lower, still holds.
         const unvouching = from !== undefined && listed.has(from)
             && !lines.some((line) => isComputerLine(line) && !line.gone && factsIn(line).vouches?.[from]);
-        const onItsWord = (line: SharedLine) => unvouching && printIn(line) !== from && !this.list.get(line.key);
+        const onItsWord = (line: SharedLine) => unvouching && line.life === 1 && printIn(line) !== from && !this.list.get(line.key);
         const counts = (line: SharedLine) => onItsWord(line) || Object.entries(factsIn(line).vouches ?? {}).some(([by, v]) =>
             listed.has(by) && this.vouched.has(vouchId(by, printIn(line), v)) && v.life === line.life && by !== printIn(line));
         const let_ = new Set<SharedLine>();
