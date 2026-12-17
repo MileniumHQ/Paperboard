@@ -48,7 +48,7 @@ const registration = object({
     challengeId: text(128), nonce: id, rp: object({ id: text(253), name: text(128) }),
     user: object({ id: b64([1, 64]), name: text(320), displayName: text(320) }), exclude: allow,
 });
-const login = object({ challengeId: text(128), nonce: id, rpId: text(253), allow: optional(allow) });
+const login = object({ challengeId: text(128), nonce: id, rpId: text(253) });
 const reauth = object({ challengeId: text(128), nonce: id, action: oneOf(...SENSITIVE_ACTIONS), rpId: text(253), allow });
 const consentAnswer = object({ redirectUrl: text(4096) });
 export interface OAuthConsentRequest {
@@ -173,7 +173,8 @@ export function createCloudApi(options: CloudApiOptions) {
             if (gen === generation) reset();
             return got;
         },
-        loginOptions: (email?: string) => request(login, "POST", "/v1/auth/passkey/login/options", { email }),
+        /** sign-in with a discoverable passkey, which says whose account it is */
+        loginOptions: () => request(login, "POST", "/v1/auth/passkey/login/options", {}),
         loginVerify: (challengeId: string, payload: WebAuthnAssertionPayload) =>
             state(() => request(changedState, "POST", "/v1/auth/passkey/login/verify", { challengeId, payload })),
         reauthOptions: (action: CloudSensitiveAction) => request(reauth, "POST", "/v1/auth/reauth/options", { action }),
