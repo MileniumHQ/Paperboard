@@ -165,14 +165,6 @@ export function createCloudApi(options: CloudApiOptions) {
             request(registration, "POST", "/v1/auth/passkey/register/options", body),
         registerVerify: (challengeId: string, name: string, payload: WebAuthnRegistrationPayload) =>
             state(() => request(changedState, "POST", "/v1/auth/passkey/register/verify", { challengeId, name, payload })),
-        /** an email-code session adds a passkey; Cloud ends that session, and the passkey signs in like any other */
-        recoveryPasskeyOptions: () => request(registration, "POST", "/v1/auth/recovery/passkey/options", {}),
-        recoveryPasskeyVerify: async (challengeId: string, name: string, payload: WebAuthnRegistrationPayload) => {
-            const gen = generation;
-            const got = await request(okAnswer, "POST", "/v1/auth/recovery/passkey/verify", { challengeId, name, payload });
-            if (gen === generation) reset();
-            return got;
-        },
         /** sign-in with a discoverable passkey, which says whose account it is */
         loginOptions: () => request(login, "POST", "/v1/auth/passkey/login/options", {}),
         loginVerify: (challengeId: string, payload: WebAuthnAssertionPayload) =>

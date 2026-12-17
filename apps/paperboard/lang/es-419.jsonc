@@ -1408,8 +1408,7 @@
         },
         "recovery": {
             "title": "Iniciaste sesión con un código por correo",
-            "body": "Aquí puedes administrar tu cuenta y tu facturación. ¿Perdiste tu llave de acceso? Agrega una nueva, inicia sesión con ella y vuelve a vincular tus computadoras desde la app de Paperboard.",
-            "passkeyAdded": "Llave de acceso agregada. Inicia sesión con ella.",
+            "body": "Aquí puedes administrar tu cuenta y tu facturación. Inicia sesión con una llave de acceso para llegar a tus computadoras y llaves de acceso.",
             "needsPasskey": "Inicia sesión con una llave de acceso para hacer esto"
         },
         "errors": {
