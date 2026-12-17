@@ -2,9 +2,10 @@
     height: var(--paperboard-settings-height);
 }
 
+/* a page of its own fills the window: the root around it only has a minimum
+   height, which the side menu's own height can't fill */
 .pageLayout {
-    flex: 1;
-    min-height: 0;
+    height: 100dvh;
 }
 
 .banner {
