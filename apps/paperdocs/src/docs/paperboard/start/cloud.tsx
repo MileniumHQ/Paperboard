@@ -27,10 +27,13 @@ export default function CloudDoc() {
             <PaperText preset="subheader" as="h2" id="link">Linking computers</PaperText>
             <PaperText preset="body" as="p">
                 Signing in links the computer you sign in on, with the same passkey, and every computer paired with it links too. Paired computers are always linked together: a computer you pair later links as it joins, and one you remove from your computers is unlinked.
-                Your computers trust only the passkeys they were linked with. To give another passkey access, sign out of the desktop app and sign back in with that passkey. After you remove a computer, select <b>Sign in again</b> in <b>Account</b> › <b>Computers</b> to restore browser access.
+                Your computers trust only the passkeys they were linked with. To give another passkey access, sign out of the desktop app and sign back in with that passkey.
             </PaperText>
             <PaperText preset="body" as="p">
                 In the desktop app, unlinking from <PaperCode>Account</PaperCode> › <PaperCode>Computers</PaperCode> unlinks a computer and every computer paired with it. Nothing on them is removed.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                Add, rename and remove computers in the desktop app. Paperboard on the web shows them, but can't change them.
             </PaperText>
             <PaperText preset="body" as="p">
                 Paired computers linked to the same account exchange encryption keys when they reach each other on your network.
@@ -52,7 +55,7 @@ export default function CloudDoc() {
             <PaperTextList>
                 <li><PaperCode>Account</PaperCode>: your email, signing out, and deleting the account.</li>
                 <li><PaperCode>Subscription</PaperCode> and <PaperCode>Billing</PaperCode>: your plan, your card, and every charge with its receipt.</li>
-                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and unlinking them. <PaperCode>Ask for passkey again</PaperCode> makes every browser that opened your computers, this one too, use your passkey to open them again.</li>
+                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and, in the desktop app, unlinking them. <PaperCode>Ask for passkey again</PaperCode> makes every browser that opened your computers, this one too, use your passkey to open them again.</li>
                 <li><PaperCode>Devices</PaperCode>: everywhere you're signed in. Rename one, sign it out, or sign out all others.</li>
                 <li><PaperCode>Passkeys</PaperCode>: add, rename and remove them. Your last passkey can't be removed.</li>
                 <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your Paperboard. Choose a computer and an expiry when you approve an app. Revoke access from the desktop app on any paired computer.</li>
