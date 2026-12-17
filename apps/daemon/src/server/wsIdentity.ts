@@ -89,6 +89,8 @@ export class SocketIdentity {
     // relay-only socket (remote-served panel): may tunnel to this one
     // computer and nothing else. Null = an ordinary principal.
     relayTo: string | null = null;
+    // narrowed to what Paperboard Cloud may ask (auth:cloud): for good, whatever is granted after
+    viaCloud = false;
 
     constructor(
         private ws: WebSocket,

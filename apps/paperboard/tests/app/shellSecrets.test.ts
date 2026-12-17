@@ -13,14 +13,18 @@ const SECRETS = [
     // where the Cloud account is signed in: names and times, never a token
     "call cloud:state.session",
     "call cloud:state.sessions",
+    "call cloud:state.computers.certs",
+    "call cloud:state.mcpGrants.credentialId",
     "call cloud:action.state.session",
     "call cloud:action.state.sessions",
-    "call cloud:linkMesh.state.session",
-    "call cloud:linkMesh.state.sessions",
+    "call cloud:action.state.computers.certs",
+    "call cloud:action.state.mcpGrants.credentialId",
     // a panel's own sign-in redirect, carrying its code, handed to that panel's frame
     "call panel-loopback-redirect.url",
     "push cloud-state-changed.session",
     "push cloud-state-changed.sessions",
+    "push cloud-state-changed.computers.certs",
+    "push cloud-state-changed.mcpGrants.credentialId",
 ];
 // what a field holding a credential is called
 const SECRET_NAME = /token|secret|password|passphrase|cookie|credential|private|cert|apikey|session/i;
@@ -89,7 +93,8 @@ test("the secrets the shell contract hands the renderer are exactly the ones it 
 test("Cloud account answers reject extra credentials even inside session metadata", () => {
     const session = { id: "desktop", passkeyId: null, current: true };
     expect(() => checkCloudAnswer({ session, sessions: [session] })).not.toThrow();
-    for (const field of ["token", "sessionToken", "pollToken", "daemonToken", "meshSecret"]) {
+    expect(() => checkCloudAnswer({ mcpGrants: [{ credentialId: "public" }] })).not.toThrow();
+    for (const field of ["credentialId", "token", "sessionToken", "pollToken", "daemonToken", "meshSecret"]) {
         const bad = { ...session, [field]: "forbidden" };
         for (const answer of [bad, { session: bad }, { state: { sessions: [bad] } }]) {
             expect(() => checkCloudAnswer(answer)).toThrow("Unexpected credential");

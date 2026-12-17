@@ -1,8 +1,10 @@
 // The list every paired computer holds: which line stands, and how two lists
 // become one when their computers pair.
 import { afterEach, describe, expect, jest, test } from "bun:test";
+import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { vouch, vouchKey } from "@mileniumhq/paperapi/cloud/trust";
 import { readParams, type SharedLine } from "@mileniumhq/paperapi/protocol";
 import { computerKey, printOf } from "../src/peers/computerLine";
 import { selectNetworkIp } from "../src/core/util";
@@ -12,8 +14,10 @@ import { PanelSync } from "../src/peers/panelSync";
 import { PanelKeeper } from "../src/peers/panelKeeper";
 import { PaperCraneEngine } from "../src/engine/index";
 import { SharedList } from "../src/peers/sharedList";
+import { isVouchLine, vouchLineKey } from "../src/peers/vouchLine";
 import { proveCode } from "../src/security/pairingCode";
 import { PaperCraneAuth } from "../src/security/auth";
+import { peerTokens } from "../src/peers/peerToken";
 import { loadOrCreateTlsIdentity } from "../src/security/tlsIdentity";
 import { dataDir, tempDir } from "testkit/fs";
 import { waitFor } from "testkit/wait";
@@ -32,6 +36,25 @@ describe("the shared list", () => {
 		expect(one.get("note/a")).toEqual(two.get("note/a")!);
 		expect(one.get("note/a")!.value).toBe("same count, other writer");
 		expect(one.get("later/b")!.value).toEqual({ a: ["kept as it came"] });
+	});
+
+	// Inventory: Data loss — changes made as one reach the disk together, or not at all.
+	test("an edit saves its changes once, and none of them when it throws", () => {
+		const file = path.join(tempDir(), "shared.json");
+		const one = new SharedList(file, () => true);
+		one.start("note/a", 1, "x");
+		one.edit(() => {
+			one.start("note/b", 2, "x");
+			one.end("note/a", "x");
+			expect(new SharedList(file, () => true).all().map((l) => l.key)).toEqual(["note/a"]);
+		});
+		expect(new SharedList(file, () => true).get("note/a")).toMatchObject({ gone: true });
+		expect(() => one.edit(() => {
+			one.start("note/a", 3, "x");
+			throw new Error("crashed");
+		})).toThrow("crashed");
+		expect(one.get("note/a")).toMatchObject({ gone: true });
+		expect(new SharedList(file, () => true).get("note/a")).toMatchObject({ gone: true });
 	});
 
 	// Inventory: Security — a line taken out stays out, however new what a computer that missed it says.
@@ -110,13 +133,20 @@ describe("pairing two lists", () => {
 	/** one hands its lines to the other, and hears what that one knows */
 	async function sync(from: Computer, to: Computer): Promise<void> {
 		const token = from.peers.peers().peers.find((p) => p.cert === to.cert)!.token;
-		const { lines } = await from.peers.invite();
+		await from.peers.invite();
+		const lines = await from.peers.sharedLines();
 		const removed = to.peers.removedLine(token);
-		const answer = removed ? { lines: [removed] } : to.peers.sync(token, lines, "127.0.0.1");
+		const answer = removed ? { lines: [removed] } : await to.peers.sync(token, lines, "127.0.0.1");
 		await new Promise((resolve) => setImmediate(resolve));
-		(from.peers as unknown as { take(lines: SharedLine[]): void }).take(answer.lines);
+		await from.peers.mergeSharedLines(answer.lines);
 	}
 	const certs = (...of: Computer[]) => of.map((c) => c.cert).sort();
+	/** every computer syncs with each one it lists, until a round changes nothing */
+	async function settleAll(...computers: Computer[]): Promise<void> {
+		for (let round = 0; round < 6; round++) {
+			for (const from of computers) for (const to of computers) if (from !== to && from.others().includes(to.cert)) await sync(from, to);
+		}
+	}
 
 	// Inventory: Security — each computer is let in by exactly the others, with what both work out.
 	test("two groups become one, each letting in the others", async () => {
@@ -177,6 +207,214 @@ describe("pairing two lists", () => {
 		expect(b.others()).toEqual([]);
 	});
 
+	// Inventory: Security — a removed computer can't put itself back, however high it counts its own line.
+	test("a removed computer that raises its own line at one that hasn't heard stays removed everywhere", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		await sync(c, a);
+		expect(c.others()).toEqual(certs(a, b));
+		await a.peers.remove(b.cert);
+		// b hasn't heard, and hands c its own line one life on, as new as it likes
+		const own = (await b.peers.sharedLines()).find((l) => l.key === b.key)!;
+		const raised = { ...own, life: own.life + 1, count: own.count + 1000 };
+		const token = b.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
+		await c.peers.sync(token, [raised], "127.0.0.1");
+		await sync(c, a);
+		await sync(a, c);
+		expect(a.others()).toEqual(certs(c));
+		expect(c.others()).toEqual(certs(a));
+	});
+
+	// Inventory: Security — only a listed computer's word lets one back in: not its own, nor one from outside the list.
+	test("a removed computer's line vouched for by itself or by a computer that isn't listed stays removed", async () => {
+		const [a, b, c, outsider] = [computer(1), computer(2), computer(3), computer(4)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		await sync(c, a);
+		await a.peers.remove(b.cert);
+		const handed = await b.peers.sharedLines();
+		const own = handed.find((l) => l.key === b.key)!;
+		// its vouches for the others still go along, as an updated computer's do
+		const others = handed.filter(isVouchLine);
+		expect(others.some((l) => l.by === printOf(b.cert))).toBe(true);
+		const life = own.life + 1;
+		const signed = async (by: Computer): Promise<SharedLine> => line({ key: vouchLineKey(printOf(b.cert), printOf(by.cert)), by: printOf(by.cert), life, value: {
+			sig: await vouch(await vouchKey(new Uint8Array(crypto.createPrivateKey(loadOrCreateTlsIdentity(by.dir).key).export({ type: "pkcs8", format: "der" }))), printOf(b.cert), life),
+		} });
+		const raised = { ...own, life, count: own.count + 1000 };
+		// the outsider's own line comes along, so its certificate is known
+		const outsiderLine = (await outsider.peers.invite()).lines.find((l) => l.key === outsider.key)!;
+		const token = b.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
+		await c.peers.sync(token, [raised, ...others, await signed(b), await signed(outsider), outsiderLine], "127.0.0.1");
+		expect(c.others()).toEqual(certs(a, b));
+		await sync(c, a);
+		await sync(a, c);
+		expect(a.others()).toEqual(certs(c));
+		expect(c.others()).toEqual(certs(a));
+	});
+
+	// Inventory: Security — removing a computer that vouched for others leaves them listed, and their vouches still count.
+	test("removing the computer another joined through leaves that one listed, and those it brings are let in", async () => {
+		const [a, b, c, d, e] = [computer(1), computer(2), computer(3), computer(4), computer(5)];
+		await pair(a, b);
+		await pair(c, a);
+		await sync(b, a);
+		// d joins through c, which is the only one that vouched for it so far
+		await pair(d, c);
+		await sync(c, a);
+		await sync(b, a);
+		expect(b.others()).toEqual(certs(a, c, d));
+		await a.peers.remove(c.cert);
+		await sync(b, a);
+		await sync(d, a);
+		expect(b.others()).toEqual(certs(a, d));
+		// e joins through d: the others let it in on d's word
+		await pair(e, d);
+		await sync(d, b);
+		await sync(a, b);
+		expect(b.others()).toEqual(certs(a, d, e));
+		expect(a.others()).toEqual(certs(b, d, e));
+	});
+
+	// Inventory: Data loss — what a person calls a computer isn't undone by another computer vouching for it meanwhile.
+	test("a computer renamed on one while another vouches for it keeps its new name everywhere", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		// b vouches for c, on top of changes of its own that count further, and a names c before it hears
+		b.peers.setIcon(undefined, "monogram:B");
+		b.peers.setIcon(undefined, null);
+		b.peers.setIcon(undefined, "monogram:B");
+		await b.peers.sharedLines();
+		a.peers.rename(c.cert, "Workshop");
+		await settleAll(a, b, c);
+		expect([a, b].map((x) => x.peers.peers().peers.find((p) => p.cert === c.cert)!.name)).toEqual(["Workshop", "Workshop"]);
+		expect(c.peers.ownName()).toBe("Workshop");
+	});
+
+	/** what a v0.5 computer hands over: its lines, with no vouch of its own among them */
+	async function handedByV05(from: Computer): Promise<SharedLine[]> {
+		const own = printOf(from.cert);
+		return (await from.peers.sharedLines()).filter((line) => !(isVouchLine(line) && line.by === own));
+	}
+	const tokenAt = (from: Computer, to: Computer) => from.peers.peers().peers.find((p) => p.cert === to.cert)!.token;
+
+	// Inventory: Updates — a computer a v0.5 one paired is listed by the updated ones on that one's word, and only that one's.
+	// TODO(remove after v0.7): with the v0.5 word in Peers.admitted().
+	test("a computer paired through one still on v0.5 is let in by those that updated, when that one hands it over itself", async () => {
+		const [a, b, c, d] = [computer(1), computer(2), computer(3), computer(4)];
+		await pair(a, b);
+		await pair(a, c);
+		await settleAll(a, b, c);
+		// b, still on v0.5, pairs d
+		await pair(b, d);
+		const handed = await handedByV05(b);
+		// nobody's word, through Cloud, lets it in
+		await c.peers.mergeSharedLines(handed);
+		expect(c.others()).toEqual(certs(a, b));
+		await c.peers.sync(tokenAt(b, c), handed, "127.0.0.1");
+		expect(c.others()).toEqual(certs(a, b, d));
+		// and c vouches for it to the rest
+		await sync(c, a);
+		expect(a.others()).toEqual(certs(b, c, d));
+	});
+
+	// Inventory: Security — a v0.5 computer's word never brings back a computer that was removed.
+	// TODO(remove after v0.7): with the v0.5 word in Peers.admitted().
+	test("a computer still on v0.5 that hasn't heard of a removal doesn't bring the removed one back", async () => {
+		const [a, b, c, d] = [computer(1), computer(2), computer(3), computer(4)];
+		await pair(a, b);
+		await pair(a, c);
+		await pair(a, d);
+		await settleAll(a, b, c, d);
+		await a.peers.remove(d.cert);
+		await sync(c, a);
+		expect(c.others()).toEqual(certs(a, b));
+		// b hasn't heard, and hands c d's line one life on, as d raised it there
+		const handed = await handedByV05(b);
+		const theirs = handed.find((l) => l.key === d.key)!;
+		const raised = { ...theirs, life: theirs.life + 1, count: theirs.count + 1000 };
+		await c.peers.sync(tokenAt(b, c), [...handed.filter((l) => l !== theirs), raised], "127.0.0.1");
+		expect(c.others()).toEqual(certs(a, b));
+		await sync(c, a);
+		await sync(a, c);
+		expect(a.others()).toEqual(certs(b, c));
+		expect(c.others()).toEqual(certs(a, b));
+	});
+
+	// Inventory: Security — a v0.5 computer's word is taken only for a first life, which any removal outranks.
+	// TODO(remove after v0.7): with the v0.5 word in Peers.admitted().
+	test("a computer that never heard of a removed one doesn't take a raised life of it on the word of one still on v0.5", async () => {
+		const [a, b, c, d] = [computer(1), computer(2), computer(3), computer(4)];
+		await pair(a, b);
+		await pair(a, c);
+		await settleAll(a, b, c);
+		// d pairs and is removed while c isn't listening; b, still on v0.5, heard of d but not of the removal
+		await pair(d, a);
+		await sync(b, a);
+		await a.peers.remove(d.cert);
+		const handed = await handedByV05(b);
+		const theirs = handed.find((l) => l.key === d.key)!;
+		const raised = { ...theirs, life: theirs.life + 1, count: theirs.count + 1000 };
+		await c.peers.sync(tokenAt(b, c), [...handed.filter((l) => l !== theirs), raised], "127.0.0.1");
+		expect(c.others()).toEqual(certs(a, b));
+		// its first life is taken, and the removal ends it once c hears
+		await c.peers.sync(tokenAt(b, c), handed, "127.0.0.1");
+		expect(c.others()).toEqual(certs(a, b, d));
+		await sync(c, a);
+		expect(c.others()).toEqual(certs(a, b));
+	});
+
+	// Inventory: Security — removals heard in any order leave every computer with the same list.
+	test("a computer and the one it joined through, removed in either order, or two that remove each other, leave one list", async () => {
+		const [a, b, c, d, e] = [computer(1), computer(2), computer(3), computer(4), computer(5)];
+		await pair(a, b);
+		await pair(c, a);
+		await pair(d, a);
+		await pair(e, d);
+		await settleAll(a, b, c, d, e);
+		expect(b.others()).toEqual(certs(a, c, d, e));
+		// a takes out d and then e, which joined through it; b takes them out the other way round
+		await a.peers.remove(d.cert);
+		await a.peers.remove(e.cert);
+		await b.peers.remove(e.cert);
+		await b.peers.remove(d.cert);
+		await settleAll(a, b, c, d, e);
+		expect([a.others(), b.others(), c.others()]).toEqual([certs(b, c), certs(a, c), certs(a, b)]);
+		expect([d.others(), e.others()]).toEqual([[], []]);
+		// and b and c each take the other out: whichever a hears first stands, everywhere
+		await b.peers.remove(c.cert);
+		await c.peers.remove(b.cert);
+		await settleAll(a, b, c);
+		const [kept, out] = a.others().includes(b.cert) ? [b, c] : [c, b];
+		expect([a.others(), kept.others(), out.others()]).toEqual([certs(kept), certs(a), []]);
+	});
+
+	// Inventory: Data loss — a pairing stopped half way doesn't count as a removal when the two pair again.
+	test("a computer whose pairing stopped after the other took it in pairs again and keeps its others", async () => {
+		const [a, b, q] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await sync(b, a);
+		const { lines, cert } = await a.peers.invite();
+		q.peers.join(cert, lines, "127.0.0.1");
+		// a never kept q, and asked it to forget a
+		q.peers.leaves(peerTokens(loadOrCreateTlsIdentity(a.dir), q.cert).theirs);
+		expect(q.others()).not.toContain(a.cert);
+		// a doesn't leave b on the way, not even for a moment
+		const seen: string[][] = [];
+		a.peers.on("change", () => seen.push(a.others()));
+		await pair(a, q);
+		expect(seen.filter((others) => !others.includes(b.cert))).toEqual([]);
+		expect(a.others()).toEqual(certs(b, q));
+		await settleAll(a, b, q);
+		expect(b.others()).toEqual(certs(a, q));
+		expect(q.others()).toEqual(certs(a, b));
+	});
+
 	test("a computer named before it pairs keeps the name, and pairs under it", async () => {
 		const [a, b] = [computer(1), computer(2)];
 		a.peers.rename(undefined, "Office");
@@ -187,6 +425,45 @@ describe("pairing two lists", () => {
 		a.peers.stop();
 		const again = computer(1, a.dir);
 		expect(again.peers.computers().find((c) => c.isThis)?.name).toBe("Office");
+	});
+
+	// Inventory: Security — a computer removed while another was off isn't let in there before that one asked the others.
+	test("a starting computer lets no other in until its first round asked them what they know", async () => {
+		const [a, b] = [computer(1), computer(2)];
+		await pair(a, b);
+		const presented = b.peers.peers().peers.find((p) => p.cert === a.cert)!.token;
+		// a panel's token b was given through its own, which a removal of b takes back with it
+		const given = a.auth.issuePanelToken("test.held", presented);
+		a.peers.stop();
+		const again = computer(1, a.dir);
+		for (const token of [presented, given]) {
+			expect(again.auth.matchToken(token)).toBeNull();
+			expect(again.auth.isHeldPeer(token)).toBe(true);
+		}
+		await again.peers.start();
+		// b is asked (and is off): then it is let in, with the tokens it had
+		await waitFor("the first round to be over", () => again.auth.matchToken(presented) !== null);
+		expect(again.auth.isHeldPeer(presented)).toBe(false);
+		expect(again.auth.matchToken(given)?.panelId).toBe("test.held");
+		// b, and the panel's token it was given
+		expect(again.letsIn()).toBe(2);
+	});
+
+	// Inventory: Security — a removal counts as heard only once the other kept it.
+	test("a computer that can't keep what it's handed says so, and isn't counted as told", async () => {
+		const [a, b, c] = [computer(1), computer(2), computer(3)];
+		await pair(a, b);
+		await pair(a, c);
+		await sync(b, a);
+		void a.peers.remove(b.cert); // quiet: only its lines are handed on here, by hand
+		// c's list can't be written: a's lines, the removal of b among them, aren't kept there
+		const file = path.join(c.dir, "shared.json");
+		fs.rmSync(file);
+		fs.mkdirSync(file);
+		const token = a.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
+		const { lines } = await a.peers.invite();
+		await expect(c.peers.sync(token, lines, "127.0.0.1")).rejects.toThrow();
+		expect(c.others()).toEqual(certs(a, b));
 	});
 
 	test("a removed computer hears it from any other, and is let in by none", async () => {

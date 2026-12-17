@@ -63,10 +63,7 @@ export const peersRpc = rpcModule({
         own(ctx, action).rename(cert, name);
         return { success: true };
     },
-    "peer:remove": ({ cert }, ctx, action) => {
-        own(ctx, action).remove(cert);
-        return { success: true };
-    },
+    "peer:remove": ({ cert }, ctx, action) => own(ctx, action).remove(cert),
     "peer:moved": ({ cert, host, address, port }, ctx, action) => {
         own(ctx, action).moved(cert, { host, address, port });
         return { success: true };
@@ -78,9 +75,9 @@ export const peersRpc = rpcModule({
         peers.spent(token);
         return answer;
     },
-    "peer:sync": ({ lines, cloud }, ctx, action) => {
+    "peer:sync": ({ lines }, ctx, action) => {
         const { peers, token } = paired(ctx, action);
-        return peers.sync(token, lines, ctx.remoteAddress, cloud);
+        return peers.sync(token, lines, ctx.remoteAddress);
     },
     "peer:panels": ({ fingerprints }, ctx, action) => {
         const { peers, token } = paired(ctx, action);

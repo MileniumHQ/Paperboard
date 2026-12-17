@@ -65,10 +65,20 @@ export default function AccountSection() {
 
             <PaperSectionHeader icon="warning" title={t("account.dangerZone")} />
             <PaperSettingList autoHeight>
-                <PaperSettingItem title={t("account.delete")} description={recovery() ? t("account.recovery.needsPasskey") : t("account.deleteHint")}>
-                    <PasskeyButton action="delete_account" variant="danger" failure={t("account.deleteFailed")} webPath="/account#account" onPress={() => setDeleting(true)} icon="delete_forever">
-                        {t("account.delete")}
-                    </PasskeyButton>
+                <PaperSettingItem title={t("account.delete")} description={t("account.deleteHint")}>
+                    <Show
+                        when={recovery()}
+                        fallback={
+                            <PasskeyButton action="delete_account" variant="danger" failure={t("account.deleteFailed")} webPath="/account#account" onPress={() => setDeleting(true)} icon="delete_forever">
+                                {t("account.delete")}
+                            </PasskeyButton>
+                        }
+                    >
+                        <PaperButton size="small" variant="danger" onClick={() => setDeleting(true)}>
+                            <PaperIcon>delete_forever</PaperIcon>
+                            {t("account.delete")}
+                        </PaperButton>
+                    </Show>
                 </PaperSettingItem>
             </PaperSettingList>
 
@@ -81,6 +91,12 @@ export default function AccountSection() {
                 danger
                 onConfirm={async () => {
                     const api = account.host.api!;
+                    // an email code was just entered, and may be all someone without their passkeys has
+                    if (recovery()) {
+                        await api.deleteAccount();
+                        account.onSignedOut();
+                        return true;
+                    }
                     const went = await withPasskey(account, "delete_account", (token) => api.deleteAccount(token));
                     if (went) account.onSignedOut();
                     return went;

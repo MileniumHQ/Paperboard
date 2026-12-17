@@ -1,5 +1,6 @@
 // Tunnels from one RPC socket to paired remotes: the upstream handshake
-// (auth, then a scope grant for a panel socket), the heartbeat that notices
+// (auth, then auth:cloud for a socket Cloud opened, then a scope grant for a
+// panel socket), the heartbeat that notices
 // a remote gone quiet, and forwarding frames both ways.
 import * as path from "path";
 import { WebSocket } from "ws";
@@ -41,7 +42,7 @@ interface Tunnel {
 }
 
 /** The tunnels of one socket. handleFrame answers tunnel frames; closeAll ends them silently. */
-export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: TunnelOptions) {
+export function socketTunnels(ws: WebSocket, identity: Pick<SocketIdentity, "authenticated" | "panelId" | "relayTo" | "viaCloud">, options: TunnelOptions) {
     // tunnels to paired remotes, keyed by tunnel id
     const tunnels = new Map<string, Tunnel>();
 
@@ -117,7 +118,8 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
         // when it is unambiguous — with two remotes sharing a name,
         // first-match-wins could tunnel to the wrong machine, so refuse
         // instead of guessing.
-        const candidates = readRemotes(options.remotesFile ?? path.join(getLocalDir(), "paired_computers.json")).filter(
+        // a Cloud session reaches the mesh's computers by id, never one only the app paired
+        const candidates = identity.viaCloud ? [] : readRemotes(options.remotesFile ?? path.join(getLocalDir(), "paired_computers.json")).filter(
             (r) => r.id === computerId || r.name === computerId,
         );
         const entry =
@@ -143,7 +145,7 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
             const timer = setTimeout(() => closeTunnel(tunnelId, { reason: "Remote authentication timed out" }), HANDSHAKE_TIMEOUT_MS);
             timer.unref?.();
             const tunnel: Tunnel = { socket: null, dial, ready: false, timer };
-            let handshake: "auth" | "scope" | "ready" = "auth";
+            let handshake: "auth" | "cloud" | "scope" | "ready" = "auth";
             tunnels.set(tunnelId, tunnel);
             // the upstream, once one of the computer's addresses answered with its certificate
             const attach = (upstream: WebSocket) => {
@@ -175,6 +177,13 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
                     tunnel.heartbeat.unref?.();
                     ws.send(JSON.stringify({ type: "tunnel-open", id: tunnelId }));
                 };
+                // The paired host GRANTS a narrower socket identity. No
+                // host credential is delivered to the panel or its tunnel.
+                const scope = () => {
+                    if (!identity.panelId) return opened();
+                    handshake = "scope";
+                    upstream.send(JSON.stringify({ id: "__tunnel-scope", action: "auth:scope", params: { panelId: identity.panelId } }));
+                };
                 upstream.on("message", (data) => {
                     if (!tunnels.has(tunnelId) || upstream.readyState !== WebSocket.OPEN) return;
                     try {
@@ -183,14 +192,21 @@ export function socketTunnels(ws: WebSocket, identity: SocketIdentity, options: 
                             if (handshake !== "auth") return;
                             if (m.error) {
                                 closeTunnel(tunnelId, { reason: "auth-failed" });
-                            } else if (identity.panelId) {
-                                handshake = "scope";
-                                // The paired host GRANTS a narrower socket identity. No
-                                // host credential is delivered to the panel or its tunnel.
-                                upstream.send(JSON.stringify({ id: "__tunnel-scope", action: "auth:scope", params: { panelId: identity.panelId } }));
+                            } else if (identity.viaCloud) {
+                                // the peer token signs in as this host: a Cloud session's tunnel narrows
+                                // it, for good, to what Cloud may ask, before anything else is sent
+                                handshake = "cloud";
+                                upstream.send(JSON.stringify({ id: "__tunnel-cloud", action: "auth:cloud" }));
                             } else {
-                                opened();
+                                scope();
                             }
+                            return;
+                        }
+                        if (m?.id === "__tunnel-cloud") {
+                            if (handshake !== "cloud") return;
+                            // a computer too old to narrow is never reached as itself
+                            if (m.result?.success === true) scope();
+                            else closeTunnel(tunnelId, { reason: `Remote Cloud narrowing failed: ${m.error ?? "no answer"}` });
                             return;
                         }
                         if (m?.id === "__tunnel-scope") {

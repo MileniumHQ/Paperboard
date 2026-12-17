@@ -248,7 +248,7 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
     // network that brings no credential gets the pre-auth size, for good.
     const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer, network: boolean, done: (ws: WebSocket) => void) => {
         const presented = req.headers[UPGRADE_TOKEN_HEADER];
-        if (!network || auth.noAuth || (typeof presented === "string" && auth.matchToken(presented))) {
+        if (!network || auth.noAuth || (typeof presented === "string" && (auth.matchToken(presented) || auth.isHeldPeer(presented)))) {
             wss.handleUpgrade(req, socket, head, done);
             return;
         }
@@ -298,23 +298,20 @@ function createListeners(config: DaemonConfig, engine: PaperCraneEngine, auth: P
     blockSecretsFor(engine, () => new BlockSecrets(() => peers.ownId())).open(peers);
     const keeper = new PanelKeeper({ peers, engine, onRemoved: (panelId) => problemsFor(engine).clear(panelId) });
     mcp = blocksMcpFor(engine, () => blocksMcp(blocksTools(daemonComputers(engine, peers))));
-    cloud = new DaemonCloud({
-        dir: getLocalDir(),
-        peers,
-        mcp,
-        getLocalEndpoint: () => {
-            const addr = (localServer ?? server).address();
-            const localPort = addr && typeof addr === "object" ? addr.port : 0;
-            return { port: localPort, token: staticToken };
-        },
-    });
-    setupWebSocketServer(wss, engine, auth, {
+    const { openRemoteChannel } = setupWebSocketServer(wss, engine, auth, {
         remotesFile: config.options.remotesFile,
         staticToken,
         peers,
         keeper,
         networkOpen: () => network.current() !== null,
         exitForUpdate,
+    });
+    cloud = new DaemonCloud({
+        dir: getLocalDir(),
+        peers,
+        mcp,
+        panelsDir: engine.resolvePath("panels"),
+        openRemoteChannel,
     });
     return { server, localServer, wss, network, peers, keeper, cloud };
 }

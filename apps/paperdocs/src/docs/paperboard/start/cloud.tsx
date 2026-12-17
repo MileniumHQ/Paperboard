@@ -17,17 +17,23 @@ export default function CloudDoc() {
             <PaperText preset="subheader" as="h2" id="sign-in">Sign in</PaperText>
             <PaperText preset="body" as="p">
                 Choose <PaperCode>Account</PaperCode> beside Settings at the bottom of Paperboard, then <PaperCode>Sign in</PaperCode>.
-                Your browser opens app.paperboard.dev and Paperboard shows a code. Approve only if the browser shows the same code.
+                Your browser opens app.paperboard.dev and Paperboard shows a code. Approve only if the browser shows the same code. Keep the sign-in link private. Closing the sign-in window cancels the request.
             </PaperText>
             <PaperText preset="body" as="p">
                 There is no password. You sign in with a passkey: your phone, your computer's fingerprint or face sign-in, or a security key.
                 A new account starts with your email, a code sent to it, and a passkey.
             </PaperText>
 
-            <PaperText preset="subheader" as="h2" id="link">Link a computer</PaperText>
+            <PaperText preset="subheader" as="h2" id="link">Linking computers</PaperText>
             <PaperText preset="body" as="p">
-                On the computer you want to reach, choose <PaperCode>Account</PaperCode> › <PaperCode>Computers</PaperCode> › <PaperCode>Link this computer</PaperCode>.
-                Confirm with your passkey. This computer trusts only the passkey you use here. Adding a passkey to your account doesn't give it access to this computer.
+                Signing in links the computer you sign in on, with the same passkey, and every computer paired with it links too. Paired computers are always linked together: a computer you pair later links as it joins, and one you remove from your computers is unlinked.
+                Your computers trust only the passkeys they were linked with. To give another passkey access, sign out of the desktop app and sign back in with that passkey.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                In the desktop app, unlinking from <PaperCode>Account</PaperCode> › <PaperCode>Computers</PaperCode> unlinks a computer and every computer paired with it. Nothing on them is removed.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                Add, rename and remove computers in the desktop app. Paperboard on the web shows them, but can't change them.
             </PaperText>
             <PaperText preset="body" as="p">
                 Paired computers linked to the same account exchange encryption keys when they reach each other on your network.
@@ -49,18 +55,21 @@ export default function CloudDoc() {
             <PaperTextList>
                 <li><PaperCode>Account</PaperCode>: your email, signing out, and deleting the account.</li>
                 <li><PaperCode>Subscription</PaperCode> and <PaperCode>Billing</PaperCode>: your plan, your card, and every charge with its receipt.</li>
-                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and linking or unlinking one.</li>
+                <li><PaperCode>Computers</PaperCode>: the computers linked to your account, and, in the desktop app, unlinking them. <PaperCode>Ask for passkey again</PaperCode> makes every browser that opened your computers, this one too, use your passkey to open them again.</li>
                 <li><PaperCode>Devices</PaperCode>: everywhere you're signed in. Rename one, sign it out, or sign out all others.</li>
                 <li><PaperCode>Passkeys</PaperCode>: add, rename and remove them. Your last passkey can't be removed.</li>
-                <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your Paperboard. Revoke one to cut it off.</li>
+                <li><PaperCode>Connected apps</PaperCode>: the AI apps you let use your Paperboard. Choose a computer and an expiry when you approve an app. Revoke access from the desktop app on any paired computer.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
-                Changing your email, deleting your account, and adding or removing passkeys ask for a passkey, so in the desktop app they open in your browser.
+                Changing your email, deleting your account, adding or removing passkeys, and asking every browser for your passkey again ask for a passkey, so in the desktop app they open in your browser.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="lost-passkey">Lost your passkeys</PaperText>
             <PaperText preset="body" as="p">
-                On app.paperboard.dev, choose to recover your account and enter your email. With the code it sends you, you can manage your subscription and billing, but not your passkeys.
+                On app.paperboard.dev, choose to recover your account and enter your email. With the code it sends you, you can manage your subscription and billing, or delete your account, but not manage your passkeys.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                Email can't replace a lost passkey. Add a second one in <PaperCode>Account</PaperCode> › <PaperCode>Passkeys</PaperCode> while you still have your first.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="delete">Delete your account</PaperText>

@@ -41,15 +41,17 @@
 #                    tests, build
 #     scripts        root dev/publish scripts: typecheck, tests
 #     blocks botcreator builder drive gameserver terminal   first-party panels
-#     global         repo-wide checks (changelog-existence, todo-expiry)
+#     global         repo-wide checks (changelog-existence, todo-expiry,
+#                    trust-door)
 #     platform       the cross-platform suites only: each `tests/platform` or
 #                    `test/platform` directory below. CI runs this on every
 #                    release target other than linux-x64, which runs it as
 #                    part of the full suites (the full gate skips it).
 #   e.g. `bun run gate terminal`, `bun run gate paperapi paperui`
 #
-# Repo-wide checks (changelog-existence, todo-expiry) run in the full gate or
-# when `global` is named; any other filtered run is about the named targets.
+# Repo-wide checks (changelog-existence, todo-expiry, trust-door) run in the
+# full gate or when `global` is named; any other filtered run is about the
+# named targets.
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -209,6 +211,7 @@ gstep daemon "supervisor format and vet (linux, macOS, Windows)" supervisor_vet
 gstep daemon "supervisor tests" run_in "$ROOT/apps/daemon/supervisor" go test -count=1 ./...
 gstep daemon "daemon code check" run_in "$ROOT" bun scripts/gate/check-solid.ts apps/daemon/src apps/daemon/test
 gstep daemon "daemon strings" run_in "$ROOT" bun scripts/gate/check-strings.ts apps/daemon
+gstep daemon "daemon trust door" run_in "$ROOT" bun scripts/gate/check-trust-door.ts
 
 # ── Paperboard app: node + web + tests typechecks, full suite, lint ──
 gstep paperboard "paperboard typecheck:node" run_in "$ROOT/apps/paperboard" bun run typecheck:node
@@ -218,6 +221,7 @@ gstep paperboard "paperboard tests" run_in "$ROOT/apps/paperboard" bun run test
 gstep paperboard "paperboard lint" run_in "$ROOT/apps/paperboard" bunx biome lint
 gstep paperboard "paperboard code check" run_in "$ROOT" bun scripts/gate/check-solid.ts apps/paperboard/src apps/paperboard/tests apps/paperboard/scripts apps/paperboard/shots
 gstep paperboard "paperboard strings" run_in "$ROOT" bun scripts/gate/check-strings.ts apps/paperboard
+gstep paperboard "paperboard trust door" run_in "$ROOT" bun scripts/gate/check-trust-door.ts
 gstep paperboard "paperboard styling" bash "$ROOT/scripts/gate/check-app-styling.sh" apps/paperboard
 
 # ── root dev scripts: typecheck, publisher release-math proofs, the browser
@@ -236,6 +240,7 @@ gstep paperapi "paperapi typecheck" run_in "$ROOT/packages/paperapi" bunx tsc --
 gstep paperapi "paperapi tests" run_in "$ROOT/packages/paperapi" bun run test
 gstep paperapi "paperapi code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/paperapi/src packages/paperapi/test
 gstep paperapi "paperapi strings" run_in "$ROOT" bun scripts/gate/check-strings.ts packages/paperapi
+gstep paperapi "paperapi trust door" run_in "$ROOT" bun scripts/gate/check-trust-door.ts
 gstep paperui "paperui tests" run_in "$ROOT/packages/paperui" bun run test
 gstep paperui "paperui styling invariant" bash "$ROOT/scripts/gate/check-paperui-styling.sh"
 gstep paperui "paperui code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/paperui/src
@@ -250,6 +255,8 @@ gstep release "release typecheck:tests" run_in "$ROOT/packages/release" bun run 
 gstep release "release tests" run_in "$ROOT/packages/release" bun run test
 gstep release "release code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/release/src packages/release/test
 gstep testkit "testkit typecheck" run_in "$ROOT/packages/testkit" bun run typecheck
+gstep testkit "testkit tests" run_in "$ROOT/packages/testkit" bun run test
+gstep testkit "testkit trust door" run_in "$ROOT" bun scripts/gate/check-trust-door.ts
 gstep testkit "testkit code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/testkit/src packages/shotkit/src
 gstep testkit "shotkit typecheck" run_in "$ROOT/packages/shotkit" bun run typecheck
 gstep npx "npx typecheck:tests" run_in "$ROOT/packages/npx" bun run typecheck:tests
@@ -328,6 +335,15 @@ if want global; then
         FAIL=1
     else
         echo "ok: changelog-existence (zero CHANGELOG.md)"
+    fi
+
+    # trust door: Cloud data is signed and checked only by the signing door
+    echo "--- gate: trust-door"
+    if bun "$ROOT/scripts/gate/check-trust-door.ts"; then
+        echo "ok: trust-door"
+    else
+        echo "FAIL: trust-door" >&2
+        FAIL=1
     fi
 
     # deprecation-expiry gate: TODO(remove|deny after vX) must die on schedule

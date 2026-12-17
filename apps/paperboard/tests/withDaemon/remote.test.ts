@@ -16,6 +16,7 @@ import { PAPERCRANE_VERSION } from "daemon/system/discovery";
 import { BlockFiles, blockFilesFor } from "daemon/server/blockFiles";
 import { BlockSecrets, blockSecretsFor } from "daemon/server/blockSecrets";
 import { setupWebSocketServer } from "daemon/server/ws";
+import type { RemoteEntry } from "daemon/system/remotes";
 import { ConnectionPool } from "../../src/main/communication/papercrane/ConnectionPool";
 import { PaperCraneClient } from "../../src/main/communication/papercrane/PaperCraneClient";
 import { dataDir, modeOf, restoreEnv } from "testkit/fs";
@@ -448,7 +449,8 @@ describe("a paired computer found again", () => {
 // with the tunnel heartbeat shortened.
 // `standalone` passes no remotesFile, as `papercrane serve` and the systemd
 // service do: the daemon must find the file in its own data folder.
-async function tunnelHost(remotes: unknown[], { standalone = false } = {}) {
+// listed: the computers on the shared list, which a Cloud session reaches; remotes: those only the app paired
+async function tunnelHost(remotes: unknown[], { standalone = false, listed = [] as RemoteEntry[] } = {}) {
 	const dir = dataDir();
 	const remotesFile = path.join(dir, "local", "paired_computers.json");
 	fs.writeFileSync(remotesFile, JSON.stringify({ computers: remotes }));
@@ -461,7 +463,11 @@ async function tunnelHost(remotes: unknown[], { standalone = false } = {}) {
 	auth.injectToken(hostToken, "host");
 	const server = http.createServer();
 	const wss = new WebSocketServer({ server });
-	setupWebSocketServer(wss, engine, auth, { ...(standalone ? {} : { remotesFile }), tunnelHeartbeatMs: 100 });
+	const handle = setupWebSocketServer(wss, engine, auth, {
+		...(standalone ? {} : { remotesFile }),
+		tunnelHeartbeatMs: 100,
+		listed: (id: string) => listed.find((entry) => entry.id === id),
+	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	const url = `ws://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
 	return {
@@ -470,6 +476,13 @@ async function tunnelHost(remotes: unknown[], { standalone = false } = {}) {
 		remotesFile,
 		host: () => Rpc.authed(url, hostToken),
 		socket: (token: string) => Rpc.authed(url, token),
+		// the channel a passkey-verified Paperboard Cloud session gets: no bearer token
+		cloudSession: () => {
+			const frames: Array<Record<string, any>> = [];
+			const channel = handle.openRemoteChannel({ send: (raw) => frames.push(JSON.parse(raw)), closed: () => undefined }, { kind: "remote_operator" });
+			const next = (match: (f: Record<string, any>) => boolean, what: string) => waitFor(what, () => frames.find(match));
+			return { frames, send: (frame: unknown) => channel.send(JSON.stringify(frame)), next, close: () => channel.close() };
+		},
 		close: async () => {
 			for (const client of wss.clients) client.terminate();
 			wss.close();
@@ -763,6 +776,52 @@ describe("tunnels and scoped credentials", () => {
 			}
 		} finally {
 			await local.close();
+		}
+	});
+
+	test("a Cloud session's tunnel reaches another computer only as far as Cloud may ask there, and never through one too old to narrow", async () => {
+		// the tunnel signs in with the peer token, which is this host on the other computer: it must not stay that
+		const old = await scriptedRemote((frame, reply) => {
+			if (frame.action === "auth:verify") reply({ type: "response", id: "__tunnel-auth", result: { success: true } });
+			if (frame.action === "auth:cloud") reply({ type: "response", id: "__tunnel-cloud", result: null, error: "Unknown action: auth:cloud" });
+		});
+		const local = await tunnelHost([{ id: "paired", name: "Paired", host: "127.0.0.1", port: remote.port, cert: remoteCert, token: remoteToken }], {
+			listed: [
+				{ id: "far", name: "Far", host: "127.0.0.1", port: remote.port, cert: remoteCert, token: remoteToken },
+				{ id: "old", name: "Old", host: "127.0.0.1", port: old.port, cert: old.cert, token: "pc_remote" },
+			],
+		});
+		const session = local.cloudSession();
+		try {
+			session.send({ type: "remote:open", tunnelId: "c1", computerId: "far" });
+			await session.next((f) => f.type === "tunnel-open" && f.id === "c1", "the Cloud tunnel to open");
+			const through = async (id: string, action: string, params: unknown) => {
+				session.send({ type: "tunnel", id: "c1", payload: JSON.stringify({ id, action, params }) });
+				const frame = await session.next((f) => f.type === "tunnel" && f.id === "c1" && JSON.parse(f.payload).id === id, `an answer to ${id}`);
+				return JSON.parse(frame.payload);
+			};
+			expect((await through("r1", "config:get", { id: "test.a" })).result.data).toEqual({ mine: true });
+			for (const action of ["peer:list", "auth:panel-token", "auth:pair-begin"]) {
+				expect({ action, code: (await through(`deny-${action}`, action, { panelId: "test.a" })).code }).toEqual({ action, code: "FORBIDDEN" });
+			}
+			// signing in again on the narrowed socket, even as this host, keeps it narrowed
+			expect((await through("r2", "auth:verify", { token: remoteToken })).result.success).toBe(true);
+			expect((await through("r3", "peer:list", {})).code).toBe("FORBIDDEN");
+
+			// one only the app paired isn't the mesh's
+			const file = local.cloudSession();
+			file.send({ type: "remote:open", tunnelId: "c0", computerId: "paired" });
+			expect((await file.next((f) => f.type === "tunnel-closed" && f.id === "c0", "a tunnel to a computer only the app paired to close")).reason).toBe("unknown-computer");
+			file.close();
+
+			session.send({ type: "remote:open", tunnelId: "c2", computerId: "old" });
+			expect((await session.next((f) => f.type === "tunnel-closed" && f.id === "c2", "the tunnel to the old computer to close")).reason).toContain("Remote Cloud narrowing failed");
+			// nothing but the handshake reached it
+			expect(old.frames.map((raw) => JSON.parse(raw).action)).toEqual(["auth:verify", "auth:cloud"]);
+		} finally {
+			session.close();
+			await local.close();
+			await old.close();
 		}
 	});
 

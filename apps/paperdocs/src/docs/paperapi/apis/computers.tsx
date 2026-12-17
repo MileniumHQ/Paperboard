@@ -55,6 +55,8 @@ interface Computer {
     icon: PaperSymbol;
     /** the one this document is connected to */
     isThis: boolean;
+    /** whether it answered when last asked; the one this document is connected to always has */
+    online: boolean;
 }
 
 interface Everywhere {

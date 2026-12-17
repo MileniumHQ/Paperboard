@@ -185,7 +185,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         return self;
     };
 
-    const own = (): Computer => ({ id: thisComputerId() ?? "local", name: "", icon: "indeterminate_question_box", isThis: true });
+    const own = (): Computer => ({ id: thisComputerId() ?? "local", name: "", icon: "indeterminate_question_box", isThis: true, online: true });
 
     // what is kept is every other computer's state as shown now, in the list's order while it fits: one that left is left out
     const write = () => {
@@ -267,7 +267,7 @@ export function everywhere<C extends PanelContract<any>>(contract: C): Everywher
         }
         for (const computer of computers) {
             const known = watched.get(computer.id);
-            if (known) known.entry = { ...known.entry, name: computer.name, icon: computer.icon };
+            if (known) known.entry = { ...known.entry, name: computer.name, icon: computer.icon, online: computer.online };
             else watched.set(computer.id, watch(computer));
         }
         order = computers.map((computer) => computer.id);

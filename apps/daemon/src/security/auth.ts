@@ -163,12 +163,60 @@ export class PaperCraneAuth extends EventEmitter {
     // exactly ONE constant-time secretsMatch against the found entry, so the
     // per-request work does not scale with vault size
     public matchToken(token?: unknown): AuthorizedToken | null {
+        const entry = this.findToken(token);
+        return entry && !this.isHeld(entry) ? entry : null;
+    }
+
+    // another computer's token, or one it was given for a panel, while this daemon starts
+    private isHeld(entry: AuthorizedToken): boolean {
+        if (!this.peersHeld) return false;
+        const issuer = entry.issuedBy === undefined ? entry : this.authorizedTokens.get(entry.issuedBy);
+        return issuer?.peer === true;
+    }
+
+    private findToken(token?: unknown): AuthorizedToken | null {
         if (typeof token !== "string" || !token) return null;
         const entry = this.tokenIndex.get(this.tokenHash(token));
         if (entry && !this.isOver(entry) && secretsMatch(entry.token, token)) {
             return entry;
         }
         return null;
+    }
+
+    // Another computer's token, and those it was given, let nothing in while this daemon starts: it
+    // first hears from the others whether one was removed while it was off.
+    private peersHeld: { over: Promise<void>; release: () => void } | null = null;
+
+    public holdPeers(): void {
+        if (this.peersHeld) return;
+        const { promise: over, resolve: release } = Promise.withResolvers<void>();
+        this.peersHeld = { over, release };
+    }
+
+    public releasePeers(): void {
+        this.peersHeld?.release();
+        this.peersHeld = null;
+    }
+
+    /** resolves once the other computers' tokens let them in again (at once when they aren't held) */
+    public async peersLetIn(): Promise<void> {
+        await this.peersHeld?.over;
+    }
+
+    /** a computer's token (or one it was given) that would let it in once this daemon has heard from the others */
+    public isHeldPeer(token?: unknown): boolean {
+        const entry = this.findToken(token);
+        return entry !== null && this.isHeld(entry);
+    }
+
+    /** waits, when this token is held, until it's let in or taken back */
+    public async peerLetIn(token?: unknown): Promise<void> {
+        if (this.isHeldPeer(token)) await this.peersHeld!.over;
+    }
+
+    /** whether this exact token was let in, held or not */
+    public hasToken(token: string): boolean {
+        return this.authorizedTokens.has(token);
     }
 
     private isOver(entry: AuthorizedToken): boolean {

@@ -18,7 +18,7 @@ setDefaultTimeout(TEST_TIMEOUT_MS);
 const local = (dir: string, file: string) => path.join(dir, "local", file);
 const read = (dir: string, file: string) => JSON.parse(fs.readFileSync(local(dir, file), "utf8"));
 /** the computers on its list, itself included; none when it's alone */
-const listed = (dir: string): string[] => (read(dir, "shared.json").lines as Array<{ key: string; gone?: true }>).filter((l) => !l.gone).map((l) => l.key).sort();
+const listed = (dir: string): string[] => (read(dir, "shared.json").lines as Array<{ key: string; gone?: true }>).filter((l) => l.key.startsWith("computer/") && !l.gone).map((l) => l.key).sort();
 const code = async (crane: CraneProcess): Promise<string> => {
 	const rpc = await crane.rpc();
 	const shown = await rpc.ok("system:pairing-start");
@@ -159,12 +159,12 @@ describe("pairing both ways", () => {
 		const near = await pairedOneWay();
 		near.pool.connectAll();
 		await waitFor("the one-way computer to connect", () => near.pool.listComputers().find((c) => c.id === "remote-1")?.status.connected);
-		expect(await near.pool.unpairComputer("remote-1")).toBeNull();
+		expect((await near.pool.unpairComputer("remote-1")).untold).toBeNull();
 		expect(trusted()).not.toContain(near.token);
 		near.pool.dispose();
 
 		const away = await pairedOneWay();
-		expect(await away.pool.unpairComputer("remote-1")).toContain("can't be reached");
+		expect((await away.pool.unpairComputer("remote-1")).untold).toContain("can't be reached");
 		expect(away.pool.listComputers().some((c) => c.id === "remote-1")).toBe(false);
 		expect(trusted()).toContain(away.token);
 	});
@@ -293,13 +293,24 @@ describe("pairing both ways", () => {
 		await pool.renameComputer(added.id, "Workshop");
 		await waitFor("its new name to get around", async () => (await rpc.ok("peer:list")).peers.some((peer: { name: string }) => peer.name === "Workshop"));
 
-		await pool.unpairComputer(added.id);
+		// the one that stays was told before the removal answered
+		expect((await pool.unpairComputer(added.id)).unheard).toEqual([]);
 		// each keeps its list first, and who it lets in right after: both are waited for
 		await waitFor(
 			"the third to leave them all",
 			() => listed(mine).length === 2 && listed(second).length === 2 && tokens(second).length === 1 && listed(third).length === 0 && tokens(third).length === 0,
 		);
 		await rpc.close();
+	});
+
+	// Inventory: Security — removing a computer names the ones that stay and weren't told, which it can still reach until they hear.
+	test("a removal names the computers that stay and couldn't be told yet", async () => {
+		const { far, pool, paired } = await pair();
+		const newest = await crane(dataDir());
+		const added = await pool.pairComputer("127.0.0.1", newest.port, await code(newest));
+		const name = pool.listComputers().find((c) => c.id === paired.id)!.name;
+		await far.stop();
+		expect((await pool.unpairComputer(added.id)).unheard).toEqual([name]);
 	});
 
 	// Inventory: Security — nothing is added before the person has seen what is.

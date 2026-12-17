@@ -127,7 +127,7 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
         },
         "computer-set-icon": ({ id, icon }) => connectionPool.setComputerIcon(id, icon),
         "computer-update": ({ id, name }) => connectionPool.renameComputer(id, name),
-        "computer-remove": async ({ id }) => ({ untold: await connectionPool.unpairComputer(id) }),
+        "computer-remove": ({ id }) => connectionPool.unpairComputer(id),
 
         "discovery-list": () => connectionPool.addable(discovery.look()),
         "computer-ssh-check": async ({ host }) => ({ ssh: await sshAnswers(host) }),
@@ -207,12 +207,13 @@ export function createShellInvokeHandlers(deps: ShellHandlerDeps): CallHandlers<
             if (detailsId !== null) gathered.delete(detailsId);
         },
 
+        "cloud:local": () => cloud().localState(),
         "cloud:config": () => cloud().getConfig(),
         "cloud:state": () => cloud().getState(),
-        "cloud:startSignIn": () => cloud().startSignIn(),
-        "cloud:pollSignIn": ({ approvalId }) => cloud().pollSignIn(approvalId),
+        "cloud:startSignIn": ({ attemptId }) => cloud().startSignIn(attemptId),
+        "cloud:pollSignIn": ({ attemptId }) => cloud().pollSignIn(attemptId),
+        "cloud:cancelSignIn": ({ attemptId }) => cloud().cancelSignIn(attemptId),
         "cloud:signOut": () => cloud().signOut(),
         "cloud:action": (req) => cloud().performAction(req),
-        "cloud:linkMesh": (args) => cloud().linkLocalMesh(args),
     };
 }

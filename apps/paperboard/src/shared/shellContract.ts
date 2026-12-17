@@ -166,15 +166,30 @@ export interface DataDirState {
     movable: boolean;
 }
 
+// Link touches and unlock records stay out of IPC: only browsers check them.
+// Computer certificates and the grant's credentialId are public, never bearer credentials.
+export type ShellAccountState = Omit<CloudAccountState, "endorsements" | "unlocks">;
+
+export interface LocalCloudState {
+    /** the label Cloud groups this computer's paired computers under; null until it's linked */
+    meshId: string | null;
+    linked: boolean;
+    controllers: string[];
+    grants: { grantId: string; clientName: string; expiresAt: number }[];
+}
+
 export interface CloudSignInStartResult {
-    approvalId: string;
+    attemptId: string;
     userCode: string;
     verificationUrl: string;
     expiresAt: number;
 }
 
 export interface CloudSignInPollResult {
-    status: "pending" | "approved" | "denied" | "expired";
+    status: "pending" | "approved" | "denied" | "expired" | "failed";
+    error?: string;
+    /** signed in, but this computer didn't link: why */
+    linkError?: string;
 }
 
 export type CloudActionRequest =
@@ -184,25 +199,14 @@ export type CloudActionRequest =
     | { kind: "billing.paymentPortal" }
     | { kind: "session.rename"; sessionId: string; name: string }
     | { kind: "session.revoke"; sessionId: string }
-    | { kind: "computer.unlink"; computerId: string }
+    | { kind: "mesh.unlink"; meshId: string }
+    | { kind: "passkey.remove"; credentialId: string }
     | { kind: "mcp.revokeGrant"; grantId: string }
     | { kind: "openAccountInBrowser"; path?: string };
 
 /** the account as a change left it, or nothing to say */
-export type CloudActionAnswer = { state: CloudAccountState } | null;
+export type CloudActionAnswer = { state: ShellAccountState } | null;
 
-export interface CloudLinkMeshArgs {
-    meshId?: string;
-    computerName?: string;
-}
-
-export interface CloudLinkMeshResult {
-    computerId: string;
-    meshId: string;
-    /** Main prompts locally and hands the proof directly to the daemon. */
-    pinnedPasskeyCount: 1;
-    state: CloudAccountState;
-}
 
 // ─── Channels ───────────────────────────────────────────────────────────────
 
@@ -237,12 +241,13 @@ export const SHELL_CALLS = {
     "issue-details": { browser: true },
     "issue-send": { browser: true },
     "cloud:config": { browser: true },
+    "cloud:local": { browser: true },
     "cloud:state": { browser: true },
     "cloud:startSignIn": { browser: true },
+    "cloud:cancelSignIn": { browser: true },
     "cloud:pollSignIn": { browser: true },
     "cloud:signOut": { browser: true },
     "cloud:action": { browser: true },
-    "cloud:linkMesh": { browser: true },
 
     "app-update-state": {},
     "update-queue": {},
@@ -331,8 +336,9 @@ export interface ShellCallContract {
     "computer-code-hide": { args: void; answer: void };
     "computer-set-icon": { args: { id: string; icon: PaperSymbol | null }; answer: boolean };
     "computer-update": { args: { id: string; name: string }; answer: boolean };
-    // untold: why a computer paired before Unity couldn't be told, so it still lets this one in
-    "computer-remove": { args: { id: string }; answer: { untold: string | null } };
+    // untold: why a computer paired before Unity couldn't be told, so it still lets this one in;
+    // unheard: the computers that stay and weren't told yet, which the removed one can still reach
+    "computer-remove": { args: { id: string }; answer: { untold: string | null; unheard: string[] } };
     "discovery-list": { args: void; answer: DiscoveredComputer[] };
     // whether an SSH server answers for host (an address or ~/.ssh/config alias)
     "computer-ssh-check": { args: { host: string }; answer: { ssh: boolean } };
@@ -366,15 +372,16 @@ export interface ShellCallContract {
     // diagnostics stay in main: a body over the browser-mode bridge's cap is
     // refused, and the id makes what's sent the very text that was shown.
     "issue-send": { args: { text: string; detailsId: string | null }; answer: void };
+    "cloud:local": { args: void; answer: LocalCloudState };
     "cloud:config": { args: void; answer: CloudConfig };
     // `session` and `sessions` in an account are where it is signed in (names
     // and times) for the Devices list; the session token stays in main
-    "cloud:state": { args: void; answer: CloudAccountState | null };
-    "cloud:startSignIn": { args: void; answer: CloudSignInStartResult };
-    "cloud:pollSignIn": { args: { approvalId: string }; answer: CloudSignInPollResult };
+    "cloud:state": { args: void; answer: ShellAccountState | null };
+    "cloud:startSignIn": { args: { attemptId: string }; answer: CloudSignInStartResult };
+    "cloud:cancelSignIn": { args: { attemptId: string }; answer: void };
+    "cloud:pollSignIn": { args: { attemptId: string }; answer: CloudSignInPollResult };
     "cloud:signOut": { args: void; answer: void };
     "cloud:action": { args: CloudActionRequest; answer: CloudActionAnswer };
-    "cloud:linkMesh": { args: CloudLinkMeshArgs | undefined; answer: CloudLinkMeshResult };
 
     "app-update-state": { args: void; answer: AppUpdateState };
     "update-queue": { args: void; answer: UpdateQueueState };
@@ -431,7 +438,7 @@ export interface ShellPushContract {
     "panel-permissions-changed": void;
     "quit-ask": { askId: string };
     "question-ask": { askId: string; question: Question };
-    "cloud-state-changed": CloudAccountState | null;
+    "cloud-state-changed": ShellAccountState | null;
 }
 
 export type CallArgs<K extends ShellCall> = ShellCallContract[K]["args"];
@@ -461,6 +468,11 @@ export interface ShellWire {
     /** the payload of each push on `channel`; returns what stops listening */
     on(channel: string, listener: (payload: unknown) => void): () => void;
     /** a wire a web page's own host gives it: the shell runs as in a
-     * browser, its panels served from the page's origin */
+     * browser, its panels served where `panelFolder` says (or under the
+     * page's origin) */
     browser?: boolean;
+    /** where a browser host that serves panels elsewhere (Paperboard Cloud)
+     * puts `computerId`'s copy of `panelId`: its folder's address, ending in
+     * a slash */
+    panelFolder?(computerId: string, panelId: string): string;
 }

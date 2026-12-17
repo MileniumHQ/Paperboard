@@ -5,6 +5,7 @@ import { setLanguage } from "@mileniumhq/paperapi/strings";
 import { PaperCraneAuth, MAX_PAIRING_FAILURES } from "../src/security/auth";
 import { proveCode } from "../src/security/pairingCode";
 import { mdnsHostName } from "../src/server/hostname";
+import { HANDSHAKE_TIMEOUT_MS } from "../src/server/wsFrames";
 import { dataDir } from "testkit/fs";
 import { request, startDaemon, stopDaemon } from "testkit/inproc";
 import { installPanelFiles, serviceSource } from "testkit/panels";
@@ -151,6 +152,25 @@ describe("verify answers the computer's identity to the host only", () => {
 		expect(refused.code).toBe("AUTH_REQUIRED");
 		expect(refused.result ?? null).toBeNull();
 		await Promise.all([host.close(), panel.close(), stranger.close()]);
+	});
+});
+
+// A starting computer's own wait for the others isn't the caller's handshake.
+describe("a held computer isn't refused for the daemon's own wait", () => {
+	test("another computer's sign-in held past the handshake window is answered once the others are heard", async () => {
+		const daemon = await startDaemon();
+		const { auth } = daemon.instance;
+		const peerToken = "pc_peer-held";
+		auth.grant(peerToken, "Workstation");
+		auth.holdPeers();
+		const peer = await Rpc.open(daemon.url);
+		const verified = peer.call("auth:verify", { token: peerToken }, HANDSHAKE_TIMEOUT_MS * 3);
+		// quiet: the hold has to outlast the handshake window, whatever the socket does meanwhile
+		await Bun.sleep(HANDSHAKE_TIMEOUT_MS + 1_000);
+		auth.releasePeers();
+		expect((await verified).result).toMatchObject({ success: true });
+		expect(await peer.ok("events:subscribe", { events: [] })).toEqual({ success: true, count: 0 });
+		await peer.close();
 	});
 });
 

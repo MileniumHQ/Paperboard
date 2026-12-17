@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { captureServiceBootContext, serviceBootContext } from "../src/boot";
-import { grantedComputerId, resolvePanelId, thisComputerId } from "../src/identity";
+import { grantedComputerId, panelAssetUrl, resolvePanelId, thisComputerId } from "../src/identity";
+import { panelPath, parsePanelPath } from "../src/panelPath";
 import { closeTransport, getTransport } from "../src/ipc";
 
 const BOOT_ENV = ["PAPERBOARD_PANEL_ID", "PAPERCRANE_PANEL_TOKEN", "PAPERCRANE_PORT", "PAPERCRANE_TOKEN", "PAPERBOARD_COMPUTER_ID"];
@@ -76,5 +77,31 @@ describe("panel and computer identity are granted, never inferred", () => {
             closeTransport("local");
             closeTransport("c-fedcba9876543210");
         }
+    });
+});
+
+// A browser host names a computer in its panels' paths its own way.
+describe("a sibling panel's asset is beside the panel's own folder", () => {
+    test("a host that calls the granted computer something else in its paths keeps the sibling in that computer's folder", () => {
+        // Paperboard Cloud: the grant says "local", the path says the Cloud id
+        const cloudId = "_B8eHRwbGhkYFxYVFBMSERAPDg0MCwoJCAcGBQQDAgE";
+        g.window = {};
+        g.location = { protocol: "https:", host: "panels.example", pathname: panelPath(cloudId, "dev.picker", "index.html") };
+        g.__PAPERBOARD_CRANE = { computerId: "local", panelId: "dev.picker" };
+        expect(panelAssetUrl("dev.other", "icon.svg")).toBe(`https://panels.example/_panel/${cloudId}/dev.other/icon.svg`);
+
+        // outside a panel folder it's the granted computer's panel:// address
+        g.location = { protocol: "https:", host: "panels.example", pathname: "/" };
+        expect(panelAssetUrl("dev.other", "icon.svg")).toBe("panel://local.dev.other/icon.svg");
+
+        // a grant that names no computer is refused even where the path would do
+        g.location = { protocol: "https:", host: "panels.example", pathname: panelPath(cloudId, "dev.picker", "index.html") };
+        g.__PAPERBOARD_CRANE = { panelId: "dev.picker" };
+        expect(() => panelAssetUrl("dev.other", "icon.svg")).toThrow("Paperboard computer identity was not injected");
+    });
+
+    test("a computer's path segment may start with _ or -, never be a dot segment", () => {
+        for (const id of ["_abc", "-abc", "local", "c.1"]) expect(parsePanelPath(panelPath(id, "dev.a"))?.computerId).toBe(id);
+        for (const id of [".", "..", ".hidden", "a/b", ""]) expect(() => panelPath(id, "dev.a")).toThrow();
     });
 });

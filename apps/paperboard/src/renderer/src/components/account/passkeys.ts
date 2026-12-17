@@ -1,16 +1,11 @@
-// Passkeys in a browser on Cloud's origin: WebAuthn's JSON options in, the
-// JSON payloads Cloud and the daemon verify out (base64url throughout).
-import { base64UrlDecode, base64UrlEncode, type CloudSensitiveAction, type WebAuthnAssertionPayload, type WebAuthnRegistrationPayload } from "@mileniumhq/paperapi/cloud";
-import type { CloudApi, WebAuthnCreationOptionsJSON, WebAuthnRequestOptionsJSON } from "./cloudApi";
+import type { CloudSensitiveAction } from "@mileniumhq/paperapi/cloud";
+import { passkeyAssert, passkeyCreate } from "@mileniumhq/paperapi/cloud/trust";
+import type { CloudApi } from "./cloudApi";
 import { t } from "../../../../shared/lang";
-
-const bytes = (b: ArrayBuffer | ArrayBufferView): Uint8Array =>
-    b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
-const encode = (b: ArrayBuffer | ArrayBufferView) => base64UrlEncode(bytes(b));
 
 /** whether this browser can make and use passkeys */
 export function passkeysSupported(): boolean {
-    return typeof window !== "undefined" && typeof window.PublicKeyCredential === "function" && Boolean(navigator.credentials);
+    return typeof window !== "undefined" && typeof window.PublicKeyCredential === "function";
 }
 
 /** a passkey prompt the person closed or let time out, which isn't a failure to report */
@@ -18,72 +13,15 @@ export function passkeyCancelled(err: unknown): boolean {
     return err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "AbortError");
 }
 
-function credentialsUnsupported(): Error {
-    return new Error(t("account.passkeys.unsupported"));
+export function createPasskey(options: Awaited<ReturnType<CloudApi["registerOptions"]>>) {
+    if (!passkeysSupported() || options.rp.id !== window.location.hostname) throw new Error(t("account.passkeys.unsupported"));
+    return passkeyCreate({ nonce: options.nonce, rp: { id: window.location.hostname, name: "Paperboard" }, user: options.user, exclude: options.exclude });
 }
 
-export async function createPasskey(options: WebAuthnCreationOptionsJSON): Promise<WebAuthnRegistrationPayload> {
-    if (!passkeysSupported()) throw credentialsUnsupported();
-    const publicKey: PublicKeyCredentialCreationOptions = {
-        ...options,
-        challenge: base64UrlDecode(options.challenge),
-        user: { ...options.user, id: base64UrlDecode(options.user.id) },
-        excludeCredentials: options.excludeCredentials?.map((c) => ({ ...c, id: base64UrlDecode(c.id), transports: c.transports as AuthenticatorTransport[] | undefined })),
-        authenticatorSelection: options.authenticatorSelection as AuthenticatorSelectionCriteria | undefined,
-        attestation: options.attestation as AttestationConveyancePreference | undefined,
-    };
-    const credential = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
-    if (!credential) throw credentialsUnsupported();
-    const response = credential.response as AuthenticatorAttestationResponse;
-    return {
-        id: credential.id,
-        rawId: encode(credential.rawId),
-        type: "public-key",
-        response: {
-            clientDataJSON: encode(response.clientDataJSON),
-            attestationObject: encode(response.attestationObject),
-            transports: typeof response.getTransports === "function" ? response.getTransports() : undefined,
-        },
-    };
-}
-
-/** signs `challenge` with a passkey; `allow` limits which, and none lets the person pick any of this site's */
-export async function assertPasskey(options: WebAuthnRequestOptionsJSON | { challenge: Uint8Array; rpId?: string; allow?: string[] }): Promise<WebAuthnAssertionPayload> {
-    if (!passkeysSupported()) throw credentialsUnsupported();
-    const publicKey: PublicKeyCredentialRequestOptions =
-        typeof options.challenge === "string"
-            ? {
-                  ...(options as WebAuthnRequestOptionsJSON),
-                  challenge: base64UrlDecode(options.challenge),
-                  allowCredentials: (options as WebAuthnRequestOptionsJSON).allowCredentials?.map((c) => ({ ...c, id: base64UrlDecode(c.id), transports: c.transports as AuthenticatorTransport[] | undefined })),
-                  userVerification: ((options as WebAuthnRequestOptionsJSON).userVerification ?? "required") as UserVerificationRequirement,
-              }
-            : {
-                  challenge: new Uint8Array(options.challenge),
-                  rpId: options.rpId,
-                  allowCredentials: (options as { allow?: string[] }).allow?.map((id) => ({ type: "public-key" as const, id: base64UrlDecode(id) })),
-                  userVerification: "required",
-              };
-    const credential = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
-    if (!credential) throw credentialsUnsupported();
-    const response = credential.response as AuthenticatorAssertionResponse;
-    return {
-        id: credential.id,
-        rawId: encode(credential.rawId),
-        type: "public-key",
-        response: {
-            clientDataJSON: encode(response.clientDataJSON),
-            authenticatorData: encode(response.authenticatorData),
-            signature: encode(response.signature),
-            userHandle: response.userHandle ? encode(response.userHandle) : null,
-        },
-    };
-}
-
-/** a fresh passkey check for one sensitive action: the token Cloud asks for with it */
 export async function reauthenticate(api: CloudApi, action: CloudSensitiveAction): Promise<string> {
-    const { challengeId, options } = await api.reauthOptions(action);
-    const assertion = await assertPasskey(options);
+    const { challengeId, nonce, allow, rpId, action: requested } = await api.reauthOptions(action);
+    if (rpId !== window.location.hostname || action !== requested) throw new Error(t("account.errors.reauth"));
+    const assertion = await passkeyAssert({ kind: "reauth", nonce, action }, { rpId, allow });
     return (await api.reauthVerify(challengeId, action, assertion)).reauthToken;
 }
 

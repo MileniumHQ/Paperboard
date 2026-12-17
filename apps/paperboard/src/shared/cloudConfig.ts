@@ -4,6 +4,8 @@
 // in dev), Cloud is completely disabled (`origin: null`, `enabled: false`).
 // The web app's origin (where passkeys sign) is Cloud's own unless a build sets it apart.
 
+import { origin } from "@mileniumhq/paperapi/cloud/trust";
+
 declare const __PAPERBOARD_CLOUD_URL__: string | undefined;
 declare const __PAPERBOARD_CLOUD_APP_URL__: string | undefined;
 
@@ -26,10 +28,8 @@ function normalizeOrigin(raw: string | undefined | null): string | null {
     if (!trimmed) return null;
     try {
         const parsed = new URL(trimmed);
-        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-            return null;
-        }
-        return parsed.origin;
+        if (parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) return null;
+        return origin(parsed.origin, "origin");
     } catch {
         // quiet: invalid URL disables Cloud rather than throwing on startup
         return null;
@@ -68,4 +68,12 @@ export function getCloudConfig(override?: string | null, appOverride?: string | 
     // like a bad Cloud URL, a bad app URL leaves the build without Cloud
     if (!appOrigin) return { enabled: false, origin: null, appOrigin: null };
     return { enabled: true, origin, appOrigin };
+}
+
+/** Only the configured billing site may open a portal or receipt. */
+export function billingUrl(raw: string, allowed: string[], kind: "portal" | "receipt"): string | null {
+    const url = URL.parse(raw);
+    if (!url || !allowed.includes(url.origin) || url.username || url.password || url.hash) return null;
+    if (kind === "portal" ? url.pathname !== "/billing/payment-method" : !/^\/billing\/receipts\/[a-zA-Z0-9_-]+$/.test(url.pathname)) return null;
+    return url.href;
 }

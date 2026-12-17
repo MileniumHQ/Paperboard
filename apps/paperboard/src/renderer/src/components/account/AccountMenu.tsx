@@ -1,7 +1,8 @@
+import type { ShellAccountState } from "../../../../shared/shellContract";
 import { createEffect, createMemo, For, Match, on, Show, Switch } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { createLatest, createPaperCompact, PaperError, PaperFlex, PaperList, PaperListItem, PaperLoader, PaperModal, PaperQuote } from "@mileniumhq/paperui";
-import type { CloudAccountState } from "@mileniumhq/paperapi/cloud";
+
 import { AccountContext, type AccountContextValue } from "./accountContext";
 import type { CloudAccountHost } from "./host";
 import AccountSection from "./sections/AccountSection";
@@ -69,9 +70,9 @@ export default function AccountMenu(props: {
     page?: boolean;
 }) {
     const narrow = createPaperCompact();
-    const [store, setStore] = createStore<{ state: CloudAccountState | null; error: string | null }>({ state: null, error: null });
+    const [store, setStore] = createStore<{ state: ShellAccountState | null; error: string | null }>({ state: null, error: null });
     const latest = createLatest();
-    const apply = (next: CloudAccountState) => setStore("state", reconcile(next, { key: "id", merge: true }));
+    const apply = (next: ShellAccountState) => setStore("state", reconcile(next, { key: "id", merge: true }));
     const reload = async () => {
         const current = latest();
         try {

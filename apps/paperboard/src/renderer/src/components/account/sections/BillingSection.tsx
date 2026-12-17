@@ -16,8 +16,7 @@ function issueTitle(issue: CloudBillingIssue): string {
     }
 }
 
-/** a receipt the payment provider keeps, opened only when it is a web page */
-const receipt = (url: string | undefined) => (url && /^https:\/\//.test(url) ? url : undefined);
+import { billingUrl } from "../../../../../shared/cloudConfig";
 
 /** The Account menu's Billing section: the card, what to do when a payment failed, and every charge. */
 export default function BillingSection() {
@@ -74,9 +73,9 @@ export default function BillingSection() {
                                         : t("account.history.line", { date: formatDate(event.createdAt), amount: formatMoney(event.amountCents, event.currency) })
                                 }
                                 actions={
-                                    <Show when={receipt(event.receiptUrl)}>
+                                    <Show when={event.receiptUrl && billingUrl(event.receiptUrl, [account.host.webOrigin], "receipt")}>
                                         {(url) => (
-                                            <PaperButton icon size="tiny" title={t("account.history.receipt")} aria-label={t("account.history.receipt")} onClick={() => void window.open(url(), "_blank", "noopener")}>
+                                            <PaperButton icon size="tiny" title={t("account.history.receipt")} aria-label={t("account.history.receipt")} onClick={() => account.host.open(url())}>
                                                 receipt
                                             </PaperButton>
                                         )}

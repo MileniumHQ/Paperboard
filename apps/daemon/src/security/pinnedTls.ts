@@ -47,6 +47,8 @@ export interface PinnedRequestInit {
     timeoutMs?: number;
     /** response bodies past this are refused */
     maxBytes?: number;
+    /** ends the request, which then fails */
+    signal?: AbortSignal;
 }
 
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
@@ -68,6 +70,7 @@ export function pinnedRequest(url: string, cert: string | null, init: PinnedRequ
                 headers: init.headers,
                 agent: false,
                 timeout: init.timeoutMs ?? 30_000,
+                ...(init.signal ? { signal: init.signal } : {}),
                 ...(cert ? pinnedTlsOptions(cert) : { rejectUnauthorized: false }),
             },
             (res) => {

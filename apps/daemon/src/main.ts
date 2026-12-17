@@ -120,6 +120,10 @@ async function main(): Promise<void> {
             const { runMcp } = await import("./cli/mcp");
             return finish(() => runMcp());
         }
+        case "cloud-link": {
+            const { runCloudLink } = await import("./cli/cloudLink");
+            return finish(() => runCloudLink(command, process.env));
+        }
         case "install-service": {
             const { installService } = await import("./cli/serviceInstall");
             return finish(() => installService(command));

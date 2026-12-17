@@ -10,6 +10,7 @@ Paperboard is a dashboard for self-hostable programs. Panels are like the apps. 
 
 - **Optimize for a thousand panels:** Paperboard is an SDK at heart. Never hard-code panel-specific logic or narrow global APIs (a few legacy exceptions exist; don't add more).
 - **Panel trust:** Panels are reviewed and first-party, so they aren't sandboxed. Don't add sandboxing if a panel can easily do the same thing another way.
+- **Meshes:** Paperboard across multiple computers behaves as a mesh where every computer can talk to every other computer, acting like one big computer. Cloud unifies that mesh across networks and into browsers.
 - **Secrets:** Never commit secrets, and store runtime secrets with Paperboard's secrets API.
 - **App keys:** Put third-party keys (like Google Drive OAuth) in gitignored `apps/paperboard/.env.local` and Actions secrets; release builds refuse to start without `APP_KEYS` (`scripts/publish/publishLib.ts`).
 - **Privacy & outbound services:** `apps/paperdocs/src/site/pages/privacy.md` only lists Paperboard's own services and backup providers; panel outbound services go in each panel's `manifest.json` under `store.services`.
@@ -29,6 +30,13 @@ Paperboard is a dashboard for self-hostable programs. Panels are like the apps. 
 - **Translations:** words people see live in each package's `lang/en.jsonc`. When you change or add English there, update `lang/es-419.jsonc` and `lang/fr-CA.jsonc` in the same commit, following [lang/GLOSSARY.md](lang/GLOSSARY.md), then run `bun run strings:stamp`. The gate fails on a missing or stale translation.
 - When making blocks, placeholders are the type (e.g. `"Text"` or `"Channel ID"`), not example values (e.g. `"Example Text"`, `"1234567890"`).
 - **Be careful with deletes:** stop a service before touching its files, and keep user data on uninstall.
+
+Security invariants (Paperboard Cloud is a relay, never a trust root; a hacked Cloud must not harm a computer):
+
+- **One signing door:** every signature, HMAC or passkey check for Cloud trust goes through `@mileniumhq/paperapi/cloud/trust` (`door.ts`). Raw `subtle.sign`/`verify`, `createHmac`, `navigator.credentials` and WebAuthn checks elsewhere fail the `trust-door` gate; add a door function instead.
+- **Cloud data is `Untrusted`:** anything Cloud sends (JSON, relay frames, reported keys, D1 rows) enters as `Untrusted` and is read only through a codec or a door check. Only the door mints `Verified<…>` proofs; never cast to one.
+- **Trust changes need a proof:** the trust store's mutators take a `Verified` proof and check it with `Verified.expect`. Nothing Cloud says (a 401, an unlink, a missing row) erases trust by itself. Only the trust store writes the trust file (gate-checked).
+- **Test it against a lying Cloud:** a change to Cloud trust adds a case using `testkit/lyingCloud` (`lyingCloud`, `lyingRelay`) with `expectTrustUnchanged`.
 
 Tests:
 

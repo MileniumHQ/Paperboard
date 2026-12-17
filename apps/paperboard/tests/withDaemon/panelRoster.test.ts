@@ -37,8 +37,8 @@ describe("the panels of every computer", () => {
 		for (const crane of cranes.splice(0)) await crane.stop();
 	});
 
-	const crane = async (dir: string, port?: number) => {
-		const started = await startCrane({ dataDir: dir, host: "0.0.0.0", env, ...(port ? { port } : {}) });
+	const crane = async (dir: string) => {
+		const started = await startCrane({ dataDir: dir, host: "0.0.0.0", env });
 		cranes.push(started);
 		return started;
 	};
@@ -75,14 +75,14 @@ describe("the panels of every computer", () => {
 		await pair(pool, second);
 		await waitFor("the first panel on every computer", () => [mine, one, two].every((dir) => has(dir, "test.first")));
 
-		const port = second.port;
 		await second.stop();
 		const saved = [mine, one, two].map((dir) => keep(dir, "test.first"));
 		await on(first, "panel:uninstall", { panelId: "test.first" });
 		await on(first, "panel:install", { panelId: "test.second" });
 		await waitFor("the change on the app's computer", () => !has(mine, "test.first") && has(mine, "test.second"));
 		expect(has(two, "test.first")).toBe(true);
-		await crane(two, port);
+		// back on whatever port it gets: it asks the others itself, and tells them where it is
+		await crane(two);
 		await waitFor("it to catch up", () => !has(two, "test.first") && has(two, "test.second"));
 		expect(saved.map((file) => fs.readFileSync(file, "utf8"))).toEqual(["kept", "kept", "kept"]);
 

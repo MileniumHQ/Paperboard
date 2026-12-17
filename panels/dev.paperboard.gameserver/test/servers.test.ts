@@ -14,7 +14,7 @@ const summary = (name: string): ServerSummary => ({
     state: { serverStatus: "offline", serverSoftware: "paper", serverVersion: "1.21.1", serverPort: "25565", recoveryBlock: null, initFailure: null, maxPlayers: null, playerCount: 0 },
 });
 const computer = (id: string, name: string, servers: string[]): ServersComputer => ({
-    id, name, icon: "computer", isThis: id === "a", status: "connected", stale: false,
+    id, name, icon: "computer", isThis: id === "a", status: "connected", online: true, stale: false,
     state: { servers: servers.map(summary), legacyServer: null, serversError: null } as ServersComputer["state"],
 });
 

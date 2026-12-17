@@ -1,10 +1,13 @@
 // Runs a daemon RPC: finds the action's handler, refuses a panel's scoped
-// credential for a host action, reads the params against the action's
+// credential for a host action and a Cloud caller for one the table marks
+// cloud: "deny", reads the params against the action's
 // shape (PaperAPI's protocol/rpc.ts) and answers with what the handler returns.
 import type { RpcContext } from "./context";
-import { isRpcAction, readParams, RPC, type RpcAction, type RpcParams, type RpcResult } from "@mileniumhq/paperapi/protocol";
+import { cloudAllows, isRpcAction, readParams, RPC, type RpcAction, type RpcParams, type RpcResult } from "@mileniumhq/paperapi/protocol";
 import { Refusal, rpcErrorCode } from "./errors";
+import { ErrorCode } from "../core/protocol";
 import { requireHost } from "../security/principal";
+import { remoteRefusalReason } from "../cloud/remoteDispatch";
 
 export type RpcHandler<A extends RpcAction> = (params: RpcParams<A>, ctx: RpcContext, action: A) => Promise<RpcResult<A>> | RpcResult<A>;
 export type RpcHandlers<A extends RpcAction> = { readonly [K in A]: RpcHandler<K> };
@@ -43,6 +46,7 @@ export function rpcDispatcher(modules: RpcModule[]) {
         const route = isRpcAction(action) ? routes.get(action) : undefined;
         if (!isRpcAction(action) || !route) return false;
         try {
+            if (ctx.viaCloud && !cloudAllows(action)) throw new Refusal(remoteRefusalReason(action), ErrorCode.FORBIDDEN);
             if ("host" in RPC[action]) requireHost(ctx.callerPanelId(), action);
             ctx.reply(id, await route.handler(readParams(action, params), ctx, action));
         } catch (err) {

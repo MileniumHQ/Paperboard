@@ -7,19 +7,18 @@
 // (shared/cloudErrors.ts, which main says them with too).
 import type {
     CloudAccountState,
-    CloudComputer,
-    CloudDeviceApprovalPoll,
-    CloudDeviceApprovalStart,
-    CloudPlan,
     CloudPlanId,
     CloudSensitiveAction,
-    McpGrantSummary,
-    McpScope,
-    McpSignedGrant,
     WebAuthnAssertionPayload,
     WebAuthnRegistrationPayload,
 } from "@mileniumhq/paperapi/cloud";
-import { cloudErrorMessage } from "../../../../shared/cloudErrors";
+import {
+    b64, bool, credentialId, decode, deviceApprovalInfo, id, int, list, object, oneOf, optional,
+    readJsonResponse, reportedPasskeys, SENSITIVE_ACTIONS, text, untrusted, type Codec, type DeviceApproveRequest, type SignedMcpGrant, type UnlockRecord,
+} from "@mileniumhq/paperapi/cloud/trust";
+import { accountState, changedState, okAnswer, portalAnswer } from "../../../../shared/cloudAnswer";
+import { billingUrl } from "../../../../shared/cloudConfig";
+import { cloudErrorMessage, errorCode } from "../../../../shared/cloudErrors";
 
 export class CloudApiError extends Error {
     constructor(
@@ -40,48 +39,24 @@ export interface CloudApiOptions {
     /** Cloud's origin, "" on Cloud's own pages */
     origin: string;
     auth: CloudAuth;
-    /** the session ended or was revoked: a 401 */
+    /** the session ended or was revoked: a 401 saying "unauthenticated" */
     onSignedOut?: () => void;
 }
 
-type Json = Record<string, unknown>;
-
-export interface EmailVerifyAnswer {
-    signupToken?: string;
-    email?: string;
-    state?: CloudAccountState;
-}
-
-export interface WebAuthnCreationOptionsJSON {
-    challenge: string;
-    rp: { id?: string; name: string };
-    user: { id: string; name: string; displayName: string };
-    pubKeyCredParams: { type: "public-key"; alg: number }[];
-    timeout?: number;
-    excludeCredentials?: { id: string; type: "public-key"; transports?: string[] }[];
-    authenticatorSelection?: { residentKey?: string; requireResidentKey?: boolean; userVerification?: string; authenticatorAttachment?: string };
-    attestation?: string;
-}
-
-export interface WebAuthnRequestOptionsJSON {
-    challenge: string;
-    rpId?: string;
-    timeout?: number;
-    allowCredentials?: { id: string; type: "public-key"; transports?: string[] }[];
-    userVerification?: string;
-}
-
+const allow = list(credentialId, 64);
+const registration = object({
+    challengeId: text(128), nonce: id, rp: object({ id: text(253), name: text(128) }),
+    user: object({ id: b64([1, 64]), name: text(320), displayName: text(320) }), exclude: allow,
+});
+const login = object({ challengeId: text(128), nonce: id, rpId: text(253) });
+const reauth = object({ challengeId: text(128), nonce: id, action: oneOf(...SENSITIVE_ACTIONS), rpId: text(253), allow });
+const consentAnswer = object({ redirectUrl: text(4096) });
 export interface OAuthConsentRequest {
-    /** optional fresh passkey check for approve_mcp (otherwise grant.webauthn itself proves fresh user verification) */
-    reauthToken?: string;
     clientId: string;
     redirectUri: string;
     state: string;
     codeChallenge: string;
-    scopes: McpScope[];
-    computerIds: string[];
-    expiresInDays: number;
-    grant: McpSignedGrant;
+    signedGrant: SignedMcpGrant;
 }
 
 export type CloudApi = ReturnType<typeof createCloudApi>;
@@ -89,20 +64,45 @@ export type CloudApi = ReturnType<typeof createCloudApi>;
 export function createCloudApi(options: CloudApiOptions) {
     // the cookie's session, named on each change so a page can't be driven by another site
     let sessionId: string | null = null;
+    // one monotonic generation across every auth transition (sign in, sign out, switch):
+    // answers from an older generation never overwrite the current session identity
+    let generation = 0;
 
-    async function request<T>(method: string, path: string, body?: Json, headers: Record<string, string> = {}): Promise<T> {
-        const sent: Record<string, string> = { ...headers };
+    const reset = () => {
+        generation++;
+        sessionId = null;
+    };
+
+    const commitSession = (gen: number, next: string): void => {
+        if (gen !== generation) return;
+        if (sessionId !== next) {
+            generation++;
+            sessionId = next;
+        }
+    };
+
+    async function request<T>(
+        codec: Codec<T>,
+        method: string,
+        path: string,
+        body?: object,
+        authOverride?: { sessionId?: string | null; token?: string | null },
+    ): Promise<T> {
+        const gen = generation;
+        const current = sessionId;
+        const sent: Record<string, string> = {};
         if (body !== undefined) sent["content-type"] = "application/json";
         if (options.auth.kind === "bearer") {
-            const token = await options.auth.token();
+            const token = authOverride !== undefined ? authOverride.token : await options.auth.token();
             if (token) sent.authorization = `Bearer ${token}`;
-        } else if (sessionId) {
-            sent["x-paperboard-session"] = sessionId;
+        } else {
+            const headerSession = authOverride !== undefined ? authOverride.sessionId : sessionId;
+            if (headerSession) sent["x-paperboard-session"] = headerSession;
         }
         let response: Response;
         try {
             response = await fetch(`${options.origin}${path}`, {
-                method,
+                method, redirect: "manual", signal: AbortSignal.timeout(20_000),
                 headers: sent,
                 body: body === undefined ? undefined : JSON.stringify(body),
                 credentials: options.auth.kind === "cookie" ? "same-origin" : "omit",
@@ -111,88 +111,107 @@ export function createCloudApi(options: CloudApiOptions) {
             // quiet: the failure is the error thrown, said as being offline
             throw new CloudApiError(0, "offline");
         }
-        // quiet: a body that isn't JSON is said by its status below
-        const data = (await response.json().catch(() => null)) as (Json & { error?: string }) | null;
+        const data = await readJsonResponse(response, 1024 * 1024).catch(() => {
+            throw new CloudApiError(response.status, "unreadable");
+        });
         if (!response.ok) {
-            if (response.status === 401) options.onSignedOut?.();
-            throw new CloudApiError(response.status, typeof data?.error === "string" ? data.error : `http_${response.status}`);
+            const code = errorCode(data);
+            if (response.status === 401 && code === "unauthenticated" && gen === generation && current && current === sessionId) {
+                reset();
+                options.onSignedOut?.();
+            }
+            throw new CloudApiError(response.status, code);
         }
-        if (data === null) throw new CloudApiError(response.status, "unreadable");
-        return data as T;
+        try {
+            return decode(codec, data);
+        } catch {
+            // quiet: never echo an untrusted field name in a user-visible error
+            throw new CloudApiError(response.status, "unreadable");
+        }
     }
 
-    // every answer with the account's state names the session it is for
-    const withState = async <T extends { state?: CloudAccountState }>(answer: Promise<T>): Promise<T> => {
-        const got = await answer;
-        if (got.state) sessionId = got.state.session.id;
+    // every answer with the account's state names the session it is for; drop late answers from older generations
+    const withState = async <T extends { state?: CloudAccountState }>(run: () => Promise<T>): Promise<T> => {
+        const gen = generation;
+        const got = await run();
+        if (got.state) commitSession(gen, got.state.session.id);
         return got;
     };
-    const state = (answer: Promise<{ state: CloudAccountState }>) => withState(answer).then((got) => got.state);
+    const state = (run: () => Promise<{ state: CloudAccountState }>) => withState(run).then((got) => got.state);
 
     return {
         origin: options.origin,
-
-        account: () =>
-            request<CloudAccountState>("GET", "/v1/account").then((got) => {
-                sessionId = got.session.id;
-                return got;
-            }),
-        logout: () => request<{ ok: true }>("POST", "/v1/auth/logout").then(() => void (sessionId = null)),
-
+        generation: () => generation,
+        reset,
+        account: async () => {
+            const gen = generation;
+            const got = await request(accountState, "GET", "/v1/account");
+            commitSession(gen, got.session.id);
+            return got;
+        },
+        logout: async () => {
+            const previousSession = sessionId;
+            const pendingToken = options.auth.kind === "bearer" ? Promise.resolve(options.auth.token()) : null;
+            // Clear local session identity before awaiting Cloud so a slow/failing logout never leaves it active.
+            reset();
+            const token = pendingToken ? await pendingToken : null;
+            await request(okAnswer, "POST", "/v1/auth/logout", undefined, { sessionId: previousSession, token });
+        },
         emailStart: (email: string, intent: "signup" | "recovery" | "change_email") =>
-            request<{ ok: true; challengeId: string; expiresAt: number }>("POST", "/v1/auth/email/start", { email, intent }),
+            request(object({ ok: bool, challengeId: text(128), expiresAt: int(0) }), "POST", "/v1/auth/email/start", { email, intent }),
         emailVerify: (challengeId: string, code: string, reauthToken?: string) =>
-            withState(request<EmailVerifyAnswer>("POST", "/v1/auth/email/verify", { challengeId, code, ...(reauthToken ? { reauthToken } : {}) })),
-
-        registerOptions: (body: { signupToken?: string; reauthToken?: string; name?: string }) =>
-            request<{ challengeId: string; options: WebAuthnCreationOptionsJSON }>("POST", "/v1/auth/passkey/register/options", body),
+            withState(() => request(object({ signupToken: optional(id), email: optional(text(320)), state: optional(accountState) }), "POST", "/v1/auth/email/verify", { challengeId, code, reauthToken })),
+        registerOptions: (body: { signupToken?: string; reauthToken?: string }) =>
+            request(registration, "POST", "/v1/auth/passkey/register/options", body),
         registerVerify: (challengeId: string, name: string, payload: WebAuthnRegistrationPayload) =>
-            state(request("POST", "/v1/auth/passkey/register/verify", { challengeId, name, payload: payload as unknown as Json })),
-        loginOptions: (email?: string) =>
-            request<{ challengeId: string; options: WebAuthnRequestOptionsJSON }>("POST", "/v1/auth/passkey/login/options", email ? { email } : {}),
+            state(() => request(changedState, "POST", "/v1/auth/passkey/register/verify", { challengeId, name, payload })),
+        /** sign-in with a discoverable passkey, which says whose account it is */
+        loginOptions: () => request(login, "POST", "/v1/auth/passkey/login/options", {}),
         loginVerify: (challengeId: string, payload: WebAuthnAssertionPayload) =>
-            state(request("POST", "/v1/auth/passkey/login/verify", { challengeId, payload: payload as unknown as Json })),
-        reauthOptions: (action: CloudSensitiveAction) =>
-            request<{ challengeId: string; options: WebAuthnRequestOptionsJSON }>("POST", "/v1/auth/reauth/options", { action }),
+            state(() => request(changedState, "POST", "/v1/auth/passkey/login/verify", { challengeId, payload })),
+        reauthOptions: (action: CloudSensitiveAction) => request(reauth, "POST", "/v1/auth/reauth/options", { action }),
         reauthVerify: (challengeId: string, action: CloudSensitiveAction, payload: WebAuthnAssertionPayload) =>
-            request<{ reauthToken: string; expiresAt: number }>("POST", "/v1/auth/reauth/verify", { challengeId, action, payload: payload as unknown as Json }),
+            request(object({ reauthToken: id, expiresAt: int(0) }), "POST", "/v1/auth/reauth/verify", { challengeId, action, payload }),
+        deviceInfo: (approvalId: string) => request(deviceApprovalInfo, "GET", `/v1/auth/device/info?approvalId=${encodeURIComponent(approvalId)}`),
+        devicePasskeys: async (approvalId: string, credentialId: string) =>
+            untrusted((await request(object({ passkeys: reportedPasskeys }), "POST", "/v1/auth/device/passkeys", { approvalId, credentialId })).passkeys),
+        deviceApprove: (body: DeviceApproveRequest) => state(() => request(changedState, "POST", "/v1/auth/device/approve", body)),
+        deviceDeny: (approvalId: string) => request(okAnswer, "POST", "/v1/auth/device/deny", { approvalId }),
 
-        deviceStart: (deviceName: string, kind: "desktop" | "mobile") =>
-            request<CloudDeviceApprovalStart>("POST", "/v1/auth/device/start", { deviceName, kind }),
-        devicePoll: (approvalId: string, pollToken: string) =>
-            request<CloudDeviceApprovalPoll>("GET", `/v1/auth/device/poll?approvalId=${encodeURIComponent(approvalId)}`, undefined, { "x-poll-token": pollToken }),
-        deviceInfo: (approvalId: string) =>
-            request<{ approvalId: string; deviceName: string; kind: "desktop" | "mobile"; userCode: string; expiresAt: number }>(
-                "GET",
-                `/v1/auth/device/info?approvalId=${encodeURIComponent(approvalId)}`,
-            ),
-        deviceApprove: (approvalId: string, userCode: string, approve: boolean) =>
-            request<{ ok: true }>("POST", "/v1/auth/device/approve", { approvalId, userCode, approve }),
-
-        renamePasskey: (id: string, name: string) => state(request("PATCH", `/v1/account/passkeys/${encodeURIComponent(id)}`, { name })),
+        renamePasskey: (id: string, name: string) => state(() => request(changedState, "PATCH", `/v1/account/passkeys/${encodeURIComponent(id)}`, { name })),
         /** null when it was the passkey this session signed in with: Cloud signed it out */
         removePasskey: async (id: string, reauthToken: string): Promise<CloudAccountState | null> => {
-            const got = await withState(request<{ state?: CloudAccountState; sessionRevoked?: true }>("DELETE", `/v1/account/passkeys/${encodeURIComponent(id)}`, { reauthToken }));
+            const gen = generation;
+            const got = await withState(() => request(object({ ok: optional(bool), state: optional(accountState), sessionRevoked: optional(bool) }), "DELETE", `/v1/account/passkeys/${encodeURIComponent(id)}`, { reauthToken }));
             if (got.state) return got.state;
             if (!got.sessionRevoked) throw new CloudApiError(200, "unreadable");
+            if (gen === generation) reset();
             return null;
         },
-        renameSession: (id: string, name: string) => state(request("PATCH", `/v1/account/sessions/${encodeURIComponent(id)}`, { name })),
-        revokeSession: (id: string) => state(request("DELETE", `/v1/account/sessions/${encodeURIComponent(id)}`)),
-        revokeOtherSessions: (reauthToken: string) => state(request("POST", "/v1/account/sessions/revoke-others", { reauthToken })),
-        deleteAccount: (reauthToken: string) => request<{ ok: true }>("DELETE", "/v1/account", { reauthToken }),
+        renameSession: (id: string, name: string) => state(() => request(changedState, "PATCH", `/v1/account/sessions/${encodeURIComponent(id)}`, { name })),
+        revokeSession: (id: string) => state(() => request(changedState, "DELETE", `/v1/account/sessions/${encodeURIComponent(id)}`)),
+        revokeOtherSessions: (reauthToken: string) => state(() => request(changedState, "POST", "/v1/account/sessions/revoke-others", { reauthToken })),
+        /** every browser has to unlock the account's computers with a passkey again, this one too */
+        endBrowserAccess: (reauthToken: string) => request(okAnswer, "POST", "/v1/account/end-browser-access", { reauthToken }),
+        /** what a touch unlock verified, for the account's other browsers (`recordUnlock`) */
+        keepUnlock: (record: UnlockRecord) => request(okAnswer, "POST", "/v1/account/unlocks", { record }),
+        /** with a passkey's check, or without one from an email-code session */
+        deleteAccount: async (reauthToken?: string) => {
+            const gen = generation;
+            const got = await request(okAnswer, "DELETE", "/v1/account", { reauthToken });
+            if (gen === generation) reset();
+            return got;
+        },
 
-        plans: () => request<{ plans: CloudPlan[] }>("GET", "/v1/billing/plans").then((got) => got.plans),
-        subscribe: (planId: CloudPlanId, revision: number) => state(request("POST", "/v1/billing/subscribe", { planId, revision })),
-        cancel: (revision: number) => state(request("POST", "/v1/billing/cancel", { revision })),
-        resume: (revision: number) => state(request("POST", "/v1/billing/resume", { revision })),
-        paymentPortal: () => request<{ url: string }>("POST", "/v1/billing/payment-portal").then((got) => got.url),
-
-        computers: () => request<{ computers: CloudComputer[] }>("GET", "/v1/computers").then((got) => got.computers),
-        unlinkComputer: (id: string) => request<{ ok: true }>("DELETE", `/v1/computers/${encodeURIComponent(id)}`),
-
-        mcpGrants: () => request<{ grants: McpGrantSummary[] }>("GET", "/v1/mcp/grants").then((got) => got.grants),
-        revokeMcpGrant: (id: string) => request<{ ok: true }>("DELETE", `/v1/mcp/grants/${encodeURIComponent(id)}`),
-        oauthConsent: (consent: OAuthConsentRequest) => request<{ redirectUrl: string }>("POST", "/v1/oauth/consent", consent as unknown as Json),
+        subscribe: (planId: CloudPlanId, revision: number) => state(() => request(changedState, "POST", "/v1/billing/subscribe", { planId, revision })),
+        cancel: (revision: number) => state(() => request(changedState, "POST", "/v1/billing/cancel", { revision })),
+        resume: (revision: number) => state(() => request(changedState, "POST", "/v1/billing/resume", { revision })),
+        paymentPortal: async () => {
+            const got = await request(portalAnswer, "POST", "/v1/billing/payment-portal");
+            const url = billingUrl(got.url, [window.location.origin], "portal");
+            if (!url) throw new CloudApiError(200, "unreadable");
+            return url;
+        },
+        oauthConsent: (consent: OAuthConsentRequest) => request(consentAnswer, "POST", "/v1/oauth/consent", consent),
     };
 }

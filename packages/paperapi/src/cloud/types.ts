@@ -1,6 +1,8 @@
 // Shared protocol & contract types for Paperboard Cloud (Worker, Daemon, Desktop, Web, Mobile).
 // No English prose in server responses: structured kinds + typed fields are localized on the client.
 
+import type { ComputerCert, Endorsement, UnlockRecord } from "./trust";
+
 export const CLOUD_E2E_ALG = "x25519-mlkem768-aes256gcm-v1" as const;
 export type CloudE2EAlgorithmId = typeof CLOUD_E2E_ALG;
 
@@ -97,7 +99,7 @@ export interface CloudPasskey {
     id: string;
     name: string;
     algorithm: number;
-    /** Base64url-encoded COSE public key bytes (the daemon pins this directly). */
+    /** Base64url-encoded COSE public key bytes. */
     publicKeyCose: string;
     createdAt: number;
     lastUsedAt: number | null;
@@ -118,6 +120,7 @@ export interface CloudSessionInfo {
 
 export interface CloudComputer {
     id: string;
+    computerId: string;
     name: string;
     os: string;
     arch: string;
@@ -128,38 +131,35 @@ export interface CloudComputer {
     /** Base64url-encoded Ed25519 public identity key of the daemon. */
     identityPublicKey: string;
     /** Number of passkey public keys pinned on this computer (informational; computer is the judge). */
-    pinnedPasskeyCount: number;
-    meshId: string | null;
+    controllerCount: number;
+    linkId: string;
+    /** a label for its paired computers, which link and unlink together: it grants nothing */
+    meshId: string;
+    /** the other paired computers' word that it is one of them */
+    certs: ComputerCert[];
 }
 
 export type McpScope = "discover" | "read" | "run" | "run_dangerous";
+
+/**
+ * JSON-RPC error codes a computer answers a refused MCP grant with. Invalid:
+ * the grant will never hold there again (revoked, expired, its passkey or
+ * link gone), so Cloud answers the client 401 and it signs in again.
+ * Forbidden: the grant holds, but not for this call, or not yet.
+ */
+export const MCP_GRANT_INVALID = -32001;
+export const MCP_GRANT_FORBIDDEN = -32003;
 
 export interface McpGrantSummary {
     id: string;
     clientId: string;
     clientName: string;
     scopes: McpScope[];
-    computerIds: string[];
+    computerId: string;
     createdAt: number;
     expiresAt: number;
     lastUsedAt: number | null;
-    passkeyId: string;
-}
-
-/** Signed by the owner's passkey (or pinned-passkey-verified session) and verified by the daemon. */
-export interface McpSignedGrant {
-    version: 1;
-    grantId: string;
-    accountId: string;
-    clientId: string;
-    clientName: string;
-    scopes: McpScope[];
-    computerIds: string[];
-    issuedAt: number;
-    expiresAt: number;
-    passkeyId: string;
-    /** WebAuthn assertion proving the owner's pinned passkey approved this exact grant payload. */
-    webauthn: WebAuthnAssertionPayload;
+    credentialId: string;
 }
 
 export interface CloudAccountState {
@@ -177,28 +177,14 @@ export interface CloudAccountState {
     passkeys: CloudPasskey[];
     sessions: CloudSessionInfo[];
     computers: CloudComputer[];
+    /** the account's link touches: a browser checks them under its own passkey */
+    endorsements: Endorsement[];
+    /** the account's touch unlocks in its browsers: a browser checks them under its own passkey too */
+    unlocks: UnlockRecord[];
     subscription: CloudSubscription;
     billingHistory: CloudBillingEvent[];
     mcpGrants: McpGrantSummary[];
     plans: CloudPlan[];
-}
-
-export interface CloudDeviceApprovalStart {
-    approvalId: string;
-    /** Short human-readable code (e.g. "ABCD-1234") shown in BOTH app and browser to prevent phishing. */
-    userCode: string;
-    /** Browser URL the desktop opens so the user's password manager can run WebAuthn. */
-    verificationUrl: string;
-    /** Secret poll token kept only by the requesting desktop app. */
-    pollToken: string;
-    expiresAt: number;
-}
-
-export interface CloudDeviceApprovalPoll {
-    status: "pending" | "approved" | "denied" | "expired";
-    sessionToken?: string;
-    sessionId?: string;
-    expiresAt?: number;
 }
 
 export interface WebAuthnRegistrationPayload {
@@ -231,86 +217,14 @@ export type CloudSensitiveAction =
     | "change_email"
     | "revoke_other_sessions"
     | "delete_account"
-    | "approve_mcp";
+    | "approve_mcp"
+    | "end_browser_access";
 
 // ---------------------------------------------------------------------------
 // E2E Encrypted Remote Access Protocol (Cloud DeviceLink DO relays blindly)
 // ---------------------------------------------------------------------------
 
-/** Client -> Relay -> Daemon: start an E2E remote session. */
-export interface RelayClientHello {
-    type: "e2e:client_hello";
-    algorithm: CloudE2EAlgorithmId;
-    clientId: string;
-    /** Base64url raw 32-byte ephemeral X25519 public key. */
-    x25519PublicKey: string;
-    /** Base64url 1184-byte ephemeral ML-KEM-768 encapsulation key. */
-    mlKemPublicKey: string;
-}
-
-/** Daemon -> Relay -> Client: nonce + daemon's ephemeral hybrid share signed by daemon Ed25519 identity key. */
-export interface RelayDaemonHello {
-    type: "e2e:daemon_hello";
-    algorithm: CloudE2EAlgorithmId;
-    computerId: string;
-    /** Base64url 32-byte fresh random nonce generated by the daemon. */
-    daemonNonce: string;
-    /** Base64url raw 32-byte ephemeral X25519 public key. */
-    x25519PublicKey: string;
-    /** Base64url 1088-byte ML-KEM-768 ciphertext encapsulated to client's mlKemPublicKey. */
-    mlKemCiphertext: string;
-    /** Base64url Ed25519 signature by the daemon's identity key over the server-hello transcript. */
-    daemonSignature: string;
-    /** Allowed passkey credential IDs pinned on this computer (for WebAuthn allowCredentials). */
-    pinnedPasskeyIds: string[];
-}
-
-/** Client -> Relay -> Daemon: WebAuthn assertion signing the full handshake transcript (or MCP signed grant). */
-export interface RelayClientAuth {
-    type: "e2e:client_auth";
-    authKind: "passkey" | "mcp_grant";
-    /** Required when authKind === "passkey": WebAuthn assertion whose challenge is the transcript hash. */
-    assertion?: WebAuthnAssertionPayload;
-    /** Required when authKind === "mcp_grant": owner-signed grant + client proof. */
-    mcpGrant?: McpSignedGrant;
-}
-
-/** Daemon -> Relay -> Client: handshake accepted (or rejected). */
-export interface RelayAuthResult {
-    type: "e2e:auth_result";
-    ok: boolean;
-    error?: string;
-}
-
-/** Encrypted tunnel frame carried bidirectionally once handshake completes. */
-export interface RelayEncryptedFrame {
-    type: "e2e:frame";
-    /** Monotonic 64-bit sequence number per direction (prevents replay & reordering). */
-    seq: number;
-    /** Base64url AES-256-GCM ciphertext + 16-byte tag. */
-    ciphertext: string;
-}
-
-export type RelayWireMessage =
-    | RelayClientHello
-    | RelayDaemonHello
-    | RelayClientAuth
-    | RelayAuthResult
-    | RelayEncryptedFrame
-    | { type: "relay:peer_offline"; computerId: string }
-    | { type: "relay:client_left"; clientId: string }
-    | { type: "relay:error"; code: string; message: string }
-    | { type: "relay:ping"; ts: number }
-    | { type: "relay:pong"; ts: number };
-
-/**
- * A frame between the relay and a daemon, which serves many clients on one
- * socket: the relay names the client on each frame it hands over, and the
- * daemon names it on each answer.
- */
-export type RelayRoutedMessage = RelayWireMessage & { clientId: string };
-
-/** Inner plaintext messages decrypted inside RelayEncryptedFrame. */
+/** Inner plaintext messages decrypted inside a session frame. */
 export type TunnelInnerMessage =
     | { kind: "rpc_request"; id: string; method: string; params?: unknown }
     | { kind: "rpc_response"; id: string; result?: unknown; error?: { code: string; message: string } }
@@ -336,17 +250,3 @@ export type TunnelInnerMessage =
     | { kind: "crane_closed"; reason: string; channel?: string }
     | { kind: "mcp_request"; id: string; payload: unknown }
     | { kind: "mcp_response"; id: string; payload: unknown };
-
-/** Encrypted mesh fact blob stored in AccountHub DO — Cloud cannot decrypt or forge contents. */
-export interface CloudMeshFactEnvelope {
-    meshId: string;
-    computerId: string;
-    version: number;
-    updatedAt: number;
-    /** Base64url 12-byte AES-GCM IV. */
-    iv: string;
-    /** Base64url AES-256-GCM ciphertext (includes authenticated tag). */
-    ciphertext: string;
-    /** Base64url Ed25519 signature by the uploading daemon's identity key over (meshId|computerId|version|iv|ciphertext). */
-    signature: string;
-}

@@ -30,10 +30,24 @@ const picker = (type: "color" | "symbol", value: string, about: string, ready: s
     },
 });
 
+const account = (section: string, ready: string): Scene => ({
+    about: `Paperboard Cloud, ${section}`,
+    async go({ app }) {
+        await app.evaluate(`import("/src/accountShot.tsx").then((shot) => shot.openAccountShot("${section}"))`);
+        if (section === "signin") await app.clickText("passkey", { within: "button" });
+        await app.waitForText(ready);
+    },
+});
+
 const selected = '[role="option"][aria-selected="true"]';
 
 export default defineShots({
     scenes: {
+        "cloud-signin": account("signin", "B5EN-KJ79"),
+        "cloud-computers": account("computers", "Studio"),
+        "cloud-apps": account("apps", "Assistant"),
+        "cloud-billing": account("billing", "receipt"),
+        "cloud-passkeys": account("passkeys", "Mac"),
         home: { about: "Home: the panels on This Computer and its widgets" },
         "settings-general": settings("general", "Settings, General"),
         "settings-appearance": settings("appearance", "Settings, Appearance"),

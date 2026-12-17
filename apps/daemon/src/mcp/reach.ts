@@ -46,6 +46,21 @@ export function daemonComputers(engine: PaperCraneEngine, peers: Peers): Compute
     };
 }
 
+/**
+ * The same computers narrowed to this one: a Cloud MCP grant names one
+ * computer, so the tools it drives can't list or reach any other.
+ */
+export function thisComputerOnly(computers: Computers): Computers {
+    return {
+        list: () => computers.list().filter((c) => c.isThis),
+        isDown: (id) => computers.isDown(id),
+        reach: (computer) => {
+            if (!computer.isThis) throw new Error(`${computer.name} isn't this computer, and this connection reaches only this one.`);
+            return computers.reach(computer);
+        },
+    };
+}
+
 function hereReach(engine: PaperCraneEngine, peers: Peers, computer: Computer): Reach {
     const secrets = blockSecretsFor(engine);
     return {

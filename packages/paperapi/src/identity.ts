@@ -48,8 +48,10 @@ export function resolveDefaultPanelId(optsPanelId: string | undefined): string {
 // Address of an asset served from another panel's origin on the same
 // computer (a sibling's icon in a picker, say). Electron serves every panel
 // from panel://<computerId>.<panelId>/; a browser host from
-// <shell origin>/_panel/<computerId>/<panelId>/. The shape follows the
-// document this runs in; the computer is the granted one, never assumed.
+// /_panel/<computer>/<panelId>/, naming the computer its own way (Paperboard
+// Cloud names it by its Cloud id where the panel's grant says "local"). The
+// shape follows the document this runs in: in a browser, the sibling's folder
+// beside this panel's own; otherwise the granted computer, never assumed.
 export function panelAssetUrl(panelId: string, subpath = ""): string {
     const target = requirePanelId(panelId);
     const computerId = grantedComputerId();
@@ -58,8 +60,8 @@ export function panelAssetUrl(panelId: string, subpath = ""): string {
     const loc = (globalThis as any).location as Location | undefined;
     if (own && loc && (loc.protocol === "http:" || loc.protocol === "https:")) {
         const folder = parsePanelPath(loc.pathname);
-        if (folder && folder.computerId === computerId && folder.panelId === own) {
-            return `${loc.protocol}//${loc.host}${panelPath(computerId, target, rest)}`;
+        if (folder && folder.panelId === own) {
+            return `${loc.protocol}//${loc.host}${panelPath(folder.computerId, target, rest)}`;
         }
     }
     return `panel://${computerId}.${target}/${rest}`;

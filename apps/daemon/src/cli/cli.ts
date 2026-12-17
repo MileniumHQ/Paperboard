@@ -56,6 +56,7 @@ export type CliCommand =
     | { kind: "pair"; json: boolean }
     | { kind: "closeall"; json: boolean }
     | { kind: "mcp" }
+    | { kind: "cloud-link"; cloud?: string; app?: string }
     | { kind: "install-service"; target: ServiceTarget; serve: { port?: number; host?: string; dataDir?: string }; runAs?: string }
     | { kind: "uninstall-service"; target: ServiceTarget };
 
@@ -299,6 +300,24 @@ ${ENVIRONMENT_HELP}`);
             run({ kind: "mcp" });
         });
 
+    program
+        .command("cloud")
+        .summary("link this computer to a Paperboard Cloud account")
+        .description("Link this computer, and every computer paired with it, to a Paperboard Cloud account: open the page it prints on any device and approve with your passkey. Paperboard must be running.")
+        .command("link")
+        .description("Print the page to approve the link on, and wait until it is approved. Ctrl+C cancels.")
+        .option("--cloud <origin>", "Paperboard Cloud's address (default PAPERBOARD_CLOUD_URL)")
+        .option("--app <origin>", "Cloud's web app, where you approve (default PAPERBOARD_CLOUD_APP_URL, else --cloud)")
+        .addOption(dataDirOption())
+        .action((opts: Record<string, unknown>) => {
+            applyDataDir(opts, env);
+            run({
+                kind: "cloud-link",
+                ...(typeof opts.cloud === "string" ? { cloud: opts.cloud } : {}),
+                ...(typeof opts.app === "string" ? { app: opts.app } : {}),
+            });
+        });
+
     const install = addServiceTargetOptions(addListenOptions(
         program
             .command("install-service")
@@ -348,6 +367,7 @@ Examples:
   papercrane status                       check that it is running
   papercrane closeall                     stop all panel services and workloads
   papercrane mcp                          serve blocks to an AI agent over MCP
+  papercrane cloud link                   link this computer to Paperboard Cloud
 ${ENVIRONMENT_HELP}
 ${EXIT_HELP}
 

@@ -6,10 +6,18 @@
 // answered from here) is in local/peers.json. The list also says which panels
 // Paperboard has, which every computer makes its own match (panelKeeper.ts).
 // What panels share travels the same way, in lists of its own (panelSync.ts).
+//
+// Only pairing adds a computer by itself. Any other line that would let one in
+// (new, or a new life of one) has to carry the vouch of a computer listed here,
+// signed for that life: a removed computer can't raise its own line past its
+// removal, nor can one that hasn't heard of it, which never vouched that life.
+// Every computer vouches for every other it lists (up to VOUCHES_MAX each), so
+// removing one that vouched leaves the others' vouches standing (vouchLine.ts).
+import * as crypto from "crypto";
 import { EventEmitter } from "events";
 import * as path from "path";
 import type { PaperSymbol } from "@mileniumhq/paperapi";
-import { isComputerIcon, HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerCloudKeys, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
+import { isComputerIcon, HOME_LAYOUTS, panelList, readValue, type HomeLayoutName, type PanelList, type PeerRecord, type SharedLine, type SharedValues } from "@mileniumhq/paperapi/protocol";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { isPanelId } from "@mileniumhq/paperapi/panelIdentity";
 import { isRecord, readStateFileSync, unrefTimer, writeJsonAtomicSync } from "../core/storage";
@@ -26,16 +34,21 @@ import { PRE_AUTH_MAX_PAYLOAD } from "../server/wsFrames";
 import { Refusal } from "../rpc/errors";
 import { ODD_ICON } from "../system/identity";
 import { remoteHosts, type RemoteEntry } from "../system/remotes";
+import { computerIdOf, type Member, MEMBERS_MAX, vouch, vouchHolds, vouchKey } from "@mileniumhq/paperapi/cloud/trust";
+import type { LinkPort } from "../cloud/trustStore";
 import { askPeer, PeerRefusal, PeerUnreachable, type AskOptions } from "./askPeer";
-import { computerId, computerKey, factsIn, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
+import type { CloudFacts } from "./cloudLine";
+import { computerId, computerKey, factsIn, type ComputerFacts, isAddress, isComputerLine, makesSense, printIn, printOf, withHosts } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
 import { homeKey, homeMakesSense, isHomeLine } from "./homeLine";
+import { isLinkLine, LINK_KEY, linkLineMakesSense } from "./linkLines";
 import { isLocationLine, locationIn, locationKey } from "./locationLine";
 import { isPanelLine, panelIn, panelKey, panelMakesSense, panelVersionIn, type PanelLineValue } from "./panelLine";
 import { semverGt } from "@mileniumhq/release";
 import type { PanelSync } from "./panelSync";
 import { peerTokens, type PeerTokens } from "./peerToken";
 import { LINE_VALUE_MAX, SharedList, wins } from "./sharedList";
+import { isVouchLine, type Vouch, vouchIn, vouchLineKey } from "./vouchLine";
 import { t } from "../lang";
 
 interface Where {
@@ -80,12 +93,19 @@ const icons = (icon: PaperSymbol, customIcon: PaperSymbol | null | undefined) =>
 const OVER_MAX = 200;
 const CODE_FOR_MS = 10 * 60_000;
 const ROUND_EVERY_MS = 60_000;
+// how long a removal waits for the computers that stay to hear it before it names the ones that haven't, and a
+// starting daemon for its first round before it lets the others in (one that's starting asks this one itself)
+const HEAR_WAIT_MS = 15_000;
 const TELL_AFTER_MS = 150;
 // what a pairing sends of the list fits the frame a socket takes before it
 // signs in, beside the certificate and the rest of the call
 const INVITE_MAX_BYTES = PRE_AUTH_MAX_PAYLOAD - 64 * 1024;
 // how long a computer that joined has to give back what its code let in
 const SPENT_AFTER_MS = 30_000;
+// how many listed computers vouch for one: enough that removals leave some, and few enough to fit the list
+const VOUCHES_MAX = 16;
+// vouches already checked, past which the oldest are checked again
+const VOUCHED_MAX = 4096;
 
 export interface PeersOptions {
     /** local/ */
@@ -115,6 +135,8 @@ export class Peers extends EventEmitter {
     private readonly tokens = new Map<string, PeerTokens>();
     // computers being asked, and those to ask again once that's done
     private asking = new Map<string, boolean>();
+    // removals waiting on a computer to be handed the list: each ask that starts after one waits answers it
+    private readonly hearing = new Map<string, ((heard: boolean) => void)[]>();
     private timer: ReturnType<typeof setTimeout> | null = null;
     private running = false;
     private telling: ReturnType<typeof setTimeout> | null = null;
@@ -124,10 +146,19 @@ export class Peers extends EventEmitter {
         this.list = new SharedList(path.join(options.dir, "shared.json"), lineMakesSense);
         this.file = path.join(options.dir, "peers.json");
         const kept = readStateFileSync<Partial<Kept>>(this.file, {}, "peers", isKept);
-        this.kept = { customIcon: kept.customIcon, reach: kept.reach ?? {}, over: kept.over ?? [], untold: kept.untold ?? [], ...(kept.name ? { name: kept.name } : {}) };
+        this.kept = {
+            customIcon: kept.customIcon,
+            reach: kept.reach ?? {},
+            over: kept.over ?? [],
+            untold: kept.untold ?? [],
+            ...(kept.name ? { name: kept.name } : {}),
+        };
         options.auth.on("revoked", this.onRevoked);
         options.auth.on("paired", this.onPaired);
         options.auth.on("pairingCancelled", this.codeOver);
+        // a computer removed while this one was off still holds a token here: none lets anything in until
+        // the first round asked the others what they know (start)
+        options.auth.holdPeers();
     }
 
     /** the daemon runs: the network port it had opens again, and the others are asked what's new */
@@ -136,6 +167,8 @@ export class Peers extends EventEmitter {
         // the removal of this computer was saved, and it ended before it left
         if (this.isRemoved() && this.others().length > 0) this.leave();
         else this.letInListed();
+        // the first round's answers, each within HEAR_WAIT_MS; those that are off don't hold the others up longer
+        const first = Promise.all(this.others().map((line) => this.heard(printIn(line))));
         try {
             if (this.options.network.isKept()) {
                 if (this.inUse()) await this.options.network.open();
@@ -143,6 +176,7 @@ export class Peers extends EventEmitter {
             }
         } finally {
             this.round();
+            void first.then(() => this.options.auth.releasePeers());
         }
     }
 
@@ -189,9 +223,12 @@ export class Peers extends EventEmitter {
     }
 
     /** every computer as a panel sees it, this one first */
-    computers(): { id: string; name: string; icon: PaperSymbol; isThis: boolean }[] {
+    computers(): { id: string; name: string; icon: PaperSymbol; isThis: boolean; online: boolean }[] {
         const others = this.group().sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-        return [{ id: this.ownId(), name: this.ownName(), icon: this.ownIcon(), isThis: true }, ...others.map((other) => ({ ...other, isThis: false }))];
+        return [
+            { id: this.ownId(), name: this.ownName(), icon: this.ownIcon(), isThis: true, online: true },
+            ...others.map((other) => ({ ...other, isThis: false, online: !this.isDown(other.id) })),
+        ];
     }
 
     /** what every paired computer knows this one by */
@@ -199,28 +236,108 @@ export class Peers extends EventEmitter {
         return computerId(this.ownPrint());
     }
 
-    private cloud?: {
-        offer(): PeerCloudKeys | undefined;
-        exchange(peerId: string, keys: PeerCloudKeys): PeerCloudKeys | undefined;
-    };
+    // ── Paperboard Cloud ──
 
-    setCloudExchange(exchange: Peers["cloud"]): void {
-        this.cloud = exchange;
-        if (exchange) this.round();
+    /** What this computer's line says for Cloud, which its peers list it with; it says it from the next announcement on. */
+    setOwnCloud(facts: CloudFacts): void {
+        this.ownCloud = facts;
+        const line = this.list.get(computerKey(this.ownPrint()));
+        if (line && !line.gone && this.list.set(line.key, { ...factsIn(line), cloud: facts }, this.ownPrint())) this.settle();
+    }
+    private ownCloud: CloudFacts | undefined;
+
+    /** Every computer the list has had, this one too, with what it says for Cloud and its life as a member (cloudMembers). */
+    cloudComputers(): { name: string; cloud?: CloudFacts; life: number; gone: boolean }[] {
+        const members = this.memberLives();
+        return this.list.all().filter(isComputerLine).map((line) => {
+            const { name, cloud } = factsIn(line);
+            const gone = line.gone === true;
+            const member = cloud && members.get(cloud.identityPublicKey);
+            return { name, ...(cloud && { cloud }), life: member && !gone ? member.life : line.life, gone };
+        });
     }
 
-    /** Snapshot of all shared mesh fact lines held by this computer. */
-    sharedLines(): SharedLine[] {
+    /**
+     * The link lines (linkLines.ts) as the trust store reads and writes them:
+     * only it writes them, and a write goes to every paired computer.
+     */
+    linkPort(): LinkPort {
+        return {
+            lines: () => this.list.all().filter(isLinkLine),
+            write: (changes) => {
+                const own = this.ownPrint();
+                this.list.edit(() => {
+                    for (const change of changes) {
+                        if (!isLinkLine({ key: change.key } as SharedLine)) throw new Error(`Not a link line: ${change.key}`);
+                        // a new life each time: a new link touch outlives a removal made meanwhile at the old one
+                        if ("end" in change) this.list.end(change.key, own);
+                        else this.list.start(change.key, change.value, own, this.list.get(change.key)?.life ?? 0);
+                    }
+                });
+                this.settle();
+            },
+            members: () => this.cloudMembers(),
+            identityKey: async (cloudId) => {
+                // this computer, paired or not: only pairing puts its line on the list
+                if (this.ownCloud && (await computerIdOf(this.ownCloud.identityPublicKey)) === cloudId) return this.ownCloud.identityPublicKey;
+                for (const line of this.list.all()) {
+                    const key = !line.gone && isComputerLine(line) ? factsIn(line).cloud?.identityPublicKey : undefined;
+                    if (key && (await computerIdOf(key)) === cloudId) return key;
+                }
+                return null;
+            },
+            onChange: (listener) => {
+                this.on("change", listener);
+                return () => this.off("change", listener);
+            },
+        };
+    }
+
+    /**
+     * The paired computers by identity key, this one too (present even
+     * while it has no line, or a gone one), each at the lives of its lines added
+     * up and whether it is gone: what a link or unlock touch covers.
+     * One key on a present line and on a gone one (a computer that paired
+     * again under a new certificate) counts as present, past the removal
+     * (memberLives).
+     */
+    private cloudMembers(): Member[] {
+        // past the most a touch covers, the present ones and the latest removals
+        const kept = [...this.memberLives().values()].sort((a, b) => Number(a.gone) - Number(b.gone) || b.life - a.life).slice(0, MEMBERS_MAX);
+        return kept.sort((a, b) => (a.key < b.key ? -1 : 1));
+    }
+
+    private memberLives(): Map<string, Member> {
+        // a key's life adds up the lives of every line it was on, gone or
+        // present: pairing again or under a new certificate only ever raises
+        // it, and a removal lands on the life it ends, where gone wins
+        const lives = new Map<string, { life: number; gone: boolean }>();
+        for (const line of this.list.all()) {
+            const key = isComputerLine(line) ? factsIn(line).cloud?.identityPublicKey : undefined;
+            if (!key) continue;
+            const was = lives.get(key) ?? { life: 0, gone: true };
+            lives.set(key, { life: was.life + line.life, gone: was.gone && line.gone === true });
+        }
+        // this computer counts itself, paired or not: only pairing puts its line
+        // on the list, and one that was removed is past that removal
+        const own = this.ownCloud?.identityPublicKey;
+        if (own) {
+            const self = lives.get(own) ?? { life: 0, gone: true };
+            if (self.gone) lives.set(own, { life: self.life + 1, gone: false });
+        }
+        return new Map([...lives].map(([key, { life, gone }]) => [key, { key, life, gone }]));
+    }
+
+    /** All the lines this computer holds, with its vouches, for Cloud to keep sealed for the others. */
+    async sharedLines(): Promise<SharedLine[]> {
+        await this.vouch();
         return this.list.all();
     }
 
-    /** Merges verified peer shared mesh fact lines into this computer's shared list. */
-    mergeSharedLines(lines: readonly SharedLine[]): boolean {
-        const changed = this.list.take(lines);
-        if (changed) {
-            this.emit("change");
-        }
-        return changed;
+    /** Lines another computer of the mesh left with Cloud, kept as if it had said them here. */
+    async mergeSharedLines(lines: readonly SharedLine[]): Promise<boolean> {
+        await this.vet(lines);
+        return this.take(this.admitted(lines));
     }
 
     /**
@@ -284,14 +401,23 @@ export class Peers extends EventEmitter {
         const stands = [...said, ...(known ? [known] : [])].reduce((a, b) => (wins(b, a) ? b : a));
         const leftAgain = () => new Refusal(t("pairing.leftAgain"));
         if (stands.gone) throw leftAgain();
-        // it was removed from these computers' list, or this one from its: the old ones are over
-        if (answer.fresh) this.leave();
         this.joined(print);
-        this.take(answer.lines);
-        // this one was removed meanwhile, and left them all
-        if (!this.isPresent(key)) throw leftAgain();
+        // the list is saved once, as it all leaves it
+        let left: SharedLine[] = [];
+        this.list.edit(() => {
+            // it was removed from these computers' list, or this one from its: the old ones are over
+            if (answer.fresh) left = this.forget();
+            const was = this.others();
+            // this one was removed meanwhile: it leaves them all
+            if (this.list.take(answer.lines) && this.isRemoved() && (was.length > 0 || this.others().length > 0)) left = [...left, ...this.forget()];
+            if (this.isPresent(key)) this.bringPanels();
+        });
+        if (!this.isPresent(key)) {
+            this.settle(left);
+            throw leftAgain();
+        }
         this.save({ reach: { ...this.kept.reach, [print]: where }, untold: this.kept.untold.filter((p) => p !== print) });
-        if (this.bringPanels()) this.settle();
+        this.settle(left);
         this.learn(print, [where.host, where.address]);
         return computerId(print);
     }
@@ -315,11 +441,9 @@ export class Peers extends EventEmitter {
             // quiet: the pairing's own failure is the one said; pairing again sets that computer right
             logger.warn("[peers] the computer a pairing stopped with wasn't told to forget this one:", errorMessage(err));
         }
-        // That computer saves this one as removed. This one's next pairing
-        // begins a new life of its line, so the removal doesn't end it, nor
-        // make it leave the computers it already has.
-        const own = this.list.get(computerKey(this.ownPrint()));
-        if (own && !own.gone) this.list.start(own.key, own.value, this.ownPrint(), own.life);
+        // That computer saves this one as stopped (leaves()), which pairing
+        // again doesn't take for a removal this one missed: its line starts a
+        // new life then, on that computer's word.
     }
 
     // ── being added, from the other computer ──
@@ -388,47 +512,60 @@ export class Peers extends EventEmitter {
         const key = computerKey(print);
         const theirSelf = theirs.find((line) => line.key === key && !line.gone);
         if (!theirSelf) throw new Refusal(t("pairing.pairingUnnamed"));
-        this.announce({ back: true });
+        // the list is saved once, as it all leaves it: a crash can't leave a line started here and not yet ended
+        let left: SharedLine[] = [];
+        const fresh = this.list.edit(() => {
+            this.announce({ back: true });
 
-        // removed from there, and not heard until now: this computer's others are over
-        const self = this.list.get(computerKey(own));
-        if (!self || self.gone) throw new Refusal(t("pairing.unreachable"));
-        const removedThere = theirs.find((line) => line.key === self.key && line.gone);
-        if (removedThere && removedThere.life >= self.life) {
-            this.leave();
-            this.announce({ back: true, past: removedThere.life });
-        }
-        this.bringPanels();
-        const known = this.list.get(key);
-        const together = known !== undefined && !known.gone;
-        const fresh = known?.gone === true && known.life >= theirSelf.life;
-        const brought = fresh ? [theirSelf] : theirs;
-        // Home stays this group's: what was arranged here, before
-        const homes = together ? [] : this.list.all().filter((line) => isHomeLine(line) && !line.gone);
-        this.list.take(brought.filter((line) => !(line.gone && joins(line) && this.isPresent(line.key) && !together)));
-        // two lists become one: a computer or panel either still has, the other's old removal doesn't take
-        if (!together) {
-            for (const line of brought) {
-                if (!joins(line) || line.gone) continue;
-                if (this.list.get(line.key)?.gone) this.list.start(line.key, line.value, own);
+            // removed from there, and not heard until now: this computer's others are over
+            const self = this.list.get(computerKey(own));
+            if (!self || self.gone) throw new Refusal(t("pairing.unreachable"));
+            const removedThere = theirs.find((line) => line.key === self.key && line.gone && !factsIn(line).stopped);
+            if (removedThere && removedThere.life >= self.life) {
+                left = this.forget();
+                this.announce({ back: true, past: removedThere.life });
             }
-            for (const line of theirs) {
-                const mine = this.list.get(line.key);
-                if (line.gone && joins(line) && mine && !mine.gone && mine.life <= line.life) this.list.start(line.key, mine.value, own, line.life);
+            this.bringPanels();
+            const known = this.list.get(key);
+            const together = known !== undefined && !known.gone;
+            const fresh = known?.gone === true && !factsIn(known).stopped && known.life >= theirSelf.life;
+            const brought = fresh ? [theirSelf] : theirs;
+            // Home stays this group's: what was here before
+            const homes = together ? [] : this.list.all().filter((line) => isHomeLine(line) && !line.gone);
+            // and so does its Cloud link, once it ever had one; a group that never linked takes the one that joins
+            const link = together || !this.list.get(LINK_KEY) ? [] : this.list.all().filter((line) => isLinkLine(line));
+            this.list.take(brought.filter((line) => !(line.gone && joins(line) && this.isPresent(line.key) && !together)));
+            // two lists become one: a computer or panel either still has, the other's old removal doesn't take
+            if (!together) {
+                for (const line of brought) {
+                    if (!joins(line) || line.gone) continue;
+                    if (this.list.get(line.key)?.gone) this.list.start(line.key, line.value, own);
+                }
+                for (const line of theirs) {
+                    const mine = this.list.get(line.key);
+                    if (line.gone && joins(line) && mine && !mine.gone && mine.life <= line.life) this.list.start(line.key, mine.value, own, line.life);
+                }
+                // The computer that entered the code takes this group's Home; its
+                // own comes only where the group has none. A new
+                // life of each such line here outlives what it handed over, all of
+                // it, even on a fresh start that brings only itself.
+                for (const home of homes) {
+                    const came = theirs.find((line) => line.key === home.key);
+                    this.list.start(home.key, home.value, own, Math.max(home.life, came?.life ?? 0));
+                }
+                // its link lines as they were, unlinked ones too, each past what the one joining handed
+                for (const line of link) {
+                    const came = theirs.find((other) => other.key === line.key);
+                    this.list.start(line.key, line.value, own, Math.max(line.life, came?.life ?? 0));
+                    if (line.gone) this.list.end(line.key, own);
+                }
             }
-            // The computer that entered the code takes this group's Home; its
-            // own comes only where the group has none. A new life of each
-            // Home line here outlives what it handed over, all of it, even on
-            // a fresh start that brings only itself.
-            for (const home of homes) {
-                const came = theirs.find((line) => line.key === home.key);
-                this.list.start(home.key, home.value, own, Math.max(home.life, came?.life ?? 0));
-            }
-        }
+            return fresh;
+        });
         this.save({ untold: this.kept.untold.filter((p) => p !== print) });
         this.learn(print, [seenAs(remoteAddress)]);
         this.joined(print);
-        this.settle();
+        this.settle(left);
         if (this.shown) {
             this.letIn = factsIn(theirSelf).name;
             this.codeOver();
@@ -466,18 +603,24 @@ export class Peers extends EventEmitter {
     // ── keeping up ──
 
     /** Another computer says what it knows, and hears what this one does. */
-    sync(token: string, lines: SharedLine[], remoteAddress: string, cloud?: PeerCloudKeys): { lines: SharedLine[]; cloud?: PeerCloudKeys } {
+    async sync(token: string, lines: SharedLine[], remoteAddress: string): Promise<{ lines: SharedLine[] }> {
+        if (!this.lineOf(token)) throw new Refusal(t("pairing.notOnList"), ErrorCode.FORBIDDEN);
+        await Promise.all([this.vet(lines), this.vouch()]);
+        // it may have been removed meanwhile
         const line = this.lineOf(token);
         if (!line) throw new Refusal(t("pairing.notOnList"), ErrorCode.FORBIDDEN);
         const print = printIn(line);
         this.stand(print, { state: "paired" });
         this.learn(print, [seenAs(remoteAddress)]);
-        // answered before it can end what carries the answer
-        const keys = cloud && this.cloud?.exchange(computerId(print), cloud);
-        const answer = { lines: this.list.all(), ...(keys && { cloud: keys }) };
+        // its lines are kept before it's answered (one that can't keep them
+        // says so, and the other doesn't count it as told), and what they do
+        // follows the answer: it can end what carries the answer
+        const was = this.others();
+        const changed = this.list.take(this.admitted(lines, print));
+        const answer = { lines: this.list.all() };
         setImmediate(() => {
-            try { this.take(lines); }
-            catch (err) { logger.error("[peers] what another computer knows wasn't kept:", err); }
+            try { if (changed) this.took(was); }
+            catch (err) { logger.error("[peers] what another computer knows wasn't followed:", err); }
         });
         return answer;
     }
@@ -692,15 +835,50 @@ export class Peers extends EventEmitter {
         if (this.list.set(line.key, { ...factsIn(line), ...change }, this.ownPrint())) this.settle();
     }
 
-    /** Takes a computer off the list: out at once here, out everywhere as the others hear of it, itself included. */
-    remove(cert: string): void {
-        this.takeOut(printOf(cert), true);
+    /**
+     * Takes a computer off the list: out at once here, out everywhere as the others hear of it, itself included.
+     * Resolves with the names of the computers that stay and weren't handed the list in time: until they
+     * hear it from one that was, they still let the removed computer in.
+     */
+    async remove(cert: string): Promise<{ unheard: string[] }> {
+        const print = printOf(cert);
+        if (!this.isPresent(computerKey(print))) return { unheard: [] };
+        const staying = this.others().filter((line) => printIn(line) !== print);
+        // a daemon that stopped tells nobody
+        if (!this.running) {
+            this.takeOut(print, true);
+            return { unheard: staying.map((line) => factsIn(line).name) };
+        }
+        // waiting before it's taken out: the round that takes it out is the one that tells them
+        const heard = staying.map((line) => this.heard(printIn(line)));
+        this.takeOut(print, true);
+        const told = await Promise.all(heard);
+        return { unheard: staying.filter((_, i) => !told[i]).map((line) => factsIn(line).name) };
     }
 
-    /** A computer asked to be forgotten. */
+    // whether the next ask of this computer hands it this computer's list, within HEAR_WAIT_MS
+    private heard(print: string): Promise<boolean> {
+        return new Promise((resolve) => {
+            const told = (heard: boolean) => {
+                clearTimeout(timer);
+                resolve(heard);
+            };
+            // one that never answers isn't waited on past it, nor kept
+            const timer = setTimeout(() => {
+                const left = (this.hearing.get(print) ?? []).filter((one) => one !== told);
+                if (left.length > 0) this.hearing.set(print, left);
+                else this.hearing.delete(print);
+                resolve(false);
+            }, HEAR_WAIT_MS);
+            unrefTimer(timer);
+            this.hearing.set(print, [...(this.hearing.get(print) ?? []), told]);
+        });
+    }
+
+    /** A computer asked to be forgotten: its pairing stopped half way. */
     leaves(token: string): void {
         const line = this.lineOf(token);
-        if (line) this.takeOut(printIn(line), false);
+        if (line) this.takeOut(printIn(line), false, true);
     }
 
     /** A computer answers somewhere new. */
@@ -717,9 +895,11 @@ export class Peers extends EventEmitter {
         }
     }
 
-    private takeOut(print: string, tell: boolean): void {
-        if (!this.list.end(computerKey(print), this.ownPrint())) return;
+    private takeOut(print: string, tell: boolean, stopped = false): void {
+        const key = computerKey(print);
+        if (!this.isPresent(key)) return;
         if (tell) this.save({ untold: [...this.kept.untold, print].slice(-OVER_MAX) });
+        this.list.end(key, this.ownPrint(), stopped ? { ...factsIn(this.list.get(key)!), stopped: true } : undefined);
         this.settle();
     }
 
@@ -735,9 +915,16 @@ export class Peers extends EventEmitter {
         else this.closeUnused().catch((err) => logger.error("[peers] the network port did not close:", err));
     };
 
-    private take(lines: readonly SharedLine[]): void {
+    /** Lines from another computer; whether any stands. */
+    private take(lines: readonly SharedLine[]): boolean {
         const was = this.others();
-        if (!this.list.take(lines)) return;
+        if (!this.list.take(lines)) return false;
+        this.took(was);
+        return true;
+    }
+
+    // what lines just kept do, `was` being the others before them
+    private took(was: readonly SharedLine[]): void {
         // this computer was removed: the others are over for it, those that were just heard of too
         if (this.isRemoved() && (was.length > 0 || this.others().length > 0)) this.leave();
         else this.settle();
@@ -747,17 +934,25 @@ export class Peers extends EventEmitter {
         return this.list.get(computerKey(this.ownPrint()))?.gone === true;
     }
 
+    private leave(): void {
+        this.settle(this.forget());
+    }
+
     // Only this computer's own line stays, so that it comes back as more than
     // was removed, the backup locations, which its backups still go to, and
-    // Home as it was arranged.
-    private leave(): void {
+    // Home as it was arranged. The Cloud link goes: it is the group's, and
+    // this computer is unlinked. The others it had are what it returns, for
+    // settle() to let go of.
+    private forget(): SharedLine[] {
         const left = this.others();
         const key = computerKey(this.ownPrint());
         const own = this.list.get(key);
         if (own) this.save({ customIcon: factsIn(own).customIcon ?? null });
-        this.list.end(key, this.ownPrint());
-        this.list.keepOnly([key, ...this.list.all().filter((line) => isLocationLine(line) || isHomeLine(line)).map((line) => line.key)]);
-        this.settle(left);
+        this.list.edit(() => {
+            this.list.end(key, this.ownPrint());
+            this.list.keepOnly([key, ...this.list.all().filter((line) => isLocationLine(line) || isHomeLine(line)).map((line) => line.key)]);
+        });
+        return left;
     }
 
     // The list changed: exactly its computers are let in, the app hears, and
@@ -786,7 +981,7 @@ export class Peers extends EventEmitter {
         const listed = new Map(this.others().map((line) => [this.tokensFor(factsIn(line).cert).ours, factsIn(line).name]));
         for (const token of this.options.auth.peerGrants()) if (!listed.has(token)) this.options.auth.revokeToken(token);
         for (const [ours, name] of listed) {
-            if (this.options.auth.matchToken(ours)) continue;
+            if (this.options.auth.hasToken(ours)) continue;
             try { this.options.auth.grant(ours, name); }
             catch (err) { logger.error(`[peers] ${name} isn't let in:`, err); }
         }
@@ -822,26 +1017,38 @@ export class Peers extends EventEmitter {
     }
 
     private async askOnce(print: string): Promise<void> {
+        // the removals waiting when this ask starts: it carries the list they wrote
+        const waiting = this.hearing.get(print) ?? [];
+        this.hearing.delete(print);
+        // answered once it took the list, not after the panels are compared too
+        let answered = false;
+        const answer = (heard: boolean) => {
+            if (answered) return;
+            answered = true;
+            for (const told of waiting) told(heard);
+        };
+        try {
+            await this.syncWith(print, () => answer(true));
+        } finally {
+            answer(false);
+        }
+    }
+
+    // hands a computer this computer's list and takes what it knows; handed() once it took the list.
+    // What it answers is taken right after, with no await between: those waiting on handed() (the
+    // startup hold among them) go on only once a removal it carried is in force here
+    private async syncWith(print: string, handed: () => void): Promise<void> {
         const line = this.list.get(computerKey(print));
         if (!line || !this.running) return;
         if (line.gone) return this.tell(print, line);
         let lines: SharedLine[];
         try {
-            const exchange = this.cloud;
-            const offer = exchange?.offer();
-            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all(), cloud: offer });
+            await this.vouch();
+            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all() });
+            lines = (answer as { lines?: SharedLine[] } | null)?.lines ?? [];
+            await this.vet(lines);
+            handed();
             if (!this.running || !this.isPresent(line.key)) return;
-            const reply = answer as { lines?: SharedLine[]; cloud?: PeerCloudKeys } | null;
-            lines = reply?.lines ?? [];
-            if (offer && exchange === this.cloud && reply?.cloud?.meshSecret) {
-                const keys = this.cloud?.exchange(computerId(print), reply.cloud);
-                // Only return the secret once this pinned peer confirmed the same account.
-                // The reverse direction may be unreachable behind a firewall.
-                if (keys && (keys.meshId !== reply.cloud.meshId || keys.meshSecret !== reply.cloud.meshSecret)) {
-                    await this.call(line, "peer:sync", { lines: [], cloud: keys });
-                    if (!this.running || !this.isPresent(line.key)) return;
-                }
-            }
             this.reached(print, line, host, port);
             this.stand(print, { state: "paired" });
         } catch (err) {
@@ -851,7 +1058,7 @@ export class Peers extends EventEmitter {
             this.stand(print, { state: "waiting", error: unknown ? t("pairing.notHeardOf") : errorMessage(err), unreachable: !(err instanceof PeerRefusal) });
             return;
         }
-        this.take(lines);
+        this.take(this.admitted(lines, print));
         if (!this.isPresent(line.key)) return;
         try { await this.syncPanels(line); }
         catch (err) {
@@ -877,7 +1084,9 @@ export class Peers extends EventEmitter {
     private stand(print: string, standing: Standing): void {
         const before = this.standing.get(print);
         this.standing.set(print, standing);
-        if (before?.state !== standing.state) this.emit("change");
+        // whether it's online is said too, not only whether it's paired
+        const down = (s?: Standing) => s?.state === "waiting" && s.unreachable;
+        if (before?.state !== standing.state || down(before) !== down(standing)) this.emit("change");
     }
 
     // what answered is where it is dialed first from now on
@@ -898,6 +1107,98 @@ export class Peers extends EventEmitter {
         if (this.list.set(line.key, { ...facts, hosts: withHosts(facts.hosts, hosts) }, this.ownPrint())) this.settle();
     }
 
+    // ── vouching ──
+
+    /** Vouches for every other computer listed here, at its line's life, unless enough listed ones do already. */
+    private async vouch(): Promise<void> {
+        const own = this.ownPrint();
+        const vouches = vouchesIn(this.list.all());
+        const owed = this.others().filter((line) => {
+            const standing = (vouches.get(printIn(line)) ?? []).filter((v) => v.life === line.life && this.isPresent(computerKey(v.by)));
+            return standing.length < VOUCHES_MAX && !standing.some((v) => v.by === own);
+        });
+        if (owed.length === 0) return;
+        const key = await (this.vouchingKey ??= vouchKey(new Uint8Array(crypto.createPrivateKey(this.identity().key).export({ type: "pkcs8", format: "der" }))));
+        const signed = await Promise.all(owed.map(async (line) => ({ line, sig: await vouch(key, printIn(line), line.life) })));
+        this.list.edit(() => {
+            // the list as it stands after the signing
+            for (const { line, sig } of signed) {
+                if (this.isPresent(line.key) && this.list.get(line.key)!.life === line.life) this.list.start(vouchLineKey(printIn(line), own), { sig }, own, line.life - 1);
+            }
+        });
+    }
+    private vouchingKey: Promise<CryptoKey> | undefined;
+
+    /** Checks the vouches handed over with the lines that would let a computer in, for admitted() to count. */
+    private async vet(lines: readonly SharedLine[]): Promise<void> {
+        const asking = lines.filter((line) => this.wouldLetIn(line));
+        if (asking.length === 0) return;
+        const certs = new Map<string, string>();
+        for (const line of [...this.list.all(), ...lines]) {
+            if (isComputerLine(line) && !certs.has(printIn(line)) && makesSense(line)) certs.set(printIn(line), factsIn(line).cert);
+        }
+        const vouches = vouchesIn(lines);
+        for (const line of asking) {
+            for (const v of vouches.get(printIn(line)) ?? []) {
+                const id = vouchId(v);
+                const cert = certs.get(v.by);
+                if (v.life !== line.life || !cert || this.vouched.has(id)) continue;
+                const spki = new Uint8Array(new crypto.X509Certificate(cert).publicKey.export({ type: "spki", format: "der" }));
+                if (!(await vouchHolds(spki, v.subject, v.life, v.sig))) continue;
+                if (this.vouched.size >= VOUCHED_MAX) this.vouched.clear();
+                this.vouched.add(id);
+            }
+        }
+    }
+    private readonly vouched = new Set<string>();
+
+    /**
+     * The lines that stand here of these: those that would let a computer in
+     * only with a vouch vet() checked, by a computer listed once the rest
+     * stand. One let in that way counts for the next. `from` is the listed
+     * computer that handed them over itself, when one did.
+     */
+    private admitted(lines: readonly SharedLine[], from?: string): SharedLine[] {
+        const asking = new Set(lines.filter((line) => this.wouldLetIn(line)));
+        if (asking.size === 0) return [...lines];
+        const listed = new Set(this.list.all().filter((line) => isComputerLine(line) && !line.gone).map(printIn));
+        for (const line of lines) {
+            if (!isComputerLine(line) || !line.gone) continue;
+            const known = this.list.get(line.key);
+            if (!known || wins(line, known)) listed.delete(printIn(line));
+        }
+        // TODO(remove after v0.7): a v0.5 computer vouches for nobody, so one
+        // it paired would never count here. A listed computer that hands its
+        // lines over itself, vouching for none of them, is taken at its word
+        // for a computer at its first life that this one has never had a line
+        // for: never for itself, nor for a later life, which still needs a
+        // vouch (it gets one once that computer updates), so a removal, which
+        // ends a life no lower, still holds.
+        const vouches = vouchesIn(lines);
+        const unvouching = from !== undefined && listed.has(from) && ![...vouches.values()].flat().some((v) => v.by === from);
+        const onItsWord = (line: SharedLine) => unvouching && line.life === 1 && printIn(line) !== from && !this.list.get(line.key);
+        const counts = (line: SharedLine) => onItsWord(line)
+            || (vouches.get(printIn(line)) ?? []).some((v) => v.life === line.life && listed.has(v.by) && this.vouched.has(vouchId(v)));
+        const let_ = new Set<SharedLine>();
+        for (let more = true; more;) {
+            more = false;
+            for (const line of asking) {
+                if (let_.has(line) || !counts(line)) continue;
+                let_.add(line);
+                listed.add(printIn(line));
+                more = true;
+            }
+        }
+        return lines.filter((line) => !asking.has(line) || let_.has(line));
+    }
+
+    // a computer's line that's new here, or a new life of one: what only pairing or a vouch lets in
+    private wouldLetIn(line: SharedLine): boolean {
+        if (!isComputerLine(line) || line.gone || !makesSense(line)) return false;
+        const known = this.list.get(line.key);
+        return !known || (known.gone ? wins(line, known) : line.life > known.life);
+    }
+
     // ── this computer's own line ──
 
     /** Says where this computer is. Only pairing puts it on the list, or back on it. */
@@ -907,15 +1208,17 @@ export class Peers extends EventEmitter {
         const print = printOf(at.cert);
         const line = this.list.get(computerKey(print));
         if ((!line || line.gone) && !back) return;
-        const before = line ? factsIn(line) : undefined;
+        // a line coming back isn't stopped any more
+        const { stopped: _, ...before } = line ? factsIn(line) : ({} as Partial<ComputerFacts>);
         const facts = {
             ...before,
-            name: before?.name ?? (this.kept.name || computerHostname() || "Paperboard"),
+            name: before.name ?? (this.kept.name || computerHostname() || "Paperboard"),
             cert: at.cert,
             port: at.port,
             icon: this.options.icon,
             customIcon: this.customIcon(),
-            hosts: withHosts(before?.hosts ?? [], [mdnsHostName(), getNetworkIp()]),
+            hosts: withHosts(before.hosts ?? [], [mdnsHostName(), getNetworkIp()]),
+            ...(this.ownCloud && { cloud: this.ownCloud }),
         };
         if (!line || line.gone) this.list.start(computerKey(print), facts, print, past);
         else if (this.list.set(line.key, facts, print)) this.emit("change");
@@ -930,7 +1233,8 @@ export class Peers extends EventEmitter {
         return this.customIcon() ?? this.options.icon;
     }
 
-    private ownName(): string {
+    /** what this computer is called */
+    ownName(): string {
         const line = this.list.get(computerKey(this.ownPrint()));
         return line ? factsIn(line).name : this.kept.name || computerHostname() || "Paperboard";
     }
@@ -1015,7 +1319,20 @@ export class Peers extends EventEmitter {
 }
 
 const lineMakesSense = (line: SharedLine): boolean =>
-    isPanelLine(line) ? panelMakesSense(line) : isLocationLine(line) ? locationIn(line) !== null : isHomeLine(line) ? homeMakesSense(line) : makesSense(line);
+    isPanelLine(line) ? panelMakesSense(line) : isLocationLine(line) ? locationIn(line) !== null : isHomeLine(line) ? homeMakesSense(line)
+    : isLinkLine(line) ? linkLineMakesSense(line) : isVouchLine(line) ? vouchIn(line) !== null : makesSense(line);
+
+const vouchId = (v: Vouch) => `${v.by}:${v.subject}:${v.life}:${v.sig}`;
+
+/** the vouches among these lines, by whom they are for */
+function vouchesIn(lines: readonly SharedLine[]): Map<string, Vouch[]> {
+    const all = new Map<string, Vouch[]>();
+    for (const line of lines) {
+        const v = isVouchLine(line) ? vouchIn(line) : null;
+        if (v) all.set(v.subject, [...(all.get(v.subject) ?? []), v]);
+    }
+    return all;
+}
 
 /** what two computers' lists say together once they pair, whatever one of them removed before */
 const joins = (line: SharedLine): boolean => isComputerLine(line) || isPanelLine(line) || isLocationLine(line);

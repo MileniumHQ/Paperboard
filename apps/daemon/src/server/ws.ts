@@ -1,9 +1,19 @@
+import { EventEmitter } from "events";
+import * as os from "os";
 import { WebSocketServer, WebSocket } from "ws";
 import type { IncomingMessage } from "http";
 import { PaperCraneEngine } from "../engine/index";
 import { PaperCraneAuth } from "../security/auth";
 import { logger } from "../core/logger";
 import { isRecord, unrefTimer } from "../core/storage";
+import { getDetailedOsInfo } from "../system/osInfo";
+import { mdnsHostName } from "./hostname";
+import { requireHost } from "../security/principal";
+import {
+    remoteRefusalReason,
+    type RemoteOperatorPrincipal,
+    type RemoteRpcChannel,
+} from "../cloud/remoteDispatch";
 import { blocksRegistry } from "./actions";
 import type { RpcContext } from "../rpc/context";
 import { rpcDispatcher } from "../rpc/dispatch";
@@ -28,7 +38,7 @@ import { DEVICES_EVENT, PANELS_EVENT, PEERS_EVENT, SHARED_EVENT } from "@mileniu
 import { devices } from "../system/devices";
 import { pagesRpc } from "../rpc/pages";
 import { PROTOCOL_VERSION, ErrorCode } from "../core/protocol";
-import { panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
+import { cloudAllows, panelId as panelIdShape, readParams, readValue } from "@mileniumhq/paperapi/protocol";
 import { invalidParams, rpcErrorCode } from "../rpc/errors";
 import { errorMessage } from "@mileniumhq/paperapi/errors";
 import { TrafficMonitor } from "./monitor";
@@ -118,12 +128,43 @@ const dispatch = rpcDispatcher([
 ]);
 const MAX_IN_FLIGHT_PER_SOCKET = 1024;
 
+export interface WebSocketServerHandle {
+    /**
+     * Opens an in-process RPC channel for an authenticated remote operator.
+     * Never uses or proxies the host bearer token; refuses what the RPC table marks cloud: "deny"
+     * and preserves normal panel scope checks.
+     */
+    openRemoteChannel(
+        peer: { send: (data: string) => void; closed: (reason: string) => void },
+        principal: RemoteOperatorPrincipal,
+    ): RemoteRpcChannel;
+}
+
+async function remoteComputerFacts(peers?: Peers) {
+    const osInfo = await getDetailedOsInfo();
+    const mdnsName = mdnsHostName();
+    return {
+        hostname: os.hostname().replace(/\.local$/i, ""),
+        os: osInfo.os,
+        osVersion: osInfo.osVersion,
+        distroId: osInfo.distroId,
+        distroName: osInfo.distroName,
+        flavor: osInfo.flavor,
+        machine: osInfo.machine,
+        board: osInfo.board,
+        operator: osInfo.operator,
+        icon: peers?.ownIcon() ?? osInfo.icon,
+        arch: process.arch,
+        ...(mdnsName ? { mdnsName } : {}),
+    };
+}
+
 export function setupWebSocketServer(
     wss: WebSocketServer,
     engine: PaperCraneEngine,
     auth: PaperCraneAuth,
     options: ServerOptions = {},
-) {
+): WebSocketServerHandle {
     const identities = new SocketIdentities();
     let inFlightTotal = 0;
     // the traffic tap behind `paperapi monitor`; inert until a host subscribes
@@ -215,6 +256,12 @@ export function setupWebSocketServer(
         monitor.clear();
     });
 
+    // tunnels reach the computers on the shared list, by the id every computer knows them by
+    const peers = options.peers;
+    const tunnelOptions: TunnelOptions = peers
+        ? { ...options, listed: (id) => peers.remote(id), down: (id) => peers.isDown(id), missed: (id, why) => peers.missed(id, why) }
+        : options;
+
     wss.on("connection", (ws, req) => {
         // Parser errors happen before a message event; contain them here.
         ws.on("error", (err) => {
@@ -243,20 +290,22 @@ export function setupWebSocketServer(
                 return;
             }
         }
+        let handshakeTimer: ReturnType<typeof setTimeout> | undefined;
         const identity = new SocketIdentity(ws, identities, Boolean(auth.noAuth), () => {
             clearTimeout(handshakeTimer);
             releasePreAuth?.();
         });
-        const handshakeTimer = setTimeout(() => {
-            if (!identity.authenticated) ws.close(4401, "Authentication timed out");
-        }, HANDSHAKE_TIMEOUT_MS);
-        handshakeTimer.unref?.();
-        const tunnels = socketTunnels(ws, identity, {
-            ...options,
-            listed: (id) => options.peers?.remote(id),
-            down: (id) => options.peers?.isDown(id) ?? false,
-            missed: (id, why) => options.peers?.missed(id, why),
+        // the handshake window is the caller's: while this daemon starts and
+        // holds the other computers' tokens, its own wait doesn't count against
+        // them (a 4401 tells a computer its credential was refused, and it stops)
+        void auth.peersLetIn().then(() => {
+            if (identity.authenticated || ws.readyState !== WebSocket.OPEN) return;
+            handshakeTimer = setTimeout(() => {
+                if (!identity.authenticated) ws.close(4401, "Authentication timed out");
+            }, HANDSHAKE_TIMEOUT_MS);
+            handshakeTimer.unref?.();
         });
+        const tunnels = socketTunnels(ws, identity, tunnelOptions);
 
         const sendEvent: RpcContext["sendEvent"] = (event, payload) => {
             if (!sendBounded(ws, JSON.stringify({ type: "event", event, payload }))) {
@@ -373,6 +422,7 @@ export function setupWebSocketServer(
                     callerPanelId: () => identity.panelId,
                     callerToken: () => identity.token,
                     isOwnHost,
+                    viaCloud: identity.viaCloud,
                     remoteAddress: String(req?.socket?.remoteAddress ?? ""),
                     peers: options.peers ?? null,
                     keeper: options.keeper ?? null,
@@ -396,6 +446,11 @@ export function setupWebSocketServer(
                     return;
                 }
 
+                // a tunnel a Cloud session opened asks only what Cloud may, auth included
+                if (identity.viaCloud && !cloudAllows(action)) {
+                    reply(null, remoteRefusalReason(String(action)), ErrorCode.FORBIDDEN);
+                    return;
+                }
                 if (await handleAuth(action, params, { ws, auth, identity, remoteAddress: req?.socket?.remoteAddress, certificate: () => servedCertificate(req), reply, revokeSockets, peers: options.peers })) return;
 
                 if (action === "events:subscribe") {
@@ -462,4 +517,180 @@ export function setupWebSocketServer(
             }
         });
     });
+
+    const openRemoteChannel: WebSocketServerHandle["openRemoteChannel"] = (peer, principal) => {
+        // Explicit in-process channel for a passkey-authenticated remote operator:
+        // never holds a bearer token and is never isOwnHost(). Its tunnels reach
+        // the mesh's other computers as panels' do, each narrowed to what Cloud
+        // may ask there too (auth:cloud), and to its panel when it has one.
+        const emitter = new EventEmitter();
+        let closed = false;
+        let scopedPanelId: string | null = principal.panelId ?? null;
+        let inFlight = 0;
+        const requests = new Map<unknown, AbortController>();
+
+        const teardown = (reason = "Remote channel closed") => {
+            if (closed) return;
+            closed = true;
+            virtualWs.readyState = WebSocket.CLOSED;
+            for (const controller of requests.values()) controller.abort(new Error(reason));
+            requests.clear();
+            events.forget(virtualWs);
+            engine.detachStreams(virtualWs);
+            tunnels.closeAll();
+            if (blocksRegistry.handleSocketClose(virtualWs)) {
+                events.deliver("blocks:registry-updated", { type: "socket:closed" }, scopedPanelId);
+            }
+            emitter.emit("close");
+            peer.closed(reason);
+        };
+
+        const virtualWs = Object.assign(emitter, {
+            readyState: WebSocket.OPEN as number,
+            bufferedAmount: 0,
+            send(payload: string) {
+                if (!closed) peer.send(payload);
+            },
+            close(_code?: number, reason?: string | Buffer) {
+                teardown(typeof reason === "string" ? reason : reason?.toString("utf8") || "Remote channel closed");
+            },
+        }) as unknown as WebSocket & { readyState: number };
+        const tunnels = socketTunnels(virtualWs, { authenticated: true, get panelId() { return scopedPanelId; }, relayTo: null, viaCloud: true }, tunnelOptions);
+
+        const sendEvent: RpcContext["sendEvent"] = (event, payload) => {
+            if (!closed) peer.send(JSON.stringify({ type: "event", event, payload }));
+        };
+        const broadcastEvent: RpcContext["broadcastEvent"] = (event, payload) => events.deliver(event, payload, scopedPanelId);
+
+        const handleRaw = async (raw: string) => {
+            if (closed) return;
+            if (inFlight >= MAX_IN_FLIGHT_PER_SOCKET || inFlightTotal >= 4096) {
+                teardown("Too many concurrent requests");
+                return;
+            }
+            inFlight++;
+            inFlightTotal++;
+            let failedId: unknown = null;
+            let failedAction: string | null = null;
+            let cancelled: unknown = undefined;
+            const cancel = new AbortController();
+            try {
+                const maybe: unknown = JSON.parse(raw);
+
+                if (tunnels.handleFrame(maybe)) return;
+
+                if (isRecord(maybe) && maybe.type === "action_reply") {
+                    if (typeof maybe.callId === "string") {
+                        blocksRegistry.handleReply(maybe.callId, maybe.result, maybe.error != null ? String(maybe.error) : undefined, virtualWs);
+                    }
+                    return;
+                }
+                if (isRecord(maybe) && maybe.type === "cancel") {
+                    requests.get(maybe.id)?.abort(new Error("The caller stopped waiting for it"));
+                    return;
+                }
+                if (isRecord(maybe) && maybe.type === "action_progress") {
+                    if (typeof maybe.callId === "string") blocksRegistry.handleProgress(maybe.callId, maybe.progress, virtualWs);
+                    return;
+                }
+
+                if (!isRecord(maybe)) throw invalidParams("a frame is an object");
+                failedId = maybe.id ?? null;
+                const { id, action, params } = maybe;
+                failedAction = typeof action === "string" ? action : null;
+
+                const send = (rid: unknown, result: unknown, error?: string, code?: string) => {
+                    if (!closed) {
+                        peer.send(JSON.stringify({ type: "response", id: rid, result, error, ...(code ? { code } : {}) }));
+                    }
+                };
+                const reply = (result: unknown, error?: string, code?: string) => send(id, result, error, code);
+
+                if (id !== undefined && id !== null) {
+                    requests.set(id, cancel);
+                    cancelled = id;
+                }
+
+                const frameParams = isRecord(params) ? params : {};
+                if (frameParams.v !== undefined && frameParams.v !== PROTOCOL_VERSION) {
+                    reply(
+                        null,
+                        `Protocol version mismatch: daemon speaks ${PROTOCOL_VERSION}, client offered ${String(frameParams.v)}`,
+                        ErrorCode.BAD_PROTOCOL,
+                    );
+                    return;
+                }
+
+                if (action === "auth:verify") {
+                    // Remote operator is already passkey-authenticated; never touches or inserts the host bearer.
+                    reply({ success: true, ...(scopedPanelId === null ? await remoteComputerFacts(options.peers) : {}) });
+                    return;
+                }
+
+                if (action === "auth:scope") {
+                    requireHost(scopedPanelId, action);
+                    scopedPanelId = readParams(action, params).panelId;
+                    reply({ success: true });
+                    return;
+                }
+
+                if (action === "events:subscribe") {
+                    reply({ success: true, count: events.subscribe(virtualWs, readParams(action, params).events) });
+                    return;
+                }
+
+                const rpcCtx: RpcContext = {
+                    signal: cancel.signal,
+                    wss,
+                    ws: virtualWs,
+                    engine,
+                    auth,
+                    callerPanelId: () => scopedPanelId,
+                    callerToken: () => null,
+                    isOwnHost: () => false,
+                    viaCloud: true,
+                    remoteAddress: "cloud-remote",
+                    peers: options.peers ?? null,
+                    keeper: options.keeper ?? null,
+                    networkOpen: () => options.networkOpen?.() ?? false,
+                    exitForUpdate: null,
+                    sendEvent,
+                    broadcastEvent,
+                    listened: (panelId) => listened.get(panelId) ?? [],
+                    reply: send,
+                };
+
+                if (await dispatch(action, id, params, rpcCtx)) return;
+                reply(null, `Unknown action: ${String(action)}`, ErrorCode.NOT_FOUND);
+            } catch (err) {
+                try {
+                    const error = `Request failed: ${errorMessage(err) || "internal error"}`;
+                    const code = rpcErrorCode(err);
+                    if (!closed) {
+                        peer.send(JSON.stringify({ type: "response", id: failedId, result: null, error, code }));
+                    }
+                } catch (replyErr) {
+                    logger.debug("[Paperboard Server:RemoteRPC] error reply failed:", replyErr);
+                }
+                const stopped = cancel.signal.aborted && (err === cancel.signal.reason || (err instanceof Error && err.cause === cancel.signal.reason));
+                if (!stopped) {
+                    logger.error(`[Paperboard Server:RemoteRPC] ${failedAction === null ? "a frame" : logText(failedAction)} failed:`, logText(errorMessage(err) || String(err)));
+                }
+                if (err instanceof SyntaxError) teardown("Malformed RPC frame");
+            } finally {
+                if (cancelled !== undefined) requests.delete(cancelled);
+                inFlight--;
+                inFlightTotal--;
+            }
+        };
+
+        return {
+            send: (raw: string) => {
+                if (!closed) void handleRaw(raw);
+            },
+            close: (reason?: string) => teardown(reason),
+        };
+    };
+
+    return { openRemoteChannel };
 }

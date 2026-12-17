@@ -80,6 +80,10 @@ export interface AppProps {
      * app.paperboard.dev, and in the desktop app only with --cloud while Cloud
      * is in development. Default false. */
     cloud?: boolean;
+    /** whether the host can rename, re-icon and remove computers. The desktop
+     * app can; a browser through Paperboard Cloud can't, for a computer takes
+     * those only from its own app. Default true. */
+    changesComputers?: boolean;
 }
 
 const App: Component<AppProps> = (props) => {
@@ -221,8 +225,11 @@ const App: Component<AppProps> = (props) => {
         const computer = computers().find(({ id }) => id === compId);
         if (!computer) throw new Error(t("app.unknownComputer"));
         const { name } = computer;
-        const { untold } = await computersApi.remove(compId);
+        const { untold, unheard } = await computersApi.remove(compId);
         if (untold !== null) showToast({ title: t("app.forgetUntoldTitle", { name }), message: t("app.forgetUntoldMessage", { reason: untold }), variant: "warning", duration: 30_000 });
+        if (unheard.length > 0) {
+            showToast({ title: t("app.forgetUnheardTitle", { count: unheard.length }), message: t("app.forgetUnheardMessage", { name, computers: unheard.join(", ") }), variant: "warning", duration: 30_000 });
+        }
         await refreshComputers();
     };
 
@@ -412,7 +419,7 @@ const App: Component<AppProps> = (props) => {
                 open={offline() !== null}
                 computer={offline()?.computer}
                 onClose={() => setOffline(null)}
-                onForget={() => {
+                onForget={props.changesComputers === false ? undefined : () => {
                     const asked = offline();
                     if (!asked) return;
                     setOffline(null);
@@ -475,6 +482,7 @@ const App: Component<AppProps> = (props) => {
                 endpointsComputer={mainComputer()?.id ?? "local"}
                 endpointsPanel={(panelId) => panelsByComputer()[mainComputer()?.id ?? "local"]?.find((panel) => panel.id === panelId)}
                 onAddComputer={() => void addComputer()}
+                changesComputers={props.changesComputers !== false}
                 onRemoveComputer={(id) => void computerDialogs.openForget(id)}
                 onRenameComputer={computerDialogs.openRename}
                 onShowCode={props.addComputer || props.hidesThisComputer ? undefined : mayOpenToNetwork}

@@ -4,25 +4,29 @@
 // session and calls Cloud; it exists only when this build has Cloud, and
 // without one Paperboard shows nothing of Cloud at all.
 import { createSignal, type Accessor } from "solid-js";
-import type { CloudAccountState, CloudPlanId } from "@mileniumhq/paperapi/cloud";
-import type { CloudActionRequest, CloudSignInPollResult, CloudSignInStartResult } from "../../../../shared/shellContract";
+import type { CloudPlanId } from "@mileniumhq/paperapi/cloud";
+import type { ShellAccountState, LocalCloudState, CloudActionRequest, CloudSignInPollResult, CloudSignInStartResult } from "../../../../shared/shellContract";
 import { shellIpc } from "../../lib/shell";
 import type { CloudApi } from "./cloudApi";
 
 /** what the Account menu asks of Cloud, wherever it runs */
 export interface AccountService {
     /** the account, or null when this place has no session */
-    state: () => Promise<CloudAccountState | null>;
-    subscribe: (planId: CloudPlanId, revision: number) => Promise<CloudAccountState>;
+    state: () => Promise<ShellAccountState | null>;
+    subscribe: (planId: CloudPlanId, revision: number) => Promise<ShellAccountState>;
     /** ends the plan when what's paid for runs out */
-    cancel: (revision: number) => Promise<CloudAccountState>;
-    resume: (revision: number) => Promise<CloudAccountState>;
+    cancel: (revision: number) => Promise<ShellAccountState>;
+    resume: (revision: number) => Promise<ShellAccountState>;
     /** opens the payment provider's page for the card */
     paymentPortal: () => Promise<void>;
-    renameSession: (id: string, name: string) => Promise<CloudAccountState>;
-    revokeSession: (id: string) => Promise<CloudAccountState>;
-    unlinkComputer: (id: string) => Promise<void>;
-    revokeMcpGrant: (id: string) => Promise<void>;
+    renameSession: (id: string, name: string) => Promise<ShellAccountState>;
+    revokeSession: (id: string) => Promise<ShellAccountState>;
+    local?: () => Promise<LocalCloudState>;
+    /** unlinks this computer and every computer paired with it at once */
+    unlinkMesh?: (meshId: string) => Promise<void>;
+    /** stops a passkey from reaching this computer and every computer paired with it */
+    removeLocalPasskey?: (credentialId: string) => Promise<void>;
+    revokeMcpGrant?: (id: string) => Promise<void>;
     signOut: () => Promise<void>;
 }
 
@@ -42,13 +46,12 @@ export interface CloudAccountHost {
      * revoked (null: signed out). undefined until the first change; every
      * change notifies, even one equal to the last.
      */
-    pushed?: Accessor<CloudAccountState | null | undefined>;
-    /** links the computer this app runs with to the account; only where one runs beside it */
-    linkComputer?: () => Promise<CloudAccountState>;
+    pushed?: Accessor<ShellAccountState | null | undefined>;
     /** the desktop's sign-in, which a browser approves */
     signIn?: {
-        start: () => Promise<CloudSignInStartResult>;
-        poll: (approvalId: string) => Promise<CloudSignInPollResult>;
+        start: (attemptId: string) => Promise<CloudSignInStartResult>;
+        cancel: (attemptId: string) => Promise<void>;
+        poll: (attemptId: string) => Promise<CloudSignInPollResult>;
     };
 }
 
@@ -66,7 +69,7 @@ export function cloudAccountHost(): CloudAccountHost | null {
 }
 
 /** a state answer from main, which wraps changes as { state } */
-const stateOf = (answer: unknown): CloudAccountState => (answer as { state: CloudAccountState }).state;
+const stateOf = (answer: unknown): ShellAccountState => (answer as { state: ShellAccountState }).state;
 
 /**
  * Asks main whether this build has Cloud and, when it does, makes the
@@ -76,9 +79,9 @@ export async function startDesktopCloud(): Promise<void> {
     if (registered()) return;
     const ipc = shellIpc();
     const config = await ipc.invoke("cloud:config");
-    if (!config.enabled || !config.origin) return;
-    const origin = config.origin;
-    const [pushed, setPushed] = createSignal<CloudAccountState | null | undefined>(undefined, { equals: false });
+    if (!config.enabled || !config.appOrigin) return;
+    const origin = config.appOrigin;
+    const [pushed, setPushed] = createSignal<ShellAccountState | null | undefined>(undefined, { equals: false });
     const [signedIn, setSignedIn] = createSignal(false);
     ipc.on("cloud-state-changed", (state) => {
         setPushed(state);
@@ -97,7 +100,9 @@ export async function startDesktopCloud(): Promise<void> {
         paymentPortal: async () => void (await action({ kind: "billing.paymentPortal" })),
         renameSession: async (sessionId, name) => stateOf(await action({ kind: "session.rename", sessionId, name })),
         revokeSession: async (sessionId) => stateOf(await action({ kind: "session.revoke", sessionId })),
-        unlinkComputer: async (computerId) => void (await action({ kind: "computer.unlink", computerId })),
+        local: () => ipc.invoke("cloud:local"),
+        unlinkMesh: async (meshId) => void (await action({ kind: "mesh.unlink", meshId })),
+        removeLocalPasskey: async (credentialId) => void (await action({ kind: "passkey.remove", credentialId })),
         revokeMcpGrant: async (grantId) => void (await action({ kind: "mcp.revokeGrant", grantId })),
         signOut: () => ipc.invoke("cloud:signOut"),
     };
@@ -119,10 +124,10 @@ export async function startDesktopCloud(): Promise<void> {
         },
         signedIn,
         pushed,
-        linkComputer: async () => (await ipc.invoke("cloud:linkMesh", undefined)).state,
         signIn: {
-            start: () => ipc.invoke("cloud:startSignIn"),
-            poll: (approvalId) => ipc.invoke("cloud:pollSignIn", { approvalId }),
+            start: (attemptId) => ipc.invoke("cloud:startSignIn", { attemptId }),
+            cancel: (attemptId) => ipc.invoke("cloud:cancelSignIn", { attemptId }),
+            poll: (attemptId) => ipc.invoke("cloud:pollSignIn", { attemptId }),
         },
     });
 }
@@ -137,8 +142,6 @@ export function apiService(api: CloudApi, signOut: () => Promise<void>, open: (u
         paymentPortal: async () => open(await api.paymentPortal()),
         renameSession: (id, name) => api.renameSession(id, name),
         revokeSession: (id) => api.revokeSession(id),
-        unlinkComputer: async (id) => void (await api.unlinkComputer(id)),
-        revokeMcpGrant: async (id) => void (await api.revokeMcpGrant(id)),
         signOut,
     };
 }
