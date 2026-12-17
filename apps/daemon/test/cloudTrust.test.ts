@@ -375,6 +375,30 @@ describe("the link across paired computers", () => {
         const back = a.store.members().find((m) => m.key === b.identityKey)!;
         expect(back.gone).toBe(false);
         expect(back.life).toBeGreaterThan(removed.life);
+        // removed again: the same life, gone
+        void a.peers.remove(b.cert); // quiet: a isn't running, so the removal is written at once
+        expect(a.store.members().find((m) => m.key === b.identityKey)).toEqual({ key: b.identityKey, life: back.life, gone: true });
+    });
+
+    // Attack: a key's life going down, so a browser that saw the newer life keeps trusting it
+    test("a computer that pairs again under a new certificate and is removed again stays gone past every life it had", async () => {
+        const [a, b] = [await computer(1), await computer(2)];
+        await pair(b, a);
+        await settleAll(a, b);
+        void a.peers.remove(b.cert); // quiet: a isn't running, so the removal is written at once
+        await sync(b, a);
+        // b gets a new certificate and keeps its Cloud identity
+        b.peers.stop();
+        fs.rmSync(path.join(b.dir, "tls_identity.json"));
+        const renewed = await computer(2, b.dir);
+        expect(renewed.cert).not.toBe(b.cert);
+        expect(renewed.identityKey).toBe(b.identityKey);
+        await pair(renewed, a);
+        const back = a.store.members().find((m) => m.key === b.identityKey)!;
+        expect(back).toMatchObject({ gone: false });
+        expect(back.life).toBeGreaterThan(1);
+        void a.peers.remove(renewed.cert); // quiet: a isn't running, so the removal is written at once
+        expect(a.store.members().find((m) => m.key === b.identityKey)).toEqual({ key: b.identityKey, life: back.life, gone: true });
     });
 
     test("a revoked grant reaches every paired computer and stays revoked", async () => {

@@ -290,10 +290,11 @@ export class Peers extends EventEmitter {
 
     /**
      * The paired computers by identity key, this one too (at life 1 while it
-     * has no line), each at its line's life and whether that life ended: what
-     * a link or unlock touch covers.
+     * has no line), each at the lives of its lines added up and whether it is
+     * gone: what a link or unlock touch covers.
      * One key on a present line and on a gone one (a computer that paired
-     * again under a new certificate) counts as present, past the removal.
+     * again under a new certificate) counts as present, past the removal
+     * (memberLives).
      */
     private cloudMembers(): Member[] {
         // past the most a touch covers, the present ones and the latest removals
@@ -302,21 +303,20 @@ export class Peers extends EventEmitter {
     }
 
     private memberLives(): Map<string, Member> {
-        const present = new Map<string, number>();
-        const removed = new Map<string, number>();
+        // a key's life adds up the lives of every line it was on, gone or
+        // present: pairing again or under a new certificate only ever raises
+        // it, and a removal lands on the life it ends, where gone wins
+        const lives = new Map<string, { life: number; gone: boolean }>();
         for (const line of this.list.all()) {
             const key = isComputerLine(line) ? factsIn(line).cloud?.identityPublicKey : undefined;
             if (!key) continue;
-            const by = line.gone ? removed : present;
-            by.set(key, Math.max(by.get(key) ?? 0, line.life));
+            const was = lives.get(key) ?? { life: 0, gone: true };
+            lives.set(key, { life: was.life + line.life, gone: was.gone && line.gone === true });
         }
         // this computer counts itself, paired or not: only pairing puts its line on the list
         const own = this.ownCloud?.identityPublicKey;
-        if (own && !present.has(own)) present.set(own, 1);
-        const members = new Map<string, Member>();
-        for (const [key, life] of removed) members.set(key, { key, life, gone: true });
-        for (const [key, life] of present) members.set(key, { key, life: Math.max(life, (removed.get(key) ?? 0) + 1), gone: false });
-        return members;
+        if (own && !lives.has(own)) lives.set(own, { life: 1, gone: false });
+        return new Map([...lives].map(([key, { life, gone }]) => [key, { key, life, gone }]));
     }
 
     /** All the lines this computer holds, with its vouches, for Cloud to keep sealed for the others. */

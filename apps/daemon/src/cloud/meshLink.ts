@@ -30,7 +30,7 @@ export type CloudFetch = (url: string, init?: RequestInit) => Promise<Response>;
 export interface MeshComputer {
     name: string;
     cloud?: CloudFacts;
-    /** its line's life: what a certificate for it names */
+    /** its life as a member (Peers.cloudComputers): what a certificate for it names */
     life: number;
     gone: boolean;
 }
