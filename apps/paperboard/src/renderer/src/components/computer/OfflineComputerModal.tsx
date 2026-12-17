@@ -8,8 +8,8 @@ export interface OfflineComputerModalProps {
     computer?: ComputerInfo;
     open: boolean;
     onClose: () => void;
-    /** User chose to forget the unreachable computer. */
-    onForget: () => void;
+    /** User chose to forget the unreachable computer; absent where the host can't remove computers. */
+    onForget?: () => void;
     /** Try Again reached it: the caller reconnects to it */
     onReconnectSuccess: () => void;
 }
@@ -44,11 +44,13 @@ export const OfflineComputerModal: Component<OfflineComputerModalProps> = (
             size="small"
             footer={
                 <>
-                    <PaperButton
-                        variant="danger"
-                        onClick={props.onForget}>
-                        {t("computerSettings.remove")}
-                    </PaperButton>
+                    <Show when={props.onForget}>
+                        {(forget) => (
+                            <PaperButton variant="danger" onClick={() => forget()()}>
+                                {t("computerSettings.remove")}
+                            </PaperButton>
+                        )}
+                    </Show>
                     <PaperButton disabled={reach.checking()} onClick={attemptReconnect}>
                         <PaperIcon>restart_alt</PaperIcon>
                         {reach.checking() ? t("computerSettings.checking") : t("offlineComputer.tryAgain")}

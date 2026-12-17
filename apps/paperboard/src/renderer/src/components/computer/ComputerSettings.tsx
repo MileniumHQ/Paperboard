@@ -29,6 +29,8 @@ export interface ComputerSettingsProps {
     compact?: boolean;
     /** the page is in view: what it shows is read again each time it comes into view */
     shown: boolean;
+    /** whether the host can rename, re-icon and remove it: else the page only shows it */
+    changes: boolean;
     /** opens the Remove dialog */
     onForget: () => void;
     onChangeName: () => void;
@@ -96,7 +98,7 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
         void chosen.set(next).catch((err) => showError(t("computerSettings.iconFailed"), err));
     };
     // its icon is kept on the list every paired computer holds: one an earlier Paperboard paired is on none
-    const canChooseIcon = (computer: ComputerInfo) => computer.isLocal || computer.sharedId !== undefined;
+    const canChooseIcon = (computer: ComputerInfo) => props.changes && (computer.isLocal || computer.sharedId !== undefined);
 
     return (
         <PaperPage padding={props.compact ? "full" : undefined}>
@@ -104,10 +106,12 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
                 {(computer) => (
                     <>
                         <PaperPageHeader icon={<PaperIcon symbol={shownIcon(computer())} />} title={computer().name} subtitle={<ComputerState computer={computer()} />}>
-                            <PaperButton onClick={() => props.onChangeName()}>
-                                <PaperIcon>edit</PaperIcon>
-                                {t("computerSettings.changeName")}
-                            </PaperButton>
+                            <Show when={props.changes}>
+                                <PaperButton onClick={() => props.onChangeName()}>
+                                    <PaperIcon>edit</PaperIcon>
+                                    {t("computerSettings.changeName")}
+                                </PaperButton>
+                            </Show>
                         </PaperPageHeader>
 
                         <PaperFlex direction="column" gap="double" fullWidth>
@@ -192,7 +196,7 @@ const ComputerSettings: Component<ComputerSettingsProps> = (props) => {
                                 <ComputerPorts computerId={computer().id} shown={props.shown} />
                             </Show>
 
-                            <Show when={!computer().isLocal}>
+                            <Show when={props.changes && !computer().isLocal}>
                                 <PaperFlex direction="row" justify="flex-start">
                                     <PaperButton variant="danger" onClick={() => props.onForget()}>
                                         {t("computerSettings.remove")}

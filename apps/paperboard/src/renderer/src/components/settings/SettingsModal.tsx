@@ -71,6 +71,8 @@ export default function SettingsModal(props: {
     endpointsPanel: (panelId: string) => PanelItem | undefined;
     compact?: boolean;
     onAddComputer: () => void;
+    /** whether the host can rename, re-icon and remove computers: else Settings offers none of it */
+    changesComputers: boolean;
     onRemoveComputer: (id: string) => void;
     onRenameComputer: (id: string) => void;
     onShowCode?: () => Promise<boolean>;
@@ -131,13 +133,13 @@ export default function SettingsModal(props: {
                                         computers={props.computers}
                                         compact={props.compact}
                                         onInfo={(computerId) => props.onPlace({ section: "computers", computerId })}
-                                        onRemove={props.onRemoveComputer}
+                                        onRemove={props.changesComputers ? props.onRemoveComputer : undefined}
                                         onAdd={props.onAddComputer}
                                         onShowCode={props.onShowCode}
                                     />
                                 }
                             >
-                                {(id) => <ComputerSettings computer={computer()} compact={props.compact} shown={props.open} onForget={() => props.onRemoveComputer(id)} onChangeName={() => props.onRenameComputer(id)} onSetUpAgain={props.onAddComputer} />}
+                                {(id) => <ComputerSettings computer={computer()} compact={props.compact} shown={props.open} changes={props.changesComputers} onForget={() => props.onRemoveComputer(id)} onChangeName={() => props.onRenameComputer(id)} onSetUpAgain={props.onAddComputer} />}
                             </Show>
                         </Match>
                         <Match when={section().id === "backups"}>

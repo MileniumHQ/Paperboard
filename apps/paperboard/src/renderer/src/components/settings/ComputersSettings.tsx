@@ -10,7 +10,8 @@ export default function ComputersSettings(props: {
     computers: readonly ComputerInfo[];
     compact?: boolean;
     onInfo: (id: string) => void;
-    onRemove: (id: string) => void;
+    /** absent where the host can't remove computers */
+    onRemove?: (id: string) => void;
     onAdd: () => void;
     /** asks to open this computer to the network first; absent where this computer isn't one to add */
     onShowCode?: () => Promise<boolean>;
@@ -44,8 +45,8 @@ export default function ComputersSettings(props: {
                             description={<ComputerState computer={computer} />}
                             actions={
                                 <>
-                                    <Show when={!computer.isLocal}>
-                                        <PaperButton icon size="tiny" onClick={() => props.onRemove(computer.id)} title={t("computers.remove")} aria-label={t("computers.removeLabel", { name: computer.name })}>
+                                    <Show when={!computer.isLocal && props.onRemove}>
+                                        <PaperButton icon size="tiny" onClick={() => props.onRemove!(computer.id)} title={t("computers.remove")} aria-label={t("computers.removeLabel", { name: computer.name })}>
                                             delete
                                         </PaperButton>
                                     </Show>
