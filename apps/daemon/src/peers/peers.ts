@@ -593,7 +593,7 @@ export class Peers extends EventEmitter {
         // says so, and the other doesn't count it as told), and what they do
         // follows the answer: it can end what carries the answer
         const was = this.others();
-        const changed = this.list.take(this.admitted(lines));
+        const changed = this.list.take(this.admitted(lines, print));
         const answer = { lines: this.list.all() };
         setImmediate(() => {
             try { if (changed) this.took(was); }
@@ -1028,7 +1028,7 @@ export class Peers extends EventEmitter {
             this.stand(print, { state: "waiting", error: unknown ? t("pairing.notHeardOf") : errorMessage(err), unreachable: !(err instanceof PeerRefusal) });
             return;
         }
-        this.take(this.admitted(lines));
+        this.take(this.admitted(lines, print));
         if (!this.isPresent(line.key)) return;
         try { await this.syncPanels(line); }
         catch (err) {
@@ -1133,9 +1133,10 @@ export class Peers extends EventEmitter {
     /**
      * The lines that stand here of these: those that would let a computer in
      * only with a vouch vet() checked, by a computer listed once the rest
-     * stand. One let in that way counts for the next.
+     * stand. One let in that way counts for the next. `from` is the listed
+     * computer that handed them over itself, when one did.
      */
-    private admitted(lines: readonly SharedLine[]): SharedLine[] {
+    private admitted(lines: readonly SharedLine[], from?: string): SharedLine[] {
         const asking = new Set(lines.filter((line) => this.wouldLetIn(line)));
         if (asking.size === 0) return [...lines];
         const listed = new Set(this.list.all().filter((line) => isComputerLine(line) && !line.gone).map(printIn));
@@ -1144,7 +1145,16 @@ export class Peers extends EventEmitter {
             const known = this.list.get(line.key);
             if (!known || wins(line, known)) listed.delete(printIn(line));
         }
-        const counts = (line: SharedLine) => Object.entries(factsIn(line).vouches ?? {}).some(([by, v]) =>
+        // TODO(remove after v0.7): a v0.5 computer vouches for nobody, so one
+        // it paired would never count here. A listed computer that hands its
+        // lines over itself, vouching for none of them, is taken at its word
+        // for a computer this one has never had a line for: never for itself,
+        // nor for a new life of one, which still needs a vouch (it gets one
+        // once that computer updates), so a removal still holds.
+        const unvouching = from !== undefined && listed.has(from)
+            && !lines.some((line) => isComputerLine(line) && !line.gone && factsIn(line).vouches?.[from]);
+        const onItsWord = (line: SharedLine) => unvouching && printIn(line) !== from && !this.list.get(line.key);
+        const counts = (line: SharedLine) => onItsWord(line) || Object.entries(factsIn(line).vouches ?? {}).some(([by, v]) =>
             listed.has(by) && this.vouched.has(vouchId(by, printIn(line), v)) && v.life === line.life && by !== printIn(line));
         const let_ = new Set<SharedLine>();
         for (let more = true; more;) {
