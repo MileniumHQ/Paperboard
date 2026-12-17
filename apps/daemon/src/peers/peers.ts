@@ -34,12 +34,14 @@ import { PRE_AUTH_MAX_PAYLOAD } from "../server/wsFrames";
 import { Refusal } from "../rpc/errors";
 import { ODD_ICON } from "../system/identity";
 import { remoteHosts, type RemoteEntry } from "../system/remotes";
-import { vouch, vouchHolds, vouchKey } from "@mileniumhq/paperapi/cloud/trust";
+import { computerIdOf, type Member, MEMBERS_MAX, vouch, vouchHolds, vouchKey } from "@mileniumhq/paperapi/cloud/trust";
+import type { LinkPort } from "../cloud/trustStore";
 import { askPeer, PeerRefusal, PeerUnreachable, type AskOptions } from "./askPeer";
 import type { CloudFacts } from "./cloudLine";
 import { computerId, computerKey, factsIn, type ComputerFacts, isAddress, isComputerLine, makesSense, printIn, printOf, VOUCHES_MAX, withHosts, type Vouch } from "./computerLine";
 import type { NetworkPort } from "./networkPort";
 import { homeKey, homeMakesSense, isHomeLine } from "./homeLine";
+import { isLinkLine, LINK_KEY, linkLineMakesSense } from "./linkLines";
 import { isLocationLine, locationIn, locationKey } from "./locationLine";
 import { isPanelLine, panelIn, panelKey, panelMakesSense, panelVersionIn, type PanelLineValue } from "./panelLine";
 import { semverGt } from "@mileniumhq/release";
@@ -61,10 +63,6 @@ interface Kept {
     over: string[];
     /** computers removed here that haven't heard it yet */
     untold: string[];
-    /** removals here the mesh key hasn't rotated past yet; each rotation pays those owed when it began */
-    rotationsOwed: number;
-    /** this computer left its computers, and its mesh hasn't been reset to a lone one since */
-    resetOwed: boolean;
     /** this computer's name, given before it had a list to say it in */
     name?: string;
     customIcon?: PaperSymbol | null;
@@ -79,8 +77,6 @@ type Standing = { state: "paired" } | { state: "waiting"; error: string; unreach
 const isPrints = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((print) => typeof print === "string"));
 const isKept = (read: unknown) =>
     isRecord(read) && isPrints(read.over) && isPrints(read.untold)
-    && (read.rotationsOwed === undefined || (typeof read.rotationsOwed === "number" && Number.isSafeInteger(read.rotationsOwed) && read.rotationsOwed >= 0))
-    && (read.resetOwed === undefined || typeof read.resetOwed === "boolean")
     && (read.reach === undefined || (isRecord(read.reach) && Object.values(read.reach).every(isRecord)))
     && (read.customIcon === undefined || read.customIcon === null || isComputerIcon(read.customIcon))
     && (read.name === undefined || typeof read.name === "string");
@@ -123,21 +119,6 @@ export interface PeersOptions {
     roundEveryMs?: number;
 }
 
-/**
- * The mesh paired computers share for Paperboard Cloud (cloud/trustStore.ts).
- * Pairing is full trust: each hands the others its mesh, key and all.
- */
-export interface MeshPort {
-    /** what this computer hands a paired one; null until it has one */
-    handover(): unknown;
-    /** a paired computer's mesh: `join` as this computer pairs, `sync` as they keep up */
-    take(handed: unknown, how: "join" | "sync"): Promise<boolean>;
-    /** a computer was taken out here: those that stay get a new key */
-    rotate(): Promise<void>;
-    /** this computer left its computers: a lone mesh of its own */
-    reset(): Promise<void>;
-}
-
 /** Emits "change" when the peers changed, and "shared" with a panel's id when what it shares did. */
 export class Peers extends EventEmitter {
     private readonly list: SharedList;
@@ -156,9 +137,6 @@ export class Peers extends EventEmitter {
     private timer: ReturnType<typeof setTimeout> | null = null;
     private running = false;
     private telling: ReturnType<typeof setTimeout> | null = null;
-    private mesh: MeshPort | null = null;
-    private paying: Promise<void> | null = null;
-    private meshError: string | null = null;
 
     constructor(private readonly options: PeersOptions) {
         super();
@@ -170,8 +148,6 @@ export class Peers extends EventEmitter {
             reach: kept.reach ?? {},
             over: kept.over ?? [],
             untold: kept.untold ?? [],
-            rotationsOwed: kept.rotationsOwed ?? 0,
-            resetOwed: kept.resetOwed ?? false,
             ...(kept.name ? { name: kept.name } : {}),
         };
         options.auth.on("revoked", this.onRevoked);
@@ -267,47 +243,80 @@ export class Peers extends EventEmitter {
     }
     private ownCloud: CloudFacts | undefined;
 
-    /** Hands the shared mesh to pairing; set once, by Cloud. */
-    useMesh(port: MeshPort): void {
-        this.mesh = port;
-        this.startPayingMesh();
-    }
-
-    /** why the mesh still isn't renewed after a computer was taken out here, or this one left, while it isn't; retried every round */
-    rotationProblem(): string | null {
-        return this.meshError;
-    }
-
-    /** The mesh changed here: every computer is told now, not at the next round. */
-    meshChanged(): void {
-        this.round();
-    }
-
-    /** Every computer the list has had, this one too, with what it says for Cloud. */
-    cloudComputers(): { name: string; cloud?: CloudFacts; gone: boolean }[] {
+    /** Every computer the list has had, this one too, with what it says for Cloud and its life as a member (cloudMembers). */
+    cloudComputers(): { name: string; cloud?: CloudFacts; life: number; gone: boolean }[] {
+        const members = this.memberLives();
         return this.list.all().filter(isComputerLine).map((line) => {
             const { name, cloud } = factsIn(line);
-            return { name, ...(cloud && { cloud }), gone: line.gone === true };
+            const gone = line.gone === true;
+            const member = cloud && members.get(cloud.identityPublicKey);
+            return { name, ...(cloud && { cloud }), life: member && !gone ? member.life : line.life, gone };
         });
     }
 
-    /** a listed computer's identity key by its Cloud id, which is a hash of that key */
-    async cloudIdentityKey(cloudId: string, idOf: (key: string) => Promise<string>): Promise<string | null> {
-        for (const line of this.others()) {
-            const key = factsIn(line).cloud?.identityPublicKey;
-            if (key && (await idOf(key)) === cloudId) return key;
-        }
-        return null;
+    /**
+     * The link lines (linkLines.ts) as the trust store reads and writes them:
+     * only it writes them, and a write goes to every paired computer.
+     */
+    linkPort(): LinkPort {
+        return {
+            lines: () => this.list.all().filter(isLinkLine),
+            write: (changes) => {
+                const own = this.ownPrint();
+                for (const change of changes) {
+                    if (!isLinkLine({ key: change.key } as SharedLine)) throw new Error(`Not a link line: ${change.key}`);
+                    // a new life each time: a new link touch outlives a removal made meanwhile at the old one
+                    if ("end" in change) this.list.end(change.key, own);
+                    else this.list.start(change.key, change.value, own, this.list.get(change.key)?.life ?? 0);
+                }
+                this.settle();
+            },
+            members: () => this.cloudMembers(),
+            identityKey: async (cloudId) => {
+                // this computer, paired or not: only pairing puts its line on the list
+                if (this.ownCloud && (await computerIdOf(this.ownCloud.identityPublicKey)) === cloudId) return this.ownCloud.identityPublicKey;
+                for (const line of this.list.all()) {
+                    const key = !line.gone && isComputerLine(line) ? factsIn(line).cloud?.identityPublicKey : undefined;
+                    if (key && (await computerIdOf(key)) === cloudId) return key;
+                }
+                return null;
+            },
+            onChange: (listener) => {
+                this.on("change", listener);
+                return () => this.off("change", listener);
+            },
+        };
     }
 
     /**
-     * What a rotation carries: the computers taken out of the list, and this
-     * one's own line, so a computer it moves can tell its sealer is of the mesh
-     * even if they never met.
+     * The paired computers by identity key, this one too (at life 1 while it
+     * has no line), each at its line's life and whether that life ended: what
+     * a link or unlock touch covers.
+     * One key on a present line and on a gone one (a computer that paired
+     * again under a new certificate) counts as present, past the removal.
      */
-    rotationLines(): SharedLine[] {
-        const own = computerKey(this.ownPrint());
-        return this.list.all().filter((line) => isComputerLine(line) && (line.gone || line.key === own));
+    private cloudMembers(): Member[] {
+        // past the most a touch covers, the present ones and the latest removals
+        const kept = [...this.memberLives().values()].sort((a, b) => Number(a.gone) - Number(b.gone) || b.life - a.life).slice(0, MEMBERS_MAX);
+        return kept.sort((a, b) => (a.key < b.key ? -1 : 1));
+    }
+
+    private memberLives(): Map<string, Member> {
+        const present = new Map<string, number>();
+        const removed = new Map<string, number>();
+        for (const line of this.list.all()) {
+            const key = isComputerLine(line) ? factsIn(line).cloud?.identityPublicKey : undefined;
+            if (!key) continue;
+            const by = line.gone ? removed : present;
+            by.set(key, Math.max(by.get(key) ?? 0, line.life));
+        }
+        // this computer counts itself, paired or not: only pairing puts its line on the list
+        const own = this.ownCloud?.identityPublicKey;
+        if (own && !present.has(own)) present.set(own, 1);
+        const members = new Map<string, Member>();
+        for (const [key, life] of removed) members.set(key, { key, life, gone: true });
+        for (const [key, life] of present) members.set(key, { key, life: Math.max(life, (removed.get(key) ?? 0) + 1), gone: false });
+        return members;
     }
 
     /** All the lines this computer holds, with its vouches, for Cloud to keep sealed for the others. */
@@ -371,7 +380,7 @@ export class Peers extends EventEmitter {
      * The computer whose code was entered took this one in, and answered with
      * its list. What can refuse it is asked before anything is kept.
      */
-    async keep(answer: { lines: SharedLine[]; fresh?: boolean; mesh?: unknown }, cert: string, where: Where): Promise<string> {
+    async keep(answer: { lines: SharedLine[]; fresh?: boolean }, cert: string, where: Where): Promise<string> {
         // something else may have closed it since invite(), and it stays open from here on
         await this.options.network.open();
         const print = printOf(cert);
@@ -385,10 +394,6 @@ export class Peers extends EventEmitter {
         if (stands.gone) throw leftAgain();
         // it was removed from these computers' list, or this one from its: the old ones are over
         if (answer.fresh) this.leave();
-        // the mesh this one left is gone before another is joined, or a later reset would undo the join
-        await this.payMesh();
-        // the group's mesh, or this one's when only this one is linked: before anything of theirs is kept
-        if (answer.mesh !== undefined && this.mesh) await this.mesh.take(answer.mesh, "join");
         this.joined(print);
         this.take(answer.lines);
         // this one was removed meanwhile, and left them all
@@ -481,7 +486,7 @@ export class Peers extends EventEmitter {
      * here on they are all one list. One that was removed from it before and
      * hadn't heard brings only itself.
      */
-    join(from: string, handed: SharedLine[], remoteAddress: string): { lines: SharedLine[]; fresh?: boolean; mesh?: unknown } {
+    join(from: string, handed: SharedLine[], remoteAddress: string): { lines: SharedLine[]; fresh?: boolean } {
         const theirs = handed.filter((line) => this.list.allows(line));
         const own = this.ownPrint();
         const print = printOf(from);
@@ -506,6 +511,8 @@ export class Peers extends EventEmitter {
         const brought = fresh ? [theirSelf] : theirs;
         // Home stays this group's: what was here before
         const homes = together ? [] : this.list.all().filter((line) => isHomeLine(line) && !line.gone);
+        // and so does its Cloud link, once it ever had one; a group that never linked takes the one that joins
+        const link = together || !this.list.get(LINK_KEY) ? [] : this.list.all().filter((line) => isLinkLine(line));
         this.list.take(brought.filter((line) => !(line.gone && joins(line) && this.isPresent(line.key) && !together)));
         // two lists become one: a computer or panel either still has, the other's old removal doesn't take
         if (!together) {
@@ -525,6 +532,12 @@ export class Peers extends EventEmitter {
                 const came = theirs.find((line) => line.key === home.key);
                 this.list.start(home.key, home.value, own, Math.max(home.life, came?.life ?? 0));
             }
+            // its link lines as they were, unlinked ones too, each past what the one joining handed
+            for (const line of link) {
+                const came = theirs.find((other) => other.key === line.key);
+                this.list.start(line.key, line.value, own, Math.max(line.life, came?.life ?? 0));
+                if (line.gone) this.list.end(line.key, own);
+            }
         }
         this.save({ untold: this.kept.untold.filter((p) => p !== print) });
         this.learn(print, [seenAs(remoteAddress)]);
@@ -534,7 +547,7 @@ export class Peers extends EventEmitter {
             this.letIn = factsIn(theirSelf).name;
             this.codeOver();
         }
-        return { lines: this.list.all(), ...(fresh ? { fresh } : {}), ...this.meshField() };
+        return { lines: this.list.all(), ...(fresh ? { fresh } : {}) };
     }
 
     /** What the code let in has joined: it gives its token back, and is let in by the list from here on. */
@@ -567,7 +580,7 @@ export class Peers extends EventEmitter {
     // ── keeping up ──
 
     /** Another computer says what it knows, and hears what this one does. */
-    async sync(token: string, lines: SharedLine[], mesh: unknown, remoteAddress: string): Promise<{ lines: SharedLine[]; mesh?: unknown }> {
+    async sync(token: string, lines: SharedLine[], remoteAddress: string): Promise<{ lines: SharedLine[] }> {
         if (!this.lineOf(token)) throw new Refusal(t("pairing.notOnList"), ErrorCode.FORBIDDEN);
         await Promise.all([this.vet(lines), this.vouch()]);
         // it may have been removed meanwhile
@@ -581,12 +594,10 @@ export class Peers extends EventEmitter {
         // follows the answer: it can end what carries the answer
         const was = this.others();
         const changed = this.list.take(this.admitted(lines));
-        const answer = { lines: this.list.all(), ...this.meshField() };
+        const answer = { lines: this.list.all() };
         setImmediate(() => {
             try { if (changed) this.took(was); }
             catch (err) { logger.error("[peers] what another computer knows wasn't followed:", err); }
-            // after its lines: a removal they carry is heard before the mesh it rotated
-            if (mesh !== undefined && this.isPresent(line.key)) this.takeMesh(mesh);
         });
         return answer;
     }
@@ -864,67 +875,9 @@ export class Peers extends EventEmitter {
     private takeOut(print: string, tell: boolean, stopped = false): void {
         const key = computerKey(print);
         if (!this.isPresent(key)) return;
-        // what the one taken out kept of the mesh can't speak for the rest: the
-        // rotation is owed before the removal is written, and paid until it's done
-        this.save({ rotationsOwed: this.kept.rotationsOwed + 1, ...(tell ? { untold: [...this.kept.untold, print].slice(-OVER_MAX) } : {}) });
+        if (tell) this.save({ untold: [...this.kept.untold, print].slice(-OVER_MAX) });
         this.list.end(key, this.ownPrint(), stopped ? { ...factsIn(this.list.get(key)!), stopped: true } : undefined);
         this.settle();
-        this.startPayingMesh();
-    }
-
-    /**
-     * Renews the mesh while it's owed: a lone one after this computer left,
-     * then a new key for removals here. On a change, once the mesh is handed
-     * in, and every round until it's done; one payment runs at a time.
-     */
-    private payMesh(): Promise<void> {
-        if (this.mesh && !this.paying && this.owesMesh()) this.paying = this.payOwed(this.mesh);
-        return this.paying ?? Promise.resolve();
-    }
-
-    private owesMesh(): boolean {
-        return this.kept.resetOwed || this.kept.rotationsOwed > 0;
-    }
-
-    // runs only while something is owed, and lets go in the same step that finds nothing more is: what's owed after starts a new payment
-    private async payOwed(mesh: MeshPort): Promise<void> {
-        try {
-            do {
-                if (this.kept.resetOwed) {
-                    await mesh.reset();
-                    this.save({ resetOwed: false });
-                    continue;
-                }
-                const owed = this.kept.rotationsOwed;
-                await mesh.rotate();
-                // a removal while it ran is owed a rotation of its own
-                this.save({ rotationsOwed: Math.max(0, this.kept.rotationsOwed - owed) });
-            } while (this.owesMesh());
-        } catch (err) {
-            this.paying = null;
-            this.meshError = errorMessage(err);
-            this.emit("change");
-            throw err;
-        }
-        this.paying = null;
-        if (this.meshError === null) return;
-        this.meshError = null;
-        this.emit("change");
-    }
-
-    private startPayingMesh(): void {
-        // quiet: the failure stands in rotationProblem() and the next round tries again
-        this.payMesh().catch((err) => logger.error("[peers] the mesh wasn't renewed:", err));
-    }
-
-    private meshField(): { mesh?: unknown } {
-        const mesh = this.mesh?.handover();
-        return mesh ? { mesh } : {};
-    }
-
-    // a paired computer's mesh: its failure is logged, and the next round hands it over again
-    private takeMesh(mesh: unknown): void {
-        this.mesh?.take(mesh, "sync").catch((err) => logger.error("[peers] a paired computer's mesh wasn't taken:", err));
     }
 
     // a token was revoked here (the terminal screen, say): its computer is out
@@ -960,19 +913,16 @@ export class Peers extends EventEmitter {
 
     // Only this computer's own line stays, so that it comes back as more than
     // was removed, the backup locations, which its backups still go to, and
-    // Home as it was arranged. The mesh goes: it is the group's, and this
-    // computer starts a lone, unlinked one.
+    // Home as it was arranged. The Cloud link goes: it is the group's, and
+    // this computer is unlinked.
     private leave(): void {
         const left = this.others();
-        // owed before anything is dropped, and paid until it's done: a crash never keeps the group's mesh key here
-        this.save({ rotationsOwed: 0, resetOwed: true });
         const key = computerKey(this.ownPrint());
         const own = this.list.get(key);
         if (own) this.save({ customIcon: factsIn(own).customIcon ?? null });
         this.list.end(key, this.ownPrint());
         this.list.keepOnly([key, ...this.list.all().filter((line) => isLocationLine(line) || isHomeLine(line)).map((line) => line.key)]);
         this.settle(left);
-        this.startPayingMesh();
     }
 
     // The list changed: exactly its computers are let in, the app hears, and
@@ -1019,7 +969,6 @@ export class Peers extends EventEmitter {
         catch (err) { logger.error("[peers] where this computer is wasn't kept:", err); }
         for (const line of this.others()) this.ask(printIn(line));
         for (const print of this.kept.untold) this.ask(print);
-        this.startPayingMesh();
     }
 
     private ask(print: string): void {
@@ -1063,15 +1012,13 @@ export class Peers extends EventEmitter {
         if (!line || !this.running) return;
         if (line.gone) return this.tell(print, line);
         let lines: SharedLine[];
-        let mesh: unknown;
         try {
             await this.vouch();
-            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all(), ...this.meshField() });
+            const { answer, host, port } = await this.call(line, "peer:sync", { lines: this.list.all() });
             lines = (answer as { lines?: SharedLine[] } | null)?.lines ?? [];
             await this.vet(lines);
             handed();
             if (!this.running || !this.isPresent(line.key)) return;
-            mesh = (answer as { mesh?: unknown } | null)?.mesh;
             this.reached(print, line, host, port);
             this.stand(print, { state: "paired" });
         } catch (err) {
@@ -1083,7 +1030,6 @@ export class Peers extends EventEmitter {
         }
         this.take(this.admitted(lines));
         if (!this.isPresent(line.key)) return;
-        if (mesh !== undefined) this.takeMesh(mesh);
         try { await this.syncPanels(line); }
         catch (err) {
             // quiet: it was reached a moment ago, and the next round asks again
@@ -1341,7 +1287,7 @@ export class Peers extends EventEmitter {
 
 const lineMakesSense = (line: SharedLine): boolean =>
     isPanelLine(line) ? panelMakesSense(line) : isLocationLine(line) ? locationIn(line) !== null : isHomeLine(line) ? homeMakesSense(line)
-    : makesSense(line);
+    : isLinkLine(line) ? linkLineMakesSense(line) : makesSense(line);
 
 const vouchId = (by: string, subject: string, v: Vouch) => `${by}:${subject}:${v.life}:${v.sig}`;
 

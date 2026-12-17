@@ -1,22 +1,18 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import * as fs from "fs";
-import * as os from "os";
 import * as path from "path";
 import { WebSocketServer } from "ws";
 import { base64UrlEncode, MCP_GRANT_FORBIDDEN, MCP_GRANT_INVALID } from "@mileniumhq/paperapi/cloud";
 import {
-    approveDevice,
     BROWSER_PASS_MS,
     type Endorsement,
     type ListedComputer,
     type McpGrant,
-    MCP_GRANT_MAX_MS,
-    type MeshInfo,
     readListings,
     type RememberedPass,
-    type VerifiedListing,
+    type Member,
+    type VerifiedComputer,
     passkeyAssert,
-    readApprovalFragment,
     relyingPartyOf,
     SESSION_IDLE_MS,
     type Session,
@@ -25,9 +21,11 @@ import {
     untrusted,
     Verified,
 } from "@mileniumhq/paperapi/cloud/trust";
-import { expectTrustUnchanged, installPasskeys, lyingRelay, saidThroughCloud, type Tamper, tampers, VirtualPasskey } from "testkit/lyingCloud";
+import { expectTrustUnchanged, installPasskeys, lyingRelay, type Tamper, tampers, VirtualPasskey } from "testkit/lyingCloud";
 import { waitFor } from "testkit/wait";
-import { CloudTrustStore } from "../src/cloud/trustStore";
+import { tempDir } from "testkit/fs";
+import type { CloudTrustStore } from "../src/cloud/trustStore";
+import { type Computer, computer, linkWith, pair, settleAll, stopComputers, sync } from "./helpers/paired";
 import {
     CloudRelayClient,
     DaemonRelaySession,
@@ -59,110 +57,65 @@ const ACCOUNT_ID = "acct_test_1";
 
 const randomB64_32 = () => base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
 
-const tempDirs: string[] = [];
-function makeTempDir(prefix = "pb-relay-test-"): string {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-    tempDirs.push(dir);
-    return dir;
-}
+const makeTempDir = () => tempDir("pb-relay-test-");
 
 afterEach(() => {
-    while (tempDirs.length > 0) {
-        const dir = tempDirs.pop()!;
-        fs.rmSync(dir, { recursive: true, force: true });
-    }
+    stopComputers();
 });
 
 interface LinkedFixture {
     dir: string;
+    computer: Computer;
     store: CloudTrustStore;
     passkey: VirtualPasskey;
-    endorsement: Endorsement;
-    computer: ListedComputer;
-    mesh: MeshInfo;
-    listing: VerifiedListing;
+    /** the link touches, as Cloud keeps them for the account */
+    endorsements: Endorsement[];
+    listing: ListedComputer;
     passkeys: Array<{ credentialId: string; publicKeyCose: string }>;
     readTrust: () => Promise<unknown>;
+    /** the other computers paired with this one before it linked, each as a fixture of its own */
+    paired: LinkedFixture[];
 }
 
-/** Creates a temp CloudTrustStore genuinely linked to a VirtualPasskey through the door. */
-async function createLinkedFixture(extraPasskeys: VirtualPasskey[] = []): Promise<LinkedFixture> {
-    const dir = makeTempDir();
-    const store = new CloudTrustStore(dir);
-    await store.ready();
+/** what Cloud lists a computer with, as a browser reads it */
+async function listingOf(c: Computer): Promise<ListedComputer> {
+    const link = (await c.store.link())!;
+    const [listing] = await readListings(untrusted([{ computerId: link.computerId, meshId: link.meshId, identityPublicKey: c.identityKey, name: "Test Computer", os: process.platform, arch: process.arch, online: true, certs: [] }]));
+    return listing!;
+}
 
+/** A computer (with `paired` others paired first) genuinely linked to a VirtualPasskey through the door. */
+async function createLinkedFixture(extraPasskeys: VirtualPasskey[] = [], paired = 0): Promise<LinkedFixture> {
+    const c = await computer(1);
+    const others = [];
+    for (let i = 0; i < paired; i++) {
+        const other = await computer(2 + i);
+        await pair(other, c);
+        others.push(other);
+    }
+    await settleAll(c, ...others);
     const passkey = await VirtualPasskey.create("ES256", RP.rpId);
     const allPasskeys = [passkey, ...extraPasskeys];
     const endorsements: Endorsement[] = [];
-
     for (const pk of allPasskeys) {
-        const started = await store.startLink({ cloudOrigin: CLOUD_ORIGIN, appOrigin: APP_ORIGIN });
-        const approval = await readApprovalFragment(started.fragment);
-        const approvalId = randomB64_32();
-        const nonce = randomB64_32();
-        const undo = installPasskeys([pk], APP_ORIGIN);
-        let approved;
-        try {
-            approved = await approveDevice({
-                approval,
-                approvalId,
-                info: { approvalId, nonce, secretHash: started.secretHash, meshId: started.meshId },
-                passkeys: untrusted([{ credentialId: pk.credentialId, publicKeyCose: pk.publicKeyCose }]),
-                rp: RP,
-            });
-        } finally {
-            undo();
-        }
-        const proof = await store.finishLink(
-            untrusted({
-                approvalId,
-                nonce,
-                credentialId: approved.link!.credentialId,
-                publicKeyCose: approved.link!.publicKeyCose,
-                assertion: approved.assertion,
-                proof: approved.link!.proof,
-            }),
-            ACCOUNT_ID,
-        );
+        const proof = await linkWith(c, pk, RP, { cloudOrigin: CLOUD_ORIGIN, appOrigin: APP_ORIGIN }, ACCOUNT_ID);
         endorsements.push(Verified.expect(proof, "link_approval").endorsement);
     }
-
-    const link = (await store.link())!;
-    const identity = await store.getIdentityKeyPair();
-    const memberCert = await store.memberCert(link.computerId, identity.publicKeyBase64Url, "Test Computer");
-    const computer: ListedComputer = {
-        computerId: link.computerId,
-        meshId: link.meshId,
-        identityPublicKey: identity.publicKeyBase64Url,
-        memberCert,
-        name: "Test Computer",
-        os: process.platform,
-        arch: process.arch,
-        online: true,
-    };
-    const mesh: MeshInfo = {
-        meshId: link.meshId,
-        meshPublicKey: link.meshPublicKey,
-        linkRecord: Verified.expect(link.record, "link_record"),
-        endorsements,
-    };
-    const [listing] = await readListings({ computers: untrusted([computer]), meshes: untrusted([mesh]), superseded: [] });
+    await settleAll(c, ...others);
     const passkeys = allPasskeys.map((p) => ({ credentialId: p.credentialId, publicKeyCose: p.publicKeyCose }));
-
-    const readTrust = async () => {
-        const view = store.meshView();
-        return {
-            linked: store.isLinked(),
-            meshId: view.meshId,
-            meshPublicKey: view.meshPublicKey,
-            epoch: view.epoch,
-            endorsed: view.endorsed,
-            record: Verified.expect(view.record, "link_record"),
-            grants: store.grants(),
-        };
-    };
-
-    return { dir, store, passkey, endorsement: endorsements[0]!, computer, mesh, listing: listing!, passkeys, readTrust };
+    const fixtureOf = async (x: Computer, rest: LinkedFixture[]): Promise<LinkedFixture> => ({
+        dir: x.dir,
+        computer: x,
+        store: x.store,
+        passkey,
+        endorsements,
+        listing: await listingOf(x),
+        passkeys,
+        readTrust: async () => ({ link: await x.store.link(), trust: x.store.trust(), grants: x.store.grants(), members: x.store.members() }),
+        paired: rest,
+    });
+    const siblings = await Promise.all(others.map((x) => fixtureOf(x, [])));
+    return fixtureOf(c, siblings);
 }
 
 async function signMcpGrantWithPasskey(
@@ -185,6 +138,8 @@ interface RelayPair {
     daemonSession: DaemonRelaySession;
     clientInbox: unknown[];
     relay: ReturnType<typeof lyingRelay>;
+    /** the computer as the browser's door verified it: its members are what the browser keeps */
+    computer: VerifiedComputer;
 }
 
 /** the code the daemon refused the session with, in the clear */
@@ -203,6 +158,8 @@ async function connectOverLyingRelay(
         clientId?: string;
         /** open with this pass instead of a touch: no passkey answers then */
         pass?: RememberedPass;
+        /** what the browser knows of the paired computers from before */
+        known?: Member[];
     } = {},
 ): Promise<RelayPair> {
     const clientId = opts.clientId ?? "client-1";
@@ -226,7 +183,7 @@ async function connectOverLyingRelay(
         return daemonSession.handleMessage(untrusted(payload));
     });
 
-    const { hello, pending } = await startSession(fixture.computer.computerId);
+    const { hello, pending } = await startSession(fixture.listing.computerId);
     let resolveDaemonHello!: (msg: Record<string, unknown>) => void;
     const daemonHelloPromise = new Promise<Record<string, unknown>>((resolve) => {
         resolveDaemonHello = resolve;
@@ -259,12 +216,14 @@ async function connectOverLyingRelay(
     }
 
     let remember: () => RememberedPass | null = () => null;
+    let computer: VerifiedComputer;
     const undo = opts.pass ? () => undefined : installPasskeys([fixture.passkey], APP_ORIGIN);
     try {
-        ({ session: clientSession, remember } = await pending.finish({
+        ({ session: clientSession, remember, computer } = await pending.finish({
             daemonHello: untrusted(daemonReply),
             listing: fixture.listing,
-            unlock: opts.pass ? { pass: opts.pass } : { touch: { passkeys: untrusted(fixture.passkeys), rp: RP } },
+            known: opts.known ?? [],
+            unlock: opts.pass ? { pass: opts.pass } : { touch: { passkeys: untrusted(fixture.passkeys), endorsements: untrusted(fixture.endorsements), rp: RP } },
             dispatch: (body) => clientInbox.push(body),
             transmit: (wire) => relay.client.send(JSON.stringify({ ...wire, clientId })),
             now: now(),
@@ -278,7 +237,7 @@ async function connectOverLyingRelay(
     }
     await relay.idle();
 
-    return { clientSession, remember, daemonSession, clientInbox, relay };
+    return { clientSession, remember, daemonSession, clientInbox, relay, computer };
 }
 
 describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => {
@@ -320,13 +279,17 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
         const fixture = await createLinkedFixture();
         const touched = await connectOverLyingRelay(fixture);
         const kept = touched.remember()!;
-        expect(kept.pass).toMatchObject({ meshId: fixture.mesh.meshId, credentialId: fixture.passkey.credentialId });
+        expect(kept.pass).toMatchObject({ computerId: fixture.listing.computerId, credentialId: fixture.passkey.credentialId });
+        // the browser keeps who the touch showed are paired, and opens with the pass on that alone
+        const known = Verified.expect(touched.computer, "computer").members;
+        expect(known.map((m) => m.key)).toEqual([fixture.computer.identityKey]);
         expect(Math.abs(kept.pass.expiresAt - (Date.now() + BROWSER_PASS_MS))).toBeLessThan(60_000);
         touched.clientSession.close();
         touched.daemonSession.close();
 
         const { clientSession, daemonSession, clientInbox, remember } = await connectOverLyingRelay(fixture, {
             pass: kept,
+            known,
             handlers: { onRpcRequest: async (req) => ({ result: req.method }) },
         });
         expect(daemonSession.getState()).toBe("ready");
@@ -344,11 +307,12 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
         const fixture = await createLinkedFixture([other]);
         const touched = await connectOverLyingRelay(fixture);
         const kept = touched.remember()!;
+        const known = Verified.expect(touched.computer, "computer").members;
         touched.clientSession.close();
         touched.daemonSession.close();
         const refused = async (opts: Parameters<typeof connectOverLyingRelay>[1]) => {
             let pair: RelayPair | undefined;
-            expect(await expectTrustUnchanged(fixture.readTrust, async () => (pair = await connectOverLyingRelay(fixture, opts)))).toBeNull();
+            expect(await expectTrustUnchanged(fixture.readTrust, async () => (pair = await connectOverLyingRelay(fixture, { known, ...opts })))).toBeNull();
             expect(pair!.clientSession.ready).toBe(false);
             expect(pair!.daemonSession.getState()).toBe("closed");
             return refusalOf(pair!);
@@ -528,7 +492,7 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
             // Flood with more partial handshakes than maxPendingHandshakes
             const total = 8;
             for (let i = 0; i < total; i++) {
-                const { hello } = await startSession(fixture.computer.computerId);
+                const { hello } = await startSession(fixture.listing.computerId);
                 client.handleRawFrame(JSON.stringify({ ...hello, clientId: `partial-${i}` }), (m) => outbound.push(m));
             }
             await waitFor("an answer to every hello", () => outbound.length === total);
@@ -544,30 +508,56 @@ describe("Relay E2E sessions (real ML-KEM + X25519 + Ed25519 + AES-GCM)", () => 
         client.stop();
     });
 
-    test("trust-store changes (unlink, removed passkey, mesh rotation) immediately close active sessions", async () => {
-        const secondPasskey = await VirtualPasskey.create("Ed25519", RP.rpId);
-        const fixture = await createLinkedFixture([secondPasskey]);
+    test("trust changes (a removed passkey, here or on a paired computer, and an unlink) close active sessions at once", async () => {
+        const second = await VirtualPasskey.create("Ed25519", RP.rpId);
+        const third = await VirtualPasskey.create("Ed25519", RP.rpId);
+        const fixture = await createLinkedFixture([second, third], 1);
+        const other = fixture.paired[0]!;
 
-        // 1. Removing a passkey bumps epoch / linkId and closes active sessions immediately
+        // 1. a passkey removed here
         const pair1 = await connectOverLyingRelay(fixture);
         expect(pair1.daemonSession.getState()).toBe("ready");
-        await fixture.store.removePasskey(secondPasskey.credentialId);
+        fixture.store.removePasskey(second.credentialId);
         expect(pair1.daemonSession.getState()).toBe("closed");
         pair1.clientSession.close();
 
-        // 2. Rotating the mesh closes active sessions immediately
+        // 2. a passkey removed on a paired computer, as this one hears it
         const pair2 = await connectOverLyingRelay(fixture);
         expect(pair2.daemonSession.getState()).toBe("ready");
-        await fixture.store.rotateMesh();
+        other.store.removePasskey(third.credentialId);
+        await sync(other.computer, fixture.computer);
         expect(pair2.daemonSession.getState()).toBe("closed");
         pair2.clientSession.close();
 
-        // 3. Unlinking closes active sessions immediately
+        // 3. an unlink
         const pair3 = await connectOverLyingRelay(fixture);
         expect(pair3.daemonSession.getState()).toBe("ready");
-        await fixture.store.unlink();
+        fixture.store.unlink();
         expect(pair3.daemonSession.getState()).toBe("closed");
         pair3.clientSession.close();
+    });
+
+    test("a pass one computer gave opens the others while they list it and trust its passkey", async () => {
+        const fixture = await createLinkedFixture([], 1);
+        const other = fixture.paired[0]!;
+        const touched = await connectOverLyingRelay(fixture);
+        const kept = touched.remember()!;
+        const known = Verified.expect(touched.computer, "computer").members;
+        expect(known.map((m) => m.key).sort()).toEqual([fixture.computer.identityKey, other.computer.identityKey].sort());
+        touched.clientSession.close();
+        touched.daemonSession.close();
+
+        const opened = await connectOverLyingRelay(other, { pass: kept, known });
+        expect(opened.daemonSession.getState()).toBe("ready");
+        opened.clientSession.close();
+        opened.daemonSession.close();
+
+        // once the other computer no longer lists the one that gave it, the pass opens nothing there
+        void other.computer.peers.remove(fixture.computer.cert); // quiet: it isn't running, so the removal is written at once
+        let pair: RelayPair | undefined;
+        expect(await expectTrustUnchanged(other.readTrust, async () => (pair = await connectOverLyingRelay(other, { pass: kept, known })))).toBeNull();
+        expect(pair!.daemonSession.getState()).toBe("closed");
+        expect(refusalOf(pair!)).toBe("wrong_target");
     });
 
     test("session closes when peer exceeds local inactivity deadline", async () => {
@@ -869,7 +859,6 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
             // 1. Grant for the wrong computer
             const wrongComputerGrant = await signMcpGrantWithPasskey(fixture.passkey, {
                 grantId: randomB64_32(),
-                meshId: link.meshId,
                 computerId: randomB64_32(),
                 clientName: "AI Agent",
                 scopes: ["discover"],
@@ -891,7 +880,6 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
             // 2. Expired grant
             const expiredGrant = await signMcpGrantWithPasskey(fixture.passkey, {
                 grantId: randomB64_32(),
-                meshId: link.meshId,
                 computerId: link.computerId,
                 clientName: "AI Agent",
                 scopes: ["discover"],
@@ -913,7 +901,6 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
             // 3. Valid discover-only grant: filters tools/list, rejects out-of-scope tool, unknown tool, and unknown method
             const discoverGrant = await signMcpGrantWithPasskey(fixture.passkey, {
                 grantId: randomB64_32(),
-                meshId: link.meshId,
                 computerId: link.computerId,
                 clientName: "AI Agent",
                 scopes: ["discover"],
@@ -990,7 +977,6 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
         const dispatcher = new McpGrantDispatcher({ trustStore: fixture.store, mcp: blocksMcp(makeMockTools(calls)), now: () => now });
         const grant = await signMcpGrantWithPasskey(fixture.passkey, {
             grantId: randomB64_32(),
-            meshId: link.meshId,
             computerId: link.computerId,
             clientName: "AI Agent",
             scopes: ["discover"],
@@ -1055,7 +1041,6 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
             const grantId = randomB64_32();
             const signedGrant = await signMcpGrantWithPasskey(fixture.passkey, {
                 grantId,
-                meshId: link.meshId,
                 computerId: link.computerId,
                 clientName: "Queued Agent",
                 scopes: ["discover"],
@@ -1131,7 +1116,6 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
             const grantBId = randomB64_32();
             const grantA = await signMcpGrantWithPasskey(fixture.passkey, {
                 grantId: grantAId,
-                meshId: link.meshId,
                 computerId: link.computerId,
                 clientName: "Agent A",
                 scopes: ["discover"],
@@ -1139,7 +1123,6 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
             });
             const grantB = await signMcpGrantWithPasskey(fixture.passkey, {
                 grantId: grantBId,
-                meshId: link.meshId,
                 computerId: link.computerId,
                 clientName: "Agent B",
                 scopes: ["read"],
@@ -1199,7 +1182,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
         const dispatcher = new McpGrantDispatcher({ trustStore: fixture.store, mcp: blocksMcp(makeMockTools(calls, () => gate)), maxInFlight: 1 });
         try {
             const grant = await signMcpGrantWithPasskey(fixture.passkey, {
-                grantId: randomB64_32(), meshId: link.meshId, computerId: link.computerId, clientName: "Agent", scopes: ["discover"], expiresAt: Date.now() + 60_000,
+                grantId: randomB64_32(), computerId: link.computerId, clientName: "Agent", scopes: ["discover"], expiresAt: Date.now() + 60_000,
             });
             const first = dispatcher.handleForward(untrusted({
                 kind: "mcp_request", id: randomB64_32(), grant, payload: { jsonrpc: "2.0", id: "1", method: "tools/call", params: { name: "search_blocks", arguments: {} } },
@@ -1223,7 +1206,7 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
         const link = (await fixture.store.link())!;
         const dispatcher = new McpGrantDispatcher({ trustStore: fixture.store, mcp: blocksMcp(makeMockTools([])), maxSessions: 512 });
         const grantFor = (grantId: string) => signMcpGrantWithPasskey(fixture.passkey, {
-            grantId, meshId: link.meshId, computerId: link.computerId, clientName: "Agent", scopes: ["discover"], expiresAt: Date.now() + 60_000,
+            grantId, computerId: link.computerId, clientName: "Agent", scopes: ["discover"], expiresAt: Date.now() + 60_000,
         });
         try {
             const ids = Array.from({ length: 256 }, () => randomB64_32());
@@ -1245,41 +1228,4 @@ describe("MCP grant enforcement (door verification, scopes, revocation while que
         }
     });
 
-    test("a flood of relayed revocations never brings a revoked grant back: past the limit every grant is refused", async () => {
-        const fixture = await createLinkedFixture();
-        const link = (await fixture.store.link())!;
-        const start = Date.now();
-        const dispatcher = new McpGrantDispatcher({ trustStore: fixture.store, mcp: blocksMcp(makeMockTools([])) });
-        const grantFor = (grantId: string) => signMcpGrantWithPasskey(fixture.passkey, {
-            grantId, meshId: link.meshId, computerId: link.computerId, clientName: "Agent", scopes: ["discover"], expiresAt: start + 7 * 24 * 60 * 60_000,
-        });
-        try {
-            const revokedId = randomB64_32();
-            const revoked = await grantFor(revokedId);
-            expect((await listTools(dispatcher, revoked)).result).toBeDefined();
-            fixture.store.revokeGrant(revokedId);
-            expect((await listTools(dispatcher, revoked)).error?.code).toBe(MCP_GRANT_INVALID);
-
-            // the mesh's own record, carrying revocations that all outlast this one, as facts relayed through Cloud
-            setSystemTime(new Date(start + 60_000));
-            const record = untrusted(fixture.store.handover()!.record);
-            const flood = (n: number) => Array.from({ length: n }, () => ({ grantId: randomB64_32(), until: Date.now() + MCP_GRANT_MAX_MS }));
-            expect(await fixture.store.takeRecord(await saidThroughCloud(fixture.store, { record, revokedGrants: flood(1000), grantsRefusedUntil: 0 }))).toBe(true);
-            expect(fixture.store.grantsRefusedUntil()).toBeNull();
-            expect(await fixture.store.takeRecord(await saidThroughCloud(fixture.store, { record, revokedGrants: flood(100), grantsRefusedUntil: 0 }))).toBe(true);
-
-            const until = fixture.store.grantsRefusedUntil();
-            expect(until).not.toBeNull();
-            for (const grant of [revoked, await grantFor(randomB64_32())]) {
-                const answer = await listTools(dispatcher, grant);
-                expect(answer.error?.code).toBe(MCP_GRANT_FORBIDDEN);
-                expect(answer.error?.message).toContain(new Date(until!).toISOString());
-            }
-            // it holds across a restart
-            expect(new CloudTrustStore(fixture.dir).grantsRefusedUntil()).toBe(until);
-        } finally {
-            setSystemTime();
-            dispatcher.close();
-        }
-    });
 });

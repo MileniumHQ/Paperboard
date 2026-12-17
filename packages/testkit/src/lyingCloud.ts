@@ -8,7 +8,6 @@
 // invariant: whatever Cloud does in a scenario, trust reads the same after.
 import type { WebAuthnAssertionPayload, WebAuthnRegistrationPayload } from "@mileniumhq/paperapi/cloud";
 import { base64UrlDecode, base64UrlEncode, concatBytes, sha256 } from "@mileniumhq/paperapi/cloud";
-import { canonBytes, meshIdOf, openMeshFacts, sealMeshFacts, type VerifiedMeshFacts } from "@mileniumhq/paperapi/cloud/trust";
 
 // ---------------------------------------------------------------------------
 // The HTTP side
@@ -50,88 +49,6 @@ export const lies = {
 	/** a JSON string body of about `bytes` bytes */
 	oversized: (bytes: number): Lie => () => ({ status: 200, body: "x".repeat(bytes) }),
 };
-
-/** a mesh key of a liar's own: it signs whatever record the liar writes */
-async function keyOfItsOwn() {
-	const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
-	const publicKey = base64UrlEncode(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)));
-	const sign = async (tag: string, fields: Parameters<typeof canonBytes>[1]) => base64UrlEncode(new Uint8Array(await crypto.subtle.sign("Ed25519", pair.privateKey, canonBytes(tag, fields))));
-	const pkcs8 = base64UrlEncode(new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey)));
-	return { publicKey, meshId: await meshIdOf(publicKey), pkcs8, sign };
-}
-
-interface ForgedRecord {
-	epoch: number;
-	linked: { cloudOrigin: string; appOrigin: string; accountId: string } | null;
-	controllers: Array<{ credentialId: string; publicKeyCose: string; since: number }>;
-	removed: Array<{ credentialId: string; since: number }>;
-}
-
-/**
- * `base` under a key of the liar's own, claiming descent from `lineage`:
- * each handoff is signed by that same key, since the liar holds no other.
- */
-async function recordOfItsOwn(key: Awaited<ReturnType<typeof keyOfItsOwn>>, base: ForgedRecord, lineage: string[]) {
-	const handoffs = [];
-	for (const [i, older] of lineage.entries()) handoffs.push({ publicKey: key.publicKey, signature: await key.sign("pb-mesh-handoff-v1", [older, lineage[i - 1] ?? key.meshId]) });
-	const record = { meshId: key.meshId, epoch: base.epoch, linked: base.linked, controllers: base.controllers, removed: base.removed, lineage, handoffs };
-	// the door's link record fields
-	const signature = await key.sign("pb-link-record-v1", [
-		record.meshId,
-		record.epoch,
-		record.linked ? "linked" : "unlinked",
-		record.linked?.cloudOrigin ?? "",
-		record.linked?.appOrigin ?? "",
-		record.linked?.accountId ?? "",
-		record.controllers.map((c) => `${c.credentialId}.${c.publicKeyCose}.${c.since}`),
-		record.removed.map((x) => `${x.credentialId}.${x.since}`),
-		lineage,
-		handoffs.map((h) => `${h.publicKey}.${h.signature}`),
-	]);
-	return { record, signature };
-}
-
-/**
- * A mesh of Cloud's own, as `GET /v1/account` lists meshes: an unlinked
- * record whose lineage names whatever mesh ids Cloud picks.
- */
-export async function meshOfItsOwn(lineage: string[]) {
-	const key = await keyOfItsOwn();
-	const linkRecord = await recordOfItsOwn(key, { epoch: 1, linked: null, controllers: [], removed: [] }, lineage);
-	return { meshId: key.meshId, meshPublicKey: key.publicKey, linkRecord, endorsements: [] };
-}
-
-/**
- * A mesh handover (as pairing sends one) moved to a key of the liar's own
- * that claims to be a rotation of `lineage`: the record keeps the handover's
- * link and passkeys, at `epoch`. What a computer taken out of a mesh could
- * offer a peer to pass its own mesh off as the one the peer is on.
- */
-export async function forgedRotation(handover: { record: { record: ForgedRecord } } & Record<string, unknown>, lineage: string[], epoch: number) {
-	const key = await keyOfItsOwn();
-	const record = await recordOfItsOwn(key, { ...handover.record.record, epoch }, lineage);
-	return { ...structuredClone(handover), key: key.pkcs8, record };
-}
-
-/** a computer of a mesh, as far as sealing its facts goes */
-interface FactsSayer {
-	computerId(): string;
-	meshView(): { meshId: string };
-	meshSecretBytes(): Uint8Array;
-	getIdentityKeyPair(): Promise<{ publicKeyBase64Url: string; privateKey: CryptoKey }>;
-}
-
-/** what `by` tells its mesh through Cloud, sealed with its own keys and opened as another computer of the mesh would */
-export async function saidThroughCloud(by: FactsSayer, facts: { record: unknown; revokedGrants?: unknown; grantsRefusedUntil?: unknown }): Promise<VerifiedMeshFacts> {
-	const meshId = by.meshView().meshId;
-	const meshSecret = by.meshSecretBytes();
-	const identity = await by.getIdentityKeyPair();
-	const envelope = await sealMeshFacts({
-		meshId, computerId: by.computerId(), version: 1, now: Date.now(), meshSecret, identityKey: identity.privateKey,
-		facts: { lines: [], revokedGrants: [], grantsRefusedUntil: 0, ...facts },
-	});
-	return openMeshFacts({ envelope, meshId, meshSecret, signerKey: identity.publicKeyBase64Url });
-}
 
 /** every lie a route's answer should survive: errors, redirect, replay, oversize, and each field swapped */
 export function everyLie(swaps: Record<string, unknown>): Array<[string, Lie]> {
@@ -443,7 +360,7 @@ export function installPasskeys(passkeys: VirtualPasskey[], origin: string): () 
 
 /**
  * Runs a lying-Cloud scenario and fails if what `readTrust` returns changed:
- * pinned passkeys, the link record, grants, anything a test chooses to read.
+ * the passkeys that count, the link, grants, anything a test chooses to read.
  * The scenario may throw (most lies should be refused); its error is returned
  * so the test can check it was the right refusal.
  */

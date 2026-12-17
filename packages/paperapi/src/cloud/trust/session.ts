@@ -6,9 +6,12 @@
 // bad frame closes it for good.
 import { base64UrlDecode, base64UrlEncode, concatBytes } from "../webauthn";
 import { b64, b64_32, CloudContractError, type Codec, decode, int, list, object, oneOf, optional, parseJson, text, type Untrusted, untrusted } from "./codec";
-import { type BrowserPass, browserKey, browserPass, browserSignature, credentialId, ed25519Signature, id, webAuthnAssertion } from "./contract";
+import { type BrowserPass, browserKey, browserPass, browserSignature, credentialId, ed25519Signature, id, type ListedComputer, type Member, members, webAuthnAssertion } from "./contract";
 import {
     createBrowserKey,
+    issueBrowserPass,
+    type LinkTrust,
+    membersDigest,
     type RelyingParty,
     sessionDigest,
     type SessionTranscript,
@@ -17,8 +20,6 @@ import {
     signSessionWithBrowserKey,
     Verified,
     type VerifiedComputer,
-    type VerifiedLinkRecord,
-    type VerifiedListing,
     type VerifiedSession,
     verifyComputer,
     verifyPassComputer,
@@ -39,12 +40,16 @@ const mlKemCiphertext = b64(1088);
 /** client → daemon: opens a session */
 export const sessionHello = object({ type: oneOf("session:hello"), computerId: id, x25519, mlKem: mlKemPublicKey });
 
-/** daemon → client: its half, signed by its identity key; `controllerIds` is only a hint for the passkey prompt */
+/**
+ * daemon → client: its half and its paired list, signed by its identity key;
+ * `controllerIds` is only a hint for the passkey prompt
+ */
 export const sessionDaemonHello = object({
     type: oneOf("session:daemon_hello"),
     daemonNonce: b64_32,
     x25519,
     mlKemCiphertext,
+    members,
     signature: ed25519Signature,
     controllerIds: list(credentialId, 32),
 });
@@ -83,7 +88,7 @@ export type SessionFrame = ReturnType<typeof sessionFrame>;
 /** what a session hands its relay, in order: the client's auth, then frames */
 export type SessionWire = SessionAuth | SessionFrame;
 
-function transcriptOf(hello: SessionHello, daemonHello: Pick<SessionDaemonHello, "daemonNonce" | "x25519" | "mlKemCiphertext">, daemonKey: string): SessionTranscript {
+async function transcriptOf(hello: SessionHello, daemonHello: Pick<SessionDaemonHello, "daemonNonce" | "x25519" | "mlKemCiphertext" | "members">, daemonKey: string): Promise<SessionTranscript> {
     return {
         computerId: hello.computerId,
         daemonKey,
@@ -92,6 +97,7 @@ function transcriptOf(hello: SessionHello, daemonHello: Pick<SessionDaemonHello,
         clientMlKem: hello.mlKem,
         daemonX25519: daemonHello.x25519,
         mlKemCiphertext: daemonHello.mlKemCiphertext,
+        membersDigest: await membersDigest(daemonHello.members),
     };
 }
 
@@ -286,30 +292,35 @@ export class Session {
 
 /**
  * Answers a client's hello for this computer, and only this computer: a fresh
- * X25519 key and an ML-KEM encapsulation, signed with the identity key.
- * An unlinked mesh opens no session.
+ * X25519 key and an ML-KEM encapsulation, with the paired list (`members`),
+ * signed with the identity key. An unlinked computer opens no session.
  */
 export async function respondToSession(opts: {
     hello: Untrusted;
     computerId: string;
     identityKey: CryptoKey;
     daemonKey: string;
-    record: VerifiedLinkRecord;
+    members: readonly Member[];
+    trust: LinkTrust;
 }): Promise<{ daemonHello: SessionDaemonHello; pending: PendingDaemonSession }> {
-    const record = Verified.expect(opts.record, "link_record").record;
-    if (record.linked === null) throw new CloudContractError("wrong_target", "record", "this mesh isn't linked");
+    if (opts.trust.passkeys.length === 0) throw new CloudContractError("wrong_target", "trust", "this computer isn't linked");
     const hello = decode(sessionHello, opts.hello, "hello");
     if (hello.computerId !== opts.computerId) throw new CloudContractError("wrong_target", "hello.computerId", "a session for another computer");
     const own = await x25519Pair();
     const x25519Bits = await x25519Shared(own.privateKey, hello.x25519);
     const { cipherText, sharedSecret: kemSecret } = ml_kem768.encapsulate(base64UrlDecode(hello.mlKem));
-    const half = { daemonNonce: base64UrlEncode(crypto.getRandomValues(new Uint8Array(32))), x25519: own.publicKey, mlKemCiphertext: base64UrlEncode(cipherText) };
-    const transcript = transcriptOf(hello, half, opts.daemonKey);
+    const half = {
+        daemonNonce: base64UrlEncode(crypto.getRandomValues(new Uint8Array(32))),
+        x25519: own.publicKey,
+        mlKemCiphertext: base64UrlEncode(cipherText),
+        members: members([...opts.members], "members"),
+    };
+    const transcript = await transcriptOf(hello, half, opts.daemonKey);
     const daemonHello: SessionDaemonHello = {
         type: "session:daemon_hello",
         ...half,
         signature: await signSessionHello(opts.identityKey, transcript),
-        controllerIds: record.controllers.map((c) => c.credentialId),
+        controllerIds: opts.trust.passkeys.map((c) => c.credentialId),
     };
     return { daemonHello, pending: new PendingDaemonSession(transcript, concatBytes(x25519Bits, kemSecret)) };
 }
@@ -325,27 +336,30 @@ export class PendingDaemonSession {
     }
 
     /**
-     * Checks the client's touch, or its pass, against the mesh's current
-     * record, then opens the session and sends its ready, with the pass
-     * `issuePass` makes for a touch (`MeshKey.browserPass`).
+     * Checks the client's touch, or its pass, against the passkeys this
+     * computer's link trusts now, then opens the session and sends its
+     * ready, with the pass this computer signs for a touch.
      */
     async authenticate(
         opts: {
             auth: Untrusted;
-            record: VerifiedLinkRecord;
-            meshPublicKey: string;
-            issuePass: (session: VerifiedSession) => Promise<BrowserPass | null>;
+            trust: LinkTrust;
+            /** the identity key of a computer this one lists, by id, or null: a pass from it counts */
+            issuerKey: (computerId: string) => Promise<string | null>;
+            computerId: string;
+            identityKey: CryptoKey;
         } & SessionOptions,
-    ): Promise<Session> {
+    ): Promise<{ session: Session; proof: VerifiedSession }> {
         if (this.#used) throw new CloudContractError("bad_proof", "session", "this handshake was already used");
         this.#used = true;
         const auth = decode(sessionAuth, opts.auth, "auth");
         const transcript = this.#transcript;
         const proof = "pass" in auth
-            ? await verifySessionPass({ transcript, pass: untrusted(auth.pass), signature: untrusted(auth.signature), record: opts.record, meshPublicKey: opts.meshPublicKey, now: opts.now })
-            : await verifySessionTouch({ transcript, assertion: untrusted(auth.assertion), browserKey: untrusted(auth.browserKey), record: opts.record });
+            ? await verifySessionPass({ transcript, pass: untrusted(auth.pass), signature: untrusted(auth.signature), trust: opts.trust, issuerKey: opts.issuerKey, now: opts.now })
+            : await verifySessionTouch({ transcript, assertion: untrusted(auth.assertion), browserKey: untrusted(auth.browserKey), trust: opts.trust });
         const keys = await sessionKeys(this.#sharedSecret, transcript, { session: proof });
-        return openSession(keys, "daemon", opts, await opts.issuePass(proof));
+        const pass = await issueBrowserPass({ identityKey: opts.identityKey, computerId: opts.computerId, session: proof, now: opts.now });
+        return { session: await openSession(keys, "daemon", opts, pass), proof };
     }
 }
 
@@ -375,39 +389,44 @@ export class PendingClientSession {
 
     /**
      * Opens the session with a passkey touch (`touch`: the account's passkeys
-     * as Cloud lists them, or a lookup) or with a pass this browser kept
+     * and link touches as Cloud lists them) or with a pass this browser kept
      * (`pass`), checks the computer the way `verifyComputer` or
-     * `verifyPassComputer` does, then sends the touch or the pass's
+     * `verifyPassComputer` does against what this browser knows of the
+     * paired computers (`known`), then sends the touch or the pass's
      * signature and its own ready. The computer as the door verified it
-     * comes with the session. Once the daemon's ready came, `remember`
-     * gives what a touch got to keep: the pass, with the browser key the
-     * touch made for it (null when a pass opened the session).
+     * comes with the session; its `members` is what the browser keeps.
+     * Once the daemon's ready came, `remember` gives what a touch got to
+     * keep: the pass, with the browser key the touch made for it (null when
+     * a pass opened the session).
      */
     async finish(
         opts: {
             daemonHello: Untrusted;
             /** the computer the person chose, as `readListings` read it */
-            listing: VerifiedListing;
-            unlock: { touch: { passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>); rp: RelyingParty } } | { pass: RememberedPass };
+            listing: ListedComputer;
+            known: readonly Member[];
+            unlock:
+                | { touch: { passkeys: Untrusted | ((credentialId: string) => Promise<Untrusted>); endorsements: Untrusted; rp: RelyingParty } }
+                | { pass: RememberedPass };
         } & SessionOptions,
     ): Promise<{ session: Session; computer: VerifiedComputer; remember: () => RememberedPass | null }> {
         if (this.#used) throw new CloudContractError("bad_proof", "session", "this handshake was already used");
         this.#used = true;
         const daemonHello = decode(sessionDaemonHello, opts.daemonHello, "daemonHello");
-        const { computer } = Verified.expect(opts.listing, "listing");
-        const transcript = transcriptOf(this.#hello, daemonHello, computer.identityPublicKey);
+        const transcript = await transcriptOf(this.#hello, daemonHello, opts.listing.identityPublicKey);
+        const hello = { transcript, helloSignature: daemonHello.signature, helloMembers: daemonHello.members, listing: opts.listing, known: opts.known, now: opts.now };
         let proof: VerifiedComputer;
         let auth: SessionAuth;
         let browser: { privateKey: CryptoKey; publicKey: string } | null = null;
         if ("pass" in opts.unlock) {
             const { pass, privateKey } = opts.unlock.pass;
-            proof = await verifyPassComputer({ transcript, helloSignature: daemonHello.signature, pass, listing: opts.listing });
+            proof = await verifyPassComputer({ ...hello, pass });
             auth = { type: "session:auth", pass, signature: await signSessionWithBrowserKey(privateKey, transcript) };
         } else {
-            const { passkeys, rp } = opts.unlock.touch;
+            const { passkeys, endorsements, rp } = opts.unlock.touch;
             browser = await createBrowserKey();
             const assertion = await sessionTouch(transcript, browser.publicKey, { rpId: rp.rpId, allow: daemonHello.controllerIds });
-            proof = await verifyComputer({ transcript, helloSignature: daemonHello.signature, assertion, browserKey: browser.publicKey, passkeys, listing: opts.listing, rp });
+            proof = await verifyComputer({ ...hello, assertion, browserKey: browser.publicKey, passkeys, endorsements, rp });
             auth = { type: "session:auth", assertion, browserKey: browser.publicKey };
         }
         const x25519Bits = await x25519Shared(this.#x25519, daemonHello.x25519);
@@ -425,13 +444,13 @@ export interface RememberedPass {
     privateKey: CryptoKey;
 }
 
-/** the pass a touched session's daemon gave, checked against the touch: this browser's key, the computer's mesh, the passkey touched */
+/** the pass a touched session's daemon gave, checked against the touch: this browser's key, the computer reached, the passkey touched */
 function rememberPass(session: Session, computer: VerifiedComputer, browser: { privateKey: CryptoKey; publicKey: string } | null): RememberedPass | null {
     if (!browser) return null;
     if (!session.ready) throw new CloudContractError("bad_proof", "session", "the computer isn't ready");
     const pass = session.pass;
-    const { meshId, credentialId } = Verified.expect(computer, "computer");
+    const { computerId, credentialId } = Verified.expect(computer, "computer");
     if (!pass) throw new CloudContractError("malformed", "ready.pass", "the computer gave no pass for the touch");
-    if (pass.browserKey !== browser.publicKey || pass.meshId !== meshId || pass.credentialId !== credentialId) throw new CloudContractError("wrong_target", "ready.pass", "a pass for another browser, mesh or passkey");
+    if (pass.browserKey !== browser.publicKey || pass.computerId !== computerId || pass.credentialId !== credentialId) throw new CloudContractError("wrong_target", "ready.pass", "a pass from another computer, or for another browser or passkey");
     return { pass, privateKey: browser.privateKey };
 }

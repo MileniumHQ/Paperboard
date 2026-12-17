@@ -1,7 +1,7 @@
 // Shared protocol & contract types for Paperboard Cloud (Worker, Daemon, Desktop, Web, Mobile).
 // No English prose in server responses: structured kinds + typed fields are localized on the client.
 
-import type { MeshInfo } from "./trust";
+import type { ComputerCert, Endorsement } from "./trust";
 
 export const CLOUD_E2E_ALG = "x25519-mlkem768-aes256gcm-v1" as const;
 export type CloudE2EAlgorithmId = typeof CLOUD_E2E_ALG;
@@ -132,10 +132,11 @@ export interface CloudComputer {
     identityPublicKey: string;
     /** Number of passkey public keys pinned on this computer (informational; computer is the judge). */
     controllerCount: number;
-    memberCert: string;
     linkId: string;
-    /** the mesh it is in: its paired computers, which link and unlink together */
+    /** a label for its paired computers, which link and unlink together: it grants nothing */
     meshId: string;
+    /** the other paired computers' word that it is one of them */
+    certs: ComputerCert[];
 }
 
 export type McpScope = "discover" | "read" | "run" | "run_dangerous";
@@ -143,7 +144,7 @@ export type McpScope = "discover" | "read" | "run" | "run_dangerous";
 /**
  * JSON-RPC error codes a computer answers a refused MCP grant with. Invalid:
  * the grant will never hold there again (revoked, expired, its passkey or
- * mesh gone), so Cloud answers the client 401 and it signs in again.
+ * link gone), so Cloud answers the client 401 and it signs in again.
  * Forbidden: the grant holds, but not for this call, or not yet.
  */
 export const MCP_GRANT_INVALID = -32001;
@@ -154,7 +155,6 @@ export interface McpGrantSummary {
     clientId: string;
     clientName: string;
     scopes: McpScope[];
-    meshId: string;
     computerId: string;
     createdAt: number;
     expiresAt: number;
@@ -177,7 +177,8 @@ export interface CloudAccountState {
     passkeys: CloudPasskey[];
     sessions: CloudSessionInfo[];
     computers: CloudComputer[];
-    meshes: MeshInfo[];
+    /** the account's link touches: a browser checks them under its own passkey */
+    endorsements: Endorsement[];
     subscription: CloudSubscription;
     billingHistory: CloudBillingEvent[];
     mcpGrants: McpGrantSummary[];
@@ -246,17 +247,3 @@ export type TunnelInnerMessage =
     | { kind: "crane_closed"; reason: string; channel?: string }
     | { kind: "mcp_request"; id: string; payload: unknown }
     | { kind: "mcp_response"; id: string; payload: unknown };
-
-/** Encrypted mesh fact blob stored in AccountHub DO — Cloud cannot decrypt or forge contents. */
-export interface CloudMeshFactEnvelope {
-    meshId: string;
-    computerId: string;
-    version: number;
-    updatedAt: number;
-    /** Base64url 12-byte AES-GCM IV. */
-    iv: string;
-    /** Base64url AES-256-GCM ciphertext (includes authenticated tag). */
-    ciphertext: string;
-    /** Base64url Ed25519 signature by the uploading daemon's identity key over every field above (trust door `sealMeshFacts`). */
-    signature: string;
-}

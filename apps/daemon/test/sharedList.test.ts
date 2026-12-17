@@ -116,7 +116,7 @@ describe("pairing two lists", () => {
 		await from.peers.invite();
 		const lines = await from.peers.sharedLines();
 		const removed = to.peers.removedLine(token);
-		const answer = removed ? { lines: [removed] } : await to.peers.sync(token, lines, undefined, "127.0.0.1");
+		const answer = removed ? { lines: [removed] } : await to.peers.sync(token, lines, "127.0.0.1");
 		await new Promise((resolve) => setImmediate(resolve));
 		await from.peers.mergeSharedLines(answer.lines);
 	}
@@ -200,7 +200,7 @@ describe("pairing two lists", () => {
 		const own = (await b.peers.sharedLines()).find((l) => l.key === b.key)!;
 		const raised = { ...own, life: own.life + 1, count: own.count + 1000 };
 		const token = b.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
-		await c.peers.sync(token, [raised], undefined, "127.0.0.1");
+		await c.peers.sync(token, [raised], "127.0.0.1");
 		await sync(c, a);
 		await sync(a, c);
 		expect(a.others()).toEqual(certs(c));
@@ -226,7 +226,7 @@ describe("pairing two lists", () => {
 		// the outsider's own line comes along, so its certificate is known
 		const outsiderLine = (await outsider.peers.invite()).lines.find((l) => l.key === outsider.key)!;
 		const token = b.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
-		await c.peers.sync(token, [raised, outsiderLine], undefined, "127.0.0.1");
+		await c.peers.sync(token, [raised, outsiderLine], "127.0.0.1");
 		expect(c.others()).toEqual(certs(a, b));
 		await sync(c, a);
 		await sync(a, c);
@@ -315,77 +315,6 @@ describe("pairing two lists", () => {
 		expect(again.peers.computers().find((c) => c.isThis)?.name).toBe("Office");
 	});
 
-	// Inventory: Security — what a removed computer kept of the mesh never speaks for the rest, even after a crash or a failed rotation.
-	test("a removal owes the mesh a rotation until one is done: across a restart, with the failure shown meanwhile", async () => {
-		const [a, b] = [computer(1), computer(2)];
-		await pair(a, b);
-		let failing = true;
-		let rotations = 0;
-		const mesh = {
-			handover: () => null,
-			take: async () => false,
-			reset: async () => undefined,
-			rotate: async () => {
-				rotations++;
-				if (failing) throw new Error("the disk is full");
-			},
-		};
-		a.peers.useMesh(mesh);
-		a.peers.remove(b.cert);
-		await waitFor("the failure to stand", () => a.peers.rotationProblem() === "the disk is full");
-		a.peers.stop();
-
-		failing = false;
-		const again = computer(1, a.dir);
-		again.peers.useMesh(mesh);
-		await waitFor("the owed rotation", () => rotations === 2 && again.peers.rotationProblem() === null);
-		expect(JSON.parse(fs.readFileSync(path.join(a.dir, "peers.json"), "utf8")).rotationsOwed).toBe(0);
-		// paid once: nothing more is owed
-		again.peers.useMesh(mesh);
-		await new Promise((resolve) => setImmediate(resolve));
-		expect(rotations).toBe(2);
-	});
-
-	// Inventory: Security — a computer that left never keeps the group's mesh key, even after a crash or a failed reset.
-	test("leaving owes the mesh a reset until one is done, across a restart, and before the computer pairs again", async () => {
-		const [a, b, c] = [computer(1), computer(2), computer(3)];
-		await pair(a, b);
-		let failing = true;
-		const done: string[] = [];
-		const mesh = {
-			handover: () => null,
-			take: async () => {
-				done.push("take");
-				return false;
-			},
-			rotate: async () => undefined,
-			reset: async () => {
-				done.push("reset");
-				if (failing) throw new Error("the disk is full");
-			},
-		};
-		b.peers.useMesh(mesh);
-		a.peers.remove(b.cert);
-		await sync(b, a);
-		expect(b.others()).toEqual([]);
-		await waitFor("the failure to stand", () => b.peers.rotationProblem() === "the disk is full");
-		// pairing anew waits for the reset, and fails with it
-		const invite = await b.peers.invite();
-		await expect(b.peers.keep({ ...c.peers.join(invite.cert, invite.lines, "127.0.0.1"), mesh: {} }, c.cert, { host: "127.0.0.1", port: 1 })).rejects.toThrow("the disk is full");
-		expect(done).not.toContain("take");
-		b.peers.stop();
-
-		failing = false;
-		done.length = 0;
-		const again = computer(2, b.dir);
-		again.peers.useMesh(mesh);
-		await waitFor("the owed reset", () => done.length === 1 && again.peers.rotationProblem() === null);
-		expect(JSON.parse(fs.readFileSync(path.join(b.dir, "peers.json"), "utf8")).resetOwed).toBe(false);
-		again.peers.useMesh(mesh);
-		await new Promise((resolve) => setImmediate(resolve));
-		expect(done).toEqual(["reset"]);
-	});
-
 	// Inventory: Security — a computer removed while another was off isn't let in there before that one asked the others.
 	test("a starting computer lets no other in until its first round asked them what they know", async () => {
 		const [a, b] = [computer(1), computer(2)];
@@ -421,19 +350,8 @@ describe("pairing two lists", () => {
 		fs.mkdirSync(file);
 		const token = a.peers.peers().peers.find((p) => p.cert === c.cert)!.token;
 		const { lines } = await a.peers.invite();
-		await expect(c.peers.sync(token, lines, undefined, "127.0.0.1")).rejects.toThrow();
+		await expect(c.peers.sync(token, lines, "127.0.0.1")).rejects.toThrow();
 		expect(c.others()).toEqual(certs(a, b));
-	});
-
-	// Inventory: Security — a computer a rotation moves can tell who sealed it, even if the two never met.
-	test("a rotation carries the removed computers and its sealer, and no other", async () => {
-		const [a, b, c] = [computer(1), computer(2), computer(3)];
-		await pair(a, b);
-		await pair(a, c);
-		void a.peers.remove(c.cert); // quiet: only the lines a rotation carries are read here
-		const carried = a.peers.rotationLines().map((line) => ({ key: line.key, gone: line.gone === true }));
-		expect(carried).toEqual(expect.arrayContaining([{ key: computerKey(printOf(a.cert)), gone: false }, { key: computerKey(printOf(c.cert)), gone: true }]));
-		expect(carried).toHaveLength(2);
 	});
 
 	test("a removed computer hears it from any other, and is let in by none", async () => {

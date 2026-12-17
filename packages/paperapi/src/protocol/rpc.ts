@@ -394,7 +394,7 @@ export const RPC = {
     "peer:code-show": { params: nothing, host: true, cloud: "deny" },
     "peer:code-status": { params: nothing, host: true, cloud: "deny" },
     "peer:code-hide": { params: nothing, host: true, cloud: "deny" },
-    "peer:keep": { params: object({ answer: object({ lines: sharedLines(), fresh: flag(), mesh: opt(typed<unknown>()) }), cert: text(8192), ...where }), host: true, cloud: "deny" },
+    "peer:keep": { params: object({ answer: object({ lines: sharedLines(), fresh: flag() }), cert: text(8192), ...where }), host: true, cloud: "deny" },
     // joined: the computer that took this one in before the pairing stopped, which is asked to forget it
     "peer:abandon": { params: object({ joined: opt(object({ cert: text(8192), ...where })) }), host: true, cloud: "deny" },
     "peer:set-icon": { params: object({ cert: opt(text(8192)), icon: shape.nullable(computerSymbol) }), host: true, cloud: "deny" },
@@ -403,7 +403,7 @@ export const RPC = {
     "peer:moved": { params: object({ cert: text(8192), ...where }), host: true, cloud: "deny" },
     "peer:group": { params: nothing, host: true, cloud: "deny" },
     "peer:join": { params: object({ from: text(8192), lines: sharedLines() }), host: true, cloud: "deny" },
-    "peer:sync": { params: object({ lines: sharedLines(), mesh: opt(typed<unknown>()) }), host: true, cloud: "deny" },
+    "peer:sync": { params: object({ lines: sharedLines() }), host: true, cloud: "deny" },
     "peer:panels": { params: object({ fingerprints: shape.record(shape.text()) }), host: true, cloud: "deny" },
     "peer:panel": { params: object({ panelId: panelId(), list: panelList() }), host: true, cloud: "deny" },
     "peer:call-back": { params: nothing, host: true, cloud: "deny" },
@@ -620,8 +620,8 @@ export interface RpcResults {
     "peer:remove": { unheard: string[] };
     "peer:moved": Success;
     "peer:group": { computers: { id: string; name: string; icon: PaperSymbol }[] };
-    "peer:join": { lines: SharedLine[]; fresh?: boolean; mesh?: unknown };
-    "peer:sync": { lines: SharedLine[]; mesh?: unknown };
+    "peer:join": { lines: SharedLine[]; fresh?: boolean };
+    "peer:sync": { lines: SharedLine[] };
     "peer:panels": { differ: string[] };
     "peer:panel": { list: PanelList };
     "peer:call-back": { reachable: boolean; error?: string };

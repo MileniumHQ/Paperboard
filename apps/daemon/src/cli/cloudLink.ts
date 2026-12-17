@@ -1,4 +1,4 @@
-// `papercrane cloud link`: links this computer's mesh to a Paperboard Cloud
+// `papercrane cloud link`: links this computer and every one paired with it to a Paperboard Cloud
 // account from a terminal, for a computer with no desktop app. It runs the
 // desktop's flow: the daemon makes the one-use link secret, the owner approves
 // on Cloud's web page with a passkey, and the daemon checks the answer itself.
@@ -6,6 +6,7 @@
 // is trusted here, only handed to the daemon, which checks it.
 import * as os from "os";
 import {
+    b64_32,
     CloudContractError,
     computerListing,
     cutText,
@@ -30,10 +31,10 @@ const POLL_INTERVAL_MS = 2_000;
 const CLOUD_TIMEOUT_MS = 20_000;
 const ANSWER_MAX = 256 * 1024;
 
-const startAnswer = object({ fragment: text(128), secretHash: id, meshId: id, userCode: text(9, 9), expiresAt: int(0) });
+const startAnswer = object({ fragment: text(128), secretHash: id, membersDigest: b64_32, userCode: text(9, 9), expiresAt: int(0) });
 /** the daemon's own refusal from its local /cloud routes */
 const daemonError = object({ error: text(64), message: text(500) });
-const finishAnswer = object({ meshId: id, epoch: int(0), listing: computerListing, endorsement });
+const finishAnswer = object({ meshId: id, listing: computerListing, endorsement });
 const pollAnswer = object({
     status: oneOf("approved", "denied", "pending", "expired"),
     sessionToken: optional(id),
@@ -103,7 +104,7 @@ export async function runCloudLink(flags: { cloud?: string; app?: string }, env:
     const start = await local("link/start", startAnswer, { cloudOrigin: opts.cloud, appOrigin: opts.app });
     const started = await cloud("/v1/auth/device/start", deviceStartAnswer, {
         method: "POST",
-        body: JSON.stringify({ deviceName: cutText(os.hostname(), 80), kind: "desktop", secretHash: start.secretHash, meshId: start.meshId }),
+        body: JSON.stringify({ deviceName: cutText(os.hostname(), 80), kind: "desktop", secretHash: start.secretHash, membersDigest: start.membersDigest }),
     });
     const page = new URL("/auth/device", opts.app);
     page.searchParams.set("approvalId", started.approvalId);

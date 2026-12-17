@@ -1,5 +1,5 @@
 // The hybrid ML-KEM-768 + X25519 exchange both ./session and the door's
-// mesh seal use: X25519 from WebCrypto, ML-KEM from @noble/post-quantum.
+// facts sealing use: X25519 from WebCrypto, ML-KEM from @noble/post-quantum.
 // The two shared secrets are always used together, so breaking one of them
 // doesn't open anything.
 import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";

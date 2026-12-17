@@ -7,8 +7,8 @@
 //   - Every hybrid ML-KEM-768 + X25519 handshake, passkey touch check, key
 //     derivation, sequence check, and encrypted ready check happens inside the
 //     signing door's Session object (`@mileniumhq/paperapi/cloud/trust`).
-//   - Sessions are fenced by linkId; any trust-store change (unlink, removed
-//     passkey, mesh rotation) closes affected sessions immediately.
+//   - Sessions are fenced by the link's revision; any trust change (unlink, a
+//     passkey added or removed, a computer removed) closes them immediately.
 //   - No Cloud error (401, 4401, disconnect) ever changes local trust.
 //   - Wire framing with DeviceLink DO: top-level JSON object carrying `clientId`
 //     alongside the `session:*` fields; `clientId` is stripped before passing
@@ -213,8 +213,8 @@ export class DaemonRelaySession {
     private state: SessionState = "awaiting_hello";
     private pending: PendingDaemonSession | null = null;
     private session: Session | null = null;
-    private boundMeshId: string | null = null;
-    private boundEpoch: number | null = null;
+    /** the link revision the handshake began under: a change ends the session */
+    private boundRevision: string | null = null;
     private boundLinkId: string | null = null;
     private readonly now: () => number;
     private readonly maxQueuedFrames: number;
@@ -276,11 +276,8 @@ export class DaemonRelaySession {
             this.close("Computer unlinked");
             return;
         }
-        if (this.boundMeshId !== null && this.boundEpoch !== null) {
-            const view = this.opts.trustStore.meshView();
-            if (view.meshId !== this.boundMeshId || view.epoch !== this.boundEpoch) {
-                this.close("Trust state changed");
-            }
+        if (this.boundRevision !== null && this.opts.trustStore.revision() !== this.boundRevision) {
+            this.close("Trust state changed");
         }
     }
 
@@ -366,15 +363,15 @@ export class DaemonRelaySession {
         this.state = "handshaking";
         try {
             const link = await this.opts.trustStore.link();
-            if (!link) {
+            const trust = this.opts.trustStore.trust();
+            if (!link || !trust) {
                 this.refuse("not_linked", "Computer is not linked to Paperboard Cloud");
                 return;
             }
             const identity = await this.opts.trustStore.getIdentityKeyPair();
             if (this.getState() === "closed") return;
 
-            this.boundMeshId = link.meshId;
-            this.boundEpoch = link.epoch;
+            this.boundRevision = link.revision;
             this.boundLinkId = link.linkId;
 
             const { daemonHello, pending } = await respondToSession({
@@ -382,17 +379,13 @@ export class DaemonRelaySession {
                 computerId: link.computerId,
                 identityKey: identity.privateKey,
                 daemonKey: identity.publicKeyBase64Url,
-                record: link.record,
+                members: this.opts.trustStore.members(),
+                trust,
             });
             if (this.getState() === "closed") return;
 
             // Verify trust didn't change while KEM ran
-            if (!this.opts.trustStore.isLinked()) {
-                this.refuse("not_linked", "Computer unlinked during handshake");
-                return;
-            }
-            const current = this.opts.trustStore.meshView();
-            if (current.meshId !== this.boundMeshId || current.epoch !== this.boundEpoch) {
+            if (this.opts.trustStore.revision() !== this.boundRevision) {
                 this.refuse("link_changed", "Trust state changed during handshake");
                 return;
             }
@@ -418,21 +411,19 @@ export class DaemonRelaySession {
         this.state = "authenticating";
 
         try {
-            if (!this.opts.trustStore.isLinked()) {
-                this.refuse("not_linked", "Computer is not linked to Paperboard Cloud");
-                return;
-            }
-            const current = this.opts.trustStore.meshView();
-            if (current.meshId !== this.boundMeshId || current.epoch !== this.boundEpoch) {
+            const trust = this.opts.trustStore.trust();
+            if (!trust || this.opts.trustStore.revision() !== this.boundRevision) {
                 this.refuse("link_changed", "Trust state changed before authentication");
                 return;
             }
+            const identity = await this.opts.trustStore.getIdentityKeyPair();
 
-            const session = await pending.authenticate({
+            const { session } = await pending.authenticate({
                 auth: raw,
-                record: current.record,
-                meshPublicKey: current.meshPublicKey,
-                issuePass: (proof) => this.opts.trustStore.browserPass(proof, current.meshId, this.now()),
+                trust,
+                issuerKey: (computerId) => this.opts.trustStore.identityKeyOf(computerId),
+                computerId: this.opts.trustStore.computerId(),
+                identityKey: identity.privateKey,
                 dispatch: (body) => this.onDecryptedBody(body),
                 transmit: (wire) => {
                     if (this.state !== "closed") this.opts.send(wire);
@@ -446,13 +437,7 @@ export class DaemonRelaySession {
             }
 
             // Re-verify trust binding after async WebAuthn verification
-            if (!this.opts.trustStore.isLinked()) {
-                session.close();
-                this.refuse("not_linked", "Computer unlinked during authentication");
-                return;
-            }
-            const after = this.opts.trustStore.meshView();
-            if (after.meshId !== this.boundMeshId || after.epoch !== this.boundEpoch) {
+            if (this.opts.trustStore.revision() !== this.boundRevision) {
                 session.close();
                 this.refuse("link_changed", "Trust state changed during authentication");
                 return;
@@ -735,8 +720,8 @@ export function relayFrameText(raw: WebSocket.RawData): string {
 export class CloudRelayClient extends EventEmitter {
     private ws: WebSocket | null = null;
     private activeLinkId: string | null = null;
-    private activeMeshId: string | null = null;
-    private activeEpoch: number | null = null;
+    /** the link revision the socket was opened under */
+    private activeRevision: string | null = null;
     private readonly sessions = new Map<string, DaemonRelaySession>();
     /** lives from start() to stop(), as the relay connection does */
     private mcpDispatcher: McpGrantDispatcher | null = null;
@@ -789,8 +774,7 @@ export class CloudRelayClient extends EventEmitter {
         this.mcpDispatcher?.close();
         this.mcpDispatcher = null;
         this.activeLinkId = null;
-        this.activeMeshId = null;
-        this.activeEpoch = null;
+        this.activeRevision = null;
         const socket = this.ws;
         this.ws = null;
         if (socket) {
@@ -821,8 +805,7 @@ export class CloudRelayClient extends EventEmitter {
         const socket = this.ws;
         this.ws = null;
         this.activeLinkId = null;
-        this.activeMeshId = null;
-        this.activeEpoch = null;
+        this.activeRevision = null;
         if (socket) {
             try {
                 socket.close(1000, "Reconnecting");
@@ -855,8 +838,7 @@ export class CloudRelayClient extends EventEmitter {
             const socket = this.ws;
             this.ws = null;
             this.activeLinkId = null;
-            this.activeMeshId = null;
-            this.activeEpoch = null;
+            this.activeRevision = null;
             this.stopHeartbeat();
             if (socket) {
                 try {
@@ -867,9 +849,8 @@ export class CloudRelayClient extends EventEmitter {
             }
             return;
         }
-        const view = this.opts.trustStore.meshView();
-        if (this.activeMeshId !== null && (view.meshId !== this.activeMeshId || view.epoch !== this.activeEpoch)) {
-            // linkId changed: fence all sessions bound to the old linkId and reconnect cleanly
+        if (this.activeRevision !== null && this.opts.trustStore.revision() !== this.activeRevision) {
+            // the link or its passkeys changed: end every session and reconnect, under a new linkId if it's a new link
             this.reconnectNow();
         }
     }
@@ -940,8 +921,7 @@ export class CloudRelayClient extends EventEmitter {
         });
         this.ws = ws;
         this.activeLinkId = link.linkId;
-        this.activeMeshId = link.meshId;
-        this.activeEpoch = link.epoch;
+        this.activeRevision = link.revision;
         const socketLinkId = link.linkId;
 
         ws.on("open", () => {
@@ -965,8 +945,7 @@ export class CloudRelayClient extends EventEmitter {
             if (this.ws !== ws) return;
             this.ws = null;
             this.activeLinkId = null;
-            this.activeMeshId = null;
-            this.activeEpoch = null;
+            this.activeRevision = null;
             this.stopHeartbeat();
             this.closeSessions("Relay socket closed");
             logger.info(`[CloudRelay] disconnected (${code} ${reason.toString("utf8")})`);

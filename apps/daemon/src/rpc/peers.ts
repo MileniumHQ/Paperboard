@@ -75,9 +75,9 @@ export const peersRpc = rpcModule({
         peers.spent(token);
         return answer;
     },
-    "peer:sync": ({ lines, mesh }, ctx, action) => {
+    "peer:sync": ({ lines }, ctx, action) => {
         const { peers, token } = paired(ctx, action);
-        return peers.sync(token, lines, mesh, ctx.remoteAddress);
+        return peers.sync(token, lines, ctx.remoteAddress);
     },
     "peer:panels": ({ fingerprints }, ctx, action) => {
         const { peers, token } = paired(ctx, action);

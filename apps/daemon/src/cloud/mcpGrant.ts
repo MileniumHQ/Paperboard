@@ -74,9 +74,9 @@ export function isMcpToolAllowedByScopes(toolName: string, scopes: readonly stri
 }
 
 /**
- * Verifies a SignedMcpGrant through the signing door against this computer's
- * VerifiedLinkRecord, computerId, finite expiry, known scopes, and local
- * revocation list. Records accepted grants in the trust store so the owner can
+ * Verifies a SignedMcpGrant through the signing door against the passkeys
+ * the link trusts, this computer's id, a finite expiry, known scopes, and the
+ * revocations the paired list holds. Records accepted grants in the trust store so the owner can
  * see and revoke them.
  */
 export async function verifyMcpGrant(
@@ -85,14 +85,14 @@ export async function verifyMcpGrant(
     now: number,
 ): Promise<VerifiedMcpGrant> {
     await trustStore.ready();
-    if (!trustStore.isLinked()) {
+    const trust = trustStore.trust();
+    if (!trust) {
         throw new McpGrantError("Computer is not linked to Paperboard Cloud", MCP_GRANT_INVALID);
     }
-    const { record } = trustStore.meshView();
     const computerId = trustStore.computerId();
     let proof: VerifiedMcpGrant;
     try {
-        proof = await doorVerifyMcpGrant({ signed: raw, record, computerId, now });
+        proof = await doorVerifyMcpGrant({ signed: raw, trust, computerId, now });
     } catch (err) {
         throw new McpGrantError(err instanceof Error ? err.message : "MCP grant verification failed", MCP_GRANT_INVALID);
     }
@@ -119,26 +119,18 @@ export function checkGrantStillValid(
     now: number,
 ): McpGrantError | null {
     const { grant, credentialId } = Verified.expect(proof, "mcp_grant");
-    if (!trustStore.isLinked()) {
+    const trust = trustStore.trust();
+    if (!trust) {
         return new McpGrantError("Computer is not linked to Paperboard Cloud", MCP_GRANT_INVALID);
     }
-    const view = trustStore.meshView();
-    if (view.meshId !== grant.meshId || trustStore.computerId() !== grant.computerId) {
-        return new McpGrantError("MCP grant does not match this computer or mesh", MCP_GRANT_INVALID);
+    if (trustStore.computerId() !== grant.computerId) {
+        return new McpGrantError("MCP grant is for another computer", MCP_GRANT_INVALID);
     }
-    const signedRecord = Verified.expect(view.record, "link_record").record;
-    if (!signedRecord.controllers.some((c) => c.credentialId === credentialId)) {
+    if (!trust.passkeys.some((c) => c.credentialId === credentialId)) {
         return new McpGrantError("MCP grant passkey is no longer trusted", MCP_GRANT_INVALID);
     }
     if (trustStore.isRevoked(grant.grantId)) {
         return new McpGrantError("MCP grant has been revoked", MCP_GRANT_INVALID);
-    }
-    const refusedUntil = trustStore.grantsRefusedUntil();
-    if (refusedUntil !== null) {
-        return new McpGrantError(
-            `This computer holds more MCP grant revocations than it can keep, so it refuses every grant until ${new Date(refusedUntil).toISOString()}`,
-            MCP_GRANT_FORBIDDEN,
-        );
     }
     if (grant.expiresAt <= now) {
         return new McpGrantError("MCP grant has expired", MCP_GRANT_INVALID);

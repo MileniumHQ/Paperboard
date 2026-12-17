@@ -23,7 +23,9 @@ export type ContractErrorCode =
     | "bad_proof"
     | "unsupported_algorithm"
     | "expired"
-    | "wrong_target";
+    | "wrong_target"
+    /** a browser trusts no computer its passkey linked: link again from a computer */
+    | "not_trusted";
 
 /** a Cloud value or proof this computer refuses: `path` names the field */
 export class CloudContractError extends Error {

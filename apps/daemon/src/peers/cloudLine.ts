@@ -1,15 +1,15 @@
 // What a computer's own line says for Paperboard Cloud: what a linked peer
-// lists it with (cloud/meshLink.ts). Trust itself never travels in the list:
-// paired computers hand each other the mesh directly (cloud/trustStore.ts).
+// lists it with (cloud/meshLink.ts), the key a browser and the other
+// computers know it by, and the key facts through Cloud are sealed to.
 import { isRecord } from "../core/storage";
 
 /** What a computer's own line says for Cloud: what a linked peer lists it with. */
 export interface CloudFacts {
-    /** base64url Ed25519 key its mesh facts are signed with */
+    /** base64url Ed25519 key it signs with for Cloud: sessions, passes, certificates, facts */
     identityPublicKey: string;
     /** base64url SHA-256 of the daemon token it made itself */
     daemonTokenHash: string;
-    /** its seal key (X25519 then ML-KEM-768, base64url): a rotation of the mesh is sealed to it through Cloud */
+    /** its seal key (X25519 then ML-KEM-768, base64url): facts through Cloud are sealed to it */
     sealPublicKey: string;
     os: string;
     arch: string;

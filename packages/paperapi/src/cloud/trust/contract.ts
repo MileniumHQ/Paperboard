@@ -1,8 +1,8 @@
 // What crosses Cloud, as types and the strict codecs that read it. Every
 // signed value here is checked by the signing door (./door), never by its
 // reader; a decoded value is only well formed.
-import type { CloudMeshFactEnvelope, CloudSensitiveAction, WebAuthnAssertionPayload } from "../types";
-import { b64, b64_32, bool, CloudContractError, type Codec, int, list, nullable, object, oneOf, optional, origin, sortedSet, text } from "./codec";
+import type { CloudSensitiveAction, WebAuthnAssertionPayload } from "../types";
+import { b64, b64_32, bool, CloudContractError, type Codec, int, list, nullable, object, oneOf, optional, sortedSet, text } from "./codec";
 
 // ---------------------------------------------------------------------------
 // Error vocabulary: the codes the Worker answers with, the only ones clients map
@@ -48,7 +48,6 @@ export const CLOUD_ERROR_CODES = [
     "invalid_token",
     "last_passkey",
     "mcp_relay_failed",
-    "mesh_mismatch",
     "no_passkeys",
     "not_allowed",
     "not_found",
@@ -75,7 +74,7 @@ export const cloudError = object({ error: oneOf(...CLOUD_ERROR_CODES), message: 
 // Shared pieces
 // ---------------------------------------------------------------------------
 
-/** a 32-byte id: computers, meshes, approvals, links, grants, nonces */
+/** a 32-byte id: computers, mesh labels, approvals, links, grants, nonces */
 export const id = b64_32;
 /** an Ed25519 public key */
 export const ed25519Key = b64_32;
@@ -94,19 +93,20 @@ export const browserSignature = b64(64);
 export const BROWSER_PASS_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * A mesh's word that a browser key stands for passkey `credentialId` until
- * `expiresAt`, signed by the mesh's key on the computer the passkey touched:
- * every computer of the mesh opens sessions to that key while it still
- * trusts the passkey.
+ * A computer's word that a browser key stands for passkey `credentialId`
+ * until `expiresAt`, signed by its identity key on the computer the passkey
+ * touched: every paired computer opens sessions to that key while it lists
+ * the issuer and trusts the passkey.
  */
 export interface BrowserPass {
-    meshId: string;
+    /** the computer that issued it */
+    computerId: string;
     credentialId: string;
     browserKey: string;
     expiresAt: number;
     signature: string;
 }
-export const browserPass: Codec<BrowserPass> = object({ meshId: id, credentialId, browserKey, expiresAt: int(0), signature: ed25519Signature });
+export const browserPass: Codec<BrowserPass> = object({ computerId: id, credentialId, browserKey, expiresAt: int(0), signature: ed25519Signature });
 
 export const SENSITIVE_ACTIONS = ["add_passkey", "remove_passkey", "change_email", "revoke_other_sessions", "delete_account", "approve_mcp"] as const satisfies readonly CloudSensitiveAction[];
 
@@ -137,6 +137,29 @@ export interface Controller {
 }
 
 // ---------------------------------------------------------------------------
+// Members: the paired computers' identity keys, as a link or unlock touch covers them
+// ---------------------------------------------------------------------------
+
+/**
+ * A computer of the paired list by its identity key: its line's life there,
+ * and whether that life ended (it was removed). Of two words about one key,
+ * the higher life stands, and a removal stands over the same life.
+ */
+export interface Member {
+    key: string;
+    life: number;
+    gone: boolean;
+}
+export const MEMBERS_MAX = 256;
+const memberCodec: Codec<Member> = object({ key: ed25519Key, life: int(1), gone: bool });
+/** sorted by key, one each */
+export const members: Codec<Member[]> = (value, path) => {
+    const all = list(memberCodec, MEMBERS_MAX)(value, path);
+    for (let i = 1; i < all.length; i++) if (!(all[i - 1]!.key < all[i]!.key)) throw new CloudContractError("malformed", path, "not sorted by key, one each");
+    return all;
+};
+
+// ---------------------------------------------------------------------------
 // Device approval (desktop link and mobile sign-in)
 // ---------------------------------------------------------------------------
 
@@ -147,14 +170,14 @@ export interface DeviceStartRequest {
     kind: (typeof DEVICE_KINDS)[number];
     /** H(["pb-link-secret-v1", S]); S never leaves the device and the page */
     secretHash: string;
-    /** the mesh a desktop links; absent for mobile */
-    meshId?: string;
+    /** the paired computers a desktop links (`membersDigest`); absent for mobile */
+    membersDigest?: string;
 }
 export const deviceStartRequest: Codec<DeviceStartRequest> = object({
     deviceName: text(80),
     kind: oneOf(...DEVICE_KINDS),
     secretHash: b64_32,
-    meshId: optional(id),
+    membersDigest: optional(b64_32),
 });
 
 export interface DeviceStartAnswer {
@@ -171,7 +194,7 @@ export interface DeviceApprovalInfo {
     kind: (typeof DEVICE_KINDS)[number];
     nonce: string;
     expiresAt: number;
-    meshId: string | null;
+    membersDigest: string | null;
     secretHash: string;
 }
 export const deviceApprovalInfo: Codec<DeviceApprovalInfo> = object({
@@ -180,7 +203,7 @@ export const deviceApprovalInfo: Codec<DeviceApprovalInfo> = object({
     kind: oneOf(...DEVICE_KINDS),
     nonce: id,
     expiresAt: int(0),
-    meshId: nullable(id),
+    membersDigest: nullable(b64_32),
     secretHash: b64_32,
 });
 
@@ -223,15 +246,15 @@ export const linkAnswer: Codec<LinkAnswer> = object({
 });
 
 // ---------------------------------------------------------------------------
-// Mesh: key, member certificates, endorsements, the link record
+// What a browser checks a computer by: link touches, and computers' certificates
 // ---------------------------------------------------------------------------
 
-/** a link touch Cloud keeps for browsers: the passkey certified this mesh */
+/** a link touch Cloud keeps for browsers: the passkey covered these paired computers */
 export interface Endorsement {
     approvalId: string;
     nonce: string;
     secretHash: string;
-    meshId: string;
+    members: Member[];
     credentialId: string;
     assertion: WebAuthnAssertionPayload;
 }
@@ -239,11 +262,25 @@ export const endorsement: Codec<Endorsement> = object({
     approvalId: id,
     nonce: id,
     secretHash: b64_32,
-    meshId: id,
+    members,
     credentialId,
     assertion: webAuthnAssertion,
 });
+/** the most link touches Cloud keeps for an account */
+export const ENDORSEMENTS_MAX = 64;
+export const endorsements = list(endorsement, ENDORSEMENTS_MAX);
 
+/** how long a computer's certificate for another lasts; renewed while both are paired */
+export const COMPUTER_CERT_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** a paired computer's word, by its identity key (`issuer`), that the computer it is listed with is one of them at `life`, until `expiresAt` */
+export interface ComputerCert {
+    issuer: string;
+    life: number;
+    expiresAt: number;
+    signature: string;
+}
+export const computerCert: Codec<ComputerCert> = object({ issuer: ed25519Key, life: int(1), expiresAt: int(0), signature: ed25519Signature });
 
 export interface LinkTarget {
     cloudOrigin: string;
@@ -252,144 +289,66 @@ export interface LinkTarget {
     accountId: string;
 }
 
-/**
- * The mesh's link state, signed by the mesh key; the door's `MeshKey` makes
- * every new one and `settleMesh` picks between two. Unlinked means
- * `linked: null` and no controllers.
- */
-export interface LinkRecord {
-    meshId: string;
-    epoch: number;
-    linked: LinkTarget | null;
-    /** sorted by credentialId, unique */
-    controllers: TrustedPasskey[];
-    /**
-     * every passkey that left the trusted set, named by when it was added,
-     * so no record that still has it can bring it back; sorted, unique
-     */
-    removed: RemovedPasskey[];
-    /** the meshes this one was rotated from, newest first */
-    lineage: string[];
-    /** each lineage mesh's key handing over to the mesh after it, so only a mesh's own key can name a rotation of it */
-    handoffs: MeshHandoff[];
-}
-/** a mesh's public key, and its signature over its id and the id of the mesh it rotated to */
-export interface MeshHandoff {
-    publicKey: string;
-    signature: string;
-}
-/** a controller, and the epoch that added it: one add, which a removal names */
-export interface TrustedPasskey extends Controller {
-    since: number;
-}
-export interface RemovedPasskey {
-    credentialId: string;
-    since: number;
-}
-/** the most passkeys one mesh trusts */
-export const MESH_PASSKEYS_MAX = 32;
-/** the most removals one mesh remembers; past it a removal is refused */
-export const MESH_REMOVED_MAX = 64;
-/** how many earlier mesh ids a record remembers */
-export const MESH_LINEAGE_MAX = 16;
-export interface SignedLinkRecord {
-    record: LinkRecord;
-    signature: string;
-}
-const trustedPasskey: Codec<TrustedPasskey> = object({ credentialId, publicKeyCose, since: int(1) });
-export const removedPasskey: Codec<RemovedPasskey> = object({ credentialId, since: int(1) });
-/** the order removals are kept in: by credential, then by when it was added */
-export const removedKey = (r: RemovedPasskey) => `${r.credentialId}.${String(r.since).padStart(16, "0")}`;
-export const linkRecord: Codec<LinkRecord> = (value, path) => {
-    const record = object({
-        meshId: id,
-        epoch: int(0),
-        linked: nullable(object({ cloudOrigin: origin, appOrigin: origin, accountId: text(64) })),
-        controllers: list(trustedPasskey, MESH_PASSKEYS_MAX),
-        removed: list(removedPasskey, MESH_REMOVED_MAX),
-        lineage: list(id, MESH_LINEAGE_MAX),
-        handoffs: list(object({ publicKey: b64_32, signature: ed25519Signature }), MESH_LINEAGE_MAX),
-    })(value, path);
-    if (new Set(record.lineage).size !== record.lineage.length || record.lineage.includes(record.meshId)) {
-        throw new CloudContractError("malformed", `${path}.lineage`, "a mesh appears twice in its lineage");
-    }
-    if (record.handoffs.length !== record.lineage.length) throw new CloudContractError("malformed", `${path}.handoffs`, "not one per lineage mesh");
-    sortedSet(credentialId, MESH_PASSKEYS_MAX)(record.controllers.map((c) => c.credentialId), `${path}.controllers`);
-    const removed = record.removed.map(removedKey);
-    for (let i = 1; i < removed.length; i++) if (!(removed[i - 1]! < removed[i]!)) throw new CloudContractError("malformed", `${path}.removed`, "not sorted and unique");
-    for (const c of record.controllers) {
-        if (c.since > record.epoch) throw new CloudContractError("malformed", `${path}.controllers`, "added after this record");
-        if (removed.includes(removedKey(c))) throw new CloudContractError("malformed", `${path}.controllers`, "a removed passkey");
-    }
-    if (record.removed.some((r) => r.since >= record.epoch)) throw new CloudContractError("malformed", `${path}.removed`, "added after this record");
-    if (record.linked === null && record.controllers.length > 0) throw new CloudContractError("malformed", `${path}.controllers`, "an unlinked record has no controllers");
-    return record;
-};
-export const signedLinkRecord: Codec<SignedLinkRecord> = object({ record: linkRecord, signature: ed25519Signature });
+/** the most passkeys one link trusts */
+export const LINK_PASSKEYS_MAX = 32;
 
-/** what Cloud serves about a mesh: its key, the link record a computer of it last listed, and the passkeys' endorsements; a browser checks every piece */
-export interface MeshInfo {
-    meshId: string;
-    meshPublicKey: string;
-    linkRecord: SignedLinkRecord;
-    endorsements: Endorsement[];
-}
-export const meshInfo: Codec<MeshInfo> = object({ meshId: id, meshPublicKey: ed25519Key, linkRecord: signedLinkRecord, endorsements: list(endorsement, 64) });
-
-/** a computer's name as it is listed and certified */
+/** a computer's name as it is listed */
 export const computerName = text(80);
 
-/** a computer's Cloud listing, sent with its daemon token; Cloud's answer grants nothing */
+/**
+ * A computer's Cloud listing, sent with its daemon token; Cloud's answer
+ * grants nothing. `meshId` is only the label Cloud groups a link's computers
+ * under: no check depends on it.
+ */
 export interface ComputerListing {
     computerId: string;
-    /** a fresh id for each binding, so Cloud fences the old socket */
+    /** this computer's binding to the link, so Cloud fences an old socket */
     linkId: string;
     identityPublicKey: string;
     meshId: string;
-    meshPublicKey: string;
-    memberCert: string;
     daemonTokenHash: string;
     controllerCount: number;
     name: string;
     os: string;
     arch: string;
     daemonVersion: string;
+    /** the listing computer's certificate for this one; none for itself */
+    cert?: ComputerCert;
 }
 export const computerListing: Codec<ComputerListing> = object({
     computerId: id,
     linkId: id,
     identityPublicKey: ed25519Key,
     meshId: id,
-    meshPublicKey: ed25519Key,
-    memberCert: ed25519Signature,
     daemonTokenHash: b64_32,
-    controllerCount: int(0, 32),
+    controllerCount: int(0, LINK_PASSKEYS_MAX),
     name: computerName,
     os: text(32),
     arch: text(32),
     daemonVersion: text(32),
+    cert: optional(computerCert),
 });
 
-/** a computer as Cloud lists it to a browser: every key is checked against the mesh */
+/** a computer as Cloud lists it to a browser: its name is Cloud's word, and its key is checked at unlock */
 export interface ListedComputer {
     computerId: string;
     meshId: string;
     identityPublicKey: string;
-    memberCert: string;
     name: string;
     os: string;
     arch: string;
     online: boolean;
+    certs: ComputerCert[];
 }
 export const listedComputer: Codec<ListedComputer> = object({
     computerId: id,
     meshId: id,
     identityPublicKey: ed25519Key,
-    memberCert: ed25519Signature,
     name: computerName,
     os: text(32),
     arch: text(32),
     online: bool,
+    certs: list(computerCert, MEMBERS_MAX),
 });
 export const listedComputers = list(listedComputer, 256);
 
@@ -408,7 +367,6 @@ const scope = (value: unknown, path: string) => {
 
 export interface McpGrant {
     grantId: string;
-    meshId: string;
     computerId: string;
     clientName: string;
     /** sorted, unique */
@@ -417,7 +375,6 @@ export interface McpGrant {
 }
 export const mcpGrant: Codec<McpGrant> = object({
     grantId: id,
-    meshId: id,
     computerId: id,
     clientName: text(80),
     scopes: sortedSet(scope, 32),
@@ -447,46 +404,44 @@ export const mcpForward: Codec<McpForward> = object({
 });
 
 // ---------------------------------------------------------------------------
-// Mesh facts: what each computer of a mesh leaves with Cloud for the others
-// ---------------------------------------------------------------------------
-
-/** the most a computer's sealed facts may hold, before sealing */
-export const MESH_FACTS_MAX_BYTES = 384 * 1024;
-
-/** sealed and signed by the door (`sealMeshFacts`): Cloud can't read, forge or change one */
-export const meshFactEnvelope: Codec<CloudMeshFactEnvelope> = object({
-    meshId: id,
-    computerId: id,
-    version: int(1),
-    updatedAt: int(0),
-    iv: b64(12),
-    // AES-GCM adds a 16-byte tag
-    ciphertext: b64([16, MESH_FACTS_MAX_BYTES + 16]),
-    signature: ed25519Signature,
-});
-
-// ---------------------------------------------------------------------------
-// Mesh rotation through Cloud: the new mesh sealed to each computer's seal key
+// Facts: what each paired computer leaves with Cloud for the others
 // ---------------------------------------------------------------------------
 
 /** a computer's seal key as it publishes it: X25519 (32 bytes), then ML-KEM-768 (1184) */
 export const sealPublicKey = b64(32 + 1184);
 
-/** the most a sealed rotation may hold, before sealing */
-export const MESH_SEAL_MAX_BYTES = 192 * 1024;
+/** the most a computer's sealed facts may hold, before sealing */
+export const FACTS_MAX_BYTES = 384 * 1024;
+/** the most computers one envelope is sealed to */
+export const FACTS_RECIPIENTS_MAX = 64;
 
-/** a new mesh sealed by the door (`sealMeshRotation`) to one computer; `meshId` is the new mesh's, in the clear so a stale one is skipped unopened */
-export interface SealedRotation {
-    meshId: string;
+/** the envelope's content key, sealed to one computer's seal key */
+export interface SealedTo {
+    computerId: string;
     x25519: string;
     mlKemCiphertext: string;
+    /** the 32-byte content key under AES-GCM, with its tag */
+    key: string;
+}
+export const sealedTo: Codec<SealedTo> = object({ computerId: id, x25519: b64_32, mlKemCiphertext: b64(1088), key: b64(48) });
+
+/** sealed to each listed computer and signed by its sender (the door's `sealFacts`): Cloud can't read, forge or change one */
+export interface FactsEnvelope {
+    computerId: string;
+    version: number;
+    updatedAt: number;
+    to: SealedTo[];
     iv: string;
     ciphertext: string;
+    signature: string;
 }
-export const sealedRotation: Codec<SealedRotation> = object({
-    meshId: id,
-    x25519: b64_32,
-    mlKemCiphertext: b64(1088),
+export const factsEnvelope: Codec<FactsEnvelope> = object({
+    computerId: id,
+    version: int(1),
+    updatedAt: int(0),
+    to: list(sealedTo, FACTS_RECIPIENTS_MAX),
     iv: b64(12),
-    ciphertext: b64([17, MESH_SEAL_MAX_BYTES + 16]),
+    // AES-GCM adds a 16-byte tag
+    ciphertext: b64([16, FACTS_MAX_BYTES + 16]),
+    signature: ed25519Signature,
 });

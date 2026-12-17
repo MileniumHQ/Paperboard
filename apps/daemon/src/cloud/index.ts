@@ -1,11 +1,11 @@
 // Daemon Cloud runtime coordinator: owns CloudTrustStore (the only keeper of
 // what this computer trusts), CloudRelayClient, CloudMeshSync and CloudMeshLink
-// (which has Cloud list the mesh's computers), hands the mesh to paired
-// computers through Peers, takes this computer's listing off each Cloud it's
-// no longer linked to, and serves the local host-authenticated /cloud/*
-// routes the desktop app links, unlinks and inspects trust with.
+// (which has Cloud list the paired computers), takes this computer's listing
+// off each Cloud it's no longer linked to, and serves the local
+// host-authenticated /cloud/* routes the desktop app links, unlinks and
+// inspects trust with.
 
-import { CloudContractError, type Codec, computerIdOf, credentialId, decode, id, object, origin, parseJson, text, type Untrusted, Verified, untrusted } from "@mileniumhq/paperapi/cloud/trust";
+import { CloudContractError, type Codec, credentialId, decode, id, object, origin, parseJson, text, type Untrusted, Verified, untrusted } from "@mileniumhq/paperapi/cloud/trust";
 import type * as http from "http";
 import { logger } from "../core/logger";
 import type { PaperCraneAuth } from "../security/auth";
@@ -53,8 +53,6 @@ export class DaemonCloud {
     private readonly fetchImpl: CloudFetch;
     private started = false;
     private stopListening: (() => void) | null = null;
-    /** what paired computers were last handed, so they're only told of a change */
-    private handedOver = "";
     /** the link the relay and mesh sync run for, or "" while they're off */
     private online = "";
     /** leaves run one at a time, so a Cloud is never left twice at once */
@@ -63,7 +61,7 @@ export class DaemonCloud {
     private leaveFailures = 0;
 
     constructor(private readonly opts: DaemonCloudOptions) {
-        this.trustStore = new CloudTrustStore(opts.dir);
+        this.trustStore = new CloudTrustStore(opts.dir, opts.peers.linkPort());
         this.fetchImpl = opts.fetchImpl ?? fetch;
 
         this.relay = new CloudRelayClient({
@@ -76,7 +74,6 @@ export class DaemonCloud {
             trustStore: this.trustStore,
             own: async () => ({ name: opts.peers.ownName(), cloud: await this.ownCloud() }),
             computers: () => opts.peers.cloudComputers(),
-            members: () => opts.peers.rotationLines(),
             fetchImpl: this.fetchImpl,
         });
         // Cloud takes this computer's token only once the desktop has listed it
@@ -89,26 +86,16 @@ export class DaemonCloud {
             trustStore: this.trustStore,
             getLocalFacts: () => opts.peers.sharedLines(),
             mergePeerFacts: (lines) => opts.peers.mergeSharedLines(lines),
-            peerIdentityKey: (id) => opts.peers.cloudIdentityKey(id, computerIdOf),
+            computers: () => opts.peers.cloudComputers(),
             fetchImpl: this.fetchImpl,
         });
-
-        // pairing is full trust: paired computers hand each other the whole mesh
-        opts.peers.useMesh({
-            handover: () => this.trustStore.handover(),
-            take: (handed, how) => this.trustStore.takeMesh(untrusted(handed), how),
-            rotate: () => this.trustStore.rotateMesh(),
-            reset: () => this.trustStore.resetMesh(),
-        });
     }
-
-    private readonly followComputers = () => void this.meshLink.check();
 
     start(): void {
         if (this.started) return;
         this.started = true;
+        // the trust store tells of changes the paired list brings too: computers, and the link lines
         this.stopListening = this.trustStore.onChange(() => this.follow());
-        this.opts.peers.on("change", this.followComputers);
         this.trustStore.ready()
             .then(async () => {
                 if (!this.started) return;
@@ -128,7 +115,7 @@ export class DaemonCloud {
         return {
             identityPublicKey: identity.publicKeyBase64Url,
             daemonTokenHash: this.trustStore.daemonTokenHash(),
-            sealPublicKey: this.trustStore.sealPublicKey(),
+            sealPublicKey: this.trustStore.sealKey().publicKey,
             os: process.platform,
             arch: process.arch,
             daemonVersion: PAPERCRANE_VERSION,
@@ -139,36 +126,38 @@ export class DaemonCloud {
         this.started = false;
         this.stopListening?.();
         this.stopListening = null;
-        this.opts.peers.off("change", this.followComputers);
         if (this.leaveRetry) clearTimeout(this.leaveRetry);
         this.leaveRetry = null;
         this.goOffline();
     }
 
-    /** After any trust change: tell paired computers, list the mesh, and run Cloud for the link as it stands. */
+    /** After any change to the link or the list: list the computers, and run Cloud for the link as it stands. */
     private follow(): void {
         if (!this.started) return;
-        const handed = JSON.stringify(this.trustStore.handover());
-        if (handed !== this.handedOver) {
-            this.handedOver = handed;
-            this.opts.peers.meshChanged();
-        }
+        void this.followLink().catch((err) => {
+            // quiet: the next change tries again, and status shows Cloud as offline meanwhile
+            logger.warn("[DaemonCloud] Cloud didn't follow the link:", err instanceof Error ? err.message : String(err));
+        });
+    }
+
+    private async followLink(): Promise<void> {
+        await this.trustStore.ready();
+        const link = await this.trustStore.link();
+        if (!this.started) return;
         void this.meshLink.check();
         // versions that can't be read keep Cloud off: every /cloud/* route answers why
         if (this.meshSync.unreadable) return;
-        const linkedTo = this.linkedOrigin();
-        // Cloud knows a rotated mesh only once a passkey endorses it; until then this computer is listed in the one before
-        if (linkedTo && !this.trustStore.needsEndorsement()) this.meshSync.listedWith({ cloudOrigin: linkedTo, meshId: this.trustStore.meshView().meshId });
+        const linkedTo = link?.target.cloudOrigin ?? null;
+        if (link) this.meshSync.listedWith({ cloudOrigin: link.target.cloudOrigin, meshId: link.meshId });
         if (this.meshSync.listings().some((l) => l.cloudOrigin !== linkedTo)) void this.leave();
-        const view = this.trustStore.isLinked() ? this.trustStore.meshView() : null;
-        // a mesh no passkey endorsed here isn't reachable through Cloud: only its sync runs, for a rotation sealed to this computer that brings the endorsement
-        const waiting = view !== null && this.trustStore.needsEndorsement();
-        const want = view ? `${view.meshId}\n${view.epoch}\n${waiting}` : "";
-        if (want === this.online) return;
+        // a new link runs under a new linkId; a change of passkeys within one is the relay's to follow
+        const want = link?.linkId ?? "";
+        // what changed reaches computers that meet this one only through Cloud
+        if (want === this.online) return this.meshSync.syncSoon();
         this.goOffline();
         if (!want) return;
         this.online = want;
-        if (!waiting) this.relay.reconnectNow();
+        this.relay.reconnectNow();
         this.meshSync.start();
     }
 
@@ -179,16 +168,15 @@ export class DaemonCloud {
         this.meshSync.stop();
     }
 
-    /** the Cloud the mesh is linked to, or null. Only after ready(). */
+    /** the Cloud the paired computers are linked to, or null. Only after ready(). */
     private linkedOrigin(): string | null {
-        return Verified.expect(this.trustStore.meshView().record, "link_record").record.linked?.cloudOrigin ?? null;
+        return this.trustStore.linkedOrigin();
     }
 
     /**
      * Takes this computer's listing off every Cloud it's listed with but no
-     * longer linked to, leaving its unlinked record there first so computers
-     * that only meet through that Cloud learn of the unlink. Cloud drops the
-     * mesh once no computer is left in it. Failures are retried with backoff
+     * longer linked to, leaving its facts there first so computers that only
+     * meet through that Cloud learn of the unlink. Failures are retried with backoff
      * and returned by Cloud.
      */
     private leave(): Promise<Map<string, string>> {
@@ -225,23 +213,21 @@ export class DaemonCloud {
     }
 
     /**
-     * Leaves the unlinked record with the mesh it was listed in, then takes the
-     * listing off. A 401 means Cloud no longer knows this computer: its listing
-     * is already off. Cloud refusing the record otherwise doesn't hold the leave
-     * up; no answer, or a 5xx, is tried again.
+     * Leaves this computer's facts, the unlink among them, under the mesh id it
+     * was listed with, then takes the listing off. A 401 means Cloud no longer
+     * knows this computer: its listing is already off. Cloud refusing the facts
+     * otherwise doesn't hold the leave up; no answer, or a 5xx, is tried again.
      */
     private async leaveCloud(listing: Listing): Promise<void> {
-        if (this.trustStore.meshView().meshId === listing.meshId) {
-            try {
-                await this.meshSync.pushNow(listing.cloudOrigin);
-            } catch (err) {
-                if (!(err instanceof CloudRefused) || err.status >= 500) throw err;
-                if (err.status === 401) return;
-                // quiet: Cloud won't keep the record; the leave goes on, and computers that meet directly still learn of it
-                logger.warn(`[DaemonCloud] ${listing.cloudOrigin} didn't keep this computer's unlinked record:`, err.message);
-            }
+        try {
+            await this.meshSync.pushNow(listing);
+        } catch (err) {
+            if (!(err instanceof CloudRefused) || err.status >= 500) throw err;
+            if (err.status === 401) return;
+            // quiet: Cloud won't keep the facts; the leave goes on, and computers that meet directly still learn of it
+            logger.warn(`[DaemonCloud] ${listing.cloudOrigin} didn't keep this computer's facts:`, err.message);
         }
-        // linked again to this Cloud while the record went up: the listing stays
+        // linked again to this Cloud while the facts went up: the listing stays
         if (listing.cloudOrigin === this.linkedOrigin()) return;
         const res = await this.fetchImpl(`${listing.cloudOrigin}/v1/computers/${encodeURIComponent(this.trustStore.computerId())}`, {
             method: "DELETE",
@@ -256,41 +242,30 @@ export class DaemonCloud {
     async status() {
         await this.trustStore.ready();
         const identity = await this.trustStore.getIdentityKeyPair();
-        const view = this.trustStore.meshView();
         const link = await this.trustStore.link();
-        const computerId = this.trustStore.computerId();
         return {
             linked: link !== null,
             connected: this.relay.isConnected(),
-            computerId,
+            computerId: this.trustStore.computerId(),
             identityPublicKey: identity.publicKeyBase64Url,
-            meshId: view.meshId,
-            meshPublicKey: view.meshPublicKey,
-            epoch: view.epoch,
-            linkId: await this.trustStore.linkIdFor(computerId),
+            meshId: link?.meshId ?? null,
+            linkId: link?.linkId ?? null,
             link: link && { cloudOrigin: link.target.cloudOrigin, appOrigin: link.target.appOrigin, accountId: link.target.accountId },
-            controllers: (link?.controllers ?? []).map((c) => ({ credentialId: c.credentialId })),
-            needsEndorsement: this.trustStore.needsEndorsement(),
-            // the mesh key wasn't rotated after a computer was taken out; it stands until a rotation goes through
-            rotationProblem: this.opts.peers.rotationProblem(),
+            controllers: (link?.passkeys ?? []).map((c) => ({ credentialId: c.credentialId })),
             grants: this.trustStore.grants(),
         };
     }
 
     /**
      * Checks the link answer Cloud relayed against the secret this computer
-     * made at start, and links the whole mesh. The desktop then has Cloud list
-     * this computer under the owner's account with what this returns.
+     * made at start, and links every paired computer. The desktop then has
+     * Cloud list this computer under the owner's account with what this
+     * returns: the passkey's endorsement of the computers its touch covered.
      */
     private async finishLink(body: { answer: Untrusted; accountId: string }) {
         const approval = await this.trustStore.finishLink(body.answer, body.accountId);
-        const view = this.trustStore.meshView();
-        return {
-            meshId: view.meshId,
-            epoch: view.epoch,
-            listing: await this.meshLink.ownListing(),
-            endorsement: Verified.expect(approval, "link_approval").endorsement,
-        };
+        const listing = await this.meshLink.ownListing();
+        return { meshId: listing.meshId, listing, endorsement: Verified.expect(approval, "link_approval").endorsement };
     }
 
     /**
@@ -300,7 +275,7 @@ export class DaemonCloud {
      */
     private async unlink(): Promise<{ ok: true; cloud: { ok: true } | { ok: false; error: string } }> {
         const before = await this.trustStore.link();
-        await this.trustStore.unlink();
+        this.trustStore.unlink();
         if (!before) return { ok: true, cloud: { ok: true } };
         const error = (await this.leave()).get(before.target.cloudOrigin);
         return { ok: true, cloud: error === undefined ? { ok: true } : { ok: false, error } };
@@ -352,7 +327,8 @@ export class DaemonCloud {
                     sendJson(200, await this.unlink());
                     return;
                 case "/cloud/passkeys/remove":
-                    sendJson(200, { ok: true, epoch: await this.trustStore.removePasskey(decode(removeBody, body).credentialId) });
+                    this.trustStore.removePasskey(decode(removeBody, body).credentialId);
+                    sendJson(200, { ok: true });
                     return;
                 case "/cloud/grants/revoke":
                     this.trustStore.revokeGrant(decode(revokeBody, body).grantId);

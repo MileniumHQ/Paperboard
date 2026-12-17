@@ -1,4 +1,4 @@
-// Paired daemons linking to Paperboard Cloud as one mesh, through the local
+// Paired daemons linking to Paperboard Cloud together, through the local
 // /cloud/* routes the desktop uses, against a Cloud that may lie. The trust
 // rules themselves are in cloudTrust.test.ts; the relay and MCP in relay*.test.ts.
 import "testkit/setup";
@@ -16,16 +16,14 @@ import { base64UrlEncode } from "@mileniumhq/paperapi/cloud";
 import { CLOUD_TRUST_FILE } from "../src/cloud/trustStore";
 import { readTlsCert } from "../src/security/tlsIdentity";
 
-// paired computers hand the mesh on as it changes, not on their minute-long rounds
+// paired computers hand the link on as it changes, not on their minute-long rounds
 const AT_ONCE = { timeoutMs: 15_000 };
 const fill = (byte: number) => base64UrlEncode(new Uint8Array(32).fill(byte));
 
 interface Status {
     linked: boolean;
     computerId: string;
-    meshId: string;
-    epoch: number;
-    needsEndorsement: boolean;
+    meshId: string | null;
     link: { cloudOrigin: string; appOrigin: string; accountId: string } | null;
     controllers: { credentialId: string }[];
 }
@@ -40,61 +38,57 @@ async function cloudRoute<T = Record<string, unknown>>(crane: CraneProcess, rout
 }
 const statusOf = async (crane: CraneProcess) => (await cloudRoute<Status>(crane, "status")).body;
 
-type Listed = { computers: Array<{ computerId: string; meshId: string }>; removed: string[]; rotations: Array<{ computerId: string; rotation: unknown }> };
+type Listed = { computers: Array<{ computerId: string; meshId: string; cert?: { issuer: string } }>; removed: string[] };
 
 /**
- * A Cloud that keeps what each mesh lists and the rotations sealed to each
- * computer, takes listings off as computers leave, and carries the approval
- * page's answer back to the desktop.
+ * A Cloud that keeps what each computer lists under each mesh id and the
+ * facts each leaves there, takes listings off as computers leave, and carries
+ * the approval page's answer back to the desktop.
  */
 function meshCloud() {
-    const rotations = new Map<string, unknown[]>();
     /** the computers that took their listing off, in order */
     const left: string[] = [];
-    // each computer's own routes, by its id
-    const own: Record<string, (id: string) => CloudRoute> = {
-        "GET /v1/computers/:id/rotations": (id) => () => ({ rotations: rotations.get(id) ?? [] }),
-        "DELETE /v1/computers/:id": (id) => () => {
-            left.push(id);
+    const listings = new Map<string, Listed[]>();
+    // the latest sealed facts of each computer, by mesh id
+    const facts = new Map<string, Map<string, unknown>>();
+    const factsOf = (meshId: string) => facts.get(meshId) ?? facts.set(meshId, new Map()).get(meshId)!;
+    let answer: unknown = null;
+    const byPattern: Array<[RegExp, (match: RegExpExecArray) => CloudRoute]> = [
+        [/^DELETE \/v1\/computers\/([^/]+)$/, (m) => () => {
+            left.push(decodeURIComponent(m[1]!));
             return { ok: true };
-        },
-    };
+        }],
+        [/^POST \/v1\/meshes\/([^/]+)\/computers$/, (m) => (body) => {
+            const meshId = decodeURIComponent(m[1]!);
+            listings.set(meshId, [...(listings.get(meshId) ?? []), body as Listed]);
+            return { computers: {}, refused: [] };
+        }],
+        [/^PUT \/v1\/mesh\/([^/]+)\/facts$/, (m) => (body) => {
+            factsOf(decodeURIComponent(m[1]!)).set((body as { computerId: string }).computerId, body);
+            return { ok: true };
+        }],
+        [/^GET \/v1\/mesh\/([^/]+)\/facts$/, (m) => () => ({ envelopes: [...factsOf(decodeURIComponent(m[1]!)).values()] })],
+        [/^GET \/v1\/auth\/device\/poll$/, () => () => ({ status: "approved", sessionToken: fill(9), sessionId: "s1", linkAnswer: answer })],
+    ];
     const routes = new Proxy<Record<string, CloudRoute>>({}, {
-        get(fixed, route: string) {
-            if (route in fixed) return fixed[route];
-            const match = /^(GET|DELETE) \/v1\/computers\/([^/]+)(\/rotations)?$/.exec(route);
-            return match ? own[`${match[1]} /v1/computers/:id${match[3] ?? ""}`]?.(decodeURIComponent(match[2]!)) : undefined;
+        get(_, route: string) {
+            for (const [pattern, handler] of byPattern) {
+                const match = pattern.exec(route);
+                if (match) return handler(match);
+            }
+            return undefined;
         },
     });
     const cloud = lyingCloud(routes);
-    const listings = new Map<string, Listed[]>();
-    let answer: unknown = null;
     return {
         cloud,
         listings,
         left,
-        /** where this mesh's listings and facts land */
-        serve(meshId: string) {
-            routes[`POST /v1/meshes/${meshId}/computers`] ??= (body) => {
-                const listed = body as Listed;
-                listings.set(meshId, [...(listings.get(meshId) ?? []), listed]);
-                for (const { computerId, rotation } of listed.rotations) rotations.set(computerId, [rotation]);
-                return { computers: {}, refused: [] };
-            };
-            // Cloud keeps each computer's latest sealed facts, and hands them all back
-            const facts = new Map<string, unknown>();
-            routes[`PUT /v1/mesh/${meshId}/facts`] ??= (body) => {
-                facts.set((body as { computerId: string }).computerId, body);
-                return { ok: true };
-            };
-            routes[`GET /v1/mesh/${meshId}/facts`] ??= () => ({ envelopes: [...facts.values()] });
-        },
         /** the desktop's sign-in: the daemon starts, the owner touches on the page, the daemon finishes */
         /** links through `cloudOrigin`, which the relay then connects to */
         async link(crane: CraneProcess, passkey: VirtualPasskey, accountId = "home", cloudOrigin = cloud.url) {
             const app = cloud.url;
-            const start = await cloudRoute<{ fragment: string; secretHash: string; meshId: string }>(crane, "link/start", { cloudOrigin, appOrigin: app });
-            this.serve(start.body.meshId);
+            const start = await cloudRoute<{ fragment: string; secretHash: string; membersDigest: string }>(crane, "link/start", { cloudOrigin, appOrigin: app });
             const approvalId = fill(4);
             const nonce = fill(5);
             const undo = installPasskeys([passkey], app);
@@ -102,7 +96,7 @@ function meshCloud() {
                 const part = await approveDevice({
                     approval: await readApprovalFragment(start.body.fragment),
                     approvalId,
-                    info: { approvalId, nonce, secretHash: start.body.secretHash, meshId: start.body.meshId },
+                    info: { approvalId, nonce, secretHash: start.body.secretHash, membersDigest: start.body.membersDigest },
                     passkeys: untrusted([{ credentialId: passkey.credentialId, publicKeyCose: passkey.publicKeyCose }]),
                     rp: relyingPartyOf(app),
                 });
@@ -110,7 +104,6 @@ function meshCloud() {
             } finally {
                 undo();
             }
-            routes["GET /v1/auth/device/poll"] ??= () => ({ status: "approved", sessionToken: fill(9), sessionId: "s1", linkAnswer: answer });
             const poll = (await (await fetch(`${cloud.url}/v1/auth/device/poll`, { redirect: "error" })).json()) as { linkAnswer?: unknown };
             return cloudRoute<{ meshId: string; listing: { computerId: string; meshId: string } }>(crane, "link/finish", { answer: poll.linkAnswer, accountId });
         },
@@ -172,7 +165,7 @@ async function ownerMcp(crane: CraneProcess, name: string, args: Record<string, 
 }
 
 describe("Linking paired computers", () => {
-    test("one link links every paired computer; Cloud's refusals change nothing; unlinking and removing a computer reach them all", async () => {
+    test("one link links every paired computer; Cloud's refusals change nothing; removing a computer and unlinking reach them all", async () => {
         const fake = meshCloud();
         const front = relayFront(fake.cloud.url);
         const cranes: CraneProcess[] = [];
@@ -181,7 +174,6 @@ describe("Linking paired computers", () => {
             const [a, b, c] = cranes as [CraneProcess, CraneProcess, CraneProcess];
             await pairCranes(a, b);
             await pairCranes(a, c);
-            await waitFor("the three to share one mesh", async () => new Set(await Promise.all(cranes.map(async (crane) => (await statusOf(crane)).meshId))).size === 1, AT_ONCE);
             const owner = await VirtualPasskey.create("ES256", new URL(fake.cloud.url).hostname);
 
             const finished = await fake.link(b, owner, "home", front.url);
@@ -194,7 +186,10 @@ describe("Linking paired computers", () => {
             }, AT_ONCE);
             const ids = await Promise.all(cranes.map(async (crane) => (await statusOf(crane)).computerId));
             await waitFor("Cloud to list all three", () => fake.listings.get(meshId)?.some((l) => l.computers.length === 3), AT_ONCE);
-            expect(fake.listings.get(meshId)!.at(-1)!.computers.map((c) => c.computerId).sort()).toEqual([...ids].sort());
+            const full = fake.listings.get(meshId)!.find((l) => l.computers.length === 3)!;
+            expect(full.computers.map((x) => x.computerId).sort()).toEqual([...ids].sort());
+            // each computer lists the others with its own certificate for them
+            expect(full.computers.filter((x) => x.cert).length).toBe(2);
 
             // Cloud refusing the listing isn't an unlink
             fake.cloud.lie(`POST /v1/meshes/${meshId}/computers`, lies.status(401, { error: "invalid_daemon_token" }), 4);
@@ -205,30 +200,26 @@ describe("Linking paired computers", () => {
                 await waitFor("the refused listing", () => fake.cloud.requests.filter((r) => r.route.endsWith("/computers")).length > 1, AT_ONCE);
             });
 
-            // removing c: the two that stay rotate to a new mesh, still linked; c starts a lone, unlinked one
+            // removing c: the two that stay keep the link as it was; c, taken out, is unlinked and takes its listing off Cloud
             const rpc = await a.rpc();
             await rpc.ok("peer:remove", { cert: readTlsCert(path.join(c.dataDir, "local"))! });
             await rpc.close();
-            await waitFor("a and b to rotate together, and c to leave", async () => {
+            await waitFor("a and b to stay linked, and c to leave", async () => {
                 const [sa, sb, sc] = await Promise.all(cranes.map(statusOf));
-                return sa!.meshId !== meshId && sa!.meshId === sb!.meshId && sa!.linked && sb!.linked && sa!.needsEndorsement && sc!.meshId !== meshId && sc!.meshId !== sa!.meshId && !sc!.linked;
+                return sa!.linked && sb!.linked && sa!.meshId === meshId && sb!.meshId === meshId && !sc!.linked;
             }, AT_ONCE);
-
-            // c, taken out, takes its own listing off Cloud
             await waitFor("c to leave Cloud", () => fake.left.includes(ids[2]!), AT_ONCE);
+            await waitFor("Cloud to take c off", () => fake.listings.get(meshId)!.some((l) => l.removed.includes(ids[2]!)), AT_ONCE);
 
-            // linking again endorses the rotated mesh; unlinking on either unlinks both, and each takes only its own listing off
-            const relinked = await fake.link(a, owner, "home", front.url);
-            expect(relinked.status).toBe(200);
-            await waitFor("b to take the endorsed mesh", async () => !(await statusOf(b)).needsEndorsement, AT_ONCE);
+            // unlinking on either unlinks both, and each takes only its own listing off
             const before = fake.cloud.requests.length;
             const unlinked = await cloudRoute<{ ok: boolean; cloud: { ok: boolean } }>(b, "unlink", {});
             expect(unlinked.body).toEqual({ ok: true, cloud: { ok: true } });
             await waitFor("both to unlink and leave Cloud", async () => (await Promise.all([a, b].map(statusOf))).every((s) => !s.linked) && fake.left.includes(ids[0]!), AT_ONCE);
             expect(fake.left.filter((id) => id !== ids[2]).sort()).toEqual([ids[0]!, ids[1]!].sort());
-            // the unlinked record is left for computers that meet only through Cloud, before b's listing comes off
+            // the unlink is left for computers that meet only through Cloud, before b's listing comes off
             const after = fake.cloud.requests.slice(before);
-            const pushed = after.findIndex((r) => r.route === `PUT /v1/mesh/${relinked.body.meshId}/facts` && (r.body as { computerId?: string }).computerId === ids[1]);
+            const pushed = after.findIndex((r) => r.route === `PUT /v1/mesh/${meshId}/facts` && (r.body as { computerId?: string }).computerId === ids[1]);
             expect(pushed).toBeGreaterThanOrEqual(0);
             expect(pushed).toBeLessThan(after.findIndex((r) => r.route === `DELETE /v1/computers/${ids[1]}`));
         } finally {
@@ -238,41 +229,36 @@ describe("Linking paired computers", () => {
         }
     }, TEST_TIMEOUT_MS * 2);
 
-    test("a computer that was off when the owner approved the new key hears it through Cloud alone", async () => {
+    test("a computer that was off when a passkey was removed hears it through Cloud alone", async () => {
         const fake = meshCloud();
         const front = relayFront(fake.cloud.url);
         const cranes: CraneProcess[] = [];
         try {
-            for (let i = 0; i < 3; i++) cranes.push(await startCrane({ dataDir: dataDir(), host: "0.0.0.0" }));
-            const [a, b, c] = cranes as [CraneProcess, CraneProcess, CraneProcess];
+            for (let i = 0; i < 2; i++) cranes.push(await startCrane({ dataDir: dataDir(), host: "0.0.0.0" }));
+            const [a, b] = cranes as [CraneProcess, CraneProcess];
             await pairCranes(a, b);
-            await pairCranes(a, c);
-            await waitFor("the three to share one mesh", async () => new Set(await Promise.all(cranes.map(async (crane) => (await statusOf(crane)).meshId))).size === 1, AT_ONCE);
-            const owner = await VirtualPasskey.create("ES256", new URL(fake.cloud.url).hostname);
-            const meshId = (await fake.link(a, owner, "home", front.url)).body.meshId;
-            await waitFor("every paired computer to be linked", async () => (await Promise.all(cranes.map(statusOf))).every((s) => s.linked && s.meshId === meshId), AT_ONCE);
+            const app = new URL(fake.cloud.url).hostname;
+            const owner = await VirtualPasskey.create("ES256", app);
+            const laptop = await VirtualPasskey.create("Ed25519", app);
+            await fake.link(a, owner, "home", front.url);
+            await fake.link(a, laptop, "home", front.url);
+            await waitFor("both to trust both passkeys", async () => (await Promise.all(cranes.map(statusOf))).every((s) => s.controllers.length === 2), AT_ONCE);
+            const meshId = (await statusOf(a)).meshId!;
             const idB = (await statusOf(b)).computerId;
-            await waitFor("Cloud to list b with its seal key", () => fake.listings.get(meshId)?.some((l) => l.computers.some((c) => c.computerId === idB)), AT_ONCE);
+            await waitFor("Cloud to list b", () => fake.listings.get(meshId)?.some((l) => l.computers.some((x) => x.computerId === idB)), AT_ONCE);
 
-            const rpc = await a.rpc();
-            await rpc.ok("peer:remove", { cert: readTlsCert(path.join(c.dataDir, "local"))! });
-            await rpc.close();
-            await waitFor("a and b to rotate together, waiting on a passkey", async () => {
-                const [sa, sb] = await Promise.all([a, b].map(statusOf));
-                return sa!.meshId !== meshId && sa!.meshId === sb!.meshId && sa!.needsEndorsement && sb!.needsEndorsement;
-            }, AT_ONCE);
-
-            // b is off while the owner approves the new key on a; then a is off, and b meets it only through Cloud
+            // b is off while the laptop's passkey is removed on a; then a is off, and b meets it only through Cloud
             await b.stop();
-            const relinked = await fake.link(a, owner, "home", front.url);
-            expect(relinked.status).toBe(200);
-            await waitFor("a to seal the new mesh to b", () => fake.listings.get(relinked.body.meshId)?.some((l) => l.rotations.some((r) => r.computerId === idB)), AT_ONCE);
+            const idA = (await statusOf(a)).computerId;
+            const before = fake.cloud.requests.length;
+            expect(await cloudRoute(a, "passkeys/remove", { credentialId: laptop.credentialId })).toEqual({ status: 200, body: { ok: true } });
+            await waitFor("a to leave the removal with Cloud", () => fake.cloud.requests.slice(before).some((r) => r.route === `PUT /v1/mesh/${meshId}/facts` && (r.body as { computerId?: string }).computerId === idA), AT_ONCE);
             await a.stop();
             const back = await startCrane({ dataDir: b.dataDir, host: "0.0.0.0" });
             cranes.push(back);
-            await waitFor("b to hear the approval", async () => {
+            await waitFor("b to hear the removal", async () => {
                 const s = await statusOf(back);
-                return s.meshId === relinked.body.meshId && !s.needsEndorsement;
+                return s.linked && s.controllers.length === 1 && s.controllers[0]!.credentialId === owner.credentialId;
             }, AT_ONCE);
         } finally {
             for (const crane of cranes) await crane.stop();
@@ -289,7 +275,6 @@ describe("Linking paired computers", () => {
             for (let i = 0; i < 2; i++) cranes.push(await startCrane({ dataDir: dataDir(), host: "0.0.0.0" }));
             const [a, b] = cranes as [CraneProcess, CraneProcess];
             await pairCranes(a, b);
-            await waitFor("the two to share one mesh", async () => (await statusOf(a)).meshId === (await statusOf(b)).meshId, AT_ONCE);
 
             // the owner's own MCP on a reaches b, by the id a lists it under
             const overview = (await ownerMcp(a, "search_blocks", {})).content[0]!.text;
@@ -300,10 +285,10 @@ describe("Linking paired computers", () => {
             const owner = await VirtualPasskey.create("ES256", new URL(fake.cloud.url).hostname);
             const finished = await fake.link(a, owner, "home", front.url);
             expect(finished.status).toBe(200);
-            const { computerId, meshId } = await statusOf(a);
+            const { computerId } = await statusOf(a);
             const socket = await waitFor("a's relay to connect after linking", () => front.sockets.get(computerId), AT_ONCE);
 
-            const grant: McpGrant = { grantId: fill(7), meshId, computerId, clientName: "Agent", scopes: ["discover"], expiresAt: Date.now() + 10 * 60_000 };
+            const grant: McpGrant = { grantId: fill(7), computerId, clientName: "Agent", scopes: ["discover"], expiresAt: Date.now() + 10 * 60_000 };
             const undo = installPasskeys([owner], fake.cloud.url);
             let assertion;
             try {
@@ -336,7 +321,7 @@ describe("Linking paired computers", () => {
         }
     }, TEST_TIMEOUT_MS * 2);
 
-    test("the mesh is listed only once Cloud takes this computer's relay", async () => {
+    test("the computers are listed only once Cloud takes this computer's relay", async () => {
         const fake = meshCloud();
         const front = relayFront(fake.cloud.url);
         front.state.registered = false;
@@ -344,13 +329,14 @@ describe("Linking paired computers", () => {
         try {
             const owner = await VirtualPasskey.create("ES256", new URL(fake.cloud.url).hostname);
             expect(await fake.link(crane, owner, "home", front.url)).toMatchObject({ status: 200 });
-            const { meshId, computerId } = await statusOf(crane);
+            const { computerId } = await statusOf(crane);
+            const meshId = (await statusOf(crane)).meshId!;
             await waitFor("Cloud to refuse the relay twice", () => front.state.refused >= 2, AT_ONCE);
             expect(fake.cloud.requests.filter((r) => r.route.endsWith("/computers"))).toEqual([]);
 
-            // the desktop lists the computer: the relay connects, and the mesh is listed
+            // the desktop lists the computer: the relay connects, and the computers are listed
             front.state.registered = true;
-            await waitFor("Cloud to list the mesh", () => fake.listings.get(meshId)?.some((l) => l.computers.some((c) => c.computerId === computerId)), AT_ONCE);
+            await waitFor("Cloud to list them", () => fake.listings.get(meshId)?.some((l) => l.computers.some((c) => c.computerId === computerId)), AT_ONCE);
         } finally {
             await crane.stop();
             await front.close();
