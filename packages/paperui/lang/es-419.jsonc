@@ -63,6 +63,14 @@
     "button": {
         "done": "Listo"
     },
+    "editorBar": {
+        "renameFailed": "No se pudo cambiar el nombre"
+    },
+    "image": {
+        "open": "Abrir {name} en grande",
+        "failed": "No se pudo mostrar esta imagen",
+        "failedNamed": "No se pudo mostrar {name}"
+    },
     "copyButton": {
         "copy": "Copiar",
         "failed": "No se pudo copiar"
@@ -77,10 +85,26 @@
     "breadcrumbs": {
         "between": "Carpetas intermedias"
     },
+    "colorPicker": {
+        "area": "Saturación y brillo",
+        "areaValue": "Saturación {saturation}%, brillo {brightness}%",
+        "hue": "Tono",
+        "hex": "Hex",
+        "invalid": "Usa seis dígitos hexadecimales, como #3e89f7"
+    },
     "selectMenu": {
         "placeholder": "Selecciona…",
         "search": "Buscar",
         "noMatches": "Sin resultados"
+    },
+    "tokenInput": {
+        "none": "Todavía no hay nada para agregar",
+        "noMatches": "Sin resultados",
+        "missing": "“{name}” ya no está disponible"
+    },
+    "navbar": {
+        "open": "Abrir menú",
+        "close": "Cerrar menú"
     },
     "pagination": {
         "label": "Paginación",

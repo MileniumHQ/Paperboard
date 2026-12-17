@@ -8,6 +8,7 @@ import {
 import type { PaperSpacing } from "../../types";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
+import { createElementNarrow } from "../../utils/elementNarrow";
 
 export type PaperPageWidth = "standard" | "wide" | "full";
 
@@ -26,12 +27,14 @@ export interface PaperPageProps
  * gapped, and centered.
  */
 export function PaperPage(props: ParentProps<PaperPageProps>) {
+    let ref: HTMLDivElement | undefined;
     // layout props split apart: the style getter must never read children,
     // or every restyle would build the page's contents again
     const [local, layout, rest] = splitProps(props, [
         "width",
         "padding",
         "gap",
+        "ref",
         "class",
         "classList",
         "style",
@@ -53,10 +56,18 @@ export function PaperPage(props: ParentProps<PaperPageProps>) {
         "overflowY",
     ]);
 
+    const narrow = createElementNarrow(() => ref);
+
+    const assignRef = (el: HTMLDivElement) => {
+        ref = el;
+        if (typeof local.ref === "function") local.ref(el);
+    };
+
     const className = () =>
         cx(
             styles.PaperPage,
             local.width ? styles[local.width] : "",
+            narrow() ? styles.narrow : "",
             local.class,
         );
 
@@ -64,14 +75,14 @@ export function PaperPage(props: ParentProps<PaperPageProps>) {
         {
             // width names the column here, not a size token
             ...resolveLayoutStyles(layout),
-            padding: resolveSpacing(local.padding ?? "double"),
-            gap: resolveSpacing(local.gap ?? "full"),
+            ...(local.padding !== undefined ? { padding: resolveSpacing(local.padding) } : {}),
+            ...(local.gap !== undefined ? { gap: resolveSpacing(local.gap) } : {}),
         },
         local.style,
     );
 
     return (
-        <div {...rest} class={className()} classList={local.classList} style={pageStyle()}>
+        <div ref={assignRef} {...rest} class={className()} classList={local.classList} style={pageStyle()}>
             {local.children}
         </div>
     );

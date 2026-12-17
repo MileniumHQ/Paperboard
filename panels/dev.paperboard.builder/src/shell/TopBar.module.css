@@ -1,0 +1,17 @@
+.bar {
+    flex: none;
+    container-type: inline-size;
+}
+
+/* the View menu has the widths and Preview: the bar lets them go first */
+@container (max-width: 720px) {
+    .devices {
+        display: none;
+    }
+}
+
+@container (max-width: 520px) {
+    .preview {
+        display: none;
+    }
+}

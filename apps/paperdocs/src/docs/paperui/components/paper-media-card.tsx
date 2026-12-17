@@ -288,7 +288,8 @@ export function Example(props: { onOpen: () => void }) {
 
             <PaperText preset="subheader" as="h3" id="layout">Layout</PaperText>
             <PaperTextList>
-                <li>The card fills its grid cell. Cards in one row take the height of the tallest, and <PaperCode>descriptionExtra</PaperCode> lines up at the bottom of each.</li>
+                <li>The card fills its grid cell. Cards in one row take the height of the tallest, <PaperCode>descriptionExtra</PaperCode> lines up at the bottom of each, and the footer wraps when a narrow card cannot fit both sides on one line.</li>
+                <li>In a container narrower than <PaperCode>minCardWidth</PaperCode>, <PaperCode>PaperMediaCardGroup</PaperCode> caps the track to the container's width instead of overflowing.</li>
                 <li>Images load lazily, so a grid of many cards does not fetch every picture at once.</li>
                 <li>Hover shows a primary border. There is no lift.</li>
             </PaperTextList>

@@ -80,18 +80,24 @@ export function scrollToEnd(el: HTMLElement) {
 
             <PaperText preset="subheader" as="h2" id="script">Motion in script</PaperText>
             <PaperText preset="body" as="p">
-                Two functions animate with these tokens from code. Both take <PaperCode>speed</PaperCode> (default <PaperCode>"medium"</PaperCode>) and <PaperCode>ease</PaperCode> (default <PaperCode>"emphasized"</PaperCode>), named as the variables are.
+                Three functions animate with these tokens from code. Each takes <PaperCode>speed</PaperCode> (default <PaperCode>"medium"</PaperCode>) and <PaperCode>ease</PaperCode> (default <PaperCode>"emphasized"</PaperCode>), named as the variables are.
             </PaperText>
             <PaperTextList>
                 <li><PaperCode>motionTiming(el, options)</PaperCode> returns the duration in milliseconds and the easing, as <PaperCode>el.animate()</PaperCode> takes them. The duration is 0 under reduced motion.</li>
                 <li><PaperCode>flyFrom(el, rect, options)</PaperCode> moves an element from where something else was to where it is laid out now, scaling between the two. It resolves when the element has arrived, at once under reduced motion.</li>
+                <li><PaperCode>glideLayout(root, key, change, options)</PaperCode> runs <PaperCode>change</PaperCode>, which lays out the elements under <PaperCode>root</PaperCode> anew, and glides each one that moved from where it was to where it is now. Elements are matched by their <PaperCode>key</PaperCode> attribute, so one drawn again in another parent still glides. Only position glides; a new size shows at once. <PaperCode>skip</PaperCode> names keys left to a motion of their own. It resolves when every glide has ended, at once under reduced motion.</li>
             </PaperTextList>
             <PaperCode block language="tsx">
-{`import { flyFrom } from "@mileniumhq/paperui";
+{`import { flyFrom, glideLayout } from "@mileniumhq/paperui";
 
 export async function open(thumbnail: HTMLElement, showLarge: () => HTMLElement) {
     const from = thumbnail.getBoundingClientRect();
     await flyFrom(showLarge(), from);
+}
+
+// items glide from where they were to their new order
+export function reorder(list: HTMLElement, sort: () => void) {
+    return glideLayout(list, "data-id", sort);
 }`}
             </PaperCode>
 

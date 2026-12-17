@@ -14,6 +14,11 @@
     transition: box-shadow var(--paper-short-transition), transform var(--paper-short-transition);
 }
 
+/* a surface that isn't pressed: its depth, without the hover and press */
+.still {
+    cursor: default;
+}
+
 /* round like the control it lifts, which a theme can round apart from cards */
 .PaperEffect:has(> [class*="PaperButton"], > [class*="PaperInput"]) {
     --effect-radius: var(--paper-control-radius);
@@ -46,7 +51,7 @@
 }
 
 @media (hover: hover) {
-    .PaperEffect:hover:not(:active) {
+    .PaperEffect:where(:not(.still)):hover:not(:active) {
         transform: translate3d(
             var(--hover-offset),
             var(--hover-offset),
@@ -55,7 +60,7 @@
     }
 }
 @media (hover: hover) {
-    .PaperEffect:hover:not(:active)::before {
+    .PaperEffect:where(:not(.still)):hover:not(:active)::before {
         transform: translate3d(
             calc(var(--transform-size) - var(--hover-offset)),
             calc(var(--transform-size) - var(--hover-offset)),
@@ -64,14 +69,14 @@
     }
 }
 
-.PaperEffect:active:not(:has([data-paper-press-out])) {
+.PaperEffect:where(:not(.still)):active:not(:has([data-paper-press-out])) {
     transform: translate3d(
         var(--transform-size),
         var(--transform-size),
         0
     );
 }
-.PaperEffect:active:not(:has([data-paper-press-out]))::before {
+.PaperEffect:where(:not(.still)):active:not(:has([data-paper-press-out]))::before {
     transform: translate3d(0, 0, 0);
 }
 
@@ -81,7 +86,7 @@
 }
 
 .colorless,
-.PaperEffect:has([class*="text"]),
+.PaperEffect:has(> [class*="text"]),
 .PaperEffect:has(:disabled),
 .PaperEffect:has([class*="disabled"]) {
     --transition-color: var(--paper-border-strong) !important;
@@ -113,64 +118,64 @@
 }
 
 .text,
-.PaperEffect:has([class*="text"]) {
+.PaperEffect:has(> [class*="text"]) {
     margin-right: 0;
     margin-bottom: 0;
     transform: translate3d(0, 0, 0);
     box-shadow: 0 0 0 transparent;
 }
 .text::before,
-.PaperEffect:has([class*="text"])::before {
+.PaperEffect:has(> [class*="text"])::before {
     display: none;
 }
 @media (hover: hover) {
     .text:hover:not(:active),
-    .PaperEffect:has([class*="text"]):hover:not(:active) {
+    .PaperEffect:has(> [class*="text"]):hover:not(:active) {
         box-shadow: var(--transform-size) var(--transform-size) 0 var(--transition-color);
         transform: translate3d(calc(var(--transform-size) * -1), calc(var(--transform-size) * -1), 0);
     }
 }
 
-:global([data-paperui-motion="reduced"]) .PaperEffect:active:not(:has([data-paper-press-out])) {
+:global([data-paperui-motion="reduced"]) .PaperEffect:where(:not(.still)):active:not(:has([data-paper-press-out])) {
     transform: translate3d(0, 0, 0);
 }
 @media (hover: hover) {
-    :global([data-paperui-motion="reduced"]) .PaperEffect:hover:not(:active) {
+    :global([data-paperui-motion="reduced"]) .PaperEffect:where(:not(.still)):hover:not(:active) {
         transform: translate3d(0, 0, 0);
     }
 }
 @media (hover: hover) {
-    :global([data-paperui-motion="reduced"]) .PaperEffect:hover:not(:active)::before {
+    :global([data-paperui-motion="reduced"]) .PaperEffect:where(:not(.still)):hover:not(:active)::before {
         transform: translate3d(var(--transform-size), var(--transform-size), 0);
     }
 }
-:global([data-paperui-motion="reduced"]) .PaperEffect:active:not(:has([data-paper-press-out]))::before {
+:global([data-paperui-motion="reduced"]) .PaperEffect:where(:not(.still)):active:not(:has([data-paper-press-out]))::before {
     transform: translate3d(var(--transform-size), var(--transform-size), 0);
     opacity: 0;
 }
 
 @media (hover: hover) {
     :global([data-paperui-motion="reduced"]) .text:hover:not(:active),
-    :global([data-paperui-motion="reduced"]) .PaperEffect:has([class*="text"]):hover:not(:active) {
+    :global([data-paperui-motion="reduced"]) .PaperEffect:has(> [class*="text"]):hover:not(:active) {
         transform: translate3d(0, 0, 0);
         box-shadow: none;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .PaperEffect:hover:not(:active),
-    .PaperEffect:active:not(:has([data-paper-press-out])) {
+    .PaperEffect:where(:not(.still)):hover:not(:active),
+    .PaperEffect:where(:not(.still)):active:not(:has([data-paper-press-out])) {
         transform: translate3d(0, 0, 0);
     }
-    .PaperEffect:hover:not(:active)::before {
+    .PaperEffect:where(:not(.still)):hover:not(:active)::before {
         transform: translate3d(var(--transform-size), var(--transform-size), 0);
     }
-    .PaperEffect:active:not(:has([data-paper-press-out]))::before {
+    .PaperEffect:where(:not(.still)):active:not(:has([data-paper-press-out]))::before {
         transform: translate3d(var(--transform-size), var(--transform-size), 0);
         opacity: 0;
     }
     .text:hover:not(:active),
-    .PaperEffect:has([class*="text"]):hover:not(:active) {
+    .PaperEffect:has(> [class*="text"]):hover:not(:active) {
         transform: translate3d(0, 0, 0);
         box-shadow: none;
     }

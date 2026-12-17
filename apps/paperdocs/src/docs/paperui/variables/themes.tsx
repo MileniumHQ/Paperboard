@@ -9,6 +9,7 @@ import {
 
 const knobs: Array<{ variable: string; follows: string }> = [
     { variable: "--paper-primary and the other roles", follows: "Each role's deep shade, the brand color, the focus ring, and the selection." },
+    { variable: "--paper-on-primary", follows: "Text and icons on the action color: filled buttons, a checked box. on-color unless set; set it dark for a light action color." },
     { variable: "--paper-surface-*, --paper-text-*, --paper-border-*", follows: "Nothing: set them per mode, as the stock light and dark themes do." },
     { variable: "--paper-uigap", follows: "Every spacing step, the inset, and the effect depth." },
     { variable: "--paper-border-radius", follows: "Cards, modals, menus, the half radius, and the control radius." },

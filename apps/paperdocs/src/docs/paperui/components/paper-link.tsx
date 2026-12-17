@@ -70,6 +70,12 @@ export function Example() {
                         <td>Defaults to <PaperCode>true</PaperCode> when <PaperCode>href</PaperCode> starts with <PaperCode>http</PaperCode>, else <PaperCode>false</PaperCode>. An external link gets <PaperCode>target="_blank"</PaperCode>, <PaperCode>rel="noopener noreferrer"</PaperCode>, and a trailing open-in-new icon. Set it to override the guess either way.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>marker</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td><PaperCode>true</PaperCode></td>
+                        <td>Set it to <PaperCode>false</PaperCode> to drop the open-in-new icon from an external link, which still opens in a new tab. It has no effect on an internal link, which has no icon.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>target</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td>No default</td>
@@ -110,6 +116,14 @@ export function Example() {
             <PaperText preset="subheader" as="h3" id="same-tab">An external link in the same tab</PaperText>
             <PaperCode block language="tsx">
 {`<PaperLink href="https://paperboard.dev" external={false}>paperboard.dev</PaperLink>`}
+            </PaperCode>
+
+            <PaperText preset="subheader" as="h3" id="no-marker">An external link without the marker</PaperText>
+            <PaperText preset="body" as="p">
+                A row of links in a site's top bar reads cleaner without an icon after each one. They still open in a new tab.
+            </PaperText>
+            <PaperCode block language="tsx">
+{`<PaperLink href="https://paperboard.dev/pricing" marker={false}>Pricing</PaperLink>`}
             </PaperCode>
 
             <PaperText preset="subheader" as="h3" id="mailto">A mailto link marked as external</PaperText>

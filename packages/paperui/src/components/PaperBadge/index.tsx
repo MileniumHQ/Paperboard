@@ -1,13 +1,15 @@
 import styles from "./index.module.css";
 import { splitProps, Show, children, type ParentProps, type JSX } from "solid-js";
 import { PaperIcon } from "../PaperIcon";
+import type { PaperSymbol } from "../../symbols";
 import { roleVars, isPaperRole } from "../../utils/colors";
 import type { PaperBadgeVariant } from "../../types";
 import { cx } from "../../utils/cx";
 
 export interface PaperBadgeProps extends JSX.HTMLAttributes<HTMLSpanElement> {
     variant?: PaperBadgeVariant;
-    icon?: JSX.Element | string;
+    /** a string is a PaperSymbol: an icon name, an emoji or a monogram */
+    icon?: JSX.Element | PaperSymbol;
 }
 
 export function PaperBadge(props: ParentProps<PaperBadgeProps>) {
@@ -31,7 +33,7 @@ export function PaperBadge(props: ParentProps<PaperBadgeProps>) {
             style={roleStyle()}
         >
             <Show when={icon()}>
-                {typeof icon() === "string" ? <PaperIcon zeroHeight>{icon()}</PaperIcon> : icon()}
+                {typeof icon() === "string" ? <PaperIcon zeroHeight symbol={icon() as string} /> : icon()}
             </Show>
             {local.children}
         </span>

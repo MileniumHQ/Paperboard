@@ -80,7 +80,7 @@ export function Example() {
                         <td><PaperCode>icon</PaperCode></td>
                         <td><PaperCode>JSX.Element | string</PaperCode></td>
                         <td>No default (no icon)</td>
-                        <td>A leading icon. A string is a Material icon name.</td>
+                        <td>A leading icon. A string is a <PaperCode>PaperSymbol</PaperCode>: an icon name, an emoji, or a monogram.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>title</PaperCode></td>

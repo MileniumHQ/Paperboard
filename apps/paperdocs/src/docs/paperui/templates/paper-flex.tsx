@@ -115,6 +115,12 @@ export function Example() {
                         <td><PaperCode>true</PaperCode> is <PaperCode>wrap</PaperCode>. A string passes through.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>stackWhenNarrow</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td>No default (off)</td>
+                        <td>Stacks a <PaperCode>row</PaperCode> or <PaperCode>row-reverse</PaperCode> into a full-width column when the container itself is narrower than 520px. Ignored on columns.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>background</PaperCode></td>
                         <td><PaperCode>PaperBackgroundSurface</PaperCode> or any CSS value</td>
                         <td>No default (transparent)</td>
@@ -160,6 +166,13 @@ export function Example() {
                 <li><PaperCode>flex</PaperCode> on an empty PaperFlex is a spacer that pushes the siblings after it to the end, as the Usage sample does.</li>
                 <li>A flex child that holds a long line or a scroller needs <PaperCode>minWidth={`{0}`}</PaperCode> to shrink below its content.</li>
                 <li><PaperCode>scrollable</PaperCode> only scrolls when the container has a bounded size, such as <PaperCode>fullHeight</PaperCode> inside a bounded parent.</li>
+            </PaperTextList>
+
+            <PaperText preset="subheader" as="h3" id="stack-when-narrow">Stacking when narrow</PaperText>
+            <PaperTextList>
+                <li>Measures the <PaperCode>PaperFlex</PaperCode> itself, not the viewport, so rows adapt inside split panes, previews and narrow panels alike.</li>
+                <li>Below <PaperCode>PAPER_PANEL_COMPACT_WIDTH</PaperCode> (520px), a <PaperCode>row</PaperCode> or <PaperCode>row-reverse</PaperCode> switches to a column in reading order, stretches children to full width and keeps its <PaperCode>gap</PaperCode>.</li>
+                <li>Ignored when <PaperCode>direction</PaperCode> is <PaperCode>column</PaperCode> or <PaperCode>column-reverse</PaperCode>.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h3" id="resizable">Resizable</PaperText>
@@ -208,6 +221,43 @@ export function Example() {
     <PaperButton>Two</PaperButton>
     <PaperButton>Three</PaperButton>
     <PaperButton>Four</PaperButton>
+</PaperFlex>`}
+            </PaperCode>
+
+            <PaperText preset="subheader" as="h3" id="stacking-row">Row of cards that stacks when narrow</PaperText>
+            <PaperText preset="body" as="p">
+                Add <PaperCode>stackWhenNarrow</PaperCode> so a row of cards becomes a full-width column whenever the container is narrower than 520px.
+            </PaperText>
+            <PaperCard data-docs-demo padding="double" surface="front">
+                <PaperFlex direction="row" gap="full" stackWhenNarrow>
+                    <PaperCard flex padding="full" gap="half" surface="frontest">
+                        <PaperText preset="label">CPU</PaperText>
+                        <PaperText preset="hint">18% across 4 cores</PaperText>
+                    </PaperCard>
+                    <PaperCard flex padding="full" gap="half" surface="frontest">
+                        <PaperText preset="label">Memory</PaperText>
+                        <PaperText preset="hint">3.2 GB of 8 GB used</PaperText>
+                    </PaperCard>
+                    <PaperCard flex padding="full" gap="half" surface="frontest">
+                        <PaperText preset="label">Storage</PaperText>
+                        <PaperText preset="hint">42 GB free on disk</PaperText>
+                    </PaperCard>
+                </PaperFlex>
+            </PaperCard>
+            <PaperCode block language="tsx">
+{`<PaperFlex direction="row" gap="full" stackWhenNarrow>
+    <PaperCard flex padding="full" gap="half" surface="frontest">
+        <PaperText preset="label">CPU</PaperText>
+        <PaperText preset="hint">18% across 4 cores</PaperText>
+    </PaperCard>
+    <PaperCard flex padding="full" gap="half" surface="frontest">
+        <PaperText preset="label">Memory</PaperText>
+        <PaperText preset="hint">3.2 GB of 8 GB used</PaperText>
+    </PaperCard>
+    <PaperCard flex padding="full" gap="half" surface="frontest">
+        <PaperText preset="label">Storage</PaperText>
+        <PaperText preset="hint">42 GB free on disk</PaperText>
+    </PaperCard>
 </PaperFlex>`}
             </PaperCode>
 

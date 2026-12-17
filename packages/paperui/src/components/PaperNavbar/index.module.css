@@ -1,0 +1,49 @@
+.navbar {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+}
+
+.bar {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap);
+    min-height: var(--paper-size-bar);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    min-width: 0;
+    flex-shrink: 1;
+}
+
+/* the links sit after the brand; the actions keep to the bar's end */
+.links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--paper-uigap-half);
+    min-width: 0;
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    margin-inline-start: auto;
+    flex-shrink: 0;
+}
+
+/* on a narrow bar the links open below it, one to a line */
+.menu {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--paper-uigap-onefourth);
+    padding-block: var(--paper-uigap-half);
+    border-top: var(--paper-border-width) solid var(--paper-border);
+}

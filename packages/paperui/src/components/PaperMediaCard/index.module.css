@@ -273,6 +273,7 @@
 
 .footer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--paper-uigap-half);
@@ -285,8 +286,10 @@
 .footerLeft,
 .footerRight {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--paper-uigap-onefourth);
+    min-width: 0;
 }
 
 .cardGroup {

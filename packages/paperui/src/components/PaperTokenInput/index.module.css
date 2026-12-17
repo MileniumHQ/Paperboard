@@ -1,0 +1,136 @@
+/* The box is PaperInput's (its border, notch and label); the editable area
+   inside stands where PaperInput's input does. One line of text makes it a
+   PaperInput's height, and longer text wraps onto more lines. */
+.box {
+    align-items: stretch;
+}
+
+.editable {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    min-height: var(--paper-field-size-medium);
+    padding: calc((var(--paper-field-size-medium) - 1lh) / 2 - var(--paper-border-width)) var(--paper-uigap);
+    border: var(--paper-border-width) solid var(--paper-border);
+    border-radius: var(--paper-control-radius);
+    background: var(--paper-field);
+    color: var(--paper-text);
+    font-family: var(--paper-font-family);
+    font-size: var(--paper-text-size-3);
+    line-height: var(--paper-leading-normal);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    cursor: text;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+    transition: var(--paper-medium-transition) border-color;
+}
+.editable:focus {
+    border-color: var(--paper-border-emphasis);
+}
+.box:has(.editable:focus)::after {
+    height: var(--paper-thickest-border-width);
+}
+.box.labelled .editable {
+    background: transparent;
+    border-color: transparent;
+}
+.box.disabled .editable {
+    color: var(--paper-text-faint);
+    cursor: not-allowed;
+}
+.multiline .editable {
+    min-height: calc(var(--paper-field-size-medium) + 2lh);
+}
+
+/* says what goes in while the field is empty, where its first line is */
+.placeholder {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding: calc((var(--paper-field-size-medium) - 1lh) / 2) var(--paper-uigap);
+    font-family: var(--paper-font-family-rounded);
+    font-size: var(--paper-text-size-3);
+    font-weight: var(--paper-weight-bold);
+    line-height: var(--paper-leading-normal);
+    color: var(--paper-text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+}
+
+/* A token reads as a word of the sentence: the text's font, size and line,
+   tinted behind and in its color, with no border or padding to push its
+   neighbours. It never breaks across lines. */
+.token {
+    padding: 0 var(--paper-uigap-sixth);
+    border-radius: calc(var(--paper-border-radius-half) / 2);
+    background: color-mix(in srgb, var(--paper-token-color) 18%, transparent);
+    color: color-mix(in srgb, var(--paper-token-color), var(--paper-ink-toward) 45%);
+    font-weight: var(--paper-weight-semibold);
+    white-space: nowrap;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    cursor: default;
+}
+/* a token that is no longer one of the options */
+.token.missing {
+    background: transparent;
+    color: var(--paper-text-faint);
+    text-decoration: line-through;
+    text-decoration-color: var(--paper-text-faint);
+}
+
+/* The `{` list */
+.popover {
+    width: min(var(--paper-size-field-wide), calc(100vw - var(--paper-uigap-double)));
+}
+.list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-sixth);
+    max-height: var(--paper-size-panel-height-small);
+    padding: var(--paper-uigap-onefourth);
+    overflow-y: auto;
+}
+.option {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
+    border-radius: var(--paper-border-radius-half);
+    color: var(--paper-text);
+    font-family: var(--paper-font-family);
+    font-size: var(--paper-text-size-2);
+    cursor: pointer;
+}
+.option[aria-selected="true"] {
+    background: color-mix(in srgb, var(--paper-primary) 14%, transparent);
+}
+.optionIcon {
+    flex-shrink: 0;
+    color: var(--paper-text-subtle);
+}
+.optionLabel {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--paper-weight-semibold);
+}
+.optionDescription {
+    flex-shrink: 0;
+    color: var(--paper-text-subtle);
+    font-size: var(--paper-text-size-1);
+}
+.none {
+    padding: var(--paper-uigap-threefourths);
+    color: var(--paper-text-subtle);
+    font-family: var(--paper-font-family);
+    font-size: var(--paper-text-size-2);
+}

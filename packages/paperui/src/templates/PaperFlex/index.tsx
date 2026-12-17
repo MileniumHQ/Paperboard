@@ -17,6 +17,7 @@ import {
 } from "../../contexts/layout";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
+import { createElementNarrow } from "../../utils/elementNarrow";
 
 export type PaperFlexSpacing = PaperSpacing;
 export type PaperFlexGap = PaperFlexSpacing;
@@ -41,6 +42,8 @@ export interface PaperFlexProps
     paddingX?: PaperFlexPadding;
     paddingY?: PaperFlexPadding;
     wrap?: boolean | JSX.CSSProperties["flex-wrap"];
+    /** stacks a row into a full-width column below PAPER_PANEL_COMPACT_WIDTH */
+    stackWhenNarrow?: boolean;
     resizable?: boolean;
     onResize?: (size: { width?: number; height?: number }) => void;
 }
@@ -61,6 +64,7 @@ export function PaperFlex(props: ParentProps<PaperFlexProps>) {
         "paddingX",
         "paddingY",
         "wrap",
+        "stackWhenNarrow",
         "overflow",
         "overflowX",
         "overflowY",
@@ -76,6 +80,7 @@ export function PaperFlex(props: ParentProps<PaperFlexProps>) {
         "height",
         "resizable",
         "onResize",
+        "ref",
         "class",
         "classList",
         "style",
@@ -88,6 +93,19 @@ export function PaperFlex(props: ParentProps<PaperFlexProps>) {
 
     const isRow = () =>
         local.direction === "row" || local.direction === "row-reverse";
+
+    const stacked = createElementNarrow(
+        () => containerRef,
+        () => Boolean(local.stackWhenNarrow) && isRow(),
+    );
+
+    const effectiveDirection = () =>
+        stacked() ? "column" : local.direction || "column";
+
+    const assignRef = (el: HTMLDivElement) => {
+        containerRef = el;
+        if (typeof local.ref === "function") local.ref(el);
+    };
 
     // a drag still going when this unmounts takes its window listeners with it
     let endDrag: (() => void) | undefined;
@@ -178,8 +196,10 @@ export function PaperFlex(props: ParentProps<PaperFlexProps>) {
             // the hidden attribute hides it, as it would any element: the
             // inline display would otherwise win over the browser's own rule
             display: props.hidden ? "none" : "flex",
-            "flex-direction": local.direction || "column",
-            "align-items": local.align ?? (local.center ? CENTER : undefined),
+            "flex-direction": effectiveDirection(),
+            "align-items": stacked()
+                ? "stretch"
+                : local.align ?? (local.center ? CENTER : undefined),
             "justify-content":
                 local.justify ?? (local.center ? CENTER : undefined),
             "flex-wrap":
@@ -226,7 +246,7 @@ export function PaperFlex(props: ParentProps<PaperFlexProps>) {
     const layoutContextValue: PaperLayoutContextValue = {
         // read when used, so children follow a direction that changes
         get direction() {
-            return local.direction || "column";
+            return effectiveDirection();
         },
         parentIsFlex: true,
     };
@@ -234,7 +254,7 @@ export function PaperFlex(props: ParentProps<PaperFlexProps>) {
     return (
         <PaperLayoutContext.Provider value={layoutContextValue}>
             <div
-                ref={containerRef}
+                ref={assignRef}
                 {...rest}
                 class={cx(styles.PaperFlex, local.class)}
                 classList={local.classList}

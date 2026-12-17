@@ -11,11 +11,11 @@ import { onComputer, setUnsavedChanges } from "@mileniumhq/paperapi";
 import {
     PaperButton,
     PaperContextMenuItem,
+    PaperEditorBar,
     PaperEffect,
     PaperError,
     PaperFlex,
     PaperIcon,
-    PaperMenuBar,
     PaperMenuBarMenu,
     PaperModal,
     PaperPresence,
@@ -48,7 +48,8 @@ import { Console } from "./Console";
 import { blocksOn, type Notice } from "./bridge";
 import { PANEL_ID, PANEL_NAME, blocksContract, type SavedFlows } from "./panel";
 import { autoStart, createRunsOn, switchFailed, type PlacedProject, type ProjectsState } from "./projects/state";
-import { DeleteProjectModal, ProjectNameField, RenameProjectModal } from "./projects/ProjectDialogs";
+import { DeleteProjectModal, RenameProjectModal } from "./projects/ProjectDialogs";
+import { MAX_PROJECT_NAME } from "./lib/projects";
 import { NewProjectModal } from "./projects/NewProjectModal";
 import { createFileActions } from "./FileActions";
 import { askNamed, askSecret, BlocklyDialogs } from "./BlocklyDialogs";
@@ -550,63 +551,65 @@ export default function Editor(props: {
 
     return (
         <PaperFlex direction="column" fullWidth fullHeight>
-            <div class={styles.topbar}>
-                <PaperFlex direction="row" align="center" gap="half" padding="half" background="surface" fullWidth>
+            <PaperEditorBar
+                class={styles.topbar}
+                name={props.project().name}
+                nameLabel={t("projectDialogs.nameLabel")}
+                maxLength={MAX_PROJECT_NAME}
+                onRename={(name) => props.projects.rename(props.project(), name)}
+                start={
                     <Show when={!hostBars()}>
                         <PaperButton icon variant="text" title={t("common.allProjects")} aria-label={t("common.allProjects")} disabled={working()} onClick={() => void goHome()}>
                             <PaperIcon>arrow_back</PaperIcon>
                         </PaperButton>
                     </Show>
-                    <PaperFlex direction="column" align="flex-start" gap="onefourth">
-                        <PaperFlex direction="row" align="center" gap="half">
-                            <ProjectNameField
-                                name={props.project().name}
-                                onRename={(name) => props.projects.rename(props.project(), name)}
-                                onFailed={(err) => showError(t("projectDialogs.renameFailed"), err)}
-                            />
-                            {/* where it runs, as its card says: with one computer there's nowhere else */}
-                            <Show when={props.projects.several()}>
-                                <PaperFlex direction="row" align="center" gap="onefourth" title={t("editor.runsOn", { computer: props.project().computerName })}>
-                                    <PaperIcon symbol={props.project().computerIcon} />
-                                    <PaperText preset="section">{props.project().computerName}</PaperText>
-                                </PaperFlex>
-                            </Show>
+                }
+                beside={
+                    /* where it runs, as its card says: with one computer there's nowhere else */
+                    <Show when={props.projects.several()}>
+                        <PaperFlex direction="row" align="center" gap="onefourth" title={t("editor.runsOn", { computer: props.project().computerName })}>
+                            <PaperIcon symbol={props.project().computerIcon} />
+                            <PaperText preset="section">{props.project().computerName}</PaperText>
                         </PaperFlex>
-                        <PaperMenuBar aria-label={props.project().name}>
-                            <PaperMenuBarMenu label={t("editor.projectMenu")} size="tiny">
-                                <PaperContextMenuItem icon="add" disabled={working()} onClick={() => setCreating(true)}>
-                                    {t("home.newProject")}
-                                </PaperContextMenuItem>
-                                <PaperContextMenuItem icon="file_copy" disabled={working() || !ready()} onClick={() => void copyProject()}>
-                                    {t("common.makeCopy")}
-                                </PaperContextMenuItem>
-                                <PaperContextMenuItem icon="edit" onClick={() => setRenaming(true)}>
-                                    {t("common.rename")}
-                                </PaperContextMenuItem>
-                                <PaperSeparator role="separator" />
-                                <PaperContextMenuItem icon="delete" danger onClick={() => setDeleting(true)}>
-                                    {t("common.delete")}
-                                </PaperContextMenuItem>
-                            </PaperMenuBarMenu>
-                            <PaperMenuBarMenu label={t("editor.fileMenu")} size="tiny">
-                                <PaperContextMenuItem icon="file_export" disabled={file.busy() || !flows.loaded()} onClick={() => void file.exportFlows()}>
-                                    {t("editor.export")}
-                                </PaperContextMenuItem>
-                                <PaperContextMenuItem icon="file_open" disabled={file.busy() || !flows.loaded()} onClick={() => void file.importFlows()}>
-                                    {t("editor.import")}
-                                </PaperContextMenuItem>
-                            </PaperMenuBarMenu>
-                            <PaperMenuBarMenu label={t("editor.backupMenu")} size="tiny">
-                                <PaperContextMenuItem icon="backup" disabled={file.busy()} onClick={() => void file.createBackup()}>
-                                    {t("editor.createBackup")}
-                                </PaperContextMenuItem>
-                                <PaperContextMenuItem icon="settings_backup_restore" disabled={file.busy()} onClick={() => void file.openLoad()}>
-                                    {t("editor.loadBackup")}
-                                </PaperContextMenuItem>
-                            </PaperMenuBarMenu>
-                        </PaperMenuBar>
-                    </PaperFlex>
-                    <PaperFlex direction="row" align="center" justify="flex-end" gap="full" paddingX="half" fullWidth>
+                    </Show>
+                }
+                menus={
+                    <>
+                        <PaperMenuBarMenu label={t("editor.projectMenu")}>
+                            <PaperContextMenuItem icon="add" disabled={working()} onClick={() => setCreating(true)}>
+                                {t("home.newProject")}
+                            </PaperContextMenuItem>
+                            <PaperContextMenuItem icon="file_copy" disabled={working() || !ready()} onClick={() => void copyProject()}>
+                                {t("common.makeCopy")}
+                            </PaperContextMenuItem>
+                            <PaperContextMenuItem icon="edit" onClick={() => setRenaming(true)}>
+                                {t("common.rename")}
+                            </PaperContextMenuItem>
+                            <PaperSeparator role="separator" />
+                            <PaperContextMenuItem icon="delete" danger onClick={() => setDeleting(true)}>
+                                {t("common.delete")}
+                            </PaperContextMenuItem>
+                        </PaperMenuBarMenu>
+                        <PaperMenuBarMenu label={t("editor.fileMenu")}>
+                            <PaperContextMenuItem icon="file_export" disabled={file.busy() || !flows.loaded()} onClick={() => void file.exportFlows()}>
+                                {t("editor.export")}
+                            </PaperContextMenuItem>
+                            <PaperContextMenuItem icon="file_open" disabled={file.busy() || !flows.loaded()} onClick={() => void file.importFlows()}>
+                                {t("editor.import")}
+                            </PaperContextMenuItem>
+                        </PaperMenuBarMenu>
+                        <PaperMenuBarMenu label={t("editor.backupMenu")}>
+                            <PaperContextMenuItem icon="backup" disabled={file.busy()} onClick={() => void file.createBackup()}>
+                                {t("editor.createBackup")}
+                            </PaperContextMenuItem>
+                            <PaperContextMenuItem icon="settings_backup_restore" disabled={file.busy()} onClick={() => void file.openLoad()}>
+                                {t("editor.loadBackup")}
+                            </PaperContextMenuItem>
+                        </PaperMenuBarMenu>
+                    </>
+                }
+                end={
+                    <>
                         <label>
                             <PaperFlex direction="row" align="center" gap="half">
                                 <PaperToggle
@@ -637,9 +640,9 @@ export default function Editor(props: {
                                 </PaperButton>
                             </PaperEffect>
                         </PaperFlex>
-                    </PaperFlex>
-                </PaperFlex>
-            </div>
+                    </>
+                }
+            />
             <file.LoadBackupModal />
             <PaperModal
                 open={leaving() !== null}

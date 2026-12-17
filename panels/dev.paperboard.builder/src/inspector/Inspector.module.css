@@ -1,0 +1,41 @@
+/* the selected node's name heads its settings, ruled off from them */
+.header {
+    border-bottom: var(--paper-border-width) solid var(--paper-border);
+}
+
+/* the component's icon on a soft tile, as the library shows it */
+.badge {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: var(--paper-field-size-small);
+    height: var(--paper-field-size-small);
+    border-radius: var(--paper-border-radius-half);
+    background: var(--paper-surface-element);
+    color: var(--paper-text-subtle);
+}
+
+.settings {
+    padding-bottom: var(--paper-uigap-double);
+}
+
+/* the Image setting's picture, in its own shape: a tall one stops at a
+   tile's height, letterboxed on the element ground */
+.image {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: var(--paper-size-card-min);
+    object-fit: contain;
+}
+
+.dropIcon {
+    font-size: var(--paper-icon-size-xlarge);
+}
+
+/* the picture is still on its way: a picture's room, with its sign */
+.imageWaiting {
+    aspect-ratio: 16 / 9; /* paper-literal-ok: a picture's shape, not a size */
+    width: 100%;
+    color: var(--paper-text-subtle);
+}

@@ -1,0 +1,13 @@
+/* the value it reads, then how it compares and to what */
+.condition {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-half);
+    min-width: 0;
+}
+
+.compare {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--paper-uigap-half);
+}

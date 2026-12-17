@@ -248,8 +248,11 @@ export class PaperCraneEngine {
         const dir = this.resolveSecureTargetPath(targetPath, appId);
         const names = (await fs.promises.readdir(dir)).filter((name) => !isUploadPart(name) && !isWriteFileAtomicTemp(name));
         const listed = await Promise.all(names.map(async (name): Promise<ListedFileEntry | null> => {
-            // quiet: one that went meanwhile isn't listed
-            const stat = await fs.promises.lstat(path.join(dir, name)).catch(() => null);
+            const stat = await fs.promises.lstat(path.join(dir, name)).catch((err: unknown) => {
+                // quiet: one that went meanwhile isn't listed; any other failure is the listing's
+                if (isMissingPathError(err)) return null;
+                throw err;
+            });
             if (!stat || (!stat.isFile() && !stat.isDirectory())) return null;
             return { name, kind: stat.isDirectory() ? "folder" : "file", size: stat.isDirectory() ? 0 : stat.size, modified: stat.mtimeMs };
         }));

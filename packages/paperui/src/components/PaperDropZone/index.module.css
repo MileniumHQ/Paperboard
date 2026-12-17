@@ -1,0 +1,107 @@
+.PaperDropZone {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.press {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--paper-uigap-half);
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: var(--paper-uigap-double) var(--paper-uigap);
+    border: var(--paper-border-width) dashed var(--paper-border);
+    border-radius: var(--paper-border-radius);
+    background: transparent;
+    color: var(--paper-text-subtle);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+    overflow: hidden;
+    transition:
+        border-color var(--paper-short-transition),
+        background-color var(--paper-short-transition),
+        color var(--paper-short-transition);
+}
+
+.press:focus-visible {
+    outline: var(--paper-focus-ring);
+    outline-offset: var(--paper-focus-offset);
+}
+
+@media (hover: hover) {
+    .press:hover {
+        border-color: var(--paper-primary);
+        color: var(--paper-primary);
+    }
+}
+
+/* a file held over it: it takes it */
+.over .press {
+    border-color: var(--paper-primary);
+    background: color-mix(in srgb, var(--paper-primary) 8%, transparent);
+    color: var(--paper-primary);
+}
+
+.filled .press {
+    padding: 0;
+    border-style: solid;
+    background: var(--paper-surface-element);
+}
+
+.filled.over .press {
+    outline: var(--paper-focus-ring);
+    outline-offset: calc(var(--paper-border-width) * -1);
+}
+
+/* over what fills it, on hover or with a file held over it: what a press or a drop does */
+.scrim {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: var(--paper-uigap);
+    background: color-mix(in srgb, var(--paper-surface) 75%, transparent);
+    color: var(--paper-text);
+    opacity: 0;
+    transition: opacity var(--paper-short-transition);
+}
+
+.over .scrim,
+.press:focus-visible .scrim {
+    opacity: 1;
+}
+
+@media (hover: hover) {
+    .press:hover .scrim {
+        opacity: 1;
+    }
+}
+
+/* on a chip of the surface, so a quiet (text) button reads over any picture */
+.actions {
+    position: absolute;
+    top: var(--paper-uigap-half);
+    right: var(--paper-uigap-half);
+    display: flex;
+    gap: var(--paper-uigap-onefourth);
+    padding: var(--paper-uigap-onefourth);
+    border-radius: var(--paper-border-radius-pill);
+    background: var(--paper-surface);
+    box-shadow: var(--paper-element-shadow);
+}
+
+.busy {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: var(--paper-border-radius);
+    background: color-mix(in srgb, var(--paper-surface) 60%, transparent);
+}

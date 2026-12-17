@@ -9,7 +9,7 @@
     display: inline;
     font-weight: var(--paper-weight-semibold);
     margin: 0;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     -webkit-user-select: text;
     user-select: text;
 }
@@ -55,6 +55,7 @@
     background: var(--paper-surface);
     color: var(--paper-text);
     display: block;
+    box-sizing: border-box;
     width: 100%;
     overflow-x: auto;
     margin: 0;

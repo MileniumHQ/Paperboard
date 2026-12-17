@@ -1,0 +1,74 @@
+.PaperColorPicker {
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-threefourths);
+    min-width: 0;
+}
+
+/* saturation left to right, brightness bottom to top, over the hue at full strength */
+.area {
+    position: relative;
+    height: calc(var(--paper-control-size-large) * 3);
+    border-radius: var(--paper-border-radius-half);
+    background:
+        linear-gradient(to top, black, transparent),
+        linear-gradient(to right, white, var(--color-picker-hue));
+    cursor: crosshair;
+    touch-action: none;
+    outline: none;
+}
+
+/* the hues in order, red at both ends */
+.hue {
+    position: relative;
+    height: var(--paper-uigap);
+    border-radius: var(--paper-border-radius-pill);
+    background: linear-gradient(to right, hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%));
+    cursor: pointer;
+    touch-action: none;
+    outline: none;
+}
+
+/* a ring in the color it sits on, readable over light and dark */
+.thumb {
+    position: absolute;
+    top: 50%;
+    width: var(--paper-icon-size-small);
+    height: var(--paper-icon-size-small);
+    box-sizing: border-box;
+    border: var(--paper-thick-border-width) solid var(--paper-on-color);
+    border-radius: var(--paper-border-radius-pill);
+    box-shadow: 0 0 0 var(--paper-border-width) var(--paper-scrim), var(--paper-element-shadow);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+@media (hover: hover) {
+    .area:focus-visible,
+    .hue:focus-visible {
+        outline: var(--paper-focus-ring);
+        outline-offset: var(--paper-focus-offset);
+    }
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+}
+
+.preview {
+    flex-shrink: 0;
+    width: var(--paper-field-size-small);
+    height: var(--paper-field-size-small);
+    border-radius: var(--paper-control-radius);
+    box-shadow: inset 0 0 0 var(--paper-border-width) var(--paper-border);
+}
+
+.swatches {
+    display: flex;
+    flex-wrap: wrap;
+    /* room for each chip's selection ring */
+    gap: var(--paper-uigap-half);
+    padding: var(--paper-uigap-onefourth);
+}

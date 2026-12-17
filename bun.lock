@@ -267,6 +267,22 @@
         "vite-plugin-solid": "^2.11.16",
       },
     },
+    "panels/dev.paperboard.builder": {
+      "name": "dev.paperboard.builder",
+      "dependencies": {
+        "@mileniumhq/paperapi": "workspace:*",
+        "@mileniumhq/paperui": "workspace:*",
+        "solid-js": "^1.9.19",
+      },
+      "devDependencies": {
+        "@types/node": "^24.19.2",
+        "shotkit": "workspace:*",
+        "testkit": "workspace:*",
+        "typescript": "~6.0.3",
+        "vite": "^8.3.8",
+        "vite-plugin-solid": "^2.11.16",
+      },
+    },
     "panels/dev.paperboard.drive": {
       "name": "dev.paperboard.drive",
       "dependencies": {
@@ -1083,6 +1099,8 @@
     "dev.paperboard.blocks": ["dev.paperboard.blocks@workspace:panels/dev.paperboard.blocks"],
 
     "dev.paperboard.botcreator": ["dev.paperboard.botcreator@workspace:panels/dev.paperboard.botcreator"],
+
+    "dev.paperboard.builder": ["dev.paperboard.builder@workspace:panels/dev.paperboard.builder"],
 
     "dev.paperboard.drive": ["dev.paperboard.drive@workspace:panels/dev.paperboard.drive"],
 

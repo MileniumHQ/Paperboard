@@ -13,6 +13,8 @@ export interface PaperEffectProps extends JSX.HTMLAttributes<HTMLDivElement> {
     disabled?: boolean;
     /** fills its row or grid cell, and the control it lifts fills it too */
     fullWidth?: boolean;
+    /** a surface that isn't pressed, like a card: its depth, without the hover and press */
+    still?: boolean;
 }
 
 export function PaperEffect(props: PaperEffectProps) {
@@ -21,6 +23,7 @@ export function PaperEffect(props: PaperEffectProps) {
         "variant",
         "disabled",
         "fullWidth",
+        "still",
         "class",
         "classList",
         "children",
@@ -40,6 +43,7 @@ export function PaperEffect(props: PaperEffectProps) {
             isColorless() ? styles.colorless : "",
             local.disabled ? styles.disabled : "",
             local.fullWidth ? styles.fullWidth : "",
+            local.still ? styles.still : "",
             local.class,
         );
 
@@ -48,7 +52,7 @@ export function PaperEffect(props: PaperEffectProps) {
     // feels nothing
     let pressed: number | null = null;
     const onPress = (e: PointerEvent) => {
-        pressed = e.pointerType === "touch" ? e.pointerId : null;
+        pressed = e.pointerType === "touch" && !local.still ? e.pointerId : null;
     };
     const onRelease = (e: PointerEvent) => {
         if (pressed !== e.pointerId) return;

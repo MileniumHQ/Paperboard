@@ -132,6 +132,7 @@ type PaperTokens = Record<string, string | number>;`}
             <PaperText preset="body" as="p">
                 Leave <PaperCode>theme</PaperCode> unset in a panel. Set it only when the interface must stay in one mode.
                 Menus, dialogs and popovers open at the end of the page, outside the provider's root, and still take its theme.
+                A provider inside another can set its own <PaperCode>theme</PaperCode> for its part of the page only, such as the page being edited in an editor.
             </PaperText>
 
             <PaperText preset="subheader" as="h3" id="tokens">Tokens</PaperText>
