@@ -44,6 +44,11 @@ export default function BuilderDoc() {
                 On a page or card, set <b>Spacing</b> to <b>Tight</b>, <b>Normal</b> or <b>Roomy</b>, and choose <b>Align</b> and <b>Background</b>.
                 Some components have extra options under <b>More settings</b>.
             </PaperText>
+            <PaperText preset="body" as="p">
+                To undo a change, press <PaperKbd>Ctrl</PaperKbd> + <PaperKbd>Z</PaperKbd> (<PaperKbd>Cmd</PaperKbd> + <PaperKbd>Z</PaperKbd> on a Mac), or select <b>Undo</b> in the <b>Edit</b> menu.
+                To redo it, press <PaperKbd>Ctrl</PaperKbd> + <PaperKbd>Y</PaperKbd> (<PaperKbd>Cmd</PaperKbd> + <PaperKbd>Shift</PaperKbd> + <PaperKbd>Z</PaperKbd> on a Mac).
+                Undo works until you leave the site, and covers its pages and <b>Styling</b> too.
+            </PaperText>
 
             <PaperText preset="subheader" as="h2" id="values">Show a value from Blocks</PaperText>
             <PaperTextList ordered>

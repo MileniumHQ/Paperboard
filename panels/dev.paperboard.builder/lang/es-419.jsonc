@@ -105,7 +105,7 @@
         "name": "Nombre de la página",
         "delete": "Eliminar página",
         "deleteAsk": "¿Eliminar “{name}”?",
-        "deleteHint": "Se eliminará la página con todo lo que tiene. No se puede deshacer.",
+        "deleteHint": "Se eliminará la página con todo lo que tiene.",
         "createFailed": "No se pudo crear una página",
         "renameFailed": "No se pudo cambiar el nombre de la página",
         "deleteFailed": "No se pudo eliminar la página",
@@ -326,6 +326,8 @@
         "publishSoon": "Publicar llegará pronto",
         "publishSoonHint": "Mientras tanto, la vista previa muestra la página tal como la verán los visitantes.",
         "selectParent": "Seleccionar el contenedor",
+        "undo": "Deshacer",
+        "redo": "Rehacer",
         "escapeKey": "Esc",
         "deleteKey": "Supr",
         "menu": {

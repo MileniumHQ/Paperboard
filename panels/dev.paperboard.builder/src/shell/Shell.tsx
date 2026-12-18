@@ -1,13 +1,14 @@
 // The frame around the editor of one site: the top bar over what edits it
 // (the children), with the site's pages and what can be done to them given
-// to everything inside (the top bar's menus, the library's Pages list).
-// While the site loads it says so, and why when it can't.
+// to everything inside (the top bar's menus, the library's Pages list),
+// and the undo keys. While the site loads it says so, and why when it can't.
 import { Match, Switch, type JSX } from "solid-js";
 import { PaperError, PaperFlex, PaperLoader } from "@mileniumhq/paperui";
 import { useEditor } from "../editor";
 import type { PlacedSite } from "../sites/state";
 import { createPageActions, PageActionsContext } from "./pages";
 import { createDeleteConfirm } from "./DeleteConfirm";
+import { useUndoKeys } from "./keys";
 import { createRenamePage } from "./PageDialogs";
 import { TopBar } from "./TopBar";
 import { t } from "../lang";
@@ -23,6 +24,7 @@ export function Shell(props: {
     children: JSX.Element;
 }) {
     const editor = useEditor();
+    useUndoKeys(editor);
     const deleteConfirm = createDeleteConfirm({
         ask: (name) => t("pages.deleteAsk", { name }),
         hint: () => t("pages.deleteHint"),

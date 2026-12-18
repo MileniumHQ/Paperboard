@@ -1,9 +1,11 @@
 // The editor store's saves: a change of a page or of the site shows at once,
 // saves run in the order they were made, a failed save puts the last saved
 // site back and says so and calls off its renames, a late load from before a
-// change is dropped, a deleted page gives way to the one beside it, and a
-// preview shows without saving.
-import { describe, expect, it, mock } from "bun:test";
+// change is dropped, a deleted page gives way to the one beside it, a
+// preview shows without saving, and changes undo and redo: typing in one
+// field as one change, a value's rename back, and none once the site
+// changed under them.
+import { afterEach, describe, expect, it, mock, setSystemTime } from "bun:test";
 import { createEffect, createRoot, createSignal, on, type Accessor } from "solid-js";
 import type { KeyedState } from "@mileniumhq/paperapi";
 import * as headless from "@mileniumhq/paperui/headless";
@@ -18,7 +20,7 @@ mock.module("@mileniumhq/paperui/headless", () => ({
         return "";
     },
 }));
-const { createEditor } = await import("../src/editor/store");
+const { createEditor, MERGE_PAUSE_MS } = await import("../src/editor/store");
 const { addPage, createDocument, createNode, createPage, insertNode, removeNode, removePage } = await import("../src/lib/document");
 
 /** A call the service has been asked, held open until the test answers it. */
@@ -366,6 +368,137 @@ describe("the editor", () => {
             await until(() => !editor.unsaved());
             await Promise.resolve();
             expect(settled).toBe(true);
+        });
+    });
+});
+
+describe("undo", () => {
+    afterEach(() => setSystemTime());
+
+    /** Answers the save out now, and waits until nothing is left saving. */
+    const land = async (s: ReturnType<typeof service>, editor: ReturnType<typeof createEditor>) => {
+        const save = await s.saves.next();
+        save.resolve();
+        await until(() => !editor.unsaved());
+        return save.input;
+    };
+    const named = (...names: string[]) => (doc: PageDocument): PageDocument => ({ ...doc, values: names.map((name) => ({ name, type: "number" as const })) });
+
+    it("takes a change back and makes it again, saving each, on the page it was made on", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            expect(editor.canUndo()).toBe(false);
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
+            await land(s, editor);
+            editor.open("p2");
+            expect(editor.canUndo()).toBe(true);
+
+            editor.undo();
+            expect(editor.page()).toBe("p1");
+            expect(count(editor.document())).toBe(0);
+            expect(editor.canUndo()).toBe(false);
+            expect(editor.canRedo()).toBe(true);
+            expect(count(p1((await land(s, editor)).document))).toBe(0);
+
+            editor.open("p2");
+            editor.redo();
+            expect(editor.page()).toBe("p1");
+            expect(count(editor.document())).toBe(1);
+            expect(count(p1((await land(s, editor)).document))).toBe(1);
+
+            // a new change after an undo: what was undone can't be made again
+            editor.undo();
+            await land(s, editor);
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
+            await land(s, editor);
+            expect(editor.canRedo()).toBe(false);
+            expect(editor.canUndo()).toBe(true);
+        });
+    });
+
+    it("takes typing in one field back as one change; a pause or another field starts a new one", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            const start = Date.parse("2026-12-17T12:00:00Z");
+            setSystemTime(start);
+            editor.apply(named("C"), "field");
+            setSystemTime(start + 100);
+            editor.apply(named("Co"), "field");
+            setSystemTime(start + 200);
+            editor.apply(named("Count"), "field");
+            // a pause, then more typing
+            setSystemTime(start + 200 + MERGE_PAUSE_MS);
+            editor.apply(named("Counts"), "field");
+            // straight on in another field
+            editor.apply(named("Counts", "Total"), "other");
+
+            editor.undo();
+            expect(editor.document()?.values.map((v) => v.name)).toEqual(["Counts"]);
+            editor.undo();
+            expect(editor.document()?.values.map((v) => v.name)).toEqual(["Count"]);
+            editor.undo();
+            expect(editor.document()?.values).toEqual([]);
+            expect(editor.canUndo()).toBe(false);
+            editor.redo();
+            expect(editor.document()?.values.map((v) => v.name)).toEqual(["Count"]);
+            // typing on in the field the redo uncovered starts a change of its own
+            editor.apply(named("Counted"), "field");
+            editor.undo();
+            expect(editor.document()?.values.map((v) => v.name)).toEqual(["Count"]);
+        });
+    });
+
+    it("keeps nothing to undo when typing ends where it began", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            editor.apply(named("C"), "field");
+            editor.apply(named(), "field");
+            expect(editor.canUndo()).toBe(false);
+        });
+    });
+
+    it("renames a value back when its rename is undone, so what Blocks set follows it", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            editor.apply(named("Count"));
+            await land(s, editor);
+            editor.renameValue("Count", "Total");
+            expect((await land(s, editor)).renamed).toEqual([{ page: "p1", from: "Count", to: "Total" }]);
+            editor.undo();
+            expect(editor.document()?.values.map((v) => v.name)).toEqual(["Count"]);
+            expect((await land(s, editor)).renamed).toEqual([{ page: "p1", from: "Total", to: "Count" }]);
+            editor.redo();
+            expect((await land(s, editor)).renamed).toEqual([{ page: "p1", from: "Count", to: "Total" }]);
+        });
+    });
+
+    it("forgets what it could undo once the site changes under it, but not when it is read again unchanged", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
+            const saved = (await land(s, editor)).document;
+            // read again as it was saved: the history stands
+            s.changed();
+            (await s.loads.next()).resolve(structuredClone(saved));
+            await Promise.resolve();
+            expect(editor.canUndo()).toBe(true);
+            // another window added a page
+            s.changed();
+            (await s.loads.next()).resolve(addPage(structuredClone(saved), createPage("Three")));
+            await until(() => editor.site()?.pages.length === 3);
+            expect(editor.canUndo()).toBe(false);
+        });
+    });
+
+    it("forgets what it could undo when a save fails and the site goes back", async () => {
+        const s = service();
+        setErrors([]);
+        await opened(s, async (editor) => {
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
+            (await s.saves.next()).reject(new Error("disk full"));
+            await until(() => errors().length > 0);
+            expect(count(editor.document())).toBe(0);
+            expect(editor.canUndo()).toBe(false);
         });
     });
 });

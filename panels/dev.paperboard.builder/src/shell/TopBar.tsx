@@ -23,6 +23,7 @@ import { useEditor } from "../editor";
 import { deleteSelected, parentOfSelected, selectParent } from "../editor/selection";
 import type { PlacedSite } from "../sites/state";
 import { MAX_SITE_NAME } from "../lib/contract";
+import { keyName, redoKey } from "./keys";
 import { usePageActions } from "./pages";
 import { DEVICES, device, previewing, setDevice, setPreviewing } from "./view";
 import { t } from "../lang";
@@ -93,6 +94,13 @@ export function TopBar(props: {
                         </PaperContextMenuItem>
                     </PaperMenuBarMenu>
                     <PaperMenuBarMenu label={t("shell.menu.edit")}>
+                        <PaperContextMenuItem icon="undo" shortcut={keyName("Z")} disabled={!open() || previewing() || !editor.canUndo()} onClick={() => editor.undo()}>
+                            {t("shell.undo")}
+                        </PaperContextMenuItem>
+                        <PaperContextMenuItem icon="redo" shortcut={redoKey()} disabled={!open() || previewing() || !editor.canRedo()} onClick={() => editor.redo()}>
+                            {t("shell.redo")}
+                        </PaperContextMenuItem>
+                        <PaperSeparator role="separator" />
                         <PaperContextMenuItem icon="arrow_upward" shortcut={t("shell.escapeKey")} disabled={!canEdit()} onClick={() => selectParent(editor)}>
                             {t("shell.selectParent")}
                         </PaperContextMenuItem>

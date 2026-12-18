@@ -59,7 +59,8 @@ function NodeSettings(props: { id: string }) {
                 const more = spec.props.filter((prop) => prop.more);
 
                 const change = (key: string, value: PropValue) => (doc: PageDocument) => updateNode(doc, props.id, { props: { [key]: value } });
-                const set = (key: string) => (value: PropValue) => editor.apply(change(key, value));
+                // typing in a field undoes as one change
+                const set = (key: string) => (value: PropValue) => editor.apply(change(key, value), `${props.id}:${key}`);
                 const show = (key: string) => (value: PropValue) => preview.show(change(key, value));
                 const initial = spec.defaults();
                 const control = (prop: PropSpec) => (
@@ -128,7 +129,7 @@ function NodeSettings(props: { id: string }) {
                                     onInput={(e) => {
                                         const event = e.currentTarget.value;
                                         // only spaces is no event: the service refuses a blank one
-                                        editor.apply((doc) => updateNode(doc, props.id, { event: event.trim() === "" ? null : event }));
+                                        editor.apply((doc) => updateNode(doc, props.id, { event: event.trim() === "" ? null : event }), `${props.id}:event`);
                                     }}
                                 />
                             </Section>

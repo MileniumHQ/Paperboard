@@ -108,7 +108,7 @@
         "name": "Page name",
         "delete": "Delete page",
         "deleteAsk": "Delete “{name}”?",
-        "deleteHint": "The page and everything on it will be deleted. This can't be undone.",
+        "deleteHint": "The page and everything on it will be deleted.",
         "createFailed": "Couldn't make a page",
         "renameFailed": "Couldn't rename the page",
         "deleteFailed": "Couldn't delete the page",
@@ -354,6 +354,8 @@
         "publishSoon": "Publishing is coming soon",
         "publishSoonHint": "Until then, Preview shows the page the way visitors will see it.",
         "selectParent": "Select parent",
+        "undo": "Undo",
+        "redo": "Redo",
         // keys as the menus name them
         "escapeKey": "Esc",
         "deleteKey": "Del",

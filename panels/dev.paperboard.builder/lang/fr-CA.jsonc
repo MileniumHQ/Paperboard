@@ -105,7 +105,7 @@
         "name": "Nom de la page",
         "delete": "Supprimer la page",
         "deleteAsk": "Supprimer « {name} »?",
-        "deleteHint": "La page et tout ce qu’elle contient seront supprimés. Cette action est irréversible.",
+        "deleteHint": "La page et tout ce qu’elle contient seront supprimés.",
         "createFailed": "Impossible de créer une page",
         "renameFailed": "Impossible de renommer la page",
         "deleteFailed": "Impossible de supprimer la page",
@@ -326,6 +326,8 @@
         "publishSoon": "La publication arrive bientôt",
         "publishSoonHint": "D’ici là, l’aperçu montre la page telle que les visiteurs la verront.",
         "selectParent": "Sélectionner le conteneur",
+        "undo": "Annuler",
+        "redo": "Rétablir",
         "escapeKey": "Échap",
         "deleteKey": "Suppr",
         "menu": {

@@ -7,10 +7,12 @@
 // saving until it is applied or dropped. A value renamed goes to the service
 // with the save of the site that renamed it, so what Blocks set it to moves
 // with it. A change drops any read already out, which would answer from
-// before it.
+// before it. Each change is kept, so it can be undone and redone; a run of
+// changes to one field (typing in it) is kept as one. The history goes
+// when the site changes under it: a save that failed, or another window.
 import { batch, createEffect, createMemo, createRoot, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
 import { SerialQueue, type KeyedState } from "@mileniumhq/paperapi";
-import { createLatest, createSavedValue, createStateSignal, keepUnchanged, showError } from "@mileniumhq/paperui/headless";
+import { createLatest, createSavedValue, createStateSignal, keepUnchanged, sameData, showError } from "@mileniumhq/paperui/headless";
 import type { PageDocument, PageStyle, SiteDocument, SitePage, ValueData } from "../lib/contract";
 import { changePage, findNode, findPage, renameValue } from "../lib/document";
 import { t } from "../lang";
@@ -47,6 +49,24 @@ export interface EditorService {
     values: KeyedState<Record<string, ValueData>>;
 }
 
+/** How long a run of changes to one field may pause and still be undone as one. */
+export const MERGE_PAUSE_MS = 1000;
+/** How many changes are kept to undo. */
+const KEPT = 100;
+
+/** A change kept to undo: the site before and after it, and the page it was made on. */
+interface Step {
+    before: SiteDocument;
+    after: SiteDocument;
+    page: string | undefined;
+    /** the values it renamed, in order */
+    renamed: Rename[];
+    /** what it changed, when changes to the same thing may join it */
+    merge?: string;
+    /** when it was last joined, for MERGE_PAUSE_MS */
+    at: number;
+}
+
 export interface Editor {
     /** the site's document as it shows now, saved or saving; undefined while it loads or failed to */
     site: Accessor<SiteDocument | undefined>;
@@ -64,17 +84,28 @@ export interface Editor {
     style: Accessor<PageStyle | undefined>;
     /**
      * Changes the open page: `change` is a pure lib/document.ts function of
-     * its document as it shows now. Saved as `applySite` saves. Throws when
-     * the site hasn't loaded, or what `change` throws.
+     * its document as it shows now. Saved and kept to undo as `applySite`
+     * does. Throws when the site hasn't loaded, or what `change` throws.
      */
-    apply(change: PageChange): void;
+    apply(change: PageChange, merge?: string): void;
     /**
      * Changes the site: `change` is a pure function of it as it shows now.
      * The result shows at once and is saved after the saves before it; a
-     * failed save shows an error and puts the last saved site back. Throws
-     * when the site hasn't loaded, or what `change` throws.
+     * failed save shows an error and puts the last saved site back. It can
+     * be undone, together with the change before it when both name the same
+     * `merge` (what they change, such as one field of one node) and follow
+     * within MERGE_PAUSE_MS. Throws when the site hasn't loaded, or what
+     * `change` throws.
      */
-    applySite(change: SiteChange): void;
+    applySite(change: SiteChange, merge?: string): void;
+    /** there is a change to undo */
+    canUndo: Accessor<boolean>;
+    /** there is an undone change to make again */
+    canRedo: Accessor<boolean>;
+    /** Takes back the last change, saved as any change is, and opens the page it was made on. */
+    undo(): void;
+    /** Makes the last undone change again, and opens the page it was made on. */
+    redo(): void;
     /**
      * Renames the open page's value `from` to `to`, everywhere the page
      * names it, as `apply` does; what Blocks set it to keeps with it. Throws
@@ -240,26 +271,87 @@ export function createEditor(service: EditorService): Editor {
         return id;
     };
 
-    function applySite(change: SiteChange, renamed?: Omit<Rename, "page"> & { page: string }): void {
+    /** Shows `next` and saves it, with the values it renames; call it in a batch. */
+    function commit(next: SiteDocument, renamed: readonly Rename[]): void {
+        // a read already out answers from before this change: the site's own save wins over it
+        loads.cancel();
+        setPending((count) => count + 1);
+        const change = ++changes;
+        changeOf.set(next, change);
+        for (const rename of renamed) renames.push({ ...rename, change });
+        expected = next;
+        const done: Promise<void> = saved
+            .set(next)
+            .catch((err: unknown) => void showError(t("editor.saveFailed"), err))
+            .finally(() => {
+                setPending((count) => count - 1);
+                if (lastSave === done) lastSave = undefined;
+            });
+        lastSave = done;
+    }
+
+    // what was done, the last one last, and what was undone, the last one undone last
+    const [done, setDone] = createSignal<readonly Step[]>([]);
+    const [undone, setUndone] = createSignal<readonly Step[]>([]);
+    // the site the history leads to: when the site shows another (a save
+    // landed shows the same site as a new object), it changed under the
+    // history, which goes. So the last step done always leads to the site
+    // shown, and the last undone starts from it
+    let expected: SiteDocument | undefined;
+    /** the step the last change made: only it is joined, never one an undo or redo uncovered */
+    let joinable: Step | undefined;
+    createEffect(
+        on(saved.value, (now) => {
+            const same = now === expected || sameData(now, expected);
+            expected = now;
+            if (same) return;
+            batch(() => {
+                setDone([]);
+                setUndone([]);
+            });
+        }),
+    );
+
+    function applySite(change: SiteChange, merge?: string, renamed?: Rename): void {
         const before = base();
         const next = change(before);
         batch(() => {
             setDraft(undefined);
             if (next === before) return;
-            // a read already out answers from before this change: the site's own save wins over it
-            loads.cancel();
-            setPending((count) => count + 1);
-            const change = ++changes;
-            changeOf.set(next, change);
-            if (renamed) renames.push({ ...renamed, change });
-            const done: Promise<void> = saved
-                .set(next)
-                .catch((err: unknown) => void showError(t("editor.saveFailed"), err))
-                .finally(() => {
-                    setPending((count) => count - 1);
-                    if (lastSave === done) lastSave = undefined;
-                });
-            lastSave = done;
+            const now = Date.now();
+            const renames = renamed ? [renamed] : [];
+            const last = untrack(done).at(-1);
+            if (last && last === joinable && merge !== undefined && last.merge === merge && now - last.at < MERGE_PAUSE_MS) {
+                const joined: Step = { ...last, after: next, at: now, renamed: [...last.renamed, ...renames] };
+                // typed back to how it was: nothing is left to undo
+                const back = sameData(joined.before, next) && !joined.renamed.length;
+                joinable = back ? undefined : joined;
+                setDone((steps) => (back ? steps.slice(0, -1) : [...steps.slice(0, -1), joined]));
+            } else {
+                const step: Step = { before, after: next, page: untrack(page), renamed: renames, merge, at: now };
+                joinable = step;
+                setDone((steps) => [...steps, step].slice(-KEPT));
+            }
+            setUndone([]);
+            commit(next, renames);
+        });
+    }
+
+    /** Moves the last step of `from` onto `to`: undone (`back`) it shows the site before it, redone the site after; then opens its page. */
+    function travel(from: Accessor<readonly Step[]>, setFrom: typeof setDone, setTo: typeof setDone, back: boolean): void {
+        const step = untrack(from).at(-1);
+        if (!step) return;
+        base(); // throws before the site has loaded
+        const next = back ? step.before : step.after;
+        // undone, each value goes back to its old name, the last renamed first
+        const renamed = back ? step.renamed.map(({ page, from, to }) => ({ page, from: to, to: from })).reverse() : step.renamed;
+        joinable = undefined;
+        batch(() => {
+            setDraft(undefined);
+            setFrom((steps) => steps.slice(0, -1));
+            setTo((steps) => [...steps, step]);
+            commit(next, renamed);
+            if (step.page !== undefined && findPage(next, step.page)) setChosen(step.page);
         });
     }
 
@@ -271,15 +363,19 @@ export function createEditor(service: EditorService): Editor {
         open: (id) => setChosen(id),
         document,
         style: () => site()?.style,
-        apply: (change) => {
+        apply: (change, merge) => {
             const id = openPage();
-            applySite((now) => changePage(now, id, change));
+            applySite((now) => changePage(now, id, change), merge);
         },
-        applySite: (change) => applySite(change),
+        applySite: (change, merge) => applySite(change, merge),
         renameValue: (from, to) => {
             const id = openPage();
-            applySite((now) => changePage(now, id, (doc) => renameValue(doc, from, to)), { page: id, from, to });
+            applySite((now) => changePage(now, id, (doc) => renameValue(doc, from, to)), undefined, { page: id, from, to });
         },
+        canUndo: () => done().length > 0,
+        canRedo: () => undone().length > 0,
+        undo: () => travel(done, setDone, setUndone, true),
+        redo: () => travel(undone, setUndone, setDone, false),
         unsaved: () => pending() > 0,
         // every save, made before or while this waits
         settled: () =>
