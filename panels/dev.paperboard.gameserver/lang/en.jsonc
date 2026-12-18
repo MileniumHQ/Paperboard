@@ -1979,17 +1979,6 @@
                 "status": "Status",
                 "statusDescription": "offline, starting, online, stopping or restarting"
             },
-            "templates": {
-                "nightlyRestart": {
-                    "name": "Restart a game server every night",
-                    "description": "Every day at 04:00, restarts your first game server. Pick another on its block"
-                },
-                "backupFailed": {
-                    "name": "Log when a backup fails",
-                    "description": "Says in the Console which game server's backup failed, and why",
-                    "log": "{project}'s backup failed: {error}"
-                }
-            },
             "events": {
                 "started": {
                     "name": "When a Server Starts",

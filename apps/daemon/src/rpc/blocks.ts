@@ -1,5 +1,5 @@
 // The Blocks registry (PaperAPI's blocksApi): panels register types,
-// commands, values, events and templates here, each one entry named
+// commands, values and events here, each one entry named
 // "kind.id" (or "project/kind.id"), and the Blocks panel lists and calls them.
 import { WebSocket } from "ws";
 import { blocksRegistry } from "../server/actions";
@@ -35,6 +35,7 @@ export async function answeredAs<T>(call: () => Promise<T>): Promise<{ result: T
     }
 }
 
+// TODO(remove after v0.6): a panel built before v0.6 may still register templates, which are never listed
 const isTemplate = (entry: string) => entry.startsWith("template.");
 
 const STOPPED_WAITING = "The caller stopped waiting for it";
@@ -66,7 +67,7 @@ const thisComputer = (peers: RpcContext["peers"]): string | null => {
     return computers.length > 1 ? computers.find((c) => c.isThis)!.name : null;
 };
 
-/** The blocks this computer lists, or one panel's: never an internal one, which only its own panel calls by name, nor a template. */
+/** The blocks this computer lists, or one panel's: never an internal one, which only its own panel calls by name. */
 export function listedBlocks(panelId?: string): BlockInfo[] {
     return blocksRegistry
         .list(panelId)
@@ -154,15 +155,8 @@ export const blocksRpc = rpcModule({
     },
     "blocks:projects": ({ panelId }) => ({ projects: blocksRegistry.listProjects(panelId) }),
     // an internal block is its panel's own, called by name: never listed,
-    // so no toolbox, flow or agent is offered it. A template is no block;
-    // blocks:templates lists those
+    // so no toolbox, flow or agent is offered it
     "blocks:list": ({ panelId }) => ({ entries: listedBlocks(panelId) }),
-    "blocks:templates": ({ panelId }) => ({
-        templates: blocksRegistry
-            .list(panelId)
-            .filter((e) => isTemplate(e.action))
-            .map(({ panelId, schema: { kind: _kind, ...template } }) => ({ panelId, template })),
-    }),
     "blocks:call": ({ panelId, entry, request, callId, progress }, ctx) =>
         answeredAs(async () => {
             if (progress && callId === undefined) throw new InvalidParamsError("A call's progress is sent by its callId, so a call that asks for it names one");
