@@ -75,7 +75,7 @@ export default function BlocksDoc() {
             <PaperTextList>
                 <li><b>When … button … is pressed</b> starts a flow. Pick the page and the button's event name.</li>
                 <li><b>Set page value</b> changes a named value on a page. <b>Page value</b> reads it and <b>Clear page value</b> leaves it unset.</li>
-                <li><b>List pages</b> gives you all the pages in Builder.</li>
+                <li><b>List pages</b> gives you every page of every site in Builder.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
                 Paperboard's own sections are at the bottom, on every computer:
