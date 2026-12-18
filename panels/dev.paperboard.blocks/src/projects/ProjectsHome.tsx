@@ -27,7 +27,7 @@ import {
 } from "@mileniumhq/paperui";
 import CanvasPreview from "./CanvasPreview";
 import { DeleteProjectModal, RenameProjectModal } from "./ProjectDialogs";
-import { NewProjectModal } from "./NewProjectModal";
+import { NewProjectModal, startNewProject } from "./NewProjectModal";
 import { autoStart, createRunsOn, editedText, switchFailed, type BlocksComputer, type PlacedProject, type ProjectRef, type ProjectsState } from "./state";
 import { PANEL_NAME } from "../panel";
 import { t } from "../lang";
@@ -41,9 +41,11 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
         if (!working()) await changes.run(failed, work);
     };
 
-    // New project asks what to start with: an empty canvas or a template
+    // New project asks which computer runs it, when there are several
     const [creating, setCreating] = createSignal(false);
     const runsOn = createRunsOn(props.projects);
+    const open = async (computer: string) => props.onOpen(await props.projects.create(computer));
+    const startNew = () => startNewProject({ projects: props.projects, runsOn, open: () => setCreating(true), create: open, run: change });
     const duplicate = (project: ProjectRef) => change(t("home.copyFailed"), async () => { await props.projects.duplicate(project); });
     // a switch flips on its own, never waiting on another change, and moves once the service says so
     const switching = createAction();
@@ -88,7 +90,7 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
 
     const newProject = () => (
         <PaperEffect variant="success">
-            <PaperButton variant="success" disabled={working() || runsOn.runsOn() === undefined} onClick={() => setCreating(true)}>
+            <PaperButton variant="success" disabled={working() || runsOn.runsOn() === undefined} onClick={startNew}>
                 <PaperIcon>add</PaperIcon>
                 {t("home.newProject")}
             </PaperButton>
@@ -194,7 +196,7 @@ export default function ProjectsHome(props: { projects: ProjectsState; onOpen: (
                 open={creating()}
                 projects={props.projects}
                 runsOn={runsOn}
-                onCreate={async (computer, { name, flows }) => props.onOpen(await props.projects.create(computer, name, flows))}
+                onCreate={open}
                 onClose={() => setCreating(false)}
             />
             <RenameProjectModal project={renaming()} onRename={props.projects.rename} onClose={() => setRenaming(null)} />

@@ -85,31 +85,9 @@
     "newProject": {
         "title": "Nuevo proyecto",
         "runsOn": "Se ejecuta en",
-        "empty": "Proyecto vacío",
-        "emptyDescription": "Un lienzo vacío para construir",
         "create": "Crear",
         "failed": "No se pudo crear el proyecto",
-        "templatesFailed": "No se pudieron buscar las plantillas de los paneles",
-        "noComputer": "Ninguna computadora puede ejecutar el proyecto ahora mismo",
-        "templateGone": "Esa plantilla ya no se ofrece"
-    },
-    "templates": {
-        "countRuns": {
-            "name": "Contar ejecuciones con Datos",
-            "description": "Cada vez que haces clic en Ejecutar, suma uno y registra la cuenta, que se conserva tras reiniciar",
-            "logText": "Ejecuciones hasta ahora: "
-        },
-        "noValues": "{panel} no lista sus valores de {needs}; actualízalo",
-        "listFailed": "No se pudieron listar los valores de {what}: {reason}",
-        "makeFirst": "Primero crea un elemento de tipo {what} en {panel}",
-        "nothingYet": "Aún no hay nada en {panel} para crearlo",
-        "noCommand": "{panel} no tiene el comando “{id}”; actualízalo",
-        "noCommandIn": "{panel} no tiene el comando “{id}” en {project}; actualízalo",
-        "noEvent": "{panel} no tiene el evento “{id}”; actualízalo",
-        "noEventIn": "{panel} no tiene el evento “{id}” en {project}; actualízalo",
-        "noInput": "{block} no tiene la entrada “{input}”",
-        "noStart": "{input} de {block} no puede iniciarse como valor",
-        "unfired": "{template} registra {value}, que su evento no dispara"
+        "noComputer": "Ninguna computadora puede ejecutar el proyecto ahora mismo"
     },
     "editor": {
         "projectMenu": "Proyecto",

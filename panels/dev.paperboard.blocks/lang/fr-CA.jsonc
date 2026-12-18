@@ -85,31 +85,9 @@
     "newProject": {
         "title": "Nouveau projet",
         "runsOn": "S’exécute sur",
-        "empty": "Projet vide",
-        "emptyDescription": "Un canevas vide pour construire",
         "create": "Créer",
         "failed": "Impossible de créer le projet",
-        "templatesFailed": "Impossible de chercher les modèles des panneaux",
-        "noComputer": "Aucun ordinateur ne peut exécuter le projet pour l’instant",
-        "templateGone": "Ce modèle n’est plus offert"
-    },
-    "templates": {
-        "countRuns": {
-            "name": "Compter les exécutions avec Données",
-            "description": "Chaque fois que vous cliquez sur Exécuter, ajoute un et consigne le compte, qui est conservé après un redémarrage",
-            "logText": "Exécutions jusqu’ici : "
-        },
-        "noValues": "{panel} ne liste pas ses valeurs de {needs}; mettez-le à jour",
-        "listFailed": "Impossible de lister les valeurs de {what} : {reason}",
-        "makeFirst": "Créez d’abord un élément de type {what} dans {panel}",
-        "nothingYet": "{panel} n’a encore rien pour le créer",
-        "noCommand": "{panel} n’a pas la commande « {id} »; mettez-le à jour",
-        "noCommandIn": "{panel} n’a pas la commande « {id} » dans {project}; mettez-le à jour",
-        "noEvent": "{panel} n’a pas l’événement « {id} »; mettez-le à jour",
-        "noEventIn": "{panel} n’a pas l’événement « {id} » dans {project}; mettez-le à jour",
-        "noInput": "{block} n’a pas l’entrée « {input} »",
-        "noStart": "{input} de {block} ne peut pas démarrer comme valeur",
-        "unfired": "{template} consigne {value}, que son événement ne déclenche pas"
+        "noComputer": "Aucun ordinateur ne peut exécuter le projet pour l’instant"
     },
     "editor": {
         "projectMenu": "Projet",

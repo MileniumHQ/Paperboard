@@ -49,28 +49,23 @@ export default defineShots({
             const page = await openPanel();
             await openProject(page, "Block Builders SMP");
         }, 1),
-        templates: scene("Start from a ready-made flow, on any of your computers", async ({ openPanel }) => {
-            const page = await openPanel();
-            await page.clickText("add");
-            await page.until(`doc.querySelector('[role="dialog"] input[type="radio"]:checked')`);
-        }, 2),
         library: scene("The Library, with blocks from every panel", async ({ openPanel }) => {
             const page = await openPanel();
             // a short flow, so the canvas shows all of it beside the Library
             await openProject(page, "Photo backup");
             await page.clickText("menu_open");
             await page.waitFor(".blocklyFlyout .blocklyDraggable");
-        }, 3),
+        }, 2),
         data: scene("Data keeps counts and values between runs", async ({ openPanel }) => {
             const page = await openPanel();
             await openProject(page, "Visit counter");
             await run(page, "Visits so far: 128");
-        }, 4),
+        }, 3),
         console: scene("Run a flow and read its console", async ({ openPanel }) => {
             const page = await openPanel();
             await openProject(page, "Morning report");
             await run(page, "Doodle is turned off");
-        }, 5),
+        }, 4),
         projects: scene("Projects, each with a preview of its flows", async ({ app, openPanel }) => {
             const page = await openPanel();
             // a project draws its miniature the first time it opens
@@ -79,6 +74,6 @@ export default defineShots({
                 await allProjects(app);
             }
             await page.until(`doc.querySelectorAll("svg path").length > ${PROJECTS.length}`);
-        }, 6),
+        }, 5),
     },
 });

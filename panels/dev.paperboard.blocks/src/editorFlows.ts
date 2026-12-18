@@ -97,7 +97,7 @@ export function createEditorFlows(options: {
     onLoaded: () => void;
     /** where opened flows start, in pixels from the top-left of the canvas that shows: clear of what floats over it */
     start: () => { left: number; top: number };
-    /** the project has no miniature (a template's, or a block's, or one dropped as broken): its card gets one once its flows are drawn */
+    /** the project has no miniature (one made by a block, or one dropped as broken): its card gets one once its flows are drawn */
     needsPreview: () => boolean;
 }) {
     const service = options.service.calls;

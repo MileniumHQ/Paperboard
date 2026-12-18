@@ -83,8 +83,7 @@ export function createProjects() {
         }),
         list: () => state.projects,
         find: (key: string): PlacedProject | undefined => state.projects.find((p) => p.key === key),
-        /** `flows`: what it starts with, as a template gives it */
-        create: async (on: string, name?: string, flows?: SavedFlows) => at(on, await blocksOn(on).calls.createProject({ name, flows })),
+        create: async (on: string, name?: string) => at(on, await blocksOn(on).calls.createProject({ name })),
         rename: ({ id, computer }: ProjectRef, name: string) => blocksOn(computer).calls.updateProject({ project: id, name }),
         setEnabled: ({ id, computer }: ProjectRef, enabled: boolean) => blocksOn(computer).calls.updateProject({ project: id, enabled }),
         /** a copy beside it, on the same computer */

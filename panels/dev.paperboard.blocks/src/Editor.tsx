@@ -50,7 +50,7 @@ import { PANEL_ID, PANEL_NAME, blocksContract, type SavedFlows } from "./panel";
 import { autoStart, createRunsOn, switchFailed, type PlacedProject, type ProjectsState } from "./projects/state";
 import { DeleteProjectModal, RenameProjectModal } from "./projects/ProjectDialogs";
 import { MAX_PROJECT_NAME } from "./lib/projects";
-import { NewProjectModal } from "./projects/NewProjectModal";
+import { NewProjectModal, startNewProject } from "./projects/NewProjectModal";
 import { createFileActions } from "./FileActions";
 import { askNamed, askSecret, BlocklyDialogs } from "./BlocklyDialogs";
 import { setSecretEditor } from "./lib/secretField";
@@ -470,14 +470,14 @@ export default function Editor(props: {
         const saved = await flows.flush();
         if (!saved.ok) throw new Error(forCopy ? t("editor.unsavedForCopy", { reason: saved.message }) : t("editor.unsaved", { reason: saved.message }));
     };
-    // New project asks what to start with; this one's edits are saved first, so a save that fails leaves nothing made
+    // New project asks which computer runs it, when there are several; this one's edits are saved first, so a save that fails leaves nothing made
     const [creating, setCreating] = createSignal(false);
     const runsOn = createRunsOn(props.projects, () => computer);
-    const newProject = async (on: string, start: { name?: string; flows?: SavedFlows }) => {
+    const newProject = async (on: string) => {
         await saveFirst();
-        const made = await props.projects.create(on, start.name, start.flows);
-        props.onOpen(made);
+        props.onOpen(await props.projects.create(on));
     };
+    const startNew = () => startNewProject({ projects: props.projects, runsOn, open: () => setCreating(true), create: newProject, run: change });
     const copyProject = () =>
         change(t("editor.copyFailed"), async () => {
             await saveFirst(true);
@@ -576,7 +576,7 @@ export default function Editor(props: {
                 menus={
                     <>
                         <PaperMenuBarMenu label={t("editor.projectMenu")}>
-                            <PaperContextMenuItem icon="add" disabled={working()} onClick={() => setCreating(true)}>
+                            <PaperContextMenuItem icon="add" disabled={working()} onClick={startNew}>
                                 {t("home.newProject")}
                             </PaperContextMenuItem>
                             <PaperContextMenuItem icon="file_copy" disabled={working() || !ready()} onClick={() => void copyProject()}>

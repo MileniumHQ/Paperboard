@@ -83,32 +83,9 @@
     "newProject": {
         "title": "New project",
         "runsOn": "Runs on",
-        "empty": "Empty project",
-        "emptyDescription": "An empty canvas to build on",
         "create": "Create",
         "failed": "Couldn't make the project",
-        "templatesFailed": "Couldn't look for panels' templates",
-        "noComputer": "No computer can run the project right now",
-        "templateGone": "That template isn't offered anymore"
-    },
-    "templates": {
-        "countRuns": {
-            "name": "Count runs with Data",
-            "description": "Each time you click Run, counts one more and logs the count, which a restart keeps",
-            // ends with a space: the count follows it
-            "logText": "Runs so far: "
-        },
-        "noValues": "{panel} doesn't list its {needs} values; update it",
-        "listFailed": "Couldn't list the {what} values: {reason}",
-        "makeFirst": "Make a {what} in {panel} first",
-        "nothingYet": "{panel} has nothing to make it for yet",
-        "noCommand": "{panel} has no command \"{id}\"; update it",
-        "noCommandIn": "{panel} has no command \"{id}\" in {project}; update it",
-        "noEvent": "{panel} has no event \"{id}\"; update it",
-        "noEventIn": "{panel} has no event \"{id}\" in {project}; update it",
-        "noInput": "{block} has no input \"{input}\"",
-        "noStart": "{block}'s {input} can't start as a value",
-        "unfired": "{template} logs {value}, which its event doesn't fire"
+        "noComputer": "No computer can run the project right now"
     },
     "editor": {
         "projectMenu": "Project",

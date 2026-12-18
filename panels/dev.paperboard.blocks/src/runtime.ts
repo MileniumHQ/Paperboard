@@ -423,7 +423,7 @@ export function createRuntime({ storage, blocks, handle, secrets, clock = system
         clearLog: call(({ project }) => {
             setState((prev) => ({ log: prev.log.filter((entry) => entry.project !== project) }));
         }),
-        createProject: call(({ name, flows }) => changing(store.create(name, flows))),
+        createProject: call(({ name }) => changing(store.create(name))),
         updateProject: call(({ project, name, enabled }) => changing(store.update(project, { name, enabled }))),
         duplicateProject: call(({ project }) => changing(store.duplicate(project))),
         deleteProject: call(({ project }) => deleteProject(project)),
