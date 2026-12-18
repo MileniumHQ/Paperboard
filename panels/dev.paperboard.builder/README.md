@@ -2,7 +2,7 @@
 
 Drag PaperUI components onto pages to make a site, a dashboard or a panel's screen.
 
-- **Sites** - Builder opens on its sites, from every paired computer, the most recently edited first. A site holds its pages and the look they share; it can be renamed, copied and deleted from its card.
+- **Sites** - Builder opens on its sites, from every paired computer, the most recently edited first. A site holds its pages and the look they share; its card shows its first page, drawn live and shrunk, and it can be renamed, copied and deleted from there.
 
 - **Drop to lay out** - Drop above or below something to stack it, or beside it to put the two side by side. There are no layout settings to learn.
 - **Plain settings** - Spacing, Align and Background in plain words; everything else is under More.

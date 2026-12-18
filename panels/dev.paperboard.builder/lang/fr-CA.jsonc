@@ -62,7 +62,8 @@
         "open": "Ouvrir",
         "makeCopy": "Faire une copie",
         "copyFailed": "Impossible de copier le site",
-        "computerNotesWhat": "sites"
+        "computerNotesWhat": "sites",
+        "bannerFailed": "Impossible d’afficher le site"
     },
     "sites": {
         "name": "Nom du site",

@@ -62,7 +62,8 @@
         "open": "Abrir",
         "makeCopy": "Hacer una copia",
         "copyFailed": "No se pudo copiar el sitio",
-        "computerNotesWhat": "sitios"
+        "computerNotesWhat": "sitios",
+        "bannerFailed": "No se pudo mostrar el sitio"
     },
     "sites": {
         "name": "Nombre del sitio",

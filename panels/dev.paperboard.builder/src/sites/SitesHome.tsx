@@ -22,6 +22,7 @@ import {
     useContextMenuState,
     type PaperComputerNotesProps,
 } from "@mileniumhq/paperui";
+import { SiteBanner } from "./SiteBanner";
 import { DeleteSiteModal, NewSiteModal, RenameSiteModal } from "./SiteDialogs";
 import { createRunsOn, editedText, PANEL_NAME, type BuilderComputer, type PlacedSite, type SitesState } from "./state";
 import { t } from "../lang";
@@ -99,7 +100,9 @@ export function SitesHome(props: { sites: SitesState; onOpen: (site: PlacedSite)
                                 {(site) => (
                                     <PaperMediaCard
                                         effect={false}
-                                        icon={site.error === undefined ? "web" : "error"}
+                                        // a broken site can't be drawn: it says so with its icon instead
+                                        banner={site.error === undefined ? <SiteBanner site={site} held={held(site)} /> : undefined}
+                                        icon={site.error === undefined ? undefined : "error"}
                                         // with one computer, nothing says which one anything is on
                                         overline={props.sites.several() ? site.computerName : undefined}
                                         overlineIcon={<PaperIcon symbol={site.computerIcon} />}

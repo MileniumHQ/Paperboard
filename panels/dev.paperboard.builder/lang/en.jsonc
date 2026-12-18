@@ -65,7 +65,8 @@
         "open": "Open",
         "makeCopy": "Make a copy",
         "copyFailed": "Couldn't copy the site",
-        "computerNotesWhat": "sites"
+        "computerNotesWhat": "sites",
+        "bannerFailed": "Couldn't show the site"
     },
     "sites": {
         "name": "Site name",

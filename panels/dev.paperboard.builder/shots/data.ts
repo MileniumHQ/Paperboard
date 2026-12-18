@@ -140,9 +140,9 @@ export const SITE: SiteDocument = {
     pages: [{ id: PAGE_ID, name: "Home", ...PAGE }],
 };
 
-/** A small site of one page: a title with a line under it. */
-const small = (id: string, title: string, line: string): SiteDocument => ({
-    style: { accent: "purple", corners: "normal", font: "standard", mode: "auto" },
+/** A small site of one page: a title with a line under it, then what follows. */
+const small = (id: string, title: string, line: string, style: SiteDocument["style"], rest: PageNode[]): SiteDocument => ({
+    style,
     pages: [
         {
             id,
@@ -150,10 +150,37 @@ const small = (id: string, title: string, line: string): SiteDocument => ({
             values: [],
             root: node("page", `${id}-page`, { spacing: "normal", align: "start", background: "back" }, [
                 node("header", `${id}-title`, { title: text(title), subtitle: text(line), icon: "" }),
+                ...rest,
             ]),
         },
     ],
 });
+
+const LANTERN = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+const lantern = small(LANTERN, "Lantern Festival", "Saturday night at the harbor, with music by Tworpie and Zaffy.", { accent: "orange", corners: "round", font: "rounded", mode: "dark" }, [
+    node("card", `${LANTERN}-card`, { spacing: "normal", align: "start", background: "front", raised: true }, [
+        node("sectionHeader", `${LANTERN}-when`, { title: text("Saturday, 19:00 UTC"), icon: "schedule" }),
+        node("text", `${LANTERN}-text`, {
+            text: text("Bring a lantern, or make one at the dock stall. Fireworks start once the last one is on the water."),
+            style: "body",
+            align: "start",
+        }),
+        node("stack", `${LANTERN}-actions`, { direction: "row" }, [button(`${LANTERN}-rsvp`, "I'll be there", "celebration", "primary", "rsvp")]),
+    ]),
+]);
+
+const MOSSBELL = "0a9b8c7d-6e5f-4a3b-2c1d-0e9f8a7b6c5d";
+const mossbell = small(MOSSBELL, "Mossbell's builds", "Bridges, lighthouses and one very tall windmill.", { accent: "teal", corners: "normal", font: "standard", mode: "light" }, [
+    node("stack", `${MOSSBELL}-stats`, { direction: "row" }, [
+        stat(`${MOSSBELL}-builds`, "Builds", text("23"), "construction"),
+        stat(`${MOSSBELL}-blocks`, "Blocks placed", text("184k"), "view_in_ar", "success"),
+    ]),
+    node("text", `${MOSSBELL}-text`, {
+        text: text("The windmill took three seasons and most of a mountain. Tours run every Sunday from spawn."),
+        style: "body",
+        align: "start",
+    }),
+]);
 
 /** The sites on disk, as Builder's service keeps them: by id, each file's contents. */
 export function sites() {
@@ -163,14 +190,14 @@ export function sites() {
             name: "Lantern Festival",
             created: ago("9d"),
             edited: ago("3h"),
-            document: small("a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "Lantern Festival", "Saturday night at the harbor, with music by Tworpie and Zaffy."),
+            document: lantern,
             values: {},
         },
         "9d8c7b6a-5f4e-4d3c-2b1a-0f9e8d7c6b5a": {
             name: "Mossbell's builds",
             created: ago("40d"),
             edited: ago("6d"),
-            document: small("0a9b8c7d-6e5f-4a3b-2c1d-0e9f8a7b6c5d", "Mossbell's builds", "Bridges, lighthouses and one very tall windmill."),
+            document: mossbell,
             values: {},
         },
     };
