@@ -1,13 +1,14 @@
 // The page's side of pictures (service/images.ts): choosing or dropping one
-// copies it into the panel's files under a fresh name, and showing one reads it from
-// the service in pieces into a blob URL. A name never changes what it holds,
-// so the URL is kept by name, and a picture on screen holds its own.
+// copies it into the panel's files on the open site's computer under a fresh
+// name, and showing one reads it from that computer's service in pieces into
+// a blob URL. A name never changes what it holds, so the URL is kept by
+// computer and name, and a picture on screen holds its own.
 import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
-import { createBlobUrlCache, files, readInPieces, sendInPieces } from "@mileniumhq/paperapi";
+import { createBlobUrlCache, onComputer, readInPieces, sendInPieces } from "@mileniumhq/paperapi";
 import { showError } from "@mileniumhq/paperui";
 import { IMAGE_BYTES, IMAGE_PIECE_BYTES, IMAGES, PANEL_ID } from "../lib/contract";
 import { t } from "../lang";
-import { builder } from "./client";
+import { useSite, type OpenSite } from "./client";
 
 /** What the picker offers: pictures a page can show, and no SVG, which can carry script. */
 const EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif"];
@@ -24,9 +25,10 @@ function checkSize(bytes: number): void {
 
 const urls = createBlobUrlCache({ files: 32, bytes: 96 * 1024 * 1024 });
 
-/** Asks the owner for a picture and keeps a copy; its name, or undefined when they canceled. Refuses one over IMAGE_BYTES. */
-export async function pickImage(): Promise<string | undefined> {
+/** Asks the owner for a picture and keeps a copy on the site's computer; its name, or undefined when they canceled. Refuses one over IMAGE_BYTES. */
+export async function pickImage(site: OpenSite): Promise<string | undefined> {
     const name = crypto.randomUUID();
+    const { files } = onComputer(site.computer);
     const result = await files.importFile(`${IMAGES}/${name}`, PANEL_ID, { filters: [{ name: t("images.kind"), extensions: EXTENSIONS }] });
     if (result.status !== "imported") return undefined;
     if (result.bytes > IMAGE_BYTES) {
@@ -37,16 +39,17 @@ export async function pickImage(): Promise<string | undefined> {
     return name;
 }
 
-/** Keeps a copy of a dropped picture (see isPicture); its name. Refuses one over IMAGE_BYTES. */
-export async function keepImage(file: File): Promise<string> {
+/** Keeps a copy of a dropped picture (see isPicture) on the site's computer; its name. Refuses one over IMAGE_BYTES. */
+export async function keepImage(site: OpenSite, file: File): Promise<string> {
+    const { calls } = site.service;
     checkSize(file.size);
     const name = crypto.randomUUID();
     await sendInPieces(file, {
         pieceBytes: IMAGE_PIECE_BYTES,
         begin: async () => ({
-            put: (offset, data) => builder.calls.putImage({ name, offset, data }),
-            finish: () => builder.calls.finishImage({ name }),
-            cancel: () => builder.calls.cancelImage({ name }),
+            put: (offset, data) => calls.putImage({ name, offset, data }),
+            finish: () => calls.finishImage({ name }),
+            cancel: () => calls.cancelImage({ name }),
         }),
     });
     return name;
@@ -56,9 +59,10 @@ export async function keepImage(file: File): Promise<string> {
  * Picture `name` as a blob URL, alive until `release` is called: read once,
  * and shared with everything else showing it.
  */
-export function holdImage(name: string): { url: Promise<string>; release: () => void } {
-    const release = urls.hold(name);
-    const url = urls.get(name, () => readInPieces({ name, piece: (offset) => builder.calls.readImage({ name, offset }) }));
+export function holdImage(site: OpenSite, name: string): { url: Promise<string>; release: () => void } {
+    const key = `${site.computer}/${name}`;
+    const release = urls.hold(key);
+    const url = urls.get(key, () => readInPieces({ name, piece: (offset) => site.service.calls.readImage({ name, offset }) }));
     return { url, release };
 }
 
@@ -67,13 +71,14 @@ export function holdImage(name: string): { url: Promise<string>; release: () => 
  * when `name` changes or the view goes away.
  */
 export function useImageUrl(name: Accessor<string | undefined>): Accessor<string | undefined> {
+    const site = useSite();
     const [url, setUrl] = createSignal<string>();
     createEffect(
         on(name, (current) => {
             setUrl(undefined);
             if (!current) return;
             let active = true;
-            const image = holdImage(current);
+            const image = holdImage(site, current);
             onCleanup(() => {
                 active = false;
                 image.release();

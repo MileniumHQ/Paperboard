@@ -23,7 +23,7 @@ import { isPicture, keepImage, pickImage, useImageUrl } from "../editor/images";
 import { RichTextField } from "../fields/RichTextField";
 import { ColorField } from "../fields/ColorField";
 import { accentHex, backgroundSwatches, isDark as isDarkColor, lighten } from "../canvas/look";
-import { useEditor } from "../editor";
+import { useEditor, useSite } from "../editor";
 import { Segmented } from "./Segmented";
 import { t } from "../lang";
 import styles from "./Inspector.module.css";
@@ -234,7 +234,7 @@ function BackgroundControl(props: { label: string; value: PropValue | undefined;
         if (!on) return undefined;
         return picked() ?? ("color" in on ? "color" : "from" in on ? "gradient" : "image");
     };
-    const accent = () => editor.document()?.style.accent ?? "blue";
+    const accent = () => editor.style()?.accent ?? "blue";
     const swatches = () => [accentHex(accent()), ...backgroundSwatches(accent())];
     /** the fill's own color, for another kind to start from */
     const base = (): HexColor => {
@@ -433,6 +433,7 @@ function IconControl(props: { label: string; value: string; optional: boolean; s
  * setting can be empty; a dashed place to press or drop one while there is none.
  */
 function ImageControl(props: { label: string; value: string; optional: boolean; set: (value: string) => void }) {
+    const site = useSite();
     const url = useImageUrl(() => props.value || undefined);
     const [busy, setBusy] = createSignal(false);
     const [broken, setBroken] = createSignal(false);
@@ -468,9 +469,9 @@ function ImageControl(props: { label: string; value: string; optional: boolean; 
             showError(t("images.dropFailed"), new Error(t("images.notPicture")));
             return;
         }
-        void take(() => keepImage(file), t("images.dropFailed"));
+        void take(() => keepImage(site, file), t("images.dropFailed"));
     };
-    const pick = () => void take(pickImage, t("images.pickFailed"));
+    const pick = () => void take(() => pickImage(site), t("images.pickFailed"));
 
     return (
         <Labelled label={props.label}>

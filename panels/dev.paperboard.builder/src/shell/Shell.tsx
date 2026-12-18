@@ -1,66 +1,47 @@
-// The frame around the editor: the top bar over what edits the open page
-// (the children), with the pages and what can be done to them given to
-// everything inside (the top bar's menus, the library's Pages list). With no
-// pages yet, it says so and offers to make one instead.
+// The frame around the editor of one site: the top bar over what edits it
+// (the children), with the site's pages and what can be done to them given
+// to everything inside (the top bar's menus, the library's Pages list).
+// While the site loads it says so, and why when it can't.
 import { Match, Switch, type JSX } from "solid-js";
-import { PaperButton, PaperEmptyState, PaperError, PaperFlex, PaperIcon, PaperLoader } from "@mileniumhq/paperui";
+import { PaperError, PaperFlex, PaperLoader } from "@mileniumhq/paperui";
 import { useEditor } from "../editor";
-import { createPages, PageActionsContext, type PageActions } from "./pages";
+import type { PlacedSite } from "../sites/state";
+import { createPageActions, PageActionsContext } from "./pages";
 import { createDeleteConfirm } from "./DeleteConfirm";
 import { createRenamePage } from "./PageDialogs";
 import { TopBar } from "./TopBar";
 import { t } from "../lang";
 
-export function Shell(props: { children: JSX.Element }) {
+export function Shell(props: {
+    site: PlacedSite;
+    /** there are several computers: the bar says which one the site is on */
+    several: boolean;
+    /** Renames the site; rejects with the service's refusal. */
+    onRename: (name: string) => Promise<unknown>;
+    /** Goes back to every site. */
+    onHome: () => void;
+    children: JSX.Element;
+}) {
     const editor = useEditor();
-    const pages = createPages(editor);
-    const rename = createRenamePage(pages.rename);
     const deleteConfirm = createDeleteConfirm({
         ask: (name) => t("pages.deleteAsk", { name }),
         hint: () => t("pages.deleteHint"),
         action: () => t("pages.delete"),
     });
-    const pageOf = (id: string | undefined) => pages.pages()?.find((page) => page.id === id);
-
-    const actions: PageActions = {
-        pages: pages.pages,
-        create: () => void pages.create(),
-        rename: (id) => {
-            const page = pageOf(id);
-            if (page) rename.open(page);
-        },
-        renameTo: pages.rename,
-        // a page deleted is gone with everything on it, so it is asked first
-        remove: async (id) => {
-            const page = pageOf(id);
-            if (!page || !(await deleteConfirm.confirm(page.name))) return false;
-            return pages.remove(id);
-        },
-        reorder: pages.reorder,
-    };
+    // the dialog renames through the actions, made just below with it
+    const rename = createRenamePage((id, name) => actions.renameTo(id, name));
+    const actions = createPageActions(editor, { rename: (page) => rename.open(page), confirm: deleteConfirm.confirm });
 
     return (
         <PageActionsContext.Provider value={actions}>
             <PaperFlex direction="column" fullWidth fullHeight minHeight={0}>
+                <TopBar site={props.site} several={props.several} onRename={props.onRename} onHome={props.onHome} />
                 <Switch>
-                    <Match when={(pages.pages()?.length ?? 0) > 0}>
-                        <TopBar page={pageOf(editor.page())} />
-                        {props.children}
-                    </Match>
-                    <Match when={pages.pages()}>
-                        <PaperFlex flex minHeight={0} align="center" justify="center" padding="double">
-                            <PaperEmptyState icon="web" title={t("pages.none")} description={t("pages.noneHint")}>
-                                <PaperButton variant="primary" onClick={actions.create}>
-                                    <PaperIcon>add</PaperIcon>
-                                    {t("pages.new")}
-                                </PaperButton>
-                            </PaperEmptyState>
-                        </PaperFlex>
-                    </Match>
-                    <Match when={pages.error()}>
+                    <Match when={editor.site()}>{props.children}</Match>
+                    <Match when={editor.loadError()}>
                         {(error) => (
                             <PaperFlex flex minHeight={0}>
-                                <PaperError fill title={t("pages.loadFailed")} error={error()} action={{ label: t("common.tryAgain"), onClick: () => void pages.reload() }} />
+                                <PaperError fill title={t("canvas.loadFailed")} error={error()} action={{ label: t("common.tryAgain"), onClick: () => editor.reload() }} />
                             </PaperFlex>
                         )}
                     </Match>

@@ -1,39 +1,27 @@
-// The Rename page dialog, from the top bar and the Pages list. It stays open
-// until the service has the new name, so a refusal is a toast over it and
-// the name typed is still there to retry (as Terminal's does).
+// The Rename page dialog, from the top bar and the Pages list. The new name
+// shows at once and saves with the site; a refusal (a blank name) is a
+// toast over the dialog, with the name typed still there.
 import { createSignal } from "solid-js";
-import { PaperButton, PaperFlex, PaperInput, PaperModal, showError } from "@mileniumhq/paperui";
-import type { PageSummary } from "../lib/contract";
+import { PaperButton, PaperFlex, PaperInput, PaperModal } from "@mileniumhq/paperui";
+import type { SitePage } from "../lib/contract";
 import { t } from "../lang";
 
-export function createRenamePage(rename: (id: string, name: string) => Promise<void>) {
+export function createRenamePage(rename: (id: string, name: string) => void) {
     const [pageId, setPageId] = createSignal<string | null>(null);
     const [value, setValue] = createSignal("");
-    // the page whose new name is being saved
-    const [savingPage, setSavingPage] = createSignal<string | null>(null);
-    const saving = () => savingPage() !== null && savingPage() === pageId();
 
     /** opens on the page, starting from its name */
-    const open = (page: PageSummary) => {
+    const open = (page: SitePage) => {
         setPageId(page.id);
         setValue(page.name);
     };
     const close = () => setPageId(null);
-    const canSave = () => value().trim() !== "" && !saving();
-    const save = async () => {
+    const canSave = () => value().trim() !== "";
+    const save = () => {
         const id = pageId();
         if (!id || !canSave()) return;
-        setSavingPage(id);
-        try {
-            // the new name arrives through the service's pages
-            await rename(id, value().trim());
-            // another page's may be open by now
-            if (pageId() === id) close();
-        } catch (err) {
-            showError(t("pages.renameFailed"), err);
-        } finally {
-            setSavingPage((now) => (now === id ? null : now));
-        }
+        rename(id, value().trim());
+        close();
     };
 
     const modal = (
@@ -45,9 +33,7 @@ export function createRenamePage(rename: (id: string, name: string) => Promise<v
             footer={
                 <>
                     <PaperButton variant="text" onClick={close}>{t("common.cancel")}</PaperButton>
-                    <PaperButton disabled={!canSave()} onClick={() => void save()}>
-                        {saving() ? t("common.saving") : t("common.save")}
-                    </PaperButton>
+                    <PaperButton disabled={!canSave()} onClick={save}>{t("common.save")}</PaperButton>
                 </>
             }
         >
@@ -58,7 +44,7 @@ export function createRenamePage(rename: (id: string, name: string) => Promise<v
                     value={value()}
                     onInput={(e) => setValue(e.currentTarget.value)}
                     onKeyDown={(e) => {
-                        if (e.key === "Enter") void save();
+                        if (e.key === "Enter") save();
                     }}
                     autofocus
                 />

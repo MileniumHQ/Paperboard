@@ -1,9 +1,9 @@
 import { createMemo, Match, onCleanup, onMount, Switch } from "solid-js";
-import { PaperError, PaperFlex, PaperLoader } from "@mileniumhq/paperui";
+import { PaperError, PaperFlex } from "@mileniumhq/paperui";
 import { showError } from "@mileniumhq/paperui/headless";
 import { PageLook } from "../canvas/look";
 import { PageView, type PageSource } from "../canvas/render";
-import { builder, useEditor } from "../editor";
+import { useEditor, useSite } from "../editor";
 import { t } from "../lang";
 import type { PageNode } from "../lib/contract";
 import { deviceWidth, setPreviewing } from "../shell/view";
@@ -32,9 +32,6 @@ export function Preview() {
                 <Match when={editor.document() && editor.page()} keyed>
                     {(page) => <VisitorPage page={page} />}
                 </Match>
-                <Match when={editor.page()}>
-                    <PaperLoader loaderStatus="loading" centered delay={300} />
-                </Match>
             </Switch>
         </PaperFlex>
     );
@@ -42,6 +39,7 @@ export function Preview() {
 
 function VisitorPage(props: { page: string }) {
     const editor = useEditor();
+    const site = useSite();
     const root = () => editor.document()!.root;
     const nodes = createMemo(() => {
         const byId = new Map<string, PageNode>();
@@ -57,14 +55,14 @@ function VisitorPage(props: { page: string }) {
         values: editor.values,
         node: (id) => nodes().get(id),
         fire(event) {
-            builder.calls.fireEvent({ page: props.page, event }).catch((err: unknown) => showError(t("preview.fireFailed"), err));
+            site.service.calls.fireEvent({ page: props.page, event }).catch((err: unknown) => showError(t("preview.fireFailed"), err));
         },
     };
 
     return (
         <PaperFlex direction="row" shrink={0} minHeight="100%" padding={deviceWidth() ? "double" : undefined}>
             <DeviceFrame>
-                <PageLook style={editor.document()!.style}>
+                <PageLook style={editor.style()!}>
                     <PageView source={source} root={root().id} />
                 </PageLook>
             </DeviceFrame>

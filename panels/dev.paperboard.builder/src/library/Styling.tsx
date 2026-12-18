@@ -78,15 +78,15 @@ export function StylingPane() {
     const editor = useEditor();
     // a change that leaves the look as it was saves nothing
     const save = (change: Partial<PageStyle>) =>
-        editor.apply((doc) => {
-            const style = restyle(doc.style, change);
-            return JSON.stringify(style) === JSON.stringify(doc.style) ? doc : { ...doc, style };
+        editor.applySite((site) => {
+            const style = restyle(site.style, change);
+            return JSON.stringify(style) === JSON.stringify(site.style) ? site : { ...site, style };
         });
     // a color or radius being dragged shows on the page, and is saved once it's let go
     const preview = createPreview(editor);
-    const show = (change: Partial<PageStyle>) => preview.show((doc) => ({ ...doc, style: restyle(doc.style, change) }));
+    const show = (change: Partial<PageStyle>) => preview.showSite((site) => ({ ...site, style: restyle(site.style, change) }));
     return (
-        <Show when={editor.document()?.style}>
+        <Show when={editor.style()}>
             {(style) => {
                 const backgrounds = () => backgroundSwatches(style().accent);
                 const cards = () => {

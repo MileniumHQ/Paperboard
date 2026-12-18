@@ -17,12 +17,12 @@
         "pressed": "Au clic sur un bouton de page",
         "pressedText": "Au clic sur le bouton {event} de {page}",
         "list": "Lister les pages",
-        "pageName": "Nom de la page"
+        "pageName": "Nom de la page",
+        "pageIn": "{site} · {page}"
     },
     "service": {
         "page": "Aucune page ne porte l’identifiant « {id} ».",
         "name": "Entrez un nom de page.",
-        "order": "Incluez chaque page une seule fois.",
         "event": "Aucun bouton de cette page ne déclenche « {event} ».",
         "value": "Cette page n’a aucune valeur nommée « {name} ».",
         "number": "« {name} » exige un nombre.",
@@ -33,12 +33,63 @@
         "prop": "Paramètre « {key} » non valide pour « {type} ».",
         "image": "Builder n’a aucune image de ce nom.",
         "imageTooBig": "Une image peut faire jusqu’à {size} Mo.",
-        "unreadable": "Le fichier de cette page n’a pas pu être lu : {error}",
-        "unreadableName": "Page illisible"
+        "unreadable": "Le fichier de ce site n’a pas pu être lu : {error}",
+        "unreadableName": "Site illisible",
+        "site": "Aucun site ne porte l’identifiant « {id} ».",
+        "siteName": "Entrez un nom de site.",
+        "siteNameLong": "Un nom de site peut compter jusqu’à {count} caractères.",
+        "pageId": "Donnez à chaque page un identifiant qu’aucune autre n’a.",
+        "pageTaken": "Une de ses pages a le même identifiant qu’une page d’un autre site.",
+        "firstPage": "Accueil",
+        "copyName": "Copie de {name}"
     },
     "start": {
         "failed": "Builder n’a pas pu démarrer",
         "reload": "Recharger"
+    },
+    "home": {
+        "title": "Sites",
+        "newSite": "Nouveau site",
+        "allSites": "Tous les sites",
+        "loading": "Chargement des sites",
+        "emptyTitle": "Aucun site pour l’instant",
+        "emptyDescription": "Un site est un ensemble de pages que vous créez en y glissant des composants.",
+        "unreachable": "Inaccessible",
+        "connecting": "Connexion",
+        "notLoaded": "Non chargé",
+        "more": "Plus",
+        "moreFor": "Plus d’options pour {name}",
+        "open": "Ouvrir",
+        "makeCopy": "Faire une copie",
+        "copyFailed": "Impossible de copier le site",
+        "computerNotesWhat": "sites"
+    },
+    "sites": {
+        "name": "Nom du site",
+        "create": "Créer",
+        "runsOn": "Ordinateur",
+        "noComputer": "Aucun ordinateur ne peut créer de site pour l’instant.",
+        "createFailed": "Impossible de créer le site",
+        "rename": "Renommer le site",
+        "renameFailed": "Impossible de renommer le site",
+        "delete": "Supprimer le site",
+        "deleteAsk": "Supprimer « {name} »?",
+        "deleteHint": "Toutes les pages du site seront supprimées, avec tout ce qu’elles contiennent. Cette action est irréversible.",
+        "deleteFailed": "Impossible de supprimer le site",
+        "computerGone": "Son ordinateur ne fait plus partie des vôtres",
+        "neverEdited": "Jamais modifié",
+        "editedNow": "Modifié à l’instant",
+        "editedMinutes": {
+            "one": "Modifié il y a {count} minute",
+            "other": "Modifié il y a {count} minutes",
+            "many": "Modifié il y a {count} de minutes"
+        },
+        "editedHours": {
+            "one": "Modifié il y a {count} heure",
+            "other": "Modifié il y a {count} heures",
+            "many": "Modifié il y a {count} d’heures"
+        },
+        "editedOn": "Modifié le {date}"
     },
     "regions": {
         "topBar": "Builder",
@@ -48,8 +99,6 @@
         "inspector": "Paramètres"
     },
     "pages": {
-        "none": "Aucune page pour l’instant",
-        "noneHint": "Créez une page, puis glissez-y des composants.",
         "new": "Nouvelle page",
         "numbered": "Page {number}",
         "rename": "Renommer la page",
@@ -57,12 +106,11 @@
         "delete": "Supprimer la page",
         "deleteAsk": "Supprimer « {name} »?",
         "deleteHint": "La page et tout ce qu’elle contient seront supprimés. Cette action est irréversible.",
-        "loadFailed": "Impossible de charger les pages",
         "createFailed": "Impossible de créer une page",
         "renameFailed": "Impossible de renommer la page",
         "deleteFailed": "Impossible de supprimer la page",
         "reorderFailed": "Impossible de déplacer la page",
-        "broken": "Illisible"
+        "lastPage": "Un site doit avoir au moins une page."
     },
     "images": {
         // the kind of file the picker asks for
@@ -263,13 +311,12 @@
         "fireFailed": "Impossible d’envoyer l’événement du bouton à Blocs"
     },
     "editor": {
-        "saveFailed": "Impossible d’enregistrer la page",
+        "saveFailed": "Impossible d’enregistrer le site",
         "valuesFailed": "Impossible de lire les valeurs de la page"
     },
     "common": {
         "cancel": "Annuler",
         "save": "Enregistrer",
-        "saving": "Enregistrement…",
         "tryAgain": "Réessayer"
     },
     "shell": {
@@ -292,7 +339,8 @@
             "desktop": "Ordinateur",
             "tablet": "Tablette",
             "phone": "Téléphone"
-        }
+        },
+        "onComputer": "Sur {computer}"
     },
     "library": {
         "search": "Recherche",
@@ -404,6 +452,6 @@
         "noImage": "Choisissez-en une dans Paramètres",
         "layout": "Mise en page",
         "selected": "Sélection : {name}",
-        "loadFailed": "Impossible de charger cette page"
+        "loadFailed": "Impossible de charger ce site"
     }
 }

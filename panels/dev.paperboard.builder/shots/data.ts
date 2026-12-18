@@ -1,10 +1,13 @@
-// The made-up page Builder's scenes show: Foxglove Hollow, a quiet survival
-// server. Every name and number here is invented for these screenshots.
-import type { PageDocument, PageNode, PropValue, RichText, ValueData } from "../src/lib/contract";
+// The made-up sites Builder's scenes show: Foxglove Hollow, a quiet survival
+// server, open in the editor, beside two smaller ones on the home screen.
+// Every name and number here is invented for these screenshots.
+import type { PageDocument, PageNode, PropValue, RichText, SiteDocument, ValueData } from "../src/lib/contract";
+import { ago } from "shotkit/clock";
 
 export const PANEL = "dev.paperboard.builder";
+export const SITE_ID = "3c1d7e52-9a4b-4f1e-8d6c-2b7a5e9f0c13";
+export const SITE_NAME = "Foxglove Hollow";
 export const PAGE_ID = "8f3a2b1c-4d5e-4f60-9a7b-1c2d3e4f5a6b";
-export const PAGE_NAME = "Foxglove Hollow";
 
 const text = (...parts: (string | { value: string })[]): RichText => parts.map((part) => (typeof part === "string" ? { text: part } : part));
 
@@ -57,7 +60,6 @@ export const PAGE: PageDocument = {
         { name: "onlinePlayers", type: "list" },
         { name: "thisWeek", type: "list" },
     ],
-    style: { accent: "green", corners: "round", font: "rounded", mode: "auto" },
     root: node("page", "page", { spacing: "normal", align: "start", background: "back" }, [
         node(
             "header",
@@ -132,3 +134,44 @@ export const PAGE: PageDocument = {
         ]),
     ]),
 };
+
+export const SITE: SiteDocument = {
+    style: { accent: "green", corners: "round", font: "rounded", mode: "auto" },
+    pages: [{ id: PAGE_ID, name: "Home", ...PAGE }],
+};
+
+/** A small site of one page: a title with a line under it. */
+const small = (id: string, title: string, line: string): SiteDocument => ({
+    style: { accent: "purple", corners: "normal", font: "standard", mode: "auto" },
+    pages: [
+        {
+            id,
+            name: "Home",
+            values: [],
+            root: node("page", `${id}-page`, { spacing: "normal", align: "start", background: "back" }, [
+                node("header", `${id}-title`, { title: text(title), subtitle: text(line), icon: "" }),
+            ]),
+        },
+    ],
+});
+
+/** The sites on disk, as Builder's service keeps them: by id, each file's contents. */
+export function sites() {
+    return {
+        [SITE_ID]: { name: SITE_NAME, created: ago("30d"), edited: ago("5m"), document: SITE, values: { [PAGE_ID]: VALUES } },
+        "6e2f4a81-0b3c-4d5e-9f7a-8c1b2d3e4f50": {
+            name: "Lantern Festival",
+            created: ago("9d"),
+            edited: ago("3h"),
+            document: small("a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "Lantern Festival", "Saturday night at the harbor, with music by Tworpie and Zaffy."),
+            values: {},
+        },
+        "9d8c7b6a-5f4e-4d3c-2b1a-0f9e8d7c6b5a": {
+            name: "Mossbell's builds",
+            created: ago("40d"),
+            edited: ago("6d"),
+            document: small("0a9b8c7d-6e5f-4a3b-2c1d-0e9f8a7b6c5d", "Mossbell's builds", "Bridges, lighthouses and one very tall windmill."),
+            values: {},
+        },
+    };
+}

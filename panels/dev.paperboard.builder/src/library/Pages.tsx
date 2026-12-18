@@ -1,9 +1,8 @@
-// The library's Pages: every page in order, one row each, and a page whose
-// file can't be read marked so (opened, it says why). Pick one to open it,
-// drag to reorder, close with its button (asked first: closing deletes the
-// page), and a right-click or long press for Rename and Delete. The keyboard
-// has F2 to rename, Delete to delete, and Alt with an arrow to move the open
-// page along.
+// The library's Pages: the site's pages in order, one row each. Pick one to
+// open it, drag to reorder, close with its button (asked first: closing
+// deletes the page; a site keeps its last one), and a right-click or long
+// press for Rename and Delete. The keyboard has F2 to rename, Delete to
+// delete, and Alt with an arrow to move the open page along.
 import { createSignal, For } from "solid-js";
 import { PaperButton, PaperContextMenu, PaperContextMenuItem, PaperIcon, PaperList, PaperListItem, useContextMenuState } from "@mileniumhq/paperui";
 import { useEditor } from "../editor";
@@ -28,7 +27,9 @@ export function PagesList() {
         const id = editor.page();
         if (!id || e.ctrlKey || e.metaKey) return;
         if (e.key === "F2") actions.rename(id);
-        else if (e.key === "Delete") void actions.remove(id);
+        else if (e.key === "Delete") {
+            if (actions.canRemove()) void actions.remove(id);
+        }
         else if (e.altKey && e.key === "ArrowUp") move(id, -1);
         else if (e.altKey && e.key === "ArrowDown") move(id, 1);
         else return;
@@ -72,15 +73,18 @@ export function PagesList() {
                 <For each={actions.pages()}>
                     {(page) => (
                         <PaperListItem
-                            icon={page.error === undefined ? "web" : "error"}
+                            icon="web"
                             value={page.id}
                             title={page.name}
-                            description={page.error === undefined ? undefined : t("pages.broken")}
-                            onBeforeClose={(e) => {
-                                // the row leaves when the service's pages do, not when its button is pressed
-                                e.preventDefault();
-                                void actions.remove(page.id);
-                            }}
+                            onBeforeClose={
+                                actions.canRemove()
+                                    ? (e) => {
+                                          // the row leaves when the site's pages do, once it is asked
+                                          e.preventDefault();
+                                          void actions.remove(page.id);
+                                      }
+                                    : undefined
+                            }
                             onContextMenu={(e: MouseEvent) => openMenu(e, page.id)}
                         >
                             {page.name}
@@ -92,7 +96,7 @@ export function PagesList() {
                 <PaperContextMenuItem icon="edit" onClick={fromMenu(actions.rename)}>
                     {t("pages.rename")}
                 </PaperContextMenuItem>
-                <PaperContextMenuItem icon="delete" danger onClick={fromMenu(actions.remove)}>
+                <PaperContextMenuItem icon="delete" danger disabled={!actions.canRemove()} onClick={fromMenu(actions.remove)}>
                     {t("pages.delete")}
                 </PaperContextMenuItem>
             </PaperContextMenu>

@@ -9,8 +9,8 @@ import { dataDir } from "testkit/fs";
 import { installPanelFiles, serviceCall, stateRead } from "testkit/panels";
 import type { Rpc } from "testkit/rpc";
 import { TEST_TIMEOUT_MS, waitFor } from "testkit/wait";
-import { IMAGE_BYTES, IMAGE_PIECE_BYTES, MAX_RADIUS, PANEL_ID } from "../src/lib/contract";
-import { createDocument, createNode } from "../src/lib/document";
+import { IMAGE_BYTES, IMAGE_PIECE_BYTES, MAX_RADIUS, PANEL_ID, type PageDocument, type PageStyle, type SiteDocument } from "../src/lib/contract";
+import { createDocument, createNode, createPage } from "../src/lib/document";
 
 setDefaultTimeout(TEST_TIMEOUT_MS);
 const dir = dataDir();
@@ -38,35 +38,60 @@ async function call(method: string, input: unknown) {
 async function block(entry: string, inputs = {}, choices?: string | true) {
     return (await rpc.ok("blocks:call", { panelId: PANEL_ID, entry, request: { inputs, choices } })).result;
 }
-const create = (name: string) => call("createPage", { name });
 const live = (key: string) => block("value.panel-state-key", { field: "values", key });
+const load = (site: string): Promise<SiteDocument> => call("loadSite", { site });
+const sites = async () => (await rpc.ok("blocks:call", stateRead(PANEL_ID))).result.sites as { id: string; name: string; edited: number; error?: string }[];
 
-test("saves in order, rejects broken trees and keeps the last good document", async () => {
-    const id = await create("Page");
-    const documents = Array.from({ length: 12 }, () => createDocument());
-    await Promise.all(documents.map((document) => call("savePage", { id, document })));
+/** Makes a site; its id and its one page's. */
+async function create(name: string) {
+    const { id: site } = await call("createSite", { name });
+    const [page] = (await load(site)).pages;
+    return { site, page: page.id };
+}
+
+/** `site` with page `page` holding `document`. */
+const withPage = (site: SiteDocument, page: string, document: PageDocument): SiteDocument => ({
+    ...site,
+    pages: site.pages.map((p) => (p.id === page ? { ...p, ...document } : p)),
+});
+
+/** Saves `document` as page `page` of `site`, over the site as it is now; renames are the page's. */
+async function savePage(site: string, page: string, document: PageDocument, renamed?: { from: string; to: string }[]) {
+    const now = await load(site);
+    return call("saveSite", { site, document: withPage(now, page, document), ...(renamed ? { renamed: renamed.map((rename) => ({ page, ...rename })) } : {}) });
+}
+
+test("saves in order, rejects broken trees and keeps the last good site", async () => {
+    const { site, page } = await create("Site");
+    const base = await load(site);
+    const documents = Array.from({ length: 12 }, () => withPage(base, page, createDocument()));
+    await Promise.all(documents.map((document) => call("saveSite", { site, document })));
     const document = documents.at(-1)!;
-    expect(await call("loadPage", { id })).toEqual(document);
+    expect(await load(site)).toEqual(document);
+    const [root] = document.pages;
     for (const child of [
         { ...createNode("text"), type: "unknown" },
         { ...createNode("text"), children: [] },
         { ...createNode("text"), event: "untrusted" },
-        { ...createNode("text"), id: document.root.id },
+        { ...createNode("text"), id: root.root.id },
         { ...createNode("text"), props: { text: [{ value: "Undeclared" }] } },
         { ...createNode("stack"), props: { direction: "diagonal" }, children: [createNode("button")] },
     ]) {
-        const broken = { ...document, root: { ...document.root, children: [child] } };
-        await expect(call("savePage", { id, document: broken })).rejects.toThrow();
+        const broken = withPage(document, page, { ...root, root: { ...root.root, children: [child] } });
+        await expect(call("saveSite", { site, document: broken })).rejects.toThrow();
     }
-    expect(await call("loadPage", { id })).toEqual(document);
-    await call("closePage", { id });
+    // a site keeps a page, each page has a name, and no two pages share an id
+    for (const pages of [[], [{ ...root, name: " " }], [root, { ...createPage("Other"), id: root.id }]]) {
+        await expect(call("saveSite", { site, document: { ...document, pages } })).rejects.toThrow();
+    }
+    expect(await load(site)).toEqual(document);
+    await call("deleteSite", { site });
 });
 
-test("saves a page's own colors and fonts and refuses ones Builder can't draw", async () => {
-    const id = await create("Styled");
-    const plain = createDocument();
-    await call("savePage", { id, document: plain });
-    const style = {
+test("saves a site's own colors and fonts and refuses ones Builder can't draw", async () => {
+    const { site } = await create("Styled");
+    const plain = await load(site);
+    const style: PageStyle = {
         ...plain.style,
         accent: "#2da44e",
         surfaces: { page: "#0d1117", cards: "#161b22" },
@@ -77,8 +102,8 @@ test("saves a page's own colors and fonts and refuses ones Builder can't draw", 
         density: "compact",
         shadows: "flat",
     };
-    await call("savePage", { id, document: { ...plain, style } });
-    expect((await call("loadPage", { id })).style).toEqual(style);
+    await call("saveSite", { site, document: { ...plain, style } });
+    expect((await load(site)).style).toEqual(style);
     for (const broken of [
         { accent: "red" },
         { accent: "#2DA44E" },
@@ -88,40 +113,70 @@ test("saves a page's own colors and fonts and refuses ones Builder can't draw", 
         { radius: 2.5 },
         { shadows: "huge" },
     ]) {
-        await expect(call("savePage", { id, document: { ...plain, style: { ...style, ...broken } } })).rejects.toThrow();
+        await expect(call("saveSite", { site, document: { ...plain, style: { ...style, ...broken } } })).rejects.toThrow();
     }
-    expect((await call("loadPage", { id })).style).toEqual(style);
-    await call("closePage", { id });
+    expect((await load(site)).style).toEqual(style);
+    await call("deleteSite", { site });
+});
+
+test("sites are listed newest edit first, renamed, copied under new page ids, and deleted", async () => {
+    const first = await create("First");
+    const second = await create("Second");
+    await expect(call("createSite", { name: "  " })).rejects.toThrow("Enter a site name.");
+    await expect(call("renameSite", { site: first.site, name: "x".repeat(81) })).rejects.toThrow();
+    await call("renameSite", { site: first.site, name: " Portfolio " });
+    expect((await sites()).map(({ id }) => id).slice(0, 2)).toEqual([second.site, first.site]);
+    // an edit moves it to the top; a rename or a value Blocks sets doesn't
+    await savePage(first.site, first.page, { ...createDocument(), values: [{ name: "Count", type: "number" }] });
+    await block("command.set-page-value", { page: first.page, name: "Count", value: 5 });
+    expect((await sites()).slice(0, 2).map(({ id, name }) => ({ id, name }))).toEqual([{ id: first.site, name: "Portfolio" }, { id: second.site, name: "Second" }]);
+    // a copy has its own pages, each with what Blocks set it to
+    const copy = await call("duplicateSite", { site: first.site });
+    expect(copy.name).toBe("Copy of Portfolio");
+    const [copied] = (await load(copy.id)).pages;
+    expect(copied.id).not.toBe(first.page);
+    expect(await live(copied.id)).toEqual({ Count: { type: "number", value: 5 } });
+    await block("command.set-page-value", { page: copied.id, name: "Count", value: 6 });
+    expect(await block("value.page-value", { page: first.page, name: "Count" })).toBe(5);
+    // a page of one site can't be saved into another: Blocks names a page by its id alone
+    const other = await load(second.site);
+    await expect(call("saveSite", { site: second.site, document: { ...other, pages: [...other.pages, copied] } })).rejects.toThrow();
+    // Blocks offers every page, named with its site
+    expect(await block("type.page", {}, true)).toEqual(
+        expect.arrayContaining([{ label: "Portfolio · Home", value: first.page }, { label: "Copy of Portfolio · Home", value: copied.id }]),
+    );
+    for (const { site } of [first, second, { site: copy.id }]) await call("deleteSite", { site });
+    expect(await live(copied.id)).toBeNull();
+    expect(await sites()).toEqual([]);
+    expect(existsSync(join(dir, "files", PANEL_ID, `site-${first.site}.json`))).toBe(false);
 });
 
 test("only declared button events are offered and fired", async () => {
-    const page = await create("Controls");
+    const { site, page } = await create("Controls");
     const document = createDocument();
     const event = "Refresh";
     const button = { ...createNode("button"), event };
     document.root.children = [{ ...createNode("card"), children: [button] }];
-    await call("savePage", { id: page, document });
+    await savePage(site, page, document);
     expect(await block("event.button-pressed", { page }, "event")).toEqual([{ label: event, value: event }]);
     const source = `blocks:${PANEL_ID}:event.button-pressed`;
     await rpc.ok("events:subscribe", { events: [source] });
     await expect(call("fireEvent", { page, event: "Other" })).rejects.toThrow("Other");
     await call("fireEvent", { page, event });
     await waitFor("the button press", () => rpc.events(source).length);
-    await call("savePage", { id: page, document: createDocument() });
+    await savePage(site, page, createDocument());
     await expect(call("fireEvent", { page, event })).rejects.toThrow(event);
     expect(rpc.events(source).map((frame) => frame.payload)).toEqual([{ page, event }]);
-    await call("closePage", { id: page });
+    await call("deleteSite", { site });
 });
 
 test("typed values survive saves and restart, then disappear with their page", async () => {
-    const page = await create("First");
-    const other = await create("Second");
-    await call("renamePage", { id: page, name: "Dashboard" });
-    await expect(call("reorderPages", { ids: [page, page] })).rejects.toThrow();
-    await call("reorderPages", { ids: [other, page] });
+    const { site, page } = await create("Values");
+    const other = createPage("Second");
+    await call("saveSite", { site, document: { ...(await load(site)), pages: [other, ...(await load(site)).pages] } });
     const document = createDocument();
     document.values = [{ name: "Count", type: "number" }, { name: "Names", type: "list" }, { name: "Title", type: "text" }];
-    const save = () => call("savePage", { id: page, document });
+    const save = () => savePage(site, page, document);
     await save();
     expect(await live(page)).toEqual({});
     expect(await block("command.set-page-value", { page }, "name")).toEqual(document.values.map(({ name }) => ({ label: name, value: name })));
@@ -134,23 +189,25 @@ test("typed values survive saves and restart, then disappear with their page", a
     expect(await block("value.page-value", { page, name: "Title" })).toBeNull();
     await stop();
     await start();
-    expect(await block("value.list-pages")).toEqual([other, page]);
-    expect(await block("type.page", {}, true)).toEqual([{ label: "Second", value: other }, { label: "Dashboard", value: page }]);
-    expect(await call("loadPage", { id: page })).toEqual(document);
+    expect(await block("value.list-pages")).toEqual([other.id, page]);
+    expect(await block("type.page", {}, true)).toEqual([{ label: "Values · Second", value: other.id }, { label: "Values · Home", value: page }]);
+    expect((await load(site)).pages[1]).toEqual({ ...(await load(site)).pages[1], ...document });
     expect(await block("value.page-value", { page, name: "Count" })).toBe(0);
     expect(await live(page)).toEqual({ Count: { type: "number", value: 0 }, Names: { type: "list", value: ["Ada"] } });
     document.values = [{ name: "Count", type: "text" }];
     await save();
     expect(await live(page)).toEqual({});
     await set("Count", "one");
-    await Promise.all([save(), call("closePage", { id: page })]);
+    // the page deleted from its site goes with its values
+    const now = await load(site);
+    await call("saveSite", { site, document: { ...now, pages: now.pages.filter((p) => p.id !== page) } });
     expect(await live(page)).toBeNull();
-    await expect(save()).rejects.toThrow(page);
-    expect(existsSync(join(dir, "files", PANEL_ID, `page-${page}.json`))).toBe(false);
+    await expect(set("Count", "two")).rejects.toThrow(page);
+    await call("deleteSite", { site });
 });
 
 test("pictures read back whole by their own names only, and the ones no page shows go at restart", async () => {
-    const page = await create("Gallery");
+    const { site, page } = await create("Gallery");
     const images = join(dir, "files", PANEL_ID, "images");
     mkdirSync(images, { recursive: true });
     const [shown, behind, logo, dropped] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
@@ -171,17 +228,17 @@ test("pictures read back whole by their own names only, and the ones no page sho
         { ...image, props: { ...image.props, image: shown } },
         { ...section, props: { ...section.props, background: { image: behind } } },
     ];
-    await call("savePage", { id: page, document });
+    await savePage(site, page, document);
     const pieces = [await call("readImage", { name: shown, offset: 0 }), await call("readImage", { name: shown, offset: IMAGE_PIECE_BYTES })];
     expect(pieces.map((piece) => piece.size)).toEqual([bytes.length, bytes.length]);
     expect(Buffer.concat(pieces.map((piece) => Buffer.from(piece.data, "base64")))).toEqual(bytes);
-    await expect(call("readImage", { name: `../page-${page}.json`, offset: 0 })).rejects.toThrow();
+    await expect(call("readImage", { name: `../site-${site}.json`, offset: 0 })).rejects.toThrow();
     const escaping = { ...document, root: { ...document.root, children: [{ ...image, props: { ...image.props, image: "../notes.txt" } }] } };
-    await expect(call("savePage", { id: page, document: escaping })).rejects.toThrow();
+    await expect(savePage(site, page, escaping)).rejects.toThrow();
     // a fill is one of Builder's own: a color it can read, or a picture of its own
     for (const background of [{ color: "red" }, { image: "../notes.txt" }, { from: "#000000", to: "#ffffff", direction: "up" }]) {
         const filled = { ...document, root: { ...document.root, props: { ...document.root.props, background } } };
-        await expect(call("savePage", { id: page, document: filled })).rejects.toThrow();
+        await expect(savePage(site, page, filled as PageDocument)).rejects.toThrow();
     }
     await stop();
     await start();
@@ -191,7 +248,7 @@ test("pictures read back whole by their own names only, and the ones no page sho
     expect(existsSync(join(images, dropped))).toBe(false);
     expect(existsSync(join(images, unfinished))).toBe(false);
     expect(existsSync(join(images, "notes.txt"))).toBe(true);
-    await call("closePage", { id: page });
+    await call("deleteSite", { site });
 });
 
 test("a dropped picture arrives in order, within its limit, and never over another", async () => {
@@ -223,63 +280,59 @@ test("a dropped picture arrives in order, within its limit, and never over anoth
     expect(existsSync(join(images, big))).toBe(false);
 });
 
-test("a page whose file breaks is listed with why, keeps every picture, and can still be deleted", async () => {
+test("a site whose file breaks is listed with why, keeps every picture, and can still be deleted", async () => {
     const good = await create("Good");
     const [garbled, invalid] = [crypto.randomUUID(), crypto.randomUUID()];
     const folder = join(dir, "files", PANEL_ID);
-    writeFileSync(join(folder, `page-${garbled}.json`), "{ not json");
-    writeFileSync(join(folder, `page-${invalid}.json`), JSON.stringify({ name: "Shop", created: 1, document: { values: [] }, values: {} }));
+    writeFileSync(join(folder, `site-${garbled}.json`), "{ not json");
+    writeFileSync(join(folder, `site-${invalid}.json`), JSON.stringify({ name: "Shop", created: 1, edited: 1, document: { pages: [] }, values: {} }));
     const unseen = crypto.randomUUID();
-    writeFileSync(join(folder, "images", unseen), "maybe the broken page's");
+    writeFileSync(join(folder, "images", unseen), "maybe the broken site's");
     await stop();
     await start();
-    const pages = async () => (await rpc.ok("blocks:call", stateRead(PANEL_ID))).result.pages as { id: string; name: string; error?: string }[];
-    const broken = (await pages()).filter((page) => page.error !== undefined);
+    const broken = (await sites()).filter((site) => site.error !== undefined);
     expect(broken.map(({ id, name }) => ({ id, name })).sort((a, b) => a.id.localeCompare(b.id))).toEqual(
-        [{ id: garbled, name: "Unreadable page" }, { id: invalid, name: "Shop" }].sort((a, b) => a.id.localeCompare(b.id)),
+        [{ id: garbled, name: "Unreadable site" }, { id: invalid, name: "Shop" }].sort((a, b) => a.id.localeCompare(b.id)),
     );
-    expect(broken.every((page) => page.error!.startsWith("This page's file couldn't be read: "))).toBe(true);
-    // the good page works as before, and Blocks only offers pages it can use
-    expect((await call("loadPage", { id: good })).root.children).toEqual([]);
-    expect(await block("value.list-pages")).not.toContain(invalid);
-    await expect(call("loadPage", { id: invalid })).rejects.toThrow("This page's file couldn't be read");
-    await expect(call("savePage", { id: invalid, document: createDocument() })).rejects.toThrow("This page's file couldn't be read");
-    // nothing a broken page might show goes while it is there
+    expect(broken.every((site) => site.error!.startsWith("This site's file couldn't be read: "))).toBe(true);
+    // the good site works as before, and Blocks only offers pages it can use
+    expect((await load(good.site)).pages[0].root.children).toEqual([]);
+    expect(await block("value.list-pages")).toEqual([good.page]);
+    await expect(load(invalid)).rejects.toThrow("This site's file couldn't be read");
+    await expect(call("saveSite", { site: invalid, document: await load(good.site) })).rejects.toThrow("This site's file couldn't be read");
+    await expect(call("duplicateSite", { site: invalid })).rejects.toThrow("This site's file couldn't be read");
+    // nothing a broken site might show goes while it is there
     expect(existsSync(join(folder, "images", unseen))).toBe(true);
-    await call("closePage", { id: garbled });
-    await call("closePage", { id: invalid });
-    expect((await pages()).some((page) => page.error !== undefined)).toBe(false);
-    expect(existsSync(join(folder, `page-${invalid}.json`))).toBe(false);
+    await call("deleteSite", { site: garbled });
+    await call("deleteSite", { site: invalid });
+    expect((await sites()).some((site) => site.error !== undefined)).toBe(false);
+    expect(existsSync(join(folder, `site-${invalid}.json`))).toBe(false);
     await stop();
     await start();
     expect(existsSync(join(folder, "images", unseen))).toBe(false);
-    await call("closePage", { id: good });
+    await call("deleteSite", { site: good.site });
 });
 
 test("what Blocks set a value to moves with its rename, and goes with the value", async () => {
-    const page = await create("Renames");
+    const { site, page } = await create("Renames");
     const document = createDocument();
     const declare = (...names: string[]) => ({ ...document, values: names.map((name) => ({ name, type: "number" as const })) });
-    await call("savePage", { id: page, document: declare("Count", "Other") });
+    await savePage(site, page, declare("Count", "Other"));
     await block("command.set-page-value", { page, name: "Count", value: 3 });
     await block("command.set-page-value", { page, name: "Other", value: 4 });
     // renamed twice before one save: it follows both
-    await call("savePage", { id: page, document: declare("Sum", "Other"), renamed: [{ from: "Count", to: "Total" }, { from: "Total", to: "Sum" }] });
+    await savePage(site, page, declare("Sum", "Other"), [{ from: "Count", to: "Total" }, { from: "Total", to: "Sum" }]);
     expect(await live(page)).toEqual({ Sum: { type: "number", value: 3 }, Other: { type: "number", value: 4 } });
     // swapped through a third name: each takes the other's
-    await call("savePage", {
-        id: page,
-        document: declare("Sum", "Other"),
-        renamed: [{ from: "Sum", to: "tmp" }, { from: "Other", to: "Sum" }, { from: "tmp", to: "Other" }],
-    });
+    await savePage(site, page, declare("Sum", "Other"), [{ from: "Sum", to: "tmp" }, { from: "Other", to: "Sum" }, { from: "tmp", to: "Other" }]);
     expect(await live(page)).toEqual({ Sum: { type: "number", value: 4 }, Other: { type: "number", value: 3 } });
     // renamed, and a new value made under the old name: the new one starts unset
-    await call("savePage", { id: page, document: declare("Sum", "Other", "Total"), renamed: [{ from: "Sum", to: "Total" }] });
+    await savePage(site, page, declare("Sum", "Other", "Total"), [{ from: "Sum", to: "Total" }]);
     expect(await live(page)).toEqual({ Total: { type: "number", value: 4 }, Other: { type: "number", value: 3 } });
     // a value never set, renamed onto a name another frees in the same save, leaves it unset
-    await call("savePage", { id: page, document: declare("Total", "Other", "New"), renamed: [{ from: "Total", to: "Old" }, { from: "New", to: "Total" }] });
+    await savePage(site, page, declare("Total", "Other", "New"), [{ from: "Total", to: "Old" }, { from: "New", to: "Total" }]);
     expect(await live(page)).toEqual({ Other: { type: "number", value: 3 } });
-    await call("savePage", { id: page, document: declare("Total") });
+    await savePage(site, page, declare("Total"));
     expect(await live(page)).toEqual({});
-    await call("closePage", { id: page });
+    await call("deleteSite", { site });
 });

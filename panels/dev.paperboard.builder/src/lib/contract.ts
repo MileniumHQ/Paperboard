@@ -206,46 +206,83 @@ const pageStyle = shape.object({
 /** How the page looks, over PaperUI's own. */
 export type PageStyle = Infer<typeof pageStyle>;
 
-/** A new page's look: PaperUI's own. */
+/** A new site's look: PaperUI's own. */
 export const DEFAULT_STYLE: PageStyle = { accent: "blue", corners: "normal", font: "standard", mode: "auto" };
 
 const pageDocument = shape.object({
     values: shape.list(valueDefinition),
-    style: pageStyle,
     /** the page itself: a node of type PAGE, its children stacked */
     root: pageNode,
 });
-/** Everything a page is: its values, its look and its tree of nodes. */
+/** What one page is: its values and its tree of nodes. */
 export type PageDocument = Infer<typeof pageDocument>;
 
-const pageSummary = shape.object({
+const sitePage = shape.object({
+    /** unique among every site's pages: Blocks names a page by it alone */
     id: shape.text(),
     name: shape.text(),
-    /** why the page's file couldn't be read, for a broken page: it can only be moved and deleted */
+    values: shape.list(valueDefinition),
+    root: pageNode,
+});
+/** A page in its site: its id and name over its document. */
+export type SitePage = Infer<typeof sitePage>;
+
+const siteDocument = shape.object({
+    /** the look every page of the site shares */
+    style: pageStyle,
+    /** the site's pages, in the order the Pages list shows them */
+    pages: shape.list(sitePage),
+});
+/** Everything a site is: its look and its pages, edited and saved as one. */
+export type SiteDocument = Infer<typeof siteDocument>;
+
+const siteSummary = shape.object({
+    id: shape.text(),
+    name: shape.text(),
+    /** when it was last changed in the editor, in ms; what Blocks sets doesn't count */
+    edited: shape.number(),
+    /** why the site's file couldn't be read, for a broken site: it can only be deleted */
     error: shape.optional(shape.text()),
 });
-/** A page as the Pages list shows it. */
-export type PageSummary = Infer<typeof pageSummary>;
+/** A site as the home screen shows it. */
+export type SiteSummary = Infer<typeof siteSummary>;
 
-const byId = shape.object({ id: shape.text() });
+const bySite = shape.object({ site: shape.text() });
+
+const builderState = shape.object({
+    /** every site, the most recently edited first */
+    sites: shape.list(siteSummary),
+    /** the service has read its sites */
+    loaded: shape.boolean(),
+});
+/** What the service announces: its sites. */
+export type BuilderState = Infer<typeof builderState>;
+
+/** The longest name a site takes. */
+export const MAX_SITE_NAME = 80;
 
 export const builderContract = defineContract(PANEL_ID, {
     calls: {
-        /** makes an empty page at the end of the list; its id */
-        createPage: { input: shape.object({ name: shape.text() }), output: shape.text() },
-        renamePage: { input: shape.object({ id: shape.text(), name: shape.text() }), output: shape.nothing() },
-        /** removes the page, its document and its values */
-        closePage: { input: byId, output: shape.nothing() },
-        /** puts the pages in this order; `ids` names every page once */
-        reorderPages: { input: shape.object({ ids: shape.list(shape.text()) }), output: shape.nothing() },
-        loadPage: { input: byId, output: pageDocument },
+        /** makes a site with one empty page */
+        createSite: { input: shape.object({ name: shape.text() }), output: siteSummary },
+        renameSite: { input: shape.object({ site: shape.text(), name: shape.text() }), output: shape.nothing() },
+        /** a copy beside it, with what Blocks set its values to, under new page ids */
+        duplicateSite: { input: bySite, output: siteSummary },
+        /** removes the site, its pages and their values */
+        deleteSite: { input: bySite, output: shape.nothing() },
+        loadSite: { input: bySite, output: siteDocument },
         /**
-         * Keeps the page's document; every other window editing it hears the
+         * Keeps the site's document; every other window editing it hears the
          * change (onChanged). `renamed` lists the values renamed since the
-         * last save, in order: what Blocks set each to moves with it.
+         * last save, in order, with their page: what Blocks set each to moves
+         * with it. A page left out goes with its values.
          */
-        savePage: {
-            input: shape.object({ id: shape.text(), document: pageDocument, renamed: shape.optional(shape.list(shape.object({ from: shape.text(), to: shape.text() }))) }),
+        saveSite: {
+            input: shape.object({
+                site: shape.text(),
+                document: siteDocument,
+                renamed: shape.optional(shape.list(shape.object({ page: shape.text(), from: shape.text(), to: shape.text() }))),
+            }),
             output: shape.nothing(),
             changes: true,
         },
@@ -266,11 +303,8 @@ export const builderContract = defineContract(PANEL_ID, {
         cancelImage: { input: shape.object({ name: shape.text() }), output: shape.nothing() },
     },
     state: {
-        shape: shape.object({
-            /** every page, in order */
-            pages: shape.list(pageSummary),
-        }),
-        initial: { pages: [] },
+        shape: builderState,
+        initial: { sites: [], loaded: false },
     },
     keyed: {
         /** by page id: what each of its values holds now, by value name; a value Blocks never set is absent */

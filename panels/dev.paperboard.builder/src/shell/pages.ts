@@ -1,27 +1,28 @@
-// The pages, as the library's Pages list shows them, and what can be done to
-// them: make, rename, delete and reorder, each through the service. The open
-// page is the editor's; when it goes (deleted here or in another window), the
-// one beside it opens.
-import { createContext, createEffect, on, untrack, useContext } from "solid-js";
-import { createRead, showError } from "@mileniumhq/paperui";
-import { builder, type Editor } from "../editor";
-import type { PageSummary } from "../lib/contract";
+// The open site's pages, as the library's Pages list and the top bar show
+// them, and what can be done to them: make, rename, delete and reorder. Each
+// is a change of the site, saved as any other; the editor opens the page
+// beside one that goes.
+import { createContext, useContext } from "solid-js";
+import { showError } from "@mileniumhq/paperui";
+import type { Editor } from "../editor";
+import type { SitePage } from "../lib/contract";
+import { addPage, createPage, freshPageName, removePage, renamePage, reorderPages } from "../lib/document";
 import { t } from "../lang";
-
-export type Pages = ReturnType<typeof createPages>;
 
 /** The pages and what the top bar and the Pages list do to them; the shell gives it. */
 export interface PageActions {
-    /** every page in order; undefined until the first answer */
-    pages: () => readonly PageSummary[] | undefined;
+    /** every page in order; undefined until the site has loaded */
+    pages: () => readonly SitePage[] | undefined;
     /** Makes a page at the end and opens it. */
     create: () => void;
     /** Asks for a new name. */
     rename: (id: string) => void;
-    /** Renames at once; rejects with the service's refusal. */
-    renameTo: (id: string, name: string) => Promise<unknown>;
-    /** Asks, then deletes; resolves whether it was deleted. */
-    remove: (id: string) => Promise<boolean>;
+    /** Renames at once. */
+    renameTo: (id: string, name: string) => void;
+    /** Asks, then deletes. The site's last page can't be deleted. */
+    remove: (id: string) => Promise<void>;
+    /** whether a page can be deleted: a site keeps at least one */
+    canRemove: () => boolean;
     reorder: (ids: string[]) => void;
 }
 
@@ -34,75 +35,40 @@ export function usePageActions(): PageActions {
     return actions;
 }
 
-/** Call it in a component, which owns it. */
-export function createPages(editor: Editor) {
-    const read = createRead(() => builder.state.refresh(), {
-        follow: (land) => builder.state.subscribe((state) => land(state)),
-    });
-    /** every page in order; undefined until the first answer */
-    const pages = () => read.value()?.pages;
+/** Changes the site, and shows why it can't be changed so. */
+function change(editor: Editor, failed: string, apply: Parameters<Editor["applySite"]>[0]) {
+    try {
+        editor.applySite(apply);
+    } catch (err) {
+        showError(failed, err);
+    }
+}
 
-    // where the open page was, so the one that takes its place when it goes is its neighbor
-    let openAt = 0;
-    createEffect(
-        // the ids, not the list: answers reconcile into the same array, so the list itself never changes
-        on([() => pages()?.map((page) => page.id), editor.page], ([ids, open]) => {
-            if (!ids) return;
-            const at = open === undefined ? -1 : ids.indexOf(open);
-            if (at >= 0) {
-                openAt = at;
-                return;
-            }
-            editor.open(ids[Math.min(openAt, ids.length - 1)]);
-        }),
-    );
-
-    /** a name no page has yet: Page 1, Page 2, … */
-    const freshName = () => {
-        const taken = new Set((pages() ?? []).map((page) => page.name));
-        let number = (pages()?.length ?? 0) + 1;
-        while (taken.has(t("pages.numbered", { number }))) number++;
-        return t("pages.numbered", { number });
-    };
-
+/** The page actions on `editor`'s site; `ask` opens the Rename dialog, `confirm` asks before a delete. */
+export function createPageActions(editor: Editor, ask: { rename: (page: SitePage) => void; confirm: (name: string) => Promise<boolean> }): PageActions {
+    const pages = () => editor.site()?.pages;
+    const pageOf = (id: string) => pages()?.find((page) => page.id === id);
     return {
         pages,
-        /** why the pages couldn't be read, until they are */
-        error: read.error,
-        reload: read.reload,
-        /** Makes a page at the end and opens it. */
-        create: async () => {
-            try {
-                const id = await builder.calls.createPage({ name: freshName() });
-                // it may not have arrived yet: the pages read again first, so it doesn't count as gone
-                await read.reload();
-                editor.open(id);
-            } catch (err) {
-                showError(t("pages.createFailed"), err);
-            }
+        create: () => {
+            const site = editor.site();
+            if (!site) return;
+            const page = createPage(freshPageName(site));
+            change(editor, t("pages.createFailed"), (now) => addPage(now, page));
+            editor.open(page.id);
         },
-        /** Renames a page; rejects with the service's refusal, for the rename dialog to show. */
-        rename: (id: string, name: string) => builder.calls.renamePage({ id, name }),
-        /** Deletes a page, its document and its values. Resolves whether it went. */
-        remove: async (id: string) => {
-            try {
-                await builder.calls.closePage({ id });
-                return true;
-            } catch (err) {
-                showError(t("pages.deleteFailed"), err);
-                return false;
-            }
+        rename: (id) => {
+            const page = pageOf(id);
+            if (page) ask.rename(page);
         },
-        /** Puts the pages in this order: at once, and back if the service refuses. */
-        reorder: (ids: string[]) => {
-            const before = untrack(pages);
-            if (!before) return;
-            const byId = new Map(before.map((page) => [page.id, page]));
-            read.set((state) => state && { ...state, pages: ids.map((id) => byId.get(id)).filter((page): page is PageSummary => page !== undefined) });
-            builder.calls.reorderPages({ ids }).catch((err: unknown) => {
-                showError(t("pages.reorderFailed"), err);
-                void read.reload();
-            });
+        renameTo: (id, name) => change(editor, t("pages.renameFailed"), (site) => renamePage(site, id, name)),
+        // a page deleted is gone with everything on it, so it is asked first
+        remove: async (id) => {
+            const page = pageOf(id);
+            if (!page || !(await ask.confirm(page.name))) return;
+            change(editor, t("pages.deleteFailed"), (site) => removePage(site, id));
         },
+        canRemove: () => (pages()?.length ?? 0) > 1,
+        reorder: (ids) => change(editor, t("pages.reorderFailed"), (site) => reorderPages(site, ids)),
     };
 }
