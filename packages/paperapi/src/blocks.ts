@@ -1,7 +1,6 @@
 // Blocks API for the Blocks panel. A panel registers its types,
-// commands, values, events and templates (see blocksSchema.ts); the Blocks
-// panel lists them, runs commands, reads values and properties, listens for
-// events, and makes new projects from templates.
+// commands, values and events (see blocksSchema.ts); the Blocks panel lists
+// them, runs commands, reads values and properties, and listens for events.
 import { getTransport, getPanelId } from "./ipc";
 import type { EventPayload } from "./protocol";
 import { checkedProgress } from "./transport/actionCalls";
@@ -29,8 +28,6 @@ import {
     type BlockKind,
     type BlockSchema,
     type BlockCategoryDefinition,
-    type BlockTemplateDefinition,
-    type BlockTemplateSchema,
     type BlockTypeDefinition,
     type BlockValueDefinition,
     type TypeLookup,
@@ -67,8 +64,6 @@ export interface BlockSet {
     commands?: BlockCommandDefinition[];
     values?: BlockValueDefinition[];
     events?: BlockEventDefinition[];
-    /** only on the panel's own handle: the flows a new Blocks project can start with */
-    templates?: BlockTemplateDefinition[];
 }
 
 export interface BlockProjectDefinition {
@@ -142,12 +137,6 @@ export interface BlockProjectInfo {
     image?: string;
 }
 
-/** A panel's template, as listed. */
-export interface BlockTemplateInfo {
-    panelId: string;
-    template: BlockTemplateDefinition;
-}
-
 /** How long a dropdown's choices are waited for when the caller names no wait. */
 const BLOCK_CHOICES_WAIT_MS = 30_000;
 
@@ -189,7 +178,7 @@ export interface BlocksHost {
 export interface HostedBlock {
     entry: string;
     handler: (request: any, call: ActionCall) => Promise<unknown>;
-    schema: BlockSchema | BlockTemplateSchema;
+    schema: BlockSchema;
 }
 
 /** What one registry's panels registered, so payloads and results are checked against their own types. */
@@ -261,11 +250,6 @@ const daemon: BlocksHost = {
 
 /** What crosses the wire: JSON, so a value the daemon couldn't carry fails here too. */
 const overTheWire = <T>(value: T): T => (value === undefined ? (null as T) : JSON.parse(JSON.stringify(value)));
-
-/** The definition a template's registry copy holds. */
-function templateOf({ kind: _kind, ...template }: BlockTemplateSchema): BlockTemplateDefinition {
-    return template;
-}
 
 function lookupFor(panelId: string, registered: Registered): TypeLookup {
     return (qualified) => {
@@ -369,8 +353,8 @@ function handleParts(panelId: string, project: string | undefined, registered: R
     const offered = new Map<string, { kind: BlockKind; id: string }>();
     const entriesOf = (set: BlockSet) =>
         new Map(
-            (["type", "command", "value", "event", "template"] as const).flatMap((kind) =>
-                (({ type: set.types, command: set.commands, value: set.values, event: set.events, template: set.templates })[kind] ?? []).map((def) => [blockEntry(kind, def.id, project), { kind, id: def.id }] as const),
+            (["type", "command", "value", "event"] as const).flatMap((kind) =>
+                (({ type: set.types, command: set.commands, value: set.values, event: set.events })[kind] ?? []).map((def) => [blockEntry(kind, def.id, project), { kind, id: def.id }] as const),
             ),
         );
     const unregister = async (kind: BlockKind, id: string) => {
@@ -389,9 +373,6 @@ function handleParts(panelId: string, project: string | undefined, registered: R
         }
         if (project && set.categories?.length) {
             throw new Error(`Categories belong to the panel, not project "${project}": register them on blocksApi.panel()`);
-        }
-        if (project && set.templates?.length) {
-            throw new Error(`Templates belong to the panel, not project "${project}": register them on blocksApi.panel()`);
         }
         const available = new Set([...registered.types.keys()].filter((k) => k.startsWith(`${panelId}:`)).map((k) => k.slice(panelId.length + 1)));
         validateBlockDefinitions(set, panelId, available);
@@ -456,11 +437,6 @@ function handleParts(panelId: string, project: string | undefined, registered: R
                 throw new Error(`${event.name} is an event: it fires, it is not run`);
             } });
         }
-        for (const template of set.templates ?? []) {
-            blocks.push({ entry: blockEntry("template", template.id), schema: { kind: "template", ...overTheWire(template) }, handler: async () => {
-                throw new Error(`${template.name} is a template: Blocks makes a project from it, it is not run`);
-            } });
-        }
         if (blocks.length) await backend.register(panelId, blocks);
         for (const [entry, block] of entriesOf(set)) offered.set(entry, block);
     };
@@ -475,7 +451,6 @@ function handleParts(panelId: string, project: string | undefined, registered: R
                 commands: still("command", set.commands),
                 values: still("value", set.values),
                 events: still("event", set.events),
-                templates: still("template", set.templates),
             });
         }
     };
@@ -595,14 +570,6 @@ export const createBlocksReader = (computer?: string) => ({
         return res.projects;
     },
 
-    /** Every panel's templates, or one panel's: the flows a new Blocks project can start with. */
-    templates: async (panelId?: string): Promise<BlockTemplateInfo[]> => {
-        const transport = getTransport(computer);
-        await transport.ensureConnected();
-        const res = await transport.call("blocks:templates", { panelId });
-        return res.templates;
-    },
-
     /**
      * The choices a dropdown offers now, for an input whose choices the
      * panel works out. `entry` is the block's registry entry, as listed;
@@ -702,10 +669,8 @@ export interface MemoryBlocks {
     /** the panel's own handle, as blocksApi.panel() gives it */
     readonly panel: BlocksHandle;
     defineProject(project: BlockProjectDefinition): Promise<BlocksProjectHandle>;
-    /** every block registered, as blocksApi.list() lists them: internal ones and templates left out */
+    /** every block registered, as blocksApi.list() lists them: internal ones left out */
     list(): BlockInfo[];
-    /** the templates registered, as blocksApi.templates() lists them */
-    templates(): BlockTemplateInfo[];
     run<T = unknown>(command: string, inputs?: Record<string, unknown>, options?: Pick<BlockRunOptions, "project" | "onProgress" | "signal">): Promise<T>;
     read<T = unknown>(value: string, inputs?: Record<string, unknown>, options?: Pick<BlockRunOptions, "project" | "onProgress" | "signal">): Promise<T>;
     /** `type` is the type's id in this panel */
@@ -725,7 +690,7 @@ export interface MemoryBlocks {
  */
 export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners = {}): MemoryBlocks {
     const registered = newRegistered();
-    const entries = new Map<string, { handler: HostedBlock["handler"]; schema: BlockSchema | BlockTemplateSchema }>();
+    const entries = new Map<string, { handler: HostedBlock["handler"]; schema: BlockSchema }>();
     const backend: BlocksHost = {
         register: async (_panel, blocks) => {
             for (const { entry, handler, schema } of blocks) entries.set(entry, { handler, schema: overTheWire(schema) });
@@ -776,11 +741,10 @@ export function memoryBlocks(panelId: string, listeners: MemoryBlocksListeners =
         }),
         list: () =>
             [...entries].flatMap(([entry, { schema }]) => {
-                if (schema.kind === "template" || (schema as { internal?: boolean }).internal === true) return [];
+                if ((schema as { internal?: boolean }).internal === true) return [];
                 const slash = entry.indexOf("/");
                 return [{ panelId, entry, ...(slash === -1 ? {} : { project: entry.slice(0, slash) }), schema }];
             }),
-        templates: () => [...entries.values()].flatMap(({ schema }) => (schema.kind === "template" ? [{ panelId, template: templateOf(schema) }] : [])),
         run: (command, inputs, options) => call(blockEntry("command", command, options?.project), { inputs: inputs ?? {} }, options?.onProgress, options?.signal),
         read: (value, inputs, options) => call(blockEntry("value", value, options?.project), { inputs: inputs ?? {} }, options?.onProgress, options?.signal),
         property: (type, field, value, options) => call(blockEntry("type", type), { field, value, ...(options?.project ? { project: options.project } : {}) }),

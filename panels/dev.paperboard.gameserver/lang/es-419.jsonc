@@ -1975,17 +1975,6 @@
                 "status": "Estado",
                 "statusDescription": "sin conexión, iniciando, en línea, deteniendo o reiniciando"
             },
-            "templates": {
-                "nightlyRestart": {
-                    "name": "Reiniciar un servidor de juego cada noche",
-                    "description": "Todos los días a las 04:00, reinicia tu primer servidor de juego. Elige otro en su bloque"
-                },
-                "backupFailed": {
-                    "name": "Registrar cuando falla una copia",
-                    "description": "Dice en la Consola qué servidor de juego falló al hacer su copia, y por qué",
-                    "log": "La copia de {project} falló: {error}"
-                }
-            },
             "events": {
                 "started": {
                     "name": "Cuando un servidor inicia",

@@ -1975,17 +1975,6 @@
                 "status": "État",
                 "statusDescription": "hors ligne, démarrage, en ligne, arrêt ou redémarrage"
             },
-            "templates": {
-                "nightlyRestart": {
-                    "name": "Redémarrer un serveur de jeu chaque nuit",
-                    "description": "Chaque jour à 04:00, redémarre votre premier serveur de jeu. Choisissez-en un autre sur son bloc"
-                },
-                "backupFailed": {
-                    "name": "Journaliser l’échec d’une sauvegarde",
-                    "description": "Indique dans la Console quel serveur de jeu a échoué à se sauvegarder, et pourquoi",
-                    "log": "La sauvegarde de {project} a échoué : {error}"
-                }
-            },
             "events": {
                 "started": {
                     "name": "Quand un serveur démarre",

@@ -70,7 +70,7 @@ try {
     });
     // each learn page's feature count, as src/site/learn/panels.ts lists them
     // (a story page has none, and no outro)
-    const FEATURES = { "game-server": 0, "bot-creator": 5, blocks: 5, drive: 5 };
+    const FEATURES = { "game-server": 0, "bot-creator": 5, blocks: 4, drive: 5 };
     // the learn pages that tell a story (StoryPanel): they open on an intro
     const INTROS = ["game-server"];
     // and close on a finale

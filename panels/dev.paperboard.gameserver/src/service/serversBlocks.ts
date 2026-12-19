@@ -1,13 +1,12 @@
 // Game Server's own blocks for the Blocks panel: the ones
 // that run the panel itself, as its home screen does. Each server's own
 // blocks are its Blocks project (blocks.ts); these make, rename, remove,
-// start and stop servers by picking one. The templates are flows of them
-// that a new Blocks project can start with.
+// start and stop servers by picking one.
 //
 // What the blocks do is the service's: the same code the home screen and
 // each server's own blocks run. This file only says what they take and give.
 import type { Server } from "./server";
-import type { BlockChoice, BlockEventDefinition, BlockSet, BlockTemplateDefinition, BlockTypeDefinition } from "@mileniumhq/paperapi";
+import type { BlockChoice, BlockEventDefinition, BlockSet, BlockTypeDefinition } from "@mileniumhq/paperapi";
 import type { GameServerState } from "./types";
 import { TRIGGER_IDS } from "./contract";
 import { restartFromBlocks, startFromBlocks, stopFromBlocks } from "./blocks";
@@ -61,31 +60,7 @@ export function serverType(host: ServersBlocksHost): BlockTypeDefinition<string>
     };
 }
 
-function templates(): BlockTemplateDefinition[] {
-    return [
-        {
-            id: "nightly-restart",
-            name: t("blocks.servers.templates.nightlyRestart.name"),
-            description: t("blocks.servers.templates.nightlyRestart.description"),
-            icon: "restart_alt",
-            needs: "server",
-            when: { everyDay: "04:00" },
-            steps: [{ command: "restart-server" }],
-        },
-        {
-            id: "backup-failed",
-            name: t("blocks.servers.templates.backupFailed.name"),
-            description: t("blocks.servers.templates.backupFailed.description"),
-            icon: "error",
-            needs: "server",
-            eachProject: true,
-            when: { event: "backup-failed" },
-            steps: [{ log: t("blocks.servers.templates.backupFailed.log") }],
-        },
-    ];
-}
-
-/** The blocks that run the panel itself (making, removing, starting and stopping its servers), and the templates made of them. */
+/** The blocks that run the panel itself (making, removing, starting and stopping its servers). */
 export function serversBlocks(host: ServersBlocksHost): BlockSet {
     const server = { type: "server", name: t("blocks.server") } as const;
     const idOf = (value: unknown) => (host.server(value), value as string);
@@ -209,6 +184,5 @@ export function serversBlocks(host: ServersBlocksHost): BlockSet {
             event(TRIGGER_IDS.serverStopped, t("blocks.servers.events.stopped.name"), "stop", t("blocks.servers.events.stopped.text"), t("blocks.servers.events.stopped.server"), t("blocks.servers.events.stopped.description")),
             event(TRIGGER_IDS.serverCrashed, t("blocks.servers.events.crashed.name"), "error", t("blocks.servers.events.crashed.text"), t("blocks.servers.events.crashed.server"), t("blocks.servers.events.crashed.description")),
         ],
-        templates: templates(),
     };
 }

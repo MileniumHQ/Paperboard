@@ -118,8 +118,7 @@ export const blocksContract = defineContract(PANEL_ID, {
         /** stops the project's runs; how many were stopped */
         stopFlows: { input: inProject, output: shape.number() },
         clearLog: { input: inProject, output: shape.nothing() },
-        /** `flows`: what it starts with, as a template gives it */
-        createProject: { input: shape.object({ name: shape.optional(shape.text()), flows: shape.optional(savedFlows) }), output: projectSummary },
+        createProject: { input: shape.object({ name: shape.optional(shape.text()) }), output: projectSummary },
         updateProject: {
             input: shape.object({ project: shape.text(), name: shape.optional(shape.text()), enabled: shape.optional(shape.boolean()) }),
             output: projectSummary,

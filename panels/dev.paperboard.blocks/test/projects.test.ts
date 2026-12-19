@@ -97,7 +97,8 @@ describe("changing a project", () => {
         const mem = memory();
         const store = new ProjectStore(mem.storage);
         await store.open();
-        const made = await store.create("Mine", flows(BUILTIN.onRun));
+        const made = await store.create("Mine");
+        await store.save(made.id, flows(BUILTIN.onRun), null);
         const editedAt = store.summaryOf(made.id).editedAt;
         const preview = { bounds: { x: 0, y: 0, w: 10, h: 10 }, blocks: [{ x: 0, y: 0, path: "M0 0H10V10H0Z", fill: "events" }] };
         // an hour on, so an edit would show
@@ -115,7 +116,8 @@ describe("changing a project", () => {
         const mem = memory();
         const store = new ProjectStore(mem.storage);
         await store.open();
-        const made = await store.create("Mine", flows(BUILTIN.onRun));
+        const made = await store.create("Mine");
+        await store.save(made.id, flows(BUILTIN.onRun), null);
         const block = { x: 0, y: 0, path: "M0 0H10V10H0Z", fill: "events" };
         const saved = { bounds: { x: 0, y: 0, w: 20, h: 10 }, blocks: [block, { ...block, x: 10 }] };
         const stale = { bounds: { x: 0, y: 0, w: 10, h: 10 }, blocks: [block] };

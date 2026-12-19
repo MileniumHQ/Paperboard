@@ -27,10 +27,7 @@ export default function BlocksDoc() {
             <PaperText preset="body" as="p">
                 Blocks opens on your projects. A project is one canvas of flows.
                 Select <b>New project</b> to start one, or select a project to open it.
-                With several computers, New project also asks which one the project runs on, and the project's card and editor show it.
-                It asks what to start with: an empty project, or a template that is ready to run.
-                Blocks has <b>Count runs with Data</b>, and other panels add their own while they run, such as Game Server's <b>Restart a game server every night</b> and <b>Log when a backup fails</b>.
-                A template that can't be made yet is greyed out and says why, such as <b>Make a server in Game Server first</b>.
+                With several computers, New project asks which one the project runs on, and the project's card and editor show it.
                 A project's <b>⋮</b> menu has <b>Open</b>, <b>Rename</b>, <b>Make a copy</b> and <b>Delete</b>.
             </PaperText>
             <PaperText preset="body" as="p">

@@ -1,5 +1,5 @@
 // The Blocks registry (PaperAPI's blocksApi): panels register types,
-// commands, values, events and templates here, each one entry named
+// commands, values and events here, each one entry named
 // "kind.id" (or "project/kind.id"), and the Blocks panel lists and calls them.
 import { WebSocket } from "ws";
 import { blocksRegistry } from "../server/actions";
@@ -35,6 +35,7 @@ export async function answeredAs<T>(call: () => Promise<T>): Promise<{ result: T
     }
 }
 
+// TODO(remove after v0.7): a v0.5 panel may still register or unregister templates, which are dropped
 const isTemplate = (entry: string) => entry.startsWith("template.");
 
 const STOPPED_WAITING = "The caller stopped waiting for it";
@@ -66,7 +67,7 @@ const thisComputer = (peers: RpcContext["peers"]): string | null => {
     return computers.length > 1 ? computers.find((c) => c.isThis)!.name : null;
 };
 
-/** The blocks this computer lists, or one panel's: never an internal one, which only its own panel calls by name, nor a template. */
+/** The blocks this computer lists, or one panel's: never an internal one, which only its own panel calls by name. */
 export function listedBlocks(panelId?: string): BlockInfo[] {
     return blocksRegistry
         .list(panelId)
@@ -122,20 +123,25 @@ export const blocksRpc = rpcModule({
     "blocks:register-set": ({ panelId, entries }, ctx) => {
         const owner = ownNamespace(panelId, ctx);
         if (entries.length === 0) throw new InvalidParamsError("blocks:register-set needs at least one entry");
-        ownedElsewhere(blocksRegistry.register(owner, entries, ctx.ws), conflict(`a set of ${entries.length} blocks`, owner));
-        ctx.broadcastEvent("blocks:registry-updated", { type: "blocks:registered", panelId: owner, entries: entries.map((e) => e.entry) });
+        const kept = entries.filter((e) => !isTemplate(e.entry));
+        if (kept.length > 0) {
+            ownedElsewhere(blocksRegistry.register(owner, kept, ctx.ws), conflict(`a set of ${kept.length} blocks`, owner));
+            ctx.broadcastEvent("blocks:registry-updated", { type: "blocks:registered", panelId: owner, entries: kept.map((e) => e.entry) });
+        }
         return { success: true };
     },
     // one block at a time, as panels built before blocks:register-set ask;
     // goes at the next protocol version
     "blocks:register": ({ panelId, entry, schema }, ctx) => {
         const owner = ownNamespace(panelId, ctx);
+        if (isTemplate(entry)) return { success: true };
         ownedElsewhere(blocksRegistry.register(owner, [{ entry, schema }], ctx.ws), conflict("a block", owner));
         ctx.broadcastEvent("blocks:registry-updated", { type: "block:registered", panelId: owner, entry });
         return { success: true };
     },
     "blocks:unregister": ({ panelId, entry }, ctx) => {
         const owner = ownNamespace(panelId, ctx);
+        if (isTemplate(entry)) return { success: true };
         ownedElsewhere(blocksRegistry.unregister(owner, entry, ctx.ws), conflict(`block "${entry}"`, owner));
         ctx.broadcastEvent("blocks:registry-updated", { type: "block:unregistered", panelId: owner, entry });
         return { success: true };
@@ -154,15 +160,10 @@ export const blocksRpc = rpcModule({
     },
     "blocks:projects": ({ panelId }) => ({ projects: blocksRegistry.listProjects(panelId) }),
     // an internal block is its panel's own, called by name: never listed,
-    // so no toolbox, flow or agent is offered it. A template is no block;
-    // blocks:templates lists those
+    // so no toolbox, flow or agent is offered it
     "blocks:list": ({ panelId }) => ({ entries: listedBlocks(panelId) }),
-    "blocks:templates": ({ panelId }) => ({
-        templates: blocksRegistry
-            .list(panelId)
-            .filter((e) => isTemplate(e.action))
-            .map(({ panelId, schema: { kind: _kind, ...template } }) => ({ panelId, template })),
-    }),
+    // TODO(remove after v0.7): a v0.5 Blocks panel still asks for templates in New project
+    "blocks:templates": () => ({ templates: [] }),
     "blocks:call": ({ panelId, entry, request, callId, progress }, ctx) =>
         answeredAs(async () => {
             if (progress && callId === undefined) throw new InvalidParamsError("A call's progress is sent by its callId, so a call that asks for it names one");
