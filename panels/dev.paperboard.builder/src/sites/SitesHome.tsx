@@ -41,6 +41,8 @@ export function SitesHome(props: { sites: SitesState; onOpen: (site: PlacedSite)
     });
 
     const menu = useContextMenuState("below-right");
+    /** the box the cards scroll in: a card is drawn as it comes near it */
+    const [scroller, setScroller] = createSignal<HTMLElement>();
     const [menuFor, setMenuFor] = createSignal<PlacedSite | null>(null);
     const [renaming, setRenaming] = createSignal<PlacedSite | null>(null);
     const [deleting, setDeleting] = createSignal<PlacedSite | null>(null);
@@ -76,7 +78,7 @@ export function SitesHome(props: { sites: SitesState; onOpen: (site: PlacedSite)
     );
 
     return (
-        <PaperFlex fullWidth fullHeight overflowY="auto">
+        <PaperFlex ref={setScroller} fullWidth fullHeight overflowY="auto">
             <PaperPage width="wide">
                 <PaperPageHeader icon="web" title={t("home.title")}>
                     {/* an empty page offers this in its empty state instead */}
@@ -101,7 +103,7 @@ export function SitesHome(props: { sites: SitesState; onOpen: (site: PlacedSite)
                                     <PaperMediaCard
                                         effect={false}
                                         // a broken site can't be drawn: it says so with its icon instead
-                                        banner={site.error === undefined ? <SiteBanner site={site} held={held(site)} /> : undefined}
+                                        banner={site.error === undefined ? <SiteBanner site={site} held={held(site)} scroller={scroller()} /> : undefined}
                                         icon={site.error === undefined ? undefined : "error"}
                                         // with one computer, nothing says which one anything is on
                                         overline={props.sites.several() ? site.computerName : undefined}

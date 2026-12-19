@@ -20,8 +20,11 @@ import styles from "./SiteBanner.module.css";
 /** The width the page is laid out at before it is scaled down: a tablet's, so its words still show as words. */
 const DRAWN_AT = DEVICES.find((device) => device.value === "tablet")!.width!;
 
-/** The banner of `site`'s card; nothing is asked of a site while `held`. */
-export function SiteBanner(props: { site: PlacedSite; held: boolean }) {
+/**
+ * The banner of `site`'s card; nothing is asked of a site while `held`, and
+ * it shows what it last did. `scroller` is the box the cards scroll in.
+ */
+export function SiteBanner(props: { site: PlacedSite; held: boolean; scroller: HTMLElement | undefined }) {
     // the home screen keys its cards on computer and id: neither changes for one banner
     const service = builderOn(props.site.computer);
     const place: OpenSite = { id: props.site.id, computer: props.site.computer, service };
@@ -29,6 +32,9 @@ export function SiteBanner(props: { site: PlacedSite; held: boolean }) {
     // on the screen or about to be: only then is the site read and drawn
     const [near, setNear] = createSignal(false);
     const asked = () => near() && !props.held;
+    // drawn while near; a held card neither draws (its pictures would be asked for) nor lets go
+    const [drawn, setDrawn] = createSignal(false);
+    createEffect(on([near, () => props.held], ([now, held]) => held || setDrawn(now)));
 
     const [site, setSite] = createStateSignal<SiteDocument | undefined>(undefined);
     /** the save the site shown was read at, so coming back on screen reads it again only when it changed */
@@ -88,14 +94,21 @@ export function SiteBanner(props: { site: PlacedSite; held: boolean }) {
     const scale = () => box().width / DRAWN_AT;
     const measure = (banner: HTMLDivElement) => {
         const sized = new ResizeObserver(([entry]) => setBox({ width: entry.contentRect.width, height: entry.contentRect.height }));
-        // half a screen ahead, so a card is drawn by the time it scrolls in; one far off lets its pictures go
-        const seen = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: "50%" });
         sized.observe(banner);
-        seen.observe(banner);
-        onCleanup(() => {
-            sized.disconnect();
-            seen.disconnect();
-        });
+        onCleanup(() => sized.disconnect());
+        // half a screen ahead of the box the cards scroll in, so a card is
+        // drawn by the time it scrolls in; one far off lets its pictures go
+        createEffect(
+            on(
+                () => props.scroller,
+                (root) => {
+                    if (!root) return;
+                    const seen = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { root, rootMargin: "50%" });
+                    seen.observe(banner);
+                    onCleanup(() => seen.disconnect());
+                },
+            ),
+        );
     };
 
     return (
@@ -110,7 +123,7 @@ export function SiteBanner(props: { site: PlacedSite; held: boolean }) {
                     </PaperFlex>
                 }
             >
-                <Show when={near() && site() && first()}>
+                <Show when={drawn() && site() && first()}>
                     {(page) => (
                         // a picture of the page: nothing in it is pressed, focused or read out
                         <div

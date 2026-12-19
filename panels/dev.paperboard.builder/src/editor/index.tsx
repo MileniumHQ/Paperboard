@@ -18,13 +18,18 @@ const EditorContext = createContext<Editor>();
 const lines = new KeyedQueue();
 const lineOf = (site: OpenSite) => <T,>(task: () => Promise<T>) => lines.run(`${site.computer}/${site.id}`, task);
 
-/** Makes the editor of `site` for everything inside it, on its computer's service; `edited` is the save the sites list says it is at. */
-export function EditorProvider(props: { site: OpenSite; edited: number; children: JSX.Element }): JSX.Element {
+/**
+ * Makes the editor of `site` for everything inside it, on its computer's
+ * service; `edited` is the save the sites list says it is at, and `away`
+ * says its computer can't be reached.
+ */
+export function EditorProvider(props: { site: OpenSite; edited: number; away: boolean; children: JSX.Element }): JSX.Element {
     // the app keys this provider on the site: it is never handed another
     const editor = createEditor({
         loadSite: () => props.site.service.calls.loadSite({ site: props.site.id }),
         saveSite: (input) => props.site.service.calls.saveSite({ site: props.site.id, ...input }),
         edited: () => props.edited,
+        away: () => props.away,
         queue: lineOf(props.site),
         get values() {
             return props.site.service.keyed.values;

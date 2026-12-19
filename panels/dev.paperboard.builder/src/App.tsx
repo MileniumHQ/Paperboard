@@ -71,7 +71,7 @@ function Sites() {
                 const home = () => setOpened(null);
                 return (
                     <PaperComputerAway why={why()} leave={{ label: t("home.allSites"), onClick: home }}>
-                        <EditorProvider site={place} edited={site().edited}>
+                        <EditorProvider site={place} edited={site().edited} away={why() !== null}>
                             <Shell site={site()} several={sites.several()} away={why() !== null} onRename={(name) => sites.rename(site(), name)} onHome={home}>
                                 <Show when={!previewing()} fallback={<Preview />}>
                                     <PaperFlex direction="row" flex minHeight={0}>

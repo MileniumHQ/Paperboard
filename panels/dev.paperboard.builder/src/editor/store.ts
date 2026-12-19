@@ -51,6 +51,8 @@ export interface EditorService {
     saveSite(input: { document: SiteDocument; base: number; renamed?: Rename[] }): Promise<number | null>;
     /** the save the site is at, as the sites list last said */
     edited: Accessor<number>;
+    /** the site's computer can't be reached: it is read again once it can */
+    away: Accessor<boolean>;
     /** the line the site's loads and saves wait in, shared by every editor of it in this window */
     queue: SaveQueue;
     /** each page's values, by page id */
@@ -199,10 +201,12 @@ export function createEditor(service: EditorService): Editor {
     function load(): void {
         const current = loads();
         setLoadError(undefined);
-        // in the site's line: after its saves, so it reads their last change
-        queue(() => service.loadSite()).then(
-            ({ document, edited }) => {
-                if (!current()) return;
+        // in the site's line: after its saves, so it reads their last change.
+        // One a newer read or a change replaced before its turn isn't asked
+        queue(async () => (current() ? service.loadSite() : undefined)).then(
+            (loaded) => {
+                if (!loaded || !current()) return;
+                const { document, edited } = loaded;
                 // a change made since it was asked for cancels it, so every change before it was dropped, renames too
                 if (untrack(behind)) {
                     renames = [];
@@ -226,11 +230,12 @@ export function createEditor(service: EditorService): Editor {
 
     // the site was saved past what shows here, in another window: read it
     // again once nothing here is saving (each save waiting finds it behind
-    // and drops itself). A change made meanwhile cancels the read; once its
-    // save has dropped itself, the next read starts
+    // and drops itself) and its computer can be reached. A change made
+    // meanwhile cancels the read; once its save has dropped itself, the next
+    // read starts. A read that failed is asked again when the computer is back
     createEffect(
-        on([service.edited, revision, behind, saved.saving], ([edited, at, dropped, saving]) => {
-            if (!saving && at !== undefined && (dropped || edited > at)) load();
+        on([service.edited, revision, behind, saved.saving, service.away], ([edited, at, dropped, saving, away]) => {
+            if (!saving && !away && at !== undefined && (dropped || edited > at)) load();
         }),
     );
 

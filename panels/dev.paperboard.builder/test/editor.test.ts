@@ -82,11 +82,14 @@ function service() {
     };
     let at = 1;
     const [edited, setEdited] = createSignal(at);
+    const [away, setAway] = createSignal(false);
     return {
         loads,
         saves,
         /** another window saved: the sites list says the site moved on */
         changed: () => setEdited(++at),
+        /** the computer can't be reached, or can again */
+        setAway,
         api: {
             loadSite: async () => {
                 // read as it is asked, as the real one does
@@ -99,6 +102,7 @@ function service() {
                 return at;
             },
             edited,
+            away,
             queue: new SerialQueue().run,
             values,
         },
@@ -341,15 +345,34 @@ describe("the editor", () => {
         });
     });
 
-    it("keeps the site shown when reading it again fails, and says so", async () => {
+    it("keeps the site shown when reading it again fails, says so, and reads it once its computer is back", async () => {
         const s = service();
         setErrors([]);
         await opened(s, async (editor) => {
             s.changed();
+            s.setAway(true);
             (await s.loads.next()).reject(new Error("unreachable"));
             await until(() => errors().length > 0);
             expect(editor.loadError()).toBeUndefined();
             expect(editor.site()?.pages).toHaveLength(2);
+            s.setAway(false);
+            (await s.loads.next()).resolve(addPage(twoPages(), createPage("Theirs")));
+            await until(() => editor.site()?.pages.length === 3);
+        });
+    });
+
+    it("asks only the newest of the reads waiting in line", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            s.changed();
+            const out = await s.loads.next();
+            for (let i = 0; i < 5; i++) editor.reload();
+            out.resolve(twoPages());
+            const newest = await s.loads.next();
+            newest.resolve(addPage(twoPages(), createPage("Theirs")));
+            await until(() => editor.site()?.pages.length === 3);
+            // the open one and the newest; the four between were never asked
+            expect(s.loads.made).toHaveLength(3);
         });
     });
 
