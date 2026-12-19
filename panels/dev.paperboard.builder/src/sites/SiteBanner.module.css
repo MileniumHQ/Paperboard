@@ -1,8 +1,10 @@
-/* The card's banner area, which the page is shrunk into; it shows the page's top. */
+/* The card's banner area, which the page is shrunk into; it shows the page's top.
+   Contained, so laying out one card's page never lays out another's. */
 .banner {
     width: 100%;
     height: 100%;
     overflow: hidden;
+    contain: strict;
 }
 
 /* laid out at a tablet's width (SiteBanner.tsx), then scaled from its top

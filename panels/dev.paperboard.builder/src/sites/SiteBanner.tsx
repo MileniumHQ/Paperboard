@@ -1,8 +1,9 @@
 // A site's card banner: its first page, drawn as a visitor sees it at a
 // tablet's width and scaled down to the card. It is drawn live from the
 // site, so it is never out of date, and is read again whenever the site is
-// edited or what Blocks set on the page changes.
-import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js";
+// edited or what Blocks set on the page changes. Only a card on or near the
+// screen is read and drawn, so a long list costs what a screenful does.
+import { batch, createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js";
 import { errorMessage } from "@mileniumhq/paperapi";
 import { PaperFlex, PaperText } from "@mileniumhq/paperui";
 import { createLatest, createStateSignal } from "@mileniumhq/paperui/headless";
@@ -21,21 +22,32 @@ const DRAWN_AT = DEVICES.find((device) => device.value === "tablet")!.width!;
 
 /** The banner of `site`'s card; nothing is asked of a site while `held`. */
 export function SiteBanner(props: { site: PlacedSite; held: boolean }) {
+    // the home screen keys its cards on computer and id: neither changes for one banner
     const service = builderOn(props.site.computer);
     const place: OpenSite = { id: props.site.id, computer: props.site.computer, service };
 
+    // on the screen or about to be: only then is the site read and drawn
+    const [near, setNear] = createSignal(false);
+    const asked = () => near() && !props.held;
+
     const [site, setSite] = createStateSignal<SiteDocument | undefined>(undefined);
+    /** the save the site shown was read at, so coming back on screen reads it again only when it changed */
+    let readAt: number | undefined;
     const [failed, setFailed] = createSignal<unknown>();
     const loads = createLatest();
     createEffect(
-        on([() => props.held, () => props.site.edited], ([held]) => {
-            if (held) return loads.cancel();
+        on([asked, () => props.site.edited], ([ask, edited]) => {
+            if (!ask) return loads.cancel();
+            if (readAt === edited && !failed()) return;
             const current = loads();
             service.calls.loadSite({ site: props.site.id }).then(
                 (loaded) => {
                     if (!current()) return;
-                    setFailed(undefined);
-                    setSite(loaded);
+                    readAt = loaded.edited;
+                    batch(() => {
+                        setFailed(undefined);
+                        setSite(loaded.document);
+                    });
                 },
                 (err: unknown) => current() && setFailed(err),
             );
@@ -46,9 +58,10 @@ export function SiteBanner(props: { site: PlacedSite; held: boolean }) {
     const [values, setValues] = createStateSignal<Record<string, ValueData>>({});
     const valueReads = createLatest();
     createEffect(
-        on([() => first()?.id, () => props.held], ([id, held]) => {
-            setValues({});
-            if (id === undefined || held) return valueReads.cancel();
+        on([() => first()?.id, asked], ([id, ask], before) => {
+            // another page's values are none of this one's; a card held or off screen keeps what it last showed
+            if (id !== before?.[0]) setValues({});
+            if (id === undefined || !ask) return valueReads.cancel();
             const current = valueReads();
             onCleanup(service.keyed.values.follow(id)((now) => setValues(now ?? {})));
             service.keyed.values.read(id).then(
@@ -74,9 +87,15 @@ export function SiteBanner(props: { site: PlacedSite; held: boolean }) {
     const [box, setBox] = createSignal({ width: 0, height: 0 });
     const scale = () => box().width / DRAWN_AT;
     const measure = (banner: HTMLDivElement) => {
-        const observer = new ResizeObserver(([entry]) => setBox({ width: entry.contentRect.width, height: entry.contentRect.height }));
-        observer.observe(banner);
-        onCleanup(() => observer.disconnect());
+        const sized = new ResizeObserver(([entry]) => setBox({ width: entry.contentRect.width, height: entry.contentRect.height }));
+        // half a screen ahead, so a card is drawn by the time it scrolls in; one far off lets its pictures go
+        const seen = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: "50%" });
+        sized.observe(banner);
+        seen.observe(banner);
+        onCleanup(() => {
+            sized.disconnect();
+            seen.disconnect();
+        });
     };
 
     return (
@@ -91,7 +110,7 @@ export function SiteBanner(props: { site: PlacedSite; held: boolean }) {
                     </PaperFlex>
                 }
             >
-                <Show when={site() && first()}>
+                <Show when={near() && site() && first()}>
                     {(page) => (
                         // a picture of the page: nothing in it is pressed, focused or read out
                         <div
