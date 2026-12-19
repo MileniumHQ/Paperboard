@@ -67,14 +67,6 @@ export default function BlocksDoc() {
                 A panel with projects of its own, such as Game Server's servers, has a menu at the top of its section to pick which one the blocks use. Each project shows the picture its panel shows, such as a server's icon. A search finds the blocks of the project picked there.
             </PaperText>
             <PaperText preset="body" as="p">
-                <PaperLink href="/docs/paperboard/builder/">Builder</PaperLink> adds these blocks for your pages.
-            </PaperText>
-            <PaperTextList>
-                <li><b>When … button … is pressed</b> starts a flow. Pick the page and the button's event name.</li>
-                <li><b>Set page value</b> changes a named value on a page. <b>Page value</b> reads it and <b>Clear page value</b> leaves it unset.</li>
-                <li><b>List pages</b> gives you every page of every site in Builder.</li>
-            </PaperTextList>
-            <PaperText preset="body" as="p">
                 Paperboard's own sections are at the bottom, on every computer:
             </PaperText>
             <PaperTextList>

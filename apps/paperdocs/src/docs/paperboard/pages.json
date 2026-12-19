@@ -28,21 +28,17 @@
                     "name": "Make a bot with Bot Creator",
                     "index": 5
                 },
-                "builder": {
-                    "name": "Make a site with Builder",
-                    "index": 6
-                },
                 "browser": {
                     "name": "Use Paperboard in a browser",
-                    "index": 7
+                    "index": 6
                 },
                 "ai-agents": {
                     "name": "Use Paperboard from an AI agent",
-                    "index": 8
+                    "index": 7
                 },
                 "cloud": {
                     "name": "Paperboard Cloud",
-                    "index": 9
+                    "index": 8
                 }
             }
         },

@@ -24,7 +24,7 @@ export default function PaperEditorBarDoc() {
             <PaperText preset="body" as="p">
                 PaperEditorBar is the bar over an editor: the name of what is open, renamed in place, over a tiny <PaperLink href="/docs/paperui/papermenubar/">PaperMenuBar</PaperLink>.
                 The editor's own controls sit in the middle and its main actions at the end.
-                The Blocks and Builder panels use it, so every editor's bar looks and works the same.
+                The Blocks panel uses it, and every editor's bar should, so they all look and work the same.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
