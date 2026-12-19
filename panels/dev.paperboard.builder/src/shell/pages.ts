@@ -2,7 +2,8 @@
 // them, and what can be done to them: make, rename, delete and reorder. Each
 // is a change of the site, saved as any other; the editor opens the page
 // beside one that goes.
-import { createContext, useContext } from "solid-js";
+import { createComputed, createContext, useContext } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
 import { showError } from "@mileniumhq/paperui";
 import type { Editor } from "../editor";
 import type { SitePage } from "../lib/contract";
@@ -11,8 +12,8 @@ import { t } from "../lang";
 
 /** The pages and what the top bar and the Pages list do to them; the shell gives it. */
 export interface PageActions {
-    /** every page in order; undefined until the site has loaded */
-    pages: () => readonly SitePage[] | undefined;
+    /** every page in order, each row keeping its object across edits; empty until the site has loaded */
+    pages: () => readonly PageEntry[];
     /** Makes a page at the end and opens it. */
     create: () => void;
     /** Asks for a new name. */
@@ -24,6 +25,12 @@ export interface PageActions {
     /** whether a page can be deleted: a site keeps at least one */
     canRemove: () => boolean;
     reorder: (ids: string[]) => void;
+}
+
+/** A page as a row shows it. */
+export interface PageEntry {
+    id: string;
+    name: string;
 }
 
 export const PageActionsContext = createContext<PageActions>();
@@ -48,8 +55,11 @@ function change(editor: Editor, failed: string, apply: Parameters<Editor["applyS
 export function createPageActions(editor: Editor, ask: { rename: (page: SitePage) => void; confirm: (name: string) => Promise<boolean> }): PageActions {
     const pages = () => editor.site()?.pages;
     const pageOf = (id: string) => pages()?.find((page) => page.id === id);
+    // reconciled by id: an edit replaces its page's document, and a row rebuilt for it would lose its state
+    const [list, setList] = createStore<PageEntry[]>([]);
+    createComputed(() => setList(reconcile((pages() ?? []).map(({ id, name }) => ({ id, name })), { key: "id" })));
     return {
-        pages,
+        pages: () => list,
         create: () => {
             const site = editor.site();
             if (!site) return;
@@ -68,7 +78,7 @@ export function createPageActions(editor: Editor, ask: { rename: (page: SitePage
             if (!page || !(await ask.confirm(page.name))) return;
             change(editor, t("pages.deleteFailed"), (site) => removePage(site, id));
         },
-        canRemove: () => (pages()?.length ?? 0) > 1,
+        canRemove: () => list.length > 1,
         reorder: (ids) => change(editor, t("pages.reorderFailed"), (site) => reorderPages(site, ids)),
     };
 }

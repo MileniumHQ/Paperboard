@@ -2,26 +2,39 @@
 // dialog, which stays open with what was typed to try again.
 import { createEffect, createMemo, createSignal, on } from "solid-js";
 import { PaperButton, PaperComputerSelect, PaperFlex, PaperInput, PaperModal, PaperText, showError } from "@mileniumhq/paperui";
+import { createLatest } from "@mileniumhq/paperui/headless";
 import { MAX_SITE_NAME } from "../lib/contract";
 import { t } from "../lang";
 import type { createRunsOn, PlacedSite, SitesState } from "./state";
 
-/** A dialog's busy flag and a submit that holds it and toasts what failed; the dialog closes once `work` is done. */
+/**
+ * A dialog's busy flag, a submit that holds it and toasts what failed, and
+ * `dismiss`, which closes the dialog. The dialog closes once `work` is done,
+ * unless it was dismissed first: then the answer, coming late, neither
+ * closes the dialog opened since nor acts (`current` says so to `work`).
+ */
 function createSubmit(failed: () => string, close: () => void) {
     const [busy, setBusy] = createSignal(false);
-    const submit = async (work: () => Promise<unknown>) => {
+    const latest = createLatest();
+    const dismiss = () => {
+        latest.cancel();
+        setBusy(false);
+        close();
+    };
+    const submit = async (work: (current: () => boolean) => Promise<unknown>) => {
         if (busy()) return;
+        const current = latest();
         setBusy(true);
         try {
-            await work();
-            close();
+            await work(current);
+            if (current()) close();
         } catch (err) {
             showError(failed(), err);
         } finally {
-            setBusy(false);
+            if (current()) setBusy(false);
         }
     };
-    return { busy, submit };
+    return { busy, submit, dismiss };
 }
 
 function NameField(props: { value: string; onInput: (value: string) => void; disabled?: boolean }) {
@@ -47,7 +60,7 @@ export function NewSiteModal(props: {
     onClose: () => void;
 }) {
     const [name, setName] = createSignal("");
-    const { busy, submit } = createSubmit(() => t("sites.createFailed"), () => props.onClose());
+    const { busy, submit, dismiss } = createSubmit(() => t("sites.createFailed"), () => props.onClose());
     createEffect(
         on(
             () => props.open,
@@ -61,21 +74,22 @@ export function NewSiteModal(props: {
     const canCreate = () => !busy() && name().trim() !== "" && props.runsOn.runsOn() !== undefined;
     const create = () => {
         if (!canCreate()) return;
-        void submit(async () => {
+        void submit(async (current) => {
             const computer = props.runsOn.runsOn();
             if (computer === undefined) throw new Error(t("sites.noComputer"));
-            props.onCreated(await props.sites.create(computer, name().trim()));
+            const site = await props.sites.create(computer, name().trim());
+            if (current()) props.onCreated(site);
         });
     };
     return (
         <PaperModal
             open={props.open}
-            onClose={props.onClose}
+            onClose={dismiss}
             title={t("home.newSite")}
             size="small"
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
-                    <PaperButton variant="text" onClick={props.onClose}>{t("common.cancel")}</PaperButton>
+                    <PaperButton variant="text" onClick={dismiss}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant="success" disabled={!canCreate()} onClick={create}>{t("sites.create")}</PaperButton>
                 </PaperFlex>
             }
@@ -97,7 +111,7 @@ export function RenameSiteModal(props: {
     onClose: () => void;
 }) {
     const [name, setName] = createSignal("");
-    const { busy, submit } = createSubmit(() => t("sites.renameFailed"), () => props.onClose());
+    const { busy, submit, dismiss } = createSubmit(() => t("sites.renameFailed"), () => props.onClose());
     // a fresh form each time it opens for a site; the list announcing again never resets what was typed
     const openFor = createMemo(() => props.site?.key);
     createEffect(on(openFor, (key) => key && setName(props.site!.name)));
@@ -109,12 +123,12 @@ export function RenameSiteModal(props: {
     return (
         <PaperModal
             open={Boolean(props.site)}
-            onClose={props.onClose}
+            onClose={dismiss}
             title={t("sites.rename")}
             size="small"
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
-                    <PaperButton variant="text" onClick={props.onClose}>{t("common.cancel")}</PaperButton>
+                    <PaperButton variant="text" onClick={dismiss}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant="primary" disabled={!canSave()} onClick={save}>{t("common.save")}</PaperButton>
                 </PaperFlex>
             }
@@ -131,7 +145,7 @@ export function DeleteSiteModal(props: {
     onDelete: (site: PlacedSite) => Promise<unknown>;
     onClose: () => void;
 }) {
-    const { busy, submit } = createSubmit(() => t("sites.deleteFailed"), () => props.onClose());
+    const { busy, submit, dismiss } = createSubmit(() => t("sites.deleteFailed"), () => props.onClose());
     const confirm = () => {
         const site = props.site;
         if (site) void submit(() => props.onDelete(site));
@@ -139,12 +153,12 @@ export function DeleteSiteModal(props: {
     return (
         <PaperModal
             open={Boolean(props.site)}
-            onClose={props.onClose}
+            onClose={dismiss}
             title={t("sites.deleteAsk", { name: props.site?.name ?? "" })}
             size="small"
             footer={
                 <PaperFlex direction="row" gap="half" justify="end" fullWidth>
-                    <PaperButton variant="text" onClick={props.onClose}>{t("common.cancel")}</PaperButton>
+                    <PaperButton variant="text" onClick={dismiss}>{t("common.cancel")}</PaperButton>
                     <PaperButton variant="danger" disabled={busy()} onClick={confirm}>{t("sites.delete")}</PaperButton>
                 </PaperFlex>
             }

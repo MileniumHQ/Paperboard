@@ -14,7 +14,7 @@ export function PagesList() {
     const actions = usePageActions();
 
     const move = (id: string, step: -1 | 1) => {
-        const ids = (actions.pages() ?? []).map((page) => page.id);
+        const ids = actions.pages().map((page) => page.id);
         const from = ids.indexOf(id);
         const to = from + step;
         if (from < 0 || to < 0 || to >= ids.length) return;

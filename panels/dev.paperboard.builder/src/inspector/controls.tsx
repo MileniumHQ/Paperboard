@@ -69,7 +69,12 @@ export function PropControl(props: {
     nodeId: string;
     spec: PropSpec;
     value: PropValue | undefined;
-    set: (value: PropValue) => void;
+    /**
+     * Saves a value. Changes in a row undo as one, unless `field` says
+     * otherwise: a part of the setting typed in on its own (one link's
+     * address), or null for a change that is a step by itself (a link added).
+     */
+    set: (value: PropValue, field?: string | null) => void;
     /** shows a value without saving it (a color being dragged), until `set` or `drop` */
     show: (value: PropValue) => void;
     /** drops what `show` shows */
@@ -168,8 +173,9 @@ export function PropControl(props: {
 }
 
 /** A navbar's links: each its words and its address, in order; one more added at the end. */
-function LinksControl(props: { label: string; value: NavLink[]; set: (value: PropValue) => void }) {
-    const change = (at: number, link: Partial<NavLink>) => props.set(props.value.map((each, index) => (index === at ? { ...each, ...link } : each)));
+function LinksControl(props: { label: string; value: NavLink[]; set: (value: PropValue, field?: string | null) => void }) {
+    // typing in one link's words or address undoes as one; adding or removing a link is a step of its own
+    const change = (at: number, key: keyof NavLink, text: string) => props.set(props.value.map((each, index) => (index === at ? { ...each, [key]: text } : each)), `${at}:${key}`);
     return (
         <Labelled label={props.label}>
             <PaperFlex direction="column" gap="half">
@@ -177,8 +183,8 @@ function LinksControl(props: { label: string; value: NavLink[]; set: (value: Pro
                     {(link, at) => (
                         <PaperFlex direction="row" gap="onefourth" align="center">
                             <PaperFlex direction="column" gap="onefourth" flex={1} minWidth={0}>
-                                <PaperInput fullWidth aria-label={t("inspector.links.label")} placeholder={t("inspector.links.label")} value={link().label} onInput={(e) => change(at, { label: e.currentTarget.value })} />
-                                <PaperInput fullWidth aria-label={t("inspector.links.url")} placeholder={t("inspector.links.url")} value={link().url} onInput={(e) => change(at, { url: e.currentTarget.value })} />
+                                <PaperInput fullWidth aria-label={t("inspector.links.label")} placeholder={t("inspector.links.label")} value={link().label} onInput={(e) => change(at, "label", e.currentTarget.value)} />
+                                <PaperInput fullWidth aria-label={t("inspector.links.url")} placeholder={t("inspector.links.url")} value={link().url} onInput={(e) => change(at, "url", e.currentTarget.value)} />
                             </PaperFlex>
                             <PaperButton
                                 size="small"
@@ -186,14 +192,14 @@ function LinksControl(props: { label: string; value: NavLink[]; set: (value: Pro
                                 icon
                                 title={t("inspector.links.remove")}
                                 aria-label={t("inspector.links.remove")}
-                                onClick={() => props.set(props.value.filter((_, index) => index !== at))}
+                                onClick={() => props.set(props.value.filter((_, index) => index !== at), null)}
                             >
                                 <PaperIcon>delete</PaperIcon>
                             </PaperButton>
                         </PaperFlex>
                     )}
                 </Index>
-                <PaperButton size="small" variant="outline" onClick={() => props.set([...props.value, { label: t("defaults.link"), url: "" }])}>
+                <PaperButton size="small" variant="outline" onClick={() => props.set([...props.value, { label: t("defaults.link"), url: "" }], null)}>
                     <PaperIcon>add</PaperIcon>
                     {t("inspector.links.add")}
                 </PaperButton>

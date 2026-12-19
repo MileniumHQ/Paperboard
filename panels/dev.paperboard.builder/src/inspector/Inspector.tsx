@@ -59,8 +59,9 @@ function NodeSettings(props: { id: string }) {
                 const more = spec.props.filter((prop) => prop.more);
 
                 const change = (key: string, value: PropValue) => (doc: PageDocument) => updateNode(doc, props.id, { props: { [key]: value } });
-                // typing in a field undoes as one change
-                const set = (key: string) => (value: PropValue) => editor.apply(change(key, value), `${props.id}:${key}`);
+                // typing in a field undoes as one change; see PropControl's `set`
+                const set = (key: string) => (value: PropValue, field?: string | null) =>
+                    editor.apply(change(key, value), field === null ? undefined : `${props.id}:${key}${field === undefined ? "" : `:${field}`}`);
                 const show = (key: string) => (value: PropValue) => preview.show(change(key, value));
                 const initial = spec.defaults();
                 const control = (prop: PropSpec) => (
@@ -138,7 +139,12 @@ function NodeSettings(props: { id: string }) {
                             <ShowWhenField
                                 value={shown().showWhen}
                                 values={values()}
-                                onChange={(showWhen) => editor.apply((doc) => updateNode(doc, props.id, { showWhen }))}
+                                onChange={(showWhen) => {
+                                    // typing what it is compared to undoes as one; picking the value or the comparison is a step of its own
+                                    const was = shown().showWhen;
+                                    const typing = was && showWhen && was.value === showWhen.value && was.op === showWhen.op;
+                                    editor.apply((doc) => updateNode(doc, props.id, { showWhen }), typing ? `${props.id}:showWhen` : undefined);
+                                }}
                             />
                         </Show>
                     </PaperFlex>
