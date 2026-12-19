@@ -8,7 +8,7 @@ import { computerAway } from "@mileniumhq/paperui";
 import { createStateSignal } from "@mileniumhq/paperui/headless";
 import { blocksEverywhere, blocksOn } from "../bridge";
 import { t } from "../lang";
-import { PANEL_NAME, type PanelState, type ProjectSummary, type SavedFlows } from "../panel";
+import { PANEL_NAME, type PanelState, type ProjectSummary } from "../panel";
 import { currentLanguage } from "@mileniumhq/paperapi/strings";
 
 export type BlocksComputer = PanelComputer<PanelState>;
@@ -83,7 +83,7 @@ export function createProjects() {
         }),
         list: () => state.projects,
         find: (key: string): PlacedProject | undefined => state.projects.find((p) => p.key === key),
-        create: async (on: string, name?: string) => at(on, await blocksOn(on).calls.createProject({ name })),
+        create: async (on: string) => at(on, await blocksOn(on).calls.createProject({})),
         rename: ({ id, computer }: ProjectRef, name: string) => blocksOn(computer).calls.updateProject({ project: id, name }),
         setEnabled: ({ id, computer }: ProjectRef, enabled: boolean) => blocksOn(computer).calls.updateProject({ project: id, enabled }),
         /** a copy beside it, on the same computer */

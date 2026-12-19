@@ -46,7 +46,7 @@ import { scheduleOff, nextRunText, showNextRun } from "./lib/scheduleFields";
 import { showProgress } from "./lib/progress";
 import { Console } from "./Console";
 import { blocksOn, type Notice } from "./bridge";
-import { PANEL_ID, PANEL_NAME, blocksContract, type SavedFlows } from "./panel";
+import { PANEL_ID, PANEL_NAME, blocksContract } from "./panel";
 import { autoStart, createRunsOn, switchFailed, type PlacedProject, type ProjectsState } from "./projects/state";
 import { DeleteProjectModal, RenameProjectModal } from "./projects/ProjectDialogs";
 import { MAX_PROJECT_NAME } from "./lib/projects";

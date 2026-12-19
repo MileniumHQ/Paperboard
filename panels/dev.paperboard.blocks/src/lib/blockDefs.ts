@@ -199,7 +199,7 @@ export function typeSchemaKey(typeRef: string): string {
 }
 
 /** A name as it reads inside a block's text: lowercase, but "ID" and "URL" stay as they are. */
-export function inText(name: string): string {
+function inText(name: string): string {
     return name
         .split(" ")
         .map((word) => (word.length > 1 && word === word.toUpperCase() ? word : word.toLowerCase()))

@@ -211,9 +211,9 @@ export class ProjectStore {
         return this.summary(this.require(id));
     }
 
-    /** A new project, written at once: one asked for is kept, empty or not. */
-    create(name?: unknown, initial: SavedFlows = EMPTY, preview: CanvasPreview | null = null): Promise<ProjectSummary> {
-        return this.serial(() => this.make(name, initial, preview));
+    /** A new empty project, written at once. */
+    create(name?: unknown): Promise<ProjectSummary> {
+        return this.serial(() => this.make(name, EMPTY, null));
     }
 
     /** A copy named "Copy of ...", with the flows the source has once the changes before it are written. */
