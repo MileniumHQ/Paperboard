@@ -1,8 +1,9 @@
 // The Blocks registry over real sockets: who owns a panel's entries while the
 // connection that registered them is going away.
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import type { AddressInfo } from "node:net";
 import { WebSocket, WebSocketServer } from "ws";
+import { startDaemon, stopDaemon } from "testkit/inproc";
 import { TEST_TIMEOUT_MS, within } from "testkit/wait";
 import { BlocksRegistry } from "../src/server/actions";
 
@@ -183,5 +184,78 @@ describe("blocks the daemon hosts", () => {
 		const registry = new BlocksRegistry();
 		registry.register(HOST, [block("command.mine")], await connect());
 		expect(() => registry.host(HOST, [])).toThrow("registered blocks over a socket");
+	});
+});
+
+// TODO(remove after v0.7): v0.5 panels still register/unregister templates and v0.5 Blocks still calls blocks:templates
+describe("legacy templates from v0.5 panels", () => {
+	afterEach(async () => {
+		await stopDaemon();
+	});
+
+	test("are accepted without breaking the panel's blocks, never listed, never broadcast, never callable, and blocks:templates answers empty", async () => {
+		const daemon = await startDaemon();
+		const watcher = await daemon.rpc();
+		const panel = await daemon.panelRpc("test.legacy");
+
+		await watcher.ok("events:subscribe", { events: ["blocks:registry-updated"] });
+
+		const templateSchema = {
+			kind: "template",
+			id: "nightly-restart",
+			name: "Restart nightly",
+			description: "Restarts every night",
+			icon: "restart_alt",
+			when: { everyDay: "04:00" },
+			steps: [{ command: "restart" }],
+		};
+
+		// a v0.5 panel registering real blocks alongside templates keeps its real blocks working
+		const registered = watcher.next((frame) => frame?.type === "event" && frame.event === "blocks:registry-updated");
+		await panel.ok("blocks:register-set", {
+			panelId: "test.legacy",
+			entries: [
+				{ entry: "command.restart", schema: { kind: "command", id: "restart", name: "Restart" } },
+				{ entry: "template.nightly-restart", schema: templateSchema },
+			],
+		});
+		expect((await registered).payload).toEqual({ type: "blocks:registered", panelId: "test.legacy", entries: ["command.restart"] });
+
+		// registering or unregistering templates on their own succeeds silently
+		await panel.ok("blocks:register-set", {
+			panelId: "test.legacy",
+			entries: [{ entry: "template.only-template", schema: templateSchema }],
+		});
+		await panel.ok("blocks:register", {
+			panelId: "test.legacy",
+			entry: "template.single-template",
+			schema: templateSchema,
+		});
+		await panel.ok("blocks:unregister", {
+			panelId: "test.legacy",
+			entry: "template.nightly-restart",
+		});
+
+		// only the real block is listed
+		const listed = await watcher.ok("blocks:list", { panelId: "test.legacy" });
+		expect(listed.entries.map((e: { entry: string }) => e.entry)).toEqual(["command.restart"]);
+
+		// a v0.5 Blocks panel asking for templates gets an empty list
+		expect(await watcher.ok("blocks:templates", { panelId: "test.legacy" })).toEqual({ templates: [] });
+
+		// a dropped template can't be called
+		const called = await watcher.call("blocks:call", { panelId: "test.legacy", entry: "template.nightly-restart", request: { inputs: {} } });
+		expect(called.error).toContain("is not registered or unavailable");
+
+		// its real block still answers calls
+		const incoming = panel.next((frame) => frame?.type === "action_call" && frame.action === "command.restart");
+		const answer = watcher.ok("blocks:call", { panelId: "test.legacy", entry: "command.restart", request: { inputs: {} } });
+		const req = await incoming;
+		panel.send({ type: "action_reply", callId: req.callId, result: "restarted" });
+		expect(await answer).toEqual({ result: "restarted" });
+
+		// no template entry ever surfaced in blocks:registry-updated
+		const updates = watcher.frames.filter((frame) => frame?.type === "event" && frame.event === "blocks:registry-updated").map((frame) => frame.payload);
+		expect(updates).toEqual([{ type: "blocks:registered", panelId: "test.legacy", entries: ["command.restart"] }]);
 	});
 });

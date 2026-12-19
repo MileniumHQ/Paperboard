@@ -203,7 +203,7 @@ const panelFilter = opt(text(128));
 
 // what a registry entry is named: a kind, a dot and the definition's id,
 // optionally inside a project ("server1/command.kick-player").
-// TODO(remove after v0.6): "template." is what a panel built before v0.6 still registers; the daemon keeps it unlisted
+// TODO(remove after v0.7): "template." is what a v0.5 panel still registers; the daemon accepts and drops it
 const ENTRY_PATTERN = /^(?:(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}\/)?(?:type|command|value|event)|template)\.[a-z0-9][a-z0-9-]{0,63}$/;
 const entry = (): Shape<string> => {
     const bounded = text(256);
@@ -501,6 +501,8 @@ export const RPC = {
     "blocks:project-remove": { params: object({ panelId: panelId(), project: text(64) }), cloud: "allow" },
     "blocks:projects": { params: object({ panelId: panelFilter }), cloud: "allow" },
     "blocks:list": { params: object({ panelId: panelFilter }), cloud: "allow" },
+    // TODO(remove after v0.7): a v0.5 Blocks panel still asks for templates in New project
+    "blocks:templates": { params: object({ panelId: panelFilter }), cloud: "allow" },
     // a block has no deadline: it is answered when its service answers, or refused when that service goes.
     // A callId, the caller's own, lets it cancel the call (blocks:cancel); with progress, how far it is
     // comes to the caller as "blocks:progress" events naming that callId
@@ -684,6 +686,8 @@ export interface RpcResults {
     "blocks:project-remove": Ack;
     "blocks:projects": { projects: BlockProjectInfo[] };
     "blocks:list": { entries: BlockInfo[] };
+    /** TODO(remove after v0.7): a v0.5 Blocks panel still asks for templates in New project */
+    "blocks:templates": { templates: never[] };
     "blocks:call": { result: unknown };
     "blocks:cancel": { cancelled: boolean };
     // null for a notification, and for a request the client cancelled: neither is answered
