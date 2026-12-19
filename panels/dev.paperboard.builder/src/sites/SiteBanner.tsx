@@ -103,7 +103,7 @@ export function SiteBanner(props: { site: PlacedSite; held: boolean; scroller: H
                 () => props.scroller,
                 (root) => {
                     if (!root) return;
-                    const seen = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { root, rootMargin: "50%" });
+                    const seen = new IntersectionObserver((entries) => setNear(entries.at(-1)!.isIntersecting), { root, rootMargin: "50%" });
                     seen.observe(banner);
                     onCleanup(() => seen.disconnect());
                 },
