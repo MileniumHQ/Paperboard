@@ -1,6 +1,6 @@
 // The Rename page dialog, from the top bar and the Pages list. The new name
-// shows at once and saves with the site; a refusal (a blank name) is a
-// toast over the dialog, with the name typed still there.
+// shows at once and saves with the site; a blank one can't be saved, and a
+// save that fails is a toast.
 import { createSignal } from "solid-js";
 import { PaperButton, PaperFlex, PaperInput, PaperModal } from "@mileniumhq/paperui";
 import type { SitePage } from "../lib/contract";

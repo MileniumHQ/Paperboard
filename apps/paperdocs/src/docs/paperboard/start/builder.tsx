@@ -9,10 +9,10 @@ import {
 export default function BuilderDoc() {
     return (
         <PaperFlex direction="column" gap="double" fullWidth>
-            <PaperText preset="header" as="h1">Make a page with Builder</PaperText>
+            <PaperText preset="header" as="h1">Make a site with Builder</PaperText>
             <PaperText preset="body" as="p">
                 Drag PaperUI components onto pages to make a site, a dashboard or a panel.
-                Add Builder from the Panel Library. Add <PaperLink href="/docs/paperboard/blocks/">Blocks</PaperLink> to make the page interactive.
+                Add Builder from the Panel Library. Add <PaperLink href="/docs/paperboard/blocks/">Blocks</PaperLink> to make its pages interactive.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="sites">Make a site</PaperText>
@@ -47,7 +47,7 @@ export default function BuilderDoc() {
             <PaperText preset="body" as="p">
                 To undo a change, press <PaperKbd>Ctrl</PaperKbd> + <PaperKbd>Z</PaperKbd> (<PaperKbd>Cmd</PaperKbd> + <PaperKbd>Z</PaperKbd> on a Mac), or select <b>Undo</b> in the <b>Edit</b> menu.
                 To redo it, press <PaperKbd>Ctrl</PaperKbd> + <PaperKbd>Y</PaperKbd> (<PaperKbd>Cmd</PaperKbd> + <PaperKbd>Shift</PaperKbd> + <PaperKbd>Z</PaperKbd> on a Mac).
-                Undo works until you leave the site, and covers its pages and <b>Styling</b> too.
+                Undo covers the site's pages and <b>Styling</b> too, until you leave the site or it's changed in another window.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="values">Show a value from Blocks</PaperText>

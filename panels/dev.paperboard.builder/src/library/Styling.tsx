@@ -1,4 +1,4 @@
-// The library's Styling: how the open page looks to its visitors, over
+// The library's Styling: how the open site's pages look to its visitors, over
 // PaperUI's own look. Each choice applies at once to the canvas and to
 // Preview (canvas/look.tsx), never to the editor around them. The presets
 // come first; More holds the finer choices, each of which, once made,
@@ -67,7 +67,7 @@ const DENSITY_LABELS: Record<(typeof DENSITIES)[number], () => string> = {
     roomy: () => t("styling.densities.roomy"),
 };
 
-/** `style` with `change` over it; a field changed to undefined is left out, as a saved page leaves it. */
+/** `style` with `change` over it; a field changed to undefined is left out, as a saved site leaves it. */
 function restyle(style: PageStyle, change: Partial<PageStyle>): PageStyle {
     const next: Record<string, unknown> = { ...style, ...change };
     for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
@@ -273,7 +273,7 @@ function AccentPicker(props: {
     );
 }
 
-/** Builder's fonts, each name in its own font, searchable; the first choice keeps the page's own. */
+/** Builder's fonts, each name in its own font, searchable; the first choice keeps the site's own. */
 function FontMenu(props: { name: string; value: string | undefined; empty: string; onChange: (family: string | undefined) => void }) {
     const NONE = "";
     return (

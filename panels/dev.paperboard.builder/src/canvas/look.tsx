@@ -1,5 +1,6 @@
-// A page's look (its document's style) as PaperUI draws it: a PaperProvider
-// around the page alone, with its own theme and tokens over PaperUI's.
+// The site's look (its document's style), which each of its pages shares,
+// as PaperUI draws it: a PaperProvider around the page alone, with its own
+// theme and tokens over PaperUI's.
 // The canvas and Preview both wrap the page in it, so the editor around the
 // page keeps Paperboard's look while the page shows its own.
 import { children as resolve, createContext, createEffect, on, Show, useContext, type Accessor, type JSX } from "solid-js";

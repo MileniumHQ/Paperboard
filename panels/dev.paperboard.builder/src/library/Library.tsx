@@ -1,4 +1,4 @@
-// The library, Blocks' sibling: a rail of the Pages, the page's Styling, the
+// The library, Blocks' sibling: a rail of the Pages, the site's Styling, the
 // categories and the page's Values, and beside it a flyout with the section's name, a search
 // over every component, and the components as cards to drag onto the page.
 // Pressing a card without dragging adds it after the selection, or at the
