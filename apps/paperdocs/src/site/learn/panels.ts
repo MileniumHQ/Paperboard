@@ -204,34 +204,27 @@ export const LEARN_PANELS: LearnPanel[] = [
                 title: "Use any panel's blocks",
                 description:
                     "The Library holds the blocks every panel adds. Pick a server or a bot, search for a block, and drag it into a project.",
-                image: "/screens/blocks-3.png",
-                alt: "The Library, with blocks from every panel",
-            },
-            {
-                title: "Start from a template",
-                description:
-                    "Begin with a ready-made flow, like restarting a game server every night at 04:00, and pick which of your computers runs it.",
                 image: "/screens/blocks-2.png",
-                alt: "Start from a ready-made flow, on any of your computers",
+                alt: "The Library, with blocks from every panel",
             },
             {
                 title: "Remember between runs",
                 description: "Data keeps counts and values through restarts, like how many times a page was visited.",
-                image: "/screens/blocks-4.png",
+                image: "/screens/blocks-3.png",
                 alt: "Data keeps counts and values between runs",
             },
             {
                 title: "Run it and watch",
                 description:
                     "Press Run to try a flow, and read what each block did in the console.",
-                image: "/screens/blocks-5.png",
+                image: "/screens/blocks-4.png",
                 alt: "Run a flow and read its console",
             },
             {
                 title: "Runs on its own",
                 description:
                     "Each project runs in the background with Blocks closed, when something happens or on a schedule, like every day at 04:00. Each one shows a preview of its flows.",
-                image: "/screens/blocks-6.png",
+                image: "/screens/blocks-5.png",
                 alt: "Projects, each with a preview of its flows",
             },
         ],

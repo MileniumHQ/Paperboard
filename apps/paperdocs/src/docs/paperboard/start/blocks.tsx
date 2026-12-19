@@ -27,7 +27,7 @@ export default function BlocksDoc() {
             <PaperText preset="body" as="p">
                 Blocks opens on your projects. A project is one canvas of flows.
                 Select <b>New project</b> to start one, or select a project to open it.
-                With several computers, New project also asks which one the project runs on, and the project's card and editor show it.
+                With several computers, New project asks which one the project runs on, and the project's card and editor show it.
                 A project's <b>⋮</b> menu has <b>Open</b>, <b>Rename</b>, <b>Make a copy</b> and <b>Delete</b>.
             </PaperText>
             <PaperText preset="body" as="p">
