@@ -1,5 +1,6 @@
-// The one bar over the editor, the same bar Blocks has: the open page's name,
-// renamed in place, over the Page, Edit and View menus; in the middle, the
+// The one bar over the editor, the same bar Blocks has: a way back to every
+// site, then the site's name, renamed in place, and the computer it is on,
+// over the Page, Edit and View menus; in the middle, the
 // width the page is laid out at; at the end, Preview and Publish. The width
 // and Preview live in src/shell/view.ts, for the canvas to read. A narrow bar
 // keeps the menus, which hold the width and Preview too.
@@ -20,19 +21,27 @@ import {
 } from "@mileniumhq/paperui";
 import { useEditor } from "../editor";
 import { deleteSelected, parentOfSelected, selectParent } from "../editor/selection";
-import type { PageSummary } from "../lib/contract";
+import type { PlacedSite } from "../sites/state";
+import { MAX_SITE_NAME } from "../lib/contract";
+import { keyName, redoKey } from "./keys";
 import { usePageActions } from "./pages";
 import { DEVICES, device, previewing, setDevice, setPreviewing } from "./view";
 import { t } from "../lang";
 import styles from "./TopBar.module.css";
 
 export function TopBar(props: {
-    /** the open page, or undefined while none is open */
-    page: PageSummary | undefined;
+    site: PlacedSite;
+    /** there are several computers: the bar says which one the site is on */
+    several: boolean;
+    /** Renames the site; rejects with the service's refusal. */
+    onRename: (name: string) => Promise<unknown>;
+    onHome: () => void;
 }) {
     const editor = useEditor();
     const pages = usePageActions();
-    const open = () => props.page !== undefined;
+    // the open page, once the site has loaded
+    const page = () => editor.page();
+    const open = () => page() !== undefined;
     // nothing on the page is picked while it is previewed
     const canEdit = () => open() && !previewing() && parentOfSelected(editor) !== undefined;
     const [publish, setPublish] = createSignal<HTMLButtonElement>();
@@ -43,34 +52,55 @@ export function TopBar(props: {
             role="toolbar"
             aria-label={t("regions.topBar")}
             class={styles.bar}
-            name={props.page?.name ?? ""}
-            nameLabel={t("pages.name")}
-            disabled={!open()}
-            onRename={(name) => props.page && pages.renameTo(props.page.id, name)}
+            name={props.site.name}
+            nameLabel={t("sites.name")}
+            maxLength={MAX_SITE_NAME}
+            onRename={props.onRename}
+            start={
+                <PaperButton icon variant="text" title={t("home.allSites")} aria-label={t("home.allSites")} onClick={() => props.onHome()}>
+                    <PaperIcon>arrow_back</PaperIcon>
+                </PaperButton>
+            }
+            beside={
+                /* where it is, as its card says: with one computer there's nowhere else */
+                <Show when={props.several}>
+                    <PaperFlex direction="row" align="center" gap="onefourth" title={t("shell.onComputer", { computer: props.site.computerName })}>
+                        <PaperIcon symbol={props.site.computerIcon} />
+                        <PaperText preset="section">{props.site.computerName}</PaperText>
+                    </PaperFlex>
+                </Show>
+            }
             menus={
                 <>
                     <PaperMenuBarMenu label={t("shell.menu.page")}>
-                        <PaperContextMenuItem icon="add" onClick={pages.create}>
+                        <PaperContextMenuItem icon="add" disabled={!open()} onClick={pages.create}>
                             {t("pages.new")}
                         </PaperContextMenuItem>
                         <PaperContextMenuSub icon="web" label={t("shell.menu.open")}>
                             <For each={pages.pages()}>
-                                {(page) => (
-                                    <PaperContextMenuItem checked={page.id === props.page?.id} onClick={() => editor.open(page.id)}>
-                                        {page.name}
+                                {(each) => (
+                                    <PaperContextMenuItem checked={each.id === page()} onClick={() => editor.open(each.id)}>
+                                        {each.name}
                                     </PaperContextMenuItem>
                                 )}
                             </For>
                         </PaperContextMenuSub>
-                        <PaperContextMenuItem icon="edit" disabled={!open()} onClick={() => props.page && pages.rename(props.page.id)}>
+                        <PaperContextMenuItem icon="edit" disabled={!open()} onClick={() => open() && pages.rename(page()!)}>
                             {t("pages.rename")}
                         </PaperContextMenuItem>
                         <PaperSeparator role="separator" />
-                        <PaperContextMenuItem icon="delete" danger disabled={!open()} onClick={() => props.page && void pages.remove(props.page.id)}>
+                        <PaperContextMenuItem icon="delete" danger disabled={!open() || !pages.canRemove()} onClick={() => open() && void pages.remove(page()!)}>
                             {t("pages.delete")}
                         </PaperContextMenuItem>
                     </PaperMenuBarMenu>
                     <PaperMenuBarMenu label={t("shell.menu.edit")}>
+                        <PaperContextMenuItem icon="undo" shortcut={keyName("Z")} disabled={!open() || previewing() || !editor.canUndo()} onClick={() => editor.undo()}>
+                            {t("shell.undo")}
+                        </PaperContextMenuItem>
+                        <PaperContextMenuItem icon="redo" shortcut={redoKey()} disabled={!open() || previewing() || !editor.canRedo()} onClick={() => editor.redo()}>
+                            {t("shell.redo")}
+                        </PaperContextMenuItem>
+                        <PaperSeparator role="separator" />
                         <PaperContextMenuItem icon="arrow_upward" shortcut={t("shell.escapeKey")} disabled={!canEdit()} onClick={() => selectParent(editor)}>
                             {t("shell.selectParent")}
                         </PaperContextMenuItem>

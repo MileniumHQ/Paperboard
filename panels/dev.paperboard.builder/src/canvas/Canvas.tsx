@@ -12,7 +12,7 @@
 // Esc, and nothing changes.
 import { batch, createEffect, createMemo, createSignal, Index, Match, on, onCleanup, onMount, Show, Switch, untrack, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
-import { cx, flyFrom, glideLayout, motionTiming, PaperError, PaperFlex, PaperLiveRegion, PaperLoader } from "@mileniumhq/paperui";
+import { cx, flyFrom, glideLayout, motionTiming, PaperError, PaperFlex, PaperLiveRegion } from "@mileniumhq/paperui";
 import { PAGE, type PageDocument, type PageNode } from "../lib/contract";
 import { axisOf, createNode, labelOf, insertNode, moveNode, pathTo } from "../lib/document";
 import { specOf } from "../lib/components";
@@ -68,9 +68,6 @@ export function Canvas(): JSX.Element {
             <Match when={editor.document() && editor.page()} keyed>
                 {/* keyed on the page's id: another page is another canvas */}
                 {(_page) => <Editing />}
-            </Match>
-            <Match when={editor.page()}>
-                <PaperLoader loaderStatus="loading" centered delay={300} />
             </Match>
         </Switch>
     );
@@ -379,7 +376,7 @@ function Editing(): JSX.Element {
                 <div ref={layer} class={styles.carried} inert aria-hidden="true">
                     <div ref={flight} class={styles.flight}>
                         <div ref={scaler} class={styles.scaler}>
-                            <PageLook style={editor.document()?.style}>
+                            <PageLook style={editor.style()}>
                                 <div
                                     class={cx(styles.lift, !props.carried.keepsShape && styles.narrow)}
                                     style={{
@@ -698,7 +695,7 @@ function Editing(): JSX.Element {
                         aria-label={specOf(PAGE).label()}
                         tabIndex={tabStop() === rootId() ? 0 : -1}
                     >
-                        <PageLook style={editor.document()?.style}>
+                        <PageLook style={editor.style()}>
                             <PageView source={source} root={rootId()} />
                         </PageLook>
                     </DeviceFrame>

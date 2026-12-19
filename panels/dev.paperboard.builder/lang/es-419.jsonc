@@ -17,12 +17,12 @@
         "pressed": "Al presionar un botón de página",
         "pressedText": "Al presionar el botón {event} de {page}",
         "list": "Listar páginas",
-        "pageName": "Nombre de la página"
+        "pageName": "Nombre de la página",
+        "pageIn": "{site} · {page}"
     },
     "service": {
         "page": "No hay una página con el ID “{id}”.",
         "name": "Escribe un nombre de página.",
-        "order": "Incluye cada página una sola vez.",
         "event": "Ningún botón de esta página activa “{event}”.",
         "value": "Esta página no tiene un valor llamado “{name}”.",
         "number": "“{name}” requiere un número.",
@@ -33,12 +33,64 @@
         "prop": "Ajuste “{key}” no válido en “{type}”.",
         "image": "Builder no tiene una imagen con ese nombre.",
         "imageTooBig": "Una imagen puede tener hasta {size} MB.",
-        "unreadable": "No se pudo leer el archivo de esta página: {error}",
-        "unreadableName": "Página ilegible"
+        "unreadable": "No se pudo leer el archivo de este sitio: {error}",
+        "unreadableName": "Sitio ilegible",
+        "site": "No hay un sitio con el ID “{id}”.",
+        "siteName": "Escribe un nombre para el sitio.",
+        "siteNameLong": "El nombre de un sitio puede tener hasta {count} caracteres.",
+        "pageId": "Dale a cada página un ID que ninguna otra tenga.",
+        "pageTaken": "Una de sus páginas tiene el mismo ID que una página de otro sitio.",
+        "firstPage": "Inicio",
+        "copyName": "Copia de {name}"
     },
     "start": {
         "failed": "Builder no pudo iniciar",
         "reload": "Volver a cargar"
+    },
+    "home": {
+        "title": "Sitios",
+        "newSite": "Nuevo sitio",
+        "allSites": "Todos los sitios",
+        "loading": "Cargando sitios",
+        "emptyTitle": "Aún no hay sitios",
+        "emptyDescription": "Un sitio es un conjunto de páginas que creas arrastrando componentes a ellas.",
+        "unreachable": "Inaccesible",
+        "connecting": "Conectando",
+        "notLoaded": "No cargado",
+        "more": "Más",
+        "moreFor": "Más opciones para {name}",
+        "open": "Abrir",
+        "makeCopy": "Hacer una copia",
+        "copyFailed": "No se pudo copiar el sitio",
+        "computerNotesWhat": "sitios",
+        "bannerFailed": "No se pudo mostrar el sitio"
+    },
+    "sites": {
+        "name": "Nombre del sitio",
+        "create": "Crear",
+        "runsOn": "Computadora",
+        "noComputer": "Ninguna computadora puede crear un sitio ahora.",
+        "createFailed": "No se pudo crear el sitio",
+        "rename": "Cambiar nombre del sitio",
+        "renameFailed": "No se pudo cambiar el nombre del sitio",
+        "delete": "Eliminar sitio",
+        "deleteAsk": "¿Eliminar “{name}”?",
+        "deleteHint": "Se eliminarán todas las páginas del sitio con todo lo que tienen. No se puede deshacer.",
+        "deleteFailed": "No se pudo eliminar el sitio",
+        "computerGone": "Su computadora ya no es una de las tuyas",
+        "neverEdited": "Nunca editado",
+        "editedNow": "Editado hace un momento",
+        "editedMinutes": {
+            "one": "Editado hace {count} minuto",
+            "other": "Editado hace {count} minutos",
+            "many": "Editado hace {count} de minutos"
+        },
+        "editedHours": {
+            "one": "Editado hace {count} hora",
+            "other": "Editado hace {count} horas",
+            "many": "Editado hace {count} de horas"
+        },
+        "editedOn": "Editado el {date}"
     },
     "regions": {
         "topBar": "Builder",
@@ -48,21 +100,18 @@
         "inspector": "Configuración"
     },
     "pages": {
-        "none": "Aún no hay páginas",
-        "noneHint": "Crea una página y luego arrastra componentes a ella.",
         "new": "Nueva página",
         "numbered": "Página {number}",
         "rename": "Cambiar nombre de la página",
         "name": "Nombre de la página",
         "delete": "Eliminar página",
         "deleteAsk": "¿Eliminar “{name}”?",
-        "deleteHint": "Se eliminará la página con todo lo que tiene. No se puede deshacer.",
-        "loadFailed": "No se pudieron cargar las páginas",
+        "deleteHint": "Se eliminará la página con todo lo que tiene, junto con lo que Bloques definió en sus valores.",
         "createFailed": "No se pudo crear una página",
         "renameFailed": "No se pudo cambiar el nombre de la página",
         "deleteFailed": "No se pudo eliminar la página",
         "reorderFailed": "No se pudo mover la página",
-        "broken": "No se puede leer"
+        "lastPage": "Un sitio necesita al menos una página."
     },
     "images": {
         // the kind of file the picker asks for
@@ -263,13 +312,13 @@
         "fireFailed": "No se pudo enviar el evento del botón a Bloques"
     },
     "editor": {
-        "saveFailed": "No se pudo guardar la página",
+        "saveFailed": "No se pudo guardar el sitio",
+        "savedElsewhere": "Este sitio se cambió en otra ventana, así que tu último cambio no se guardó. Ahora se muestra su versión más reciente.",
         "valuesFailed": "No se pudieron leer los valores de la página"
     },
     "common": {
         "cancel": "Cancelar",
         "save": "Guardar",
-        "saving": "Guardando…",
         "tryAgain": "Reintentar"
     },
     "shell": {
@@ -279,6 +328,8 @@
         "publishSoon": "Publicar llegará pronto",
         "publishSoonHint": "Mientras tanto, la vista previa muestra la página tal como la verán los visitantes.",
         "selectParent": "Seleccionar el contenedor",
+        "undo": "Deshacer",
+        "redo": "Rehacer",
         "escapeKey": "Esc",
         "deleteKey": "Supr",
         "menu": {
@@ -292,7 +343,8 @@
             "desktop": "Escritorio",
             "tablet": "Tableta",
             "phone": "Teléfono"
-        }
+        },
+        "onComputer": "En {computer}"
     },
     "library": {
         "search": "Buscar",
@@ -325,7 +377,7 @@
         "actions": "Acciones del valor",
         "deleteFailed": "No se pudo eliminar el valor",
         "deleteAsk": "¿Eliminar “{name}”?",
-        "deleteHint": "Se eliminará el valor con lo que Bloques definió en él. No se puede deshacer.",
+        "deleteHint": "Se eliminará el valor con lo que Bloques definió en él.",
         "renameFailed": "No se pudo cambiar el nombre del valor",
         "inUse": "La página todavía muestra “{name}”. Quítalo de la página primero."
     },
@@ -404,6 +456,6 @@
         "noImage": "Elige una en Configuración",
         "layout": "Diseño de la página",
         "selected": "Selección: {name}",
-        "loadFailed": "No se pudo cargar esta página"
+        "loadFailed": "No se pudo cargar este sitio"
     }
 }

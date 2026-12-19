@@ -18,12 +18,12 @@
         "pressed": "When a page button is pressed",
         "pressedText": "When {page} button {event} is pressed",
         "list": "List pages",
-        "pageName": "Page name"
+        "pageName": "Page name",
+        "pageIn": "{site} · {page}"
     },
     "service": {
         "page": "No page has the ID “{id}”.",
         "name": "Enter a page name.",
-        "order": "Include each page exactly once.",
         "event": "No button on this page fires “{event}”.",
         "value": "This page has no value named “{name}”.",
         "number": "“{name}” needs a number.",
@@ -34,14 +34,64 @@
         "prop": "Invalid setting “{key}” on “{type}”.",
         "image": "Builder has no image by that name.",
         "imageTooBig": "An image can be up to {size} MB.",
-        // a page whose saved file is damaged; {error} is what is wrong with it
-        "unreadable": "This page's file couldn't be read: {error}",
-        // the name of a damaged page whose own name couldn't be read
-        "unreadableName": "Unreadable page"
+        // a site whose saved file is damaged; {error} is what is wrong with it
+        "unreadable": "This site's file couldn't be read: {error}",
+        // the name of a damaged site whose own name couldn't be read
+        "unreadableName": "Unreadable site",
+        "site": "No site has the ID “{id}”.",
+        "siteName": "Enter a site name.",
+        "siteNameLong": "A site name can be up to {count} characters.",
+        "pageId": "Give each page an ID no other page has.",
+        "pageTaken": "One of its pages has the same ID as a page of another site.",
+        "firstPage": "Home",
+        "copyName": "Copy of {name}"
     },
     "start": {
         "failed": "Builder could not start",
         "reload": "Reload"
+    },
+    "home": {
+        "title": "Sites",
+        "newSite": "New site",
+        "allSites": "All sites",
+        "loading": "Loading sites",
+        "emptyTitle": "No sites yet",
+        "emptyDescription": "A site is a set of pages you make by dragging components onto them.",
+        "unreachable": "Unreachable",
+        "connecting": "Connecting",
+        "notLoaded": "Not loaded",
+        "more": "More",
+        "moreFor": "More for {name}",
+        "open": "Open",
+        "makeCopy": "Make a copy",
+        "copyFailed": "Couldn't copy the site",
+        "computerNotesWhat": "sites",
+        "bannerFailed": "Couldn't show the site"
+    },
+    "sites": {
+        "name": "Site name",
+        "create": "Create",
+        "runsOn": "Computer",
+        "noComputer": "No computer can make a site right now.",
+        "createFailed": "Couldn't make the site",
+        "rename": "Rename site",
+        "renameFailed": "Couldn't rename the site",
+        "delete": "Delete site",
+        "deleteAsk": "Delete “{name}”?",
+        "deleteHint": "Every page of the site will be deleted, with everything on it. This can't be undone.",
+        "deleteFailed": "Couldn't delete the site",
+        "computerGone": "Its computer isn't one of yours anymore",
+        "neverEdited": "Never edited",
+        "editedNow": "Edited just now",
+        "editedMinutes": {
+            "one": "Edited {count} minute ago",
+            "other": "Edited {count} minutes ago"
+        },
+        "editedHours": {
+            "one": "Edited {count} hour ago",
+            "other": "Edited {count} hours ago"
+        },
+        "editedOn": "Edited {date}"
     },
     // what assistive technology calls each part of the panel
     "regions": {
@@ -52,8 +102,6 @@
         "inspector": "Settings"
     },
     "pages": {
-        "none": "No pages yet",
-        "noneHint": "Make a page, then drag components onto it.",
         "new": "New page",
         // a new page's name until it is renamed
         "numbered": "Page {number}",
@@ -61,14 +109,12 @@
         "name": "Page name",
         "delete": "Delete page",
         "deleteAsk": "Delete “{name}”?",
-        "deleteHint": "The page and everything on it will be deleted. This can't be undone.",
-        "loadFailed": "Couldn't load the pages",
+        "deleteHint": "The page and everything on it will be deleted, with what Blocks set its values to.",
         "createFailed": "Couldn't make a page",
         "renameFailed": "Couldn't rename the page",
         "deleteFailed": "Couldn't delete the page",
         "reorderFailed": "Couldn't move the page",
-        // under a damaged page's name in the Pages list
-        "broken": "Can't be read"
+        "lastPage": "A site needs at least one page."
     },
     "images": {
         // the kind of file the picker asks for
@@ -81,7 +127,7 @@
         // a picture over Builder's size limit, in megabytes
         "tooBig": "Choose an image of {size} MB or less."
     },
-    // how the open page looks to visitors: the library's Styling
+    // how the open site looks to visitors: the library's Styling
     "styling": {
         "title": "Styling",
         "accent": "Accent color",
@@ -291,14 +337,15 @@
         "fireFailed": "Couldn't send the button event to Blocks"
     },
     "editor": {
-        // a change to the open page that did not save; it goes back to what was saved
-        "saveFailed": "Couldn't save the page",
+        // a change to the open site that did not save; it goes back to what was saved
+        "saveFailed": "Couldn't save the site",
+        // a change to the open site not kept because another window saved the site first; the site as that window left it shows now
+        "savedElsewhere": "This site was changed in another window, so your last change wasn't kept. Its latest version shows now.",
         "valuesFailed": "Couldn't read the page's values"
     },
     "common": {
         "cancel": "Cancel",
         "save": "Save",
-        "saving": "Saving…",
         "tryAgain": "Try again"
     },
     // the top bar
@@ -310,6 +357,8 @@
         "publishSoon": "Publishing is coming soon",
         "publishSoonHint": "Until then, Preview shows the page the way visitors will see it.",
         "selectParent": "Select parent",
+        "undo": "Undo",
+        "redo": "Redo",
         // keys as the menus name them
         "escapeKey": "Esc",
         "deleteKey": "Del",
@@ -326,7 +375,8 @@
             "desktop": "Desktop",
             "tablet": "Tablet",
             "phone": "Phone"
-        }
+        },
+        "onComputer": "On {computer}"
     },
     // the components to drag onto a page
     "library": {
@@ -363,7 +413,7 @@
         "actions": "Value actions",
         "deleteFailed": "Couldn't delete the value",
         "deleteAsk": "Delete “{name}”?",
-        "deleteHint": "The value and what Blocks set it to will be deleted. This can't be undone.",
+        "deleteHint": "The value and what Blocks set it to will be deleted.",
         "renameFailed": "Couldn't rename the value",
         "inUse": "The page still shows “{name}”. Remove it from the page first."
     },
@@ -455,6 +505,6 @@
         // the canvas's name for screen readers
         "layout": "Page layout",
         "selected": "{name} selected",
-        "loadFailed": "Couldn't load this page"
+        "loadFailed": "Couldn't load this site"
     }
 }

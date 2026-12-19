@@ -10,7 +10,7 @@
 // goes, one with a single child gives way to it, and one running the same
 // way as its parent joins it. A stack with a Show when condition is kept
 // while it has children, so the condition isn't lost.
-import { DEFAULT_STYLE, PAGE, STACK, type Condition, type PageDocument, type PageNode, type PropValue } from "./contract";
+import { DEFAULT_STYLE, PAGE, STACK, type Condition, type PageDocument, type PageNode, type PropValue, type SiteDocument, type SitePage } from "./contract";
 import { specOf } from "./components";
 import { t } from "../lang";
 
@@ -32,7 +32,17 @@ export function createNode(type: string): PageNode {
 
 /** A new, empty page document. */
 export function createDocument(): PageDocument {
-    return { values: [], style: { ...DEFAULT_STYLE }, root: createNode(PAGE) };
+    return { values: [], root: createNode(PAGE) };
+}
+
+/** A new, empty page of a site, named. */
+export function createPage(name: string): SitePage {
+    return { id: crypto.randomUUID(), name, ...createDocument() };
+}
+
+/** A new site with PaperUI's own look and one empty page, named. */
+export function createSite(firstPage: string): SiteDocument {
+    return { style: { ...DEFAULT_STYLE }, pages: [createPage(firstPage)] };
 }
 
 /** The axis a container lays its children out along. */
@@ -191,6 +201,64 @@ export function removeValue(doc: PageDocument, name: string): PageDocument {
     if (!doc.values.some((value) => value.name === name)) throw new Error(`The page has no value ${name}`);
     if (usesValue(doc, name)) throw new Error(t("values.inUse", { name }));
     return { ...doc, values: doc.values.filter((value) => value.name !== name) };
+}
+
+// ─── A site's pages ─────────────────────────────────────────────────────────
+// A site keeps every page it has: each change gives back a new site, keeping
+// the pages it didn't change.
+
+/** The page with this id, or undefined. */
+export function findPage(site: SiteDocument, id: string): SitePage | undefined {
+    return site.pages.find((page) => page.id === id);
+}
+
+/** Changes page `id` by `change`, a change of one page's document; the page keeps its id and name. */
+export function changePage(site: SiteDocument, id: string, change: (page: PageDocument) => PageDocument): SiteDocument {
+    const page = findPage(site, id);
+    if (!page) throw new Error(`The site has no page ${id}`);
+    const next = change(page);
+    if (next === page) return site;
+    return { ...site, pages: site.pages.map((p) => (p.id === id ? { ...next, id: page.id, name: page.name } : p)) };
+}
+
+/** Adds `page` at the end. */
+export function addPage(site: SiteDocument, page: SitePage): SiteDocument {
+    return { ...site, pages: [...site.pages, page] };
+}
+
+/** Renames page `id`; throws for a blank name. */
+export function renamePage(site: SiteDocument, id: string, name: string): SiteDocument {
+    const page = findPage(site, id);
+    if (!page) throw new Error(`The site has no page ${id}`);
+    if (!name.trim()) throw new Error(t("service.name"));
+    if (name.trim() === page.name) return site;
+    return { ...site, pages: site.pages.map((p) => (p.id === id ? { ...p, name: name.trim() } : p)) };
+}
+
+/** Removes page `id`; a site keeps at least one page. */
+export function removePage(site: SiteDocument, id: string): SiteDocument {
+    if (!findPage(site, id)) throw new Error(`The site has no page ${id}`);
+    if (site.pages.length === 1) throw new Error(t("pages.lastPage"));
+    return { ...site, pages: site.pages.filter((page) => page.id !== id) };
+}
+
+/** Puts the pages in this order; `ids` names every page once. */
+export function reorderPages(site: SiteDocument, ids: readonly string[]): SiteDocument {
+    if (ids.length !== site.pages.length || new Set(ids).size !== ids.length) throw new Error("Name each page once to reorder them");
+    const pages = ids.map((id) => {
+        const page = findPage(site, id);
+        if (!page) throw new Error(`The site has no page ${id}`);
+        return page;
+    });
+    return pages.every((page, i) => page === site.pages[i]) ? site : { ...site, pages };
+}
+
+/** A name none of the site's pages has: Page 1, Page 2, … */
+export function freshPageName(site: SiteDocument): string {
+    const taken = new Set(site.pages.map((page) => page.name));
+    let number = site.pages.length + 1;
+    while (taken.has(t("pages.numbered", { number }))) number++;
+    return t("pages.numbered", { number });
 }
 
 // ─── Inside ─────────────────────────────────────────────────────────────────

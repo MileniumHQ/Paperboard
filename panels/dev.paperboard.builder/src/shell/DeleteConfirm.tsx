@@ -1,5 +1,5 @@
-// Asking before deleting what can't be brought back: a page with everything
-// on it, or a value with what Blocks set it to. One dialog at a time; a newer
+// Asking before deleting a page with everything on it, or a value, with
+// what Blocks set them to, which undo doesn't bring back. One dialog at a time; a newer
 // ask answers the one before it with no.
 import { createSignal } from "solid-js";
 import { PaperButton, PaperModal, PaperText } from "@mileniumhq/paperui";
