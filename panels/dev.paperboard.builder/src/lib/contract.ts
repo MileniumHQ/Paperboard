@@ -274,12 +274,12 @@ export const builderContract = defineContract(PANEL_ID, {
         loadSite: { input: bySite, output: shape.object({ document: siteDocument, edited: shape.number() }) },
         /**
          * Keeps the site's document, made from the site as it was at `base`
-         * (its `edited`); refused when the site has been saved since, so
-         * two windows never write over each other. Answers its new
-         * `edited`, which the sites list announces too. `renamed` lists the
-         * values renamed since the last save, in order, with their page:
-         * what Blocks set each to moves with it. A page left out goes with
-         * its values.
+         * (its `edited`). Answers its new `edited`, which the sites list
+         * announces too, or null when the site was saved since: then
+         * nothing is kept, so two windows never write over each other.
+         * `renamed` lists the values renamed since the last save, in order,
+         * with their page: what Blocks set each to moves with it. A page
+         * left out goes with its values.
          */
         saveSite: {
             input: shape.object({
@@ -288,7 +288,7 @@ export const builderContract = defineContract(PANEL_ID, {
                 base: shape.number(),
                 renamed: shape.optional(shape.list(shape.object({ page: shape.text(), from: shape.text(), to: shape.text() }))),
             }),
-            output: shape.number(),
+            output: shape.nullable(shape.number()),
         },
         /**
          * A button on the page was pressed: Blocks' "When <page> button

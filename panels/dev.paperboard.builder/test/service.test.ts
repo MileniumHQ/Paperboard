@@ -70,15 +70,14 @@ async function savePage(site: string, page: string, document: PageDocument, rena
 test("keeps the first of saves made from one save and refuses the rest, rejects broken trees and keeps the last good site", async () => {
     const { site, page } = await create("Site");
     const { document: base, edited } = await loadAt(site);
-    // twelve windows each change the site as they read it: the first to land wins, and the others are told it changed
+    // twelve windows each change the site as they read it: the first to land wins, and the others are told nothing was kept
     const documents = Array.from({ length: 12 }, () => withPage(base, page, { ...createDocument(), values: [{ name: crypto.randomUUID(), type: "text" as const }] }));
-    const outcomes = await Promise.allSettled(documents.map((document) => call("saveSite", { site, document, base: edited })));
-    expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
-    for (const outcome of outcomes.slice(1)) expect(outcome.status === "rejected" && String(outcome.reason)).toContain("changed in another window");
+    const outcomes = (await Promise.all(documents.map((document) => call("saveSite", { site, document, base: edited })))) as (number | null)[];
+    expect(outcomes.slice(1)).toEqual(Array(11).fill(null));
     const document = documents[0];
     const now = await loadAt(site);
     expect(now.document).toEqual(document);
-    expect(now.edited).toBe((outcomes[0] as PromiseFulfilledResult<number>).value);
+    expect(now.edited).toBe(outcomes[0]!);
     expect(now.edited).toBeGreaterThan(edited);
     const [root] = document.pages;
     for (const child of [

@@ -40,7 +40,6 @@
         "siteNameLong": "Un nom de site peut compter jusqu’à {count} caractères.",
         "pageId": "Donnez à chaque page un identifiant qu’aucune autre n’a.",
         "pageTaken": "Une de ses pages a le même identifiant qu’une page d’un autre site.",
-        "savedElsewhere": "Ce site vient d’être modifié dans une autre fenêtre. Sa version la plus récente est maintenant affichée.",
         "firstPage": "Accueil",
         "copyName": "Copie de {name}"
     },
@@ -314,6 +313,7 @@
     },
     "editor": {
         "saveFailed": "Impossible d’enregistrer le site",
+        "savedElsewhere": "Ce site a été modifié dans une autre fenêtre, alors votre dernière modification n’a pas été gardée. Sa version la plus récente est maintenant affichée.",
         "valuesFailed": "Impossible de lire les valeurs de la page"
     },
     "common": {

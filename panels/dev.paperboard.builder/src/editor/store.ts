@@ -3,10 +3,11 @@
 // function from lib/document.ts, of one page or of the whole site; it shows
 // at once and saves in order, and a save that fails puts the last saved site
 // back. Each save names the save of the site it was made from, and the
-// service refuses it when the site was saved since (in another window): it
-// is read again instead. Loads and saves wait in the site's one line, so a
-// site read again has every change made to it, even by an editor of it
-// closed a moment ago. A preview (a color being dragged) shows without
+// service refuses it when the site was saved since (in another window):
+// then that change and the ones behind it are dropped, the site is read
+// again, and a toast says so. Loads and saves wait in the site's one line,
+// so a site read again has every change made to it, even by an editor of
+// it closed a moment ago. A preview (a color being dragged) shows without
 // saving until it is applied or dropped. A value renamed goes to the service
 // with the save of the site that renamed it, so what Blocks set it to moves
 // with it. A change drops any read already out, which would answer from
@@ -15,7 +16,7 @@
 // when the site changes under it: a save that failed, or another window.
 import { batch, createEffect, createMemo, createRoot, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
 import type { KeyedState } from "@mileniumhq/paperapi";
-import { createLatest, createSavedValue, createStateSignal, sameData, showError, type SaveQueue } from "@mileniumhq/paperui/headless";
+import { createLatest, createSavedValue, createStateSignal, sameData, showError, showToast, type SaveQueue } from "@mileniumhq/paperui/headless";
 import type { PageDocument, PageStyle, SiteDocument, SitePage, ValueData } from "../lib/contract";
 import { changePage, findNode, findPage, renameValue } from "../lib/document";
 import { t } from "../lang";
@@ -46,10 +47,10 @@ export type Drag = ({ kind: "new"; type: string } | { kind: "move"; id: string }
 export interface EditorService {
     /** the site's document, and the save it is at */
     loadSite(): Promise<{ document: SiteDocument; edited: number }>;
-    /** saves the site made from the save `base`, refused when it was saved since; the save it is at now */
-    saveSite(input: { document: SiteDocument; base: number; renamed?: Rename[] }): Promise<number>;
-    /** the save the site is at, as the sites list last said; undefined when it doesn't list it */
-    edited: Accessor<number | undefined>;
+    /** saves the site made from the save `base`; the save it is at now, or null when it was saved since and nothing was kept */
+    saveSite(input: { document: SiteDocument; base: number; renamed?: Rename[] }): Promise<number | null>;
+    /** the save the site is at, as the sites list last said */
+    edited: Accessor<number>;
     /** the line the site's loads and saves wait in, shared by every editor of it in this window */
     queue: SaveQueue;
     /** each page's values, by page id */
@@ -152,7 +153,9 @@ export function createEditor(service: EditorService): Editor {
     const queue = service.queue;
     const [stored, store] = createStateSignal<SiteDocument | undefined>(undefined);
     /** the save of the site the document shown last came from: what the next save is made from */
-    let revision: number | undefined;
+    const [revision, setRevision] = createSignal<number>();
+    /** the site was saved elsewhere past `revision`: changes are dropped, not saved, until it is read again */
+    const [behind, setBehind] = createSignal(false);
     const [loadError, setLoadError] = createSignal<unknown>();
     const loads = createLatest();
 
@@ -168,14 +171,26 @@ export function createEditor(service: EditorService): Editor {
         async (next: SiteDocument) => {
             const upTo = changeOf.get(next) ?? changes;
             const renamed = renames.filter((rename) => rename.change <= upTo).map(({ page, from, to }) => ({ page, from, to }));
-            try {
-                // loaded before any change could be made, and moved on by each save since
-                revision = await service.saveSite({ document: next, base: revision!, ...(renamed.length ? { renamed } : {}) });
-            } catch (err) {
-                // decided as it fails, before the site goes back: no newer change, so none carries them
-                if (changes === upTo) renames = renames.filter((rename) => rename.change > upTo);
-                throw err;
+            // loaded before any change could be made, and moved on by each save since
+            const base = untrack(revision)!;
+            let edited: number | null = null;
+            // known to be behind: the service would refuse it, so it isn't sent
+            if (!untrack(behind) && untrack(service.edited) <= base) {
+                try {
+                    edited = await service.saveSite({ document: next, base, ...(renamed.length ? { renamed } : {}) });
+                } catch (err) {
+                    // decided as it fails, before the site goes back: no newer change, so none carries them
+                    if (changes === upTo) renames = renames.filter((rename) => rename.change > upTo);
+                    throw err;
+                }
             }
+            if (edited === null) {
+                // saved elsewhere since it was read: dropped, and so is every
+                // change behind it until the site, read again, shows
+                setBehind(true);
+                return false;
+            }
+            setRevision(edited);
             renames = renames.filter((rename) => rename.change > upTo);
             store(next);
         },
@@ -188,8 +203,16 @@ export function createEditor(service: EditorService): Editor {
         queue(() => service.loadSite()).then(
             ({ document, edited }) => {
                 if (!current()) return;
-                revision = edited;
-                store(document);
+                // a change made since it was asked for cancels it, so every change before it was dropped, renames too
+                if (untrack(behind)) {
+                    renames = [];
+                    showToast({ title: t("editor.savedElsewhere"), variant: "warning" });
+                }
+                batch(() => {
+                    setBehind(false);
+                    setRevision(edited);
+                    store(document);
+                });
             },
             (err: unknown) => {
                 if (!current()) return;
@@ -201,12 +224,13 @@ export function createEditor(service: EditorService): Editor {
     }
     load();
 
-    // the site was saved past what shows here (in another window, or here by
-    // a save refused for that): read it again once nothing here is saving,
-    // since a save of this window's would be refused anyway
+    // the site was saved past what shows here, in another window: read it
+    // again once nothing here is saving (each save waiting finds it behind
+    // and drops itself). A change made meanwhile cancels the read; once its
+    // save has dropped itself, the next read starts
     createEffect(
-        on([service.edited, saved.saving], ([edited, saving]) => {
-            if (!saving && edited !== undefined && revision !== undefined && edited > revision) load();
+        on([service.edited, revision, behind, saved.saving], ([edited, at, dropped, saving]) => {
+            if (!saving && at !== undefined && (dropped || edited > at)) load();
         }),
     );
 

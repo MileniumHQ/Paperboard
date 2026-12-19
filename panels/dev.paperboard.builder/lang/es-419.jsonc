@@ -40,7 +40,6 @@
         "siteNameLong": "El nombre de un sitio puede tener hasta {count} caracteres.",
         "pageId": "Dale a cada página un ID que ninguna otra tenga.",
         "pageTaken": "Una de sus páginas tiene el mismo ID que una página de otro sitio.",
-        "savedElsewhere": "Este sitio se acaba de cambiar en otra ventana. Ahora se muestra su versión más reciente.",
         "firstPage": "Inicio",
         "copyName": "Copia de {name}"
     },
@@ -314,6 +313,7 @@
     },
     "editor": {
         "saveFailed": "No se pudo guardar el sitio",
+        "savedElsewhere": "Este sitio se cambió en otra ventana, así que tu último cambio no se guardó. Ahora se muestra su versión más reciente.",
         "valuesFailed": "No se pudieron leer los valores de la página"
     },
     "common": {

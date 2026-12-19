@@ -264,15 +264,17 @@ export class Sites {
     }
 
     /**
-     * Keeps the site's document, made from it as it was at `base`; throws
-     * when it has been saved since. What Blocks set a value to follows it
-     * through `renamed`, each rename in order (a swap through a third name
-     * swaps them), and goes when its page no longer declares it with that
-     * type, or the page goes. Its new `edited`.
+     * Keeps the site's document, made from it as it was at `base`. What
+     * Blocks set a value to follows it through `renamed`, each rename in
+     * order (a swap through a third name swaps them), and goes when its page
+     * no longer declares it with that type, or the page goes. Its new
+     * `edited`, or null when it was saved since and nothing was kept.
      */
-    async save(id: string, document: SiteDocument, base: number, renamed: readonly { page: string; from: string; to: string }[] = []) {
+    async save(id: string, document: SiteDocument, base: number, renamed: readonly { page: string; from: string; to: string }[] = []): Promise<number | null> {
+        let refused = false;
         const saved = await this.update(id, (site) => {
-            if (site.edited !== base) throw new Error(t("service.savedElsewhere"));
+            refused = site.edited !== base;
+            if (refused) return site;
             validateSite(document);
             for (const page of document.pages) {
                 const owner = this.pageSite.get(page.id);
@@ -302,7 +304,7 @@ export class Sites {
             // later than every save before, even one in the same millisecond
             return { ...site, document, values, edited: Math.max(Date.now(), site.edited + 1) };
         });
-        return saved.edited;
+        return refused ? null : saved.edited;
     }
 
     // ─── A page by its id alone, for Blocks and the page's buttons ─────────

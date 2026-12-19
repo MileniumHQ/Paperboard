@@ -43,7 +43,6 @@
         "siteNameLong": "A site name can be up to {count} characters.",
         "pageId": "Give each page an ID no other page has.",
         "pageTaken": "One of its pages has the same ID as a page of another site.",
-        "savedElsewhere": "This site was just changed in another window. Its latest version is shown now.",
         "firstPage": "Home",
         "copyName": "Copy of {name}"
     },
@@ -340,6 +339,8 @@
     "editor": {
         // a change to the open site that did not save; it goes back to what was saved
         "saveFailed": "Couldn't save the site",
+        // a change to the open site not kept because another window saved the site first; the site as that window left it shows now
+        "savedElsewhere": "This site was changed in another window, so your last change wasn't kept. Its latest version shows now.",
         "valuesFailed": "Couldn't read the page's values"
     },
     "common": {
