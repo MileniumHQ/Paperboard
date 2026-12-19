@@ -1,13 +1,16 @@
 // The editor store's saves: a change of a page or of the site shows at once,
-// saves run in the order they were made, a failed save puts the last saved
-// site back and says so and calls off its renames, a late load from before a
-// change is dropped, a deleted page gives way to the one beside it, a
-// preview shows without saving, and changes undo and redo: typing in one
-// field as one change, a value's rename back, and none once the site
-// changed under them.
+// saves run in the order they were made, each naming the save it was made
+// from, a failed save puts the last saved site back and says so and calls
+// off its renames, a save refused because another window saved first reads
+// the site again, a site read again that fails stays shown, a late load
+// from before a change is dropped, an editor opened again reads after the
+// saves of the one closed, a deleted page gives way to the one beside it and
+// a moved one stays open, a preview shows without saving, and changes undo
+// and redo: typing in one field as one change, a value's rename back, and
+// none once the site changed under them.
 import { afterEach, describe, expect, it, mock, setSystemTime } from "bun:test";
 import { createEffect, createRoot, createSignal, on, type Accessor } from "solid-js";
-import type { KeyedState } from "@mileniumhq/paperapi";
+import { SerialQueue, type KeyedState } from "@mileniumhq/paperapi";
 import * as headless from "@mileniumhq/paperui/headless";
 import { DEFAULT_STYLE, type PageDocument, type SiteDocument, type ValueData } from "../src/lib/contract";
 
@@ -57,28 +60,39 @@ function calls<I, O>() {
     };
 }
 
-/** A service whose every load and save waits until the test answers it. */
+/**
+ * A service whose every load and save waits until the test answers it. It
+ * counts the site's saves as the real one does with `edited`: a load answers
+ * the save the site is at, a save that lands moves it on, and the sites list
+ * (`edited`) says so.
+ */
 function service() {
     const loads = calls<void, SiteDocument>();
-    const saves = calls<{ document: SiteDocument; renamed?: { page: string; from: string; to: string }[] }, void>();
+    const saves = calls<{ document: SiteDocument; base: number; renamed?: { page: string; from: string; to: string }[] }, void>();
     const values: KeyedState<Record<string, ValueData>> = {
         read: async () => undefined,
         readAll: async () => ({}),
         follow: () => () => () => {},
     };
-    const listeners = new Set<() => void>();
+    let at = 1;
+    const [edited, setEdited] = createSignal(at);
     return {
         loads,
         saves,
-        /** another window saved: the editor hears it */
-        changed: () => listeners.forEach((listener) => listener()),
+        /** another window saved: the sites list says the site moved on */
+        changed: () => setEdited(++at),
         api: {
-            loadSite: () => loads.call(),
-            saveSite: saves.call,
-            onChanged: (listener: () => void) => {
-                listeners.add(listener);
-                return () => listeners.delete(listener);
+            loadSite: async () => {
+                const document = await loads.call();
+                return { document, edited: at };
             },
+            saveSite: async (input: { document: SiteDocument; base: number; renamed?: { page: string; from: string; to: string }[] }) => {
+                await saves.call(input);
+                setEdited(++at);
+                return at;
+            },
+            edited,
+            queue: new SerialQueue().run,
             values,
         },
     };
@@ -249,25 +263,88 @@ describe("the editor", () => {
         });
     });
 
-    it("drops a reload that started before a change, so the change stays and the next one builds on it", async () => {
+    it("drops a read that started before a change: the change stays, and saves after it from the save it was made on", async () => {
         const s = service();
         await opened(s, async (editor) => {
             // another window saved: the site is read again
             s.changed();
             const stale = await s.loads.next();
             editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
-            (await s.saves.next()).resolve();
-            await until(() => !editor.unsaved());
-            // the read answers late, with the site as it was before the change
-            stale.resolve(twoPages());
-            await stale.answer;
+            // the save waits in the site's line behind the read
             await Promise.resolve();
+            expect(s.saves.made).toHaveLength(0);
+            stale.resolve(twoPages());
+            const save = await s.saves.next();
             expect(count(editor.document())).toBe(1);
-            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "after", of: doc.root.children![0].id }));
+            // made from the site as first read: the service refuses it, since the other window saved since
+            expect(save.input.base).toBe(1);
+            expect(count(p1(save.input.document))).toBe(1);
+            save.resolve();
+            await until(() => !editor.unsaved());
+        });
+    });
+
+    it("reads the site again when a save is refused because another window saved first", async () => {
+        const s = service();
+        setErrors([]);
+        await opened(s, async (editor) => {
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
+            const refused = await s.saves.next();
+            // the other window's save is announced while this one is out: nothing is read until it ends
+            s.changed();
+            await Promise.resolve();
+            expect(s.loads.made).toHaveLength(1);
+            refused.reject(new Error("This site was just changed in another window."));
+            await until(() => errors().length > 0);
+            const theirs = addPage(twoPages(), createPage("Theirs"));
+            (await s.loads.next()).resolve(theirs);
+            await until(() => editor.site()?.pages.length === 3);
+            expect(editor.canUndo()).toBe(false);
+            // the next change is made from their save
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
             const next = await s.saves.next();
-            expect(count(p1(next.input.document))).toBe(2);
+            expect(next.input.base).toBe(2);
+            expect(next.input.document.pages).toHaveLength(3);
             next.resolve();
             await until(() => !editor.unsaved());
+        });
+    });
+
+    it("keeps the site shown when reading it again fails, and says so", async () => {
+        const s = service();
+        setErrors([]);
+        await opened(s, async (editor) => {
+            s.changed();
+            (await s.loads.next()).reject(new Error("unreachable"));
+            await until(() => errors().length > 0);
+            expect(editor.loadError()).toBeUndefined();
+            expect(editor.site()?.pages).toHaveLength(2);
+        });
+    });
+
+    it("reads a site opened again after the saves of its editor just closed", async () => {
+        const s = service();
+        let closing!: () => void;
+        await createRoot(async (dispose) => {
+            closing = dispose;
+            const editor = createEditor(s.api);
+            (await s.loads.next()).resolve(twoPages());
+            await until(() => editor.document() !== undefined);
+            editor.apply((doc) => insertNode(doc, createNode("text"), { kind: "inside", of: doc.root.id }));
+        });
+        const saving = await s.saves.next();
+        closing();
+        await createRoot(async (dispose) => {
+            const editor = createEditor(s.api);
+            await Promise.resolve();
+            // the closed editor's save is still out: the new one's read waits for it
+            expect(s.loads.made).toHaveLength(1);
+            saving.resolve();
+            const read = await s.loads.next();
+            read.resolve(saving.input.document);
+            await until(() => editor.document() !== undefined);
+            expect(count(editor.document())).toBe(1);
+            dispose();
         });
     });
 
@@ -309,6 +386,17 @@ describe("the editor", () => {
             (await s.loads.next()).resolve({ ...only, pages: [only.pages[0]] });
             await until(() => editor.page() === "p1");
             expect(editor.site()?.pages).toHaveLength(1);
+        });
+    });
+
+    it("keeps the open page open when the pages move, without it ever being picked", async () => {
+        const s = service();
+        await opened(s, async (editor) => {
+            expect(editor.page()).toBe("p1");
+            editor.applySite((site) => ({ ...site, pages: [...site.pages].reverse() }));
+            expect(editor.page()).toBe("p1");
+            (await s.saves.next()).resolve();
+            await until(() => !editor.unsaved());
         });
     });
 

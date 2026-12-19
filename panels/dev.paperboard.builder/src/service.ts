@@ -23,7 +23,7 @@ export default definePanelService({
         duplicateSite: ({ site }) => sites.duplicate(site),
         deleteSite: ({ site }) => sites.delete(site),
         loadSite: ({ site }) => sites.load(site),
-        saveSite: ({ site, document, renamed }) => sites.save(site, document, renamed),
+        saveSite: ({ site, document, base, renamed }) => sites.save(site, document, base, renamed),
         fireEvent: ({ page, event }) => {
             if (!sites.events(page).has(event)) throw new Error(t("service.event", { event }));
             return blocks.fire(PRESSED, { page, event });

@@ -1,7 +1,7 @@
 // The editor of the open site: made once per site by EditorProvider, read
 // anywhere below it with useEditor().
 import { createContext, createEffect, on, onCleanup, useContext, type JSX } from "solid-js";
-import { setUnsavedChanges } from "@mileniumhq/paperapi";
+import { KeyedQueue, setUnsavedChanges } from "@mileniumhq/paperapi";
 import { SiteContext, type OpenSite } from "./client";
 import { createEditor, type Editor } from "./store";
 
@@ -11,13 +11,21 @@ export { builderEverywhere, builderOn, useSite, type OpenSite } from "./client";
 
 const EditorContext = createContext<Editor>();
 
-/** Makes the editor of `site` for everything inside it, on its computer's service. */
-export function EditorProvider(props: { site: OpenSite; children: JSX.Element }): JSX.Element {
+/**
+ * Each site's line of loads and saves, by computer and id: an editor of a
+ * site opened again reads it after the saves of the one just closed.
+ */
+const lines = new KeyedQueue();
+const lineOf = (site: OpenSite) => <T,>(task: () => Promise<T>) => lines.run(`${site.computer}/${site.id}`, task);
+
+/** Makes the editor of `site` for everything inside it, on its computer's service; `edited` is the save the sites list says it is at. */
+export function EditorProvider(props: { site: OpenSite; edited: number; children: JSX.Element }): JSX.Element {
     // the app keys this provider on the site: it is never handed another
     const editor = createEditor({
         loadSite: () => props.site.service.calls.loadSite({ site: props.site.id }),
         saveSite: (input) => props.site.service.calls.saveSite({ site: props.site.id, ...input }),
-        onChanged: (listener) => props.site.service.onChanged(listener),
+        edited: () => props.edited,
+        queue: lineOf(props.site),
         get values() {
             return props.site.service.keyed.values;
         },

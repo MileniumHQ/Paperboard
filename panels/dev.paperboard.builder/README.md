@@ -6,7 +6,7 @@ Drag PaperUI components onto pages to make a site, a dashboard or a panel's scre
 
 - **Drop to lay out** - Drop above or below something to stack it, or beside it to put the two side by side. There are no layout settings to learn.
 - **Plain settings** - Spacing, Align and Background in plain words; everything else is under More.
-- **Undo** - Every change to a site undoes and redoes, its pages and styling too; typing in one field undoes as one change.
+- **Undo** - Every change to a site's pages and styling undoes and redoes; typing in one field undoes as one change.
 - **Live values** - A page shows values that flows in the Blocks panel set, in its text or to decide what shows.
 - **Buttons run flows** - A button fires an event, and a flow in Blocks runs when it's pressed.
 - **Styling** - Each site picks its accent color, corners, font and light or dark look, and under More its own background and card colors, Google Fonts for headings and body text, corner radius, shadows and spacing.
@@ -16,7 +16,7 @@ Drag PaperUI components onto pages to make a site, a dashboard or a panel's scre
 
 ## How it works
 
-A site is a document (`src/lib/contract.ts`): its styling and its pages. A page is a tree of nodes under the page itself, each a component with its props, and the values it declares. The editor edits the whole site and saves it whole, one save after another, so a change of a page, its name, the page order or the styling is one kind of change. The editor keeps each change to undo, as the site before and after it; a value renamed is renamed back when it's undone, and the history goes when the site changes under it (a failed save, or another window). Text props mix literal text with values. Any node can have a Show when condition, and a button names the event it fires.
+A site is a document (`src/lib/contract.ts`): its styling and its pages. A page is a tree of nodes under the page itself, each a component with its props, and the values it declares. The editor edits the whole site and saves it whole, one save after another, so a change of a page, its name, the page order or the styling is one kind of change. Each save names the save it was made from, and the service refuses one made from a site saved since: two windows never write over each other, and the one refused reads the site again. The editor keeps each change to undo, as the site before and after it; a value renamed is renamed back when it's undone, and the history goes when the site changes under it (a failed save, or another window). Text props mix literal text with values. Any node can have a Show when condition, and a button names the event it fires.
 
 The Blocks panel and a page talk two ways, each one way only. Blocks sets a page's values ("Set page value"), and the page only shows them. A button fires its event, and Blocks' `When <page> button <button> is pressed` trigger runs. A visitor can't run blocks; they can only press buttons the owner made.
 

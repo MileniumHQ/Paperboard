@@ -2,7 +2,7 @@
 // (the children), with the site's pages and what can be done to them given
 // to everything inside (the top bar's menus, the library's Pages list),
 // and the undo keys. While the site loads it says so, and why when it can't.
-import { Match, Switch, type JSX } from "solid-js";
+import { Match, onCleanup, Switch, type JSX } from "solid-js";
 import { PaperError, PaperFlex, PaperLoader } from "@mileniumhq/paperui";
 import { useEditor } from "../editor";
 import type { PlacedSite } from "../sites/state";
@@ -11,12 +11,15 @@ import { createDeleteConfirm } from "./DeleteConfirm";
 import { useUndoKeys } from "./keys";
 import { createRenamePage } from "./PageDialogs";
 import { TopBar } from "./TopBar";
+import { setPreviewing } from "./view";
 import { t } from "../lang";
 
 export function Shell(props: {
     site: PlacedSite;
     /** there are several computers: the bar says which one the site is on */
     several: boolean;
+    /** its computer is away: nothing in it can be done, the keys included */
+    away: boolean;
     /** Renames the site; rejects with the service's refusal. */
     onRename: (name: string) => Promise<unknown>;
     /** Goes back to every site. */
@@ -24,7 +27,9 @@ export function Shell(props: {
     children: JSX.Element;
 }) {
     const editor = useEditor();
-    useUndoKeys(editor);
+    useUndoKeys(editor, () => props.away);
+    // the next site opens to be edited, not previewed
+    onCleanup(() => setPreviewing(false));
     const deleteConfirm = createDeleteConfirm({
         ask: (name) => t("pages.deleteAsk", { name }),
         hint: () => t("pages.deleteHint"),

@@ -40,6 +40,7 @@
         "siteNameLong": "El nombre de un sitio puede tener hasta {count} caracteres.",
         "pageId": "Dale a cada página un ID que ninguna otra tenga.",
         "pageTaken": "Una de sus páginas tiene el mismo ID que una página de otro sitio.",
+        "savedElsewhere": "Este sitio se acaba de cambiar en otra ventana. Ahora se muestra su versión más reciente.",
         "firstPage": "Inicio",
         "copyName": "Copia de {name}"
     },
@@ -106,7 +107,7 @@
         "name": "Nombre de la página",
         "delete": "Eliminar página",
         "deleteAsk": "¿Eliminar “{name}”?",
-        "deleteHint": "Se eliminará la página con todo lo que tiene.",
+        "deleteHint": "Se eliminará la página con todo lo que tiene, junto con lo que Bloques definió en sus valores.",
         "createFailed": "No se pudo crear una página",
         "renameFailed": "No se pudo cambiar el nombre de la página",
         "deleteFailed": "No se pudo eliminar la página",
@@ -376,7 +377,7 @@
         "actions": "Acciones del valor",
         "deleteFailed": "No se pudo eliminar el valor",
         "deleteAsk": "¿Eliminar “{name}”?",
-        "deleteHint": "Se eliminará el valor con lo que Bloques definió en él. No se puede deshacer.",
+        "deleteHint": "Se eliminará el valor con lo que Bloques definió en él.",
         "renameFailed": "No se pudo cambiar el nombre del valor",
         "inUse": "La página todavía muestra “{name}”. Quítalo de la página primero."
     },

@@ -39,7 +39,14 @@ async function block(entry: string, inputs = {}, choices?: string | true) {
     return (await rpc.ok("blocks:call", { panelId: PANEL_ID, entry, request: { inputs, choices } })).result;
 }
 const live = (key: string) => block("value.panel-state-key", { field: "values", key });
-const load = (site: string): Promise<SiteDocument> => call("loadSite", { site });
+/** the site's document, and the save it is at */
+const loadAt = (site: string): Promise<{ document: SiteDocument; edited: number }> => call("loadSite", { site });
+const load = async (site: string) => (await loadAt(site)).document;
+/** Saves `document` as `site`, made from the site as it is now; a broken one is refused. */
+async function saveSite(site: string, document: unknown, renamed?: { page: string; from: string; to: string }[]) {
+    const { edited } = await loadAt(site);
+    return call("saveSite", { site, document, base: edited, ...(renamed ? { renamed } : {}) });
+}
 const sites = async () => (await rpc.ok("blocks:call", stateRead(PANEL_ID))).result.sites as { id: string; name: string; edited: number; error?: string }[];
 
 /** Makes a site; its id and its one page's. */
@@ -57,17 +64,22 @@ const withPage = (site: SiteDocument, page: string, document: PageDocument): Sit
 
 /** Saves `document` as page `page` of `site`, over the site as it is now; renames are the page's. */
 async function savePage(site: string, page: string, document: PageDocument, renamed?: { from: string; to: string }[]) {
-    const now = await load(site);
-    return call("saveSite", { site, document: withPage(now, page, document), ...(renamed ? { renamed: renamed.map((rename) => ({ page, ...rename })) } : {}) });
+    return saveSite(site, withPage(await load(site), page, document), renamed?.map((rename) => ({ page, ...rename })));
 }
 
-test("saves in order, rejects broken trees and keeps the last good site", async () => {
+test("keeps the first of saves made from one save and refuses the rest, rejects broken trees and keeps the last good site", async () => {
     const { site, page } = await create("Site");
-    const base = await load(site);
-    const documents = Array.from({ length: 12 }, () => withPage(base, page, createDocument()));
-    await Promise.all(documents.map((document) => call("saveSite", { site, document })));
-    const document = documents.at(-1)!;
-    expect(await load(site)).toEqual(document);
+    const { document: base, edited } = await loadAt(site);
+    // twelve windows each change the site as they read it: the first to land wins, and the others are told it changed
+    const documents = Array.from({ length: 12 }, () => withPage(base, page, { ...createDocument(), values: [{ name: crypto.randomUUID(), type: "text" as const }] }));
+    const outcomes = await Promise.allSettled(documents.map((document) => call("saveSite", { site, document, base: edited })));
+    expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
+    for (const outcome of outcomes.slice(1)) expect(outcome.status === "rejected" && String(outcome.reason)).toContain("changed in another window");
+    const document = documents[0];
+    const now = await loadAt(site);
+    expect(now.document).toEqual(document);
+    expect(now.edited).toBe((outcomes[0] as PromiseFulfilledResult<number>).value);
+    expect(now.edited).toBeGreaterThan(edited);
     const [root] = document.pages;
     for (const child of [
         { ...createNode("text"), type: "unknown" },
@@ -78,11 +90,11 @@ test("saves in order, rejects broken trees and keeps the last good site", async 
         { ...createNode("stack"), props: { direction: "diagonal" }, children: [createNode("button")] },
     ]) {
         const broken = withPage(document, page, { ...root, root: { ...root.root, children: [child] } });
-        await expect(call("saveSite", { site, document: broken })).rejects.toThrow();
+        await expect(saveSite(site, broken)).rejects.toThrow();
     }
     // a site keeps a page, each page has a name, and no two pages share an id
     for (const pages of [[], [{ ...root, name: " " }], [root, { ...createPage("Other"), id: root.id }]]) {
-        await expect(call("saveSite", { site, document: { ...document, pages } })).rejects.toThrow();
+        await expect(saveSite(site, { ...document, pages })).rejects.toThrow();
     }
     expect(await load(site)).toEqual(document);
     await call("deleteSite", { site });
@@ -102,7 +114,7 @@ test("saves a site's own colors and fonts and refuses ones Builder can't draw", 
         density: "compact",
         shadows: "flat",
     };
-    await call("saveSite", { site, document: { ...plain, style } });
+    await saveSite(site, { ...plain, style });
     expect((await load(site)).style).toEqual(style);
     for (const broken of [
         { accent: "red" },
@@ -113,7 +125,7 @@ test("saves a site's own colors and fonts and refuses ones Builder can't draw", 
         { radius: 2.5 },
         { shadows: "huge" },
     ]) {
-        await expect(call("saveSite", { site, document: { ...plain, style: { ...style, ...broken } } })).rejects.toThrow();
+        await expect(saveSite(site, { ...plain, style: { ...style, ...broken } })).rejects.toThrow();
     }
     expect((await load(site)).style).toEqual(style);
     await call("deleteSite", { site });
@@ -140,7 +152,7 @@ test("sites are listed newest edit first, renamed, copied under new page ids, an
     expect(await block("value.page-value", { page: first.page, name: "Count" })).toBe(5);
     // a page of one site can't be saved into another: Blocks names a page by its id alone
     const other = await load(second.site);
-    await expect(call("saveSite", { site: second.site, document: { ...other, pages: [...other.pages, copied] } })).rejects.toThrow();
+    await expect(saveSite(second.site, { ...other, pages: [...other.pages, copied] })).rejects.toThrow();
     // Blocks offers every page, named with its site
     expect(await block("type.page", {}, true)).toEqual(
         expect.arrayContaining([{ label: "Portfolio · Home", value: first.page }, { label: "Copy of Portfolio · Home", value: copied.id }]),
@@ -173,7 +185,7 @@ test("only declared button events are offered and fired", async () => {
 test("typed values survive saves and restart, then disappear with their page", async () => {
     const { site, page } = await create("Values");
     const other = createPage("Second");
-    await call("saveSite", { site, document: { ...(await load(site)), pages: [other, ...(await load(site)).pages] } });
+    await saveSite(site, { ...(await load(site)), pages: [other, ...(await load(site)).pages] });
     const document = createDocument();
     document.values = [{ name: "Count", type: "number" }, { name: "Names", type: "list" }, { name: "Title", type: "text" }];
     const save = () => savePage(site, page, document);
@@ -200,7 +212,7 @@ test("typed values survive saves and restart, then disappear with their page", a
     await set("Count", "one");
     // the page deleted from its site goes with its values
     const now = await load(site);
-    await call("saveSite", { site, document: { ...now, pages: now.pages.filter((p) => p.id !== page) } });
+    await saveSite(site, { ...now, pages: now.pages.filter((p) => p.id !== page) });
     expect(await live(page)).toBeNull();
     await expect(set("Count", "two")).rejects.toThrow(page);
     await call("deleteSite", { site });
@@ -299,7 +311,7 @@ test("a site whose file breaks is listed with why, keeps every picture, and can 
     expect((await load(good.site)).pages[0].root.children).toEqual([]);
     expect(await block("value.list-pages")).toEqual([good.page]);
     await expect(load(invalid)).rejects.toThrow("This site's file couldn't be read");
-    await expect(call("saveSite", { site: invalid, document: await load(good.site) })).rejects.toThrow("This site's file couldn't be read");
+    await expect(call("saveSite", { site: invalid, document: await load(good.site), base: 0 })).rejects.toThrow("This site's file couldn't be read");
     await expect(call("duplicateSite", { site: invalid })).rejects.toThrow("This site's file couldn't be read");
     // nothing a broken site might show goes while it is there
     expect(existsSync(join(folder, "images", unseen))).toBe(true);

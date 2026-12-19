@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { config, files, KeyedQueue, LimitedQueue, SerialQueue, shape, type ContractContext, type Infer } from "@mileniumhq/paperapi";
 import { t } from "../lang";
-import { builderContract, MAX_SITE_NAME, PANEL_ID, type PageDocument, type SiteDocument, type SiteSummary, type ValueData } from "../lib/contract";
+import { builderContract, MAX_SITE_NAME, PANEL_ID, siteDocument, type PageDocument, type SiteDocument, type SiteSummary, type ValueData } from "../lib/contract";
 import { createSite } from "../lib/document";
 import { buttonEvents, validateDocument } from "./document";
 
@@ -14,7 +14,7 @@ const savedSite = shape.object({
     name: shape.text(),
     created: shape.number(),
     edited: shape.number(),
-    document: builderContract.calls.loadSite.output,
+    document: siteDocument,
     /** by page id: what each value holds now, by value name */
     values: shape.record(builderContract.keyed.values),
 });
@@ -237,34 +237,42 @@ export class Sites {
         }));
     }
 
+    /** Writes the site as `change` makes it, after the writes to it before; the site as it is now. */
     private update(id: string, change: (site: Site) => Site) {
         return this.writes.run(id, async () => {
             const before = this.site(id);
             const next = change(before);
-            if (before === next) return;
+            if (before === next) return next;
             await config.set(next, PANEL_ID, filename(id));
             this.sites.set(id, next);
             this.index(id, next, before);
             if (before.name !== next.name || before.edited !== next.edited) this.publish();
+            return next;
         });
     }
 
-    rename(id: string, name: string) {
-        return this.update(id, (site) => ({ ...site, name: siteName(name) }));
+    async rename(id: string, name: string) {
+        await this.update(id, (site) => {
+            const next = siteName(name);
+            return next === site.name ? site : { ...site, name: next };
+        });
     }
 
     load(id: string) {
-        return this.site(id).document;
+        const { document, edited } = this.site(id);
+        return { document, edited };
     }
 
     /**
-     * Keeps the site's document. What Blocks set a value to follows it
+     * Keeps the site's document, made from it as it was at `base`; throws
+     * when it has been saved since. What Blocks set a value to follows it
      * through `renamed`, each rename in order (a swap through a third name
      * swaps them), and goes when its page no longer declares it with that
-     * type, or the page goes.
+     * type, or the page goes. Its new `edited`.
      */
-    save(id: string, document: SiteDocument, renamed: readonly { page: string; from: string; to: string }[] = []) {
-        return this.update(id, (site) => {
+    async save(id: string, document: SiteDocument, base: number, renamed: readonly { page: string; from: string; to: string }[] = []) {
+        const saved = await this.update(id, (site) => {
+            if (site.edited !== base) throw new Error(t("service.savedElsewhere"));
             validateSite(document);
             for (const page of document.pages) {
                 const owner = this.pageSite.get(page.id);
@@ -291,8 +299,10 @@ export class Sites {
                 // a page whose values didn't change keeps its object, so it isn't announced again
                 if (Object.keys(now).length) values[page.id] = isDeepStrictEqual(now, site.values[page.id]) ? site.values[page.id] : now;
             }
-            return { ...site, document, values, edited: Date.now() };
+            // later than every save before, even one in the same millisecond
+            return { ...site, document, values, edited: Math.max(Date.now(), site.edited + 1) };
         });
+        return saved.edited;
     }
 
     // ─── A page by its id alone, for Blocks and the page's buttons ─────────
@@ -336,8 +346,8 @@ export class Sites {
         return Object.hasOwn(held, name) ? held[name].value : null;
     }
 
-    private setValues(page: string, change: (held: Values, document: PageDocument) => Values) {
-        return this.update(this.siteOf(page), (site) => {
+    private async setValues(page: string, change: (held: Values, document: PageDocument) => Values) {
+        await this.update(this.siteOf(page), (site) => {
             const document = this.page(page);
             const held = site.values[page] ?? {};
             const next = change(held, document);

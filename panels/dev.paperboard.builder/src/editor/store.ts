@@ -2,8 +2,11 @@
 // the inspector all read and change it through here. A change is a pure
 // function from lib/document.ts, of one page or of the whole site; it shows
 // at once and saves in order, and a save that fails puts the last saved site
-// back. A load waits for the saves made before it, so a site read again has
-// every change made to it. A preview (a color being dragged) shows without
+// back. Each save names the save of the site it was made from, and the
+// service refuses it when the site was saved since (in another window): it
+// is read again instead. Loads and saves wait in the site's one line, so a
+// site read again has every change made to it, even by an editor of it
+// closed a moment ago. A preview (a color being dragged) shows without
 // saving until it is applied or dropped. A value renamed goes to the service
 // with the save of the site that renamed it, so what Blocks set it to moves
 // with it. A change drops any read already out, which would answer from
@@ -11,8 +14,8 @@
 // changes to one field (typing in it) is kept as one. The history goes
 // when the site changes under it: a save that failed, or another window.
 import { batch, createEffect, createMemo, createRoot, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
-import { SerialQueue, type KeyedState } from "@mileniumhq/paperapi";
-import { createLatest, createSavedValue, createStateSignal, keepUnchanged, sameData, showError } from "@mileniumhq/paperui/headless";
+import type { KeyedState } from "@mileniumhq/paperapi";
+import { createLatest, createSavedValue, createStateSignal, sameData, showError, type SaveQueue } from "@mileniumhq/paperui/headless";
 import type { PageDocument, PageStyle, SiteDocument, SitePage, ValueData } from "../lib/contract";
 import { changePage, findNode, findPage, renameValue } from "../lib/document";
 import { t } from "../lang";
@@ -41,10 +44,14 @@ export type Drag = ({ kind: "new"; type: string } | { kind: "move"; id: string }
 
 /** The part of the open site's service the editor uses (see ./client.ts), bound to the site. */
 export interface EditorService {
-    loadSite(): Promise<SiteDocument>;
-    saveSite(input: { document: SiteDocument; renamed?: Rename[] }): Promise<void>;
-    /** hears that the saved site may have changed, here or in another window */
-    onChanged(listener: () => void): () => void;
+    /** the site's document, and the save it is at */
+    loadSite(): Promise<{ document: SiteDocument; edited: number }>;
+    /** saves the site made from the save `base`, refused when it was saved since; the save it is at now */
+    saveSite(input: { document: SiteDocument; base: number; renamed?: Rename[] }): Promise<number>;
+    /** the save the site is at, as the sites list last said; undefined when it doesn't list it */
+    edited: Accessor<number | undefined>;
+    /** the line the site's loads and saves wait in, shared by every editor of it in this window */
+    queue: SaveQueue;
     /** each page's values, by page id */
     values: KeyedState<Record<string, ValueData>>;
 }
@@ -142,8 +149,10 @@ export interface Editor {
 
 /** Makes the editor of one site. Call it in a component or root, which owns it. */
 export function createEditor(service: EditorService): Editor {
-    const queue = new SerialQueue().run;
+    const queue = service.queue;
     const [stored, store] = createStateSignal<SiteDocument | undefined>(undefined);
+    /** the save of the site the document shown last came from: what the next save is made from */
+    let revision: number | undefined;
     const [loadError, setLoadError] = createSignal<unknown>();
     const loads = createLatest();
 
@@ -160,7 +169,8 @@ export function createEditor(service: EditorService): Editor {
             const upTo = changeOf.get(next) ?? changes;
             const renamed = renames.filter((rename) => rename.change <= upTo).map(({ page, from, to }) => ({ page, from, to }));
             try {
-                await service.saveSite({ document: next, ...(renamed.length ? { renamed } : {}) });
+                // loaded before any change could be made, and moved on by each save since
+                revision = await service.saveSite({ document: next, base: revision!, ...(renamed.length ? { renamed } : {}) });
             } catch (err) {
                 // decided as it fails, before the site goes back: no newer change, so none carries them
                 if (changes === upTo) renames = renames.filter((rename) => rename.change > upTo);
@@ -171,30 +181,32 @@ export function createEditor(service: EditorService): Editor {
         },
         { queue },
     );
-    /** the newest save, until it lands or fails: what a load waits for */
-    let lastSave: Promise<void> | undefined;
-
     function load(): void {
         const current = loads();
         setLoadError(undefined);
-        // after the site's own saves: a load reads its last change
-        Promise.resolve(lastSave)
-            .then(() => service.loadSite())
-            .then(
-                (doc) => {
-                    if (current()) store(keepUnchanged(untrack(stored), doc));
-                },
-                (err: unknown) => {
-                    if (current()) setLoadError(err);
-                },
-            );
+        // in the site's line: after its saves, so it reads their last change
+        queue(() => service.loadSite()).then(
+            ({ document, edited }) => {
+                if (!current()) return;
+                revision = edited;
+                store(document);
+            },
+            (err: unknown) => {
+                if (!current()) return;
+                // a site already shown stays, and is read again when it moves on; only one never read shows why in its place
+                if (untrack(stored) === undefined) setLoadError(err);
+                else showError(t("canvas.loadFailed"), err);
+            },
+        );
     }
     load();
 
-    // another window saved the site, or the connection came back: read it again, unless a change here is still saving (its save wins)
-    onCleanup(
-        service.onChanged(() => {
-            if (!untrack(saved.saving)) load();
+    // the site was saved past what shows here (in another window, or here by
+    // a save refused for that): read it again once nothing here is saving,
+    // since a save of this window's would be refused anyway
+    createEffect(
+        on([service.edited, saved.saving], ([edited, saving]) => {
+            if (!saving && edited !== undefined && revision !== undefined && edited > revision) load();
         }),
     );
 
@@ -208,19 +220,21 @@ export function createEditor(service: EditorService): Editor {
         return preview && preview.base === shown ? preview.doc : shown;
     });
 
-    // the page asked for, and where the open page last was: when it goes
-    // (deleted here or in another window), the one beside it opens
+    // the page asked for, and the page open last and where it was: the open
+    // page stays open wherever it moves, and when it goes (deleted here or
+    // in another window) the one beside it opens
     const [chosen, setChosen] = createSignal<string>();
+    let openId: string | undefined;
     let openAt = 0;
     const page = createMemo(() => {
         const pages = site()?.pages;
         if (!pages) return undefined;
-        const at = pages.findIndex((p) => p.id === chosen());
-        if (at >= 0) {
-            openAt = at;
-            return pages[at].id;
-        }
-        return pages[Math.min(openAt, pages.length - 1)].id;
+        let at = pages.findIndex((p) => p.id === chosen());
+        if (at < 0) at = pages.findIndex((p) => p.id === openId);
+        if (at < 0) at = Math.min(openAt, pages.length - 1);
+        openAt = at;
+        openId = pages[at].id;
+        return openId;
     });
     const document = createMemo(() => {
         const id = page();
@@ -280,14 +294,10 @@ export function createEditor(service: EditorService): Editor {
         changeOf.set(next, change);
         for (const rename of renamed) renames.push({ ...rename, change });
         expected = next;
-        const done: Promise<void> = saved
+        void saved
             .set(next)
             .catch((err: unknown) => void showError(t("editor.saveFailed"), err))
-            .finally(() => {
-                setPending((count) => count - 1);
-                if (lastSave === done) lastSave = undefined;
-            });
-        lastSave = done;
+            .finally(() => setPending((count) => count - 1));
     }
 
     // what was done, the last one last, and what was undone, the last one undone last

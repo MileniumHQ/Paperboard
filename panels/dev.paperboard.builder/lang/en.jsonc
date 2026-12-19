@@ -43,6 +43,7 @@
         "siteNameLong": "A site name can be up to {count} characters.",
         "pageId": "Give each page an ID no other page has.",
         "pageTaken": "One of its pages has the same ID as a page of another site.",
+        "savedElsewhere": "This site was just changed in another window. Its latest version is shown now.",
         "firstPage": "Home",
         "copyName": "Copy of {name}"
     },
@@ -109,7 +110,7 @@
         "name": "Page name",
         "delete": "Delete page",
         "deleteAsk": "Delete “{name}”?",
-        "deleteHint": "The page and everything on it will be deleted.",
+        "deleteHint": "The page and everything on it will be deleted, with what Blocks set its values to.",
         "createFailed": "Couldn't make a page",
         "renameFailed": "Couldn't rename the page",
         "deleteFailed": "Couldn't delete the page",
@@ -127,7 +128,7 @@
         // a picture over Builder's size limit, in megabytes
         "tooBig": "Choose an image of {size} MB or less."
     },
-    // how the open page looks to visitors: the library's Styling
+    // how the open site looks to visitors: the library's Styling
     "styling": {
         "title": "Styling",
         "accent": "Accent color",
@@ -411,7 +412,7 @@
         "actions": "Value actions",
         "deleteFailed": "Couldn't delete the value",
         "deleteAsk": "Delete “{name}”?",
-        "deleteHint": "The value and what Blocks set it to will be deleted. This can't be undone.",
+        "deleteHint": "The value and what Blocks set it to will be deleted.",
         "renameFailed": "Couldn't rename the value",
         "inUse": "The page still shows “{name}”. Remove it from the page first."
     },

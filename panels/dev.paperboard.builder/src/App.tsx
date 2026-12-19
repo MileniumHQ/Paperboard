@@ -39,18 +39,20 @@ function Sites() {
         listed = false;
         setOpened(site);
     };
-    // whether the open site is in the list: null while none is open
+    // whether the open site is in the list: null while none is open, or
+    // while its computer's service is starting and lists none of them
     const inList = () => {
         const site = opened();
         if (!site) return null;
         if (sites.find(site.key)) return true;
-        // a service that is starting lists none of them
-        return sites.computer(site.computer)?.state?.loaded ? false : null;
+        const on = sites.computer(site.computer);
+        return !on || on.state?.loaded ? false : null;
     };
     createEffect(
-        on([opened, inList], ([, present]) => {
+        on([opened, inList], ([site, present]) => {
             if (present) listed = true;
-            else if (present === false && listed) setOpened(null);
+            // gone from the list once it was in it, or its computer is no longer paired
+            else if (present === false && (listed || !sites.computer(site!.computer))) setOpened(null);
         }),
     );
     // its computer is away: the site stays as it was last seen, and nothing in it can be pressed
@@ -69,8 +71,8 @@ function Sites() {
                 const home = () => setOpened(null);
                 return (
                     <PaperComputerAway why={why()} leave={{ label: t("home.allSites"), onClick: home }}>
-                        <EditorProvider site={place}>
-                            <Shell site={site()} several={sites.several()} onRename={(name) => sites.rename(site(), name)} onHome={home}>
+                        <EditorProvider site={place} edited={site().edited}>
+                            <Shell site={site()} several={sites.several()} away={why() !== null} onRename={(name) => sites.rename(site(), name)} onHome={home}>
                                 <Show when={!previewing()} fallback={<Preview />}>
                                     <PaperFlex direction="row" flex minHeight={0}>
                                         <PaperFlex role="region" aria-label={t("regions.library")} direction="column" shrink={0}>

@@ -15,10 +15,10 @@ export const redoKey = () => (isMac() ? keyName("Z", true) : keyName("Y"));
 const elsewhere = (target: EventTarget | null) =>
     target instanceof Element && target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], [role='menu'], [role='menubar'], [role='listbox']") !== null;
 
-/** Undoes and redoes `editor`'s changes from the keyboard while the calling component lives. */
-export function useUndoKeys(editor: Editor): void {
+/** Undoes and redoes `editor`'s changes from the keyboard while the calling component lives, unless `held` (its computer is away). */
+export function useUndoKeys(editor: Editor, held: () => boolean): void {
     const onKey = (e: KeyboardEvent) => {
-        if (e.defaultPrevented || e.altKey || !(isMac() ? e.metaKey : e.ctrlKey) || previewing() || elsewhere(e.target)) return;
+        if (e.defaultPrevented || e.altKey || !(isMac() ? e.metaKey : e.ctrlKey) || previewing() || held() || elsewhere(e.target)) return;
         const key = e.key.toLowerCase();
         const redo = key === "y" ? !isMac() && !e.shiftKey : key === "z" && e.shiftKey;
         if (key !== "z" && !redo) return;

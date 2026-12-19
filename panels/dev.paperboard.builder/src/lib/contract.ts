@@ -156,11 +156,11 @@ const pageNodeFields = shape.object({
     event: shape.optional(shape.text()),
 });
 
-// ─── The page's look ────────────────────────────────────────────────────────
-// A few choices, each a PaperUI token set over the page alone (canvas/look.tsx):
-// the editor around it keeps Paperboard's own look. The first four are the
-// presets every page has; the rest are finer choices a page may make, and
-// each one left out keeps the preset's.
+// ─── The site's look ────────────────────────────────────────────────────────
+// A few choices, each a PaperUI token set over the site's pages alone
+// (canvas/look.tsx): the editor around them keeps Paperboard's own look. The
+// first four are the presets every site has; the rest are finer choices a
+// site may make, and each one left out keeps the preset's.
 
 /** The page's main color: buttons, links, progress. Any other is a #rrggbb color. */
 export const ACCENTS = ["blue", "purple", "green", "orange", "pink", "teal"] as const;
@@ -227,7 +227,7 @@ const sitePage = shape.object({
 /** A page in its site: its id and name over its document. */
 export type SitePage = Infer<typeof sitePage>;
 
-const siteDocument = shape.object({
+export const siteDocument = shape.object({
     /** the look every page of the site shares */
     style: pageStyle,
     /** the site's pages, in the order the Pages list shows them */
@@ -239,7 +239,7 @@ export type SiteDocument = Infer<typeof siteDocument>;
 const siteSummary = shape.object({
     id: shape.text(),
     name: shape.text(),
-    /** when it was last changed in the editor, in ms; what Blocks sets doesn't count */
+    /** when it was last changed in the editor, in ms; what Blocks sets doesn't count. Each save moves it on, so it also says which save the site is at */
     edited: shape.number(),
     /** why the site's file couldn't be read, for a broken site: it can only be deleted */
     error: shape.optional(shape.text()),
@@ -270,21 +270,25 @@ export const builderContract = defineContract(PANEL_ID, {
         duplicateSite: { input: bySite, output: siteSummary },
         /** removes the site, its pages and their values */
         deleteSite: { input: bySite, output: shape.nothing() },
-        loadSite: { input: bySite, output: siteDocument },
+        /** the site's document, and its `edited` as the document is: what a save of it is based on */
+        loadSite: { input: bySite, output: shape.object({ document: siteDocument, edited: shape.number() }) },
         /**
-         * Keeps the site's document; every other window editing it hears the
-         * change (onChanged). `renamed` lists the values renamed since the
-         * last save, in order, with their page: what Blocks set each to moves
-         * with it. A page left out goes with its values.
+         * Keeps the site's document, made from the site as it was at `base`
+         * (its `edited`); refused when the site has been saved since, so
+         * two windows never write over each other. Answers its new
+         * `edited`, which the sites list announces too. `renamed` lists the
+         * values renamed since the last save, in order, with their page:
+         * what Blocks set each to moves with it. A page left out goes with
+         * its values.
          */
         saveSite: {
             input: shape.object({
                 site: shape.text(),
                 document: siteDocument,
+                base: shape.number(),
                 renamed: shape.optional(shape.list(shape.object({ page: shape.text(), from: shape.text(), to: shape.text() }))),
             }),
-            output: shape.nothing(),
-            changes: true,
+            output: shape.number(),
         },
         /**
          * A button on the page was pressed: Blocks' "When <page> button
