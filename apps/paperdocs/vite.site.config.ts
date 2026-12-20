@@ -23,6 +23,9 @@ export default defineConfig({
         // emits its own (chrome-only) CSS, which the prerender script
         // overwrites with this one.
         ssrEmitAssets: true,
+        // One stylesheet: split per chunk, a lazy chunk's CSS would land in
+        // a site2.css that nothing links.
+        cssCodeSplit: false,
         target: "esnext",
         rollupOptions: {
             output: {
