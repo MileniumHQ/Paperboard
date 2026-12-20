@@ -197,7 +197,7 @@ export function Example(props: { onNew: () => void; onOpen: () => void; onDelete
             <PaperText preset="subheader" as="h2" id="examples">Examples</PaperText>
             <PaperText preset="subheader" as="h3" id="editor-bar">Editor bar under a title</PaperText>
             <PaperText preset="body" as="p">
-                For a tiny bar under the name of what is open, as in the Blocks and Builder panels, use <PaperLink href="/docs/paperui/papereditorbar/">PaperEditorBar</PaperLink>.
+                For a tiny bar under the name of what is open, as in the Blocks panel, use <PaperLink href="/docs/paperui/papereditorbar/">PaperEditorBar</PaperLink>.
                 It draws the name, renames it in place, and lays out the menus with the editor's own controls.
             </PaperText>
         </PaperFlex>

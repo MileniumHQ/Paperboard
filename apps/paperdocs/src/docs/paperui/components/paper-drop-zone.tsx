@@ -67,7 +67,6 @@ export default function PaperDropZoneDoc() {
             <PaperText preset="body" as="p">
                 With <PaperCode>filled</PaperCode> what it holds goes edge to edge with a solid hairline, and its <PaperCode>label</PaperCode> shows over it on hover or focus.
                 Put buttons for it, such as Remove, in <PaperCode>actions</PaperCode>: they sit on a small chip over the top-right corner, so use the <PaperCode>text</PaperCode> variant.
-                Builder's image picker is one.
             </PaperText>
             <PaperCode block language="tsx">
 {`<PaperDropZone

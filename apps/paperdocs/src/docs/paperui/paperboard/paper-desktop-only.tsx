@@ -14,7 +14,7 @@ export default function PaperDesktopOnlyDoc() {
             <PaperText preset="header" as="h1">PaperDesktopOnly</PaperText>
             <PaperText preset="body" as="p">
                 PaperDesktopOnly wraps a panel that needs a computer's screen, such as an editor. On a phone it says the panel
-                isn't there yet instead of drawing what can't be used. Blocks and Builder use it.
+                isn't there yet instead of drawing what can't be used. Blocks uses it.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
