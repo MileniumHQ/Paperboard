@@ -2217,19 +2217,21 @@
             "nameLookup": "La recherche de nom de Mojang pour « {name} » a répondu {status}",
             "profileLookup": "La recherche de profil de Mojang pour {uuid} a répondu {status}"
         },
-        "jarEntries": {
+        "zipEntries": {
             "endsEarly": "{what} se termine trop tôt; il est peut-être endommagé.",
             "tooSmall": "{what} est trop petit pour être un zip.",
             "noDirectory": "{what} n’a pas de répertoire zip; il est peut-être endommagé.",
-            "zip64": "{what} utilise un format zip que Paperboard ne lit pas (zip64).",
             "listTooLarge": "{what} a une liste de fichiers trop volumineuse pour être lue.",
             "pointsPastEnd": "{what} a un répertoire zip qui pointe au-delà de sa fin.",
             "directoryDamaged": "{what} a un répertoire zip endommagé.",
             "theJar": "Le jar",
-            "entryTooLarge": "{name} dans le jar est trop volumineux pour être lu.",
-            "entriesDamaged": "Les entrées zip du jar sont endommagées.",
-            "unsupportedCompression": "{name} dans le jar utilise une compression que Paperboard ne lit pas.",
-            "notAClass": "{name} dans le jar n’est pas une classe Java."
+            "jarEntryTooLarge": "{name} dans le jar est trop volumineux pour être lu.",
+            "entriesDamaged": "{what} a des entrées zip endommagées.",
+            "jarCompression": "{name} dans le jar utilise une compression que Paperboard ne lit pas.",
+            "notAClass": "{name} dans le jar n’est pas une classe Java.",
+            "compression": "{name} utilise une compression que Paperboard ne lit pas.",
+            "entryTooLong": "{name} est plus gros que ne l’indique la liste de fichiers du zip; il est peut-être endommagé.",
+            "entryEndsEarly": "{name} se termine trop tôt; il est peut-être endommagé."
         },
         "backups": {
             "noSettings": "La sauvegarde ne contient aucun paramètre pour ce serveur",
@@ -2318,6 +2320,7 @@
             "exists": "Un monde nommé « {name} » existe déjà"
         },
         "mrpack": {
+            "theModpack": "Le modpack",
             "cannotInstall": "Ce modpack ne peut pas être installé : {reason}",
             "twoIndexes": "il a deux entrées {entry}",
             "indexTooLarge": "son index est trop volumineux",
@@ -2474,8 +2477,8 @@
             "nameTaken": "Un monde ou un dossier nommé « {name} » existe déjà",
             "zipDamaged": "Ce zip est endommagé : {error}",
             "zipTooManyFiles": "Ce zip contient plus de {max} fichiers",
-            "unsupportedCompression": "{name} utilise une compression que Paperboard ne peut pas lire",
-            "unpacksTooLarge": "Ce monde occupe plus de 16 Go une fois décompressé"
+            "unpacksTooLarge": "Ce monde occupe plus de 16 Go une fois décompressé",
+            "thisZip": "Ce zip"
         },
         "calls": {
             "messageRequired": "Le message est obligatoire",

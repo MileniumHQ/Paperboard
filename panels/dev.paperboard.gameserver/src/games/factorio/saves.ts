@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { readZipNames } from "../../service/jarEntries";
+import { readZipNames } from "../../service/zipEntries";
 import { trashDirName } from "../../service/trash";
 import { unlessMissing } from "../../service/failures";
 import { fileWorldUploads } from "../../service/worldUploads";

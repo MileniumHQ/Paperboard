@@ -4,9 +4,12 @@ import { unlessMissing } from "./failures";
 import * as nodeFs from "node:fs/promises";
 import * as nodePath from "node:path";
 import { randomUUID } from "node:crypto";
-import type { UnzipFile } from "fflate";
+import { createWriteStream } from "node:fs";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { loadZip } from "../core/lazy";
 import { errorMessage } from "./api";
+import { forEachZipEntry, readZipNames } from "./zipEntries";
 import {
     DIMENSION_SUFFIXES,
     MAX_WORLD_EXPORT_BYTES,
@@ -201,88 +204,35 @@ export function importWorld(ctx: Server, file: unknown, requestedName: unknown):
     });
 }
 
-async function readZip(archive: string, onFile: (file: UnzipFile) => void, settle: () => Promise<void>): Promise<void> {
-    const { Unzip, UnzipInflate } = await loadZip();
-    const unzip = new Unzip(onFile);
-    unzip.register(UnzipInflate);
-    const handle = await nodeFs.open(archive, "r");
-    try {
-        const buffer = new Uint8Array(READ_CHUNK);
-        for (;;) {
-            const { bytesRead } = await handle.read(buffer, 0, READ_CHUNK, null);
-            const final = bytesRead === 0;
-            try {
-                unzip.push(buffer.slice(0, bytesRead), final);
-            } catch (err) {
-                throw new Error(t("service.worldTransfer.zipDamaged", { error: errorMessage(err) }));
-            }
-            await settle();
-            if (final) break;
-        }
-    } finally {
-        await handle.close();
-    }
-}
+/** a world's zip may list as many files as an import takes, with paths longer than a world's */
+const WORLD_ZIP_LIMITS = {
+    directoryBytes: MAX_WORLD_IMPORT_ENTRIES * 256,
+    entries: { most: MAX_WORLD_IMPORT_ENTRIES, refusal: t("service.worldTransfer.zipTooManyFiles", { max: String(MAX_WORLD_IMPORT_ENTRIES) }) },
+};
 
-export async function zipEntryNames(archive: string): Promise<string[]> {
-    const names: string[] = [];
-    let failure: Error | null = null;
-    await readZip(archive, (file) => {
-        if (names.length >= MAX_WORLD_IMPORT_ENTRIES) failure ??= new Error(t("service.worldTransfer.zipTooManyFiles", { max: String(MAX_WORLD_IMPORT_ENTRIES) }));
-        else names.push(file.name);
-    }, async () => {
-        if (failure) throw failure;
-    });
-    return names;
+export function zipEntryNames(archive: string): Promise<string[]> {
+    return readZipNames(archive, t("service.worldTransfer.thisZip"), WORLD_ZIP_LIMITS);
 }
 
 export async function unpack(archive: string, staging: string, targets: Map<string, string>): Promise<void> {
     let total = 0;
-    let failure: unknown = null;
-    const inflight: Promise<void>[] = [];
-    const open = new Set<nodeFs.FileHandle>();
-    const stop = (file: UnzipFile, err: Error) => {
-        failure ??= err;
-        file.terminate();
-    };
-    const settle = async () => {
-        const results = await Promise.allSettled(inflight.splice(0));
-        const rejected = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-        if (rejected) failure ??= rejected.reason;
-        if (failure) throw failure;
-    };
-    try {
-        await readZip(archive, (file) => {
-            if (failure) return;
-            const target = targets.get(file.name);
-            if (!target) return;
-            if (file.compression !== 0 && file.compression !== 8) return stop(file, new Error(t("service.worldTransfer.unsupportedCompression", { name: file.name })));
-            const out = nodePath.join(staging, ...target.split("/"));
-            let handle: nodeFs.FileHandle | null = null;
-            let chain: Promise<void> = (async () => {
-                await nodeFs.mkdir(nodePath.dirname(out), { recursive: true });
-                // "wx": a path the zip repeats under another spelling fails here
-                handle = await nodeFs.open(out, "wx");
-                open.add(handle);
-            })();
-            inflight.push(chain);
-            file.ondata = (err, data, final) => {
-                if (err) return stop(file, err);
-                total += data.byteLength;
-                if (total > MAX_WORLD_IMPORT_BYTES) return stop(file, new Error(t("service.worldTransfer.unpacksTooLarge")));
-                chain = chain.then(async () => {
-                    await handle!.write(data);
-                    if (final) {
-                        await handle!.close();
-                        open.delete(handle!);
-                    }
-                });
-                inflight.push(chain);
-            };
-            file.start();
-        }, settle);
-    } finally {
-        await Promise.allSettled(inflight.splice(0));
-        for (const handle of open) await handle.close();
-    }
+    await forEachZipEntry(archive, t("service.worldTransfer.thisZip"), async (entry, open) => {
+        const target = targets.get(entry.name);
+        if (!target) return;
+        const out = nodePath.join(staging, ...target.split("/"));
+        await nodeFs.mkdir(nodePath.dirname(out), { recursive: true });
+        const counted = new Transform({
+            transform(chunk: Buffer, _encoding, done) {
+                total += chunk.length;
+                done(total > MAX_WORLD_IMPORT_BYTES ? new Error(t("service.worldTransfer.unpacksTooLarge")) : null, chunk);
+            },
+        });
+        try {
+            // "wx": a path the zip repeats under another spelling fails here
+            await pipeline(open(), counted, createWriteStream(out, { flags: "wx" }));
+        } catch (err) {
+            if (typeof (err as NodeJS.ErrnoException).code === "string" && (err as NodeJS.ErrnoException).code!.startsWith("Z_")) throw new Error(t("service.worldTransfer.zipDamaged", { error: errorMessage(err) }));
+            throw err;
+        }
+    }, WORLD_ZIP_LIMITS);
 }

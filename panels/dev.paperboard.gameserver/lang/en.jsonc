@@ -2220,19 +2220,21 @@
             "nameLookup": "Mojang's name lookup for \"{name}\" answered {status}",
             "profileLookup": "Mojang's profile lookup for {uuid} answered {status}"
         },
-        "jarEntries": {
+        "zipEntries": {
             "endsEarly": "{what} ends early; it may be damaged.",
             "tooSmall": "{what} is too small to be a zip.",
             "noDirectory": "{what} has no zip directory; it may be damaged.",
-            "zip64": "{what} uses a zip format Paperboard does not read (zip64).",
             "listTooLarge": "{what}'s file list is too large to read.",
             "pointsPastEnd": "{what}'s zip directory points past its end.",
             "directoryDamaged": "{what}'s zip directory is damaged.",
             "theJar": "The jar",
-            "entryTooLarge": "{name} inside the jar is too large to read.",
-            "entriesDamaged": "The jar's zip entries are damaged.",
-            "unsupportedCompression": "{name} inside the jar uses a compression Paperboard does not read.",
-            "notAClass": "{name} inside the jar is not a Java class."
+            "jarEntryTooLarge": "{name} inside the jar is too large to read.",
+            "entriesDamaged": "{what}'s zip entries are damaged.",
+            "jarCompression": "{name} inside the jar uses a compression Paperboard does not read.",
+            "notAClass": "{name} inside the jar is not a Java class.",
+            "compression": "{name} uses a compression Paperboard does not read.",
+            "entryTooLong": "{name} is larger than the zip's file list says; it may be damaged.",
+            "entryEndsEarly": "{name} ends early; it may be damaged."
         },
         "backups": {
             "noSettings": "The backup holds no settings for this server",
@@ -2321,6 +2323,7 @@
             "exists": "A world named \"{name}\" already exists"
         },
         "mrpack": {
+            "theModpack": "The modpack",
             "cannotInstall": "This modpack cannot be installed: {reason}",
             "twoIndexes": "it has two {entry} entries",
             "indexTooLarge": "its index is too large",
@@ -2476,8 +2479,8 @@
             "nameTaken": "A world or folder named \"{name}\" already exists",
             "zipDamaged": "This zip is damaged: {error}",
             "zipTooManyFiles": "This zip holds over {max} files",
-            "unsupportedCompression": "{name} uses a compression Paperboard cannot read",
-            "unpacksTooLarge": "This world unpacks to over 16 GB"
+            "unpacksTooLarge": "This world unpacks to over 16 GB",
+            "thisZip": "This zip"
         },
         "calls": {
             "messageRequired": "Message is required",

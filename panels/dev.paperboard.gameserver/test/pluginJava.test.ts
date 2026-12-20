@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { zipSync } from "fflate";
 import { assertServerJavaRuns } from "../src/service/plugins";
-import { readJarClassVersion } from "../src/service/jarEntries";
+import { readJarClassVersion } from "../src/service/zipEntries";
 import { tempDir } from "./helpers/tmp";
 
 /** a class file's header: its magic, then the class-file version (Java's version plus 44) */

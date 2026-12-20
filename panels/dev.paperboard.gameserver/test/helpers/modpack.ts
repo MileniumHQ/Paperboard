@@ -5,7 +5,7 @@
 // through the daemon's real download (which checks the sha1).
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
-import { zipSync, strToU8 } from "fflate";
+import { Zip, ZipPassThrough, zipSync, strToU8 } from "fflate";
 import { PANEL_ID } from "../../src/servers";
 import type { ModpackDeps } from "../../src/service/modpacks";
 import { loopbackServer, type LoopbackServer } from "./http";
@@ -40,8 +40,12 @@ export function packIndex(files: unknown[], dependencies: Record<string, string>
     return { formatVersion: 1, game: "minecraft", versionId: "1.0.0", name: "Test Pack", dependencies, files };
 }
 
-/** a real .mrpack: the index plus override layers, and any raw extra entries */
-export function mrpack(index: unknown, opts: { overrides?: Record<string, string | Uint8Array>; serverOverrides?: Record<string, string | Uint8Array>; raw?: Record<string, Uint8Array> } = {}): Uint8Array {
+/**
+ * a real .mrpack: the index plus override layers, and any raw extra entries;
+ * `streamed` writes it the way streaming zippers do, each entry's sizes in a
+ * data descriptor after its bytes instead of in its header
+ */
+export function mrpack(index: unknown, opts: { overrides?: Record<string, string | Uint8Array>; serverOverrides?: Record<string, string | Uint8Array>; raw?: Record<string, Uint8Array>; streamed?: boolean } = {}): Uint8Array {
     const entries: Record<string, Uint8Array> = { "modrinth.index.json": strToU8(JSON.stringify(index)) };
     const add = (prefix: string, layer: Record<string, string | Uint8Array> = {}) => {
         for (const [path, content] of Object.entries(layer)) entries[`${prefix}${path}`] = typeof content === "string" ? strToU8(content) : content;
@@ -49,7 +53,19 @@ export function mrpack(index: unknown, opts: { overrides?: Record<string, string
     add("overrides/", opts.overrides);
     add("server-overrides/", opts.serverOverrides);
     Object.assign(entries, opts.raw ?? {});
-    return zipSync(entries);
+    if (!opts.streamed) return zipSync(entries);
+    const parts: Uint8Array[] = [];
+    const zip = new Zip((err, data) => {
+        if (err) throw err;
+        parts.push(data);
+    });
+    for (const [name, data] of Object.entries(entries)) {
+        const file = new ZipPassThrough(name);
+        zip.add(file);
+        file.push(data, true);
+    }
+    zip.end();
+    return Buffer.concat(parts);
 }
 
 /** the modpack service's dependencies for a server on the test daemon */

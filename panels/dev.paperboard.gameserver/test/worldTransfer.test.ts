@@ -45,6 +45,67 @@ function upload(mc: McServer, name: string, entries: Record<string, string>): vo
     fs.writeFileSync(path.join(dir, name), zipSync(Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, strToU8(v)]))));
 }
 
+/** a zip64 archive of stored files, as tools write one for a world over 4 GB: every size and place is in the zip64 fields */
+function zip64(entries: Record<string, Buffer>): Buffer {
+    const locals: Buffer[] = [];
+    const centrals: Buffer[] = [];
+    let offset = 0;
+    for (const [name, data] of Object.entries(entries)) {
+        const nameBytes = Buffer.from(name);
+        const extra = Buffer.alloc(20);
+        extra.writeUInt16LE(0x0001, 0);
+        extra.writeUInt16LE(16, 2);
+        extra.writeBigUInt64LE(BigInt(data.length), 4);
+        extra.writeBigUInt64LE(BigInt(data.length), 12);
+        const local = Buffer.alloc(30);
+        local.writeUInt32LE(0x04034b50, 0);
+        local.writeUInt16LE(45, 4);
+        local.writeUInt32LE(0xffffffff, 18);
+        local.writeUInt32LE(0xffffffff, 22);
+        local.writeUInt16LE(nameBytes.length, 26);
+        local.writeUInt16LE(extra.length, 28);
+        locals.push(local, nameBytes, extra, data);
+        const centralExtra = Buffer.alloc(28);
+        centralExtra.writeUInt16LE(0x0001, 0);
+        centralExtra.writeUInt16LE(24, 2);
+        centralExtra.writeBigUInt64LE(BigInt(data.length), 4);
+        centralExtra.writeBigUInt64LE(BigInt(data.length), 12);
+        centralExtra.writeBigUInt64LE(BigInt(offset), 20);
+        const central = Buffer.alloc(46);
+        central.writeUInt32LE(0x02014b50, 0);
+        central.writeUInt16LE(45, 4);
+        central.writeUInt16LE(45, 6);
+        central.writeUInt32LE(0xffffffff, 20);
+        central.writeUInt32LE(0xffffffff, 24);
+        central.writeUInt16LE(nameBytes.length, 28);
+        central.writeUInt16LE(centralExtra.length, 30);
+        central.writeUInt32LE(0xffffffff, 42);
+        centrals.push(central, nameBytes, centralExtra);
+        offset += local.length + nameBytes.length + extra.length + data.length;
+    }
+    const directory = Buffer.concat(centrals);
+    const record = Buffer.alloc(56);
+    record.writeUInt32LE(0x06064b50, 0);
+    record.writeBigUInt64LE(44n, 4);
+    record.writeUInt16LE(45, 12);
+    record.writeUInt16LE(45, 14);
+    record.writeBigUInt64LE(BigInt(Object.keys(entries).length), 24);
+    record.writeBigUInt64LE(BigInt(Object.keys(entries).length), 32);
+    record.writeBigUInt64LE(BigInt(directory.length), 40);
+    record.writeBigUInt64LE(BigInt(offset), 48);
+    const locator = Buffer.alloc(20);
+    locator.writeUInt32LE(0x07064b50, 0);
+    locator.writeBigUInt64LE(BigInt(offset + directory.length), 8);
+    locator.writeUInt32LE(1, 16);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(0xffff, 8);
+    end.writeUInt16LE(0xffff, 10);
+    end.writeUInt32LE(0xffffffff, 12);
+    end.writeUInt32LE(0xffffffff, 16);
+    return Buffer.concat([...locals, directory, record, locator, end]);
+}
+
 const saveCommands = (mc: McServer) => mc.commands().filter((c) => c.startsWith("save"));
 const worldFolders = (mc: McServer) => fs.readdirSync(mc.dir).filter((f) => !f.startsWith(".")).sort();
 
@@ -163,5 +224,29 @@ describe("world transfer", () => {
         upload(mc, "w.zip", { "saves/Mine/level.dat": "m", "saves/Mine_nether/DIM-1/x": "n", "saves/Other.txt": "skip" });
         expect(await importWorld(mc.server, "w.zip", "Mine")).toEqual({ name: "Mine", folders: ["Mine", "Mine_nether"] });
         expect(readTree(path.join(mc.dir, "Mine_nether"))).toEqual({ "DIM-1/": "", "DIM-1/x": "n" });
+    });
+    test("a world's file whose bytes look like zip headers comes back byte for byte, as does a zip64 world, and a damaged one is refused", async () => {
+        // a stored region file holding each header a zip's entries and directory begin with, as random region data can
+        const signatures = [[0x50, 0x4b, 0x03, 0x04], [0x50, 0x4b, 0x07, 0x08], [0x50, 0x4b, 0x01, 0x02]].map((bytes) => Buffer.from(bytes));
+        const region = Buffer.concat([Buffer.from(crypto.getRandomValues(new Uint8Array(70_000))), ...signatures.flatMap((sig) => [sig, Buffer.alloc(40, 7)]), Buffer.from(crypto.getRandomValues(new Uint8Array(70_000)))]);
+        const mc = minecraftServer({ files: { ...WORLD, "world/region/r.0.0.mca": "" } });
+        fs.writeFileSync(path.join(mc.dir, "world", "region", "r.0.0.mca"), region);
+        await exportWorld(mc.server, "world");
+        await importWorld(mc.server, "world.zip", "copy");
+        expect(fs.readFileSync(path.join(mc.dir, "copy", "region", "r.0.0.mca")).equals(region)).toBe(true);
+
+        const dir = path.join(mc.dir, WORLD_TRANSFER_DIR);
+        fs.writeFileSync(path.join(dir, "big.zip"), zip64({ "Big/level.dat": Buffer.from("level"), "Big/region/r.0.0.mca": region }));
+        expect(await importWorld(mc.server, "big.zip", "Big")).toEqual({ name: "Big", folders: ["Big"] });
+        expect(fs.readFileSync(path.join(mc.dir, "Big", "region", "r.0.0.mca")).equals(region)).toBe(true);
+
+        // a deflated file whose bytes were changed fails as damaged, and nothing of it is kept
+        const packed = Buffer.from(zipSync({ "Bad/level.dat": strToU8("level"), "Bad/data.dat": strToU8("x".repeat(5000)) }, { level: 9 }));
+        const data = packed.indexOf(Buffer.from("Bad/data.dat")) + "Bad/data.dat".length;
+        packed.fill(0xff, data, data + 6);
+        fs.writeFileSync(path.join(dir, "bad.zip"), packed);
+        await expect(importWorld(mc.server, "bad.zip", "Bad")).rejects.toThrow("This zip is damaged");
+        expect(fs.existsSync(path.join(mc.dir, "Bad"))).toBe(false);
+        expect(fs.readdirSync(dir)).toEqual([]);
     });
 });

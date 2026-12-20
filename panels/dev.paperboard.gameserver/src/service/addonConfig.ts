@@ -3,7 +3,7 @@ import { loadYaml } from "../core/lazy";
 import { isValidEntryName } from "../core/dirs";
 import { pluginDirName } from "../core/plugins";
 import { SOFTWARE, type ServerSoftwareType } from "../software/catalog";
-import { readJarEntries } from "./jarEntries";
+import { readJarEntries } from "./zipEntries";
 import { listServerFiles, ServerFileMissingError, type ServerFilesDeps } from "./serverFiles";
 import { t } from "../lang";
 
