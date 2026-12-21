@@ -31,6 +31,7 @@
         "label": "Places",
         "recents": "Recents",
         "starred": "Starred",
+        "photos": "Photos",
         "trash": "Trash",
         "drives": "Drives",
         "folders": "Folders",
@@ -328,6 +329,57 @@
         "remove": "Remove from Starred",
         "add": "Add to Starred"
     },
+    "photos": {
+        "all": "All Photos",
+        "select": "Select",
+        "choose": "Select photos",
+        "selected": {
+            "one": "{count} selected",
+            "other": "{count} selected"
+        },
+        "count": {
+            "one": "{count} photo",
+            "other": "{count} photos"
+        },
+        "goToYear": "Go to a year",
+        "looking": "Looking for photos",
+        "lookFailed": "Couldn't look for new photos",
+        "failed": "Some photos can't be shown",
+        "empty": "No photos yet",
+        "emptyNote": "Photos in Drive, on your disks and in the folders you link show here.",
+        // read aloud for a photo: its file name and the day it was taken
+        "tile": "{name}, {date}",
+        "taken": "Taken",
+        "dimensions": "Dimensions",
+        "pixels": "{width} × {height}"
+    },
+    "albums": {
+        "label": "Albums",
+        "empty": "No albums yet",
+        "emptyNote": "Select photos, then add them to a new album.",
+        "add": "Add to Album…",
+        "addTitle": {
+            "one": "Add {count} photo to an album",
+            "other": "Add {count} photos to an album"
+        },
+        "new": "New album",
+        "create": "Create",
+        "name": "Album name",
+        "more": "Album options",
+        "remove": "Remove from Album",
+        "renameTitle": "Rename album",
+        "delete": "Delete Album",
+        "deleteTitle": "Delete “{name}”?",
+        "deleteNote": "Its photos stay in Drive.",
+        "added": {
+            "one": "Added {count} photo to “{name}”",
+            "other": "Added {count} photos to “{name}”"
+        },
+        "addFailed": "Couldn't add to “{name}”",
+        "removeFailed": "Couldn't remove from “{name}”",
+        "renameFailed": "Couldn't rename “{name}”",
+        "deleteFailed": "Couldn't delete “{name}”"
+    },
     "found": {
         // {why} is a sentence saying why it can't go to the trash
         "cannotTrash": "{why} Delete it in its folder instead.",
@@ -457,10 +509,12 @@
     },
     "problems": {
         "starFollow": "Drive couldn't keep a star with its file",
+        "albumFollow": "Drive couldn't keep an album with its photos",
         "blocks": "Blocks didn't hear something change in Drive",
         "trashSweep": "Drive can't clear what is old from the trash",
         "trashRead": "Drive can't read a disk's trash",
         "starred": "Drive can't read your starred files",
+        "albums": "Drive can't read your albums",
         "listening": "Drive can't tell whether a flow listens for files",
         "look": "Drive can't see which disks are plugged in",
         "space": "Drive can't read how much space is left",
@@ -564,6 +618,10 @@
         "starredUnreadIn": "The starred files in {file} can't be read: {error}",
         "recentsCannotRead": "Drive can't read its recent files ({file}): {error}",
         "recentsUnreadIn": "The recent files in {file} can't be read: {error}",
+        "notPhoto": "“{name}” isn't a photo Drive can show.",
+        "albumsCannotRead": "Drive can't read its albums ({file}): {error}",
+        "albumsUnreadIn": "The albums in {file} can't be read: {error}",
+        "albumDeleted": "The album “{name}” was deleted.",
         "locationUnreadable": "{location} can't be read right now: {error}",
         "notBackedUp": "“{name}” isn't backed up.",
         "notPlace": "“{name}” isn't a place in Drive.",

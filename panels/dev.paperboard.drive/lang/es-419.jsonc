@@ -31,6 +31,7 @@
         "label": "Lugares",
         "recents": "Recientes",
         "starred": "Destacados",
+        "photos": "Fotos",
         "trash": "Papelera",
         "drives": "Unidades",
         "folders": "Carpetas",
@@ -337,6 +338,60 @@
         "remove": "Quitar de Destacados",
         "add": "Agregar a Destacados"
     },
+    "photos": {
+        "all": "Todas las fotos",
+        "select": "Seleccionar",
+        "choose": "Selecciona fotos",
+        "selected": {
+            "one": "{count} seleccionada",
+            "other": "{count} seleccionadas",
+            "many": "{count} de seleccionadas"
+        },
+        "count": {
+            "one": "{count} foto",
+            "other": "{count} fotos",
+            "many": "{count} de fotos"
+        },
+        "goToYear": "Ir a un año",
+        "looking": "Buscando fotos",
+        "lookFailed": "No se pudieron buscar fotos nuevas",
+        "failed": "Algunas fotos no se pueden mostrar",
+        "empty": "Aún no hay fotos",
+        "emptyNote": "Aquí aparecen las fotos de Drive, de tus discos y de las carpetas que enlaces.",
+        "tile": "{name}, {date}",
+        "taken": "Tomada",
+        "dimensions": "Dimensiones",
+        "pixels": "{width} × {height}"
+    },
+    "albums": {
+        "label": "Álbumes",
+        "empty": "Aún no hay álbumes",
+        "emptyNote": "Selecciona fotos y agrégalas a un álbum nuevo.",
+        "add": "Agregar a un álbum…",
+        "addTitle": {
+            "one": "Agregar {count} foto a un álbum",
+            "other": "Agregar {count} fotos a un álbum",
+            "many": "Agregar {count} de fotos a un álbum"
+        },
+        "new": "Álbum nuevo",
+        "create": "Crear",
+        "name": "Nombre del álbum",
+        "more": "Opciones del álbum",
+        "remove": "Quitar del álbum",
+        "renameTitle": "Renombrar álbum",
+        "delete": "Eliminar álbum",
+        "deleteTitle": "¿Eliminar “{name}”?",
+        "deleteNote": "Sus fotos se quedan en Drive.",
+        "added": {
+            "one": "Se agregó {count} foto a “{name}”",
+            "other": "Se agregaron {count} fotos a “{name}”",
+            "many": "Se agregaron {count} de fotos a “{name}”"
+        },
+        "addFailed": "No se pudo agregar a “{name}”",
+        "removeFailed": "No se pudo quitar de “{name}”",
+        "renameFailed": "No se pudo renombrar “{name}”",
+        "deleteFailed": "No se pudo eliminar “{name}”"
+    },
     "found": {
         "cannotTrash": "{why} Elimínalo mejor en su carpeta.",
         "showInFolder": "Mostrar en la carpeta"
@@ -473,10 +528,12 @@
     },
     "problems": {
         "starFollow": "Drive no pudo mantener un destacado con su archivo",
+        "albumFollow": "Drive no pudo mantener un álbum con sus fotos",
         "blocks": "Bloques no detectó un cambio en Drive",
         "trashSweep": "Drive no puede vaciar de la papelera lo que es antiguo",
         "trashRead": "Drive no puede leer la papelera de un disco",
         "starred": "Drive no puede leer tus archivos destacados",
+        "albums": "Drive no puede leer tus álbumes",
         "listening": "Drive no puede saber si un flujo está atento a archivos",
         "look": "Drive no puede ver qué discos están conectados",
         "space": "Drive no puede leer cuánto espacio queda",
@@ -576,6 +633,10 @@
         "starredUnreadIn": "No se pueden leer los archivos destacados de {file}: {error}",
         "recentsCannotRead": "Drive no puede leer sus archivos recientes ({file}): {error}",
         "recentsUnreadIn": "No se pueden leer los archivos recientes de {file}: {error}",
+        "notPhoto": "“{name}” no es una foto que Drive pueda mostrar.",
+        "albumsCannotRead": "Drive no puede leer sus álbumes ({file}): {error}",
+        "albumsUnreadIn": "No se pueden leer los álbumes de {file}: {error}",
+        "albumDeleted": "El álbum “{name}” se eliminó.",
         "locationUnreadable": "No se puede leer {location} ahora mismo: {error}",
         "notBackedUp": "No se hacen copias de seguridad de “{name}”.",
         "notPlace": "“{name}” no es un lugar de Drive.",

@@ -15,8 +15,12 @@ import * as os from "node:os";
 import { paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
 import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks, fileEvent, FILE_EVENTS } from "./blocks";
-import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
+import { Albums } from "./lib/albums";
+import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, PHOTOS_AT_ONCE, type BackupRef, type Version } from "./lib/contract";
 import { pathParts, readPiece, within, type Drive } from "./lib/drive";
+import { isPhotoName, readPhotoInfo } from "./lib/photoInfo";
+import { Photos } from "./lib/photos";
+import { Pictures, SCREEN_EDGE, Tiles } from "./lib/pictures";
 import { Places } from "./lib/places";
 import { Protection } from "./lib/protection";
 import { Recents } from "./lib/recents";
@@ -36,6 +40,9 @@ const PLACES_FILE = "places.json";
 const RECENTS_FILE = "recents.json";
 /** Which files and folders have a star. */
 const STARRED_FILE = "starred.json";
+/** Which photos are in the places, and the small pictures drawn of them. */
+const PHOTOS_FILE = "photos.json";
+const TILES_FOLDER = "photo-tiles";
 /** Which folders are backed up, and how often. */
 const PROTECTED_FILE = "protected.json";
 /** What is packed for a page to save: each is there this long. */
@@ -50,6 +57,10 @@ let transfers: Transfers | null = null;
 let protection: Protection | null = null;
 let recents: Recents | null = null;
 let stars: Stars | null = null;
+let albums: Albums | null = null;
+let photos: Photos | null = null;
+let pictures: Pictures | null = null;
+let tiles: Tiles | null = null;
 let follows: Following | null = null;
 /** the searches under way, by the id they were begun with */
 const searches = new Map<string, AbortController>();
@@ -66,6 +77,7 @@ function changed(place: string, folders: string[]) {
     // and the folder each is in, where it says how many items it holds
     context?.emit("changed", { place, folders: [...new Set(folders.flatMap((folder) => [folder, parentOf(folder)]))] });
     places?.changed(place);
+    photos?.changed(place, folders).catch((err) => console.error("[drive] the photos in a folder couldn't be looked at again:", err)); // quiet: the next look at Photos finds them
 }
 
 /** A folder for something packed, which is removed once it has been there for a while. */
@@ -130,7 +142,28 @@ async function followStars(change: Promise<boolean>) {
         if (!stars!.unreadable) problemsApi.report(PANEL_ID, { key: "stars", title: t("problems.starFollow"), message: errorMessage(err) });
     }
 }
-/** Something was renamed or moved: its star and its backups go along. */
+async function albumsChanged(change: Promise<boolean>) {
+    if (await change) context?.emit("albumsChanged", {});
+}
+/** The same, for the photos in albums. */
+async function followAlbums(change: Promise<boolean>) {
+    try {
+        await albumsChanged(change);
+        problemsApi.clear(PANEL_ID, "album");
+    } catch (err) {
+        if (!albums!.unreadable) problemsApi.report(PANEL_ID, { key: "album", title: t("problems.albumFollow"), message: errorMessage(err) });
+    }
+}
+/** A photo's file as it is now, checked, and how its pixels are turned. */
+async function photoAt(place: string, file: string) {
+    if (!isPhotoName(file)) throw new Error(t("errors.notPhoto", { name: file }));
+    const on = await drive(place);
+    const [full, { size, modified }] = await Promise.all([on.locate(file), on.stat(file)]);
+    const known = photos!.known(place, file);
+    const { orientation } = known && known.size === size && known.modified === modified ? known : ((await readPhotoInfo(full)) ?? { orientation: 1 });
+    return { full, orientation, of: { path: file, size, modified } };
+}
+/** Something was renamed or moved: its star, its albums and its backups go along. */
 async function moved(from: { place: string; path: string }, to: { place: string; path: string }) {
     await follows!.moved(from, to);
     await protection!.moved(from, to);
@@ -260,6 +293,7 @@ async function copyVersion({ target, backupId, locationId }: Version, paths: str
 async function unlink(id: string): Promise<void> {
     await ready().unlink(id);
     await protection!.unprotectPlace(id);
+    await photos!.forget(id);
 }
 
 const calls: CallHandlers<typeof driveContract> = {
@@ -314,6 +348,20 @@ const calls: CallHandlers<typeof driveContract> = {
     // quiet: a place that isn't here has no starred files to show
     starred: () => stars!.list((place) => drive(place).catch(() => null)),
     star: ({ place, paths, starred }) => starsChanged(stars!.set(place, paths, starred)),
+    photos: async ({ from }) => (await photos!.list()).slice(from, from + PHOTOS_AT_ONCE),
+    photosLook: () => photos!.look(),
+    photoTile: async ({ place, path: file }) => {
+        const { full, orientation, of } = await photoAt(place, file);
+        return { data: Buffer.from(await tiles!.get(place, of, full, orientation)).toString("base64") };
+    },
+    photoScreen: async ({ place, path: file }) => {
+        const { full, orientation } = await photoAt(place, file);
+        return { data: Buffer.from(await pictures!.draw({ file: full, shape: "whole", edge: SCREEN_EDGE, orientation })).toString("base64") };
+    },
+    albums: () => albums!.list(),
+    albumAdd: ({ album, place, paths }) => albumsChanged(albums!.add(album, place, paths)),
+    albumRemove: ({ album, place, paths }) => albumsChanged(albums!.remove(album, place, paths)),
+    albumSet: ({ album }) => albumsChanged(albums!.set(album)),
     zip: async ({ place, paths }) => ({ id: (await transfers!.zip(place, paths)).id }),
     makeFolders: async ({ place, folder, paths }) => {
         const made = await (await drive(place)).makeTree(folder, paths);
@@ -392,7 +440,7 @@ const calls: CallHandlers<typeof driveContract> = {
     delete: async ({ place, paths }) => {
         await (await drive(place)).delete(paths);
         changed(place, paths.map(parentOf));
-        await followStars(stars!.deleted(place, paths));
+        await follows!.deleted(place, paths);
     },
     uploadBegin: async ({ place, folder, name, size }) => (await drive(place)).uploadBegin(folder, name, size),
     uploadPut: async ({ place, id, offset, data }) => (await drive(place)).uploadPut(id, offset, Buffer.from(data, "base64")),
@@ -436,7 +484,26 @@ export default definePanelService({
         });
         // quiet: said as a problem; Starred and starring say why until the file can be read
         await stars.open().catch(() => {});
-        follows = following(stars, followStars);
+        albums = new Albums(data, (error) => {
+            if (error === null) problemsApi.clear(PANEL_ID, "albums");
+            else problemsApi.report(PANEL_ID, { key: "albums", title: t("problems.albums"), message: error.message });
+        });
+        // quiet: said as a problem, as the stars are
+        await albums.open().catch(() => {});
+        follows = following([
+            { marks: stars, follow: followStars },
+            { marks: albums.photos, follow: followAlbums },
+        ]);
+        // built beside this file; a stage or a test runs both from source
+        pictures = new Pictures(new URL(import.meta.url.endsWith(".ts") ? "./pictureWorker.ts" : "./pictureWorker.js", import.meta.url));
+        tiles = new Tiles(path.join(data, TILES_FOLDER), pictures);
+        photos = new Photos({
+            file: path.join(data, PHOTOS_FILE),
+            here,
+            onChange: () => ctx.emit("photosChanged", {}),
+            onLooked: (place, found) => (found.length === 0 ? tiles!.forget(place) : tiles!.sweep(place, found)),
+        });
+        await photos.open();
         transfers = new Transfers({
             drive,
             onChange: (list) => ctx.setState({ transfers: list }),

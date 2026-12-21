@@ -6,9 +6,9 @@
 // Uploads go the other way: a file from the computer, sent in pieces, with
 // how far it has got, until it's whole or canceled.
 
-import { createBlobUrlCache, readInPieces, sendInPieces, type ServiceCalls } from "@mileniumhq/paperapi";
+import { base64ToBytes, createBlobUrlCache, readInPieces, sendInPieces, type ServiceCalls } from "@mileniumhq/paperapi";
 import { previewMediaType } from "@mileniumhq/paperui";
-import { CHUNK_BYTES, type DriveEntry, type driveContract } from "./contract";
+import { CHUNK_BYTES, isHeifName, type DriveEntry, type driveContract } from "./contract";
 import { t } from "../lang";
 
 type Calls = ServiceCalls<typeof driveContract>;
@@ -20,6 +20,9 @@ export const PREVIEW_MAX_BYTES = 500 * 1024 * 1024;
 
 const CACHE_FILES = 48;
 const CACHE_BYTES = 256 * 1024 * 1024;
+
+/** A picture a call carried, as a Blob. */
+export const base64Blob = (data: string, type: string) => new Blob([base64ToBytes(data)], { type });
 
 /** What a file is cached by: a change to it is a different file. */
 const keyOf = (entry: Pick<DriveEntry, "path" | "modified" | "size">) => `${entry.path}|${entry.modified}|${entry.size}`;
@@ -42,18 +45,24 @@ export function createFiles(calls: Calls, place: string) {
             },
         });
 
+    const drawn = async (entry: DriveEntry) => base64Blob((await calls.photoScreen({ place, path: entry.path })).data, "image/jpeg");
+
     return {
         read,
 
+        /** A small square of a photo, drawn on its computer. */
+        tile: async (entry: DriveEntry) => base64Blob((await calls.photoTile({ place, path: entry.path })).data, "image/jpeg"),
+
         /**
          * A blob URL of the file, kept until `release` is called: read once,
-         * and shared with anything else that holds it.
+         * and shared with anything else that holds it. A photo a browser
+         * can't draw comes as a JPEG.
          */
         hold(entry: DriveEntry, signal?: AbortSignal): { url: Promise<string>; release: () => void } {
             const key = keyOf(entry);
             const release = urls.hold(key);
             signal?.addEventListener("abort", release, { once: true });
-            return { url: urls.get(key, () => read(entry), entry.size), release };
+            return { url: urls.get(key, () => (isHeifName(entry.name) ? drawn(entry) : read(entry)), entry.size), release };
         },
 
         /** Sends a file into a folder, in pieces; resolves with where it landed. An abort cancels it on the service too. */

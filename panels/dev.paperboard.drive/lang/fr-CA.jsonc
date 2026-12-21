@@ -31,6 +31,7 @@
         "label": "Emplacements",
         "recents": "Récents",
         "starred": "Favoris",
+        "photos": "Photos",
         "trash": "Corbeille",
         "drives": "Lecteurs",
         "folders": "Dossiers",
@@ -337,6 +338,60 @@
         "remove": "Retirer des favoris",
         "add": "Ajouter aux favoris"
     },
+    "photos": {
+        "all": "Toutes les photos",
+        "select": "Sélectionner",
+        "choose": "Sélectionnez des photos",
+        "selected": {
+            "one": "{count} sélectionnée",
+            "other": "{count} sélectionnées",
+            "many": "{count} de sélectionnées"
+        },
+        "count": {
+            "one": "{count} photo",
+            "other": "{count} photos",
+            "many": "{count} de photos"
+        },
+        "goToYear": "Aller à une année",
+        "looking": "Recherche de photos",
+        "lookFailed": "Impossible de chercher de nouvelles photos",
+        "failed": "Certaines photos ne peuvent pas être affichées",
+        "empty": "Aucune photo pour l’instant",
+        "emptyNote": "Les photos de Drive, de vos disques et des dossiers que vous liez s’affichent ici.",
+        "tile": "{name}, {date}",
+        "taken": "Prise",
+        "dimensions": "Dimensions",
+        "pixels": "{width} × {height}"
+    },
+    "albums": {
+        "label": "Albums",
+        "empty": "Aucun album pour l’instant",
+        "emptyNote": "Sélectionnez des photos, puis ajoutez-les à un nouvel album.",
+        "add": "Ajouter à un album…",
+        "addTitle": {
+            "one": "Ajouter {count} photo à un album",
+            "other": "Ajouter {count} photos à un album",
+            "many": "Ajouter {count} de photos à un album"
+        },
+        "new": "Nouvel album",
+        "create": "Créer",
+        "name": "Nom de l’album",
+        "more": "Options de l’album",
+        "remove": "Retirer de l’album",
+        "renameTitle": "Renommer l’album",
+        "delete": "Supprimer l’album",
+        "deleteTitle": "Supprimer « {name} »?",
+        "deleteNote": "Ses photos restent dans Drive.",
+        "added": {
+            "one": "{count} photo ajoutée à « {name} »",
+            "other": "{count} photos ajoutées à « {name} »",
+            "many": "{count} de photos ajoutées à « {name} »"
+        },
+        "addFailed": "Impossible d’ajouter à « {name} »",
+        "removeFailed": "Impossible de retirer de « {name} »",
+        "renameFailed": "Impossible de renommer « {name} »",
+        "deleteFailed": "Impossible de supprimer « {name} »"
+    },
     "found": {
         "cannotTrash": "{why} Supprimez-le plutôt dans son dossier.",
         "showInFolder": "Afficher dans le dossier"
@@ -473,10 +528,12 @@
     },
     "problems": {
         "starFollow": "Drive n’a pas pu garder un favori avec son fichier",
+        "albumFollow": "Drive n’a pas pu garder un album avec ses photos",
         "blocks": "Blocs n’a pas détecté un changement dans Drive",
         "trashSweep": "Drive ne peut pas retirer de la corbeille ce qui est ancien",
         "trashRead": "Drive ne peut pas lire la corbeille d’un disque",
         "starred": "Drive ne peut pas lire vos fichiers favoris",
+        "albums": "Drive ne peut pas lire vos albums",
         "listening": "Drive ne peut pas savoir si un flux est à l’écoute de fichiers",
         "look": "Drive ne peut pas voir quels disques sont branchés",
         "space": "Drive ne peut pas lire l’espace restant",
@@ -576,6 +633,10 @@
         "starredUnreadIn": "Les fichiers favoris dans {file} ne peuvent pas être lus : {error}",
         "recentsCannotRead": "Drive ne peut pas lire ses fichiers récents ({file}) : {error}",
         "recentsUnreadIn": "Les fichiers récents dans {file} ne peuvent pas être lus : {error}",
+        "notPhoto": "« {name} » n’est pas une photo que Drive peut afficher.",
+        "albumsCannotRead": "Drive ne peut pas lire ses albums ({file}) : {error}",
+        "albumsUnreadIn": "Les albums dans {file} ne peuvent pas être lus : {error}",
+        "albumDeleted": "L’album « {name} » a été supprimé.",
         "locationUnreadable": "{location} ne peut pas être lu pour l’instant : {error}",
         "notBackedUp": "« {name} » n’est pas sauvegardé.",
         "notPlace": "« {name} » n’est pas un emplacement de Drive.",

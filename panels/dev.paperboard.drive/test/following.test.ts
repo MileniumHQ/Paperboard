@@ -14,7 +14,7 @@ async function setup() {
     const stars = new Stars(path.join(t.outside, "starred.json"));
     await stars.open();
     const listed = async () => (await stars.list(async (place) => (place === "drive" ? t.drive : null))).map(({ entry }) => entry.path);
-    return { ...t, stars, listed, follows: following(stars, async (change) => void (await change)) };
+    return { ...t, stars, listed, follows: following([{ marks: stars, follow: async (change) => void (await change) }]) };
 }
 
 describe("Stars following Drive", () => {

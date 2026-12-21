@@ -101,7 +101,7 @@ async function blocks() {
     onTestFinished(() => protection.close());
     const stars = new Stars(path.join(t.outside, "starred.json"));
     // the service's own wiring, with a failure to follow told to the test
-    const follows = following(stars, async (change) => void (await change));
+    const follows = following([{ marks: stars, follow: async (change) => void (await change) }]);
     // a disk the test plugs in, and the folders it links
     const plugged: { mount: string; name: string }[] = [];
     const ejected: string[] = [];

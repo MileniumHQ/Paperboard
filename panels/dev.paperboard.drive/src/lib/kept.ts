@@ -1,8 +1,8 @@
 // Things in Drive's places kept in a file of the panel's data, such as the
-// recent files and the starred ones. Changes are made one at a time, from
-// what the one before left, and a change counts only once it's written. A
-// file that can't be read is never saved over: changes fail with why until
-// it can be read again.
+// recent files, the starred ones and the albums. Changes are made one at a
+// time, from what the one before left, and a change counts only once it's
+// written. A file that can't be read is never saved over: changes fail with
+// why until it can be read again.
 import fs from "node:fs";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
 import type { DriveEntry } from "./contract";
@@ -14,7 +14,7 @@ export interface Kept {
     path: string;
 }
 
-export class KeptList<T extends Kept> {
+export class KeptList<T> {
     private kept: T[] = [];
     /** why the file can't be read, while it can't */
     private unread: Error | null = null;
@@ -27,10 +27,9 @@ export class KeptList<T extends Kept> {
             cannotRead: (file: string, error: string) => string;
             /** what people read when reading it just failed: its file, and why */
             unreadIn: (file: string, error: string) => string;
-
             isKept: (one: unknown) => one is T;
-            /** two that are the same thing: the later one goes */
-            same: (a: T, b: T) => boolean;
+            /** what one is known by: of two with the same key, the later one goes */
+            key: (one: T) => string;
             /** the file can't be read, with why; or it can again (null) */
             onUnread?: (error: Error | null) => void;
         },
@@ -81,7 +80,13 @@ export class KeptList<T extends Kept> {
     change(change: (kept: readonly T[]) => T[]): Promise<boolean> {
         const run = this.queue.then(async () => {
             await this.readable();
-            const next = change(this.kept).filter((one, i, all) => all.findIndex((other) => this.options.same(one, other)) === i);
+            const seen = new Set<string>();
+            const next = change(this.kept).filter((one) => {
+                const key = this.options.key(one);
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
             if (next.length === this.kept.length && next.every((one, i) => JSON.stringify(one) === JSON.stringify(this.kept[i]))) return false;
             await writeFileAtomic(this.options.file, JSON.stringify(next));
             this.kept = next;

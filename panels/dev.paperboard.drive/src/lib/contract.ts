@@ -28,6 +28,9 @@ export const outermost = (paths: readonly string[]) => paths.filter((path) => !p
 export const ancestorsOf = (path: string) => path.split("/").flatMap((part, i, parts) => (part === "" ? [] : [parts.slice(0, i + 1).join("/")]));
 export const baseOf = (rel: string) => rel.slice(rel.lastIndexOf("/") + 1);
 
+/** A phone's own photo format, which only Safari draws: the computer it's on draws it as a JPEG. */
+export const isHeifName = (name: string) => /\.hei[cf]$/i.test(name);
+
 /** Shortens a long file or folder name for toasts, dialogs and breadcrumbs, keeping its extension readable. */
 export function shortName(name: string, max = 48): string {
     const chars = Array.from(name);
@@ -86,6 +89,35 @@ const starred = shape.object({
     entry,
 });
 export type Starred = Infer<typeof starred>;
+
+/** A photo in one of a computer's places. */
+const photo = shape.object({
+    place: shape.text(),
+    path: shape.text(),
+    size: shape.number(),
+    modified: shape.number(),
+    /** when it was taken, as the clock there showed it: ms since the epoch, were that clock on UTC */
+    taken: shape.number(),
+    width: shape.number(),
+    height: shape.number(),
+});
+export type Photo = Infer<typeof photo>;
+
+/** The most photos one call lists. */
+export const PHOTOS_AT_ONCE = 5000;
+
+/** An album: what it's called, when that last changed, and whether it was deleted then. */
+const albumInfo = {
+    id: shape.text(),
+    name: shape.text(),
+    changed: shape.number(),
+    deleted: shape.boolean(),
+};
+const album = shape.object(albumInfo);
+export type AlbumInfo = Infer<typeof album>;
+/** What one computer knows of an album: which of its own photos are in it. */
+const albumPart = shape.object({ ...albumInfo, photos: shape.list(shape.object({ place: shape.text(), path: shape.text() })) });
+export type AlbumPart = Infer<typeof albumPart>;
 
 /** One thing in a folder as it is, for copying it elsewhere: a link in it is a link. */
 const part = shape.object({
@@ -231,6 +263,22 @@ export const driveContract = defineContract(PANEL_ID, {
         starred: { output: shape.list(starred) },
         /** gives files and folders a star, or takes it away */
         star: { input: inPlace({ paths: shape.list(shape.text()), starred: shape.boolean() }), output: shape.nothing() },
+        /** the photos found so far, the last one taken first, from the `from`th on: there are more when it gives PHOTOS_AT_ONCE */
+        photos: { input: shape.object({ from: shape.number() }), output: shape.list(photo) },
+        /** looks through every place for photos; `photosChanged` tells when it finds some */
+        photosLook: { output: shape.nothing(), timeoutMs: null },
+        /** a small square of a photo, as a base64 JPEG */
+        photoTile: { input: at, output: shape.object({ data: shape.text() }), timeoutMs: null },
+        /** a photo as a JPEG no bigger than a big screen, base64: for one a browser can't draw */
+        photoScreen: { input: at, output: shape.object({ data: shape.text() }), timeoutMs: null },
+        /** the albums this computer knows of, and which of its photos are in each */
+        albums: { output: shape.list(albumPart) },
+        /** puts photos of a place in an album */
+        albumAdd: { input: inPlace({ album, paths: shape.list(shape.text()) }), output: shape.nothing() },
+        /** takes photos of a place out of an album; the files stay */
+        albumRemove: { input: inPlace({ album: shape.text(), paths: shape.list(shape.text()) }), output: shape.nothing() },
+        /** gives an album another name, or deletes it; its photos stay in Drive */
+        albumSet: { input: shape.object({ album }), output: shape.nothing() },
         /** makes a folder; its entry */
         createFolder: { input: inPlace({ folder: shape.text(), name: shape.text() }), output: entry },
         /** gives a file or folder a new name in the same folder; its entry under the new name */
@@ -326,6 +374,9 @@ export const driveContract = defineContract(PANEL_ID, {
         found: shape.object({ id: shape.text(), place: shape.text(), entries: shape.list(entry) }),
         recentsChanged: shape.object({}),
         starredChanged: shape.object({}),
+        /** photos were found, or went */
+        photosChanged: shape.object({}),
+        albumsChanged: shape.object({}),
         /** something went in the trash, or left it */
         trashChanged: shape.object({}),
         /** a transfer ended well: where each of its files is now, in the order they were asked for, and how many links in them couldn't be made there */
