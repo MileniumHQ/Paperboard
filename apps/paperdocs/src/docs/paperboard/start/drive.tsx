@@ -17,7 +17,7 @@ export default function DriveDoc() {
             <PaperText preset="subheader" as="h2" id="sidebar">The sidebar</PaperText>
             <PaperTextList>
                 <li><b>Drive</b> comes first: a folder for your files on the computer. With several computers, each has its own, under the computer's name.</li>
-                <li><b>Recents</b>, <b>Starred</b> and <b>Trash</b> gather files from every computer.</li>
+                <li><b>Recents</b>, <b>Starred</b>, <b>Photos</b> and <b>Trash</b> gather files from every computer.</li>
                 <li><b>Drives</b> lists the USB drives and SD cards plugged into your computers. Select <b>Eject</b> before you unplug one.</li>
                 <li><b>Folders</b> lists the folders you linked.</li>
                 <li><b>Backups</b> lists the folders you back up, and the backups your panels made.</li>
@@ -75,6 +75,21 @@ export default function DriveDoc() {
             <PaperText preset="body" as="p">
                 In search, Recents and Starred, the list view's <b>Where</b> column says which computer and folder each file is in.
                 Right-click a file and select <b>Show in Folder</b> to open the folder it's in.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="photos">Photos</PaperText>
+            <PaperText preset="body" as="p">
+                <b>Photos</b> shows the photos in Drive, on your disks and in the folders you linked, from every computer, by the day they were taken.
+                It shows JPEG, PNG, WebP and HEIC photos.
+            </PaperText>
+            <PaperTextList>
+                <li>Select a photo to open it. The arrow keys show the one before or after, and on a phone, so does a swipe.</li>
+                <li>With photos from more than one year, the calendar button goes to a year.</li>
+                <li>Select <b>Select</b> to choose several photos, then add them to an album, download them or move them to the trash. With a mouse, you can also select the circle on a photo.</li>
+                <li>To make an album, choose photos and select <b>Add to Album…</b>. An album can hold photos from several computers, and they stay in their folders.</li>
+            </PaperTextList>
+            <PaperText preset="body" as="p">
+                Right-click a photo and select <b>Show in Folder</b> to open the folder it's in. On a phone, hold your finger on it instead.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="back-up-a-folder">Back up a folder</PaperText>

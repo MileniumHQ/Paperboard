@@ -129,6 +129,13 @@ export const COMPUTERS: { name: string; free: number; total: number; files: Made
         files: [
             sized("Movies/Home videos 2025.mkv", 2_300 * MB, "40d"),
             sized("Shared/Family photos.zip", 860 * MB, "22d"),
+            photo("Shared/Family", "Blue hour", "33d"),
+            photo("Shared/Family", "Green valley", "36d"),
+            photo("Shared/Family", "Harbor at dusk", "41d"),
+            photo("Shared/Family", "Foggy forest", "44d"),
+            photo("Shared/Family", "Canyon road", "47d"),
+            photo("Shared/Family", "Lavender hills", "49d"),
+            photo("Shared/Family", "Palm beach", "52d"),
             text("Shared/Wi-Fi.txt", "Network: Tworp Tower\n", "90d"),
         ],
     },

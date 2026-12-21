@@ -8,7 +8,6 @@ import {
     PaperContextMenuItem,
     PaperFileView,
     PaperSeparator,
-    showError,
     useContextMenuState,
     type PaperFileViewEntry,
     type PaperFileViewRef,
@@ -17,7 +16,7 @@ import {
 import { driveOn } from "./client";
 import type { Clipboard } from "./clipboard";
 import type { Downloads } from "./downloads";
-import { trash, what } from "./drops";
+import { byPlace, downloadFound, trashFound } from "./foundActions";
 import { elsewhere, isMac, keyName } from "./keys";
 import { t } from "./lang";
 import { parentOf, type DriveEntry } from "./lib/contract";
@@ -99,22 +98,8 @@ export default function FoundView(props: FoundViewProps) {
     );
 
     const open = (one: Found) => (one.entry.kind === "folder" ? props.onShow(one.place, one.entry.path) : preview(one));
-    /** what is done to several is done to each place's own */
-    const byPlace = (chosen: readonly Found[]) => [...new Map(chosen.map((one) => [one.place.key, chosen.filter((other) => other.place.key === one.place.key)])).values()];
-    const download = (chosen: readonly Found[]) => {
-        for (const some of byPlace(chosen)) void props.downloads.download(some[0].place, some.map(({ entry }) => entry));
-    };
-    async function toTrash(chosen: readonly Found[]) {
-        for (const some of byPlace(chosen)) {
-            try {
-                const { cannot } = await trash(some[0].place, some.map(({ entry }) => entry.path), props.undo);
-                if (cannot !== null) throw new Error(t("found.cannotTrash", { why: cannot }));
-                props.onGone?.(some);
-            } catch (err) {
-                showError(t("files.deleteFailed", { what: what(some.map(({ entry }) => entry.name)) }), err);
-            }
-        }
-    }
+    const download = (chosen: readonly Found[]) => downloadFound(props.downloads, chosen);
+    const toTrash = (chosen: readonly Found[]) => trashFound(props.undo, chosen, props.onGone);
     const chosen = () => selection().flatMap((key) => byKey(key) ?? []);
     const copy = (some: readonly Found[], event?: ClipboardEvent) => {
         // a copy is of one place: the rest would have to be pasted on their own

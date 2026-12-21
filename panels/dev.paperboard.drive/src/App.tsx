@@ -44,6 +44,8 @@ import AddFiles from "./AddFiles";
 import { isHandedFiles } from "./lib/handedFiles";
 import LinkFolder from "./LinkFolder";
 import { baseOf, OWN_PLACE, shortName, type Place } from "./lib/contract";
+import { createPhotos } from "./photos";
+import PhotosView from "./PhotosView";
 import { createPlaces, placeIcon, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
 import { createPlaceView, type PlaceView } from "./placeView";
 import ProtectedView from "./ProtectedView";
@@ -63,6 +65,7 @@ import styles from "./Browser.module.css";
 /** the entries of the sidebar that are of every computer */
 const RECENTS = "recents/";
 const STARRED = "starred/";
+const PHOTOS = "photos/";
 const TRASH = "trash/";
 const PROTECTED = "protected/";
 
@@ -197,13 +200,15 @@ export default function App() {
     // pulled out, a panel's last backup removed), this computer's drive is open
     const open = createMemo(() => {
         const key = chosen();
-        if (key === RECENTS || key === STARRED || key === TRASH) return key;
+        if (key === RECENTS || key === STARRED || key === PHOTOS || key === TRASH) return key;
         if (key === PROTECTED) return places.protections().length > 0 ? key : home();
         const panelId = backupsPanel(key);
         if (panelId === null) return places.find(key) ? key : home();
         if (key === UNREAD_BACKUPS) return backups.failure() !== null && backups.panels().length === 0 ? key : home();
         return backups.find(panelId) ? key : home();
     });
+
+    const photos = createPhotos(places, () => open() === PHOTOS);
 
     /** Goes to a folder of a place, with something in it chosen. */
     const show = (place: PlacedPlace, folder: string, path?: string) => {
@@ -374,6 +379,9 @@ export default function App() {
                 <PaperListItem value={STARRED} icon="star">
                     {t("sidebar.starred")}
                 </PaperListItem>
+                <PaperListItem value={PHOTOS} icon="photo_library">
+                    {t("sidebar.photos")}
+                </PaperListItem>
                 <PaperListItem value={TRASH} icon="delete" class={trashDrop.isOver("", TRASH) ? styles.dropHere : undefined} {...trashDrop.handlers("", TRASH)}>
                     {t("sidebar.trash")}
                 </PaperListItem>
@@ -448,6 +456,9 @@ export default function App() {
                 </PaperInterfaceItem>
                 <PaperInterfaceItem value={STARRED} variant="full">
                     <StarredView places={places} downloads={downloads} clipboard={clipboard} undo={undo} stars={stars} onShow={show} mode={foundMode()} onMode={setFoundMode} />
+                </PaperInterfaceItem>
+                <PaperInterfaceItem value={PHOTOS} variant="full">
+                    <PhotosView photos={photos} downloads={downloads} undo={undo} stars={stars} onShow={show} />
                 </PaperInterfaceItem>
                 <PaperInterfaceItem value={TRASH} variant="full">
                     <TrashView places={places} trash={trashState} mode={mode()} onMode={setMode} />

@@ -106,6 +106,14 @@ export default defineShots({
             await page.waitFor(`[role="dialog"] button[aria-pressed="true"]`);
             await picturesLoaded(page);
         }, 2),
+        timeline: scene("Every computer's photos on one timeline, by the day they were taken", async ({ openPanel }) => {
+            const page = await openDrive(openPanel);
+            await page.click(`[data-value="photos/"]`);
+            // the last of them is on another computer
+            await page.waitFor(`[data-photo$="Shared/Family/Palm beach.jpg"]`);
+            await page.until(`[...doc.querySelectorAll("[data-photo]")].every((one) => one.querySelector("img"))`);
+            await picturesLoaded(page);
+        }),
         versions: scene("Look through a folder as it was, and bring back what you need", async ({ openPanel }) => {
             const page = await openDrive(openPanel);
             await page.click(`[data-value$="/${placeId("pictures")}"]`);
