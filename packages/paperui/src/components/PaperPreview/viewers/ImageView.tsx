@@ -16,6 +16,11 @@ const MAX_ZOOM = 16;
 const STEP = 1.25;
 // a press that travels further than this, in screen px, is a drag
 const CLICK_SLOP = 4;
+// a finger that carries the picture this much of the frame's width, or flicks it this fast (px a ms), turns to the next one
+const SWIPE_PART = 0.25;
+const SWIPE_SPEED = 0.5;
+// as long as the picture takes to ease to where it's sent (viewers.module.css)
+const SWIPE_MS = 220;
 
 interface View {
     /** the image's scale relative to its fitted size; 1 fits it */
@@ -31,9 +36,10 @@ const FIT: View = { scale: 1, x: 0, y: 0 };
  * A picture fitted to the frame, never past its own size, that zooms toward
  * where it's pinched, scrolled with ⌘ or Ctrl, or clicked, and pans by
  * dragging once it's bigger than the frame. Another click fits it again,
- * and +, − and 0 zoom from the keys.
+ * and +, − and 0 zoom from the keys. With `onStep`, a finger swipes a fitted
+ * picture aside to the one before or after.
  */
-export function ImageView(props: { src: string; name: string; controls: boolean; onError: (message: string) => void }) {
+export function ImageView(props: { src: string; name: string; controls: boolean; onError: (message: string) => void; onStep?: (delta: 1 | -1) => void }) {
     let frame!: HTMLDivElement;
     let img!: HTMLImageElement;
     const [loaded, setLoaded] = createSignal(false);
@@ -42,6 +48,17 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
     // the fitted size: the picture's own, shrunk to the frame
     const [fitted, setFitted] = createSignal({ width: 0, height: 0, natural: 1 });
     const [dragging, setDragging] = createSignal(false);
+    // how far a finger has carried the fitted picture aside, in screen px
+    const [swiped, setSwiped] = createSignal(0);
+    // the picture is on its way out: when it's gone, the next one is asked for
+    let leaving: { step: () => void; timer: ReturnType<typeof setTimeout> } | undefined;
+    onCleanup(() => clearTimeout(leaving?.timer));
+    const left = () => {
+        clearTimeout(leaving?.timer);
+        const step = leaving?.step;
+        leaving = undefined;
+        step?.();
+    };
 
     // a new picture starts fitted, and loading
     createEffect(
@@ -52,6 +69,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
                     setLoaded(false);
                     setFailed(null);
                     setView(FIT);
+                    setSwiped(0);
                 });
             },
             { defer: true },
@@ -152,22 +170,34 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
     // a press that moved or pinched pans, it doesn't click
     let pressedAt: { x: number; y: number } | undefined;
     let moved = false;
+    // a finger on a fitted picture carries it aside: where and when it began
+    let swipe: { id: number; x: number; at: number } | undefined;
     // the zoom buttons float over the picture: pressing them is not a pan
     const onControls = (e: Event) => e.target instanceof Element && e.target.closest('[role="toolbar"]') !== null;
 
     const onPointerDown = (e: PointerEvent) => {
-        if (!loaded() || e.button !== 0 || onControls(e)) return;
+        // flicked again before the last one had left: that one turns now, which may take this view down with it
+        left();
+        if (!frame.isConnected || !loaded() || e.button !== 0 || onControls(e)) return;
         frame.setPointerCapture(e.pointerId);
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (pointers.size === 1) {
             pressedAt = { x: e.clientX, y: e.clientY };
             moved = false;
-        } else moved = true;
+            if (props.onStep && e.pointerType === "touch" && view().scale === 1) {
+                swipe = { id: e.pointerId, x: e.clientX, at: e.timeStamp };
+            }
+        } else {
+            moved = true;
+            // a second finger pinches instead
+            swipe = undefined;
+            setSwiped(0);
+        }
         if (pointers.size === 2) {
             const [a, b] = [...pointers.values()];
             pinchFrom = Math.hypot(a.x - b.x, a.y - b.y);
         }
-        setDragging(view().scale > 1 || pointers.size === 2);
+        setDragging(view().scale > 1 || pointers.size === 2 || swipe !== undefined);
     };
     const onPointerMove = (e: PointerEvent) => {
         const last = pointers.get(e.pointerId);
@@ -182,12 +212,27 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
             pinchFrom = distance;
             return;
         }
+        if (swipe) return void setSwiped(moved ? now.x - swipe.x : 0);
         if (view().scale > 1) setView((v) => clamp({ ...v, x: v.x + now.x - last.x, y: v.y + now.y - last.y }));
     };
     const onPointerUp = (e: PointerEvent) => {
         pointers.delete(e.pointerId);
         if (pointers.size < 2) pinchFrom = 0;
         if (pointers.size === 0) setDragging(false);
+        if (swipe?.id !== e.pointerId) return;
+        const { x, at } = swipe;
+        swipe = undefined;
+        const width = frame.getBoundingClientRect().width;
+        const by = e.clientX - x;
+        const far = Math.abs(by) > width * SWIPE_PART || (Math.abs(by) > CLICK_SLOP && Math.abs(by) / Math.max(1, e.timeStamp - at) > SWIPE_SPEED);
+        if (e.type === "pointercancel" || !far) return void setSwiped(0);
+        // it leaves the way it was sent, then the next one takes its place; with none there, it comes back
+        setSwiped(Math.sign(by) * width);
+        const step = () => {
+            props.onStep?.(by < 0 ? 1 : -1);
+            setSwiped(0);
+        };
+        leaving = { step, timer: setTimeout(left, SWIPE_MS) };
     };
 
     // a click on the picture goes to its own size there; a click while zoomed fits it again
@@ -242,7 +287,7 @@ export function ImageView(props: { src: string; name: string; controls: boolean;
                     style={{
                         width: fitted().width ? `${fitted().width}px` : undefined,
                         height: fitted().height ? `${fitted().height}px` : undefined,
-                        transform: `translate(${view().x}px, ${view().y}px) scale(${view().scale})`,
+                        transform: `translate(${view().x + swiped()}px, ${view().y}px) scale(${view().scale})`,
                     }}
                     onLoad={() => {
                         measure();

@@ -39,6 +39,8 @@ export interface PaperPreviewProps extends PaperPreviewFile, Omit<JSX.HTMLAttrib
     controls?: boolean;
     /** Called with what went wrong when the file can't be read or drawn; it is also shown in place. */
     onError?: (message: string) => void;
+    /** With it, a finger swipes a picture aside to the file before or after. */
+    onStep?: (delta: 1 | -1) => void;
     /** Buttons on the card of a file there is no viewer for, such as a Save. */
     cardActions?: JSX.Element;
     /** On a phone or tablet, hand video straight to the system's player, as PaperPreviewModal does. */
@@ -66,6 +68,7 @@ export function PaperPreview(props: PaperPreviewProps) {
         "error",
         "controls",
         "onError",
+        "onStep",
         "cardActions",
         "nativeVideo",
         "onNativeVideoClose",
@@ -91,7 +94,7 @@ export function PaperPreview(props: PaperPreviewProps) {
                     <PaperLoader loaderStatus="indeterminate" delay={150} label={t("preview.loading", { name: local.name })} />
                 </Match>
                 <Match when={kind() === "image"}>
-                    <ImageView src={src()} name={local.name} controls={controls()} onError={report} />
+                    <ImageView src={src()} name={local.name} controls={controls()} onError={report} onStep={local.onStep} />
                 </Match>
                 <Match when={kind() === "video"}>
                     <PaperVideo

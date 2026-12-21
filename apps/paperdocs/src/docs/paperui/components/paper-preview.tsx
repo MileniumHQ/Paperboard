@@ -415,7 +415,7 @@ export function Example(props: { src: string }) {
                         <td><PaperCode>onStep</PaperCode></td>
                         <td><PaperCode>(delta: 1 | -1) =&gt; void</PaperCode></td>
                         <td>No default</td>
-                        <td>Called when an arrow key is pressed while the preview is open: <PaperCode>-1</PaperCode> for left and up, <PaperCode>1</PaperCode> for right and down. Show the file before or after. With it, Space closes the preview, as it opened it. A focused player or slider keeps its own keys.</td>
+                        <td>Called when an arrow key is pressed while the preview is open: <PaperCode>-1</PaperCode> for left and up, <PaperCode>1</PaperCode> for right and down. A finger that swipes a picture aside calls it too. Show the file before or after. With it, Space closes the preview, as it opened it. A focused player or slider keeps its own keys.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>onExited</PaperCode></td>

@@ -62,8 +62,10 @@
     image-rendering: pixelated;
 }
 
+/* one that isn't drawn yet is put in its place at once, then fades in */
 .hidden {
     opacity: 0;
+    transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
