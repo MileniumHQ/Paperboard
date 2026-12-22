@@ -79,19 +79,44 @@ export default function DriveDoc() {
 
             <PaperText preset="subheader" as="h2" id="photos">Photos</PaperText>
             <PaperText preset="body" as="p">
-                <b>Photos</b> shows the photos in Drive, on your disks and in the folders you linked, from every computer, by the day they were taken.
-                It shows JPEG, PNG, WebP and HEIC photos.
+                <b>Photos</b> shows the photos in Drive, on your disks and in the folders you linked, from every computer.
+                It shows JPEG, PNG, WebP and HEIC photos.{" "}
+                <b>Library</b> has them by the day they were taken, and <b>Collections</b> groups them.
             </PaperText>
             <PaperTextList>
                 <li>Select a photo to open it. The arrow keys show the one before or after, and on a phone, so does a swipe.</li>
                 <li>With photos from more than one year, the calendar button goes to a year.</li>
                 <li>Select <b>Select</b> to choose several photos, then add them to an album, download them or move them to the trash. With a mouse, you can also select the circle on a photo.</li>
-                <li>To find photos by what's in them, select the search button and <b>Turn On</b>, then describe one, like “dog on a beach”. Each computer with photos downloads 493 MB and looks through them first, which can take hours, and you can search the ones it's done with meanwhile. To get the space back, select <b>Search options</b>, then <b>Turn Off Search by Description…</b></li>
-                <li>To make an album, choose photos and select <b>Add to Album…</b>. An album can hold photos from several computers, and they stay in their folders.</li>
+                <li>Right-click a photo and select <b>Show in Folder</b> to open the folder it's in. On a phone, hold your finger on it instead.</li>
             </PaperTextList>
+
+            <PaperText preset="subheader" as="h3" id="collections">Collections</PaperText>
+            <PaperTextList>
+                <li><b>Recent Days</b>, <b>Trips</b> and <b>Places</b> are made from when and where your photos were taken.</li>
+                <li><b>Albums</b> are yours to make: choose photos and select <b>Add to Album…</b>. An album can hold photos from several computers, and they stay in their folders.</li>
+                <li><b>Media Types</b> has selfies, portraits, panoramas and screenshots.</li>
+                <li><b>More</b> has your starred and recently added photos, duplicates and the <b>Trash</b>. In <b>Duplicates</b>, <b>Select Extras</b> chooses every copy but one, so you can move them to the trash. With People & Pets on, it also has receipts, documents, handwriting, illustrations, QR codes and maps.</li>
+            </PaperTextList>
+
+            <PaperText preset="subheader" as="h3" id="search-photos">Search</PaperText>
             <PaperText preset="body" as="p">
-                Right-click a photo and select <b>Show in Folder</b> to open the folder it's in. On a phone, hold your finger on it instead.
+                Select the search button, or press Ctrl+F (⌘F on a Mac), and type a place, a date such as “June 2024” or “last summer”, an album, a camera or a file name.
+                With People & Pets on, you can also name a person or pet, or describe what's in the photo, all at once: “Mia beach last summer”.
             </PaperText>
+
+            <PaperText preset="subheader" as="h3" id="people-and-pets">People & Pets</PaperText>
+            <PaperText preset="body" as="p">
+                Under <b>People & Pets</b> in Collections, select <b>Turn On</b>.
+                Each computer with photos downloads 649 MB and looks through its photos, which can take hours.
+                Everything stays on your computers.
+            </PaperText>
+            <PaperTextList>
+                <li>Open a person or pet and select <b>Add Name</b>. Names are shared between your computers.</li>
+                <li>Give a second group the same name to join them.</li>
+                <li>If a photo isn't of them, right-click it and select <b>This Isn't Mia</b>, with their name.</li>
+                <li>Right-click a person or pet to rename, <b>Remove Name</b> or <b>Hide</b> them. Hidden ones are in <b>Hidden People and Pets…</b>, in the menu at the top of Collections.</li>
+                <li>To get the space back, open that menu and select <b>Turn Off Recognition…</b> This deletes the faces and the names, and keeps your photos.</li>
+            </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="back-up-a-folder">Back up a folder</PaperText>
             <PaperText preset="body" as="p">
