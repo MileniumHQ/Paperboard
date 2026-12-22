@@ -4,7 +4,7 @@ Todos tus archivos en un solo lugar, en tus propias computadoras.
 - **Conecta una unidad** - Las memorias USB y tarjetas SD aparecen en la barra lateral en cuanto las conectas. Expúlsalas desde Drive cuando termines.
 - **Enlaza tus carpetas** - Trae carpetas como Imágenes o Documentos a Drive. Sus archivos se quedan donde están.
 - **Mira qué hay** - Fotos, películas, PDF, documentos y más se muestran como imágenes y se abren en una vista previa.
-- **Todas tus fotos** - Las fotos de todas tus computadoras están en una sola línea de tiempo, según el día en que se tomaron. Reúne en álbumes las que van juntas. Activa la búsqueda para encontrar una describiéndola, como “perro en la playa”.
+- **Todas tus fotos** - Las fotos de todas tus computadoras están en una sola línea de tiempo, según el día en que se tomaron. Colecciones las reúne en álbumes, viajes, lugares y más. Búscalas por fecha o lugar, como “París el verano pasado”. Activa Personas y mascotas para poner nombre a quienes salen, y para encontrar una foto por lo que muestra, como “perro en la playa”.
 - **Todas tus computadoras** - Las unidades, discos y carpetas enlazadas de todas tus computadoras están en una sola barra lateral. Arrastra archivos a una para copiarlos allí.
 - **Mantén el orden** - Crea carpetas, cambia nombres, y arrastra, corta, copia y pega archivos, también de una computadora a otra. Deshacer revierte lo último que hiciste.
 - **Encuentra lo que sea** - Busca en las unidades y carpetas de todas tus computadoras a la vez, revisa lo que abriste hace poco o destaca lo que usas seguido.

@@ -107,14 +107,14 @@ export class Thread<Job, Result> {
     }
 }
 
-/** What a thread's script does with each job; the bytes it answers with are handed over, not copied. */
-export function serveJobs<Job, Result extends { buffer: ArrayBuffer }>(work: (job: Job) => Promise<Result>): void {
+/** What a thread's script does with each job. */
+export function serveJobs<Job, Result>(work: (job: Job) => Promise<Result>): void {
     const port = parentPort;
     if (!port) throw new Error("This works for Drive's service, which starts it.");
     port.on("message", async ({ id, job }: Asked<Job>) => {
         try {
             const result = await work(job);
-            port.postMessage({ id, result } satisfies Answer<Result>, [result.buffer]);
+            port.postMessage({ id, result } satisfies Answer<Result>);
         } catch (err) {
             // the service hears why
             port.postMessage({ id, error: err instanceof Error ? err.message : String(err), about: err instanceof JobError ? err.about : null } satisfies Answer<Result>);

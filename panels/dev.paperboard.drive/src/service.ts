@@ -18,7 +18,7 @@ import { driveBlocks, fileEvent, FILE_EVENTS } from "./blocks";
 import { Albums } from "./lib/albums";
 import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, PHOTOS_AT_ONCE, type BackupRef, type Version } from "./lib/contract";
 import { pathParts, readPiece, within, type Drive } from "./lib/drive";
-import { Descriptions } from "./lib/descriptions";
+import { describeCities } from "./lib/cities";
 import { isPhotoName, readPhotoInfo } from "./lib/photoInfo";
 import { Photos } from "./lib/photos";
 import { SCREEN_EDGE, Tiles, type Pictures } from "./lib/pictures";
@@ -27,8 +27,11 @@ import { Protection } from "./lib/protection";
 import { Recents } from "./lib/recents";
 import { search } from "./lib/search";
 import { Stars } from "./lib/starred";
-import { Vectors } from "./lib/vectors";
 import { following, type Following } from "./lib/following";
+import { People } from "./lib/people";
+import { Recognition } from "./lib/recognition";
+import { Records } from "./lib/records";
+import { DIMENSIONS } from "./lib/searchModel";
 import { CannotTrash, PartlyDone, type Trash } from "./lib/trash";
 import { Thread } from "./lib/thread";
 import { Transfers, type RemoteDrive } from "./lib/transfers";
@@ -46,8 +49,8 @@ const STARRED_FILE = "starred.json";
 /** Which photos are in the places, and the small pictures drawn of them. */
 const PHOTOS_FILE = "photos.json";
 const TILES_FOLDER = "photo-tiles";
-/** Whether search by description is on, and what the photos were described as. */
-const DESCRIPTION_SEARCH_FILE = "description-search.json";
+/** Whether what's in photos is recognized, and what they were described as. */
+const RECOGNITION_FILE = "recognition.json";
 const DESCRIPTIONS_FOLDER = "photo-descriptions";
 /** Which folders are backed up, and how often. */
 const PROTECTED_FILE = "protected.json";
@@ -67,7 +70,8 @@ let albums: Albums | null = null;
 let photos: Photos | null = null;
 let pictures: Pictures | null = null;
 let tiles: Tiles | null = null;
-let descriptions: Descriptions | null = null;
+let people: People | null = null;
+let recognition: Recognition | null = null;
 let follows: Following | null = null;
 /** the searches under way, by the id they were begun with */
 const searches = new Map<string, AbortController>();
@@ -159,6 +163,18 @@ async function followAlbums(change: Promise<boolean>) {
         problemsApi.clear(PANEL_ID, "album");
     } catch (err) {
         if (!albums!.unreadable) problemsApi.report(PANEL_ID, { key: "album", title: t("problems.albumFollow"), message: errorMessage(err) });
+    }
+}
+async function peopleChanged(change: Promise<boolean>) {
+    if (await change) context?.emit("peopleChanged", {});
+}
+/** The same, for the faces that aren't someone's. */
+async function followPeople(change: Promise<boolean>) {
+    try {
+        await peopleChanged(change);
+        problemsApi.clear(PANEL_ID, "person");
+    } catch (err) {
+        if (!people!.unreadable) problemsApi.report(PANEL_ID, { key: "person", title: t("problems.peopleFollow"), message: errorMessage(err) });
     }
 }
 /** A photo's file as it is now, checked, and how its pixels are turned. */
@@ -358,7 +374,7 @@ const calls: CallHandlers<typeof driveContract> = {
     photos: async ({ from }) => (await photos!.list()).slice(from, from + PHOTOS_AT_ONCE),
     photosLook: async () => {
         await photos!.look();
-        descriptions!.update();
+        recognition!.update();
     },
     photoTile: async ({ place, path: file }) => {
         const { full, orientation, of } = await photoAt(place, file);
@@ -368,8 +384,17 @@ const calls: CallHandlers<typeof driveContract> = {
         const { full, orientation } = await photoAt(place, file);
         return { data: Buffer.from(await pictures!.ask({ file: full, shape: "whole", edge: SCREEN_EDGE, orientation })).toString("base64") };
     },
-    descriptionSearchSet: ({ on, changed: at }) => descriptions!.set(on, at),
-    photosDescribed: ({ words }) => descriptions!.find(words),
+    cities: async ({ ids, language }) => describeCities(ids, language),
+    recognitionSet: ({ on, changed: at }) => recognition!.set(on, at),
+    photosDescribed: ({ words }) => recognition!.find(words),
+    photoTopics: () => recognition!.topics(),
+    people: () => people!.list(),
+    personSet: ({ person }) => peopleChanged(people!.set(person)),
+    faceNot: ({ person, ...face }) => peopleChanged(people!.not(face, person)),
+    faceTile: async ({ place, path: file, face }) => {
+        const { full, orientation, of } = await photoAt(place, file);
+        return { data: Buffer.from(await tiles!.get(place, of, full, orientation, { face, box: await people!.boxOf(place, of, face) })).toString("base64") };
+    },
     albums: () => albums!.list(),
     albumAdd: ({ album, place, paths }) => albumsChanged(albums!.add(album, place, paths)),
     albumRemove: ({ album, place, paths }) => albumsChanged(albums!.remove(album, place, paths)),
@@ -502,12 +527,25 @@ export default definePanelService({
         });
         // quiet: said as a problem, as the stars are
         await albums.open().catch(() => {});
+        // built beside this file; a stage or a test runs them from source
+        const script = (name: string) => new URL(`./${name}${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`, import.meta.url);
+        people = new People({
+            dir: data,
+            thread: new Thread(script("groupWorker")),
+            photos: () => photos!.list(),
+            since: () => recognition!.changed,
+            onUnread: (error) => {
+                if (error === null) problemsApi.clear(PANEL_ID, "people");
+                else problemsApi.report(PANEL_ID, { key: "people", title: t("problems.people"), message: error.message });
+            },
+        });
+        // quiet: said as a problem, as the stars are
+        await people.open().catch(() => {});
         follows = following([
             { marks: stars, follow: followStars },
             { marks: albums.photos, follow: followAlbums },
+            { marks: people.nots, follow: followPeople },
         ]);
-        // built beside this file; a stage or a test runs them from source
-        const script = (name: string) => new URL(`./${name}${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`, import.meta.url);
         pictures = new Thread(script("pictureWorker"));
         tiles = new Tiles(path.join(data, TILES_FOLDER), pictures);
         photos = new Photos({
@@ -515,25 +553,28 @@ export default definePanelService({
             here,
             onChange: () => {
                 ctx.emit("photosChanged", {});
-                descriptions!.update();
+                people!.stale();
+                recognition!.update();
             },
             onLooked: async (place, found) => {
                 await (found.length === 0 ? tiles!.forget(place) : tiles!.sweep(place, found));
-                await descriptions!.keep(place, found);
+                await recognition!.keep(place, found);
             },
         });
         await photos.open();
-        descriptions = new Descriptions({
-            file: path.join(data, DESCRIPTION_SEARCH_FILE),
-            vectors: new Vectors(path.join(data, DESCRIPTIONS_FOLDER)),
-            thread: new Thread(script("describeWorker")),
+        recognition = new Recognition({
+            file: path.join(data, RECOGNITION_FILE),
+            descriptions: new Records(path.join(data, DESCRIPTIONS_FOLDER), DIMENSIONS),
+            people,
+            thread: new Thread(script("recognizeWorker")),
             packages: packageApi,
             photos: () => photos!.list(),
             open: ({ place, path: file }) => photoAt(place, file),
-            onChange: (state) => ctx.setState({ descriptionSearch: state }),
+            onChange: (state) => ctx.setState({ recognition: state }),
+            onFound: () => ctx.emit("peopleChanged", {}),
             onLeftover: (error) => {
-                if (error === null) problemsApi.clear(PANEL_ID, "description-search");
-                else problemsApi.report(PANEL_ID, { key: "description-search", title: t("problems.descriptionLeftover"), message: error.message });
+                if (error === null) problemsApi.clear(PANEL_ID, "recognition");
+                else problemsApi.report(PANEL_ID, { key: "recognition", title: t("problems.recognitionLeftover"), message: error.message });
             },
         });
         transfers = new Transfers({
@@ -584,7 +625,7 @@ export default definePanelService({
         });
         await opened.open();
         places = opened;
-        await descriptions.open();
+        await recognition.open();
         protection = new Protection({
             saved: path.join(data, PROTECTED_FILE),
             where: (id) => opened.whereIs(id),

@@ -127,7 +127,7 @@
         "services": [
             {
                 "name": "Hugging Face",
-                "detail": "Downloading the model that searches photos by description, once you turn that on"
+                "detail": "Downloading the models that recognize what's in photos, once you turn that on"
             }
         ],
         "languages": {
@@ -136,7 +136,7 @@
                 "services": [
                     {
                         "name": "Hugging Face",
-                        "detail": "Descargar el modelo que busca fotos por descripción, cuando activas esa búsqueda"
+                        "detail": "Descargar los modelos que reconocen lo que hay en las fotos, cuando activas esa función"
                     }
                 ],
                 "screenshots": [
@@ -177,7 +177,7 @@
                 "services": [
                     {
                         "name": "Hugging Face",
-                        "detail": "Télécharger le modèle qui recherche des photos par description, une fois cette recherche activée"
+                        "detail": "Télécharger les modèles qui reconnaissent ce qu’il y a dans les photos, une fois la fonction activée"
                     }
                 ],
                 "screenshots": [

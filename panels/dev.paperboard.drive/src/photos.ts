@@ -188,9 +188,9 @@ function createTiles() {
     onCleanup(() => urls.clear());
 
     return {
-        /** A photo's tile, until `signal` aborts; it rejects when the photo can't be drawn, or its turn didn't come by then. */
-        async get(photo: PhotoHere, signal: AbortSignal): Promise<string> {
-            const key = `${photo.key}|${photo.modified}|${photo.size}`;
+        /** A photo's tile, or that of a face in it, until `signal` aborts; it rejects when the photo can't be drawn, or its turn didn't come by then. */
+        async get(photo: PhotoHere, signal: AbortSignal, face?: number): Promise<string> {
+            const key = `${photo.key}|${photo.modified}|${photo.size}|${face ?? ""}`;
             const release = urls.hold(key);
             signal.addEventListener("abort", release, { once: true });
             return urls.get(key, async () => {
@@ -207,7 +207,9 @@ function createTiles() {
                 });
                 try {
                     const { computer, place } = placeOf(photo.placeKey);
-                    const { data } = await driveOn(computer).calls.photoTile({ place, path: photo.path });
+                    const { calls } = driveOn(computer);
+                    const at = { place, path: photo.path };
+                    const { data } = await (face === undefined ? calls.photoTile(at) : calls.faceTile({ ...at, face }));
                     return base64Blob(data, "image/jpeg");
                 } finally {
                     running--;

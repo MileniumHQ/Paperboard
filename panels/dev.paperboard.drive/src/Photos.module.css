@@ -1,3 +1,18 @@
+/* where everything but the photos themselves begins and ends: further in on a wide page */
+.photos {
+    --photos-edge: clamp(var(--paper-uigap), 2cqi, var(--paper-uigap-double));
+    outline: none;
+}
+
+/* the last button's words end where the page does, as far as there's room */
+.photos .bar {
+    padding-inline: var(--photos-edge) max(var(--paper-uigap-half), var(--photos-edge) - var(--paper-uigap));
+}
+
+.photos .note {
+    padding-inline: var(--photos-edge);
+}
+
 .space {
     flex: 1;
     min-width: 0;
@@ -15,22 +30,22 @@
     -webkit-touch-callout: none;
 }
 
-.month {
-    padding-bottom: var(--paper-uigap);
+.part {
+    padding-bottom: var(--paper-uigap-sixfourths);
 }
 
-/* the month stays in sight while its photos go by */
-.monthName {
+/* the heading stays in sight while its photos go by */
+.partName {
     display: block;
     position: sticky;
     top: 0;
     z-index: var(--paper-z-sticky);
-    padding: var(--paper-uigap-threefourths) var(--paper-uigap);
+    padding: var(--paper-uigap) var(--photos-edge) var(--paper-uigap-threefourths);
     background: var(--paper-surface);
 }
 
 /* Spanish and French write a month in lowercase, and a heading begins with a capital */
-.monthName::first-letter {
+.partName::first-letter {
     text-transform: uppercase;
 }
 
@@ -151,9 +166,22 @@
     }
 }
 
-.albums {
-    flex: 1;
-    min-height: 0;
-    padding: var(--paper-uigap);
-    overflow-y: auto;
+/* over the photos: what a search could go on with */
+.ideas {
+    display: flex;
+    flex: none;
+    gap: var(--paper-uigap-half);
+    padding: var(--paper-uigap-threefourths) var(--photos-edge);
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
+    overflow-x: auto;
+}
+
+.ideas > * {
+    flex: none;
+}
+
+/* a note over the photos */
+.notice {
+    flex: none;
+    padding: var(--paper-uigap) var(--photos-edge);
 }

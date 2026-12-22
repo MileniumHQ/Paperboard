@@ -71,6 +71,21 @@ export async function drawPixels(photo: Buffer, orientation: number, sizeOf: (wh
     return turn(pixels, width, cut, orientation);
 }
 
+/** An upright picture, drawn smaller. */
+export function shrink({ data, width, height }: Pixels, to: Size): Pixels {
+    const whole = new PhotonImage(data, width, height);
+    try {
+        const small = resize(whole, to.width, to.height, SamplingFilter.Triangle);
+        try {
+            return { data: small.get_raw_pixels(), ...to };
+        } finally {
+            small.free();
+        }
+    } finally {
+        whole.free();
+    }
+}
+
 /** Cuts a part out of a picture and stands it upright, on white where it's see-through: a photo has no see-through. */
 function turn(pixels: Uint8Array, width: number, cut: Size & { x: number; y: number }, orientation: number): Pixels {
     const onSide = orientation >= 5;

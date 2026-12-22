@@ -1,20 +1,22 @@
-// Search by description: it does nothing until it's turned on, describes each
-// photo once, and leaves nothing once it's off. The model itself is too big
+// Recognizing what's in photos: it does nothing until it's turned on, looks at
+// each photo once, and leaves nothing once it's off. The model itself is too big
 // for here, so a small one of the same kind stands in for the parts Drive
 // takes from its files.
 import { describe, expect, onTestFinished, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import * as ort from "onnxruntime-web/wasm";
-import type { DescriptionSearch, Photo } from "../src/lib/contract";
-import { Descriptions, type DescriptionsOptions } from "../src/lib/descriptions";
+import type { Photo, Recognition as RecognitionState } from "../src/lib/contract";
 import { versionKey } from "../src/lib/pictures";
 import { field, numberField } from "../src/lib/protobuf";
+import { Recognition, type RecognitionOptions } from "../src/lib/recognition";
+import { NO_PICTURE, PACKAGES, UNREAD, type RecognizeJob } from "../src/lib/recognizeModels";
+import { Records } from "../src/lib/records";
 import { relevant } from "../src/lib/relevant";
-import { DIMENSIONS, MODEL_PACKAGES, NO_PICTURE, UNREAD, type DescribeJob } from "../src/lib/searchModel";
+import { DIMENSIONS } from "../src/lib/searchModel";
 import { TABLE, TextModel } from "../src/lib/textModel";
 import { JobError, type Thread } from "../src/lib/thread";
-import { Vectors } from "../src/lib/vectors";
+import type { Seen } from "../src/recognizeWorker";
 import { WordPieces } from "../src/lib/wordPieces";
 import { waitFor } from "testkit/wait";
 import { openDrive } from "./helpers/drive";
@@ -82,21 +84,23 @@ test("only what fits the words is found, the best first", () => {
 
 /** Numbers that point one way: two photos of one way are alike. */
 const way = (of: number) => Int8Array.from({ length: DIMENSIONS }, (_, i) => (i === of ? 127 : 0));
-const photoOf = (name: string, taken: number, place = "drive"): Photo => ({ place, path: name, size: 10, modified: 1, taken, width: 800, height: 600 });
+const photoOf = (name: string, taken: number, place = "drive"): Photo => ({ place, path: name, size: 10, modified: 1, taken, width: 800, height: 600, added: 1, at: null, camera: null, kinds: [] });
 
 async function setup(photos: Photo[], saved?: { on: boolean; changed: number; leftover: boolean }) {
     const { outside } = await openDrive();
-    const file = path.join(outside, "search.json");
+    const file = path.join(outside, "recognition.json");
     if (saved) fs.writeFileSync(file, JSON.stringify(saved));
     const dir = path.join(outside, "described");
     const here = { photos };
     const asked: string[] = [];
-    const states: DescriptionSearch[] = [];
+    /** the photos whose faces were kept */
+    const looked: string[] = [];
+    const states: RecognitionState[] = [];
     const installed = new Set<string>();
     const packages: string[] = [];
     let hold: Promise<void> | null = null;
     /** a photo's way is the number in its name */
-    const answers = async (job: DescribeJob) => {
+    const answers = async (job: RecognizeJob) => {
         const about = "photo" in job ? job.photo : job.words;
         asked.push(about);
         await hold;
@@ -104,12 +108,13 @@ async function setup(photos: Photo[], saved?: { on: boolean; changed: number; le
         if (about.includes("broken")) throw new JobError("It holds no picture.", NO_PICTURE);
         if (about.includes("crash")) throw new Error("Out of memory.");
         const numbers = way(Number(/\d+/.exec(about)![0]));
-        return "photo" in job ? numbers : Float32Array.from(numbers);
+        return "photo" in job ? { numbers, faces: [] } : Float32Array.from(numbers);
     };
-    const options: DescriptionsOptions = {
+    const options: RecognitionOptions = {
         file,
-        vectors: new Vectors(dir),
-        thread: { ask: answers, close: async () => {} } as unknown as Thread<DescribeJob, Int8Array | Float32Array>,
+        descriptions: new Records(dir, DIMENSIONS),
+        people: { add: async (_, photo) => void looked.push(photo.path), keep: async () => {}, clear: async () => void looked.splice(0) },
+        thread: { ask: answers, close: async () => {} } as unknown as Thread<RecognizeJob, Seen | Float32Array>,
         packages: {
             isInstalled: async (name) => (packages.push(`ask ${name}`), installed.has(name)),
             download: async (name) => (packages.push(`download ${name}`), installed.add(name), name),
@@ -119,15 +124,16 @@ async function setup(photos: Photo[], saved?: { on: boolean; changed: number; le
         photos: async () => here.photos,
         open: async ({ path: full }) => ({ full, orientation: 1 }),
         onChange: (state) => states.push(state),
+        onFound: () => {},
         onLeftover: () => {},
     };
     const start = async () => {
-        const made = new Descriptions(options);
+        const made = new Recognition(options);
         onTestFinished(() => made.close());
         await made.open();
         return made;
     };
-    const until = async (step: DescriptionSearch["step"], done: number) => {
+    const until = async (step: RecognitionState["step"], done: number) => {
         await waitFor(`${done} photos, ${step}`, () => states.at(-1)?.step === step && states.at(-1)!.done === done);
     };
     const holding = () => {
@@ -135,11 +141,11 @@ async function setup(photos: Photo[], saved?: { on: boolean; changed: number; le
         hold = promise;
         return () => ((hold = null), resolve());
     };
-    return { start, until, asked, states, packages, installed, here, dir, file, holding };
+    return { start, until, asked, looked, states, packages, installed, here, dir, file, holding };
 }
-const names = Object.values(MODEL_PACKAGES).map(({ name }) => name);
+const names = Object.values(PACKAGES).map(({ name }) => name);
 
-describe("Search by description", () => {
+describe("Recognizing photos", () => {
     test("does nothing while it's off: no download, no look at a photo, no answer", async () => {
         const { start, asked, packages, dir } = await setup([photoOf("1.jpg", 1)]);
         const search = await start();
@@ -148,7 +154,7 @@ describe("Search by description", () => {
         expect({ asked, packages, there: fs.existsSync(dir) }).toEqual({ asked: [], packages: [], there: false });
     });
 
-    test("turned on, it describes the last photos taken first, each once, and finds them", async () => {
+    test("turned on, it looks at the last photos taken first, each once, and finds them", async () => {
         const { start, until, asked, here, packages } = await setup([photoOf("1.jpg", 1), photoOf("2.jpg", 3), photoOf("2 too.jpg", 2, "disk")]);
         const search = await start();
         await search.set(true, 1);
@@ -200,7 +206,7 @@ describe("Search by description", () => {
     });
 
     test("turned off part-way, it stops and leaves nothing; the last change wins", async () => {
-        const { start, asked, states, installed, dir, file, holding, until } = await setup([photoOf("2.jpg", 2), photoOf("1.jpg", 1)]);
+        const { start, asked, looked, states, installed, dir, file, holding, until } = await setup([photoOf("2.jpg", 2), photoOf("1.jpg", 1)]);
         const search = await start();
         const release = holding();
         await search.set(true, 5);
@@ -209,7 +215,7 @@ describe("Search by description", () => {
         release();
         await waitFor("what was made to go", () => !JSON.parse(fs.readFileSync(file, "utf8")).leftover);
         expect(asked).toEqual(["2.jpg"]);
-        expect({ installed: [...installed], there: fs.existsSync(dir), on: states.at(-1)!.on }).toEqual({ installed: [], there: false, on: false });
+        expect({ installed: [...installed], looked, there: fs.existsSync(dir), on: states.at(-1)!.on }).toEqual({ installed: [], looked: [], there: false, on: false });
         // a page that was away says what was true before
         await search.set(true, 5);
         expect(states.at(-1)!.on).toBe(false);
@@ -220,13 +226,14 @@ describe("Search by description", () => {
 
 test("a description cut short by a stop is written over, and the ones before it stay", async () => {
     const { outside } = await openDrive();
-    const vectors = new Vectors(outside);
+    const records = new Records(outside, DIMENSIONS);
     const [one, two] = [photoOf("1.jpg", 1), photoOf("2.jpg", 2)].map(versionKey) as [string, string];
-    await vectors.add("drive", one, way(1));
+    const bytes = (of: number) => new Uint8Array(way(of).buffer);
+    await records.add("drive", one, [bytes(1)]);
     const [file] = fs.readdirSync(outside).map((name) => path.join(outside, name)).filter((name) => fs.statSync(name).isFile());
     fs.appendFileSync(file!, "half of one");
-    await vectors.add("drive", two, way(2));
-    const all = await vectors.all("drive");
+    await records.add("drive", two, [bytes(2)]);
+    const all = await records.all("drive");
     expect([...all.keys()]).toEqual([one, two]);
-    expect([...all.get(two)!]).toEqual([...way(2)]);
+    expect(Buffer.from(bytes(2)).equals(all.get(two)![0]!)).toBe(true);
 });

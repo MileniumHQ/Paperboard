@@ -330,7 +330,18 @@
         "add": "Add to Starred"
     },
     "photos": {
-        "all": "All Photos",
+        "all": "Library",
+        "search": "Search photos",
+        "searchWithKey": "Search photos ({key})",
+        "searchHint": "Dates, places, albums…",
+        "searchHintAll": "People, places, dates, things…",
+        // read aloud for a row of searches to try
+        "ideas": "Suggestions",
+        // a search to try: words the search understands as a date
+        "lastSummer": "last summer",
+        "none": "No photos like that",
+        "noneNote": "Try other words.",
+        "noneYet": "Your photos are still being looked through.",
         "select": "Select",
         "choose": "Select photos",
         "selected": {
@@ -350,39 +361,90 @@
         // read aloud for a photo: its file name and the day it was taken
         "tile": "{name}, {date}",
         "taken": "Taken",
+        "place": "Place",
+        "camera": "Camera",
         "dimensions": "Dimensions",
         "pixels": "{width} × {height}"
     },
-    // finding photos by describing what's in them
-    "describe": {
-        "label": "Search photos",
-        "labelWithKey": "Search photos ({key})",
-        "placeholder": "Describe a photo",
-        "more": "Search options",
-        "offer": "Search by description",
-        // {size} is already written out, such as "517 MB"
-        "offerNote": "Describe a photo, like “dog on a beach”, to find it. Each computer with photos downloads {size}, then looks through them, which can take hours. Everything stays on your computers.",
+    // finding out who and what is in photos, on the computers they're on
+    "recognize": {
+        "offer": "Find people, pets and anything else",
+        // {size} is already written out, such as "681 MB"
+        "offerNote": "Drive can put the faces in your photos together, so you can name them, and find a photo by what’s in it, like “dog on a beach”. Each computer with photos downloads {size}, then looks through them, which can take hours. Everything stays on your computers.",
         "turnOn": "Turn On",
-        "turnOff": "Turn Off Search by Description…",
-        "turnOffTitle": "Turn off search by description?",
-        "turnOffNote": "Each computer gets {size} back. To search again later, your photos have to be looked through again.",
+        "options": "People, pets and search options",
+        "turnOff": "Turn Off Recognition…",
+        "turnOffTitle": "Turn off recognition?",
+        "turnOffNote": "The faces Drive found and the names you gave are deleted, search stops finding what’s in a photo, and each computer gets {size} back. Your photos stay.",
         "turnOffShort": "Turn Off",
-        "onFailed": "Couldn't turn on search by description everywhere",
-        "offFailed": "Couldn't turn off search by description everywhere",
-        "failed": "Some photos can't be searched",
+        "onFailed": "Couldn't turn this on everywhere",
+        "offFailed": "Couldn't turn this off everywhere",
+        "failed": "Some photos can't be looked through",
         "downloading": "Downloading: {percent}%",
-        // {done} is how many of the photos can be found so far
-        "describing": {
+        // {done} is how many of the photos have been looked at so far
+        "looking": {
             "one": "{done} of {count} photo looked through",
             "other": "{done} of {count} photos looked through"
-        },
-        "none": "No photos like that",
-        "noneNote": "Try other words.",
-        "noneYet": "Your photos are still being looked through."
+        }
+    },
+    // what photos make up by themselves
+    "collections": {
+        "label": "Collections",
+        "days": "Recent Days",
+        "trips": "Trips",
+        "places": "Places",
+        "more": "More",
+        "seeAll": "See All",
+        "options": "Options",
+        "added": "Recently Added",
+        // photos there are more than once
+        "copies": "Duplicates",
+        "selectExtra": "Select Extras",
+        // the name of a trip, after the two cities it was to
+        "twoCities": "{one} & {other}",
+        "citiesFailed": "Couldn't look up where photos were taken"
+    },
+    // kinds of photo, by how they were taken
+    "kinds": {
+        "label": "Media Types",
+        "selfies": "Selfies",
+        "portraits": "Portraits",
+        "panoramas": "Panoramas",
+        "screenshots": "Screenshots"
+    },
+    // what photos show
+    "topics": {
+        "receipts": "Receipts",
+        "documents": "Documents",
+        "handwriting": "Handwriting",
+        "illustrations": "Illustrations",
+        "qrCodes": "QR Codes",
+        "maps": "Maps"
+    },
+    "people": {
+        "label": "People & Pets",
+        // read aloud for one without a name
+        "someone": "Someone",
+        "aPet": "A pet",
+        "addName": "Add Name",
+        "nameTitle": "Who is this?",
+        "namePetTitle": "Which pet is this?",
+        "renameTitle": "Rename",
+        "name": "Name",
+        "save": "Save",
+        // read aloud for a list of those who have a name
+        "sameAs": "Someone with a name",
+        "notThem": "This Isn’t {name}",
+        "unname": "Remove Name",
+        "hide": "Hide",
+        "hiddenItem": "Hidden People and Pets…",
+        "hiddenTitle": "Hidden people and pets",
+        "show": "Show",
+        "saveFailed": "Couldn't save a name everywhere",
+        "notFailed": "Couldn't take photos away from “{name}”"
     },
     "albums": {
         "label": "Albums",
-        "empty": "No albums yet",
         "emptyNote": "Select photos, then add them to a new album.",
         "add": "Add to Album…",
         "addTitle": {
@@ -392,7 +454,6 @@
         "new": "New album",
         "create": "Create",
         "name": "Album name",
-        "more": "Album options",
         "remove": "Remove from Album",
         "renameTitle": "Rename album",
         "delete": "Delete Album",
@@ -537,12 +598,14 @@
     "problems": {
         "starFollow": "Drive couldn't keep a star with its file",
         "albumFollow": "Drive couldn't keep an album with its photos",
-        "descriptionLeftover": "Drive can't delete what search by description left",
+        "peopleFollow": "Drive couldn't keep who isn't in a photo with it",
+        "recognitionLeftover": "Drive can't delete what it made to find people and things in photos",
         "blocks": "Blocks didn't hear something change in Drive",
         "trashSweep": "Drive can't clear what is old from the trash",
         "trashRead": "Drive can't read a disk's trash",
         "starred": "Drive can't read your starred files",
         "albums": "Drive can't read your albums",
+        "people": "Drive can't read the names you gave people and pets",
         "listening": "Drive can't tell whether a flow listens for files",
         "look": "Drive can't see which disks are plugged in",
         "space": "Drive can't read how much space is left",
@@ -647,6 +710,9 @@
         "recentsCannotRead": "Drive can't read its recent files ({file}): {error}",
         "recentsUnreadIn": "The recent files in {file} can't be read: {error}",
         "notPhoto": "“{name}” isn't a photo Drive can show.",
+        "noFace": "No face was found there in “{name}”.",
+        "peopleCannotRead": "Drive can't read the names of people and pets ({file}): {error}",
+        "peopleUnreadIn": "The people and pets in {file} can't be read: {error}",
         "albumsCannotRead": "Drive can't read its albums ({file}): {error}",
         "albumsUnreadIn": "The albums in {file} can't be read: {error}",
         "albumDeleted": "The album “{name}” was deleted.",

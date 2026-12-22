@@ -6,10 +6,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { initPhoton, PhotonImage } from "@cf-wasm/photon/others";
-import type { AlbumInfo } from "../src/lib/contract";
+import { wallClock, type AlbumInfo } from "../src/lib/contract";
 import { Albums } from "../src/lib/albums";
 import { following } from "../src/lib/following";
-import { dateInName, readPhotoInfo, wallClock } from "../src/lib/photoInfo";
+import { dateInName, kindsOf, readPhotoInfo } from "../src/lib/photoInfo";
 import { Photos } from "../src/lib/photos";
 import { Tiles, type Pictures } from "../src/lib/pictures";
 import { Thread } from "../src/lib/thread";
@@ -18,6 +18,8 @@ import { openDrive } from "./helpers/drive";
 /** 128×64, red on the left and blue on the right, taken 2024-07-19 18:04:55. */
 const HEIC = Buffer.from("AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAZRtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAADRpbG9jAAAAAERAAAIAAQAAAAABuAABAAAAAAAAACgAAgAAAAAB4AABAAAAAAAAAFAAAAA4aWluZgAAAAAAAgAAABVpbmZlAgAAAAABAABodmMxAAAAABVpbmZlAgAAAQACAABFeGlmAAAAAA5waXRtAAAAAAABAAAA02lwcnAAAAC0aXBjbwAAAHVodmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAoQgEBA3AAAAMAkAAAAwAAAwAeoBAgQWW6kkprmwIAAAMAMgAAAwACEGIAAQAHRAHBcrAiQAAAABNjb2xybmNseAABAA0ABoAAAAAUaXNwZQAAAAAAAACAAAAAQAAAABBwaXhpAAAAAAMICAgAAAAXaXBtYQAAAAAAAAABAAEEgQIDBAAAABppcmVmAAAAAAAAAA5jZHNjAAIAAQABAAAAgG1kYXQAAAAkKAGvGYD3fIU3//ihh/5rWv+uwV4rWu//3Ha1+ts1/4a4UayYAAAAAElJKgAIAAAAAgASAQMAAQAAAAEAAABphwQAAQAAACYAAAAAAAAAAQADkAIAFAAAADgAAAAAAAAAMjAyNDowNzoxOSAxODowNDo1NQA=", "base64");
 const TAKEN = Date.UTC(2024, 6, 19, 18, 4, 55);
+/** what a file that says nothing more says */
+const PLAIN = { at: null, camera: null, kinds: [] };
 
 type Color = [number, number, number, number?];
 const RED: Color = [255, 0, 0];
@@ -41,24 +43,37 @@ function png(width: number, height: number, at: (x: number, y: number) => Color 
     return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-/** EXIF as a camera writes it, in either byte order. */
-function exif({ orientation = 1, taken = "", big = false }): Buffer {
-    const tiff = Buffer.alloc(76);
+type Tag = [id: number, value: number | string | [number, number][]];
+/** EXIF as a camera writes it, in either byte order: numbers, texts and fractions, in three lists. */
+function exif({ orientation = 1, taken = "", big = false, main = [], more = [], gps = [] }: { orientation?: number; taken?: string; big?: boolean; main?: Tag[]; more?: Tag[]; gps?: Tag[] }): Buffer {
+    const tiff = Buffer.alloc(2048);
     const u16 = (value: number, at: number) => (big ? tiff.writeUInt16BE(value, at) : tiff.writeUInt16LE(value, at));
     const u32 = (value: number, at: number) => (big ? tiff.writeUInt32BE(value, at) : tiff.writeUInt32LE(value, at));
-    const tag = (at: number, id: number, type: number, count: number) => (u16(id, at), u16(type, at + 2), u32(count, at + 4));
+    let end = 1024;
+    const list = (at: number, tags: Tag[]) => {
+        u16(tags.length, at);
+        tags.forEach(([id, value], i) => {
+            const tag = at + 2 + i * 12;
+            u16(id, tag);
+            if (typeof value === "number") return void (u16(3, tag + 2), u32(1, tag + 4), u16(value, tag + 8));
+            const isText = typeof value === "string";
+            const [count, bytes] = isText ? [value.length + 1, value.length + 1] : [value.length, value.length * 8];
+            u16(isText ? 2 : 5, tag + 2);
+            u32(count, tag + 4);
+            const to = bytes <= 4 ? tag + 8 : end;
+            if (bytes > 4) (u32(end, tag + 8), (end += bytes));
+            if (isText) tiff.write(value, to, "latin1");
+            else value.forEach(([over, under], j) => (u32(over, to + j * 8), u32(under, to + j * 8 + 4)));
+        });
+    };
     tiff.write(big ? "MM" : "II", 0, "latin1");
     u16(42, 2);
     u32(8, 4);
-    u16(2, 8);
-    tag(10, 0x0112, 3, 1);
-    u16(orientation, 18);
-    tag(22, 0x8769, 4, 1);
-    u32(38, 30);
-    u16(1, 38);
-    tag(40, 0x9003, 2, 20);
-    u32(56, 48);
-    tiff.write(taken, 56, "latin1");
+    list(8, [[0x0112, orientation], [0x8769, 0], [0x8825, 0], ...main]);
+    u32(256, 8 + 2 + 12 + 8);
+    u32(640, 8 + 2 + 24 + 8);
+    list(256, [[0x9003, taken], ...more]);
+    list(640, gps);
     return tiff;
 }
 
@@ -95,18 +110,51 @@ describe("What a photo says of itself", () => {
         const { put } = await openDrive();
         const plain = await openPictures().ask({ file: put("a.png", png(64, 32)), shape: "whole", edge: 64, orientation: 1 });
         const file = put("a.jpg", withExif(plain, exif({ orientation: 6, taken: "2024:07:19 18:04:55" })));
-        expect(await readPhotoInfo(file)).toEqual({ taken: TAKEN, width: 32, height: 64, orientation: 6 });
+        expect(await readPhotoInfo(file)).toEqual({ taken: TAKEN, width: 32, height: 64, orientation: 6, ...PLAIN });
         put("a.jpg", withExif(plain, exif({ orientation: 3, taken: "2024:07:19 18:04:55", big: true })));
-        expect(await readPhotoInfo(file)).toEqual({ taken: TAKEN, width: 64, height: 32, orientation: 3 });
+        expect(await readPhotoInfo(file)).toEqual({ taken: TAKEN, width: 64, height: 32, orientation: 3, ...PLAIN });
         // a camera whose clock was never set
         put("a.jpg", withExif(plain, exif({ taken: "0000:00:00 00:00:00" })));
-        expect(await readPhotoInfo(file)).toEqual({ taken: null, width: 64, height: 32, orientation: 1 });
+        expect(await readPhotoInfo(file)).toEqual({ taken: null, width: 64, height: 32, orientation: 1, ...PLAIN });
     });
 
     test("a phone's HEIC has them too, and a PNG its size", async () => {
         const { put } = await openDrive();
-        expect(await readPhotoInfo(put("a.heic", HEIC))).toEqual({ taken: TAKEN, width: 128, height: 64, orientation: 1 });
-        expect(await readPhotoInfo(put("a.png", png(5, 7)))).toEqual({ taken: null, width: 5, height: 7, orientation: 1 });
+        expect(await readPhotoInfo(put("a.heic", HEIC))).toEqual({ taken: TAKEN, width: 128, height: 64, orientation: 1, ...PLAIN });
+        expect(await readPhotoInfo(put("a.png", png(5, 7)))).toEqual({ taken: null, width: 5, height: 7, orientation: 1, ...PLAIN });
+    });
+
+    test("a phone says where it was, what it is, and which of its ways it took the photo", async () => {
+        const { put } = await openDrive();
+        const plain = await openPictures().ask({ file: put("a.png", png(64, 32)), shape: "whole", edge: 64, orientation: 1 });
+        const read = async (more: Parameters<typeof exif>[0]) => (await readPhotoInfo(put("a.jpg", withExif(plain, exif(more)))))!;
+        const at = (ns: string, ew: string): Tag[] => [[1, ns], [2, [[33, 1], [51, 1], [3000, 100]]], [3, ew], [4, [[151, 1], [12, 1], [0, 1]]]];
+        for (const big of [false, true]) {
+            const sydney = await read({ big, main: [[0x010f, "Apple"], [0x0110, "iPhone 15 Pro"]], more: [[0xa401, 8], [0xa434, "iPhone 15 Pro front camera 2.69mm f/1.9"]], gps: at("S", "E") });
+            expect(sydney.at!.latitude).toBeCloseTo(-33.8583, 3);
+            expect(sydney.at!.longitude).toBeCloseTo(151.2, 3);
+            expect(sydney).toMatchObject({ camera: "iPhone 15 Pro", kinds: ["selfie", "portrait"] });
+        }
+        expect((await read({ gps: at("N", "W") })).at!.longitude).toBeCloseTo(-151.2, 3);
+        // a phone that didn't know where it was
+        expect((await read({ gps: [[1, "N"], [2, [[0, 1], [0, 1], [0, 1]]], [3, "E"], [4, [[0, 1], [0, 1], [0, 1]]]] })).at).toBeNull();
+        expect((await read({ gps: [[1, "N"], [2, [[0, 0], [0, 0], [0, 0]]], [3, "E"], [4, [[0, 0], [0, 0], [0, 0]]]] })).at).toBeNull();
+        expect((await read({ main: [[0x010f, "samsung"], [0x0110, "SM-S918B"]] })).camera).toBe("samsung SM-S918B");
+        expect((await read({ main: [[0x010f, "NIKON CORPORATION"], [0x0110, "NIKON Z 6"]] })).camera).toBe("NIKON Z 6");
+        expect((await read({ more: [[0x9286, "ASCII\0\0\0Screenshot"]] })).kinds).toEqual(["screenshot"]);
+    });
+
+    test("a name, a folder and a shape say what kind of photo it is", () => {
+        const kinds = (file: string, width = 4000, height = 3000) => kindsOf(file, { kinds: [], width, height }).join();
+        expect(kinds("Pictures/Screenshots/one.png")).toBe("screenshot");
+        expect(kinds("Screenshot_20240719-180455.png", 1080, 9000)).toBe("screenshot");
+        expect(kinds("Capture d’écran 2024-07-19 à 18.04.55.png")).toBe("screenshot");
+        expect(kinds("Captura de pantalla (3).png")).toBe("screenshot");
+        expect(kinds("screenshotting tips.jpg")).toBe("");
+        expect(kinds("PXL_20240719_180455123.PORTRAIT.jpg")).toBe("portrait");
+        expect(kinds("PXL_20240719_180455123.PANO.jpg")).toBe("panorama");
+        expect(kinds("a.jpg", 9000, 2500)).toBe("panorama");
+        expect(kinds("a.jpg", 3840, 1620)).toBe("");
     });
 
     test("a file that isn't the picture its name says is none, wherever it's cut off", async () => {

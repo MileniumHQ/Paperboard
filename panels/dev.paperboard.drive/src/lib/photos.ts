@@ -6,9 +6,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
-import { baseOf, parentOf, type Photo } from "./contract";
+import { nearestCity } from "./cities";
+import { baseOf, parentOf, wallClock, type Photo } from "./contract";
 import type { Drive } from "./drive";
-import { dateInName, isPhotoName, readPhotoInfo, wallClock, type PhotoInfo } from "./photoInfo";
+import { dateInName, isPhotoName, kindsOf, readPhotoInfo, type PhotoInfo } from "./photoInfo";
 
 /** Smaller than this on its shorter side is an icon or a texture, not a photo. */
 const SMALLEST = 320;
@@ -21,12 +22,16 @@ const FORGOTTEN_MS = 90 * 24 * 60 * 60_000;
 /** folders of other programs' files, whose pictures aren't anyone's photos */
 const NOT_PHOTOS = new Set(["node_modules", "__pycache__", "$RECYCLE.BIN", "System Volume Information"]);
 
+type KnownPhoto = Omit<PhotoInfo, "at"> & Pick<Photo, "taken" | "added" | "at">;
+
 /** What is known of a file with a photo's name; `photo` is null for one that isn't one. */
 interface Known {
     size: number;
     modified: number;
-    photo: (PhotoInfo & { taken: number }) | null;
+    photo: KnownPhoto | null;
 }
+const photoOf = (place: string, file: string, size: number, modified: number, { orientation: _, ...photo }: KnownPhoto): Photo => ({ place, path: file, size, modified, ...photo });
+
 interface PlacePhotos {
     /** when it was last looked through */
     seen: number;
@@ -35,8 +40,10 @@ interface PlacePhotos {
     folders: Set<string> | null;
 }
 
+/** Goes up when more is read of a photo, or the cities change: all are read again then. */
+const VERSION = 1;
 interface Saved {
-    version: 1;
+    version: typeof VERSION;
     places: { id: string; seen: number; files: [string, Known][] }[];
 }
 
@@ -66,7 +73,7 @@ export class Photos {
     async open(): Promise<void> {
         try {
             const saved = JSON.parse(await fs.promises.readFile(this.options.file, "utf8")) as Saved;
-            if (saved.version !== 1) return;
+            if (saved.version !== VERSION) return;
             for (const { id, seen, files } of saved.places) this.places.set(id, { seen, files: new Map(files), folders: null });
         } catch (err) {
             this.places.clear();
@@ -78,13 +85,13 @@ export class Photos {
     /** The photos of the places that are here, the last one taken first. */
     async list(): Promise<Photo[]> {
         const photos = (await this.options.here()).flatMap(({ place }) =>
-            [...(this.places.get(place)?.files ?? [])].flatMap(([file, { size, modified, photo }]) => (photo ? [{ place, path: file, size, modified, taken: photo.taken, width: photo.width, height: photo.height }] : [])),
+            [...(this.places.get(place)?.files ?? [])].flatMap(([file, { size, modified, photo }]) => (photo ? [photoOf(place, file, size, modified, photo)] : [])),
         );
         return photos.sort((a, b) => b.taken - a.taken || (a.path < b.path ? -1 : 1));
     }
 
     /** One photo, as it's known; null for a file that isn't one. */
-    known(place: string, file: string): (PhotoInfo & { size: number; modified: number }) | null {
+    known(place: string, file: string): (KnownPhoto & { size: number; modified: number }) | null {
         const known = this.places.get(place)?.files.get(file);
         return known?.photo ? { ...known.photo, size: known.size, modified: known.modified } : null;
     }
@@ -149,7 +156,7 @@ export class Photos {
     }
 
     private save(): Promise<void> {
-        const saved: Saved = { version: 1, places: [...this.places].map(([id, { seen, files }]) => ({ id, seen, files: [...files] })) };
+        const saved: Saved = { version: VERSION, places: [...this.places].map(([id, { seen, files }]) => ({ id, seen, files: [...files] })) };
         return writeFileAtomic(this.options.file, JSON.stringify(saved));
     }
 
@@ -233,7 +240,7 @@ export class Photos {
                     if (!st.isFile()) continue;
                     if (known && known.size === st.size && known.modified === st.mtimeMs) continue;
                     const info = await readPhotoInfo(full);
-                    const photo = info && Math.min(info.width, info.height) >= SMALLEST ? { ...info, taken: info.taken ?? dateInName(baseOf(file)) ?? wallClock(st.mtimeMs) } : null;
+                    const photo = info && Math.min(info.width, info.height) >= SMALLEST ? knownPhoto(file, st, info) : null;
                     of.files.set(file, { size: st.size, modified: st.mtimeMs, photo });
                     if (photo || known?.photo) any = true;
                 } catch (err) {
@@ -247,3 +254,12 @@ export class Photos {
         return any;
     }
 }
+
+const knownPhoto = (file: string, { mtimeMs, birthtimeMs }: fs.Stats, info: PhotoInfo): KnownPhoto => ({
+    ...info,
+    taken: info.taken ?? dateInName(baseOf(file)) ?? wallClock(mtimeMs),
+    // some disks don't keep when a file came
+    added: birthtimeMs || mtimeMs,
+    at: info.at && { ...info.at, city: nearestCity(info.at.latitude, info.at.longitude) },
+    kinds: kindsOf(file, info),
+});

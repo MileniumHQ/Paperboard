@@ -90,6 +90,9 @@ const starred = shape.object({
 });
 export type Starred = Infer<typeof starred>;
 
+/** A moment as a clock on this wall shows it, were that clock on UTC: what a photo's `taken` is said in. */
+export const wallClock = (ms: number) => ms - new Date(ms).getTimezoneOffset() * 60_000;
+
 /** A photo in one of a computer's places. */
 const photo = shape.object({
     place: shape.text(),
@@ -100,6 +103,12 @@ const photo = shape.object({
     taken: shape.number(),
     width: shape.number(),
     height: shape.number(),
+    /** when it came to this computer, in ms since the epoch */
+    added: shape.number(),
+    /** where it was taken, and the city that's in or near (`cities` says which that is) */
+    at: shape.nullable(shape.object({ latitude: shape.number(), longitude: shape.number(), city: shape.nullable(shape.number()) })),
+    camera: shape.nullable(shape.text()),
+    kinds: shape.list(shape.oneOf("screenshot", "selfie", "portrait", "panorama")),
 });
 export type Photo = Infer<typeof photo>;
 
@@ -119,21 +128,68 @@ export type AlbumInfo = Infer<typeof album>;
 const albumPart = shape.object({ ...albumInfo, photos: shape.list(shape.object({ place: shape.text(), path: shape.text() })) });
 export type AlbumPart = Infer<typeof albumPart>;
 
-/** Search by description on one computer: whether it's on and when that last changed, and how far it is. */
-const descriptionSearch = shape.object({
+/** Recognizing what's in photos, on one computer: whether it's on and when that last changed, and how far it is. */
+const recognition = shape.object({
     on: shape.boolean(),
     changed: shape.number(),
-    step: shape.oneOf("downloading", "describing", "ready", "failed"),
+    step: shape.oneOf("downloading", "looking", "ready", "failed"),
     /** bytes while it downloads, photos otherwise */
     done: shape.number(),
     total: shape.number(),
     /** why it failed */
     error: shape.nullable(shape.text()),
 });
-export type DescriptionSearch = Infer<typeof descriptionSearch>;
+export type Recognition = Infer<typeof recognition>;
 /** A photo a description finds, and how near it is to the words: the same on every computer. */
 const photoScore = shape.object({ place: shape.text(), path: shape.text(), score: shape.number() });
 export type PhotoScore = Infer<typeof photoScore>;
+
+const faceKind = shape.oneOf("person", "cat", "dog");
+/** Someone who was given a name, or hidden: what's known of them, and when that last changed. Every computer keeps them all. */
+const person = shape.object({
+    id: shape.text(),
+    kind: faceKind,
+    /** empty for one that was only hidden */
+    name: shape.text(),
+    hidden: shape.boolean(),
+    changed: shape.number(),
+    /** they're nobody any more: their name was taken away, or they went into another */
+    deleted: shape.boolean(),
+    /** a few of their faces as numbers, base64: any computer finds them among its own by these */
+    examples: shape.list(shape.text()),
+});
+export type Person = Infer<typeof person>;
+/** One face among those in a photo. */
+const faceAt = { place: shape.text(), path: shape.text(), face: shape.number() };
+const faceShape = shape.object(faceAt);
+export type FaceAt = Infer<typeof faceShape>;
+/** Faces on one computer that are one person's or animal's. */
+const faceGroup = shape.object({
+    /** the person's; null while they have no name */
+    person: shape.nullable(shape.text()),
+    kind: faceKind,
+    examples: shape.list(shape.text()),
+    /** the one that shows them best, and how well, from 0 to 1 */
+    cover: shape.object({ ...faceAt, sure: shape.number() }),
+    faces: shape.list(faceShape),
+});
+export type FaceGroup = Infer<typeof faceGroup>;
+
+/** What a photo can be found under for what it shows. */
+export const TOPICS = ["receipts", "documents", "handwriting", "illustrations", "qrCodes", "maps"] as const;
+export type Topic = (typeof TOPICS)[number];
+
+/** A city photos were taken in or near, in the language asked for. */
+const city = shape.object({
+    id: shape.number(),
+    name: shape.text(),
+    region: shape.text(),
+    /** its two-letter code */
+    country: shape.text(),
+    /** its other spellings, for a search */
+    also: shape.list(shape.text()),
+});
+export type City = Infer<typeof city>;
 
 /** One thing in a folder as it is, for copying it elsewhere: a link in it is a link. */
 const part = shape.object({
@@ -242,8 +298,8 @@ const byId = inPlace({ id: shape.text() });
 
 export const driveContract = defineContract(PANEL_ID, {
     state: {
-        shape: shape.object({ places: shape.list(place), transfers: shape.list(transfer), protected: shape.list(protectedFolder), descriptionSearch }),
-        initial: { places: [], transfers: [], protected: [], descriptionSearch: { on: false, changed: 0, step: "ready", done: 0, total: 0, error: null } },
+        shape: shape.object({ places: shape.list(place), transfers: shape.list(transfer), protected: shape.list(protectedFolder), recognition }),
+        initial: { places: [], transfers: [], protected: [], recognition: { on: false, changed: 0, step: "ready", done: 0, total: 0, error: null } },
     },
     calls: {
         /** links a folder on this computer into Drive; the place it is now */
@@ -287,10 +343,22 @@ export const driveContract = defineContract(PANEL_ID, {
         photoTile: { input: at, output: shape.object({ data: shape.text() }), timeoutMs: null },
         /** a photo as a JPEG no bigger than a big screen, base64: for one a browser can't draw */
         photoScreen: { input: at, output: shape.object({ data: shape.text() }), timeoutMs: null },
-        /** turns search by description on or off, unless that changed later than `changed` */
-        descriptionSearchSet: { input: shape.object({ on: shape.boolean(), changed: shape.number() }), output: shape.nothing() },
+        /** the cities photos say they were taken in */
+        cities: { input: shape.object({ ids: shape.list(shape.number()), language: shape.oneOf("en", "es", "fr") }), output: shape.list(city) },
+        /** turns recognizing what's in photos on or off, unless that changed later than `changed` */
+        recognitionSet: { input: shape.object({ on: shape.boolean(), changed: shape.number() }), output: shape.nothing() },
         /** the photos described so far that are nearest to some words, the nearest first */
         photosDescribed: { input: shape.object({ words: shape.text() }), output: shape.list(photoScore), timeoutMs: null },
+        /** the photos looked at so far that show each topic */
+        photoTopics: { output: shape.list(shape.object({ topic: shape.oneOf(...TOPICS), photos: shape.list(shape.object({ place: shape.text(), path: shape.text() })) })), timeoutMs: null },
+        /** the people and pets of this computer's photos so far, and everyone it knows the name of */
+        people: { output: shape.object({ persons: shape.list(person), groups: shape.list(faceGroup) }), timeoutMs: null },
+        /** what a person is now, unless this computer knows of a later change */
+        personSet: { input: shape.object({ person }), output: shape.nothing() },
+        /** a face isn't this person's, whatever it looks like */
+        faceNot: { input: shape.object({ ...faceAt, person: shape.text() }), output: shape.nothing() },
+        /** a small square around a face, as a base64 JPEG */
+        faceTile: { input: shape.object(faceAt), output: shape.object({ data: shape.text() }), timeoutMs: null },
         /** the albums this computer knows of, and which of its photos are in each */
         albums: { output: shape.list(albumPart) },
         /** puts photos of a place in an album */
@@ -397,6 +465,8 @@ export const driveContract = defineContract(PANEL_ID, {
         /** photos were found, or went */
         photosChanged: shape.object({}),
         albumsChanged: shape.object({}),
+        /** faces were found or went, or someone got a name */
+        peopleChanged: shape.object({}),
         /** something went in the trash, or left it */
         trashChanged: shape.object({}),
         /** a transfer ended well: where each of its files is now, in the order they were asked for, and how many links in them couldn't be made there */

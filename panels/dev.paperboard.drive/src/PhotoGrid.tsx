@@ -1,6 +1,7 @@
-// Photos as squares under the month they were taken in, or in one run. A timeline can hold
-// tens of thousands: only the rows near the screen are drawn, and the rest
-// hold their place with a shape of the same proportions.
+// Photos as squares, under the month they were taken in or another heading, or
+// in one run. A timeline can hold tens of thousands: only the rows near the
+// screen are drawn, and the rest hold their place with a shape of the same
+// proportions.
 import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { cx, PaperIcon, PaperText } from "@mileniumhq/paperui";
 import { currentLanguage } from "@mileniumhq/paperapi/strings";
@@ -19,11 +20,19 @@ const MOST_COLUMNS = 16;
 /** A date is the clock's where it was taken, kept as if that were UTC. */
 export const takenText = (taken: number, options: Intl.DateTimeFormatOptions) => new Date(taken).toLocaleString(currentLanguage(), { ...options, timeZone: "UTC" });
 
-interface Month {
+interface Part {
     /** its first photo's place among them all */
     from: number;
+    name: string | null;
     photos: readonly PhotoHere[];
 }
+
+/** What a run of photos is under: photos next to each other with the same key are under one heading. */
+export interface Heading {
+    key: string;
+    name: () => string;
+}
+export const byMonth = (photo: PhotoHere): Heading => ({ key: new Date(photo.taken).toISOString().slice(0, -17), name: () => takenText(photo.taken, { month: "long", year: "numeric" }) });
 
 export interface PhotoGridRef {
     focus(): void;
@@ -36,9 +45,9 @@ export interface PhotoGridRef {
 
 export interface PhotoGridProps {
     label: string;
-    /** the last one taken first, when they're `byMonth` */
     photos: readonly PhotoHere[];
-    byMonth: boolean;
+    /** the heading each is under; without it they're one run */
+    heading?: (photo: PhotoHere) => Heading;
     tiles: PhotosHere["tiles"];
     selected: ReadonlySet<string>;
     /** a press chooses a photo instead of opening it */
@@ -53,12 +62,13 @@ export interface PhotoGridProps {
 export default function PhotoGrid(props: PhotoGridProps) {
     let scroller!: HTMLDivElement;
     const [columns, setColumns] = createSignal(4);
-    const months = createMemo((): Month[] => {
-        if (!props.byMonth) return props.photos.length === 0 ? [] : [{ from: 0, photos: props.photos }];
-        const found: { key: string; from: number; photos: PhotoHere[] }[] = [];
+    const parts = createMemo((): Part[] => {
+        const heading = props.heading;
+        if (!heading) return props.photos.length === 0 ? [] : [{ from: 0, name: null, photos: props.photos }];
+        const found: { key: string; name: string; from: number; photos: PhotoHere[] }[] = [];
         props.photos.forEach((photo, i) => {
-            const key = new Date(photo.taken).toISOString().slice(0, -17);
-            if (found.at(-1)?.key !== key) found.push({ key, from: i, photos: [] });
+            const { key, name } = heading(photo);
+            if (found.at(-1)?.key !== key) found.push({ key, name: name(), from: i, photos: [] });
             found.at(-1)!.photos.push(photo);
         });
         return found;
@@ -106,9 +116,9 @@ export default function PhotoGrid(props: PhotoGridProps) {
         const tile = () => scroller.querySelector(`[data-photo="${CSS.escape(key)}"]`);
         if (!tile()) {
             const i = index().get(key);
-            const month = months().findLast(({ from }) => from <= (i ?? -1));
-            if (i === undefined || !month) return;
-            scroller.querySelector(`[data-from="${month.from + Math.floor((i - month.from) / (columns() * ROWS)) * columns() * ROWS}"]`)?.scrollIntoView({ block: "nearest" });
+            const part = parts().findLast(({ from }) => from <= (i ?? -1));
+            if (i === undefined || !part) return;
+            scroller.querySelector(`[data-from="${part.from + Math.floor((i - part.from) / (columns() * ROWS)) * columns() * ROWS}"]`)?.scrollIntoView({ block: "nearest" });
         }
         requestAnimationFrame(() => tile()?.scrollIntoView({ block: "nearest" }));
     };
@@ -124,8 +134,8 @@ export default function PhotoGrid(props: PhotoGridProps) {
         step: (delta) => go(at() + delta),
         toTop: () => scroller.scrollTo({ top: 0 }),
         goToYear: (year) => {
-            const month = months().find(({ photos }) => new Date(photos[0]!.taken).getUTCFullYear() === year);
-            if (month) scroller.querySelector(`[data-month="${month.from}"]`)?.scrollIntoView({ block: "start" });
+            const part = parts().find(({ photos }) => new Date(photos[0]!.taken).getUTCFullYear() === year);
+            if (part) scroller.querySelector(`[data-part="${part.from}"]`)?.scrollIntoView({ block: "start" });
         },
     });
 
@@ -195,17 +205,19 @@ export default function PhotoGrid(props: PhotoGridProps) {
                 props.onMenu(e, photo);
             }}
         >
-            <Index each={months()}>
-                {(month) => (
-                    <section class={styles.month} role="group" aria-label={props.byMonth ? takenText(month().photos[0]!.taken, { month: "long", year: "numeric" }) : props.label} data-month={month().from}>
-                        <Show when={props.byMonth}>
-                            <PaperText preset="label" class={styles.monthName}>
-                                {takenText(month().photos[0]!.taken, { month: "long", year: "numeric" })}
-                            </PaperText>
+            <Index each={parts()}>
+                {(part) => (
+                    <section class={styles.part} role="group" aria-label={part().name ?? props.label} data-part={part().from}>
+                        <Show when={part().name}>
+                            {(name) => (
+                                <PaperText preset="label" class={styles.partName}>
+                                    {name()}
+                                </PaperText>
+                            )}
                         </Show>
-                        <Index each={blocksOf(month().photos)}>
+                        <Index each={blocksOf(part().photos)}>
                             {(block, i) => (
-                                <Block near={watchNear} photos={block()} columns={columns()} from={month().from + i * columns() * ROWS}>
+                                <Block near={watchNear} photos={block()} columns={columns()} from={part().from + i * columns() * ROWS}>
                                     {(photo) => <Tile photo={photo} id={`photo-${index().get(photo.key)}`} tiles={props.tiles} selected={props.selected.has(photo.key)} current={cursor() === photo.key} />}
                                 </Block>
                             )}

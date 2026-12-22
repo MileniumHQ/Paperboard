@@ -1,41 +1,49 @@
-// Photos: every computer's photos on one timeline, and the albums made of them.
-import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
+// Photos: every computer's photos on one timeline, the collections they make
+// up, and a search through all of them.
+import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanup, Show } from "solid-js";
 import {
     createHostBars,
     formatBytes,
     createPlace,
     PaperButton,
     PaperButtonGroup,
+    PaperChip,
     PaperContextMenu,
     PaperContextMenuHeader,
     PaperContextMenuItem,
     PaperEmptyState,
     PaperFlex,
     PaperInput,
+    PaperList,
+    PaperListItem,
     PaperLoader,
-    PaperMediaCard,
-    PaperMediaCardGroup,
     PaperModal,
     PaperQuote,
     PaperSeparator,
     PaperText,
+    cx,
     useContextMenuState,
 } from "@mileniumhq/paperui";
 import AddToAlbum from "./AddToAlbum";
 import { driveOn } from "./client";
+import { personName, sectionName, type Collection, type CollectionsHere, type SectionId } from "./collections";
+import CollectionsView, { FacePicture, Offer, RecognitionFailures } from "./CollectionsView";
 import type { Downloads } from "./downloads";
 import { downloadFound, trashFound } from "./foundActions";
 import type { FoundViewProps } from "./FoundView";
-import type { DescribedPhotos } from "./describedPhotos";
 import { elsewhere, isMac, keyName, mod } from "./keys";
 import { t } from "./lang";
 import { parentOf, shortName } from "./lib/contract";
 import { createFiles } from "./lib/files";
-import { MODEL_BYTES } from "./lib/searchModel";
-import PhotoGrid, { takenText, type PhotoGridRef } from "./PhotoGrid";
+import { PACKAGES_BYTES } from "./lib/recognizeModels";
+import type { PeopleHere, PersonHere } from "./people";
+import PersonWindow from "./PersonWindow";
+import PhotoGrid, { byMonth, takenText, type Heading, type PhotoGridRef } from "./PhotoGrid";
 import type { Album, PhotoHere, PhotosHere } from "./photos";
+import type { PhotoSearch } from "./photoSearch";
 import { whereOf, type Places } from "./places";
 import { createPreview } from "./preview";
+import type { RecognitionHere } from "./recognition";
 import { StarItem, type Stars } from "./stars";
 import type { Undo } from "./undo";
 import styles from "./Photos.module.css";
@@ -43,45 +51,61 @@ import bar from "./Browser.module.css";
 
 export interface PhotosViewProps {
     photos: PhotosHere;
-    described: DescribedPhotos;
+    collections: CollectionsHere;
+    people: PeopleHere;
+    recognition: RecognitionHere;
+    search: PhotoSearch;
     places: Places;
     downloads: Downloads;
     undo: Undo;
     stars: Stars;
     onShow: FoundViewProps["onShow"];
+    onTrash: () => void;
 }
 
+/** Copies of one photo are under what day it was taken and how many there are. */
+const byCopies = (photo: PhotoHere): Heading => ({ key: `${photo.taken} ${photo.size} ${photo.width}`, name: () => takenText(photo.taken, { dateStyle: "long", timeStyle: "short" }) });
+
 export default function PhotosView(props: PhotosViewProps) {
-    const [tab, setTab] = createSignal<"timeline" | "albums">("timeline");
-    const [albumId, setAlbumId] = createSignal<string | null>(null);
-    // an album that's deleted, or whose last photo leaves, closes
-    const album = createMemo(() => props.photos.albums().find(({ id }) => id === albumId()) ?? null);
-    createEffect(on(album, (now, was) => was && !now && setAlbumId(null), { defer: true }));
-    createPlace({ open: () => album() !== null, title: () => shortName(album()?.name ?? "", 36), onBack: () => setAlbumId(null) });
+    const [tab, setTab] = createSignal<"timeline" | "collections">("timeline");
+    const [section, setSection] = createSignal<SectionId | null>(null);
+    const [openId, setOpenId] = createSignal<string | null>(null);
+    // one that's deleted, or whose last photo leaves, closes
+    const collection = createMemo(() => {
+        const id = openId();
+        return id === null ? null : props.collections.find(id);
+    });
+    createEffect(on(collection, (now, was) => was && !now && setOpenId(null), { defer: true }));
+    const nameOf = (of: Collection) => (of.person ? personName(of.person) : of.name);
+    const title = () => {
+        const of = collection();
+        const kind = section();
+        return of ? nameOf(of) : kind ? sectionName[kind]() : "";
+    };
+    const isDeep = () => tab() === "collections" && (collection() !== null || section() !== null);
+    const back = () => (openId() !== null ? setOpenId(null) : setSection(null));
+    createPlace({ open: isDeep, title: () => shortName(title(), 36), onBack: back });
 
     // ---------------------------------------------------------------- finding, among all of them
     let searchInput!: HTMLInputElement;
     const [finding, setFinding] = createSignal(false);
     const find = () => {
         setFinding(true);
-        // with search off there's nothing to type in yet
-        queueMicrotask(() => props.described.on() && searchInput.focus());
+        queueMicrotask(() => searchInput.focus());
     };
     const stopFinding = () =>
         batch(() => {
             setFinding(false);
-            props.described.setQuery("");
+            props.search.setQuery("");
         });
-    const offering = () => finding() && !props.described.on();
-    const searching = () => finding() && props.described.active();
-    createEffect(on(props.described.query, () => grid?.toTop(), { defer: true }));
+    const searching = () => finding() && props.search.active();
+    createEffect(on(props.search.query, () => grid?.toTop(), { defer: true }));
     const foundNote = () => {
         if (!searching()) return "";
-        if (props.described.searching()) return t("search.searching");
+        if (props.search.searching()) return t("search.searching");
         const off = props.places.off();
         return [shown().length > 0 ? t("photos.count", { count: shown().length }) : "", off.length > 0 ? t("search.off", { computers: off.join(", ") }) : ""].filter(Boolean).join(" · ");
     };
-    const searchFailures = () => [...props.described.failed().map(({ why }) => why), ...props.described.unasked()];
     const onFindKey = (e: KeyboardEvent) => {
         if (e.defaultPrevented || !root.isConnected || root.offsetParent === null || elsewhere(e.target) || !mod(e) || e.shiftKey || e.key.toLowerCase() !== "f") return;
         e.preventDefault();
@@ -89,11 +113,16 @@ export default function PhotosView(props: PhotosViewProps) {
     };
     document.addEventListener("keydown", onFindKey);
     onCleanup(() => document.removeEventListener("keydown", onFindKey));
-    const searchMenu = useContextMenuState();
+    const recognitionMenu = useContextMenuState();
     const [turningOff, setTurningOff] = createSignal(false);
 
-    const shown = () => (searching() ? props.described.found() : tab() === "timeline" ? props.photos.timeline() : (album()?.photos ?? []));
-    const inAlbums = () => tab() === "albums" && !album() && !searching();
+    const shown = () => (searching() ? props.search.found() : tab() === "timeline" ? props.photos.timeline() : (collection()?.photos ?? []));
+    const inCollections = () => tab() === "collections" && !collection() && !searching();
+    const heading = () => {
+        if (searching()) return props.search.byDate() ? byMonth : undefined;
+        if (tab() === "timeline" || !collection()?.ordered) return byMonth;
+        return collection()!.id === "copies" ? byCopies : undefined;
+    };
 
     // ---------------------------------------------------------------- choosing
     const [picked, setPicked] = createSignal<ReadonlySet<string>>(new Set());
@@ -105,7 +134,7 @@ export default function PhotosView(props: PhotosViewProps) {
         });
     const chosen = createMemo(() => (picked().size === 0 ? [] : shown().filter(({ key }) => picked().has(key))));
     // another view begins with nothing chosen
-    createEffect(on([tab, albumId, searching, props.described.query], () => choose(new Set()), { defer: true }));
+    createEffect(on([tab, openId, searching, props.search.query], () => choose(new Set()), { defer: true }));
     // what went (deleted, or its disk pulled out) isn't chosen any more
     createEffect(
         on(
@@ -119,10 +148,12 @@ export default function PhotosView(props: PhotosViewProps) {
         if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).closest("[role=dialog]")) return;
         if (selecting()) choose(new Set());
         else if (finding()) stopFinding();
-        else if (album()) setAlbumId(null);
+        else if (isDeep()) back();
         else return;
         e.preventDefault();
     };
+    // what was pressed leaves with its view, and the keys go on in the next one
+    createEffect(on([section, openId, finding, selecting], () => document.activeElement === document.body && root.focus({ preventScroll: true }), { defer: true }));
 
     // ---------------------------------------------------------------- what's done to them
     const found = (photos: readonly PhotoHere[]) => photos.flatMap((photo) => props.photos.found(photo) ?? []);
@@ -150,6 +181,15 @@ export default function PhotosView(props: PhotosViewProps) {
         },
         onDispose: () => files.forEach((of) => of.clear()),
     });
+    const detailsOf = (photo: PhotoHere) => {
+        const city = props.collections.cityOf(photo);
+        const who = props.people.shown().filter(({ name, faces }) => name !== "" && faces.has(photo.key)).map(({ name }) => name);
+        return [
+            ...(city ? [{ label: t("photos.place"), value: [city.name, city.region].filter((name, i) => name && (i === 0 || name !== city.name)).join(", ") }] : []),
+            ...(who.length > 0 ? [{ label: t("people.label"), value: who.join(", ") }] : []),
+            ...(photo.camera ? [{ label: t("photos.camera"), value: photo.camera }] : []),
+        ];
+    };
     let looking = "";
     const open = (photo: PhotoHere) => {
         const one = props.photos.found(photo);
@@ -159,6 +199,7 @@ export default function PhotosView(props: PhotosViewProps) {
         if (!reads) files.set(one.place.key, (reads = createFiles(driveOn(one.place.computer).calls, one.place.id)));
         look.open(one.entry, reads, whereOf(one.place, one.entry.path), [
             { label: t("photos.taken"), value: takenText(photo.taken, { dateStyle: "medium", timeStyle: "short" }) },
+            ...detailsOf(photo),
             { label: t("photos.dimensions"), value: t("photos.pixels", { width: photo.width, height: photo.height }) },
         ]);
     };
@@ -174,8 +215,14 @@ export default function PhotosView(props: PhotosViewProps) {
     };
     const years = createMemo(() => [...new Set(shown().map(({ taken }) => new Date(taken).getUTCFullYear()))]);
     const yearMenu = useContextMenuState();
-    const albumMenu = useContextMenuState();
-    const [albumMenuOn, setAlbumMenuOn] = createSignal<Album | null>(null);
+    const ofMenu = useContextMenuState();
+    /** the album or person whose menu is open */
+    const [ofMenuOn, setOfMenuOn] = createSignal<Collection | null>(null);
+    const hasMenu = (of: Collection | null) => !!of && (!!of.album || !!of.person);
+
+    // ---------------------------------------------------------------- who someone is
+    const [naming, setNaming] = createSignal<PersonHere | null>(null);
+    const [showingHidden, setShowingHidden] = createSignal(false);
 
     // ---------------------------------------------------------------- an album's name, and its end
     const [renaming, setRenaming] = createSignal<Album | null>(null);
@@ -193,8 +240,8 @@ export default function PhotosView(props: PhotosViewProps) {
     const hostBars = createHostBars();
 
     return (
-        <PaperFlex direction="column" fullWidth fullHeight minHeight={0} ref={(el: HTMLDivElement) => (root = el)} class={bar.app} onKeyDown={onEscape}>
-            <PaperFlex direction="row" align="center" gap="half" class={bar.bar}>
+        <PaperFlex direction="column" fullWidth fullHeight minHeight={0} ref={(el: HTMLDivElement) => (root = el)} class={cx(bar.app, styles.photos)} tabIndex={-1} onKeyDown={onEscape}>
+            <PaperFlex direction="row" align="center" gap="half" class={cx(bar.bar, styles.bar)}>
                 <Show
                     when={selecting()}
                     fallback={
@@ -203,57 +250,72 @@ export default function PhotosView(props: PhotosViewProps) {
                             fallback={
                                 <>
                                     <Show
-                                        when={album()}
+                                        when={isDeep()}
                                         fallback={
                                             <PaperButtonGroup size="small" aria-label={t("viewBar.view")}>
                                                 <PaperButton aria-pressed={tab() === "timeline"} onClick={() => setTab("timeline")}>
                                                     {t("photos.all")}
                                                 </PaperButton>
-                                                <PaperButton aria-pressed={tab() === "albums"} onClick={() => setTab("albums")}>
-                                                    {t("albums.label")}
+                                                <PaperButton aria-pressed={tab() === "collections"} onClick={() => setTab("collections")}>
+                                                    {t("collections.label")}
                                                 </PaperButton>
                                             </PaperButtonGroup>
                                         }
                                     >
-                                        {(of) => (
-                                            <Show when={!hostBars()}>
-                                                <PaperButton icon variant="text" size="small" aria-label={t("viewBar.up")} title={t("viewBar.up")} onClick={() => setAlbumId(null)}>
-                                                    chevron_left
-                                                </PaperButton>
+                                        <Show when={!hostBars()}>
+                                            <PaperButton icon variant="text" size="small" aria-label={t("viewBar.up")} title={t("viewBar.up")} onClick={back}>
+                                                chevron_left
+                                            </PaperButton>
+                                            <Show when={collection()?.person?.name !== ""}>
                                                 <PaperText preset="label" truncate>
-                                                    {of().name}
+                                                    {title()}
                                                 </PaperText>
                                             </Show>
-                                        )}
+                                        </Show>
+                                        <Show when={collection()?.person?.name === "" && collection()!.person}>
+                                            {(who) => (
+                                                <PaperButton size="small" onClick={() => setNaming(who())}>
+                                                    {t("people.addName")}
+                                                </PaperButton>
+                                            )}
+                                        </Show>
                                     </Show>
                                     <span class={styles.space} />
-                                    <PaperButton icon variant="text" size="small" aria-label={t("describe.label")} title={t("describe.labelWithKey", { key: keyName("F") })} onClick={find}>
+                                    <PaperButton icon variant="text" size="small" aria-label={t("photos.search")} title={t("photos.searchWithKey", { key: keyName("F") })} onClick={find}>
                                         search
                                     </PaperButton>
-                                    <Show when={!inAlbums() && years().length > 1}>
+                                    <Show when={!inCollections() && heading() === byMonth && years().length > 1}>
                                         <PaperButton icon variant="text" size="small" aria-label={t("photos.goToYear")} title={t("photos.goToYear")} aria-haspopup="menu" onClick={(e) => yearMenu.openBelow(e.currentTarget, { align: "right" })}>
                                             calendar_month
                                         </PaperButton>
                                     </Show>
-                                    <Show when={album()}>
-                                        {(of) => (
-                                            <PaperButton
-                                                icon
-                                                variant="text"
-                                                size="small"
-                                                aria-label={t("albums.more")}
-                                                title={t("albums.more")}
-                                                aria-haspopup="menu"
-                                                onClick={(e) => {
-                                                    setAlbumMenuOn(of());
-                                                    albumMenu.openBelow(e.currentTarget, { align: "right" });
-                                                }}
-                                            >
-                                                more_horiz
-                                            </PaperButton>
-                                        )}
+                                    <Show when={hasMenu(collection())}>
+                                        <PaperButton
+                                            icon
+                                            variant="text"
+                                            size="small"
+                                            aria-label={t("collections.options")}
+                                            title={t("collections.options")}
+                                            aria-haspopup="menu"
+                                            onClick={(e) => {
+                                                setOfMenuOn(collection());
+                                                ofMenu.openBelow(e.currentTarget, { align: "right" });
+                                            }}
+                                        >
+                                            more_horiz
+                                        </PaperButton>
                                     </Show>
-                                    <Show when={!inAlbums() && shown().length > 0}>
+                                    <Show when={collection()?.id === "copies"}>
+                                        <PaperButton variant="text" size="small" onClick={() => choose(new Set(props.collections.extraCopies().map(({ key }) => key)))}>
+                                            {t("collections.selectExtra")}
+                                        </PaperButton>
+                                    </Show>
+                                    <Show when={inCollections() && props.recognition.on()}>
+                                        <PaperButton icon variant="text" size="small" aria-label={t("recognize.options")} title={t("recognize.options")} aria-haspopup="menu" onClick={(e) => recognitionMenu.openBelow(e.currentTarget, { align: "right" })}>
+                                            more_horiz
+                                        </PaperButton>
+                                    </Show>
+                                    <Show when={!inCollections() && shown().length > 0}>
                                         <PaperButton variant="text" size="small" onClick={() => setSelecting(true)}>
                                             {t("photos.select")}
                                         </PaperButton>
@@ -261,21 +323,22 @@ export default function PhotosView(props: PhotosViewProps) {
                                 </>
                             }
                         >
-                            <Show when={props.described.on()} fallback={<span class={styles.space} />}>
-                                <PaperInput
-                                    ref={(el) => (searchInput = el)}
-                                    size="small"
-                                    icon="search"
-                                    fullWidth
-                                    aria-label={t("describe.placeholder")}
-                                    placeholder={t("describe.placeholder")}
-                                    value={props.described.query()}
-                                    onInput={(e) => props.described.setQuery(e.currentTarget.value)}
-                                />
-                                <PaperButton icon variant="text" size="small" aria-label={t("describe.more")} title={t("describe.more")} aria-haspopup="menu" onClick={(e) => searchMenu.openBelow(e.currentTarget, { align: "right" })}>
-                                    more_horiz
-                                </PaperButton>
-                            </Show>
+                            <PaperInput
+                                ref={(el) => (searchInput = el)}
+                                size="small"
+                                icon="search"
+                                fullWidth
+                                aria-label={t("photos.search")}
+                                placeholder={props.recognition.on() ? t("photos.searchHintAll") : t("photos.searchHint")}
+                                value={props.search.query()}
+                                onInput={(e) => props.search.setQuery(e.currentTarget.value)}
+                                onKeyDown={(e) => {
+                                    // down from the field, into what was found
+                                    if (e.key !== "ArrowDown" || shown().length === 0) return;
+                                    e.preventDefault();
+                                    grid?.focus();
+                                }}
+                            />
                             <PaperButton icon variant="text" size="small" aria-label={t("search.close")} title={t("search.closeWithKey")} onClick={stopFinding}>
                                 close
                             </PaperButton>
@@ -299,33 +362,48 @@ export default function PhotosView(props: PhotosViewProps) {
                     </PaperButton>
                 </Show>
             </PaperFlex>
-            <Show when={finding() && props.described.on() && (foundNote() || props.described.progress())}>
-                <PaperFlex direction="row" align="center" gap="half" class={bar.scope}>
-                    <PaperText preset="caption" color="text-muted" role="status">
-                        {foundNote()}
-                    </PaperText>
-                    <PaperFlex flex />
-                    <PaperText preset="caption" color="text-muted">
-                        {props.described.progress()}
-                    </PaperText>
-                </PaperFlex>
-            </Show>
-            <Show when={finding() && searchFailures().length > 0}>
-                <PaperFlex padding="half" fullWidth>
-                    <PaperQuote variant="warning" icon="cloud_off" title={t("describe.failed")}>
-                        <PaperFlex direction="column" align="start" gap="half">
-                            <For each={searchFailures()}>{(why) => <PaperText preset="body">{why}</PaperText>}</For>
-                            <Show when={props.described.failed().length > 0}>
-                                <PaperButton size="small" onClick={() => props.described.failed().forEach(({ id }) => props.described.retry(id))}>
-                                    {t("common.tryAgain")}
-                                </PaperButton>
-                            </Show>
-                        </PaperFlex>
-                    </PaperQuote>
-                </PaperFlex>
+            <Show when={finding() && !selecting()}>
+                <Show when={props.search.suggestions().length > 0}>
+                    <div class={styles.ideas} role="group" aria-label={t("photos.ideas")}>
+                        <Index each={props.search.suggestions()}>
+                            {(idea) => (
+                                <PaperChip
+                                    icon={idea().icon}
+                                    onClick={() => {
+                                        props.search.setQuery(`${idea().text} `);
+                                        searchInput.focus();
+                                    }}
+                                >
+                                    {idea().text}
+                                </PaperChip>
+                            )}
+                        </Index>
+                    </div>
+                </Show>
+                <Show when={searching() && (foundNote() || props.recognition.progress())}>
+                    <PaperFlex direction="row" align="center" gap="half" class={cx(bar.scope, styles.note)}>
+                        <PaperText preset="caption" color="text-muted" role="status">
+                            {foundNote()}
+                        </PaperText>
+                        <PaperFlex flex />
+                        <PaperText preset="caption" color="text-muted">
+                            {props.recognition.progress()?.text}
+                        </PaperText>
+                    </PaperFlex>
+                </Show>
+                <Show when={props.recognition.failed().length + props.search.unasked().length > 0}>
+                    <PaperFlex fullWidth class={styles.notice}>
+                        <RecognitionFailures recognition={props.recognition} more={props.search.unasked()} />
+                    </PaperFlex>
+                </Show>
+                <Show when={props.search.onlyNames()}>
+                    <PaperFlex fullWidth class={styles.notice}>
+                        <Offer onTurnOn={props.recognition.turnOn} />
+                    </PaperFlex>
+                </Show>
             </Show>
             <Show when={props.photos.failed().length > 0}>
-                <PaperFlex padding="half" fullWidth>
+                <PaperFlex fullWidth class={styles.notice}>
                     <PaperQuote variant="warning" icon="cloud_off" title={t("photos.failed")}>
                         <PaperFlex direction="column" gap="half">
                             <For each={props.photos.failed()}>{({ why }) => <PaperText preset="body">{why}</PaperText>}</For>
@@ -334,67 +412,49 @@ export default function PhotosView(props: PhotosViewProps) {
                 </PaperFlex>
             </Show>
             <PaperFlex direction="column" flex minHeight={0}>
-                <Show
-                    when={!offering()}
-                    fallback={
-                        <Offer
-                            onTurnOn={() => {
-                                props.described.turnOn();
-                                find();
-                            }}
-                        />
-                    }
-                >
                     <Show
-                        when={!inAlbums()}
+                        when={!inCollections()}
                         fallback={
-                            <Show when={props.photos.albums().length > 0} fallback={<PaperFlex flex align="center" justify="center"><PaperEmptyState icon="photo_album" title={t("albums.empty")} description={t("albums.emptyNote")} /></PaperFlex>}>
-                                <div class={styles.albums}>
-                                    <PaperMediaCardGroup minCardWidth="field-wide">
-                                        <For each={props.photos.albums().map(({ id }) => id)}>
-                                            {(id) => (
-                                                <AlbumCard
-                                                    id={id}
-                                                    photos={props.photos}
-                                                    onOpen={() => setAlbumId(id)}
-                                                    onMenu={(e, of) => {
-                                                        e.preventDefault();
-                                                        setAlbumMenuOn(of);
-                                                        albumMenu.openAtMouse(e);
-                                                    }}
-                                                />
-                                            )}
-                                        </For>
-                                    </PaperMediaCardGroup>
-                                </div>
+                            <Show
+                                when={props.photos.timeline().length > 0}
+                                fallback={<Nothing looking={props.photos.looking()} />}
+                            >
+                                <CollectionsView
+                                    collections={props.collections}
+                                    recognition={props.recognition}
+                                    photos={props.photos}
+                                    section={section()}
+                                    onSection={setSection}
+                                    onOpen={setOpenId}
+                                    onMenu={(e, of) => {
+                                        if (!hasMenu(of)) return;
+                                        e.preventDefault();
+                                        setOfMenuOn(of);
+                                        ofMenu.openAtMouse(e);
+                                    }}
+                                    onTrash={props.onTrash}
+                                />
                             </Show>
                         }
                     >
                         <Show
                             when={shown().length > 0}
                             fallback={
-                                <PaperFlex flex align="center" justify="center">
-                                    <Show
-                                        when={!searching()}
-                                        fallback={
-                                            <Show when={!props.described.searching()} fallback={<PaperLoader loaderStatus="indeterminate" delay={300} />}>
-                                                <PaperEmptyState icon="image_search" title={t("describe.none")} description={props.described.progress() ? t("describe.noneYet") : t("describe.noneNote")} />
-                                            </Show>
-                                        }
-                                    >
-                                        <Show when={!props.photos.looking()} fallback={<PaperLoader loaderStatus="indeterminate" delay={300} label={t("photos.looking")} />}>
-                                            <PaperEmptyState icon="photo_library" title={t("photos.empty")} description={t("photos.emptyNote")} />
+                                <Show when={searching()} fallback={<Nothing looking={props.photos.looking()} />}>
+                                    <PaperFlex flex align="center" justify="center">
+                                        <Show when={!props.search.searching()} fallback={<PaperLoader loaderStatus="indeterminate" delay={300} />}>
+                                            <PaperEmptyState icon="image_search" title={t("photos.none")} description={props.recognition.progress() ? t("photos.noneYet") : t("photos.noneNote")} />
                                         </Show>
-                                    </Show>
-                                </PaperFlex>
+                                    </PaperFlex>
+                                </Show>
                             }
                         >
-                            <Show when={searching() ? "found" : (albumId() ?? "timeline")} keyed>
+                            <Show when={searching() ? "found" : (tab() === "timeline" ? "timeline" : openId())} keyed>
                                 <PhotoGrid
                                     ref={(made) => (grid = made)}
-                                    label={album()?.name ?? t("sidebar.photos")}
+                                    label={title() || t("sidebar.photos")}
                                     photos={shown()}
-                                    byMonth={!searching()}
+                                    heading={heading()}
                                     tiles={props.photos.tiles}
                                     selected={picked()}
                                     selecting={selecting()}
@@ -406,7 +466,6 @@ export default function PhotosView(props: PhotosViewProps) {
                             </Show>
                         </Show>
                     </Show>
-                </Show>
             </PaperFlex>
 
             <PaperContextMenu open={menu.isOpen()} target={menu.target()} placement={menu.placement()} onClose={menu.close}>
@@ -437,10 +496,17 @@ export default function PhotosView(props: PhotosViewProps) {
                 <PaperContextMenuItem icon="photo_album" onClick={() => setAdding(menuOn())}>
                     {t("albums.add")}
                 </PaperContextMenuItem>
-                <Show when={album()}>
+                <Show when={!searching() && collection()?.album}>
                     {(of) => (
                         <PaperContextMenuItem icon="remove_circle" onClick={() => void props.photos.removeFrom(of(), menuOn())}>
                             {t("albums.remove")}
+                        </PaperContextMenuItem>
+                    )}
+                </Show>
+                <Show when={!searching() && collection()?.person?.name ? collection()!.person : null}>
+                    {(who) => (
+                        <PaperContextMenuItem icon="person_remove" onClick={() => void props.people.notThem(who(), menuOn())}>
+                            {t("people.notThem", { name: who().name })}
                         </PaperContextMenuItem>
                     )}
                 </Show>
@@ -456,31 +522,80 @@ export default function PhotosView(props: PhotosViewProps) {
             <PaperContextMenu open={yearMenu.isOpen()} target={yearMenu.target()} placement={yearMenu.placement()} onClose={yearMenu.close}>
                 <For each={years()}>{(year) => <PaperContextMenuItem onClick={() => grid?.goToYear(year)}>{String(year)}</PaperContextMenuItem>}</For>
             </PaperContextMenu>
-            <PaperContextMenu open={albumMenu.isOpen()} target={albumMenu.target()} placement={albumMenu.placement()} onClose={albumMenu.close}>
-                <PaperContextMenuHeader>{albumMenuOn()?.name}</PaperContextMenuHeader>
-                <PaperContextMenuItem
-                    icon="edit"
-                    onClick={() => {
-                        setName(albumMenuOn()?.name ?? "");
-                        setRenaming(albumMenuOn());
-                    }}
-                >
-                    {t("common.rename")}
-                </PaperContextMenuItem>
-                <PaperContextMenuItem icon="delete" danger onClick={() => setDeleting(albumMenuOn())}>
-                    {t("albums.delete")}
-                </PaperContextMenuItem>
+            <PaperContextMenu open={ofMenu.isOpen()} target={ofMenu.target()} placement={ofMenu.placement()} onClose={ofMenu.close}>
+                <Show when={ofMenuOn()}>{(of) => <PaperContextMenuHeader>{nameOf(of())}</PaperContextMenuHeader>}</Show>
+                <Show when={ofMenuOn()?.album}>
+                    {(of) => (
+                        <>
+                            <PaperContextMenuItem
+                                icon="edit"
+                                onClick={() => {
+                                    setName(of().name);
+                                    setRenaming(of());
+                                }}
+                            >
+                                {t("common.rename")}
+                            </PaperContextMenuItem>
+                            <PaperContextMenuItem icon="delete" danger onClick={() => setDeleting(of())}>
+                                {t("albums.delete")}
+                            </PaperContextMenuItem>
+                        </>
+                    )}
+                </Show>
+                <Show when={ofMenuOn()?.person}>
+                    {(who) => (
+                        <>
+                            <PaperContextMenuItem icon="edit" onClick={() => setNaming(who())}>
+                                {who().name === "" ? t("people.addName") : t("common.rename")}
+                            </PaperContextMenuItem>
+                            <Show when={who().name !== ""}>
+                                <PaperContextMenuItem icon="label_off" onClick={() => props.people.unname(who())}>
+                                    {t("people.unname")}
+                                </PaperContextMenuItem>
+                            </Show>
+                            <PaperContextMenuItem icon="visibility_off" onClick={() => props.people.hide(who(), true)}>
+                                {t("people.hide")}
+                            </PaperContextMenuItem>
+                        </>
+                    )}
+                </Show>
             </PaperContextMenu>
 
-            <PaperContextMenu open={searchMenu.isOpen()} target={searchMenu.target()} placement={searchMenu.placement()} onClose={searchMenu.close}>
-                <PaperContextMenuItem icon="search_off" onClick={() => setTurningOff(true)}>
-                    {t("describe.turnOff")}
+            <PaperContextMenu open={recognitionMenu.isOpen()} target={recognitionMenu.target()} placement={recognitionMenu.placement()} onClose={recognitionMenu.close}>
+                <Show when={props.people.hidden().length > 0}>
+                    <PaperContextMenuItem icon="visibility_off" onClick={() => setShowingHidden(true)}>
+                        {t("people.hiddenItem")}
+                    </PaperContextMenuItem>
+                </Show>
+                <PaperContextMenuItem icon="no_photography" onClick={() => setTurningOff(true)}>
+                    {t("recognize.turnOff")}
                 </PaperContextMenuItem>
             </PaperContextMenu>
+            <PersonWindow who={naming()} people={props.people} photos={props.photos} onClose={() => setNaming(null)} />
+            <PaperModal open={showingHidden() && props.people.hidden().length > 0} onClose={() => setShowingHidden(false)} title={t("people.hiddenTitle")} size="small">
+                <PaperList selectable={false} standalone fullWidth aria-label={t("people.hiddenTitle")}>
+                    <For each={props.people.hidden()}>
+                        {(who) => (
+                            <PaperListItem
+                                value={who.id}
+                                icon={<FacePicture small person={who} photos={props.photos} />}
+                                description={t("photos.count", { count: who.photos.length })}
+                                actions={
+                                    <PaperButton size="small" onClick={() => props.people.hide(who, false)}>
+                                        {t("people.show")}
+                                    </PaperButton>
+                                }
+                            >
+                                {personName(who)}
+                            </PaperListItem>
+                        )}
+                    </For>
+                </PaperList>
+            </PaperModal>
             <PaperModal
                 open={turningOff()}
                 onClose={() => setTurningOff(false)}
-                title={t("describe.turnOffTitle")}
+                title={t("recognize.turnOffTitle")}
                 size="small"
                 footer={
                     <>
@@ -488,20 +603,19 @@ export default function PhotosView(props: PhotosViewProps) {
                             {t("common.cancel")}
                         </PaperButton>
                         <PaperButton
-                            variant="primary"
+                            variant="danger"
                             autofocus
                             onClick={() => {
                                 setTurningOff(false);
-                                stopFinding();
-                                props.described.turnOff();
+                                props.recognition.turnOff();
                             }}
                         >
-                            {t("describe.turnOffShort")}
+                            {t("recognize.turnOffShort")}
                         </PaperButton>
                     </>
                 }
             >
-                <PaperText preset="body">{t("describe.turnOffNote", { size: formatBytes(MODEL_BYTES) })}</PaperText>
+                <PaperText preset="body">{t("recognize.turnOffNote", { size: formatBytes(PACKAGES_BYTES) })}</PaperText>
             </PaperModal>
 
             <look.Modal />
@@ -554,42 +668,13 @@ export default function PhotosView(props: PhotosViewProps) {
     );
 }
 
-/** An album: its last four photos, or the last one while it has fewer. */
-function AlbumCard(props: { id: string; photos: PhotosHere; onOpen: () => void; onMenu: (e: MouseEvent, album: Album) => void }) {
-    const album = createMemo<Album | undefined>((last) => props.photos.albums().find(({ id }) => id === props.id) ?? last);
-    const covers = createMemo(() => album()!.photos.slice(0, album()!.photos.length < 4 ? 1 : 4), [], { equals: (a, b) => a.length === b.length && a.every((photo, i) => photo === b[i]) });
-    const [pictures, setPictures] = createSignal<string[]>([]);
-    createEffect(
-        on(covers, (photos) => {
-            const gone = new AbortController();
-            onCleanup(() => gone.abort());
-            void Promise.allSettled(photos.map((photo) => props.photos.tiles.get(photo, gone.signal))).then((drawn) => {
-                if (!gone.signal.aborted) setPictures(drawn.flatMap((one) => (one.status === "fulfilled" ? [one.value] : [])));
-            });
-        }),
-    );
-    return (
-        <PaperMediaCard
-            interactive
-            banner={pictures()}
-            bannerAlt=""
-            title={album()!.name}
-            subtitle={t("photos.count", { count: album()!.photos.length })}
-            onClick={() => props.onOpen()}
-            onContextMenu={(e: MouseEvent) => props.onMenu(e, album()!)}
-        />
-    );
-}
-
-/** What search by description does, before it's on. */
-function Offer(props: { onTurnOn: () => void }) {
+/** No photos, or none found yet. */
+function Nothing(props: { looking: boolean }) {
     return (
         <PaperFlex flex align="center" justify="center">
-            <PaperEmptyState icon="image_search" title={t("describe.offer")} description={t("describe.offerNote", { size: formatBytes(MODEL_BYTES) })}>
-                <PaperButton variant="primary" onClick={() => props.onTurnOn()}>
-                    {t("describe.turnOn")}
-                </PaperButton>
-            </PaperEmptyState>
+            <Show when={!props.looking} fallback={<PaperLoader loaderStatus="indeterminate" delay={300} label={t("photos.looking")} />}>
+                <PaperEmptyState icon="photo_library" title={t("photos.empty")} description={t("photos.emptyNote")} />
+            </Show>
         </PaperFlex>
     );
 }

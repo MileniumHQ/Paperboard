@@ -4,7 +4,7 @@ Tous vos fichiers au même endroit, sur vos propres ordinateurs.
 - **Branchez un disque** - Les clés USB et les cartes SD apparaissent dans la barre latérale dès qu’elles sont branchées. Éjectez-les depuis Drive quand vous avez terminé.
 - **Liez vos dossiers** - Ajoutez des dossiers comme Images ou Documents à Drive. Leurs fichiers restent exactement où ils sont.
 - **Voyez ce qu’il y a** - Photos, films, PDF, documents et plus s’affichent en images et s’ouvrent dans un aperçu.
-- **Toutes vos photos** - Les photos de tous vos ordinateurs sont sur une seule ligne du temps, selon le jour où elles ont été prises. Réunissez dans des albums celles qui vont ensemble. Activez la recherche pour en trouver une en la décrivant, comme « chien sur la plage ».
+- **Toutes vos photos** - Les photos de tous vos ordinateurs sont sur une seule ligne du temps, selon le jour où elles ont été prises. Collections les réunit en albums, voyages, lieux et plus. Cherchez-les par date ou par lieu, comme « Paris l’été dernier ». Activez Personnes et animaux pour nommer qui y figure, et pour trouver une photo d’après ce qu’elle montre, comme « chien sur la plage ».
 - **Tous vos ordinateurs** - Les disques, les clés et les dossiers liés de tous vos ordinateurs sont dans une seule barre latérale. Glissez des fichiers sur l’un d’eux pour les y copier.
 - **Gardez tout en ordre** - Créez des dossiers, renommez, et glissez, coupez, copiez et collez des fichiers, d’un ordinateur à l’autre aussi. Annuler défait la dernière action.
 - **Trouvez n’importe quoi** - Cherchez dans les disques et les dossiers de tous vos ordinateurs à la fois, parcourez ce que vous avez ouvert récemment, ou ajoutez aux favoris ce dont vous avez souvent besoin.

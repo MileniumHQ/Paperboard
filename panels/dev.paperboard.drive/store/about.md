@@ -4,7 +4,7 @@ All your files in one place, on your own computers.
 - **Plug in a drive** - USB drives and SD cards show up in the sidebar as soon as they're plugged in. Eject them from Drive when you're done.
 - **Link your folders** - Bring folders like Pictures or Documents into Drive. Their files stay right where they are.
 - **See what's there** - Photos, films, PDFs, documents and more show as pictures, and open in a preview.
-- **All your photos** - Photos from every computer are on one timeline, by the day they were taken. Put the ones that belong together in albums. Turn on search to find one by describing it, like “dog on a beach”.
+- **All your photos** - Photos from every computer are on one timeline, by the day they were taken. Collections gathers them into albums, trips, places and more. Search them by date or place, like “Paris last summer”. Turn on People & Pets to name who's in them, and to find a photo by what it shows, like “dog on a beach”.
 - **Every computer** - The drives, disks and linked folders of all your computers are in one sidebar. Drag files onto one to copy them there.
 - **Keep it tidy** - Make folders, rename, and drag, cut, copy and paste files, from one computer to another too. Undo takes the last thing back.
 - **Find anything** - Search every computer's drives and folders at once, look through what you opened lately, or star what you need often.

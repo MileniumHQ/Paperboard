@@ -5,7 +5,7 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "tsc && vite build && bun build ./src/service.ts --outfile ./dist/service.js --target=node --external @mileniumhq/paperui && bun build ./src/pictureWorker.ts ./src/describeWorker.ts --outdir ./dist --target=node && cp node_modules/libheif-js/LICENSE dist/libheif.LICENSE",
+        "build": "tsc && vite build && bun build ./src/service.ts ./src/pictureWorker.ts ./src/recognizeWorker.ts ./src/groupWorker.ts --outdir ./dist --target=node --external @mileniumhq/paperui && cp node_modules/libheif-js/LICENSE dist/libheif.LICENSE && cp src/lib/cities.LICENSE dist/cities.LICENSE",
         "pack": "bunx paperapi pack",
         "preview": "vite preview",
         "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",

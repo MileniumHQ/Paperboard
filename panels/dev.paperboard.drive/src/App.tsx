@@ -44,7 +44,10 @@ import AddFiles from "./AddFiles";
 import { isHandedFiles } from "./lib/handedFiles";
 import LinkFolder from "./LinkFolder";
 import { baseOf, OWN_PLACE, shortName, type Place } from "./lib/contract";
-import { createDescribedPhotos } from "./describedPhotos";
+import { createCollections } from "./collections";
+import { createPeople } from "./people";
+import { createPhotoSearch } from "./photoSearch";
+import { createRecognition } from "./recognition";
 import { createPhotos } from "./photos";
 import PhotosView from "./PhotosView";
 import { createPlaces, placeIcon, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
@@ -209,8 +212,12 @@ export default function App() {
         return backups.find(panelId) ? key : home();
     });
 
-    const photos = createPhotos(places, () => open() === PHOTOS);
-    const described = createDescribedPhotos(places, photos.timeline);
+    const inPhotos = () => open() === PHOTOS;
+    const photos = createPhotos(places, inPhotos);
+    const recognition = createRecognition(places);
+    const people = createPeople(places, photos.timeline, recognition.on, inPhotos);
+    const collections = createCollections(places, photos, people, recognition, stars, inPhotos);
+    const photoSearch = createPhotoSearch(places, photos.timeline, collections, recognition);
 
     /** Goes to a folder of a place, with something in it chosen. */
     const show = (place: PlacedPlace, folder: string, path?: string) => {
@@ -460,7 +467,7 @@ export default function App() {
                     <StarredView places={places} downloads={downloads} clipboard={clipboard} undo={undo} stars={stars} onShow={show} mode={foundMode()} onMode={setFoundMode} />
                 </PaperInterfaceItem>
                 <PaperInterfaceItem value={PHOTOS} variant="full">
-                    <PhotosView photos={photos} described={described} places={places} downloads={downloads} undo={undo} stars={stars} onShow={show} />
+                    <PhotosView photos={photos} collections={collections} people={people} recognition={recognition} search={photoSearch} places={places} downloads={downloads} undo={undo} stars={stars} onShow={show} onTrash={() => choose(TRASH)} />
                 </PaperInterfaceItem>
                 <PaperInterfaceItem value={TRASH} variant="full">
                     <TrashView places={places} trash={trashState} mode={mode()} onMode={setMode} />
