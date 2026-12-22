@@ -1,4 +1,4 @@
-// Photos as squares under the month they were taken in. A timeline can hold
+// Photos as squares under the month they were taken in, or in one run. A timeline can hold
 // tens of thousands: only the rows near the screen are drawn, and the rest
 // hold their place with a shape of the same proportions.
 import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
@@ -29,14 +29,16 @@ export interface PhotoGridRef {
     focus(): void;
     /** moves by this many photos; the one it's on now */
     step(delta: number): PhotoHere | null;
+    toTop(): void;
     /** goes to the last photo taken in a year */
     goToYear(year: number): void;
 }
 
 export interface PhotoGridProps {
     label: string;
-    /** the last one taken first */
+    /** the last one taken first, when they're `byMonth` */
     photos: readonly PhotoHere[];
+    byMonth: boolean;
     tiles: PhotosHere["tiles"];
     selected: ReadonlySet<string>;
     /** a press chooses a photo instead of opening it */
@@ -52,6 +54,7 @@ export default function PhotoGrid(props: PhotoGridProps) {
     let scroller!: HTMLDivElement;
     const [columns, setColumns] = createSignal(4);
     const months = createMemo((): Month[] => {
+        if (!props.byMonth) return props.photos.length === 0 ? [] : [{ from: 0, photos: props.photos }];
         const found: { key: string; from: number; photos: PhotoHere[] }[] = [];
         props.photos.forEach((photo, i) => {
             const key = new Date(photo.taken).toISOString().slice(0, -17);
@@ -119,6 +122,7 @@ export default function PhotoGrid(props: PhotoGridProps) {
     props.ref({
         focus: () => scroller.focus({ preventScroll: true }),
         step: (delta) => go(at() + delta),
+        toTop: () => scroller.scrollTo({ top: 0 }),
         goToYear: (year) => {
             const month = months().find(({ photos }) => new Date(photos[0]!.taken).getUTCFullYear() === year);
             if (month) scroller.querySelector(`[data-month="${month.from}"]`)?.scrollIntoView({ block: "start" });
@@ -193,10 +197,12 @@ export default function PhotoGrid(props: PhotoGridProps) {
         >
             <Index each={months()}>
                 {(month) => (
-                    <section class={styles.month} role="group" aria-label={takenText(month().photos[0]!.taken, { month: "long", year: "numeric" })} data-month={month().from}>
-                        <PaperText preset="label" class={styles.monthName}>
-                            {takenText(month().photos[0]!.taken, { month: "long", year: "numeric" })}
-                        </PaperText>
+                    <section class={styles.month} role="group" aria-label={props.byMonth ? takenText(month().photos[0]!.taken, { month: "long", year: "numeric" }) : props.label} data-month={month().from}>
+                        <Show when={props.byMonth}>
+                            <PaperText preset="label" class={styles.monthName}>
+                                {takenText(month().photos[0]!.taken, { month: "long", year: "numeric" })}
+                            </PaperText>
+                        </Show>
                         <Index each={blocksOf(month().photos)}>
                             {(block, i) => (
                                 <Block near={watchNear} photos={block()} columns={columns()} from={month().from + i * columns() * ROWS}>

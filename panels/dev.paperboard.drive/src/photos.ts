@@ -25,7 +25,7 @@ export interface Album {
     photos: readonly PhotoHere[];
 }
 
-const keyOf = (place: string, path: string) => `${place}//${path}`;
+export const photoKey = (place: string, path: string) => `${place}//${path}`;
 
 export type PhotosHere = ReturnType<typeof createPhotos>;
 
@@ -41,7 +41,7 @@ export function createPhotos(places: Places, shown: () => boolean) {
                 const some = await driveOn(computer).calls.photos({ from: found.length });
                 for (const photo of some) {
                     const at = placeKey(computer, photo.place);
-                    found.push({ ...photo, placeKey: at, key: keyOf(at, photo.path) });
+                    found.push({ ...photo, placeKey: at, key: photoKey(at, photo.path) });
                 }
                 if (some.length < PHOTOS_AT_ONCE) return found;
             }
@@ -98,7 +98,7 @@ export function createPhotos(places: Places, shown: () => boolean) {
             const album = byId.get(part.id) ?? { info: part, keys: new Set<string>() };
             // a computer that was off when it was renamed or deleted says what it was before
             if (part.changed > album.info.changed) album.info = part;
-            for (const { place, path } of part.photos) album.keys.add(keyOf(placeKey(part.computer, place), path));
+            for (const { place, path } of part.photos) album.keys.add(photoKey(placeKey(part.computer, place), path));
             byId.set(part.id, album);
         }
         return [...byId.values()]

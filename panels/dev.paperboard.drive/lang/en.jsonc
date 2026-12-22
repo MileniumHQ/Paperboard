@@ -353,6 +353,33 @@
         "dimensions": "Dimensions",
         "pixels": "{width} × {height}"
     },
+    // finding photos by describing what's in them
+    "describe": {
+        "label": "Search photos",
+        "labelWithKey": "Search photos ({key})",
+        "placeholder": "Describe a photo",
+        "more": "Search options",
+        "offer": "Search by description",
+        // {size} is already written out, such as "517 MB"
+        "offerNote": "Describe a photo, like “dog on a beach”, to find it. Each computer with photos downloads {size}, then looks through them, which can take hours. Everything stays on your computers.",
+        "turnOn": "Turn On",
+        "turnOff": "Turn Off Search by Description…",
+        "turnOffTitle": "Turn off search by description?",
+        "turnOffNote": "Each computer gets {size} back. To search again later, your photos have to be looked through again.",
+        "turnOffShort": "Turn Off",
+        "onFailed": "Couldn't turn on search by description everywhere",
+        "offFailed": "Couldn't turn off search by description everywhere",
+        "failed": "Some photos can't be searched",
+        "downloading": "Downloading: {percent}%",
+        // {done} is how many of the photos can be found so far
+        "describing": {
+            "one": "{done} of {count} photo looked through",
+            "other": "{done} of {count} photos looked through"
+        },
+        "none": "No photos like that",
+        "noneNote": "Try other words.",
+        "noneYet": "Your photos are still being looked through."
+    },
     "albums": {
         "label": "Albums",
         "empty": "No albums yet",
@@ -510,6 +537,7 @@
     "problems": {
         "starFollow": "Drive couldn't keep a star with its file",
         "albumFollow": "Drive couldn't keep an album with its photos",
+        "descriptionLeftover": "Drive can't delete what search by description left",
         "blocks": "Blocks didn't hear something change in Drive",
         "trashSweep": "Drive can't clear what is old from the trash",
         "trashRead": "Drive can't read a disk's trash",

@@ -86,6 +86,7 @@ export default function DriveDoc() {
                 <li>Select a photo to open it. The arrow keys show the one before or after, and on a phone, so does a swipe.</li>
                 <li>With photos from more than one year, the calendar button goes to a year.</li>
                 <li>Select <b>Select</b> to choose several photos, then add them to an album, download them or move them to the trash. With a mouse, you can also select the circle on a photo.</li>
+                <li>To find photos by what's in them, select the search button and <b>Turn On</b>, then describe one, like “dog on a beach”. Each computer with photos downloads 493 MB and looks through them first, which can take hours, and you can search the ones it's done with meanwhile. To get the space back, select <b>Search options</b>, then <b>Turn Off Search by Description…</b></li>
                 <li>To make an album, choose photos and select <b>Add to Album…</b>. An album can hold photos from several computers, and they stay in their folders.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">

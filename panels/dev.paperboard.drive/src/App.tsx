@@ -44,6 +44,7 @@ import AddFiles from "./AddFiles";
 import { isHandedFiles } from "./lib/handedFiles";
 import LinkFolder from "./LinkFolder";
 import { baseOf, OWN_PLACE, shortName, type Place } from "./lib/contract";
+import { createDescribedPhotos } from "./describedPhotos";
 import { createPhotos } from "./photos";
 import PhotosView from "./PhotosView";
 import { createPlaces, placeIcon, placeKey, type PlacedPlace, type PlacedTransfer } from "./places";
@@ -209,6 +210,7 @@ export default function App() {
     });
 
     const photos = createPhotos(places, () => open() === PHOTOS);
+    const described = createDescribedPhotos(places, photos.timeline);
 
     /** Goes to a folder of a place, with something in it chosen. */
     const show = (place: PlacedPlace, folder: string, path?: string) => {
@@ -458,7 +460,7 @@ export default function App() {
                     <StarredView places={places} downloads={downloads} clipboard={clipboard} undo={undo} stars={stars} onShow={show} mode={foundMode()} onMode={setFoundMode} />
                 </PaperInterfaceItem>
                 <PaperInterfaceItem value={PHOTOS} variant="full">
-                    <PhotosView photos={photos} downloads={downloads} undo={undo} stars={stars} onShow={show} />
+                    <PhotosView photos={photos} described={described} places={places} downloads={downloads} undo={undo} stars={stars} onShow={show} />
                 </PaperInterfaceItem>
                 <PaperInterfaceItem value={TRASH} variant="full">
                     <TrashView places={places} trash={trashState} mode={mode()} onMode={setMode} />

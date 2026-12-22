@@ -11,7 +11,8 @@ import { Albums } from "../src/lib/albums";
 import { following } from "../src/lib/following";
 import { dateInName, readPhotoInfo, wallClock } from "../src/lib/photoInfo";
 import { Photos } from "../src/lib/photos";
-import { Pictures, Tiles } from "../src/lib/pictures";
+import { Tiles, type Pictures } from "../src/lib/pictures";
+import { Thread } from "../src/lib/thread";
 import { openDrive } from "./helpers/drive";
 
 /** 128×64, red on the left and blue on the right, taken 2024-07-19 18:04:55. */
@@ -70,7 +71,7 @@ function withExif(jpeg: Uint8Array, tiff: Buffer): Buffer {
 }
 
 function openPictures(): Pictures {
-    const pictures = new Pictures(new URL("../src/pictureWorker.ts", import.meta.url));
+    const pictures: Pictures = new Thread(new URL("../src/pictureWorker.ts", import.meta.url));
     onTestFinished(() => pictures.close());
     return pictures;
 }
@@ -92,7 +93,7 @@ function look(jpeg: Uint8Array) {
 describe("What a photo says of itself", () => {
     test("a camera's JPEG has its date and turn, in either byte order", async () => {
         const { put } = await openDrive();
-        const plain = await openPictures().draw({ file: put("a.png", png(64, 32)), shape: "whole", edge: 64, orientation: 1 });
+        const plain = await openPictures().ask({ file: put("a.png", png(64, 32)), shape: "whole", edge: 64, orientation: 1 });
         const file = put("a.jpg", withExif(plain, exif({ orientation: 6, taken: "2024:07:19 18:04:55" })));
         expect(await readPhotoInfo(file)).toEqual({ taken: TAKEN, width: 32, height: 64, orientation: 6 });
         put("a.jpg", withExif(plain, exif({ orientation: 3, taken: "2024:07:19 18:04:55", big: true })));
@@ -131,7 +132,7 @@ describe("Small pictures", () => {
         const { put } = await openDrive();
         const pictures = openPictures();
         const file = put("a.png", png(1200, 600, (x) => (x < 600 ? RED : BLUE)));
-        const drawn = async (shape: "square" | "whole", edge: number, orientation: number) => look(await pictures.draw({ file, shape, edge, orientation }));
+        const drawn = async (shape: "square" | "whole", edge: number, orientation: number) => look(await pictures.ask({ file, shape, edge, orientation }));
         expect(await drawn("square", 100, 1)).toEqual({ size: "100x100", corners: "red blue red blue" });
         expect(await drawn("whole", 100, 1)).toEqual({ size: "100x50", corners: "red blue red blue" });
         // a small one isn't drawn bigger
@@ -149,15 +150,15 @@ describe("Small pictures", () => {
     test("a HEIC is drawn, and what's see-through is white", async () => {
         const { put } = await openDrive();
         const pictures = openPictures();
-        expect(look(await pictures.draw({ file: put("a.heic", HEIC), shape: "whole", edge: 500, orientation: 1 }))).toEqual({ size: "128x64", corners: "red blue red blue" });
-        expect(look(await pictures.draw({ file: put("a.png", png(20, 20, () => [0, 0, 0, 0])), shape: "square", edge: 20, orientation: 1 })).corners).toBe("white white white white");
+        expect(look(await pictures.ask({ file: put("a.heic", HEIC), shape: "whole", edge: 500, orientation: 1 }))).toEqual({ size: "128x64", corners: "red blue red blue" });
+        expect(look(await pictures.ask({ file: put("a.png", png(20, 20, () => [0, 0, 0, 0])), shape: "square", edge: 20, orientation: 1 })).corners).toBe("white white white white");
     });
 
     test("one that can't be drawn says so, and the ones after it are drawn", async () => {
         const { put } = await openDrive();
         const pictures = openPictures();
         const good = put("good.png", png(20, 20));
-        const answers = await Promise.allSettled([put("bad.jpg", "nothing of a picture"), good, put("cut.heic", HEIC.subarray(0, 420)), good].map((file) => pictures.draw({ file, shape: "square", edge: 20, orientation: 1 })));
+        const answers = await Promise.allSettled([put("bad.jpg", "nothing of a picture"), good, put("cut.heic", HEIC.subarray(0, 420)), good].map((file) => pictures.ask({ file, shape: "square", edge: 20, orientation: 1 })));
         expect(answers.map(({ status }) => status)).toEqual(["rejected", "fulfilled", "rejected", "fulfilled"]);
     });
 

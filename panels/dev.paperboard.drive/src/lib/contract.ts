@@ -119,6 +119,22 @@ export type AlbumInfo = Infer<typeof album>;
 const albumPart = shape.object({ ...albumInfo, photos: shape.list(shape.object({ place: shape.text(), path: shape.text() })) });
 export type AlbumPart = Infer<typeof albumPart>;
 
+/** Search by description on one computer: whether it's on and when that last changed, and how far it is. */
+const descriptionSearch = shape.object({
+    on: shape.boolean(),
+    changed: shape.number(),
+    step: shape.oneOf("downloading", "describing", "ready", "failed"),
+    /** bytes while it downloads, photos otherwise */
+    done: shape.number(),
+    total: shape.number(),
+    /** why it failed */
+    error: shape.nullable(shape.text()),
+});
+export type DescriptionSearch = Infer<typeof descriptionSearch>;
+/** A photo a description finds, and how near it is to the words: the same on every computer. */
+const photoScore = shape.object({ place: shape.text(), path: shape.text(), score: shape.number() });
+export type PhotoScore = Infer<typeof photoScore>;
+
 /** One thing in a folder as it is, for copying it elsewhere: a link in it is a link. */
 const part = shape.object({
     name: shape.text(),
@@ -226,8 +242,8 @@ const byId = inPlace({ id: shape.text() });
 
 export const driveContract = defineContract(PANEL_ID, {
     state: {
-        shape: shape.object({ places: shape.list(place), transfers: shape.list(transfer), protected: shape.list(protectedFolder) }),
-        initial: { places: [], transfers: [], protected: [] },
+        shape: shape.object({ places: shape.list(place), transfers: shape.list(transfer), protected: shape.list(protectedFolder), descriptionSearch }),
+        initial: { places: [], transfers: [], protected: [], descriptionSearch: { on: false, changed: 0, step: "ready", done: 0, total: 0, error: null } },
     },
     calls: {
         /** links a folder on this computer into Drive; the place it is now */
@@ -271,6 +287,10 @@ export const driveContract = defineContract(PANEL_ID, {
         photoTile: { input: at, output: shape.object({ data: shape.text() }), timeoutMs: null },
         /** a photo as a JPEG no bigger than a big screen, base64: for one a browser can't draw */
         photoScreen: { input: at, output: shape.object({ data: shape.text() }), timeoutMs: null },
+        /** turns search by description on or off, unless that changed later than `changed` */
+        descriptionSearchSet: { input: shape.object({ on: shape.boolean(), changed: shape.number() }), output: shape.nothing() },
+        /** the photos described so far that are nearest to some words, the nearest first */
+        photosDescribed: { input: shape.object({ words: shape.text() }), output: shape.list(photoScore), timeoutMs: null },
         /** the albums this computer knows of, and which of its photos are in each */
         albums: { output: shape.list(albumPart) },
         /** puts photos of a place in an album */

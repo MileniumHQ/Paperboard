@@ -13,21 +13,24 @@ import fs from "node:fs";
 import path from "node:path";
 import * as os from "node:os";
 import { paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
-import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
+import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, packageApi, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks, fileEvent, FILE_EVENTS } from "./blocks";
 import { Albums } from "./lib/albums";
 import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, PHOTOS_AT_ONCE, type BackupRef, type Version } from "./lib/contract";
 import { pathParts, readPiece, within, type Drive } from "./lib/drive";
+import { Descriptions } from "./lib/descriptions";
 import { isPhotoName, readPhotoInfo } from "./lib/photoInfo";
 import { Photos } from "./lib/photos";
-import { Pictures, SCREEN_EDGE, Tiles } from "./lib/pictures";
+import { SCREEN_EDGE, Tiles, type Pictures } from "./lib/pictures";
 import { Places } from "./lib/places";
 import { Protection } from "./lib/protection";
 import { Recents } from "./lib/recents";
 import { search } from "./lib/search";
 import { Stars } from "./lib/starred";
+import { Vectors } from "./lib/vectors";
 import { following, type Following } from "./lib/following";
 import { CannotTrash, PartlyDone, type Trash } from "./lib/trash";
+import { Thread } from "./lib/thread";
 import { Transfers, type RemoteDrive } from "./lib/transfers";
 import type { FileChangeKind } from "./lib/watch";
 import { t } from "./lang";
@@ -43,6 +46,9 @@ const STARRED_FILE = "starred.json";
 /** Which photos are in the places, and the small pictures drawn of them. */
 const PHOTOS_FILE = "photos.json";
 const TILES_FOLDER = "photo-tiles";
+/** Whether search by description is on, and what the photos were described as. */
+const DESCRIPTION_SEARCH_FILE = "description-search.json";
+const DESCRIPTIONS_FOLDER = "photo-descriptions";
 /** Which folders are backed up, and how often. */
 const PROTECTED_FILE = "protected.json";
 /** What is packed for a page to save: each is there this long. */
@@ -61,6 +67,7 @@ let albums: Albums | null = null;
 let photos: Photos | null = null;
 let pictures: Pictures | null = null;
 let tiles: Tiles | null = null;
+let descriptions: Descriptions | null = null;
 let follows: Following | null = null;
 /** the searches under way, by the id they were begun with */
 const searches = new Map<string, AbortController>();
@@ -349,15 +356,20 @@ const calls: CallHandlers<typeof driveContract> = {
     starred: () => stars!.list((place) => drive(place).catch(() => null)),
     star: ({ place, paths, starred }) => starsChanged(stars!.set(place, paths, starred)),
     photos: async ({ from }) => (await photos!.list()).slice(from, from + PHOTOS_AT_ONCE),
-    photosLook: () => photos!.look(),
+    photosLook: async () => {
+        await photos!.look();
+        descriptions!.update();
+    },
     photoTile: async ({ place, path: file }) => {
         const { full, orientation, of } = await photoAt(place, file);
         return { data: Buffer.from(await tiles!.get(place, of, full, orientation)).toString("base64") };
     },
     photoScreen: async ({ place, path: file }) => {
         const { full, orientation } = await photoAt(place, file);
-        return { data: Buffer.from(await pictures!.draw({ file: full, shape: "whole", edge: SCREEN_EDGE, orientation })).toString("base64") };
+        return { data: Buffer.from(await pictures!.ask({ file: full, shape: "whole", edge: SCREEN_EDGE, orientation })).toString("base64") };
     },
+    descriptionSearchSet: ({ on, changed: at }) => descriptions!.set(on, at),
+    photosDescribed: ({ words }) => descriptions!.find(words),
     albums: () => albums!.list(),
     albumAdd: ({ album, place, paths }) => albumsChanged(albums!.add(album, place, paths)),
     albumRemove: ({ album, place, paths }) => albumsChanged(albums!.remove(album, place, paths)),
@@ -494,16 +506,36 @@ export default definePanelService({
             { marks: stars, follow: followStars },
             { marks: albums.photos, follow: followAlbums },
         ]);
-        // built beside this file; a stage or a test runs both from source
-        pictures = new Pictures(new URL(import.meta.url.endsWith(".ts") ? "./pictureWorker.ts" : "./pictureWorker.js", import.meta.url));
+        // built beside this file; a stage or a test runs them from source
+        const script = (name: string) => new URL(`./${name}${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`, import.meta.url);
+        pictures = new Thread(script("pictureWorker"));
         tiles = new Tiles(path.join(data, TILES_FOLDER), pictures);
         photos = new Photos({
             file: path.join(data, PHOTOS_FILE),
             here,
-            onChange: () => ctx.emit("photosChanged", {}),
-            onLooked: (place, found) => (found.length === 0 ? tiles!.forget(place) : tiles!.sweep(place, found)),
+            onChange: () => {
+                ctx.emit("photosChanged", {});
+                descriptions!.update();
+            },
+            onLooked: async (place, found) => {
+                await (found.length === 0 ? tiles!.forget(place) : tiles!.sweep(place, found));
+                await descriptions!.keep(place, found);
+            },
         });
         await photos.open();
+        descriptions = new Descriptions({
+            file: path.join(data, DESCRIPTION_SEARCH_FILE),
+            vectors: new Vectors(path.join(data, DESCRIPTIONS_FOLDER)),
+            thread: new Thread(script("describeWorker")),
+            packages: packageApi,
+            photos: () => photos!.list(),
+            open: ({ place, path: file }) => photoAt(place, file),
+            onChange: (state) => ctx.setState({ descriptionSearch: state }),
+            onLeftover: (error) => {
+                if (error === null) problemsApi.clear(PANEL_ID, "description-search");
+                else problemsApi.report(PANEL_ID, { key: "description-search", title: t("problems.descriptionLeftover"), message: error.message });
+            },
+        });
         transfers = new Transfers({
             drive,
             onChange: (list) => ctx.setState({ transfers: list }),
@@ -552,6 +584,7 @@ export default definePanelService({
         });
         await opened.open();
         places = opened;
+        await descriptions.open();
         protection = new Protection({
             saved: path.join(data, PROTECTED_FILE),
             where: (id) => opened.whereIs(id),

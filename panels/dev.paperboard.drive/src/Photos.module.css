@@ -67,6 +67,7 @@
     padding: var(--paper-border-width);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+    transition: padding var(--paper-tiny-transition) var(--paper-ease-standard);
 }
 
 .picture {
@@ -77,9 +78,7 @@
     height: 100%;
     overflow: hidden;
     background: var(--paper-surface-inset);
-    transition:
-        transform var(--paper-tiny-transition) var(--paper-ease-standard),
-        border-radius var(--paper-tiny-transition) var(--paper-ease-standard);
+    transition: border-radius var(--paper-tiny-transition) var(--paper-ease-standard);
 }
 
 .picture img {
@@ -102,11 +101,11 @@
 
 /* one chosen steps back into its square */
 .selected {
+    padding: var(--paper-uigap-threefourths);
     background: var(--paper-selection);
 }
 
 .selected .picture {
-    transform: scale(0.86);
     border-radius: var(--paper-border-radius);
 }
 

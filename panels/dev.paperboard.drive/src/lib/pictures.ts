@@ -1,119 +1,32 @@
 // Small pictures of photos, made on the computer that has them and kept on
 // its disk: a page asks for what's on its screen, and gets a few kilobytes
-// instead of the whole photo. They are drawn one at a time on a thread of
-// their own (pictureWorker.ts), which ends once it has had nothing to do for
-// a while: a big photo takes hundreds of megabytes to draw.
+// instead of the whole photo. They are drawn on a thread (pictureWorker.ts).
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Worker } from "node:worker_threads";
 import { writeFileAtomic } from "@mileniumhq/paperapi/fs";
-import type { PictureAnswer, PictureJob } from "../pictureWorker";
+import type { PictureJob } from "../pictureWorker";
+import type { Thread } from "./thread";
 
 /** A tile of the timeline: sharp at the size a phone or a desktop shows one. */
 export const TILE_EDGE = 400;
 /** A whole photo for a screen, for one a browser can't draw itself. */
 export const SCREEN_EDGE = 2560;
 
-const IDLE_MS = 30_000;
-
-interface Waiting {
-    job: PictureJob;
-    resolve: (jpeg: Uint8Array) => void;
-    reject: (error: Error) => void;
-}
-
-export class Pictures {
-    private worker: Worker | null = null;
-    private readonly waiting: Waiting[] = [];
-    private drawing: Waiting | null = null;
-    private idle: ReturnType<typeof setTimeout> | null = null;
-    private nextId = 0;
-    private closed = false;
-
-    /** `script` is the built or source pictureWorker. */
-    constructor(private readonly script: URL) {}
-
-    /** Draws a photo smaller, as a JPEG. */
-    draw(job: Omit<PictureJob, "id">): Promise<Uint8Array> {
-        if (this.closed) return Promise.reject(new Error("Drive is closing."));
-        return new Promise((resolve, reject) => {
-            this.waiting.push({ job: { ...job, id: this.nextId++ }, resolve, reject });
-            this.next();
-        });
-    }
-
-    /** Ends the thread; what waited is refused. */
-    async close(): Promise<void> {
-        this.closed = true;
-        const stopped = new Error("Drive is closing.");
-        this.drawing?.reject(stopped);
-        for (const { reject } of this.waiting.splice(0)) reject(stopped);
-        this.drawing = null;
-        await this.end();
-    }
-
-    private next(): void {
-        if (this.drawing) return;
-        if (this.idle) clearTimeout(this.idle);
-        this.idle = null;
-        const next = this.waiting.shift();
-        if (!next) {
-            this.idle = setTimeout(() => void this.end(), IDLE_MS);
-            this.idle.unref?.();
-            return;
-        }
-        this.drawing = next;
-        (this.worker ??= this.start()).postMessage(next.job);
-    }
-
-    private start(): Worker {
-        const worker = new Worker(this.script);
-        worker.unref();
-        worker.on("message", (answer: PictureAnswer) => {
-            if (this.worker !== worker || answer.id !== this.drawing?.job.id) return;
-            if ("jpeg" in answer) this.finish((one) => one.resolve(answer.jpeg));
-            else this.failed(new Error(answer.error));
-        });
-        worker.on("error", (err) => {
-            if (this.worker === worker) this.failed(err instanceof Error ? err : new Error(String(err)));
-        });
-        worker.on("exit", (code) => {
-            if (this.worker === worker) this.failed(new Error(`The picture's thread ended with code ${code}.`));
-        });
-        return worker;
-    }
-
-    private finish(answer: (one: Waiting) => void): void {
-        const done = this.drawing;
-        this.drawing = null;
-        if (done) answer(done);
-        this.next();
-    }
-
-    /** A decoder that failed may be left broken: the next photo gets a new thread. */
-    private failed(error: Error): void {
-        void this.end();
-        this.finish((one) => one.reject(error));
-    }
-
-    private async end(): Promise<void> {
-        if (this.idle) clearTimeout(this.idle);
-        this.idle = null;
-        const worker = this.worker;
-        this.worker = null;
-        await worker?.terminate();
-    }
-}
+export type Pictures = Thread<PictureJob, Uint8Array>;
 
 const hashOf = (...parts: (string | number)[]) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
-/** A photo as it is now: another version of it has another tile. */
-export interface TileOf {
+/** A photo as it is now. */
+export interface PhotoVersion {
     path: string;
     size: number;
     modified: number;
 }
+/** What one version of a photo is known by in its place: 32 hex digits, others once it changes. */
+export const versionKey = ({ path: file, size, modified }: PhotoVersion) => hashOf(file, size, modified);
+/** What is made of a place's photos is kept in a folder or file of this name. */
+export const placeName = (place: string) => hashOf(place);
 
 /** The tiles drawn so far, in a folder of the panel's data with one for each place. */
 export class Tiles {
@@ -125,11 +38,11 @@ export class Tiles {
         private readonly pictures: Pictures,
     ) {}
 
-    private folder = (place: string) => path.join(this.dir, hashOf(place));
-    private name = ({ path: file, size, modified }: TileOf) => `${hashOf(file, size, modified)}.jpg`;
+    private folder = (place: string) => path.join(this.dir, placeName(place));
+    private name = (of: PhotoVersion) => `${versionKey(of)}.jpg`;
 
     /** The tile of a photo, `full` on this disk: the one kept, or a new one. */
-    async get(place: string, of: TileOf, full: string, orientation: number): Promise<Uint8Array> {
+    async get(place: string, of: PhotoVersion, full: string, orientation: number): Promise<Uint8Array> {
         const file = path.join(this.folder(place), this.name(of));
         const drawing = this.drawing.get(file);
         if (drawing) return drawing;
@@ -144,14 +57,14 @@ export class Tiles {
         } catch (err) {
             if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
         }
-        const jpeg = await this.pictures.draw({ file: full, shape: "square", edge: TILE_EDGE, orientation });
+        const jpeg = await this.pictures.ask({ file: full, shape: "square", edge: TILE_EDGE, orientation });
         await fs.promises.mkdir(path.dirname(file), { recursive: true });
         await writeFileAtomic(file, jpeg);
         return jpeg;
     }
 
     /** Removes the tiles of a place's photos that went or changed. */
-    async sweep(place: string, photos: Iterable<TileOf>): Promise<void> {
+    async sweep(place: string, photos: Iterable<PhotoVersion>): Promise<void> {
         const dir = this.folder(place);
         const kept = new Set([...photos].map(this.name));
         const names = await fs.promises.readdir(dir).catch((err: NodeJS.ErrnoException) => {

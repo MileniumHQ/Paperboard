@@ -363,6 +363,31 @@
         "dimensions": "Dimensions",
         "pixels": "{width} × {height}"
     },
+    "describe": {
+        "label": "Rechercher des photos",
+        "labelWithKey": "Rechercher des photos ({key})",
+        "placeholder": "Décrivez une photo",
+        "more": "Options de recherche",
+        "offer": "Recherche par description",
+        "offerNote": "Décrivez une photo, comme « chien sur la plage », pour la trouver. Chaque ordinateur qui a des photos télécharge {size}, puis les parcourt, ce qui peut prendre des heures. Tout reste sur vos ordinateurs.",
+        "turnOn": "Activer",
+        "turnOff": "Désactiver la recherche par description…",
+        "turnOffTitle": "Désactiver la recherche par description?",
+        "turnOffNote": "Chaque ordinateur récupère {size}. Pour chercher de nouveau plus tard, vos photos devront être parcourues encore une fois.",
+        "turnOffShort": "Désactiver",
+        "onFailed": "Impossible d’activer la recherche par description partout",
+        "offFailed": "Impossible de désactiver la recherche par description partout",
+        "failed": "Impossible de chercher dans certaines photos",
+        "downloading": "Téléchargement : {percent} %",
+        "describing": {
+            "one": "{done} photo parcourue sur {count}",
+            "other": "{done} photos parcourues sur {count}",
+            "many": "{done} photos parcourues sur {count}"
+        },
+        "none": "Aucune photo de ce genre",
+        "noneNote": "Essayez d’autres mots.",
+        "noneYet": "Vos photos sont encore en train d’être parcourues."
+    },
     "albums": {
         "label": "Albums",
         "empty": "Aucun album pour l’instant",
@@ -529,6 +554,7 @@
     "problems": {
         "starFollow": "Drive n’a pas pu garder un favori avec son fichier",
         "albumFollow": "Drive n’a pas pu garder un album avec ses photos",
+        "descriptionLeftover": "Drive ne peut pas supprimer ce que la recherche par description a laissé",
         "blocks": "Blocs n’a pas détecté un changement dans Drive",
         "trashSweep": "Drive ne peut pas retirer de la corbeille ce qui est ancien",
         "trashRead": "Drive ne peut pas lire la corbeille d’un disque",
