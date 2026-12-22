@@ -516,6 +516,7 @@ export class PaperCraneEngine {
     public getPackageIndex(): Record<string, InstalledPackageRecord> { return this.packages.getPackageIndex(); }
     public getPackagePath(packageName: string): string { return this.packages.getPackagePath(packageName); }
     public recordPackageUse(packageName: string, panelId: string): void { this.packages.recordPackageUse(packageName, panelId); }
+    public releasePackages(panelId: string, packageName: string): Promise<string[]> { return this.packages.releasePackages(panelId, packageName); }
     public pendingPackageUpdates(): PackageUpdateWait[] { return this.packages.pendingPackageUpdates(); }
     public applyReadyStagedPackages(): Promise<void> { return this.packages.applyReadyStagedPackages(); }
     public downloadPackage(packageName: string, onProgress?: ProgressCallback, expectedSha256?: string, options: { allowDowngrade?: boolean } = {}): Promise<PackageInstallOutcome> {

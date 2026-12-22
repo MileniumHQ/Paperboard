@@ -329,6 +329,16 @@ describe("packages no installed panel uses are removed", () => {
 		engine.recordPackageUse("shared", "test.a");
 		engine.recordPackageUse("shared", "test.b");
 
+		// a panel lets go of one it no longer needs: only that one goes, and only if no other panel uses it
+		await engine.downloadPackage("extra", undefined, publish({ name: "extra", version: "1.0.0", bytes: toolArchive("echo extra") }));
+		engine.recordPackageUse("extra", "test.a");
+		engine.recordPackageUse("extra", "test.b");
+		expect(await engine.releasePackages("test.a", "extra")).toEqual([]);
+		expect(engine.isPackageInstalled("extra")).toBe(true);
+		expect(await engine.releasePackages("test.b", "extra")).toEqual([]);
+		expect(fs.existsSync(path.join(pkg, "extra"))).toBe(false);
+		expect(engine.isPackageInstalled("solo")).toBe(true);
+
 		await engine.uninstallPanel("test.a");
 		expect(fs.existsSync(path.join(pkg, "solo"))).toBe(false);
 		expect(Object.keys(engine.getPackageIndex())).toEqual(["shared"]);

@@ -591,7 +591,7 @@ export class PanelInstaller {
             // the packages only this panel used go with it; the panel is gone
             // either way, so a failure here is the result's warning, not the
             // uninstall's failure
-            const failures = await this.packages.releasePackagesOf(cleanId).catch((err: Error) => [err?.message ?? String(err)]);
+            const failures = await this.packages.releasePackages(cleanId).catch((err: Error) => [err?.message ?? String(err)]);
             const result: UninstallResult = {};
             if (failures.length > 0) {
                 result.packagesWarning = t("panels.packagesLeft", { panel: cleanId, reasons: failures.join("; ") });
