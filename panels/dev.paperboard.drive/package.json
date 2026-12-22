@@ -5,15 +5,18 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "tsc && vite build && bun build ./src/service.ts --outfile ./dist/service.js --target=node --external @mileniumhq/paperui",
+        "build": "tsc && vite build && bun build ./src/service.ts ./src/pictureWorker.ts ./src/recognizeWorker.ts ./src/groupWorker.ts --outdir ./dist --target=node --external @mileniumhq/paperui && cp node_modules/libheif-js/LICENSE dist/libheif.LICENSE && cp src/lib/cities.LICENSE dist/cities.LICENSE",
         "pack": "bunx paperapi pack",
         "preview": "vite preview",
         "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
         "test": "bun test"
     },
     "dependencies": {
+        "@cf-wasm/photon": "0.4.2",
         "@mileniumhq/paperapi": "workspace:*",
         "@mileniumhq/paperui": "workspace:*",
+        "libheif-js": "1.23.7",
+        "onnxruntime-web": "1.31.1",
         "solid-js": "^1.9.19"
     },
     "devDependencies": {

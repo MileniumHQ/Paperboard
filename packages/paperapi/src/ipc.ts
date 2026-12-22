@@ -238,6 +238,7 @@ export const RPC_ROUTES = {
     "ports-policy-set": route("ports:policy-set", (r) => r.policy),
     "package-is-installed": route("package:isInstalled", (r) => r.installed),
     "package-get-index": route("package:getIndex", (r) => r.index),
+    "package-release": route("package:release", (r) => r.success),
     // runtime updates staged on this computer that the caller's own
     // processes hold back; the daemon installs each once they stop
     "package-pending": route("package:pending", (r) => r.updates),

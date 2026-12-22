@@ -13,17 +13,27 @@ import fs from "node:fs";
 import path from "node:path";
 import * as os from "node:os";
 import { paperboardDirIn, readFileIfThere } from "@mileniumhq/paperapi/dataDir";
-import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
+import { backupApi, blocksApi, computersApi, createDeviceApi, definePanelService, errorMessage, fileApi, newClientId, onComputer, packageApi, problemsApi, type CallHandlers, type ContractContext } from "@mileniumhq/paperapi";
 import { driveBlocks, fileEvent, FILE_EVENTS } from "./blocks";
-import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, type BackupRef, type Version } from "./lib/contract";
+import { Albums } from "./lib/albums";
+import { DRIVE_FOLDER, driveContract, ancestorsOf, OWN_PLACE, PANEL_ID, parentOf, PHOTOS_AT_ONCE, type BackupRef, type Version } from "./lib/contract";
 import { pathParts, readPiece, within, type Drive } from "./lib/drive";
+import { describeCities } from "./lib/cities";
+import { isPhotoName, readPhotoInfo } from "./lib/photoInfo";
+import { Photos } from "./lib/photos";
+import { SCREEN_EDGE, Tiles, type Pictures } from "./lib/pictures";
 import { Places } from "./lib/places";
 import { Protection } from "./lib/protection";
 import { Recents } from "./lib/recents";
 import { search } from "./lib/search";
 import { Stars } from "./lib/starred";
 import { following, type Following } from "./lib/following";
+import { People } from "./lib/people";
+import { Recognition } from "./lib/recognition";
+import { Records } from "./lib/records";
+import { DIMENSIONS } from "./lib/searchModel";
 import { CannotTrash, PartlyDone, type Trash } from "./lib/trash";
+import { Thread } from "./lib/thread";
 import { Transfers, type RemoteDrive } from "./lib/transfers";
 import type { FileChangeKind } from "./lib/watch";
 import { t } from "./lang";
@@ -36,6 +46,12 @@ const PLACES_FILE = "places.json";
 const RECENTS_FILE = "recents.json";
 /** Which files and folders have a star. */
 const STARRED_FILE = "starred.json";
+/** Which photos are in the places, and the small pictures drawn of them. */
+const PHOTOS_FILE = "photos.json";
+const TILES_FOLDER = "photo-tiles";
+/** Whether what's in photos is recognized, and what they were described as. */
+const RECOGNITION_FILE = "recognition.json";
+const DESCRIPTIONS_FOLDER = "photo-descriptions";
 /** Which folders are backed up, and how often. */
 const PROTECTED_FILE = "protected.json";
 /** What is packed for a page to save: each is there this long. */
@@ -50,6 +66,12 @@ let transfers: Transfers | null = null;
 let protection: Protection | null = null;
 let recents: Recents | null = null;
 let stars: Stars | null = null;
+let albums: Albums | null = null;
+let photos: Photos | null = null;
+let pictures: Pictures | null = null;
+let tiles: Tiles | null = null;
+let people: People | null = null;
+let recognition: Recognition | null = null;
 let follows: Following | null = null;
 /** the searches under way, by the id they were begun with */
 const searches = new Map<string, AbortController>();
@@ -66,6 +88,7 @@ function changed(place: string, folders: string[]) {
     // and the folder each is in, where it says how many items it holds
     context?.emit("changed", { place, folders: [...new Set(folders.flatMap((folder) => [folder, parentOf(folder)]))] });
     places?.changed(place);
+    photos?.changed(place, folders).catch((err) => console.error("[drive] the photos in a folder couldn't be looked at again:", err)); // quiet: the next look at Photos finds them
 }
 
 /** A folder for something packed, which is removed once it has been there for a while. */
@@ -130,7 +153,40 @@ async function followStars(change: Promise<boolean>) {
         if (!stars!.unreadable) problemsApi.report(PANEL_ID, { key: "stars", title: t("problems.starFollow"), message: errorMessage(err) });
     }
 }
-/** Something was renamed or moved: its star and its backups go along. */
+async function albumsChanged(change: Promise<boolean>) {
+    if (await change) context?.emit("albumsChanged", {});
+}
+/** The same, for the photos in albums. */
+async function followAlbums(change: Promise<boolean>) {
+    try {
+        await albumsChanged(change);
+        problemsApi.clear(PANEL_ID, "album");
+    } catch (err) {
+        if (!albums!.unreadable) problemsApi.report(PANEL_ID, { key: "album", title: t("problems.albumFollow"), message: errorMessage(err) });
+    }
+}
+async function peopleChanged(change: Promise<boolean>) {
+    if (await change) context?.emit("peopleChanged", {});
+}
+/** The same, for the faces that aren't someone's. */
+async function followPeople(change: Promise<boolean>) {
+    try {
+        await peopleChanged(change);
+        problemsApi.clear(PANEL_ID, "person");
+    } catch (err) {
+        if (!people!.unreadable) problemsApi.report(PANEL_ID, { key: "person", title: t("problems.peopleFollow"), message: errorMessage(err) });
+    }
+}
+/** A photo's file as it is now, checked, and how its pixels are turned. */
+async function photoAt(place: string, file: string) {
+    if (!isPhotoName(file)) throw new Error(t("errors.notPhoto", { name: file }));
+    const on = await drive(place);
+    const [full, { size, modified }] = await Promise.all([on.locate(file), on.stat(file)]);
+    const known = photos!.known(place, file);
+    const { orientation } = known && known.size === size && known.modified === modified ? known : ((await readPhotoInfo(full)) ?? { orientation: 1 });
+    return { full, orientation, of: { path: file, size, modified } };
+}
+/** Something was renamed or moved: its star, its albums and its backups go along. */
 async function moved(from: { place: string; path: string }, to: { place: string; path: string }) {
     await follows!.moved(from, to);
     await protection!.moved(from, to);
@@ -260,6 +316,7 @@ async function copyVersion({ target, backupId, locationId }: Version, paths: str
 async function unlink(id: string): Promise<void> {
     await ready().unlink(id);
     await protection!.unprotectPlace(id);
+    await photos!.forget(id);
 }
 
 const calls: CallHandlers<typeof driveContract> = {
@@ -314,6 +371,34 @@ const calls: CallHandlers<typeof driveContract> = {
     // quiet: a place that isn't here has no starred files to show
     starred: () => stars!.list((place) => drive(place).catch(() => null)),
     star: ({ place, paths, starred }) => starsChanged(stars!.set(place, paths, starred)),
+    photos: async ({ from }) => (await photos!.list()).slice(from, from + PHOTOS_AT_ONCE),
+    photosLook: async () => {
+        await photos!.look();
+        recognition!.update();
+    },
+    photoTile: async ({ place, path: file }) => {
+        const { full, orientation, of } = await photoAt(place, file);
+        return { data: Buffer.from(await tiles!.get(place, of, full, orientation)).toString("base64") };
+    },
+    photoScreen: async ({ place, path: file }) => {
+        const { full, orientation } = await photoAt(place, file);
+        return { data: Buffer.from(await pictures!.ask({ file: full, shape: "whole", edge: SCREEN_EDGE, orientation })).toString("base64") };
+    },
+    cities: async ({ ids, language }) => describeCities(ids, language),
+    recognitionSet: ({ on, changed: at }) => recognition!.set(on, at),
+    photosDescribed: ({ words }) => recognition!.find(words),
+    photoTopics: () => recognition!.topics(),
+    people: () => people!.list(),
+    personSet: ({ person }) => peopleChanged(people!.set(person)),
+    faceNot: ({ person, ...face }) => peopleChanged(people!.not(face, person)),
+    faceTile: async ({ place, path: file, face }) => {
+        const { full, orientation, of } = await photoAt(place, file);
+        return { data: Buffer.from(await tiles!.get(place, of, full, orientation, { face, box: await people!.boxOf(place, of, face) })).toString("base64") };
+    },
+    albums: () => albums!.list(),
+    albumAdd: ({ album, place, paths }) => albumsChanged(albums!.add(album, place, paths)),
+    albumRemove: ({ album, place, paths }) => albumsChanged(albums!.remove(album, place, paths)),
+    albumSet: ({ album }) => albumsChanged(albums!.set(album)),
     zip: async ({ place, paths }) => ({ id: (await transfers!.zip(place, paths)).id }),
     makeFolders: async ({ place, folder, paths }) => {
         const made = await (await drive(place)).makeTree(folder, paths);
@@ -392,7 +477,7 @@ const calls: CallHandlers<typeof driveContract> = {
     delete: async ({ place, paths }) => {
         await (await drive(place)).delete(paths);
         changed(place, paths.map(parentOf));
-        await followStars(stars!.deleted(place, paths));
+        await follows!.deleted(place, paths);
     },
     uploadBegin: async ({ place, folder, name, size }) => (await drive(place)).uploadBegin(folder, name, size),
     uploadPut: async ({ place, id, offset, data }) => (await drive(place)).uploadPut(id, offset, Buffer.from(data, "base64")),
@@ -436,7 +521,62 @@ export default definePanelService({
         });
         // quiet: said as a problem; Starred and starring say why until the file can be read
         await stars.open().catch(() => {});
-        follows = following(stars, followStars);
+        albums = new Albums(data, (error) => {
+            if (error === null) problemsApi.clear(PANEL_ID, "albums");
+            else problemsApi.report(PANEL_ID, { key: "albums", title: t("problems.albums"), message: error.message });
+        });
+        // quiet: said as a problem, as the stars are
+        await albums.open().catch(() => {});
+        // built beside this file; a stage or a test runs them from source
+        const script = (name: string) => new URL(`./${name}${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`, import.meta.url);
+        people = new People({
+            dir: data,
+            thread: new Thread(script("groupWorker")),
+            photos: () => photos!.list(),
+            since: () => recognition!.changed,
+            onUnread: (error) => {
+                if (error === null) problemsApi.clear(PANEL_ID, "people");
+                else problemsApi.report(PANEL_ID, { key: "people", title: t("problems.people"), message: error.message });
+            },
+        });
+        // quiet: said as a problem, as the stars are
+        await people.open().catch(() => {});
+        follows = following([
+            { marks: stars, follow: followStars },
+            { marks: albums.photos, follow: followAlbums },
+            { marks: people.nots, follow: followPeople },
+        ]);
+        pictures = new Thread(script("pictureWorker"));
+        tiles = new Tiles(path.join(data, TILES_FOLDER), pictures);
+        photos = new Photos({
+            file: path.join(data, PHOTOS_FILE),
+            here,
+            onChange: () => {
+                ctx.emit("photosChanged", {});
+                people!.stale();
+                recognition!.update();
+            },
+            onLooked: async (place, found) => {
+                await (found.length === 0 ? tiles!.forget(place) : tiles!.sweep(place, found));
+                await recognition!.keep(place, found);
+            },
+        });
+        await photos.open();
+        recognition = new Recognition({
+            file: path.join(data, RECOGNITION_FILE),
+            descriptions: new Records(path.join(data, DESCRIPTIONS_FOLDER), DIMENSIONS),
+            people,
+            thread: new Thread(script("recognizeWorker")),
+            packages: packageApi,
+            photos: () => photos!.list(),
+            open: ({ place, path: file }) => photoAt(place, file),
+            onChange: (state) => ctx.setState({ recognition: state }),
+            onFound: () => ctx.emit("peopleChanged", {}),
+            onLeftover: (error) => {
+                if (error === null) problemsApi.clear(PANEL_ID, "recognition");
+                else problemsApi.report(PANEL_ID, { key: "recognition", title: t("problems.recognitionLeftover"), message: error.message });
+            },
+        });
         transfers = new Transfers({
             drive,
             onChange: (list) => ctx.setState({ transfers: list }),
@@ -485,6 +625,7 @@ export default definePanelService({
         });
         await opened.open();
         places = opened;
+        await recognition.open();
         protection = new Protection({
             saved: path.join(data, PROTECTED_FILE),
             where: (id) => opened.whereIs(id),

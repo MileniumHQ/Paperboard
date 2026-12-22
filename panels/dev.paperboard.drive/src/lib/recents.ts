@@ -23,7 +23,7 @@ export class Recents {
 
     constructor(file: string) {
         this.kept = new KeptList({ file, cannotRead: (file, error) => t("errors.recentsCannotRead", { file, error }), unreadIn: (file, error) => t("errors.recentsUnreadIn", { file, error }),
- isKept: isOpened, same: (a, b) => a.place === b.place && a.path === b.path });
+ isKept: isOpened, key: ({ place, path }) => JSON.stringify([place, path]) });
     }
 
     /** Reads what was kept; one that can't be read is started over, as it's only a convenience. */

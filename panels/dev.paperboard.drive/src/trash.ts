@@ -13,8 +13,8 @@ export interface TrashedHere extends Trashed {
     computer: string;
 }
 
-/** Reads something of every computer that can be asked, and again when one says it changed. */
-export function createReadEverywhere<T extends { key: string }>(places: Places, read: (computer: string) => Promise<T[]>, onChanged: (computer: string, changed: () => void) => () => void) {
+/** Reads something of every computer that can be asked, once it's `wanted`, and again when one says it changed. */
+export function createReadEverywhere<T extends { key: string }>(places: Places, read: (computer: string) => Promise<T[]>, onChanged: (computer: string, changed: () => void) => () => void, wanted: () => boolean = () => true) {
     const reachable = createMemo(() => places.reachable().join("\n"));
     const all = createRead(
         async (ids: string) => {
@@ -26,7 +26,7 @@ export function createReadEverywhere<T extends { key: string }>(places: Places, 
                 failed: answers.flatMap((answer, i) => (answer.status === "fulfilled" ? [] : [{ key: computers[i]!, why: t("common.computerFailed", { computer: nameOf(computers[i]!), error: answer.reason instanceof Error ? answer.reason.message : String(answer.reason) }) }])),
             };
         },
-        { source: () => reachable() || null, key: "key" },
+        { source: () => (wanted() && reachable()) || null, key: "key" },
     );
     createEffect(
         on(reachable, (ids) => {

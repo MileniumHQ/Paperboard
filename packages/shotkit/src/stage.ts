@@ -93,8 +93,10 @@ async function installPanel(panelDir: string, dataDir: string, standIn: boolean,
     if (standIn) {
         const built = await Bun.build({ entrypoints: [path.join(panelDir, "shots", "standIn.ts")], target: "node", format: "esm", external: ["@mileniumhq/paperui"] });
         if (!built.success) throw new Error(`Bundling ${manifest.id}'s stand-in failed:\n${built.logs.map(String).join("\n")}`);
-        fs.writeFileSync(path.join(dir, "shotkit-stand-in.js"), await built.outputs[0]!.text());
-        manifest.service = "./shotkit-stand-in.js";
+        // where the built service is: what a service was built with beside it (a worker, WebAssembly) is there for its stand-in too
+        const beside = path.posix.dirname(manifest.service!);
+        fs.writeFileSync(path.join(dir, beside, "shotkit-stand-in.js"), await built.outputs[0]!.text());
+        manifest.service = `./${path.posix.join(beside, "shotkit-stand-in.js")}`;
     }
     if (manifest.service) {
         // an import runs before the module that imports it: the clock is set before the service reads it

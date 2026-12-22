@@ -23,7 +23,7 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
     actions?: JSX.Element;
     /** Called with what went wrong when the file can't be read or drawn; it is also shown in place. */
     onError?: (message: string) => void;
-    /** Called with an arrow key while it is open: the host shows the file before or after. With it, Space closes the preview. */
+    /** Called with an arrow key while it is open, or a finger swiping a picture aside: the host shows the file before or after. With it, Space closes the preview. */
     onStep?: (delta: 1 | -1) => void;
     /** Facts about the file, such as its size and where it is: a Details button shows them beside it, or under it on a narrow screen. */
     details?: readonly PaperPreviewDetail[];
@@ -146,6 +146,7 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                                 size={shown().size}
                                 error={shown().error}
                                 onError={(message) => local.onError?.(message)}
+                                onStep={local.onStep}
                                 nativeVideo={prefersNativeVideo()}
                                 onNativeVideoClose={() => local.onClose?.()}
                                 onClick={closeOnSpace}

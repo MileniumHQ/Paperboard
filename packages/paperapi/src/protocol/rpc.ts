@@ -338,6 +338,7 @@ export const RPC = {
         params: object({ packageName: text(128), downloadId: text(128), sha256: opt(text(128)), allowDowngrade: flag() }),
         cloud: "allow",
     },
+    "package:release": { params: object({ packageName: text(128) }), cloud: "allow" },
     "package:pending": { params: nothing, cloud: "allow" },
 
     // panels
@@ -577,6 +578,7 @@ export interface RpcResults {
     "package:getIndex": { index: Record<string, InstalledPackageRecord | string> };
     "package:getPath": { path: string };
     "package:download": { path: string; waiting?: PendingPackageUpdate };
+    "package:release": Success;
     "package:pending": { updates: PendingPackageUpdate[] };
 
     "panel:list": { panels: PanelManifest[]; invalid?: InvalidPanel[]; missing?: InvalidPanel[] };

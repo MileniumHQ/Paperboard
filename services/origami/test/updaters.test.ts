@@ -4,6 +4,8 @@ import { buildLatestSteamcmdRecord, buildSteamcmdRecord, STEAMCMD_BUILDS } from 
 import { buildLatestLibcurlGnutlsRecord, buildLibcurlGnutlsRecord, LIBCURL_GNUTLS_BUILD, libcurlGnutlsUrl } from "../scripts/update-libcurl-gnutls";
 import { buildLatestSourcemodRecords, SOURCEMOD_BUILDS } from "../scripts/update-sourcemod";
 import { buildWindowsRuntimeRecords, WINDOWS_RUNTIMES } from "../scripts/update-windows-runtimes";
+import { buildLatestSiglip2Record, buildSiglip2Record, SIGLIP2_FILES, siglip2Url } from "../scripts/update-siglip2";
+import { buildFaceModelRecord, buildLatestFaceModelRecord, FACE_MODEL_FILES, faceModelUrl } from "../scripts/update-face-models";
 import type { GithubRelease } from "../scripts/lib/github";
 import { buildLatestOllamaRecord } from "../scripts/update-ollama";
 import { buildLatestDotnetRecord, RIDS } from "../scripts/update-dotnet";
@@ -62,6 +64,22 @@ describe("updaters publish only bytes that match a trusted digest", () => {
         test("Metamod:Source and SourceMod", async () => {
             for (const build of SOURCEMOD_BUILDS) for (const file of Object.values(build.files)) serve(file!.url, TAMPERED);
             await expect(buildLatestSourcemodRecords(upstreamFetch)).rejects.toThrow(/sha256 differs from reviewed pin/);
+        });
+
+        test("SigLIP 2", async () => {
+            for (const file of SIGLIP2_FILES) {
+                serve(siglip2Url(file), TAMPERED);
+                await expect(buildLatestSiglip2Record(file, upstreamFetch)).rejects.toThrow(/sha256 differs from reviewed pin/);
+                expect(Object.keys(buildSiglip2Record(file, { sha256: file.sha256, size: 1 }).platforms)).toEqual([...PLATFORM_KEYS]);
+            }
+        });
+
+        test("the face and pet models", async () => {
+            for (const file of FACE_MODEL_FILES) {
+                serve(faceModelUrl(file), TAMPERED);
+                await expect(buildLatestFaceModelRecord(file, upstreamFetch)).rejects.toThrow(/sha256 differs from reviewed pin/);
+                expect(Object.keys(buildFaceModelRecord(file, { sha256: file.sha256, size: 1 }).platforms)).toEqual([...PLATFORM_KEYS]);
+            }
         });
 
         test("XNA and Visual C++ runtimes", async () => {

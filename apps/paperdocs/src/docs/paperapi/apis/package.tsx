@@ -19,13 +19,14 @@ export default function PackageApiDoc() {
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
             <PaperCode block language="tsx">
 {`// in the service
+import path from "node:path";
 import { packageApi, processApi } from "@mileniumhq/paperapi";
 
 if (!(await packageApi.isInstalled("java"))) {
     await packageApi.download("java", (p) => setStatus(\`\${p.stage} \${p.percent}%\`));
 }
-const bin = await packageApi.getPath("java");
-const java = process.platform === "win32" ? \`\${bin}\\\\java.exe\` : \`\${bin}/java\`;
+const folder = await packageApi.getPath("java");
+const java = path.join(folder, "bin", process.platform === "win32" ? "java.exe" : "java");
 const result = await processApi.exec(java, ["-version"]);`}
             </PaperCode>
 
@@ -35,6 +36,7 @@ const result = await processApi.exec(java, ["-version"]);`}
 packageApi.isInstalled(packageName: string, version?: string): Promise<boolean>;
 packageApi.getPath(packageName: string): Promise<string>;
 packageApi.getIndex(): Promise<Record<string, InstalledPackageRecord | string>>;
+packageApi.release(packageName: string): Promise<void>;
 packageApi.pendingUpdates(): Promise<PendingPackageUpdate[]>;
 
 interface PackageProgress {
@@ -78,11 +80,15 @@ interface PendingPackageUpdate {
                     </tr>
                     <tr>
                         <td><PaperCode>getPath</PaperCode></td>
-                        <td>The package's <PaperCode>bin</PaperCode> folder, found up to 4 levels down. It returns a path even when the package is not installed, so call <PaperCode>isInstalled</PaperCode> first.</td>
+                        <td>The folder that holds the package's <PaperCode>bin</PaperCode> folder. It returns a path even when the package is not installed, so call <PaperCode>isInstalled</PaperCode> first.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>getIndex</PaperCode></td>
                         <td>Every installed package, keyed by name.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>release</PaperCode></td>
+                        <td>Lets go of a package the panel no longer needs. It is removed, unless another panel uses it. Only a panel can call it.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>pendingUpdates</PaperCode></td>
@@ -104,7 +110,7 @@ interface PendingPackageUpdate {
                 <li>The daemon fetches the package's record from the registry it installs panels from, and refuses a release the Paperboard release key did not sign, or whose sha256 does not match the signed one.</li>
                 <li>A release that unpacks without a <PaperCode>bin</PaperCode> folder is removed and refused.</li>
                 <li>Packages live in <PaperCode>packages/&lt;name&gt;</PaperCode> in the Paperboard data folder.</li>
-                <li>A panel that calls <PaperCode>download</PaperCode>, <PaperCode>isInstalled</PaperCode> or <PaperCode>getPath</PaperCode> for a package uses it. A package stays while a panel that uses it is installed. Once the last one is uninstalled, the package is removed. If a process still runs from it, it is removed at the next uninstall or daemon start after that process stops.</li>
+                <li>A panel that calls <PaperCode>download</PaperCode>, <PaperCode>isInstalled</PaperCode> or <PaperCode>getPath</PaperCode> for a package uses it. A package stays while a panel that uses it is installed. Once the last one is uninstalled or calls <PaperCode>release</PaperCode>, the package is removed. If a process still runs from it, it is removed at the next uninstall or daemon start after that process stops.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="errors">Errors</PaperText>

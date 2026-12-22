@@ -224,14 +224,15 @@ export class PackageManager implements WorkloadRuntime {
     }
 
     /**
-     * Lets go of every package a panel used; the ones nothing uses any more
-     * are removed. Resolves with what could not be removed, one line each.
+     * Lets go of every package a panel used, or of one; the ones nothing uses
+     * any more are removed. Resolves with what could not be removed, one line each.
      */
-    public async releasePackagesOf(panelId: string): Promise<string[]> {
+    public async releasePackages(panelId: string, packageName?: string): Promise<string[]> {
+        const only = packageName === undefined ? null : sanitizeIdOrThrow(packageName, "package");
         const users = this.readPackageUsers();
         let changed = false;
         for (const [name, list] of Object.entries(users)) {
-            if (!list.includes(panelId)) continue;
+            if (!list.includes(panelId) || (only !== null && name !== only)) continue;
             users[name] = list.filter((id) => id !== panelId);
             changed = true;
         }

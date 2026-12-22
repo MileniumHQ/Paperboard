@@ -1,6 +1,7 @@
 import { requireHost } from "../security/principal";
 import type { RpcContext } from "./context";
 import { rpcModule } from "./dispatch";
+import { forbidden } from "./errors";
 import { resolvePackageSha256 } from "../packages/packageChecksum";
 
 // a panel that asks for a package uses it: the package stays while the panel is installed
@@ -27,6 +28,14 @@ export const packagesRpc = rpcModule({
             { allowDowngrade },
         );
         return outcome.waiting ? { path: outcome.path, waiting: outcome.waiting } : { path: outcome.path };
+    },
+    "package:release": async ({ packageName }, ctx) => {
+        const caller = ctx.callerPanelId();
+        // the host uses no package, so it has none to let go of
+        if (caller === null) throw forbidden("Only a panel can let go of a package");
+        const failures = await ctx.engine.releasePackages(caller, packageName);
+        if (failures.length > 0) throw new Error(failures.join("\n"));
+        return { success: true };
     },
     "package:pending": (_, ctx) => {
         // the host sees every waiting update; a panel sees only the

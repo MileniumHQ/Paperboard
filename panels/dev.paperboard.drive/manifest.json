@@ -124,10 +124,21 @@
                 "alt": "Room on your disks, recent and starred files, and a drop tile, on Home"
             }
         ],
-        "services": [],
+        "services": [
+            {
+                "name": "Hugging Face",
+                "detail": "Downloading the models that recognize what's in photos, once you turn that on"
+            }
+        ],
         "languages": {
             "es-419": {
                 "about": "./store/es-419/about.md",
+                "services": [
+                    {
+                        "name": "Hugging Face",
+                        "detail": "Descargar los modelos que reconocen lo que hay en las fotos, cuando activas esa función"
+                    }
+                ],
                 "screenshots": [
                     {
                         "light": "./store/es-419/1-light.png",
@@ -163,6 +174,12 @@
             },
             "fr-CA": {
                 "about": "./store/fr-CA/about.md",
+                "services": [
+                    {
+                        "name": "Hugging Face",
+                        "detail": "Télécharger les modèles qui reconnaissent ce qu’il y a dans les photos, une fois la fonction activée"
+                    }
+                ],
                 "screenshots": [
                     {
                         "light": "./store/fr-CA/1-light.png",

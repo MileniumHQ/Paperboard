@@ -58,6 +58,9 @@ export function placeOf(key: string): { computer: string; place: string } {
     return { computer: key.slice(0, slash), place: key.slice(slash + 1) };
 }
 
+/** What a computer says changes all the time; a list of names or ids is new only once it holds others. */
+const createList = (list: () => string[]) => createMemo(list, [], { equals: (a, b) => a.length === b.length && a.every((one, i) => one === b[i]) });
+
 export type Places = ReturnType<typeof createPlaces>;
 
 export function createPlaces() {
@@ -118,10 +121,10 @@ export function createPlaces() {
         /** this computer's id */
         here: createMemo(() => computers().find(({ isThis }) => isThis)?.id ?? null),
         /** the names of the ones that can't be asked now */
-        off: createMemo(() => shown().filter(({ status, isThis }) => !isThis && status !== "connected").map(({ name }) => name)),
+        off: createList(() => shown().filter(({ status, isThis }) => !isThis && status !== "connected").map(({ name }) => name)),
         /** the computers that are on, whether or not they run Drive */
-        on: createMemo(() => computers().filter(({ status }) => status !== "off").map(({ id }) => id)),
+        on: createList(() => computers().filter(({ status }) => status !== "off").map(({ id }) => id)),
         /** the computers whose Drive can be asked now, this one first */
-        reachable: createMemo(() => computers().filter(({ status }) => status === "connected").map(({ id }) => id)),
+        reachable: createList(() => computers().filter(({ status }) => status === "connected").map(({ id }) => id)),
     };
 }

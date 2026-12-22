@@ -71,6 +71,12 @@ bun run update:dotnet
 # latest stable standalone GE-Proton (Linux x64 and arm64)
 bun run update:proton
 
+# pinned SigLIP 2 model (Drive's search by description)
+bun run update:siglip2
+
+# pinned models Drive finds people and pets in photos with
+bun run update:face-models
+
 # print the records without writing
 bun run update:ollama -- --dry-run
 bun run update:steamcmd -- --dry-run
@@ -86,6 +92,10 @@ SteamCMD uses Valve's CDN bootstraps, with SHA-256 pins reviewed in `scripts/upd
 `dotnet-<major>` is Microsoft's portable .NET runtime from `builds.dotnet.microsoft.com`, for game servers built on .NET (tModLoader pins 8.0 with roll-forward disabled). The updater reads the channel's `releases.json`, takes its latest runtime, downloads each archive and refuses the whole record if any SHA-512 differs from Microsoft's metadata; the recorded SHA-256 is computed from those verified bytes. Each recipe keeps `dotnet`, `host/` and `shared/` together under `bin/`, since the host finds `host/fxr` beside itself, plus the license files at the package root. Linux and macOS x64/arm64 and Windows x64 are published; Windows arm64 has no certified consumer. The archives contain no symlinks.
 
 `proton` tracks `GloriousEggroll/proton-ge-custom`, the standalone GE-Proton build usable without the Steam client (Valve's Proton ships through Steam). Its version is the stable `GE-ProtonX-Y` tag. Only Linux x64 and arm64 are supported; each recipe takes the release's top-level `GE-ProtonX-Y-<arch>` directory into `bin/`, preserving its relative links and executable modes. GitHub's SHA-256 asset digest is authoritative. The updater downloads and validates each matching `.sha512sum` file's checksum syntax and archive name, but cannot cross-check that SHA-512 against a SHA-256 without downloading the large archive. Installation checks the actual download against the recorded SHA-256. Missing assets, digests or checksum companions, drafts, prereleases and unexpected tags fail the entire record.
+
+`siglip2-base-patch32-256-vision`, `siglip2-base-patch32-256-text` and `siglip2-tokenizer` are the model Drive searches photos by description with: three pinned files from Hugging Face (Apache-2.0), one per package, the same for every platform. What Drive described with one model can't be searched with another, so a different model gets new package names, never a new version of these.
+
+`yunet-face-detector`, `sface-face-recognition`, `yolox-s-object-detector` and `dinov2-small-pet-recognition` are the models Drive finds people and pets in photos with and tells them apart by: one pinned file from Hugging Face each (MIT for YuNet, Apache-2.0 for the others), the same for every platform, and named the same way as above.
 
 ## Configuration
 

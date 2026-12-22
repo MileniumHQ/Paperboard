@@ -53,6 +53,14 @@ export const createPackageApi = (scope?: string) => ({
         RPC_ROUTES["package-get-path"].call(scope, { packageName }),
 
     /**
+     * Lets go of a package the caller used: it's removed, unless another
+     * panel uses it. One a process still runs from goes once that has ended.
+     */
+    release: async (packageName: string): Promise<void> => {
+        await RPC_ROUTES["package-release"].call(scope, { packageName });
+    },
+
+    /**
      * Updates the caller's own processes hold back. Stop those processes and
      * the daemon installs the update; starting one again picks it up.
      */
