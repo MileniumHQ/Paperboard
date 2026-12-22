@@ -4,6 +4,12 @@ declare module "*.wasm" {
     export default file;
 }
 
+// The cities photos are placed in (lib/cities.ts), given the same way.
+declare module "*.bin" {
+    const file: string;
+    export default file;
+}
+
 declare module "libheif-js/libheif-wasm/libheif.js" {
     interface HeifPixels {
         data: Uint8ClampedArray<ArrayBuffer>;
