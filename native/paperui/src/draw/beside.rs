@@ -168,6 +168,7 @@ impl Pen<'_, '_> {
             .focus_visible(ring(theme))
             .when(!own.selected, |own| own.hover(move |style| style.bg(theme.surface_inset).text_color(theme.text)))
             .on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
+            .when(!own.icon.is_empty(), |chip| chip.child(icon(own.icon.clone(), t::TEXT_SIZE_2)))
             .child(SharedString::from(&own.children))
             .children(own.count.map(|count| div().font_weight(FontWeight::BOLD).opacity(0.75).child(count.to_string())))
             .into_any_element()

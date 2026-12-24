@@ -394,6 +394,7 @@ const PARTS: Record<string, Part> = {
         const view = useView();
         return (
             <PaperChip
+                icon={some(props.node.icon)}
                 selected={props.node.selected}
                 count={props.node.count ?? undefined}
                 onMouseDown={(event) => event.preventDefault()}

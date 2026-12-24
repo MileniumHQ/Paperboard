@@ -224,8 +224,13 @@ impl Window {
         let chips = filters.into_iter().filter_map(|(filter, words)| {
             let count = all.iter().filter(|player| passes(player, filter)).count() as u32;
             // One that nobody passes says nothing, unless it's in use
-            let chip =
-                PaperChip { selected: self.roster.filter == filter, count: Some(count), on_click: Action::new(Act::Filter(filter)), children: self.say(words) };
+            let chip = PaperChip {
+                selected: self.roster.filter == filter,
+                count: Some(count),
+                on_click: Action::new(Act::Filter(filter)),
+                children: self.say(words),
+                ..Default::default()
+            };
             (count > 0 || filter == Filter::All || self.roster.filter == filter).then(|| Node::from(chip))
         });
         let search = PaperInput {

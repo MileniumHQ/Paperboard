@@ -142,6 +142,7 @@ props! {
         wrap: bool,
         /// Takes the room its siblings leave.
         grow: bool,
+        /// Down, or across when it's a row.
         scrollable: bool,
         children: Vec<Node>,
     }
@@ -394,6 +395,7 @@ props! {
     }
     /// A filter, or another way to look at something, that's on or off.
     PaperChip {
+        icon: String,
         selected: bool,
         count: Option<u32>,
         on_click: Action,

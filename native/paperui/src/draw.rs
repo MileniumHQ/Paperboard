@@ -364,7 +364,11 @@ impl Pen<'_, '_> {
             .when_some(flex.width, |own, width| own.w(length(width)).flex_none())
             .when(flex.wrap, |own| own.flex_wrap())
             .when(flex.grow, |own| own.flex_1().min_w_0().min_h_0())
-            .when_some(scroll, |own, scroll| own.track_scroll(&scroll).overflow_y_scroll())
+            .when_some(scroll, |own, scroll| match flex.direction {
+                // What it's in goes on scrolling under it
+                FlexDirection::Row => own.track_scroll(&scroll).overflow_x_scroll().restrict_scroll_to_axis(),
+                _ => own.track_scroll(&scroll).overflow_y_scroll(),
+            })
             .children(children)
             .into_any_element()
     }

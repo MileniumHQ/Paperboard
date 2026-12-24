@@ -427,6 +427,7 @@ impl Render for Input {
             ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::TEXT_SIZE_3),
             ControlSize::Large => (t::FIELD_SIZE_LARGE, t::TEXT_SIZE_4),
         };
+        let is_small = size == t::TEXT_SIZE_2;
         let field = div()
             .id("field")
             .role(if own.r#type == InputType::Password { Role::PasswordInput } else { Role::TextInput })
@@ -436,10 +437,11 @@ impl Render for Input {
             .relative()
             .flex()
             .items_center()
-            .gap(px(t::UIGAP_HALF))
+            .gap(px(t::UIGAP_ONEFOURTH))
             .w_full()
             .h(px(height))
-            .px(px(if own.icon.is_empty() { t::UIGAP } else { t::UIGAP_THREEFOURTHS }))
+            .px(px(t::UIGAP))
+            .when(!own.icon.is_empty(), |field| field.pl(px(if is_small { t::UIGAP_HALF } else { t::UIGAP_THREEFOURTHS })))
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
             .map(|field| {
@@ -459,7 +461,9 @@ impl Render for Input {
             .text_size(px(size))
             .when(own.disabled, |field| field.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
             .when(!own.disabled, |field| field.cursor(CursorStyle::IBeam))
-            .when(!own.icon.is_empty(), |field| field.child(icon(own.icon.clone(), t::ICON_SIZE_MEDIUM).text_color(theme.text_faint)))
+            .when(!own.icon.is_empty(), |field| {
+                field.child(icon(own.icon.clone(), if is_small { t::ICON_SIZE_SMALL } else { t::ICON_SIZE_MEDIUM }).text_color(theme.text_faint))
+            })
             .child(div().flex_1().min_w_0().child(Line(cx.entity())))
             .when(focused && own.label.is_empty(), |field| {
                 // Its own shape, as rounded corners don't cut what's inside
