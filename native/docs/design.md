@@ -278,9 +278,16 @@ The daemon makes them for every panel, so a panel only says which folder, and la
 - **Two computers can share a place without a lock.** Whoever makes a backup puts its list there first and
   then looks which there are. Whoever removes one removes its record first and then looks for lists. One
   of the two always sees the other.
-- **A place** is this computer, another one of the group, or a disk. Computers keep files for each other as v0.5
+- **A place** is this computer, another one of the group, a disk, or a service online. Computers keep files for each other as v0.5
   has them do it (`daemon/src/group/files.rs`), so one with v0.5 can hold them too. A disk is known by an ID that's written on it with its first backup, so it's the
   same one wherever it's plugged in, and another disk in the same folder isn't.
+- **Places online** (`online/`) are a bucket that speaks S3, Google Drive and Dropbox. People add them in Settings, for all
+  computers. The shared list says where a place is, never how to get in. That is in `local/secrets.json`, and a
+  computer that lacks it asks the others over their own connection (`backup:location-secrets`), so nobody between them sees it.
+- **Signing in** opens the service's page in a browser that has to be on the same computer, because it comes back to
+  `127.0.0.1`. The browser's tab waits and says how it really went. Once windows come from elsewhere, such as through
+  Cloud, they mustn't offer it. Which services there are depends on the client IDs that a build was given (`online/build.rs`).
+- **OneDrive** isn't there: v0.5 has code for it but never got a client ID, so nobody has backups in it.
 - **One that's damaged is a row that says so**, and doesn't stop the others.
 - **When** is up to the panel. Drive has a list of folders (`protected.json`, v0.5's own) and makes one backup at a time. One whose
   disk isn't here waits, and goes on when it's back. An empty folder isn't backed up: it can be a disk that isn't

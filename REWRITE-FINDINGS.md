@@ -282,6 +282,24 @@ Several computers may link one folder, such as a NAS. Each removes what an inter
 - **Rewrite:** the newest change anywhere inside counts.
 - **Fix on `main`:** yes, small.
 
+### 32. Google Drive added again starts with an empty folder
+`apps/daemon/src/backups/locations.ts:423` (`createFolder` in `driveStore.ts:125`)
+
+Adding it always makes a new "Paperboard Backups" folder, also when one is there. A second Dropbox account or bucket isn't compared with the ones there are either, while a storage device is.
+
+- **Causes:** whoever removes Google Drive and adds it again doesn't see their backups anymore, though they are still in it. The same Dropbox or bucket can be in the list twice.
+- **Rewrite:** the newest folder that Paperboard made is used, and adding a place again only renews its sign-in.
+- **Fix on `main`:** yes, small.
+
+### 33. An S3 bucket asks for things it can say itself
+`apps/paperboard/src/renderer/src/components/backups/providers.tsx:114`
+
+The form has to be told the region, and whether the bucket's name goes into the path. A wrong one fails with the service's own words, or with a name that can't be found.
+
+- **Causes:** people with a server of their own (MinIO, Garage) have to know what "path style" means.
+- **Rewrite:** both are tried. A service that wants another region names it in its answer.
+- **Fix on `main`:** not needed for it to work.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

@@ -69,6 +69,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   and puts back a file or everything. Backups go on without a window. v0.5's are read and gone on with, and it can read these, also between a v0.6
   and a v0.5 computer, both ways. Tried
   with folders mounted as disks, also with one gone when a backup was due, not with a real drive.
+- **Backups online**: Settings adds an S3 bucket, Google Drive or Dropbox for all computers, and shows how much is at
+  every place. Tried with stand-ins for all three, never with the real services.
 - **Looking at files**: photos, drawings, PDFs, Markdown, tables, text and code open over the page, with arrows
   to the next, zoom and details, and folders show small pictures of them. The browser also plays video and audio.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
@@ -89,12 +91,12 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Looking at files in the app**: no colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
   HEIC photos have no small pictures.
-- **Drive**: missing are disks on macOS and Windows, backups to online services, Photos, widgets
+- **Drive**: missing are disks on macOS and Windows, Photos, widgets
   and Blocks bindings. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Those can't be got yet, nor can any
   be updated or removed. Zip files, which Windows gets, were only tried in tests.
-- **Settings**: only its Computers page. Against v0.5, that one is missing choosing an
+- **Settings**: only its Computers and Backups pages. Against v0.5, the first is missing choosing an
   icon, what a computer is and which ports it uses, and setting one up over SSH.
 - **The window**: the system draws its title bar, and it has no icon.
 - **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers
@@ -111,12 +113,13 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Settings' other pages, themes, the library, installing and updating panels, widgets on Home
 - A page to choose other addresses for online services. The ones chosen in v0.5 are used
 - Backups of other panels, and rolling back a restore that v0.5 left halfway
-- Secrets, the CLI's other commands, running as a service
+- Secrets for panels, the CLI's other commands, running as a service
 - Windows: the daemon only has Unix sockets
 - Packages, updates and CI
 
 ## Not tested
 
+- Backups in a real bucket, Google Drive or Dropbox
 - macOS and Windows: nothing was ever built there
 - Browsers other than Chrome, and real phones. Saving a file in Safari depends on its service workers
 - Dropping files from another program on the native window, and the system's real file dialogs. A stand-in
