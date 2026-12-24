@@ -102,7 +102,7 @@ fn parts(path: &str) -> Result<Vec<&str>> {
 }
 
 /// "photo.jpg", then "photo 2.jpg". What a name starts with a dot for isn't an ending.
-fn numbered(name: &str, number: u32) -> String {
+pub fn numbered(name: &str, number: u32) -> String {
     match name.rfind('.') {
         _ if number < 2 => name.into(),
         Some(dot) if dot > 0 => format!("{} {number}{}", &name[..dot], &name[dot..]),
@@ -391,8 +391,8 @@ impl Folder {
         Ok(Trashed { item: item.path(), folder, name, note })
     }
 
-    /// What's in the trash. A row's path is what it goes by there.
-    pub fn list_trash(&self) -> Result<Vec<FileRow>> {
+    /// What's in the trash. A row's path is what it goes by there. `title` is what the place is called.
+    pub fn list_trash(&self, title: &str) -> Result<Vec<FileRow>> {
         let all = match fs::read_dir(self.root.join(TRASH)) {
             Ok(all) => all,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -408,7 +408,7 @@ impl Folder {
                 kind: if about.is_dir() { FileKind::Folder } else { FileKind::File },
                 size: about.is_file().then_some(about.len()),
                 modified: Some(own.note.deleted),
-                place: split(&own.note.path).0.into(),
+                place: [title, split(&own.note.path).0].join("/").trim_end_matches('/').into(),
                 ..Default::default()
             });
         }
@@ -438,7 +438,7 @@ impl Folder {
     pub fn empty_trash(&self, ids: Option<&[String]>) -> Result<()> {
         let all: Vec<_> = match ids {
             Some(ids) => ids.into(),
-            None => self.list_trash()?.into_iter().map(|row| row.path).collect(),
+            None => self.list_trash("")?.into_iter().map(|row| row.path).collect(),
         };
         all.iter().try_for_each(|id| self.throw_away(&self.trashed(id)?.folder))
     }
@@ -446,7 +446,7 @@ impl Folder {
     /// Lets go of what's been in the trash for too long.
     pub fn tidy_trash(&self) -> Result<()> {
         let before = milliseconds(SystemTime::now() - KEPT);
-        let old: Vec<_> = self.list_trash()?.into_iter().filter(|row| row.modified.is_some_and(|deleted| deleted < before)).map(|row| row.path).collect();
+        let old: Vec<_> = self.list_trash("")?.into_iter().filter(|row| row.modified.is_some_and(|deleted| deleted < before)).map(|row| row.path).collect();
         self.empty_trash(Some(&old))
     }
 
@@ -718,8 +718,8 @@ mod tests {
         assert_eq!(arrival.land(&place, &arrival.hidden.join("2"), "one.txt", Taken::Replace).unwrap(), "a/one 2.txt");
         drop(arrival);
         assert_eq!(fs::read_to_string(place.at("a/one.txt").unwrap()).unwrap(), "1");
-        let trash = place.list_trash().unwrap();
-        assert_eq!((trash[0].name(), trash[0].place.as_str()), ("one.txt", "a"));
+        let trash = place.list_trash("Drive").unwrap();
+        assert_eq!((trash[0].name(), trash[0].place.as_str()), ("one.txt", "Drive/a"));
         assert_eq!(place.list("a").unwrap().len(), 3);
     }
 

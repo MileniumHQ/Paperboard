@@ -26,6 +26,8 @@ pub enum Act {
     Show,
     /// To a folder of the place that's shown. Its path is the value.
     Go,
+    /// To the folder that this one is in.
+    Up,
     /// These have what's done in the files as the value.
     Open,
     Name,
@@ -152,6 +154,11 @@ fn places_of(computer: &Computer) -> Vec<Place> {
     }
 }
 
+/// What lists the files of a place.
+fn list_of(computer: &Computer, place: &Place) -> String {
+    key(&computer.info.id, &format!("{LIST}/{}", place.id))
+}
+
 fn find<'a>(computers: &'a [Computer], place: &str) -> Option<(&'a Computer, Place)> {
     let (computer, id) = place_of(place);
     let computer = computers.iter().find(|own| own.info.id == computer)?;
@@ -242,6 +249,7 @@ impl Window {
                 icon,
                 description: [on, how].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · "),
                 on_put: if usable { Action::new(Act::PutOn(id)) } else { Action::default() },
+                moves: vec![list_of(computer, place)],
                 children: self.title(computers, computer, place),
                 ..Default::default()
             })
@@ -252,7 +260,15 @@ impl Window {
             places.map(|(computer, place)| item(computer, &place)).collect::<Vec<_>>()
         };
         let mut children = of(Kind::Own);
-        children.push(PaperListItem { value: TRASH.into(), icon: "delete".into(), children: self.say("trash.title"), ..Default::default() }.into());
+        let trash = PaperListItem {
+            value: TRASH.into(),
+            icon: "delete".into(),
+            on_put: Action::new(Act::PutOn(TRASH.into())),
+            moves: computers.iter().flat_map(|computer| places_of(computer).into_iter().map(|place| list_of(computer, &place))).collect(),
+            children: self.say("trash.title"),
+            ..Default::default()
+        };
+        children.push(trash.into());
         let folders = of(Kind::Folder);
         if !folders.is_empty() {
             children.push(PaperListLabel { children: self.say("places.folders") }.into());
@@ -300,7 +316,7 @@ impl Window {
                 .filter(|path| !path.is_empty())
                 .map(|path| Crumb { value: path.into(), label: split(path).1.into() }),
         );
-        let list = key(&computer.info.id, &format!("{LIST}/{}", place.id));
+        let list = list_of(computer, place);
         let empty = match (folder, place.kind) {
             ("", Kind::Own) => self.say("files.emptyDrive"),
             ("", _) => self.say_of("files.emptyPlace", &title),
@@ -318,7 +334,7 @@ impl Window {
         let new = self.tool("new", "create_new_folder", "files.newFolder", Act::New);
         let faded = self.clip.iter().filter(|clip| clip.cut).flat_map(|clip| clip.files.iter().cloned()).collect();
         let mut children = nodes![
-            self.bar(crumbs, nodes![new, upload("upload")]),
+            self.bar(crumbs, &list, nodes![new, upload("upload")]),
             PaperFileView {
                 key: format!("files {}", self.place),
                 label: folder.rsplit('/').next().filter(|name| !name.is_empty()).map_or(title, String::from),
@@ -337,6 +353,7 @@ impl Window {
                 on_cut: Action::new(Act::Cut),
                 on_paste: Action::new(Act::Paste),
                 on_undo: Action::new(Act::Undo),
+                on_up: if folder.is_empty() { Action::default() } else { Action::new(Act::Up) },
                 on_put: Action::new(Act::Put),
                 file_menu: self.file_menu(FileKind::File, 1),
                 folder_menu: self.file_menu(FileKind::Folder, 1),
@@ -369,13 +386,14 @@ impl Window {
     }
 
     /// Where someone is, how the files are shown, and what can be done there.
-    fn bar(&self, crumbs: Vec<Crumb>, tools: Vec<Node>) -> Node {
+    fn bar(&self, crumbs: Vec<Crumb>, list: &str, tools: Vec<Node>) -> Node {
         let way = PaperBreadcrumbs {
             key: "way".into(),
             label: self.say("files.path"),
             items: crumbs,
             on_navigate: Action::new(Act::Go),
-            on_put: if self.place == TRASH { Action::default() } else { Action::new(Act::Put) },
+            on_put: if list.is_empty() { Action::default() } else { Action::new(Act::Put) },
+            list: list.into(),
         };
         let mode = |mode: FileViewMode, key: &str, symbol: &str, words: &str| {
             let on = self.mode == mode;
@@ -464,8 +482,13 @@ impl Window {
         };
         let failed = job.failed.is_some();
         let title = if failed { format!("jobs.{title}Failed") } else { format!("jobs.{title}") };
-        let title =
-            PaperText { preset: PaperTextPreset::Label, truncate: true, children: WORDS.get(&self.lang, &title, &[("what", &what)]), ..Default::default() };
+        let title = PaperText {
+            preset: PaperTextPreset::Label,
+            size: Some(2),
+            truncate: true,
+            children: WORDS.get(&self.lang, &title, &[("what", &what)]),
+            ..Default::default()
+        };
         let quiet = |children| PaperText { preset: PaperTextPreset::Caption, color: Some(PaperColor::TextMuted), children, ..Default::default() };
         let below: Node = match (&job.failed, job.total) {
             (Some(why), _) => quiet(why.clone()).into(),
@@ -489,7 +512,8 @@ impl Window {
             }
             .into(),
         );
-        PaperFlex { key: format!("job {}", job.id), padding: PaperSpacing::Half, ..row(PaperSpacing::Full, children) }.into()
+        PaperFlex { key: format!("job {}", job.id), padding: PaperSpacing::Half, padding_x: Some(PaperSpacing::Full), ..row(PaperSpacing::Full, children) }
+            .into()
     }
 
     /// What was deleted, from every place of every computer.
@@ -505,6 +529,7 @@ impl Window {
         nodes![
             self.bar(
                 vec![Crumb { value: String::new(), label: self.say("trash.title") }],
+                "",
                 nodes![PaperButton { children: nodes![self.say("trash.empty")], ..empty }]
             ),
             PaperFileView {

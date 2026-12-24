@@ -6,8 +6,13 @@ mod own;
 mod problem;
 mod window;
 mod words;
+mod zip;
 
-use std::{collections::HashMap, process::ExitCode, sync::LazyLock};
+use std::{
+    collections::{BTreeMap, HashMap},
+    process::ExitCode,
+    sync::LazyLock,
+};
 
 use paper::{
     FileKind, FileNamed, FileRef, FileSort, FileSortKey, FilesOffered, FilesPut, ViewMessage,
@@ -24,7 +29,7 @@ use crate::{
     folder::{Taken, outermost, split},
     own::{Own, Ticket},
     window::{Act, Back, Clip, Dialog, Then, Window, place_in},
-    words::{Brought, Change, FILE, State, To, What, ZIP},
+    words::{Brought, Change, FILE, State, TRASH, To, What, ZIP},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -94,7 +99,9 @@ impl Drive {
             News::Do { asker, change } => self.carry_out(asker, change),
             News::Done { view, then, said } => self.done(view, then, said),
             News::Fetch { by, file, from, upto, lang } => {
-                let source = self.own.source(&file, from, upto, lang);
+                let computers = self.all.computers();
+                let title = (computers.len() > 1).then(|| computers[0].info.name.clone());
+                let source = self.own.source(&file, from, upto, lang, title);
                 self.all.serve(&self.panel, by, source);
             }
             News::Event(Event::Opened { view, lang }) => {
@@ -128,13 +135,15 @@ impl Drive {
         let Some(window) = self.windows.get_mut(&view) else { return };
         // Whatever is chosen in a menu closes it
         window.menu = None;
+        // Once they're chosen, what's chosen is up to whoever uses the window
+        (window.chosen, window.renaming) = (Vec::new(), false);
         let (place, folder) = (window.place.clone(), window.folder().to_string());
         let (computer, id) = place_of(&place);
         match act {
-            Act::Show => (window.place, window.chosen) = (read(value), Vec::new()),
-            Act::Go => {
+            Act::Show => window.place = read(value),
+            Act::Go | Act::Up => {
+                let to: String = if act == Act::Up { split(&folder).0.into() } else { read(value) };
                 // Where someone comes from is chosen there
-                let to: String = read(value);
                 let rest = folder.strip_prefix(&to).map(|rest| rest.trim_start_matches('/')).and_then(|rest| rest.split('/').next());
                 let from = rest.filter(|name| !name.is_empty()).map(|name| folder::join(&to, name));
                 window.go(place, to, from.into_iter().collect());
@@ -161,13 +170,8 @@ impl Drive {
                 let to = To::Make { place: id.into(), folder, name: window.say("files.newFolder") };
                 self.change(view, computer, "failed.make", to, Then::Made { place: place.clone() });
             }
-            Act::Trash => {
-                let paths = paths(&read::<Vec<FileRef>>(value));
-                if !paths.is_empty() {
-                    let then = Then::Trashed { place: place.clone(), paths: paths.clone() };
-                    self.change(view, computer, "failed.trash", To::Trash { place: id.into(), paths }, then);
-                }
-            }
+            Act::Trash => self.trash(view, read(value)),
+            Act::PutOn(to) if to == TRASH => self.trash(view, read::<FilesPut>(value).files),
             Act::Copy | Act::Cut => {
                 let files: Vec<FileRef> = read(value);
                 if !files.is_empty() {
@@ -184,10 +188,12 @@ impl Drive {
                 }
             }
             Act::Duplicate => {
-                let files: Vec<FileRef> = read(value);
-                if let Some(file) = files.first() {
-                    let into = split(&file.path).0.to_string();
-                    self.bring(view, &place, into, &place, paths(&files), true);
+                let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
+                for path in outermost(&paths(&read::<Vec<FileRef>>(value))) {
+                    folders.entry(split(path).0.into()).or_default().push(path.into());
+                }
+                for (folder, paths) in folders {
+                    self.bring(view, &place, folder, &place, paths, true);
                 }
             }
             Act::Upload => self.upload(view, &place, folder, read(value)),
@@ -202,9 +208,7 @@ impl Drive {
                 }
                 if let Some(file) = put.files.first() {
                     let from = place_in(&file.list);
-                    // Within one place things move, unless the keys say otherwise
-                    let keep = put.copy.unwrap_or(from != to);
-                    self.bring(view, &to, folder, &from, paths(&put.files), keep);
+                    self.bring(view, &to, folder, &from, paths(&put.files), put.copy);
                 }
             }
             Act::Download => {
@@ -275,6 +279,14 @@ impl Drive {
         }
     }
 
+    fn trash(&mut self, view: u64, files: Vec<FileRef>) {
+        for (place, paths) in by_place(files) {
+            let (computer, id) = place_of(&place);
+            let to = To::Trash { place: id.into(), paths: paths.clone() };
+            self.change(view, computer, "failed.trash", to, Then::Trashed { place: place.clone(), paths });
+        }
+    }
+
     fn upload(&mut self, view: u64, place: &str, folder: String, offered: FilesOffered) {
         let own = self.all.computers()[0].info.id.clone();
         let (computer, id) = place_of(place);
@@ -333,16 +345,16 @@ impl Drive {
             }
             Then::Back => {
                 // Nothing deletes for good by taking something back
-                if let Value::String(why) = said {
-                    self.all.toast(&self.panel, view, "failed.undo", why);
+                if let Some(why) = said["cannot"].as_str() {
+                    self.all.toast(&self.panel, view, "failed.undo", why.into());
                 }
             }
-            Then::Trashed { place, paths } => match said {
-                Value::Array(_) => {
+            Then::Trashed { place, paths } => match said["cannot"].as_str() {
+                Some(why) => window.dialog = Some(Dialog::Delete { place, paths, why: why.into() }),
+                None => {
                     let (computer, id) = place_of(&place);
                     window.keep(computer, vec![To::PutBack { place: id.into(), ids: read(said) }]);
                 }
-                why => window.dialog = Some(Dialog::Delete { place, paths, why: read(why) }),
             },
             Then::Brought { computer, to } => match serde_json::from_value(said) {
                 Ok(Brought::Taken(names)) => window.dialog = Some(Dialog::Taken { computer, to, names }),

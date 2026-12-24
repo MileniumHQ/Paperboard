@@ -131,8 +131,25 @@ async fn files_go_between_windows_and_computers() {
     assert_eq!(at_a.files[&down].ended, Some(Ok(())));
     assert!(at_a.files[&down].bytes == large);
 
-    // From the other computer's place to this one's
+    // All of a folder as one file
+    act(&at_a, "onUp", Value::Null);
+    shows(&mut at_a, r#""folder":"""#).await;
     let folder = FileRef { kind: FileKind::Folder, ..file(&at_a, "Folder") };
+    let menu = at_a.all("PaperFileView")[0]["severalMenu"].to_string();
+    assert!(menu.contains("Download as Zip"));
+    at_a.act("PaperContextMenuItem", |item| item["children"] == json!("Download as Zip"), "onClick", json!([&folder]));
+    at_a.until(|own| !own.saves.is_empty()).await;
+    let packed = at_a.fetch(&at_a.saves[0].clone());
+    at_a.until(|own| own.files[&packed].ended.is_some()).await;
+    let packed = &at_a.files[&packed];
+    assert_eq!(packed.info.as_ref().unwrap().name, "Folder.zip");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&packed.bytes)).unwrap();
+    let mut names: Vec<_> = zip.file_names().map(|name| name.unwrap().to_string()).collect();
+    names.sort();
+    assert_eq!(names, ["Folder/", "Folder/In it/", "Folder/In it/other", "Folder/Nothing/"]);
+    assert_eq!(std::io::read_to_string(zip.by_name("Folder/In it/other").unwrap()).unwrap(), "o");
+
+    // From the other computer's place to this one's
     act(&at_a, "onCopy", [&folder, &file(&at_a, "large")]);
     go_to(&mut at_a, 0).await;
     let on_a = follow(&mut at_a);

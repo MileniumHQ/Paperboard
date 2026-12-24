@@ -26,7 +26,8 @@ use crate::{
     listing::listing,
     moving::{Bring, From, Going},
     problem::{Problem, Result},
-    words::{self, Brought, Change, Effect, Job, Kind, LIST, OWN, Place, State, TREE, To, What},
+    words::{self, Brought, Change, Effect, Job, Kind, LIST, OWN, Place, State, TREE, To, What, ZIP},
+    zip::zip,
 };
 
 /// How often windows hear how far something is.
@@ -93,6 +94,10 @@ pub struct Own {
     changed: watch::Sender<()>,
     news: mpsc::UnboundedSender<News>,
     fetcher: Fetcher,
+}
+
+fn name_of(root: &Path) -> String {
+    root.file_name().map_or_else(|| shown(root), |name| name.to_string_lossy().into_owned())
 }
 
 impl Own {
@@ -167,7 +172,7 @@ impl Own {
             let kind = if id == OWN { Kind::Own } else { Kind::Folder };
             Place {
                 kind,
-                name: root.file_name().map_or_else(|| shown(&root), |name| name.to_string_lossy().into_owned()),
+                name: name_of(&root),
                 location: shown(&root),
                 // Until it's known, nobody is told that it's gone
                 available: found.is_none_or(|found| found.folder.is_some()),
@@ -192,10 +197,21 @@ impl Own {
         Ok(Arc::new(Folder::open(&root, &self.home).map_err(|_| Problem::new("placeAway").of(shown(&root)))?))
     }
 
-    /// What someone fetches. `<what>/<place>/<path>`
-    pub fn source(&self, file: &str, from: u64, upto: Option<u64>, lang: String) -> impl Future<Output = Result<Source, Why>> + Send + use<> {
+    /// What someone fetches. `<what>/<place>/<path>` Drive's own folder is called `title`, if anything.
+    pub fn source(
+        &self,
+        file: &str,
+        from: u64,
+        upto: Option<u64>,
+        lang: String,
+        title: Option<String>,
+    ) -> impl Future<Output = Result<Source, Why>> + Send + use<> {
         let mut parts = file.splitn(3, '/').map(String::from);
         let (what, place, path) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+        let title = match self.linked.iter().find(|own| own.id == place) {
+            Some(linked) => name_of(&linked.path),
+            None => title.unwrap_or_else(|| WORDS.get(&lang, "places.own", &[])),
+        };
         let place = self.place(&place);
         let changed = self.changed.subscribe();
         async move {
@@ -206,10 +222,14 @@ impl Own {
                     let full = place.at(&path).map_err(say)?;
                     Ok(listing(full, changed, lang.clone(), Arc::new(move || place.list(&path))))
                 }
-                words::TRASH => Ok(listing(place.root().into(), changed, lang.clone(), Arc::new(move || place.list_trash()))),
+                words::TRASH => Ok(listing(place.root().into(), changed, lang.clone(), Arc::new(move || place.list_trash(&title)))),
                 words::FILE => {
                     let full = place.at(&path).map_err(say)?;
                     Source::open(&full, from, upto).await.map_err(|error| say(Problem::from(error).of(split(&path).1)))
+                }
+                ZIP => {
+                    let paths = serde_json::from_str(&path).map_err(|_| say(Problem::new("gone")))?;
+                    Ok(zip(place, paths, lang.clone()))
                 }
                 TREE => {
                     let lang = lang.clone();
@@ -262,7 +282,7 @@ impl Own {
             To::Trash { place, paths } => work(
                 &place,
                 Box::new(move |own| match own.trash(&paths) {
-                    Err(why @ Problem { key: "noTrash" | "noTrashFor", .. }) => Ok(why.say(&asked).into()),
+                    Err(why @ Problem { key: "noTrash" | "noTrashFor", .. }) => Ok(json!({ "cannot": why.say(&asked) })),
                     went => went.map(Value::from),
                 }),
             ),

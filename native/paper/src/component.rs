@@ -471,6 +471,8 @@ props! {
         on_context_menu: Action,
         /// Files can be let go on it. Sent with `FilesPut`, whose folder is the top.
         on_put: Action,
+        /// Files of these lists move there, unless the keys ask for a copy. Others are copied.
+        moves: Vec<String>,
         children: String,
         /// Controls at the end of the row.
         actions: Vec<Node>,
@@ -487,6 +489,8 @@ props! {
         on_navigate: Action,
         /// Files can be let go on one. Sent with `FilesPut`, whose folder is its `value`.
         on_put: Action,
+        /// The list that the folders are in. Its files move, and others are copied.
+        list: String,
     }
     /// What a folder holds, as icons or as a list. The window gets that itself, with
     /// `ViewMessage::Fetch`, and keeps what's chosen, what's opened in place and what's being renamed.
@@ -526,7 +530,9 @@ props! {
         /// At the usual key. Sent with nothing.
         on_paste: Action,
         on_undo: Action,
-        /// Files can be let go on it, and on its folders. Sent with `FilesPut`.
+        /// To the folder that this one is in, at Backspace.
+        on_up: Action,
+        /// Files can be let go on it, and on its folders. Sent with `FilesPut`. Its own move.
         on_put: Action,
         /// What's in the menu of one file, one folder, several of either, and the folder itself.
         file_menu: Vec<Node>,
@@ -722,8 +728,8 @@ pub struct FilesPut {
     pub folder: String,
     pub offered: Option<FilesOffered>,
     pub files: Vec<FileRef>,
-    /// What the keys that were held ask for, if any: a copy, or not one.
-    pub copy: Option<bool>,
+    /// The files stay where they are too.
+    pub copy: bool,
 }
 
 /// How many lines a console holds. The oldest go first.

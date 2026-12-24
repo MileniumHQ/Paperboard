@@ -100,7 +100,7 @@ pub enum To {
         path: String,
         name: String,
     },
-    /// Answers with what they go by in the trash, or with a sentence saying why it can't have them.
+    /// Answers with what they go by in the trash, or `{cannot}` with a sentence saying why it can't have them.
     Trash {
         place: String,
         paths: Vec<String>,

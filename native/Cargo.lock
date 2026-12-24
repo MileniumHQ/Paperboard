@@ -1565,6 +1565,7 @@ version = "0.6.0-exp"
 dependencies = [
  "fs4",
  "getrandom 0.4.4",
+ "jiff",
  "notify",
  "paper",
  "serde",
@@ -1572,6 +1573,7 @@ dependencies = [
  "tempfile",
  "testkit",
  "tokio",
+ "zip",
 ]
 
 [[package]]
@@ -8626,6 +8628,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "indexmap",
+ "jiff",
  "libc",
  "memchr",
  "nix 0.32.0",

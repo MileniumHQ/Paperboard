@@ -9,10 +9,12 @@ publish.workspace = true
 paper.workspace = true
 fs4 = "0.13"
 getrandom.workspace = true
+jiff = "0.2"
 notify = "8"
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "jiff-02"] }
 
 [dev-dependencies]
 testkit.workspace = true
