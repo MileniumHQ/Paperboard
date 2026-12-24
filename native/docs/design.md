@@ -77,7 +77,8 @@ What keeps the two together:
 A component gets here when something in the app needs it.
 
 **What stays in the window** because it needs every frame: scrolling, text editing, animation, and
-terminals. A panel sends a terminal's bytes as a stream, and the window emulates and draws it.
+terminals. A panel sends a terminal's bytes as a stream, and the window emulates and draws it. A
+console is a stream too, of a line of JSON each, and only goes to windows that show it.
 Custom drawing (the Blocks canvas) sends shapes, and drags are answered in the window.
 
 ## Why GPUI
@@ -158,6 +159,13 @@ calls itself on the others and shows everything together, as the Terminal does w
 - **Flow control goes from end to end**: what was drawn is confirmed all the way back to the shell.
 - **Shared values** are the few things a panel has in common everywhere, such as the order of its
   tabs. They're in v0.5's files and merge by its rules (`daemon/src/group/shared.rs`).
+- **It's the same for every panel** (`paper/src/everywhere.rs`). A panel says what its state, its
+  changes and its streams are. `Everywhere` holds every computer's state, sends a change to the
+  computer it's for, passes that one's streams to the windows here, and tells the window when it
+  didn't work. The panel does a change that's for itself in the same way, whoever asked. A new panel
+  is therefore on every computer from its first line, and Terminal and Game Server have no code for it.
+- **Pictures go by what's in them.** A panel puts a hash in the tree, and a window that doesn't have
+  that picture asks for it, wherever it is.
 - **What went wrong travels as data** (`Trouble`, `Loss`), and is put in words in the language of
   whoever reads it.
 

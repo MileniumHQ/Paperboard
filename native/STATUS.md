@@ -4,7 +4,8 @@ v0.6-exp, unreleased. Last checked 2026-12-23, on Linux only. How it's built is 
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
-a browser. The other four panels and Cloud aren't started.
+a browser. Game Server runs Minecraft servers that v0.5 set up. The other three panels and Cloud aren't
+started.
 
 ## Try it
 
@@ -29,7 +30,6 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   after it's gone, so quitting and opening again right away loses nothing.
 - **Beside v0.5**: it won't start while v0.5 runs on the same data folder, and says so. v0.5 doesn't
   notice v0.6 the same way.
-- **Programs without a terminal** can be kept the same way, which no panel uses yet. Only tests ran it.
 - **Home**: the panels, with their icons.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
@@ -37,6 +37,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Other computers**: adding one that's nearby, or by its address, with a code, naming and removing them in Settings, and
   one Terminal with the tabs of all of them. It pairs with v0.5 computers, but their panels can't be
   used from here.
+- **Game Server, for Minecraft servers that are set up already**: one list with the servers of all
+  computers, and for each its address, start, stop, restart, save, console, players and uptime, from
+  any of the computers. It asks before players are disconnected, takes the next free port when its own
+  is taken, starts again after a crash, and goes on when the panel or the daemon ends. Tried with a
+  stand-in that prints what a server would, **never yet with a real Minecraft server**.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
 - English, Spanish and French.
@@ -45,6 +50,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
+- **Game Server**: no new servers, setup or versions, and Java has to be there from v0.5. Missing are
+  every game but Minecraft (they're listed, and say so), all pages but the overview, colors in the
+  message and the console, editing the icon and message, daily restarts, and backups. After a restart
+  of the panel, the console has what the server printed, but not the panel's own lines.
 - **Settings**: only its Computers page. Against v0.5, that one is missing choosing an
   icon, what a computer is and which ports it uses, and setting one up over SSH.
 - **The window**: the system draws its title bar, and it has no icon.
@@ -54,7 +63,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 ## Missing
 
-- Drive, Blocks, Bot Creator and Game Server
+- Drive, Blocks and Bot Creator
 - Sharing Home and settings between computers; Cloud and its relay
 - Telling v0.5 computers which panels are here
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window

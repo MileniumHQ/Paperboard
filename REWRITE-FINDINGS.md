@@ -219,6 +219,24 @@ In 13 of 20 runs of `cat` on a 50 MiB file, the prompt came back but the file's 
 - **Rewrite:** the program waits while its window is behind, so nothing has to be dropped. A window that still falls behind skips the middle and is shown the end.
 - **Fix on `main`:** yes. It breaks the Terminal's one job.
 
+### 25. A Minecraft server gets 15 seconds to save its world
+`panels/dev.paperboard.gameserver/src/service/lifecycle.ts:69-77`, `src/games/minecraft/service.ts`
+
+Stopping a server ends it by force after `stopTimeoutMs`, or 15 seconds when a game doesn't say. Most other games say 30 to 120 seconds. Minecraft doesn't (nor does Terraria), and the error line for a forced end is only written for games that do.
+
+- **Causes:** a large or modded world that takes longer to save is cut off in the middle of writing, and nothing says so.
+- **Rewrite:** 60 seconds, then asked to end with 10 more, and the console always says when it was forced.
+- **Fix on `main`:** yes, it's one line. It can damage a world.
+
+### 26. Paper's warnings and errors look like any other line
+`panels/dev.paperboard.gameserver/src/lib/logs.ts:5-19`
+
+The level is looked for as `/WARN` or `] WARN`. Paper, the default software, writes `[10:11:02 WARN]:`, which is neither. A player who types "exception" in the chat gets a red line, though.
+
+- **Causes:** the one thing a console's colors are for doesn't work with the software most servers run.
+- **Rewrite:** the level is read from the brackets a line begins with, so what players write doesn't count.
+- **Fix on `main`:** yes, it's small.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

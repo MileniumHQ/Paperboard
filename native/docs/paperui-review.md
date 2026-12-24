@@ -183,6 +183,8 @@ Leave filtering and submission with the caller.
 - **Main** · `components/PaperSectionHeader/index.module.css:1` neither wraps nor cuts its title, so on a phone the actions cover it. "Computadoras" beside two buttons does at 390px. Let the row wrap, as `native/web` now makes it.
 - **Main** · `components/PaperList/index.tsx:523` puts a small loader where a large icon goes, so that row's words start left of the others. Keep the icon's width.
 - **Main** · `components/PaperList/index.tsx` marks an item with an empty `value` as chosen in a list that has none. Treat only an equal, non-empty value as chosen.
+- **Rewrite** · `components/PaperBadge/index.module.css:12` gives a badge a margin of its own, so a row of badges is spaced by its gap and that, and one in a corner isn't in line with what's under it. Leave the space to whoever places it.
+- **Rewrite** · `components/PaperCard/index.tsx:47` has no padding unless a caller asks, so 255 of its 295 uses in the app and panels set it. Make that the default, as the JSON contract does.
 
 ## Limits
 
