@@ -1,6 +1,6 @@
 //! Connections, panels, and the views that join an app to a panel. One task owns all of it, so
 //! nothing here is shared or locked.
-use std::{collections::HashMap, path::PathBuf, time::Duration};
+use std::{collections::HashMap, env, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
@@ -111,6 +111,8 @@ impl View {
 
 pub struct Hub {
     home: PathBuf,
+    /// This program, which also keeps what panels run. An update puts another one in its place.
+    own: PathBuf,
     computer: String,
     panels: Vec<Running>,
     conns: HashMap<ConnId, Conn>,
@@ -136,6 +138,7 @@ pub async fn serve(home: PathBuf, computer: String, panels: Vec<Panel>, with_app
     let (events, mut happened) = mpsc::unbounded_channel();
     let mut hub = Hub {
         home,
+        own: env::current_exe()?,
         computer,
         panels: panels.into_iter().map(|panel| Running { panel, state: State::Stopped, start: 0, stop: None }).collect(),
         conns: HashMap::new(),
@@ -362,7 +365,7 @@ impl Hub {
         let running = &mut self.panels[index];
         let start = running.start + 1;
         let events = self.events.clone();
-        let (stop, ended) = panels::start(&running.panel, &self.home, &token)?;
+        let (stop, ended) = panels::start(&running.panel, &self.home, &self.own, self.with_app, &token)?;
         self.programs.spawn_local(async move {
             ended.await;
             // quiet: fails only when the daemon itself is ending

@@ -1,5 +1,4 @@
 //! The Terminal panel: tabs of shells, the same in every window.
-mod history;
 mod marks;
 mod session;
 mod shell;
@@ -13,33 +12,28 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
     sync::LazyLock,
-    time::Duration,
 };
 
 use anyhow::{Context, Result, bail};
 use paper::{
     LoaderStatus, ToastVariant, ViewMessage,
+    keep::{Heard, Kept, Tell},
     lang::Strings,
     panel::{Event, Panel},
     store, strings,
 };
 use serde_json::Value;
-use tokio::{sync::mpsc, time::timeout};
+use tokio::sync::mpsc;
 
 use crate::{
     marks::Mark,
-    session::{Session, later},
-    shell::{News, Offered, Shell},
+    session::{News, Session},
+    shell::Offered,
     tabs::{Beside, Layout, Split, Tab, Tabs},
     window::{Act, Dialog, Missed, Part, Window},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
-
-/// How long a shell that was asked to end has to do it.
-const END: Duration = Duration::from_secs(5);
-/// The same, when this program is ending: less than the daemon gives it.
-const LAST_END: Duration = Duration::from_secs(2);
 
 struct Terminal {
     panel: Panel,
@@ -51,8 +45,6 @@ struct Terminal {
     /// By session ID: every one there is has one.
     live: HashMap<String, Session>,
     windows: HashMap<u64, Window>,
-    /// Shells whose tab has closed, until they have ended.
-    ending: HashMap<u32, Shell>,
     next_stream: u32,
     news: mpsc::UnboundedSender<News>,
 }
@@ -76,20 +68,21 @@ async fn run() -> Result<()> {
         Ok(tabs) => (tabs, None),
         Err(error) => (Tabs::default(), Some(error.to_string())),
     };
-    let mut terminal = Terminal {
-        panel,
-        data,
-        offered: shell::offered(),
-        tabs,
-        unreadable,
-        live: HashMap::new(),
-        windows: HashMap::new(),
-        ending: HashMap::new(),
-        next_stream: 1,
-        news,
-    };
+    let mut terminal =
+        Terminal { panel, data, offered: shell::offered(), tabs, unreadable, live: HashMap::new(), windows: HashMap::new(), next_stream: 1, news };
     let sessions: Vec<String> = terminal.tabs.list.iter().flat_map(Tab::sessions).map(|session| session.id.clone()).collect();
-    sessions.into_iter().for_each(|id| terminal.add_session(id));
+    for id in sessions {
+        terminal.add_session(id.clone());
+        terminal.go_on(&id).await;
+    }
+    // One whose tab closed just before this panel stopped
+    if terminal.unreadable.is_none() {
+        for id in Kept::names()?.iter().filter(|id| !terminal.live.contains_key(*id)) {
+            if let Some((kept, _)) = Kept::find(id).await? {
+                session::end(&kept);
+            }
+        }
+    }
     loop {
         tokio::select! {
             event = terminal.panel.next() => match event {
@@ -99,7 +92,7 @@ async fn run() -> Result<()> {
             Some(news) = heard.recv() => terminal.on_news(news),
         }
     }
-    terminal.end(&mut heard).await;
+    // The shells go on, for this panel's next start
     Ok(())
 }
 
@@ -146,10 +139,8 @@ impl Terminal {
                     }
                 }
                 ViewMessage::Answer { stream, text } => {
-                    if let Some(live) = self.live.values().find(|live| live.stream == stream && live.answers(view))
-                        && let Some(shell) = &live.shell
-                    {
-                        shell.write(text.into());
+                    if let Some(live) = self.live.values().find(|live| live.stream == stream && live.answers(view)) {
+                        live.write(text.as_bytes());
                     }
                 }
                 ViewMessage::Show { .. } | ViewMessage::Toast { .. } | ViewMessage::Copy { .. } | ViewMessage::Screen { .. } => {}
@@ -158,24 +149,12 @@ impl Terminal {
     }
 
     fn on_news(&mut self, news: News) {
-        let stream = match &news {
-            News::Printed(stream, _) | News::Ended(stream, _) | News::Soon(stream) | News::Stalled(stream) | News::Overdue(stream) => *stream,
-        };
-        if let Some(shell) = self.ending.get(&stream) {
-            match news {
-                News::Printed(..) => shell.read_on(),
-                News::Overdue(_) => shell.end(true),
-                News::Ended(..) => drop(self.ending.remove(&stream)),
-                News::Soon(_) | News::Stalled(_) => {}
-            }
-            return;
-        }
+        let (News::Heard(stream, _) | News::Soon(stream) | News::Stalled(stream)) = news;
         let Some(id) = self.id_of(stream) else { return };
         let Some(live) = self.live.get_mut(&id) else { return };
         match news {
-            News::Printed(_, bytes) => {
-                let marks = live.marks.read(&bytes);
-                live.printed(&self.panel, &bytes);
+            News::Heard(_, Heard::Printed(bytes)) => {
+                let marks = live.printed(&self.panel, &bytes);
                 let mut changed = self.miss(&id, |missed| !std::mem::replace(&mut missed.busy, true));
                 for mark in marks {
                     changed |= self.on_mark(&id, mark);
@@ -184,46 +163,68 @@ impl Terminal {
                     self.draw();
                 }
             }
-            News::Ended(_, code) => {
-                let lang = self.windows.values().next().map_or("en", |window| &window.lang);
-                let why = match code {
-                    0 => WORDS.get(lang, "screen.exited", &[]),
-                    code => WORDS.get(lang, "screen.exitedWithCode", &[("code", &code)]),
-                };
-                live.ended(&self.panel, &format!("\r\n{} {}", dim(why), dim(WORDS.get(lang, "screen.startNew", &[]))));
+            News::Heard(_, Heard::Told(Tell::Program { name })) => {
+                live.program = name;
                 self.draw();
             }
+            News::Heard(_, Heard::Told(Tell::Ended { code })) => {
+                let why = match code {
+                    0 => self.say("screen.exited", &[]),
+                    code => self.say("screen.exitedWithCode", &[("code", &code)]),
+                };
+                self.on_ended(&id, &format!("\r\n{} {}", dim(why), dim(self.say("screen.startNew", &[]))));
+            }
+            News::Heard(_, Heard::Failed(error)) => self.on_failed(&id, &error),
+            News::Heard(_, Heard::Told(Tell::Past { .. } | Tell::Now { .. })) => {}
             News::Soon(_) => {
-                let busy = live.soon();
-                let program = live.shell.as_ref().and_then(Shell::program).unwrap_or_default();
-                // For a moment, a program that's starting or ending has no name
-                let mut changed = !program.is_empty() && live.program != program;
-                if changed {
-                    live.program = program;
-                }
-                if !busy {
-                    changed |= self.miss(&id, |missed| std::mem::replace(&mut missed.busy, false));
-                }
-                if changed {
+                if !live.soon() && self.miss(&id, |missed| std::mem::replace(&mut missed.busy, false)) {
                     self.draw();
                 }
             }
             News::Stalled(_) => live.stalled(),
-            News::Overdue(_) => {}
+        }
+    }
+
+    /// Words inside a terminal, which every window shows: they're in the language of one.
+    fn say(&self, key: &str, with: &[(&str, &dyn Display)]) -> String {
+        WORDS.get(self.windows.values().next().map_or("en", |window| &window.lang), key, with)
+    }
+
+    fn on_ended(&mut self, id: &str, note: &str) {
+        if let Some(live) = self.live.get_mut(id) {
+            live.ended(&self.panel, note);
+        }
+        self.draw();
+    }
+
+    fn on_failed(&mut self, id: &str, error: &str) {
+        eprintln!("a shell failed: {error}");
+        let why = self.say("screen.openFailed", &[("error", &error)]);
+        self.on_ended(id, &format!("{}\r\n{}", dim(why), dim(self.say("screen.pressToRetry", &[]))));
+    }
+
+    /// Goes on with the shell a session had when this panel last ran.
+    async fn go_on(&mut self, id: &str) {
+        let Some(live) = self.live.get_mut(id) else { return };
+        match live.go_on(id).await {
+            Ok(Some(folder)) => {
+                if let Some(session) = self.tabs.session_mut(id) {
+                    session.cwd = Some(folder);
+                }
+            }
+            Ok(None) => {}
+            Err(error) => self.on_failed(id, &format!("{error:#}")),
         }
     }
 
     /// True when a window has to show it.
     fn on_mark(&mut self, id: &str, mark: Mark) -> bool {
         let Some(live) = self.live.get_mut(id) else { return false };
+        let changed = live.hear(&mark);
         match mark {
-            Mark::Prompt => return !std::mem::replace(&mut live.at_prompt, true),
-            Mark::Started(line) => {
-                live.command = Some(line);
-                return std::mem::replace(&mut live.at_prompt, false);
-            }
+            Mark::Prompt | Mark::Started(_) => return changed,
             Mark::Ended { failed } => {
-                if live.command.take().is_some() {
+                if changed {
                     let how = if failed { LoaderStatus::Error } else { LoaderStatus::Success };
                     return self.miss(id, |missed| missed.ended.replace(how) != Some(how));
                 }
@@ -323,7 +324,7 @@ impl Terminal {
             Act::Close(id, part) => {
                 let Some(tab) = self.tabs.get(&id) else { return };
                 let closing = tab.sessions().skip(if part == Part::Second { 1 } else { 0 });
-                let running = |live: &Session| live.command.as_ref().map(|line| if line.is_empty() { live.program.clone() } else { line.clone() });
+                let running = |live: &Session| live.doing.command.as_ref().map(|line| if line.is_empty() { live.program.clone() } else { line.clone() });
                 let commands: Vec<String> = closing.filter_map(|session| self.live.get(&session.id).and_then(running)).collect();
                 if commands.is_empty() {
                     self.close(view, &id, part);
@@ -417,12 +418,8 @@ impl Terminal {
                 Ok(())
             })?;
             for id in closing {
-                let Some(live) = own.live.remove(&id) else { continue };
-                let stream = live.stream;
-                if let Some(shell) = live.close(&own.panel) {
-                    shell.end(false);
-                    own.ending.insert(stream, shell);
-                    later(&own.news, END, News::Overdue(stream));
+                if let Some(live) = own.live.remove(&id) {
+                    live.close(&own.panel);
                 }
             }
             let next = own.tabs.list.get(place).or(own.tabs.list.last()).map(|tab| tab.id().to_string()).unwrap_or_default();
@@ -477,12 +474,10 @@ impl Terminal {
         let Some(id) = self.id_of(stream) else { return };
         let Some(live) = self.live.get_mut(&id) else { return };
         let new = !live.is_watched_by(view);
-        if let Err(error) = live.resize(&self.panel, cols, rows) {
-            eprintln!("a shell didn't take its size: {error:#}");
-        }
+        live.resize(&self.panel, cols, rows);
         if new {
             live.watch(&self.panel, view);
-            if live.shell.is_none() && live.is_new() {
+            if !live.has_shell() && live.is_new() {
                 self.start(view, &id);
             }
         }
@@ -490,12 +485,11 @@ impl Terminal {
 
     fn type_into(&mut self, view: u64, id: &str, bytes: Vec<u8>) {
         let Some(live) = self.live.get_mut(id) else { return };
-        match &live.shell {
-            Some(shell) => {
-                shell.write(bytes);
-                live.stir();
-            }
-            None => self.start(view, id),
+        if live.has_shell() {
+            live.write(&bytes);
+            live.stir();
+        } else {
+            self.start(view, id);
         }
     }
 
@@ -509,8 +503,7 @@ impl Terminal {
         let session = session.clone();
         let Some(live) = self.live.get_mut(id) else { return };
         if let Err(error) = live.start(&self.panel, &session, &note, &self.data.join("shell")) {
-            let why = WORDS.get(&lang, "screen.openFailed", &[("error", &format!("{error:#}"))]);
-            live.ended(&self.panel, &format!("{}\r\n{}", dim(why), dim(WORDS.get(&lang, "screen.pressToRetry", &[]))));
+            self.on_failed(id, &format!("{error:#}"));
         }
     }
 
@@ -526,30 +519,6 @@ impl Terminal {
     fn draw(&mut self) {
         let drawn: Vec<_> = self.windows.iter().map(|(view, window)| (*view, window.draw(self))).collect();
         drawn.into_iter().for_each(|(view, root)| self.panel.show(view, root));
-    }
-
-    /// Ends every shell before this program does.
-    async fn end(mut self, heard: &mut mpsc::UnboundedReceiver<News>) {
-        for live in self.live.into_values() {
-            let stream = live.stream;
-            if let Some(shell) = live.shell {
-                shell.end(false);
-                self.ending.insert(stream, shell);
-            }
-        }
-        let all = async {
-            while !self.ending.is_empty() {
-                match heard.recv().await {
-                    Some(News::Printed(stream, _)) => self.ending.get(&stream).into_iter().for_each(Shell::read_on),
-                    Some(News::Ended(stream, _)) => drop(self.ending.remove(&stream)),
-                    Some(_) => {}
-                    None => break,
-                }
-            }
-        };
-        if timeout(LAST_END, all).await.is_err() {
-            self.ending.values().for_each(|shell| shell.end(true));
-        }
     }
 }
 

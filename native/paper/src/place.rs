@@ -9,6 +9,11 @@ use std::{
 pub const SOCKET_VAR: &str = "PAPERBOARD_SOCKET";
 pub const TOKEN_VAR: &str = "PAPERBOARD_TOKEN";
 pub const DATA_VAR: &str = "PAPERBOARD_PANEL_DATA";
+/// And for programs that outlive it (`keep`): the program that keeps them, the folder theirs are
+/// in, and whether they end with the app.
+pub const KEEPER_VAR: &str = "PAPERBOARD_KEEPER";
+pub const KEEP_VAR: &str = "PAPERBOARD_KEEP";
+pub const WITH_APP_VAR: &str = "PAPERBOARD_WITH_APP";
 
 /// Paperboard's own folder: `PAPERBOARD_DIR`, or `.paperboard` at home.
 pub fn home() -> Option<PathBuf> {
@@ -20,16 +25,20 @@ pub fn home() -> Option<PathBuf> {
 
 /// The daemon's socket. v0.5 keeps its own in the same folder, under other names.
 pub fn socket(home: &Path) -> PathBuf {
-    let own = home.join("sockets/daemon-v1.sock");
-    // Systems take about 100 bytes, and a folder can be deeper than that. The other place is private too.
+    reachable(&home.join("sockets/daemon-v1.sock"))
+}
+
+/// Where a socket is that belongs at this path. Systems take about 100 bytes, and a folder can be
+/// deeper than that. The other place is private too.
+pub fn reachable(socket: &Path) -> PathBuf {
     let private = env::var_os(if cfg!(target_os = "macos") { "TMPDIR" } else { "XDG_RUNTIME_DIR" });
     match private {
-        Some(folder) if own.as_os_str().len() > LONGEST => Path::new(&folder).join(format!("paperboard-{:016x}.sock", name_of(home))),
-        _ => own,
+        Some(folder) if socket.as_os_str().len() > LONGEST => Path::new(&folder).join(format!("paperboard-{:016x}.sock", name_of(socket))),
+        _ => socket.into(),
     }
 }
 
-const LONGEST: usize = 85;
+const LONGEST: usize = 96;
 
 /// A number for a path, the same in every version (FNV-1a).
 fn name_of(path: &Path) -> u64 {

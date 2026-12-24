@@ -72,18 +72,24 @@ fn read(folder: &Path) -> Result<Panel> {
 
 /// Starts a panel's program. What's returned second finishes once the program has ended; dropping
 /// what's returned first ends it.
-pub fn start(panel: &Panel, home: &Path, token: &str) -> Result<(oneshot::Sender<()>, impl Future<Output = ()> + 'static)> {
+pub fn start(panel: &Panel, home: &Path, keeper: &Path, with_app: bool, token: &str) -> Result<(oneshot::Sender<()>, impl Future<Output = ()> + 'static)> {
     let data = home.join("files").join(&panel.info.id);
     let logs = home.join("logs");
     fs::create_dir_all(&data)?;
     fs::create_dir_all(&logs)?;
     let log = File::options().create(true).append(true).open(logs.join(format!("{}.log", panel.info.id)))?;
-    let mut child = Command::new(&panel.program)
+    let mut command = Command::new(&panel.program);
+    if with_app {
+        command.env(place::WITH_APP_VAR, "1");
+    }
+    let mut child = command
         .current_dir(&panel.folder)
         .env("PAPERBOARD_DIR", home)
         .env(place::SOCKET_VAR, place::socket(home))
         .env(place::TOKEN_VAR, token)
         .env(place::DATA_VAR, data)
+        .env(place::KEEPER_VAR, keeper)
+        .env(place::KEEP_VAR, home.join("keep").join(&panel.info.id))
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)

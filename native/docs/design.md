@@ -24,6 +24,24 @@ Today every panel is a web page *and* a service, with a contract, a client, a ca
 reconnection between them. Here a panel's state and its UI are in one process, so that whole layer
 is gone. A view on another computer or on a phone is the same messages over a longer wire.
 
+## What outlives a panel
+
+A shell or a game server has to go on when its panel crashes, when the daemon restarts, and when
+Paperboard updates. So neither of them holds it. Each such program has a **keeper**, a process of
+its own that does nothing else: `papercrane keep`. It holds the program's terminal and the last
+200 KB it printed, in 1.3 to 2.7 MB of memory. It replaces the Go supervisor.
+
+- **The panel talks to its keepers itself** (`paper/src/keep.rs`), over the frames below. The daemon
+  has no part in it, so there's no list of workloads to keep in step.
+- **The keeper's folder is the record**: `keep/<panel>/<name>/` is there for as long as there's
+  something to come back to. A program that ended while its panel was away is kept until the panel
+  has heard so.
+- **It's gone before anyone hears that it ended**, so a restart never runs two at once.
+- **An update leaves keepers alone.** They run the version they were started with until their program
+  ends. A service manager must not end them with the daemon (systemd: `KillMode=process`).
+- **A keeper whose daemon was started by an app** ends its program 30 seconds after that daemon is
+  gone, unless another one started.
+
 ## A panel is any program
 
 Ours are written in Rust, but that isn't what makes something a panel. Only this is the contract,

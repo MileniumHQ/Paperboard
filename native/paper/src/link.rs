@@ -27,6 +27,10 @@ impl Sender {
 pub struct Reader(BufReader<Box<dyn AsyncRead + Send + Unpin>>);
 
 impl Reader {
+    pub fn new(from: impl AsyncRead + Send + Unpin + 'static) -> Self {
+        Self(BufReader::with_capacity(64 * 1024, Box::new(from)))
+    }
+
     /// The next frame, or `None` once the connection has closed.
     pub async fn next(&mut self) -> io::Result<Option<Frame>> {
         Frame::read(&mut self.0).await
@@ -56,5 +60,5 @@ pub fn open(read: impl AsyncRead + Send + Unpin + 'static, mut write: impl Async
             out.clear();
         }
     });
-    (Sender(sender), Reader(BufReader::with_capacity(64 * 1024, Box::new(read))))
+    (Sender(sender), Reader::new(read))
 }

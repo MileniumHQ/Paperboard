@@ -10,7 +10,6 @@ paper.workspace = true
 anyhow.workspace = true
 base64 = "0.22"
 getrandom.workspace = true
-portable-pty = "0.9"
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

@@ -1,5 +1,6 @@
 //! Papercrane's command line.
 mod hub;
+mod keep;
 mod panels;
 mod web;
 
@@ -33,6 +34,7 @@ async fn run() -> Result<()> {
             return Ok(());
         }
         Some("web") => return page().await,
+        Some("keep") => return keep::run().await,
         Some(other) => bail!("there's no command named {other}"),
     };
     let home = place::home().context("neither PAPERBOARD_DIR nor a home folder is set")?;

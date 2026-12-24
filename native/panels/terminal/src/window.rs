@@ -226,7 +226,7 @@ impl Window {
             Node::from(PaperTerminal {
                 key: session.id.clone(),
                 stream: live.map_or(0, |live| live.stream),
-                confirm_paste: live.is_some_and(|live| live.at_prompt),
+                confirm_paste: live.is_some_and(|live| live.doing.at_prompt),
                 focused: self.session(tab) == session,
                 on_focus: Action::new(Act::Focused(session.id.clone())),
                 menu: self.split_items(tab),

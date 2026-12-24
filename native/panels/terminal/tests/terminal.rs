@@ -3,18 +3,25 @@
 use std::{
     collections::HashMap,
     fs,
+    io::Write,
+    path::{Path, PathBuf},
     process::{Child, Command},
+    sync::LazyLock,
     time::Duration,
 };
 
 use paper::{
     Action, Control, Frame, FrameKind, Node, ViewMessage,
+    keep::Ask,
     link::{self, Reader, Sender},
     place,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tokio::{net::UnixListener, time::timeout};
+use tokio::{
+    net::UnixListener,
+    time::{sleep, timeout},
+};
 
 struct Terminal {
     dir: TempDir,
@@ -34,8 +41,21 @@ impl Drop for Terminal {
         // quiet: a test may have ended it already
         let _ = self.process.kill();
         let _ = self.process.wait();
+        // Its shells would go on
+        for shell in fs::read_dir(self.dir.path().join("keep")).into_iter().flatten().flatten() {
+            let mut end = Vec::new();
+            Frame::json(FrameKind::Control, 0, &Ask::End { within: 0 }).append_to(&mut end);
+            // quiet: it may have ended a moment ago
+            let _ = std::os::unix::net::UnixStream::connect(shell.path().join("s")).and_then(|mut to| to.write_all(&end));
+        }
     }
 }
+
+/// Papercrane, which keeps the shells. It's another package's, so a test of this one builds it.
+static KEEPER: LazyLock<PathBuf> = LazyLock::new(|| {
+    assert!(Command::new(env!("CARGO")).args(["build", "-q", "-p", "daemon"]).status().unwrap().success());
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/papercrane")
+});
 
 impl Terminal {
     async fn start(dir: TempDir) -> Self {
@@ -47,6 +67,8 @@ impl Terminal {
             .env(place::SOCKET_VAR, &socket)
             .env(place::TOKEN_VAR, "token")
             .env(place::DATA_VAR, dir.path().join("data"))
+            .env(place::KEEP_VAR, dir.path().join("keep"))
+            .env(place::KEEPER_VAR, &*KEEPER)
             .env("HOME", dir.path())
             .env("SHELL", "/bin/bash")
             .spawn()
@@ -58,6 +80,13 @@ impl Terminal {
         let hello: Control = reader.next().await.unwrap().unwrap().read_json().unwrap();
         assert!(matches!(hello, Control::HelloPanel { token, .. } if token == "token"));
         Self { dir, process, sender, reader, shown: HashMap::new(), printed: HashMap::new(), sizes: HashMap::new(), draws: true }
+    }
+
+    /// Its panel crashes and starts again.
+    async fn restart(mut self) -> Self {
+        self.process.kill().unwrap();
+        self.process.wait().unwrap();
+        Self::start(std::mem::replace(&mut self.dir, temp())).await
     }
 
     async fn open(&mut self, view: u64) {
@@ -221,10 +250,7 @@ async fn a_split_and_a_name_are_there_after_a_restart() {
     own.act(1, find(&json(&own.shown[&1]), "onSubmit", "name").unwrap(), "Server".into());
     own.until(|own| !text(&own.shown[&1]).contains("PaperModal") && text(&own.shown[&1]).contains(r#""children":"Server""#)).await;
 
-    own.process.kill().unwrap();
-    own.process.wait().unwrap();
-    let dir = std::mem::replace(&mut own.dir, temp());
-    let mut own = Terminal::start(dir).await;
+    let mut own = own.restart().await;
     own.open(7).await;
     assert_eq!(own.streams(7).len(), 2);
     assert!(text(&own.shown[&7]).contains(r#""children":"Server""#));
@@ -270,4 +296,61 @@ async fn an_ended_shell_starts_again_and_a_bad_file_is_left_alone() {
     own.open(1).await;
     assert!(text(&own.shown[&1]).contains("Your tabs couldn't be read"));
     assert_eq!(fs::read_to_string(own.dir.path().join("data/tabs.json")).unwrap(), "{oops");
+}
+
+#[tokio::test]
+async fn a_shell_goes_on_when_the_panel_restarts() {
+    let mut own = Terminal::start(temp()).await;
+    own.open(1).await;
+    let stream = own.streams(1)[0];
+    own.see(1, stream);
+    own.type_in(1, stream, "x=41; cd /usr; echo first-$x\n");
+    own.until(|own| own.output(1, stream).contains("first-41")).await;
+    // Long enough for its keeper to have forgotten when it started
+    own.type_in(1, stream, "sleep 1; seq 1 100000; echo $((x+1))-end; sleep 77\n");
+    own.until(|own| own.output(1, stream).contains("cmdline_url=sleep")).await;
+
+    let mut own = own.restart().await;
+    own.open(2).await;
+    let stream = own.streams(2)[0];
+    own.see(2, stream);
+    own.until(|own| own.output(2, stream).contains("42-end")).await;
+    let mut own = own.restart().await;
+    own.open(3).await;
+    let stream = own.streams(3)[0];
+    own.see(3, stream);
+    own.until(|own| own.output(3, stream).contains("42-end") && text(&own.shown[&3]).contains(r#""children":"sleep""#)).await;
+    assert!(!own.output(3, stream).contains("first-41"));
+
+    // It's still known to run a command, and closing it ends it for good
+    let tab = find(&json(&own.shown[&3]), "onContextMenu", "sleep").unwrap();
+    own.act(3, tab, Value::Null);
+    own.until(|own| text(&own.shown[&3]).contains("Rename Tab")).await;
+    own.press(3, "Close Tab");
+    own.until(|own| text(&own.shown[&3]).contains("Stop sleep 1; seq")).await;
+    own.press(3, "Close Tab");
+    let keep = own.dir.path().join("keep");
+    let gone = async {
+        while fs::read_dir(&keep).unwrap().next().is_some() {
+            sleep(Duration::from_millis(20)).await;
+        }
+    };
+    timeout(Duration::from_secs(8), gone).await.expect("its shell still runs");
+}
+
+#[tokio::test]
+async fn a_shell_that_ends_while_the_panel_is_away_is_shown_to_have() {
+    let mut own = Terminal::start(temp()).await;
+    own.open(1).await;
+    let stream = own.streams(1)[0];
+    own.see(1, stream);
+    own.type_in(1, stream, "echo ready-$((1+1)); sleep 0.5; echo its last words; exit 4\n");
+    own.until(|own| own.output(1, stream).contains("ready-2")).await;
+    own.process.kill().unwrap();
+    sleep(Duration::from_secs(1)).await;
+    let mut own = own.restart().await;
+    own.open(1).await;
+    let stream = own.streams(1)[0];
+    own.see(1, stream);
+    own.until(|own| own.output(1, stream).contains("its last words\r\n") && own.output(1, stream).contains("exited with code 4")).await;
 }
