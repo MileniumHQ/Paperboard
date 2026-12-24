@@ -1,0 +1,152 @@
+// Written by tools/paperui.ts from packages/paperui. Don't edit it here.
+/// The names PaperUI's props accept.
+namespace paper
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum LoaderStatus {
+    Loading
+    Indeterminate
+    Success
+    Error
+    Waiting
+}
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum PaperSpacing {
+    None
+    Onefourth
+    Half
+    Threefourths
+    Full
+    Sixfourths
+    Double
+    Triple
+    Quadruple
+    Inset
+}
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum PaperSize {
+    Panel
+    PanelHeight
+    PanelSmall
+    PanelHeightSmall
+    PanelMedium
+    PanelHeightMedium
+    PanelLarge
+    PanelHeightLarge
+    PanelWide
+    PanelHeightWide
+    Sidebar
+    Loader
+    FieldSmall
+    FieldMedium
+    Field
+    FieldWide
+    Bar
+    CardMin
+    SplitSide
+    MenuMax
+}
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum PaperRole {
+    Primary
+    Brand
+    Success
+    Danger
+    Warning
+    Attention
+    @std.Json(rename: "extra-1") Extra1
+    @std.Json(rename: "extra-2") Extra2
+    @std.Json(rename: "extra-3") Extra3
+}
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum PaperBackgroundSurface {
+    SurfaceRaised
+    Surface
+    SurfaceSunken
+    SurfaceApp
+    SurfaceInset
+    SurfaceElement
+}
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum PaperColor {
+    Primary
+    Brand
+    Success
+    Danger
+    Warning
+    Attention
+    @std.Json(rename: "extra-1") Extra1
+    @std.Json(rename: "extra-2") Extra2
+    @std.Json(rename: "extra-3") Extra3
+    SurfaceRaised
+    Surface
+    SurfaceSunken
+    SurfaceApp
+    SurfaceInset
+    SurfaceElement
+    BorderSubtle
+    Border
+    BorderStrong
+    BorderEmphasis
+    Text
+    TextMuted
+    TextSubtle
+    TextFaint
+    PrimaryInk
+    SuccessInk
+    DangerInk
+    Contrast
+    OnColor
+    OnPrimary
+}
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum PaperTextPreset {
+    Headline
+    Header
+    Subheader
+    Title
+    Subtitle
+    Heading
+    Section
+    Label
+    Text
+    Body
+    Hint
+    Error
+    Caption
+}
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum PaperButtonVariant {
+    Primary
+    Brand
+    Success
+    Danger
+    Warning
+    Attention
+    @std.Json(rename: "extra-1") Extra1
+    @std.Json(rename: "extra-2") Extra2
+    @std.Json(rename: "extra-3") Extra3
+    Text
+    Outline
+}
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum PaperBadgeVariant {
+    Monochrome
+    Primary
+    Brand
+    Success
+    Danger
+    Warning
+    Attention
+    @std.Json(rename: "extra-1") Extra1
+    @std.Json(rename: "extra-2") Extra2
+    @std.Json(rename: "extra-3") Extra3
+}

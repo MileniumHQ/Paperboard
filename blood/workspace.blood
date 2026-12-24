@@ -1,4 +1,4 @@
 Workspace {
     toolchain: "0.0.21"
-    members: ["app", "pkg/**"]
+    members: ["app", "paper", "paperui", "pkg/**"]
 }

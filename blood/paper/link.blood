@@ -1,0 +1,67 @@
+/// One end of a connection: a socket with what has arrived and what is still to be sent.
+namespace paper
+
+pub linear struct Link {
+    priv fd: std.os.Fd
+    priv rx: std.bytes.Bytes
+    /// How much of `rx` has been taken.
+    priv taken: u64
+    priv tx: std.bytes.Bytes
+    priv sent: u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum LinkState { Open, Closed }
+
+/// Wraps a connected socket and makes it non-blocking.
+pub fn Link.new(move fd: std.os.Fd) -> Link needs { std.sys.Net } fails { std.sys.IoError } {
+    errdefer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.set_nonblocking(fd, true)?
+    Link { fd: move fd, rx: std.bytes.Bytes.new(), taken: 0, tx: std.bytes.Bytes.new(), sent: 0 }
+}
+
+/// The socket's number, for a poller or a window to watch.
+pub fn Link.raw(l: Link) -> i32 { l.fd.borrow().raw_fd() }
+
+/// Bytes waiting to be sent.
+pub fn Link.backlog(l: Link) -> u64 { l.tx.len() - l.sent }
+
+pub fn Link.send(mut l: Link, kind: FrameKind, view_id: u64, body: [u8]) { push_frame(mut l.tx, kind, view_id, body) }
+
+/// Reads what has arrived, without waiting. Frames are then taken with `next`.
+pub fn Link.fill(mut l: Link) -> LinkState needs { std.sys.Net } {
+    l.rx.consume(l.taken)
+    l.taken = 0
+    // Bounded, so one busy connection can't keep the others waiting.
+    for _ in 0..16u64 {
+        let got = try { std.sys.Net.recv_upto(l.fd, mut l.rx, 65536)? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => return .Open
+            std.sys.IoError { .. } => return .Closed
+        }
+        if got == 0 { return .Closed }
+    }
+    .Open
+}
+
+/// The length of the next whole frame, to read with `peek` and then drop with `consume`.
+pub fn Link.next(l: Link) -> Option<u64> fails { BadFrame } { whole_frame(l.rx.view_range(l.taken, l.rx.len()))? }
+pub fn Link.peek(l: Link, len: u64) -> Frame fails { BadFrame } { read_frame(l.rx.view_range(l.taken, l.taken + len))? }
+pub fn Link.consume(mut l: Link, len: u64) { l.taken += len }
+
+/// Sends what the socket will take now. The rest waits for the next call.
+pub fn Link.flush(mut l: Link) -> LinkState needs { std.sys.Net } {
+    while l.sent < l.tx.len() {
+        l.sent += try { std.sys.Net.send_from(l.fd, l.tx, l.sent)? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => return .Open
+            std.sys.IoError { .. } => return .Closed
+        }
+    }
+    l.tx.clear()
+    l.sent = 0
+    .Open
+}
+
+pub fn Link.close(move l: Link) needs { std.sys.Net } {
+    let Link { fd, .. } = move l
+    std.sys.Net.close_quiet(move fd)
+}

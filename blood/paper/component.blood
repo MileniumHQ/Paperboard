@@ -1,0 +1,239 @@
+/// PaperUI's components, as a panel describes them. Names and props are PaperUI's own
+/// (`packages/paperui`): the web library is one way to draw this, and `paperui` here is another.
+///
+/// A handler prop (`on_click`) holds an action's name, of the panel's choosing. Using the
+/// component sends that name back as `ViewMessage.Act`. An empty one does nothing.
+namespace paper
+
+@derive(Show)
+pub enum Node {
+    /// Text on its own, as JSX has it between tags.
+    Text(str)
+    PaperFlex(PaperFlex)
+    PaperCard(PaperCard)
+    PaperSeparator(PaperSeparator)
+    PaperText(PaperText)
+    PaperIcon(PaperIcon)
+    PaperBadge(PaperBadge)
+    PaperLoader(PaperLoader)
+    PaperEmptyState(PaperEmptyState)
+    PaperButton(PaperButton)
+    PaperToggle(PaperToggle)
+    PaperInput(PaperInput)
+    PaperList(PaperList)
+    PaperListItem(PaperListItem)
+    PaperListLabel(PaperListLabel)
+    PaperModal(PaperModal)
+    PaperContextMenu(PaperContextMenu)
+    PaperContextMenuItem(PaperContextMenuItem)
+    PaperContextMenuHeader(PaperContextMenuHeader)
+    PaperTerminal(PaperTerminal)
+}
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum FlexDirection { Column, Row }
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum FlexAlign { Stretch, Start, Center, End }
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum FlexJustify { Start, Center, End, SpaceBetween }
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum Direction { Vertical, Horizontal }
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum ControlSize { Tiny, Small, Medium, Large }
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum ModalSize { Small, Medium, Large, Full }
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum CardSurface { Front, Frontest, Back, Element, Transparent }
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum TextFamily { Body, Code }
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum InputType { Text, Password, Search }
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "kebab-case")
+pub enum ListVariant { Separated, Menu }
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperFlex {
+    key: str = ""
+    direction: FlexDirection = .Column
+    align: FlexAlign = .Stretch
+    justify: FlexJustify = .Start
+    background: Option<PaperBackgroundSurface> = .None
+    gap: PaperSpacing = .None
+    padding: PaperSpacing = .None
+    padding_x: Option<PaperSpacing> = .None
+    padding_y: Option<PaperSpacing> = .None
+    width: Option<PaperSize> = .None
+    /// Takes the room its siblings leave.
+    grow: bool = false
+    scrollable: bool = false
+    children: Vec<Node> = []
+}
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperCard {
+    key: str = ""
+    surface: CardSurface = .Front
+    padding: PaperSpacing = .Full
+    gap: PaperSpacing = .None
+    accent: Option<PaperRole> = .None
+    on_click: str = ""
+    children: Vec<Node> = []
+}
+
+@derive(std.Json, Show, Copy) @std.Json(rename_all: "camelCase")
+pub struct PaperSeparator { direction: Direction = .Horizontal }
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperText {
+    preset: PaperTextPreset = .Text
+    /// A step of `text-size-*`, over the preset's.
+    size: Option<u8> = .None
+    weight: Option<u16> = .None
+    family: TextFamily = .Body
+    color: Option<PaperColor> = .None
+    /// One line, ending in an ellipsis.
+    truncate: bool = false
+    inset: bool = false
+    align: FlexAlign = .Start
+    children: str
+}
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperIcon {
+    /// A Material Symbol's name.
+    symbol: str
+    color: Option<PaperColor> = .None
+    /// What it means, when nothing beside it says so.
+    label: str = ""
+}
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperBadge { variant: PaperBadgeVariant = .Monochrome, icon: str = "", children: str }
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperLoader {
+    loader_status: LoaderStatus = .Indeterminate
+    size: ControlSize = .Medium
+    percent: Option<f32> = .None
+    label: str = ""
+    centered: bool = false
+}
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperEmptyState { icon: str = "", title: str = "", description: str = "", children: Vec<Node> = [] }
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperButton {
+    key: str = ""
+    size: ControlSize = .Medium
+    variant: PaperButtonVariant = .Primary
+    /// A square one, holding only a `PaperIcon`.
+    icon: bool = false
+    full_width: bool = false
+    disabled: bool = false
+    busy: bool = false
+    done: bool = false
+    /// Said on hover and to a screen reader.
+    title: str = ""
+    on_click: str = ""
+    children: Vec<Node> = []
+}
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperToggle { key: str = "", checked: bool = false, disabled: bool = false, title: str = "", on_change: str = "" }
+
+/// Keeps what's typed itself: `value` replaces it only when it changes here. `on_input` is each
+/// change, `on_submit` is Enter.
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperInput {
+    key: str
+    value: str = ""
+    label: str = ""
+    placeholder: str = ""
+    icon: str = ""
+    size: ControlSize = .Medium
+    @std.Json(rename: "type") input_type: InputType = .Text
+    full_width: bool = false
+    auto_focus: bool = false
+    disabled: bool = false
+    error: str = ""
+    on_input: str = ""
+    on_submit: str = ""
+}
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperList {
+    key: str = ""
+    direction: Direction = .Vertical
+    variant: ListVariant = .Separated
+    /// The chosen item's `value`.
+    value: str = ""
+    selectable: bool = true
+    compact: bool = false
+    borderless: bool = false
+    standalone: bool = false
+    full_width: bool = false
+    scrollable: bool = false
+    /// Takes the room its siblings leave.
+    flex: bool = false
+    /// Sent with the item's `value`.
+    on_value_change: str = ""
+    /// Sent with the item dragged as `node`, and as `value` the one it was dropped before (or none, for last).
+    on_reorder: str = ""
+    children: Vec<Node> = []
+}
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperListItem {
+    value: str
+    icon: str = ""
+    loader_status: Option<LoaderStatus> = .None
+    title: str = ""
+    description: str = ""
+    disabled: bool = false
+    on_click: str = ""
+    /// Shows a close button.
+    on_closed: str = ""
+    on_context_menu: str = ""
+    children: str
+    /// Controls at the end of the row.
+    actions: Vec<Node> = []
+}
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperListLabel { children: str }
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperModal {
+    key: str = ""
+    title: str = ""
+    icon: str = ""
+    size: ModalSize = .Medium
+    on_close: str = ""
+    children: Vec<Node> = []
+    footer: Vec<Node> = []
+}
+
+/// Opens under the component whose key is `target`, or at the pointer without one.
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperContextMenu { key: str = "", target: str = "", on_close: str = "", children: Vec<Node> = [] }
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperContextMenuItem {
+    icon: str = ""
+    description: str = ""
+    keybind: str = ""
+    danger: bool = false
+    disabled: bool = false
+    checked: bool = false
+    on_click: str = ""
+    children: str
+}
+
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperContextMenuHeader { children: str }
+
+/// A terminal's screen, drawn from what arrives on `stream`. What's typed goes back on it.
+/// New in this version: the web library has no such component, and the old panel drew its own.
+@derive(std.Json, Show) @std.Json(rename_all: "camelCase")
+pub struct PaperTerminal { key: str, stream: u32, focused: bool = false, on_focus: str = "", on_context_menu: str = "" }

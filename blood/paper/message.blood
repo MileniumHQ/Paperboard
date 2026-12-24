@@ -1,0 +1,52 @@
+/// What's said over a connection, as JSON.
+namespace paper
+
+/// Between a program and the daemon.
+@derive(std.Json, Show) @std.Json(tag: "is", rename_all: "camelCase")
+pub enum Control {
+    /// First thing the app says.
+    HelloApp { protocol: u32 }
+    /// First thing a panel says, with the one-time token it was started with.
+    HelloPanel { protocol: u32, token: str }
+    /// The daemon's answer. View IDs the app makes start at `views`.
+    Welcome { computer: str, version: str, views: u64 }
+    Panels { panels: Vec<PanelInfo> }
+    /// Shows a panel: from the app, and on to the panel.
+    OpenView { view: u64, panel: str = "" }
+    CloseView { view: u64 }
+    /// The panel behind a view stopped, so the view has nothing to show.
+    ViewLost { view: u64, why: str }
+    Refused { why: str }
+}
+
+pub const PROTOCOL: u32 = 1
+
+@derive(std.Json, Show, Eq)
+pub struct PanelInfo {
+    id: str
+    name: str
+    @std.Json(omit_empty: true) description: str = ""
+    @std.Json(omit_empty: true) version: str = ""
+    /// Where its icon is, as a file on that computer.
+    @std.Json(omit_empty: true) icon: str = ""
+}
+
+/// Between a panel and the window showing its view.
+@derive(std.Json, Show) @std.Json(tag: "is", rename_all: "camelCase")
+pub enum ViewMessage {
+    /// Panel to window: the whole view as it is now.
+    Show { root: Node }
+    /// Panel to window: a passing note.
+    Toast { title: str, @std.Json(omit_empty: true) message: str = "", variant: ToastVariant = .Info }
+    /// Panel to window: puts text on the clipboard.
+    Copy { text: str }
+    /// Window to panel: a component was used. `node` is its key.
+    Act { on: str, @std.Json(omit_empty: true) node: str = "", @std.Json(omit_empty: true) value: str = "" }
+    /// Window to panel: a terminal's size.
+    Resize { stream: u32, cols: u16, rows: u16 }
+    /// Window to panel: this much more of a stream was drawn, so more can be sent.
+    Drawn { stream: u32, bytes: u64 }
+}
+
+@derive(std.Json, Copy, Eq, Show) @std.Json(rename_all: "camelCase")
+pub enum ToastVariant { Info, Success, Warning, Danger }

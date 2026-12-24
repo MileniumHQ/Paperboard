@@ -1,0 +1,81 @@
+/// How a component is written: `{"PaperButton":{..props}}`, and `{"Text":"Close"}` for text.
+/// By hand, because this is a contract with panels in any language, and the derived form
+/// (`{"Text":{"0":"Close"}}`) is Blood's own.
+namespace paper
+
+fn put_component<P: std.Json>(mut out: [u8], mut at: u64, name: str, props: P) {
+    std.json.put(mut out, mut at, "{")
+    std.json.put_str(mut out, mut at, name)
+    std.json.put(mut out, mut at, ":")
+    std.Json.to_json(props, mut out, mut at)
+    std.json.put(mut out, mut at, "}")
+}
+
+fn expect(bytes: [u8], mut at: u64, want: std.json.Token, what: str) fails { std.json.Bad } {
+    let start = std.json.skip_ws(bytes, at)
+    let found = std.json.lex(bytes, mut at)
+    if found != want { fail std.json.Bad { at: start, expected: what.clone(), found } }
+}
+
+impl std.Json for Node {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) {
+        match x {
+            .Text(text) => put_component(mut out, mut at, "Text", text)
+            .PaperFlex(p) => put_component(mut out, mut at, "PaperFlex", p)
+            .PaperCard(p) => put_component(mut out, mut at, "PaperCard", p)
+            .PaperSeparator(p) => put_component(mut out, mut at, "PaperSeparator", p)
+            .PaperText(p) => put_component(mut out, mut at, "PaperText", p)
+            .PaperIcon(p) => put_component(mut out, mut at, "PaperIcon", p)
+            .PaperBadge(p) => put_component(mut out, mut at, "PaperBadge", p)
+            .PaperLoader(p) => put_component(mut out, mut at, "PaperLoader", p)
+            .PaperEmptyState(p) => put_component(mut out, mut at, "PaperEmptyState", p)
+            .PaperButton(p) => put_component(mut out, mut at, "PaperButton", p)
+            .PaperToggle(p) => put_component(mut out, mut at, "PaperToggle", p)
+            .PaperInput(p) => put_component(mut out, mut at, "PaperInput", p)
+            .PaperList(p) => put_component(mut out, mut at, "PaperList", p)
+            .PaperListItem(p) => put_component(mut out, mut at, "PaperListItem", p)
+            .PaperListLabel(p) => put_component(mut out, mut at, "PaperListLabel", p)
+            .PaperModal(p) => put_component(mut out, mut at, "PaperModal", p)
+            .PaperContextMenu(p) => put_component(mut out, mut at, "PaperContextMenu", p)
+            .PaperContextMenuItem(p) => put_component(mut out, mut at, "PaperContextMenuItem", p)
+            .PaperContextMenuHeader(p) => put_component(mut out, mut at, "PaperContextMenuHeader", p)
+            .PaperTerminal(p) => put_component(mut out, mut at, "PaperTerminal", p)
+        }
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Node fails { std.json.Bad } {
+        std.json.check_depth_at(bytes, at, 0)?
+        std.Json.from_json_at(bytes, mut at, 0)?
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Node fails { std.json.Bad } {
+        expect(bytes, mut at, .Open, "a component")?
+        let start = at
+        let name = std.json.get_str(bytes, mut at)?
+        expect(bytes, mut at, .Colon, ":")?
+        let node: Node = match name {
+            "Text" => .Text(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperFlex" => .PaperFlex(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperCard" => .PaperCard(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperSeparator" => .PaperSeparator(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperText" => .PaperText(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperIcon" => .PaperIcon(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperBadge" => .PaperBadge(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperLoader" => .PaperLoader(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperEmptyState" => .PaperEmptyState(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperButton" => .PaperButton(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperToggle" => .PaperToggle(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperInput" => .PaperInput(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperList" => .PaperList(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperListItem" => .PaperListItem(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperListLabel" => .PaperListLabel(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperModal" => .PaperModal(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperContextMenu" => .PaperContextMenu(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperContextMenuItem" => .PaperContextMenuItem(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperContextMenuHeader" => .PaperContextMenuHeader(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            "PaperTerminal" => .PaperTerminal(std.Json.from_json_at(bytes, mut at, depth + 1)?)
+            _ => fail std.json.Bad { at: start, field: .Some(move name), expected: "a PaperUI component", found: .Str }
+        }
+        expect(bytes, mut at, .Close, "}")?
+        move node
+    }
+    fn absent() -> Node fails { std.json.Bad } { fail std.json.Bad { at: 0, expected: "a component", found: .Missing } }
+}

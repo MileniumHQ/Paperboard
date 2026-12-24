@@ -1,0 +1,2 @@
+/// Draws PaperUI's components natively.
+Package { name: "paperui", version: "0.6.0", deps: [Dep { name: "paper", allow_ffi: true }, Dep { name: "ui", allow_ffi: true }] }
