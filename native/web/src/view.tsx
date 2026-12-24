@@ -523,10 +523,11 @@ const PARTS: Record<string, Part> = {
     ),
     PaperButton: (props) => {
         const view = useView();
+        const about = useContext(About);
         const press = () => {
             const { picks, of, onClick } = props.node;
             if (picks) pick(view, picks, onClick);
-            else view.act(onClick, of ? (view.chosen.get(of)?.() ?? []) : null);
+            else view.act(onClick, of ? (view.chosen.get(of)?.() ?? []) : about());
         };
         return (
             <PaperButton

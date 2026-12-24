@@ -1,16 +1,19 @@
 // The words the native app has, so both say the same.
+import { languageFor, setLanguage } from "@mileniumhq/paperapi/strings";
+
 const files = import.meta.glob<string>(["../../app/lang/*.jsonc", "../../paperui/lang/*.jsonc"], { query: "?raw", import: "default", eager: true });
 
 type Tree = { [key: string]: string | Tree };
 
-const base = (tag: string) => tag.split("-")[0].toLowerCase();
 const read = (crate: string, tag: string): Tree | undefined => {
     const text = files[`../../${crate}/lang/${tag}.jsonc`];
     return text === undefined ? undefined : JSON.parse(text.replace(/^\s*\/\/.*$/gm, ""));
 };
 
 export const lang = navigator.language || "en";
-const tag = ["en", "es-419", "fr-CA"].find((own) => base(own) === base(lang)) ?? "en";
+const tag = languageFor([lang]);
+// PaperUI has words of its own
+setLanguage(tag);
 const trees = { app: read("app", tag)!, paperui: read("paperui", tag)! };
 
 /** The string at `key`, with its {gaps} filled. A `count` picks between its plural forms. */

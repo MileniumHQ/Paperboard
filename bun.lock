@@ -107,6 +107,7 @@
     "native/web": {
       "name": "paperboard-web",
       "dependencies": {
+        "@mileniumhq/paperapi": "workspace:*",
         "@mileniumhq/paperui": "workspace:*",
         "@xterm/addon-fit": "^0.11.0",
         "@xterm/addon-search": "^0.16.0",
