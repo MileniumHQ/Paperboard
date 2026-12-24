@@ -12,7 +12,7 @@ use std::{
 
 use paper::{
     Action, Adding, Control, FileInfo, FileOffered, FileRow, FileRows, FilesOffered, Frame, FrameKind, Loss, PROTOCOL, ViewMessage,
-    files::{OPENED, OPENER, Sending, Source},
+    files::{self, OPENED, OPENER, Offered},
     keep::Ask,
     link::{self, Reader, Sender},
     place,
@@ -22,6 +22,7 @@ use tempfile::TempDir;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
+    runtime::Handle,
     time::{sleep, timeout},
 };
 
@@ -102,6 +103,7 @@ impl Computer {
         };
         sender.send(Frame::json(FrameKind::Control, 0, &Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() }));
         let mut window = Window {
+            own: files::Window::new(0, sender.clone(), Handle::current()),
             sender,
             reader,
             view: 0,
@@ -112,10 +114,9 @@ impl Computer {
             toasts: Vec::new(),
             files: HashMap::new(),
             saves: Vec::new(),
-            offers: HashMap::new(),
-            sending: HashMap::new(),
         };
         window.view = window.hear(|news| if let Control::Welcome { views, .. } = news { Some(*views) } else { None }).await;
+        window.own = files::Window::new(window.view, window.sender.clone(), Handle::current());
         window
     }
 }
@@ -160,8 +161,7 @@ pub struct Window {
     pub files: HashMap<u32, Fetched>,
     /// The files it was told to save.
     pub saves: Vec<String>,
-    offers: HashMap<String, PathBuf>,
-    sending: HashMap<u32, Sending>,
+    own: files::Window,
 }
 
 #[derive(Default)]
@@ -199,8 +199,7 @@ impl Window {
     /// Has these files as if they were dropped on it, by these paths.
     pub fn offer(&mut self, files: &[(&str, &Path)], folders: &[&str]) -> FilesOffered {
         let files = files.iter().map(|(path, from)| {
-            let file = self.offers.len().to_string();
-            self.offers.insert(file.clone(), from.to_path_buf());
+            let file = self.own.offer(Offered::Path(from.to_path_buf()));
             FileOffered { file, path: path.to_string(), size: fs::metadata(from).unwrap().len(), modified: 1_700_000_000_000 }
         });
         FilesOffered { files: files.collect(), folders: folders.iter().map(|folder| folder.to_string()).collect() }
@@ -243,17 +242,12 @@ impl Window {
                         ViewMessage::File { stream, info } => self.files.insert(stream, Fetched { info: Some(info), ..Default::default() }).map_or((), drop),
                         ViewMessage::NoFile { stream, why } => self.files.entry(stream).or_default().ended = Some(Err(why)),
                         ViewMessage::Save { file } => self.saves.push(file),
-                        ViewMessage::Fetch { stream, file, from, upto, .. } => {
-                            assert!(stream & OPENED != 0, "the panel numbers what it wants as whoever was opened to");
-                            let path = self.offers.get(&file).cloned();
-                            let source = async move {
-                                let path = path.ok_or("no such file")?;
-                                Source::open(&path, from, upto).await.map_err(|error| error.to_string())
-                            };
-                            self.sending.insert(stream, Sending::start(self.sender.clone(), (self.view, stream), source));
+                        message @ (ViewMessage::Fetch { .. } | ViewMessage::Drawn { .. } | ViewMessage::Unwatch { .. }) => {
+                            if let ViewMessage::Fetch { stream, .. } = message {
+                                assert!(stream & OPENED != 0, "the panel numbers what it wants as whoever was opened to");
+                            }
+                            self.own.hear(&message);
                         }
-                        ViewMessage::Drawn { stream, bytes } => self.sending[&stream].taken(bytes),
-                        ViewMessage::Unwatch { stream } => drop(self.sending.remove(&stream)),
                         ViewMessage::Toast { title, message, .. } => self.toasts.push(format!("{title}: {message}")),
                         _ => {}
                     },

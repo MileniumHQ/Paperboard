@@ -12,14 +12,16 @@
 use std::{
     collections::HashMap,
     io::{self, SeekFrom},
-    path::Path,
+    path::{Path, PathBuf},
     pin::Pin,
+    sync::Arc,
     time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use tokio::{
-    fs::File,
-    io::{AsyncRead, AsyncReadExt, AsyncSeekExt, DuplexStream},
+    fs::{self, File},
+    io::{AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, DuplexStream},
+    runtime::Handle,
     sync::{mpsc, watch},
     task::JoinHandle,
     time::timeout,
@@ -193,6 +195,14 @@ pub struct Wanted {
     pub(crate) to: To,
 }
 
+impl Wanted {
+    /// One for whoever asks for it here, and where its bytes will come.
+    fn own(file: String, lang: &str) -> (Self, mpsc::UnboundedReceiver<Piece>) {
+        let (to, pieces) = mpsc::unbounded_channel();
+        (Self { file, from: 0, upto: None, lang: lang.into(), to: To::Own(to) }, pieces)
+    }
+}
+
 /// Gets files from other computers and from windows. It can be sent wherever that's needed, and
 /// works for as long as the panel reads its events.
 #[derive(Clone)]
@@ -204,14 +214,9 @@ pub struct Fetcher {
 impl Fetcher {
     /// `file` with the computer it's on. Fails in this language.
     pub async fn get(&self, file: String, lang: &str) -> Result<Incoming, Why> {
-        let (to, mut pieces) = mpsc::unbounded_channel();
-        let gone = || say(lang, "slow");
-        self.orders.send(Wanted { file, from: 0, upto: None, lang: lang.into(), to: To::Own(to) }).map_err(|_| gone())?;
-        match timeout(PATIENCE, pieces.recv()).await {
-            Ok(Some(Piece::Info(info))) => Ok(Incoming { info, pieces, sender: self.sender.clone(), lang: lang.into() }),
-            Ok(Some(Piece::Failed(why))) => Err(why),
-            _ => Err(gone()),
-        }
+        let (wanted, pieces) = Wanted::own(file, lang);
+        self.orders.send(wanted).map_err(|_| say(lang, "slow"))?;
+        Incoming::begin(pieces, self.sender.clone(), lang.into()).await
     }
 }
 
@@ -224,6 +229,42 @@ pub struct Incoming {
 }
 
 impl Incoming {
+    async fn begin(mut pieces: mpsc::UnboundedReceiver<Piece>, sender: Sender, lang: String) -> Result<Self, Why> {
+        match timeout(PATIENCE, pieces.recv()).await {
+            Ok(Some(Piece::Info(info))) => Ok(Self { info, pieces, sender, lang }),
+            Ok(Some(Piece::Failed(why))) => Err(why),
+            _ => Err(say(&lang, "slow")),
+        }
+    }
+
+    /// Writes it here, and puts it in place once it's whole. `got` hears how much there is, and
+    /// letting go of its other end stops this.
+    pub async fn save(mut self, path: PathBuf, got: watch::Sender<u64>) -> Result<(), Why> {
+        let mut part = path.clone().into_os_string();
+        part.push(".part");
+        let part = PathBuf::from(part);
+        let written = async {
+            let mut file = File::create(&part).await.map_err(|error| error.to_string())?;
+            let mut sum = 0;
+            while let Some(bytes) = self.next().await? {
+                file.write_all(&bytes).await.map_err(|error| error.to_string())?;
+                sum += bytes.len() as u64;
+                if got.send(sum).is_err() {
+                    return Ok(false);
+                }
+            }
+            file.sync_all().await.map_err(|error| error.to_string())?;
+            Ok(true)
+        };
+        let whole = written.await;
+        if whole == Ok(true) {
+            return fs::rename(&part, &path).await.map_err(|error| error.to_string());
+        }
+        // quiet: when it couldn't even be made, there's nothing to take away
+        let _ = fs::remove_file(&part).await;
+        whole.map(drop)
+    }
+
     /// The next of its bytes, or `None` after the last.
     pub async fn next(&mut self) -> Result<Option<Vec<u8>>, Why> {
         loop {
@@ -416,6 +457,74 @@ impl Files {
 
     fn from(&self, at: At) -> Option<usize> {
         self.passing.iter().position(|own| own.at == Some(at))
+    }
+}
+
+/// Something of this window's computer, for a panel to fetch.
+#[derive(Clone)]
+pub enum Offered {
+    Path(PathBuf),
+    /// One that isn't on a disk.
+    Bytes(FileInfo, Arc<[u8]>),
+}
+
+impl Offered {
+    async fn open(self, from: u64, upto: Option<u64>) -> Result<Source, Why> {
+        match self {
+            Self::Path(path) => Source::open(&path, from, upto).await.map_err(|error| error.to_string()),
+            Self::Bytes(info, bytes) => {
+                let end = upto.map_or(bytes.len(), |upto| bytes.len().min(upto as usize));
+                Ok(Source::made(info, move |mut to| async move {
+                    let part = bytes.get(from as usize..end).unwrap_or_default();
+                    to.write_all(part).await.map_err(|error| error.to_string())
+                }))
+            }
+        }
+    }
+}
+
+/// What goes between one view and its panel, at the window's end.
+pub struct Window {
+    view: u64,
+    sender: Sender,
+    /// Where it's done, as a window has no such place of its own.
+    runtime: Handle,
+    files: Files,
+    offered: Vec<Offered>,
+}
+
+impl Window {
+    pub fn new(view: u64, sender: Sender, runtime: Handle) -> Self {
+        Self { view, sender, runtime, files: Files::default(), offered: Vec::new() }
+    }
+
+    /// Lets the panel fetch this. Returns its name.
+    pub fn offer(&mut self, file: Offered) -> String {
+        self.offered.push(file);
+        (self.offered.len() - 1).to_string()
+    }
+
+    /// Asks the panel for a file.
+    pub fn get(&mut self, file: String, lang: &str) -> impl Future<Output = Result<Incoming, Why>> + Send + 'static {
+        let (wanted, pieces) = Wanted::own(file, lang);
+        self.files.want(wanted);
+        self.files.begin(&self.sender, |file| Way::By(self.view, OPENER, file.into()));
+        Incoming::begin(pieces, self.sender.clone(), lang.into())
+    }
+
+    /// False when it isn't about a file.
+    pub fn hear(&mut self, message: &ViewMessage) -> bool {
+        let ViewMessage::Fetch { stream, file, from, upto, .. } = message else { return self.files.hear(&self.sender, self.view, message) };
+        let own = file.parse::<usize>().ok().and_then(|place| self.offered.get(place)).cloned();
+        let (from, upto) = (*from, *upto);
+        let _entered = self.runtime.enter();
+        // Only a panel that made the name up gets to see that
+        self.files.send(self.sender.clone(), (self.view, *stream), async move { own.ok_or("no such file")?.open(from, upto).await });
+        true
+    }
+
+    pub fn bytes(&mut self, stream: u32, bytes: &[u8]) -> bool {
+        self.files.bytes(&self.sender, (self.view, stream), bytes)
     }
 }
 
