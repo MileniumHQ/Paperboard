@@ -8,14 +8,19 @@ use std::{
 };
 
 use aws_lc_rs::digest::{Algorithm, Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256, SHA512};
-use paper::{lang::Strings, strings};
+use paper::{lang::Strings, problem::Problem, strings};
 use percent_encoding::percent_decode_str;
-use reqwest::{Client, ClientBuilder, Response, Url, header::CONTENT_TYPE, redirect::Policy};
+pub use reqwest::Url;
+use reqwest::{Client, ClientBuilder, Response, header::CONTENT_TYPE, redirect::Policy};
 use serde::{Serialize, de::DeserializeOwned};
 use tokio::{
     io::{AsyncWriteExt, BufWriter},
     time::timeout,
 };
+
+mod public;
+
+pub use public::public;
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
@@ -84,16 +89,22 @@ pub enum Trouble {
 impl Trouble {
     /// For a person who reads this language.
     pub fn say(&self, lang: &str) -> String {
-        let say = |key: &str, values: &[(&str, &dyn fmt::Display)]| WORDS.get(lang, &format!("trouble.{key}"), values);
-        match self {
-            Self::Unreachable { host, .. } => say("unreachable", &[("host", host)]),
-            Self::Stalled { host } => say("stalled", &[("host", host)]),
-            Self::Refused { host, status } => say("refused", &[("host", host), ("status", status)]),
-            Self::Unexpected { host, .. } => say("unexpected", &[("host", host)]),
-            Self::Damaged { host } => say("damaged", &[("host", host)]),
-            Self::TooLarge { host } => say("tooLarge", &[("host", host)]),
-            Self::Address { address } => say("address", &[("address", address)]),
-            Self::File { detail } => say("file", &[("error", detail)]),
+        Problem::from(self).say(lang)
+    }
+}
+
+impl From<&Trouble> for Problem {
+    fn from(trouble: &Trouble) -> Self {
+        let of = |key, host: &String| Self::new(&WORDS, key).with("host", host);
+        match trouble {
+            Trouble::Unreachable { host, .. } => of("unreachable", host),
+            Trouble::Stalled { host } => of("stalled", host),
+            Trouble::Refused { host, status } => of("refused", host).with("status", status),
+            Trouble::Unexpected { host, .. } => of("unexpected", host),
+            Trouble::Damaged { host } => of("damaged", host),
+            Trouble::TooLarge { host } => of("tooLarge", host),
+            Trouble::Address { address } => Self::new(&WORDS, "address").with("address", address),
+            Trouble::File { detail } => Self::new(&WORDS, "file").with("error", detail),
         }
     }
 }

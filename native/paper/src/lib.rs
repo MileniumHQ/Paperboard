@@ -7,6 +7,7 @@ pub mod everywhere;
 pub mod files;
 mod frame;
 pub mod history;
+pub mod images;
 pub mod keep;
 pub mod lang;
 pub mod link;

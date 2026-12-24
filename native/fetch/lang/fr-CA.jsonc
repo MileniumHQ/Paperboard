@@ -1,6 +1,6 @@
 {
     // why something couldn't be downloaded; {host} is a web address such as "fill.papermc.io"
-    "trouble": {
+    "errors": {
         "unreachable": "Impossible de joindre {host}. Vérifiez la connexion Internet de l’ordinateur.",
         "stalled": "{host} a cessé de répondre.",
         "refused": "{host} a répondu par une erreur ({status}).",
