@@ -12,11 +12,13 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 
 use crate::{
     ComputerInfo, Loss, ToastVariant, Trouble, ViewMessage,
+    files::{At, Files, OPENED, OPENER, Source, To, WINDOWS, Wanted, Way, Why},
     lang::Strings,
     panel::{Event, Panel},
 };
@@ -33,7 +35,12 @@ pub trait State: Clone + Default + PartialEq + Serialize + DeserializeOwned {
 }
 
 /// Who shows a stream: a window or another computer, and its number for the stream.
-pub type Watcher = (u64, u32);
+pub type Watcher = At;
+
+/// The name of what a window of this computer has, for getting it with `Panel::fetcher`.
+pub fn offered(computer: &str, view: u64, file: &str) -> String {
+    format!("{computer}/{WINDOWS}{view}/{file}")
+}
 
 /// Something on one of the computers, wherever that's named: `<computer>/<name>`.
 pub fn key(computer: &str, name: &str) -> String {
@@ -76,10 +83,12 @@ pub enum News<S, C, A> {
         asker: Asker<A>,
         change: C,
     },
-    /// What this window wanted is done. When it can't be, the window has been told why.
+    /// What this window wanted is done, and whoever did it answered this. When it can't be, the
+    /// window has been told why.
     Done {
         view: u64,
         then: A,
+        said: Value,
     },
     /// Someone who shows something of this computer's said this about its stream.
     Said {
@@ -96,6 +105,14 @@ pub enum News<S, C, A> {
     Unwatched {
         view: u64,
         stream: Option<u32>,
+    },
+    /// Someone wants this file of this computer's, or a part of it. `Everywhere::serve` sends it.
+    Fetch {
+        by: Watcher,
+        file: String,
+        from: u64,
+        upto: Option<u64>,
+        lang: String,
     },
     /// Nothing about other computers.
     Event(Event),
@@ -118,6 +135,8 @@ enum Say<S: State, C> {
     Did {
         ask: u32,
         error: Option<String>,
+        #[serde(default)]
+        said: Value,
     },
     /// A window shows this. Everything about it is said with this stream's number from here on, in
     /// the words a panel and a window use.
@@ -169,6 +188,7 @@ pub struct Computer<S: State, A> {
 
 /// Another computer that shows what's here.
 struct Caller<L> {
+    computer: String,
     /// The name of each of its streams.
     streams: HashMap<u32, String>,
     looks: HashSet<L>,
@@ -194,6 +214,7 @@ pub struct Everywhere<S: State, C, A> {
     looks: HashMap<u64, Vec<(String, S::Look)>>,
     /// By line.
     callers: HashMap<u64, Caller<S::Look>>,
+    files: Files,
     last_stream: u32,
     /// What windows here wanted that wasn't done.
     undone: Vec<(u64, A)>,
@@ -214,6 +235,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
             windows: HashMap::new(),
             looks: HashMap::new(),
             callers: HashMap::new(),
+            files: Files::default(),
             last_stream: 0,
             undone: Vec::new(),
             lang: "en".into(),
@@ -295,16 +317,18 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
         None
     }
 
-    /// How something went that the panel was to do here. How things are now has to be said first.
-    /// Returns what's next in the window that wanted it, if that's one of this computer's.
-    pub fn did(&mut self, panel: &Panel, asker: Asker<A>, error: Option<String>) -> Option<(u64, A)> {
-        match (asker, error) {
-            (Asker::Window(asked), None) => return Some((asked.view, asked.then)),
-            (Asker::Window(asked), Some(error)) => {
+    /// How something went that the panel was to do here, with an answer if there's one to give. How
+    /// things are now has to be said first. Returns what's next in the window that wanted it, if
+    /// that's one of this computer's.
+    pub fn did(&mut self, panel: &Panel, asker: Asker<A>, went: Result<Value, String>) -> Option<(u64, A, Value)> {
+        match (asker, went) {
+            (Asker::Window(asked), Ok(said)) => return Some((asked.view, asked.then, said)),
+            (Asker::Window(asked), Err(error)) => {
                 self.toast(panel, asked.view, asked.title, error);
                 self.undone.push((asked.view, asked.then));
             }
-            (Asker::Computer { line, ask }, error) => panel.tell(line, &Say::<S, C>::Did { ask, error }),
+            (Asker::Computer { line, ask }, Ok(said)) => panel.tell(line, &Say::<S, C>::Did { ask, error: None, said }),
+            (Asker::Computer { line, ask }, Err(error)) => panel.tell(line, &Say::<S, C>::Did { ask, error: Some(error), said: Value::Null }),
         }
         None
     }
@@ -332,13 +356,77 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
         panel.say(view, &ViewMessage::Toast { title, message, variant: ToastVariant::Danger });
     }
 
+    /// Sends a file to whoever asked for it (`News::Fetch`).
+    pub fn serve(&mut self, panel: &Panel, by: Watcher, source: impl Future<Output = Result<Source, Why>> + Send + 'static) {
+        self.files.send(panel.sender().clone(), by, source);
+    }
+
+    /// Asks for the files that aren't on their way, where they are.
+    fn begin_files(&mut self, panel: &mut Panel) {
+        for id in self.files.needed().map(String::from).collect::<Vec<_>>() {
+            // Nobody may be looking at that computer, or have this one's panel open there
+            if let Some(other) = self.computers[1..].iter_mut().find(|other| other.info.id == id)
+                && other.line.is_none()
+            {
+                other.line = Some(panel.call(&other.info.id));
+            }
+        }
+        let own = &self.computers[0].info.id;
+        self.files.begin(panel.sender(), |file| {
+            let (computer, name) = place_of(file);
+            if computer == own {
+                let (view, name) = name.trim_start_matches(WINDOWS).split_once('/').unwrap_or_default();
+                return match view.parse() {
+                    Ok(view) if self.windows.contains_key(&view) => Way::By(view, OPENED, name.into()),
+                    _ => Way::Never,
+                };
+            }
+            let Some(other) = self.computers.iter().find(|other| other.info.id == computer) else { return Way::Never };
+            let caller = self.callers.iter().find(|(_, caller)| caller.computer == computer);
+            match (other.open_line(), caller) {
+                (Some(line), _) => Way::By(line, OPENER, name.into()),
+                (None, Some((line, _))) => Way::By(*line, OPENED, name.into()),
+                (None, None) => Way::Wait,
+            }
+        });
+    }
+
+    /// What a window or another computer said, when it's about a file.
+    fn on_file(&mut self, panel: &mut Panel, view: u64, message: &ViewMessage) -> Option<News<S, C, A>> {
+        let ViewMessage::Fetch { stream, file, from, upto, lang } = message else {
+            return self.files.hear(panel.sender(), view, message).then_some(News::Nothing);
+        };
+        let (by, from, upto) = ((view, *stream), *from, *upto);
+        let own = &self.computers[0].info.id;
+        let (file, lang) = match self.windows.get(&view) {
+            Some(lang) => (file.clone(), lang.clone()),
+            // Another computer asks for what's here
+            None => (key(own, file), lang.clone()),
+        };
+        Some(match place_of(&file) {
+            (computer, name) if computer == own && !name.starts_with(WINDOWS) => News::Fetch { by, file: name.into(), from, upto, lang },
+            _ => {
+                self.files.want(Wanted { file, from, upto, lang, to: To::Stream(by) });
+                self.begin_files(panel);
+                News::Nothing
+            }
+        })
+    }
+
     pub fn hear(&mut self, panel: &mut Panel, event: Event) -> News<S, C, A> {
         match event {
+            Event::Wanted(wanted) => {
+                self.files.want(wanted);
+                self.begin_files(panel);
+                News::Nothing
+            }
             Event::Opened { view, ref lang } => {
                 self.lang.clone_from(lang);
                 self.unwatch(panel, view);
                 self.windows.insert(view, lang.clone());
                 self.call(panel);
+                self.files.gone(panel.sender(), view);
+                self.begin_files(panel);
                 News::Event(event)
             }
             Event::Closed { view } => {
@@ -347,8 +435,11 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 self.looks.remove(&view);
                 self.undone.retain(|(own, _)| *own != view);
                 self.tell_looks(panel);
+                self.files.gone(panel.sender(), view);
+                self.begin_files(panel);
                 if self.windows.is_empty() {
-                    self.computers[1..].iter_mut().for_each(|other| other.leave(panel));
+                    let needed: HashSet<_> = self.files.needed().collect();
+                    self.computers[1..].iter_mut().filter(|other| !needed.contains(other.info.id.as_str())).for_each(|other| other.leave(panel));
                 }
                 News::Event(event)
             }
@@ -361,19 +452,28 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                     Some(other) => other.begin::<C>(panel),
                     None => {
                         eprintln!("{computer} shows what's here");
-                        self.callers.insert(line, Caller { streams: HashMap::new(), looks: HashSet::new() });
+                        self.callers.insert(line, Caller { computer, streams: HashMap::new(), looks: HashSet::new() });
                         panel.tell(line, &Say::<_, C>::State { state: self.computers[0].state.clone() });
                     }
                 }
+                self.begin_files(panel);
                 News::Nothing
             }
             Event::Lost { line, why } => {
-                if self.callers.remove(&line).is_some() {
+                self.files.gone(panel.sender(), line);
+                let called = self.callers.remove(&line).is_some();
+                let place = self.computers.iter().position(|other| other.line == Some(line));
+                if let Some(place) = place {
+                    let other = &mut self.computers[place];
+                    (other.open, other.away) = (false, Some(Away::Lost(why)));
+                }
+                // There may be another way to what came by this one
+                self.begin_files(panel);
+                if called {
                     return News::Unwatched { view: line, stream: None };
                 }
-                let Some(place) = self.computers.iter().position(|other| other.line == Some(line)) else { return News::Nothing };
+                let Some(place) = place else { return News::Nothing };
                 let other = &mut self.computers[place];
-                (other.open, other.away) = (false, Some(Away::Lost(why)));
                 mem::take(&mut other.asked).into_values().for_each(|asked| self.refuse(panel, place, asked));
                 News::Changed
             }
@@ -385,6 +485,9 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 }
             },
             Event::Stream { view, stream, bytes } => {
+                if self.files.bytes(panel.sender(), (view, stream), &bytes) {
+                    return News::Nothing;
+                }
                 if let Some(other) = self.computers.iter_mut().find(|other| other.line == Some(view)) {
                     other.printed(panel, stream, &bytes);
                     return News::Nothing;
@@ -399,6 +502,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 }
             }
             Event::Said { view, message } => match stream_of(&message) {
+                _ if let Some(news) = self.on_file(panel, view, &message) => news,
                 Some(stream) => self.on_window(panel, (view, stream), *message),
                 // One that isn't of this computer, so one of the others has it
                 None if matches!(*message, ViewMessage::AskPicture { .. }) => {
@@ -433,6 +537,11 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
     }
 
     fn on_said(&mut self, panel: &mut Panel, line: u64, said: Say<S, C>) -> News<S, C, A> {
+        if let Say::Window(message) = &said
+            && let Some(news) = self.on_file(panel, line, message)
+        {
+            return news;
+        }
         if let Some(caller) = self.callers.get_mut(&line) {
             return match said {
                 Say::Show { stream, name, lang } => {
@@ -475,9 +584,9 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 self.computers[place].away = None;
                 News::State { place, was: self.take(panel, place, state) }
             }
-            Say::Did { ask, error } => match self.computers[place].asked.remove(&ask) {
-                Some(asked) => match self.did(panel, Asker::Window(asked), error) {
-                    Some((view, then)) => News::Done { view, then },
+            Say::Did { ask, error, said } => match self.computers[place].asked.remove(&ask) {
+                Some(asked) => match self.did(panel, Asker::Window(asked), error.map_or(Ok(said), Err)) {
+                    Some((view, then, said)) => News::Done { view, then, said },
                     None => News::Nothing,
                 },
                 None => News::Nothing,
@@ -532,7 +641,10 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
     fn meet(&mut self, panel: &mut Panel) {
         self.computers[0].info = panel.own().clone();
         let others = panel.others().to_vec();
-        self.computers.extract_if(1.., |own| others.iter().all(|other| other.id != own.info.id)).for_each(|mut gone| gone.leave(panel));
+        for mut gone in self.computers.extract_if(1.., |own| others.iter().all(|other| other.id != own.info.id)) {
+            gone.line.inspect(|line| self.files.gone(panel.sender(), *line));
+            gone.leave(panel);
+        }
         for info in others {
             match self.computers.iter_mut().find(|own| own.info.id == info.id) {
                 Some(known) => known.info = info,
@@ -542,6 +654,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
         if !self.windows.is_empty() {
             self.call(panel);
         }
+        self.begin_files(panel);
     }
 
     fn call(&mut self, panel: &mut Panel) {

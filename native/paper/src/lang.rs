@@ -3,6 +3,8 @@ use std::fmt::Display;
 
 use serde_json::Value;
 
+use crate::message::WORDS;
+
 /// One program's words, in every language it has. English comes first and has every key.
 pub struct Strings(Vec<(&'static str, Value)>);
 
@@ -55,6 +57,22 @@ pub fn decimal(lang: &str, number: impl Display) -> String {
     if lang.starts_with("fr") { text.replace('.', ",") } else { text }
 }
 
+/// A number of bytes, such as "4.2 MB".
+pub fn size(lang: &str, bytes: u64) -> String {
+    let units = ["kb", "mb", "gb", "tb"];
+    let (mut amount, mut unit) = (bytes as f64 / 1024., 0);
+    // One that would be written as 1024 is one of the next
+    while amount >= 1023.5 && unit < units.len() - 1 {
+        (amount, unit) = (amount / 1024., unit + 1);
+    }
+    if bytes < 1024 {
+        return WORDS.get(lang, "sizes.bytes", &[("count", &bytes)]);
+    }
+    let amount = if amount < 9.95 { format!("{amount:.1}") } else { format!("{amount:.0}") };
+    let amount = decimal(lang, amount.strip_suffix(".0").unwrap_or(&amount));
+    WORDS.get(lang, &format!("sizes.{}", units[unit]), &[("amount", &amount)])
+}
+
 fn without_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let (mut quoted, mut rest) = (false, text.chars().peekable());
@@ -74,6 +92,13 @@ fn without_comments(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sizes_are_short() {
+        let sizes = [0, 1, 1023, 1024, 1536, 10 * 1024 * 1024, 1024 * 1024 - 1].map(|bytes| size("en", bytes));
+        assert_eq!(sizes, ["0 bytes", "1 byte", "1023 bytes", "1 KB", "1.5 KB", "10 MB", "1 MB"]);
+        assert_eq!(size("fr-CA", 1536), "1,5\u{a0}Ko");
+    }
 
     #[test]
     fn words_come_in_the_language_asked_for_or_english() {

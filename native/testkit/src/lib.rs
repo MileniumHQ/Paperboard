@@ -11,7 +11,8 @@ use std::{
 };
 
 use paper::{
-    Action, Control, Frame, FrameKind, Loss, PROTOCOL, ViewMessage,
+    Action, Adding, Control, FileInfo, FileOffered, FileRow, FileRows, FilesOffered, Frame, FrameKind, Loss, PROTOCOL, ViewMessage,
+    files::{OPENED, OPENER, Sending, Source},
     keep::Ask,
     link::{self, Reader, Sender},
     place,
@@ -36,6 +37,10 @@ pub struct Computer {
 impl Drop for Computer {
     fn drop(&mut self) {
         self.stop();
+        if std::thread::panicking() {
+            let log = self.dir.path().join("logs").join(format!("{}.log", self.panel));
+            eprintln!("The panel of {} said:\n{}", self.name, fs::read_to_string(log).unwrap_or_default());
+        }
         for shell in fs::read_dir(self.dir.path().join("keep").join(&self.panel)).into_iter().flatten().flatten() {
             let mut end = Vec::new();
             Frame::json(FrameKind::Control, 0, &Ask::End { within: 0 }).append_to(&mut end);
@@ -96,8 +101,20 @@ impl Computer {
             }
         };
         sender.send(Frame::json(FrameKind::Control, 0, &Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() }));
-        let mut window =
-            Window { sender, reader, view: 0, panel: self.panel.clone(), news: Vec::new(), shown: Value::Null, printed: HashMap::new(), toasts: Vec::new() };
+        let mut window = Window {
+            sender,
+            reader,
+            view: 0,
+            panel: self.panel.clone(),
+            news: Vec::new(),
+            shown: Value::Null,
+            printed: HashMap::new(),
+            toasts: Vec::new(),
+            files: HashMap::new(),
+            saves: Vec::new(),
+            offers: HashMap::new(),
+            sending: HashMap::new(),
+        };
         window.view = window.hear(|news| if let Control::Welcome { views, .. } = news { Some(*views) } else { None }).await;
         window
     }
@@ -139,9 +156,56 @@ pub struct Window {
     /// By stream, since its screen last began anew.
     pub printed: HashMap<u32, String>,
     pub toasts: Vec<String>,
+    /// What it fetches, by stream.
+    pub files: HashMap<u32, Fetched>,
+    /// The files it was told to save.
+    pub saves: Vec<String>,
+    offers: HashMap<String, PathBuf>,
+    sending: HashMap<u32, Sending>,
+}
+
+#[derive(Default)]
+pub struct Fetched {
+    pub info: Option<FileInfo>,
+    pub bytes: Vec<u8>,
+    /// All of it came, or why it didn't.
+    pub ended: Option<Result<(), String>>,
+}
+
+impl Fetched {
+    /// What a list of files says there is, once it said all.
+    pub fn rows(&self) -> Option<Vec<FileRow>> {
+        let (mut rows, mut whole) = (Vec::<FileRow>::new(), false);
+        for line in self.bytes.split_inclusive(|byte| *byte == b'\n').filter(|line| line.ends_with(b"\n")) {
+            let news: FileRows = serde_json::from_slice(line).unwrap();
+            rows.retain(|row| !news.gone.contains(&row.path) && news.put.iter().all(|put| put.path != row.path));
+            rows.extend(news.put);
+            whole |= news.whole;
+        }
+        rows.sort_by(|a, b| a.path.cmp(&b.path));
+        whole.then_some(rows)
+    }
 }
 
 impl Window {
+    /// Asks for a file, and returns the stream it comes on.
+    pub fn fetch(&mut self, file: &str) -> u32 {
+        let stream = OPENER | self.files.len() as u32;
+        self.files.insert(stream, Fetched::default());
+        self.say(&ViewMessage::Fetch { stream, file: file.into(), from: 0, upto: None, lang: "en".into() });
+        stream
+    }
+
+    /// Has these files as if they were dropped on it, by these paths.
+    pub fn offer(&mut self, files: &[(&str, &Path)], folders: &[&str]) -> FilesOffered {
+        let files = files.iter().map(|(path, from)| {
+            let file = self.offers.len().to_string();
+            self.offers.insert(file.clone(), from.to_path_buf());
+            FileOffered { file, path: path.to_string(), size: fs::metadata(from).unwrap().len(), modified: 1_700_000_000_000 }
+        });
+        FilesOffered { files: files.collect(), folders: folders.iter().map(|folder| folder.to_string()).collect() }
+    }
+
     pub fn control(&self, message: &Control) {
         self.sender.send(Frame::json(FrameKind::Control, 0, message));
     }
@@ -164,12 +228,32 @@ impl Window {
                     }
                     FrameKind::Stream => {
                         let (stream, bytes) = frame.read_stream().unwrap();
+                        if let Some(file) = self.files.get_mut(&stream) {
+                            file.bytes.extend(bytes);
+                            file.ended = bytes.is_empty().then_some(Ok(()));
+                            self.say(&ViewMessage::Drawn { stream, bytes: bytes.len() as u64 });
+                            continue;
+                        }
                         self.printed.entry(stream).or_default().push_str(&String::from_utf8_lossy(bytes));
                         self.say(&ViewMessage::Drawn { stream, bytes: bytes.len() as u64 });
                     }
                     FrameKind::View => match frame.read_json().unwrap() {
                         ViewMessage::Show { root } => self.shown = serde_json::to_value(root).unwrap(),
                         ViewMessage::Screen { stream, past: true, .. } => drop(self.printed.remove(&stream)),
+                        ViewMessage::File { stream, info } => self.files.insert(stream, Fetched { info: Some(info), ..Default::default() }).map_or((), drop),
+                        ViewMessage::NoFile { stream, why } => self.files.entry(stream).or_default().ended = Some(Err(why)),
+                        ViewMessage::Save { file } => self.saves.push(file),
+                        ViewMessage::Fetch { stream, file, from, upto, .. } => {
+                            assert!(stream & OPENED != 0, "the panel numbers what it wants as whoever was opened to");
+                            let path = self.offers.get(&file).cloned();
+                            let source = async move {
+                                let path = path.ok_or("no such file")?;
+                                Source::open(&path, from, upto).await.map_err(|error| error.to_string())
+                            };
+                            self.sending.insert(stream, Sending::start(self.sender.clone(), (self.view, stream), source));
+                        }
+                        ViewMessage::Drawn { stream, bytes } => self.sending[&stream].taken(bytes),
+                        ViewMessage::Unwatch { stream } => drop(self.sending.remove(&stream)),
                         ViewMessage::Toast { title, message, .. } => self.toasts.push(format!("{title}: {message}")),
                         _ => {}
                     },
@@ -178,7 +262,8 @@ impl Window {
         };
         if timeout(Duration::from_secs(20), all).await.is_err() {
             let last: Vec<String> = self.printed.values().map(|text| text.chars().rev().take(300).collect::<Vec<_>>().into_iter().rev().collect()).collect();
-            panic!("waited too long. Shown: {:#}\nPrinted last: {last:?}\nToasts: {:?}", self.shown, self.toasts);
+            let files: Vec<_> = self.files.iter().map(|(stream, own)| (stream, &own.info, own.bytes.len(), &own.ended)).collect();
+            panic!("waited too long. Shown: {:#}\nPrinted last: {last:?}\nToasts: {:?}\nFiles: {files:?}", self.shown, self.toasts);
         }
     }
 
@@ -213,6 +298,14 @@ impl Window {
         let on = &all.iter().find(|props| found(props)).unwrap_or_else(|| panic!("no such {component} in {:#}", self.shown))[handler];
         self.say(&ViewMessage::Act { on: Action::new(on), value });
     }
+}
+
+/// Adds `b` to the computers of the first window.
+pub async fn pair(at_a: &mut Window, at_b: &mut Window, b: &Computer) {
+    at_b.control(&Control::ShowCode);
+    let code = at_b.hear(|news| if let Control::Pairing { code: Some(code), .. } = news { Some(code.digits.clone()) } else { None }).await;
+    at_a.control(&Control::AddComputer { address: b.address(), code });
+    at_a.hear(|news| matches!(news, Control::Pairing { adding: Some(Adding::Added { .. }), .. }).then_some(())).await;
 }
 
 fn run(dir: &Path, name: &str) -> Child {

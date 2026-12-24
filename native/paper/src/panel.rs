@@ -17,6 +17,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::{
     ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, PackageState, ViewMessage,
+    files::{Fetcher, Wanted},
     link::{self, Sender},
     place,
 };
@@ -68,6 +69,8 @@ pub enum Event {
     },
     /// Only for the panel that may change the group.
     Group(Control),
+    /// `Panel::fetcher` is to get this. `Everywhere` sees to it.
+    Wanted(Wanted),
 }
 
 pub struct Panel {
@@ -87,6 +90,9 @@ pub struct Panel {
     /// Those that are open, or called.
     lines: HashSet<u64>,
     next_line: u64,
+    /// The files that this panel wants from elsewhere.
+    orders: mpsc::UnboundedReceiver<Wanted>,
+    fetcher: Fetcher,
 }
 
 impl Panel {
@@ -112,7 +118,10 @@ impl Panel {
                 }
             }
         });
+        let (order, orders) = mpsc::unbounded_channel();
         let mut panel = Self {
+            fetcher: Fetcher { orders: order, sender: sender.clone() },
+            orders,
             packages: Packages { sender: sender.clone(), states: Arc::default() },
             endpoints: BTreeMap::new(),
             sender,
@@ -155,6 +164,15 @@ impl Panel {
         self.packages.clone()
     }
 
+    /// Gets files from other computers and from windows.
+    pub fn fetcher(&self) -> Fetcher {
+        self.fetcher.clone()
+    }
+
+    pub(crate) fn sender(&self) -> &Sender {
+        &self.sender
+    }
+
     /// Where the online services in this panel's manifest are now, by name.
     pub fn endpoints(&self) -> &BTreeMap<String, String> {
         &self.endpoints
@@ -163,7 +181,10 @@ impl Panel {
     /// What happens next, or `None` when it's time to end.
     pub async fn next(&mut self) -> Option<Event> {
         loop {
-            let frame = self.frames.recv().await?;
+            let frame = tokio::select! {
+                frame = self.frames.recv() => frame?,
+                Some(wanted) = self.orders.recv() => return Some(Event::Wanted(wanted)),
+            };
             match self.read(frame) {
                 Ok(Some(event)) => return Some(event),
                 Ok(None) => {}

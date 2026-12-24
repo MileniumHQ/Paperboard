@@ -32,6 +32,7 @@ impl Action {
 macro_rules! components {
     ($($name:ident),* $(,)?) => {
         #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+        #[allow(clippy::large_enum_variant, reason = "a tree has few of the large ones")]
         pub enum Node {
             Text(String),
             $($name($name),)*
@@ -49,7 +50,7 @@ components! {
     PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader, PaperPageHeader, PaperGrid,
     PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
-    PaperChip, PaperSettingList, PaperSettingItem, PaperRange,
+    PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperBreadcrumbs, PaperFileView,
 }
 
 impl Node {
@@ -98,7 +99,7 @@ macro_rules! props {
 
 macro_rules! choices {
     ($($name:ident { $first:ident $(, $rest:ident)* $(,)? })*) => {
-        $(#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+        $(#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
         #[serde(rename_all = "kebab-case")]
         pub enum $name { #[default] $first, $($rest),* })*
     };
@@ -119,6 +120,9 @@ choices! {
     PageWidth { Normal, Wide }
     AvatarSize { Medium, Small, Large, Xlarge }
     AvatarShape { Circle, Square }
+    FileViewMode { Icons, List }
+    FileSortKey { Name, Modified, Size, Kind }
+    FileKind { File, Folder }
 }
 
 props! {
@@ -301,8 +305,12 @@ props! {
         disabled: bool,
         busy: bool,
         done: bool,
+        /// It's one that stays pressed, and whether it is.
+        pressed: Option<bool>,
         /// Said on hover, and to a screen reader.
         title: String,
+        /// It has a file or a folder chosen first, and `on_click` is sent with `FilesOffered`.
+        picks: Option<FileKind>,
         on_click: Action,
         children: Vec<Node>,
     }
@@ -461,12 +469,72 @@ props! {
         /// Shows a close button.
         on_closed: Action,
         on_context_menu: Action,
+        /// Files can be let go on it. Sent with `FilesPut`, whose folder is the top.
+        on_put: Action,
         children: String,
         /// Controls at the end of the row.
         actions: Vec<Node>,
     }
     PaperListLabel {
         children: String,
+    }
+    /// The way to where someone is, from the top. The last one is where they are.
+    PaperBreadcrumbs {
+        key: String,
+        label: String,
+        items: Vec<Crumb>,
+        /// Sent with the `value` of one before the last.
+        on_navigate: Action,
+        /// Files can be let go on one. Sent with `FilesPut`, whose folder is its `value`.
+        on_put: Action,
+    }
+    /// What a folder holds, as icons or as a list. The window gets that itself, with
+    /// `ViewMessage::Fetch`, and keeps what's chosen, what's opened in place and what's being renamed.
+    PaperFileView {
+        key: String,
+        /// For a screen reader.
+        label: String,
+        /// The names of what lists it: files that a `/` and a folder's path go after, whose bytes are
+        /// lines of `FileRows`. What several of them list is shown as one folder.
+        lists: Vec<String>,
+        /// The folder's path. The top is empty.
+        folder: String,
+        mode: FileViewMode,
+        sort: FileSort,
+        /// Folders in the list don't open in place.
+        flat: bool,
+        /// What the date is of, when that isn't when something changed.
+        date_label: String,
+        /// Those that were cut.
+        faded: Vec<FileRef>,
+        /// The paths to choose once they're there. Again when this is different.
+        chosen: Vec<String>,
+        /// And the only one of them gets a field for its name.
+        renaming: bool,
+        /// Sent with a `FileSort`.
+        on_sort: Action,
+        /// Sent with a `FileRef`, at Enter or a double click.
+        on_open: Action,
+        /// Sent with a `FileRef`, at Space.
+        on_look: Action,
+        /// Sent with a `FileNamed`.
+        on_rename: Action,
+        /// These are sent with the chosen `FileRef`s, at the usual keys.
+        on_delete: Action,
+        on_copy: Action,
+        on_cut: Action,
+        /// At the usual key. Sent with nothing.
+        on_paste: Action,
+        on_undo: Action,
+        /// Files can be let go on it, and on its folders. Sent with `FilesPut`.
+        on_put: Action,
+        /// What's in the menu of one file, one folder, several of either, and the folder itself.
+        file_menu: Vec<Node>,
+        folder_menu: Vec<Node>,
+        several_menu: Vec<Node>,
+        space_menu: Vec<Node>,
+        /// Shown while there's nothing in it.
+        empty: Vec<Node>,
     }
     PaperModal {
         key: String,
@@ -491,6 +559,9 @@ props! {
         danger: bool,
         disabled: bool,
         checked: bool,
+        /// As a button's.
+        picks: Option<FileKind>,
+        /// In a `PaperFileView`'s menus, sent with the `FileRef`s that it's about.
         on_click: Action,
         children: String,
     }
@@ -523,6 +594,136 @@ props! {
         /// Shown while there are no lines.
         empty: Vec<Node>,
     }
+}
+
+/// One step of a `PaperBreadcrumbs`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Crumb {
+    pub value: String,
+    pub label: String,
+}
+
+/// Folders come first either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileSort {
+    pub by: FileSortKey,
+    /// The last one first.
+    pub down: bool,
+}
+
+/// One line about what's in a folder.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileRows {
+    /// These are there, or are different now.
+    pub put: Vec<FileRow>,
+    /// The paths of those that aren't there anymore.
+    pub gone: Vec<String>,
+    /// All that's there now has been said.
+    pub whole: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileRow {
+    /// What tells it from the others, and a folder's path. Its parts are apart by `/`.
+    pub path: String,
+    /// What it's called, when that isn't the last part of its path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub kind: FileKind,
+    /// A file's, in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// How many are in a folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<u32>,
+    /// Milliseconds since 1970.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modified: Option<u64>,
+    /// Where it is, in a list from many folders.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place: String,
+    /// The name of a small picture of it, on the computer that listed it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub picture: String,
+    /// A Material Symbol instead of a folder's own.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub icon: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub badge: Option<FileBadge>,
+    /// It's shown, and that's all.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+}
+
+impl FileRow {
+    pub fn name(&self) -> &str {
+        self.name.as_deref().unwrap_or_else(|| self.path.rsplit('/').next().unwrap_or_default())
+    }
+}
+
+/// A small mark on a file or folder.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileBadge {
+    /// A Material Symbol.
+    pub icon: String,
+    /// What it means.
+    pub label: String,
+    pub tone: Option<PaperRole>,
+}
+
+/// One in a `PaperFileView`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileRef {
+    /// Which of the view's `lists` it's from.
+    pub list: String,
+    pub path: String,
+    pub kind: FileKind,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileNamed {
+    pub file: FileRef,
+    /// What it's to be called.
+    pub name: String,
+}
+
+/// Files that a window has, for `everywhere::offered`. They can be fetched until it closes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FilesOffered {
+    pub files: Vec<FileOffered>,
+    /// The paths of the folders they came in, each after the one it's in.
+    pub folders: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileOffered {
+    /// The window's own name for it.
+    pub file: String,
+    /// What it's called, after the folders it came in.
+    pub path: String,
+    pub size: u64,
+    /// Milliseconds since 1970.
+    pub modified: u64,
+}
+
+/// What was let go on a folder, or pasted: files that the window has, or some of a `PaperFileView`'s.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FilesPut {
+    pub folder: String,
+    pub offered: Option<FilesOffered>,
+    pub files: Vec<FileRef>,
+    /// What the keys that were held ask for, if any: a copy, or not one.
+    pub copy: Option<bool>,
 }
 
 /// How many lines a console holds. The oldest go first.

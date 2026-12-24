@@ -28,5 +28,21 @@
         "missing": "{computer} n’a pas {panel}",
         "failed": "{panel} ne répond pas sur {computer}",
         "failedHint": "Paperboard continue d’essayer."
+    },
+    // why a file that was on its way didn't get there
+    "files": {
+        "gone": "Il n’est plus là.",
+        "slow": "Rien n’est arrivé pendant une minute, alors le transfert a été arrêté.",
+        "changed": "Il a changé pendant le transfert."
+    },
+    "sizes": {
+        "bytes": {
+            "one": "{count} octet",
+            "other": "{count} octets"
+        },
+        "kb": "{amount} Ko",
+        "mb": "{amount} Mo",
+        "gb": "{amount} Go",
+        "tb": "{amount} To"
     }
 }

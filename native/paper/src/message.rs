@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::{Action, Node, lang::Strings, strings};
 
-static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
+pub(crate) static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
 pub const PROTOCOL: u32 = 1;
 
@@ -427,12 +427,44 @@ pub enum ViewMessage {
     Resize { stream: u32, cols: u16, rows: u16 },
     /// Window to panel: a console is in view and has no lines, so all there are should come.
     Watch { stream: u32 },
-    /// Window to panel: and now it isn't anymore.
+    /// Window to panel: and now it isn't anymore. Also from whoever fetches a file, to stop.
     Unwatch { stream: u32 },
-    /// Window to panel: this much more of a stream was drawn, so more can be sent.
+    /// Whoever gets a stream has drawn or saved this much more of it, so more can be sent.
     Drawn { stream: u32, bytes: u64 },
     /// Window to panel: a terminal's own answer to what its program asked it.
     Answer { stream: u32, text: String },
+    /// Asks the other side for a file, or a part of it, to come on this stream. The asker numbers it
+    /// (`files::OPENER`). `file` is a name from the view, or one that a window gave to what it has.
+    Fetch {
+        stream: u32,
+        file: String,
+        #[serde(default)]
+        from: u64,
+        #[serde(default)]
+        upto: Option<u64>,
+        /// For saying why it can't be.
+        #[serde(default)]
+        lang: String,
+    },
+    /// The answer. Its bytes follow on the stream, and none at all once there are no more.
+    File { stream: u32, info: FileInfo },
+    /// There isn't one, or it broke off.
+    NoFile { stream: u32, why: String },
+    /// Panel to window: has the person save this file.
+    Save { file: String },
+}
+
+/// What's known of a file before its bytes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileInfo {
+    pub name: String,
+    /// All of it in bytes, also when a part was asked for. `None` for one that's made as it's sent.
+    pub size: Option<u64>,
+    /// Milliseconds since 1970.
+    pub modified: u64,
+    /// It goes on for as long as someone wants it.
+    pub live: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

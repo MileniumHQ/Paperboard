@@ -2,6 +2,7 @@
 //! here may depend on Rust, only on JSON and PaperUI's names.
 mod component;
 pub mod everywhere;
+pub mod files;
 mod frame;
 pub mod history;
 pub mod keep;

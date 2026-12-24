@@ -117,7 +117,7 @@ impl GameServer {
         match self.all.hear(&mut self.panel, event) {
             News::Nothing | News::Changed | News::State { .. } | News::Typed { .. } => {}
             News::Do { asker, change } => self.carry_out(asker, change),
-            News::Done { view, then } => self.done(view, then),
+            News::Done { view, then, .. } => self.done(view, then),
             News::Said { name, by, message } => self.own.hear(&self.panel, &name, by, &message),
             News::Unwatched { view, stream } => self.own.unwatch(|by| by.0 == view && stream.is_none_or(|stream| by.1 == stream)),
             News::Event(Event::Opened { view, lang }) => {
@@ -138,7 +138,8 @@ impl GameServer {
                     }
                 }
             }
-            News::Event(_) => {}
+            // It has no files that a window can ask for
+            News::Fetch { .. } | News::Event(_) => {}
         }
     }
 
@@ -311,7 +312,7 @@ impl GameServer {
     }
 
     fn went(&mut self, asker: Asker<Then>, error: Option<String>) {
-        if let Some((view, then)) = self.all.did(&self.panel, asker, error) {
+        if let Some((view, then, _)) = self.all.did(&self.panel, asker, error.map_or(Ok(Value::Null), Err)) {
             self.done(view, then);
         }
     }

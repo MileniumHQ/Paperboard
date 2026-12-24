@@ -7,9 +7,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use paper::{Adding, Control, ViewMessage, store};
+use paper::{ViewMessage, store};
 use serde_json::{Value, json};
-use testkit::{Computer, Window, service};
+use testkit::{Computer, Window, pair, service};
 
 const ID: &str = "dev.paperboard.gameserver";
 const PROGRAM: &str = env!("CARGO_BIN_EXE_gameserver");
@@ -88,14 +88,6 @@ fn show(window: &Window, server: &str) {
 /// Chooses something of the list with this key.
 fn choose(window: &Window, list: &str, value: &str) {
     window.act("PaperList", |own| own["key"] == list, "onValueChange", value.into());
-}
-
-/// Adds `b` to the computers of the first window.
-async fn pair(at_a: &mut Window, at_b: &mut Window, b: &Computer) {
-    at_b.control(&Control::ShowCode);
-    let code = at_b.hear(|news| if let Control::Pairing { code: Some(code), .. } = news { Some(code.digits.clone()) } else { None }).await;
-    at_a.control(&Control::AddComputer { address: b.address(), code });
-    at_a.hear(|news| matches!(news, Control::Pairing { adding: Some(Adding::Added { .. }), .. }).then_some(())).await;
 }
 
 /// Presses it once it's there.

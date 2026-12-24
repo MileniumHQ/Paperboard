@@ -28,5 +28,21 @@
         "missing": "{computer} no tiene {panel}",
         "failed": "{panel} no responde en {computer}",
         "failedHint": "Paperboard sigue intentándolo."
+    },
+    // why a file that was on its way didn't get there
+    "files": {
+        "gone": "Ya no está ahí.",
+        "slow": "No llegó nada durante un minuto, así que se detuvo.",
+        "changed": "Cambió mientras estaba en camino."
+    },
+    "sizes": {
+        "bytes": {
+            "one": "{count} byte",
+            "other": "{count} bytes"
+        },
+        "kb": "{amount} KB",
+        "mb": "{amount} MB",
+        "gb": "{amount} GB",
+        "tb": "{amount} TB"
     }
 }

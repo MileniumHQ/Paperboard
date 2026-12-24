@@ -83,7 +83,7 @@ impl Terminal {
             News::Changed => {}
             News::State { place, was } => self.note_missed(place, &was),
             News::Do { asker, change } => self.carry_out(asker, change),
-            News::Done { view, then } => self.done(view, then),
+            News::Done { view, then, .. } => self.done(view, then),
             News::Said { name, by, message } => return self.own.hear(&self.panel, &name, by, message),
             News::Typed { name, bytes } => return self.own.typed(&self.panel, &name, &bytes),
             News::Unwatched { view, stream } => {
@@ -118,7 +118,8 @@ impl Terminal {
                 }
             }
             News::Event(Event::Shared) => {}
-            News::Event(_) => return false,
+            // It has no files that a window can ask for
+            News::Fetch { .. } | News::Event(_) => return false,
         }
         true
     }
@@ -374,7 +375,7 @@ impl Terminal {
         let went = self.apply(change);
         // How it is now is said first
         self.settle();
-        if let Some((view, then)) = self.all.did(&self.panel, asker, went.err().map(|error| format!("{error:#}"))) {
+        if let Some((view, then, _)) = self.all.did(&self.panel, asker, went.map(|_| Value::Null).map_err(|error| format!("{error:#}"))) {
             self.done(view, then);
         }
     }
