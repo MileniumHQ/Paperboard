@@ -125,8 +125,6 @@ fn start(program: &Path, log: &Path) -> Result<Child> {
     let log = File::options().create(true).append(true).open(log).with_context(|| format!("can't write {}", log.display()))?;
     let mut command = Command::new(program);
     command.arg("--with-app").stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
-    // Ctrl+C in the terminal this window was started from isn't for the daemon
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    paper::keep::on_its_own(&mut command);
     command.spawn().with_context(|| format!("can't run {}", program.display()))
 }

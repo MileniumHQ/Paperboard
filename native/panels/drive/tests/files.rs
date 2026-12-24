@@ -1,5 +1,4 @@
 //! Files on two computers, with this test as the windows.
-#![cfg(unix)]
 mod common;
 
 use std::{
@@ -139,7 +138,7 @@ async fn a_folder_is_linked_where_it_is_and_unlinked_with_its_files_left_alone()
     let a = Computer::start("a", PROGRAM);
     // Outside of Paperboard's data, unlike the person's home in here
     let elsewhere = tempfile::tempdir().unwrap();
-    let work = elsewhere.path().canonicalize().unwrap().join("Work");
+    let work = folders::real(elsewhere.path()).unwrap().join("Work");
     for folder in [&work, &a.home().join("Work")] {
         fs::create_dir_all(folder).unwrap();
     }
@@ -156,7 +155,7 @@ async fn a_folder_is_linked_where_it_is_and_unlinked_with_its_files_left_alone()
     };
     let link = |window: &Window| window.act("PaperButton", |button| button["key"] == json!("link"), "onClick", Value::Null);
 
-    let plain = |path: &Path| path.to_str().unwrap().trim_start_matches('/').to_string();
+    let plain = |path: &Path| path.to_str().unwrap().replace('\\', "/").trim_start_matches('/').to_string();
     // It starts in the person's home, where a folder can be chosen
     let shown = ask(&mut window).await;
     let (host, home) = (shown["lists"][0].as_str().unwrap(), shown["folder"].as_str().unwrap());

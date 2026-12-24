@@ -162,11 +162,19 @@ pub struct Own {
     kept_at: BTreeMap<String, String>,
 }
 
+/// A number for the disk it's on.
+#[cfg(unix)]
 fn volume_of(root: &Path) -> Option<u64> {
-    #[cfg(unix)]
-    return std::fs::metadata(root).ok().map(|about| std::os::unix::fs::MetadataExt::dev(&about));
-    #[cfg(not(unix))]
-    None
+    std::fs::metadata(root).ok().map(|about| std::os::unix::fs::MetadataExt::dev(&about))
+}
+
+/// The same for its drive's letter.
+#[cfg(windows)]
+fn volume_of(root: &Path) -> Option<u64> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut number = DefaultHasher::new();
+    root.canonicalize().ok()?.components().next()?.hash(&mut number);
+    Some(number.finish())
 }
 
 fn place_of(disk: &Disk) -> String {
@@ -482,7 +490,7 @@ impl Own {
             places: places.collect(),
             jobs: jobs.collect(),
             trouble: self.trouble.clone(),
-            home: dirs::home_dir().map(|home| host::path_of(&home)).unwrap_or_default(),
+            home: std::env::home_dir().map(|home| host::path_of(&home)).unwrap_or_default(),
             pulled: self.pulled.clone(),
             unguarded: self.guard.all().err().map(|why| why.say("en")),
             // quiet: the line above says why they can't be read

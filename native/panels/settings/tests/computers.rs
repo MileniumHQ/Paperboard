@@ -1,5 +1,4 @@
 //! Two computers that are paired in Settings, with this test as the window on each.
-#![cfg(unix)]
 use std::time::Duration;
 
 use paper::Control;

@@ -38,7 +38,7 @@ use super::{
     tls::{self, ANSWER, Expected, Secure, call, has_frames},
     v05::{Asked, Asking, Refused, UNAUTHORIZED, trouble},
 };
-use crate::hub::Event;
+use crate::{hub::Event, panels::keep_from_panels};
 
 const PORT: u16 = 45464;
 const ROUND: Duration = Duration::from_secs(60);
@@ -731,6 +731,7 @@ impl Peers {
         spawn_local(async move {
             let stranger = Count::one(&own, |inner| &inner.strangers);
             let greeted = async {
+                keep_from_panels(&connection)?;
                 connection.set_nodelay(true)?;
                 Ok::<_, anyhow::Error>(Secure::from(timeout(ANSWER, own.0.acceptor.accept(connection)).await??))
             };

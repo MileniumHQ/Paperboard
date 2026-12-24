@@ -134,8 +134,11 @@ One frame, over anything that carries bytes in order:
   waits only when all are behind, and 2 seconds at most.
 
 On the same computer the bytes go over a Unix socket in the data folder: `sockets/daemon-v1.sock`,
-or one in the runtime folder when that path is too long for a socket. Only its owner can open it, so
-it needs no pass. An app that finds no daemon starts one, and that one ends 5 seconds after the last
+or one in the runtime folder when that path is too long for a socket. On Windows it's a named pipe,
+and that file holds its name, which is new each time. Only its owner can open it, so it needs no
+pass. The program that connects to a pipe checks that it's its owner's too, since anyone can take
+the name of one that's gone. A side that's done says so with a length of 0, because a pipe can't
+close in one direction. An app that finds no daemon starts one, and that one ends 5 seconds after the last
 app has left.
 
 ## Far away: a browser, another computer, Cloud

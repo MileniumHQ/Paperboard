@@ -13,6 +13,7 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
+    serve::ListenerExt,
 };
 use futures_util::{SinkExt, StreamExt};
 use paper::{MAX_FRAME, link};
@@ -23,7 +24,10 @@ use tokio::{
 };
 use tower_http::services::ServeDir;
 
-use crate::hub::{Event, Place};
+use crate::{
+    hub::{Event, Place},
+    panels::keep_from_panels,
+};
 
 /// How much goes into one message, and how much waits for a slow connection.
 const CHUNK: usize = 64 * 1024;
@@ -54,7 +58,11 @@ pub fn listen(events: UnboundedSender<Event>) -> Result<String> {
         .fallback_service(ServeDir::new(folder))
         .layer(middleware::from_fn_with_state(web.clone(), guard))
         .with_state(web);
-    let listener = TcpListener::from_std(listener)?;
+    let listener = TcpListener::from_std(listener)?.tap_io(|connection| {
+        if let Err(error) = keep_from_panels(connection) {
+            eprintln!("papercrane: a browser's connection may stay open too long: {error}");
+        }
+    });
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, router).await {
             eprintln!("papercrane: the web client can't be reached anymore: {error}");

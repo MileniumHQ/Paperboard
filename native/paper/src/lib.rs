@@ -11,6 +11,7 @@ pub mod images;
 pub mod keep;
 pub mod lang;
 pub mod link;
+pub mod local;
 mod message;
 mod mistakes;
 mod names;

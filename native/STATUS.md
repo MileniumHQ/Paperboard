@@ -1,6 +1,6 @@
 # Status of the Rust rewrite
 
-v0.6-exp, unreleased. Last checked 2026-12-24, on Linux only. How it's built is in
+v0.6-exp, unreleased. Last checked 2026-12-24, mostly on Linux. How it's built is in
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
@@ -156,13 +156,15 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - A page to choose other addresses for online services. The ones chosen in v0.5 are used
 - Backups of Blocks and Bot Creator
 - The CLI's other commands, running as a service
-- Windows: the daemon only has Unix sockets
 - Packages, updates and CI
 
 ## Not tested
 
 - Backups in a real bucket, Google Drive or Dropbox
-- macOS and Windows: nothing was ever built there
+- macOS and Windows by hand. On an Intel Mac everything but Game Server builds, and its tests pass but
+  for those that start v0.5, which isn't there. For Windows the same builds on Linux, and the tests of the
+  daemon, Drive, Settings and Bot Creator pass under Wine. No real Windows ran any of it, the Terminal's
+  shells and Game Server weren't tried, and neither was the native window on either
 - Browsers other than Chrome, and real phones. Saving a file in Safari depends on its service workers
 - Dropping files from another program on the native window, and the system's real file dialogs. A stand-in
   answered for those

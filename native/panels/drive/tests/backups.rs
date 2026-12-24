@@ -1,6 +1,5 @@
 //! Folders that are backed up, looked at as they were, and put back. The windows are on another computer
 //! than the files.
-#![cfg(unix)]
 mod common;
 
 use std::{fs, path::Path, thread::sleep, time::Duration};

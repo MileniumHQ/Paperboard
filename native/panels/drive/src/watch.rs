@@ -127,15 +127,12 @@ fn gone(error: &io::Error) -> bool {
     matches!(error.kind(), NotFound | NotADirectory | PermissionDenied)
 }
 
-/// Tells a file from another that has its name now.
+/// Tells a file from another that has its name now. On Windows, that's when it was made.
 fn number_of(about: &fs::Metadata) -> u64 {
     #[cfg(unix)]
     return std::os::unix::fs::MetadataExt::ino(about);
-    #[cfg(not(unix))]
-    {
-        let _ = about;
-        0
-    }
+    #[cfg(windows)]
+    return std::os::windows::fs::MetadataExt::creation_time(about);
 }
 
 impl<T: FnMut(Told)> Watching<T> {

@@ -1,16 +1,18 @@
 //! `papercrane keep`: holds one program for a panel, so that it goes on when the panel, the daemon
 //! or an update ends. What it says and hears is in `paper::keep`.
+#[cfg(unix)]
+#[path = "keep/unix.rs"]
+mod system;
+#[cfg(windows)]
+#[path = "keep/windows.rs"]
+mod system;
+
 use std::{
-    collections::HashSet,
     env, fs,
     io::{ErrorKind, Read, Write},
-    os::unix::{
-        fs::DirBuilderExt,
-        process::{CommandExt, ExitStatusExt},
-    },
     path::{Path, PathBuf},
-    process::Stdio,
-    sync::mpsc as threads,
+    pin::pin,
+    sync::{Arc, Condvar, Mutex, PoisonError, mpsc as threads},
     thread,
     time::{Duration, Instant},
 };
@@ -21,13 +23,11 @@ use paper::{
     history::History,
     keep::{Ask, NOTE, READY, SOCKET, Tell},
     link::{self, Reader},
-    place,
+    local, place,
 };
-use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
+use system::Held;
 use tokio::{
-    io::AsyncWriteExt,
-    net::{UnixListener, UnixStream},
-    signal::unix::{SignalKind, signal},
+    io::{AsyncRead, AsyncWrite, AsyncWriteExt},
     sync::mpsc::{self, UnboundedSender},
     task::JoinHandle,
     time::{sleep, timeout},
@@ -38,8 +38,8 @@ const SOON: Duration = Duration::from_millis(300);
 const BUSY: Duration = Duration::from_millis(1500);
 /// How long a panel may leave what was printed unread before the program goes on without it.
 const STUCK: Duration = Duration::from_secs(10);
-/// How many pieces of what's printed may be on their way to the panel. A piece is 4 KB on Linux.
-const AHEAD: usize = 32;
+/// How many bytes of what's printed may be on their way to the panel before it's read no further.
+const AHEAD: usize = 128 * 1024;
 /// How long what an ended program printed last may take to arrive.
 const LAST_WORDS: Duration = Duration::from_millis(500);
 /// How long the daemon may be gone, for a program that ends with it: enough to start another.
@@ -71,14 +71,15 @@ fn arguments() -> Option<Arguments> {
 }
 
 enum Event {
-    Printed(Vec<u8>),
+    /// There's something in `Printing`.
+    Printed,
     /// Nothing more will be printed.
     Closed,
     Ended(u32),
     /// From the nth panel to connect.
     Asked(u64, Frame),
     Gone(u64),
-    /// So many pieces of what was printed have reached the nth panel.
+    /// So many bytes of what was printed have reached the nth panel.
     Written(u64, usize),
     /// It's time to see whether the panel still reads.
     Reading,
@@ -95,6 +96,7 @@ enum Event {
 struct Listener {
     to: mpsc::UnboundedSender<Out>,
     writer: JoinHandle<()>,
+    reader: JoinHandle<()>,
 }
 
 enum Out {
@@ -119,7 +121,7 @@ struct Keeper {
     listener: Option<Listener>,
     /// Counts panels, so news of an earlier one is told apart.
     listeners: u64,
-    /// The pieces of what was printed that haven't reached the panel, and when that last changed.
+    /// The bytes of what was printed that haven't reached the panel, and when that last changed.
     unread: usize,
     read: Instant,
     /// A `Reading` is on its way.
@@ -136,22 +138,32 @@ pub async fn run() -> Result<()> {
     let (events, mut happened) = mpsc::unbounded_channel();
     let socket = place::reachable(&own.folder.join(SOCKET));
     let begin = || {
-        fs::DirBuilder::new().recursive(true).mode(0o700).create(&own.folder).with_context(|| format!("can't make {}", own.folder.display()))?;
-        let listener = UnixListener::bind(&socket).with_context(|| format!("can't listen on {}", socket.display()))?;
-        Ok((listener, Program::start(&own.program, own.terminal, events.clone())?))
+        make(&own.folder).with_context(|| format!("can't make {}", own.folder.display()))?;
+        let begun = local::Listener::bind(&socket).with_context(|| format!("can't listen on {}", socket.display())).and_then(|listener| {
+            match Program::start(&own.program, own.terminal, events.clone()) {
+                Ok(program) => Ok((listener, program)),
+                Err(error) => {
+                    listener.close()?;
+                    Err(error)
+                }
+            }
+        });
+        if begun.is_err() {
+            clear(&own.folder)?;
+        }
+        begun
     };
-    let (listener, program) = match begin() {
+    let (mut listener, program) = match begin() {
         Ok(begun) => begun,
         Err(error) => {
             // Whoever started it hears why
             println!("{}", format!("{error:#}").replace('\n', " "));
-            clear(&own.folder, &socket)?;
             return Err(error);
         }
     };
     println!("{READY}");
     // The folder it was started in is the program's, and can be on a disk that's to be removed
-    env::set_current_dir("/")?;
+    env::set_current_dir(if cfg!(windows) { env::var_os("SystemRoot").context("SystemRoot isn't set")? } else { "/".into() })?;
     if let Some(daemon) = own.with {
         tokio::spawn(watch(daemon, events.clone()));
     }
@@ -175,7 +187,8 @@ pub async fn run() -> Result<()> {
         events,
     };
     keeper.stir();
-    let mut terminate = signal(SignalKind::terminate())?;
+    let mut asked = pin!(system::asked_to_end()?);
+    let mut leaving = false;
     let code = loop {
         if let Some(code) = keeper.ended
             && keeper.closed
@@ -184,19 +197,24 @@ pub async fn run() -> Result<()> {
             break code;
         }
         tokio::select! {
-            accepted = listener.accept() => keeper.listen(accepted?.0),
+            accepted = listener.accept() => {
+                let (read, write) = accepted?;
+                keeper.listen(read, write);
+            }
             Some(event) = happened.recv() => keeper.on_event(event),
-            _ = terminate.recv() => keeper.lose(),
+            () = &mut asked, if !leaving => {
+                leaving = true;
+                keeper.lose();
+            }
         }
     };
     // Before anyone hears that it ended, so that another can start with this name
-    if keeper.lost {
-        fs::remove_file(&socket)?
-    } else {
-        clear(&own.folder, &socket)?
+    listener.close()?;
+    if !keeper.lost {
+        clear(&own.folder)?;
     }
     keeper.tell(&Tell::Ended { code });
-    if let Some(Listener { to, writer }) = keeper.listener {
+    if let Some(Listener { to, writer, .. }) = keeper.listener {
         drop(to);
         // quiet: a panel that stopped reading doesn't need to hear it
         let _ = timeout(STUCK, writer).await;
@@ -207,22 +225,24 @@ pub async fn run() -> Result<()> {
 impl Keeper {
     fn on_event(&mut self, event: Event) {
         match event {
-            Event::Printed(bytes) => {
+            Event::Printed => {
+                let bytes = self.program.printing.take();
                 self.stir();
                 self.history.add(&bytes);
-                let Some(listener) = &self.listener else { return self.program.print_on(1) };
+                let Some(listener) = &self.listener else { return self.program.printing.go_on(bytes.len()) };
+                let printed = bytes.len();
                 // quiet: `Gone` says when it has stopped listening
                 let _ = listener.to.send(Out::Printed(bytes));
                 if self.unread == 0 {
                     self.read = Instant::now();
                 }
-                self.unread += 1;
+                self.unread += printed;
                 self.time();
             }
-            Event::Written(listener, pieces) if listener == self.listeners && self.listener.is_some() => {
-                self.unread -= pieces;
+            Event::Written(listener, printed) if listener == self.listeners && self.listener.is_some() => {
+                self.unread -= printed;
                 self.read = Instant::now();
-                self.program.print_on(pieces);
+                self.program.printing.go_on(printed);
             }
             Event::Written(..) => {}
             Event::Reading => {
@@ -248,7 +268,7 @@ impl Keeper {
             Event::Soon => {
                 self.expected = false;
                 // For a moment, a program that's starting or ending has no name
-                if let Some(name) = self.program.in_front().filter(|name| !name.is_empty() && *name != self.name) {
+                if let Some(name) = self.program.held.in_front().filter(|name| !name.is_empty() && *name != self.name) {
                     self.name.clone_from(&name);
                     self.tell(&Tell::Program { name });
                 }
@@ -257,7 +277,7 @@ impl Keeper {
                 }
             }
             Event::Alone => self.lose(),
-            Event::Overdue if self.ended.is_none() => self.program.end(true),
+            Event::Overdue if self.ended.is_none() => self.program.held.end(true),
             Event::Overdue => {}
         }
     }
@@ -268,7 +288,7 @@ impl Keeper {
             return self.stir();
         }
         match frame.read_json() {
-            Ok(Ask::Resize { cols, rows }) => match self.program.resize(cols, rows) {
+            Ok(Ask::Resize { cols, rows }) => match self.program.held.resize(cols, rows) {
                 Ok(()) => self.history.resize(cols, rows),
                 Err(error) => eprintln!("a terminal didn't take its size: {error:#}"),
             },
@@ -284,11 +304,10 @@ impl Keeper {
     }
 
     /// A panel connected: it hears everything so far, and then what comes.
-    fn listen(&mut self, stream: UnixStream) {
+    fn listen(&mut self, read: impl AsyncRead + Send + Unpin + 'static, mut write: impl AsyncWrite + Send + Unpin + 'static) {
         self.leave();
         self.listeners += 1;
         let number = self.listeners;
-        let (read, mut write) = stream.into_split();
         let (to, mut waiting) = mpsc::unbounded_channel();
         let events = self.events.clone();
         let writer = tokio::spawn(async move {
@@ -298,34 +317,35 @@ impl Keeper {
                 None => waiting.recv().await,
             } {
                 out.clear();
-                let mut pieces = 0;
+                let mut printed = 0;
                 match first {
                     Out::Say(frame) => frame.append_to(&mut out),
                     // A terminal prints in small pieces, so what's waiting goes as one
                     Out::Printed(mut bytes) => {
-                        pieces += 1;
                         while let Ok(more) = waiting.try_recv() {
                             let Out::Printed(more) = more else {
                                 next = Some(more);
                                 break;
                             };
                             bytes.extend(more);
-                            pieces += 1;
                         }
+                        printed = bytes.len();
                         Frame::stream(0, 0, &bytes).append_to(&mut out);
                     }
                 }
                 if write.write_all(&out).await.is_err() {
                     return;
                 }
-                if pieces > 0 {
+                if printed > 0 {
                     // quiet: fails only when the keeper is ending
-                    let _ = events.send(Event::Written(number, pieces));
+                    let _ = events.send(Event::Written(number, printed));
                 }
             }
+            // quiet: a panel that's gone doesn't need to hear it
+            let _ = Frame::end(&mut write).await;
         });
         let (events, mut reader) = (self.events.clone(), Reader::new(read));
-        tokio::spawn(async move {
+        let reader = tokio::spawn(async move {
             while let Ok(Some(frame)) = reader.next().await {
                 if events.send(Event::Asked(number, frame)).is_err() {
                     return;
@@ -334,7 +354,7 @@ impl Keeper {
             // quiet: the same
             let _ = events.send(Event::Gone(number));
         });
-        self.listener = Some(Listener { to, writer });
+        self.listener = Some(Listener { to, writer, reader });
         for run in self.history.runs().iter().filter(|run| !run.bytes.is_empty()) {
             self.tell(&Tell::Past { cols: run.cols, rows: run.rows });
             self.send(Frame::stream(0, 0, &run.bytes));
@@ -349,9 +369,11 @@ impl Keeper {
     /// Goes on without the panel.
     fn leave(&mut self) {
         if let Some(listener) = self.listener.take() {
+            // The connection closes once both are gone
             listener.writer.abort();
+            listener.reader.abort();
         }
-        self.program.print_on(std::mem::take(&mut self.unread));
+        self.program.printing.go_on(std::mem::take(&mut self.unread));
     }
 
     fn time(&mut self) {
@@ -379,7 +401,7 @@ impl Keeper {
     fn end(&mut self, within: u32) {
         self.unwanted = true;
         if self.ended.is_none() {
-            self.program.end(false);
+            self.program.held.end(false);
             self.after(Duration::from_secs(within.into()), Event::Overdue);
         }
     }
@@ -421,8 +443,20 @@ async fn watch(daemon: PathBuf, events: UnboundedSender<Event>) {
     let _ = events.send(Event::Alone);
 }
 
-fn clear(folder: &Path, socket: &Path) -> Result<()> {
-    for gone in [fs::remove_file(socket), fs::remove_file(folder.join(NOTE)), fs::remove_dir(folder)] {
+/// Fails when another keeper has it.
+fn make(folder: &Path) -> std::io::Result<()> {
+    if let Some(all) = folder.parent() {
+        fs::create_dir_all(all)?;
+    }
+    #[cfg(unix)]
+    let made = std::os::unix::fs::DirBuilderExt::mode(&mut fs::DirBuilder::new(), 0o700).create(folder);
+    #[cfg(windows)]
+    let made = fs::create_dir(folder);
+    made
+}
+
+fn clear(folder: &Path) -> Result<()> {
+    for gone in [fs::remove_file(folder.join(NOTE)), fs::remove_dir(folder)] {
         match gone {
             Err(error) if error.kind() != ErrorKind::NotFound => return Err(error).with_context(|| format!("can't clear {}", folder.display())),
             _ => {}
@@ -431,70 +465,40 @@ fn clear(folder: &Path, socket: &Path) -> Result<()> {
     Ok(())
 }
 
+/// What a program was started with, and its two ends.
+struct Started {
+    from: Box<dyn Read + Send>,
+    to: Box<dyn Write + Send>,
+    /// Waits until it has ended and says with which code.
+    ended: Box<dyn FnOnce() -> u32 + Send>,
+    held: Held,
+}
+
 struct Program {
-    /// Its terminal, if it's in one.
-    pty: Option<Box<dyn MasterPty + Send>>,
+    held: Held,
     typed: threads::Sender<Vec<u8>>,
-    more: threads::Sender<()>,
-    pid: Option<u32>,
+    printing: Arc<Printing>,
 }
 
 impl Program {
     /// It gets the environment and the folder this keeper was started with.
     fn start(program: &[String], terminal: Option<(u16, u16)>, events: UnboundedSender<Event>) -> Result<Self> {
-        match terminal {
-            Some(size) => Self::in_terminal(program, size, events),
-            None => Self::plain(program, events),
-        }
-        .with_context(|| format!("can't start {}", program[0]))
-    }
-
-    fn in_terminal(program: &[String], (cols, rows): (u16, u16), events: UnboundedSender<Event>) -> Result<Self> {
-        let pair = native_pty_system().openpty(size(cols, rows))?;
-        let mut command = CommandBuilder::from_argv(program.iter().map(Into::into).collect());
-        command.cwd(env::current_dir()?);
-        let mut child = pair.slave.spawn_command(command)?;
-        drop(pair.slave);
-        let (from, to, pid) = (pair.master.try_clone_reader()?, pair.master.take_writer()?, child.process_id());
-        let wait = move || child.wait().map_or(1, |status| status.exit_code());
-        Self::hold(Some(pair.master), from, to, pid, wait, events)
-    }
-
-    /// What it prints as errors comes in its place among the rest, as in a terminal.
-    fn plain(program: &[String], events: UnboundedSender<Event>) -> Result<Self> {
-        let (from, out) = std::io::pipe()?;
-        let mut command = std::process::Command::new(&program[0]);
-        command.args(&program[1..]).stdin(Stdio::piped()).stderr(out.try_clone()?).stdout(out).process_group(0);
-        let mut child = command.spawn()?;
-        // It holds this end of the pipe open until then
-        drop(command);
-        let (to, pid) = (child.stdin.take().context("it has no input")?, child.id());
-        let wait = move || child.wait().map_or(1, |status| status.code().or(status.signal().map(|signal| 128 + signal)).unwrap_or(1) as u32);
-        Self::hold(None, from, to, Some(pid), wait, events)
-    }
-
-    fn hold(
-        pty: Option<Box<dyn MasterPty + Send>>,
-        mut from: impl Read + Send + 'static,
-        mut to: impl Write + Send + 'static,
-        pid: Option<u32>,
-        wait: impl FnOnce() -> u32 + Send + 'static,
-        events: UnboundedSender<Event>,
-    ) -> Result<Self> {
+        let started = match terminal {
+            Some((cols, rows)) => system::in_terminal(program, cols, rows),
+            None => system::plain(program),
+        };
+        let Started { mut from, mut to, ended, held } = started.with_context(|| format!("can't start {}", program[0]))?;
         let (typed, writing) = threads::channel::<Vec<u8>>();
-        let (more, asked) = threads::channel();
-        (0..AHEAD).try_for_each(|_| more.send(()))?;
 
         // They're read and written with calls that wait, so each waits in a thread of its own
         spawn("write", move || while writing.recv().is_ok_and(|bytes| to.write_all(&bytes).and_then(|()| to.flush()).is_ok()) {})?;
-        let printed = events.clone();
+        let printing = Arc::new(Printing::default());
+        let (own, printed) = (printing.clone(), events.clone());
         spawn("read", move || {
             let mut buffer = vec![0; 64 * 1024];
             // Its end is an error on Linux, and the thread below says it
-            while asked.recv().is_ok()
-                && let Ok(read @ 1..) = from.read(&mut buffer)
-            {
-                if printed.send(Event::Printed(buffer[..read].into())).is_err() {
+            while let Ok(read @ 1..) = from.read(&mut buffer) {
+                if own.add(&buffer[..read]) && printed.send(Event::Printed).is_err() {
                     return;
                 }
             }
@@ -503,62 +507,53 @@ impl Program {
         })?;
         spawn("wait", move || {
             // quiet: the same
-            let _ = events.send(Event::Ended(wait()));
+            let _ = events.send(Event::Ended(ended()));
         })?;
-        Ok(Self { pty, typed, more, pid })
+        Ok(Self { held, typed, printing })
     }
 
     fn write(&self, bytes: Vec<u8>) {
         // quiet: fails only once the program has ended
         let _ = self.typed.send(bytes);
     }
+}
 
-    /// Reads this many pieces more.
-    fn print_on(&self, pieces: usize) {
-        for _ in 0..pieces {
-            // quiet: the same
-            let _ = self.more.send(());
-        }
+/// What was printed and nobody took yet. A terminal prints in small pieces, a few bytes each on
+/// macOS, so what comes while the keeper is busy is one piece to it.
+#[derive(Default)]
+struct Printing {
+    waiting: Mutex<Waiting>,
+    less: Condvar,
+}
+
+#[derive(Default)]
+struct Waiting {
+    bytes: Vec<u8>,
+    /// With what was taken and is still on its way.
+    ahead: usize,
+}
+
+impl Printing {
+    /// Waits while too much is on its way. Says whether it's the first there is to take.
+    fn add(&self, printed: &[u8]) -> bool {
+        let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut waiting = self.less.wait_while(waiting, |waiting| waiting.ahead >= AHEAD).unwrap_or_else(PoisonError::into_inner);
+        waiting.ahead += printed.len();
+        waiting.bytes.extend(printed);
+        waiting.bytes.len() == printed.len()
     }
 
-    fn resize(&self, cols: u16, rows: u16) -> Result<()> {
-        self.pty.as_ref().context("it isn't in one")?.resize(size(cols, rows))
+    fn take(&self) -> Vec<u8> {
+        std::mem::take(&mut self.waiting.lock().unwrap_or_else(PoisonError::into_inner).bytes)
     }
 
-    /// The program the keyboard reaches: the shell, or what it runs.
-    #[cfg(target_os = "linux")]
-    fn in_front(&self) -> Option<String> {
-        let name = fs::read_to_string(format!("/proc/{}/comm", self.pty.as_ref()?.process_group_leader()?)).ok()?;
-        Some(name.trim_end().into())
-    }
-
-    #[cfg(target_os = "macos")]
-    fn in_front(&self) -> Option<String> {
-        let mut name = [0u8; 64];
-        // SAFETY: it writes at most the size it's given
-        let length = unsafe { libc::proc_name(self.pty.as_ref()?.process_group_leader()?, name.as_mut_ptr().cast(), name.len() as u32) };
-        (length > 0).then(|| String::from_utf8_lossy(&name[..length as usize]).into())
-    }
-
-    /// Asks the program and what it runs to end, or makes them.
-    fn end(&self, by_force: bool) {
-        let signal = match (by_force, &self.pty) {
-            (true, _) => libc::SIGKILL,
-            (_, Some(_)) => libc::SIGHUP,
-            (_, None) => libc::SIGTERM,
-        };
-        let groups = HashSet::from([self.pid.map(|pid| pid as i32), self.pty.as_ref().and_then(|pty| pty.process_group_leader())]);
-        for group in groups.into_iter().flatten().filter(|group| *group > 1) {
-            // SAFETY: a plain system call. The program leads its own group, so this one isn't in it
-            unsafe { libc::killpg(group, signal) };
-        }
+    /// This many bytes have arrived.
+    fn go_on(&self, arrived: usize) {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner).ahead -= arrived;
+        self.less.notify_one();
     }
 }
 
 fn spawn(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
     thread::Builder::new().name(name.into()).stack_size(128 * 1024).spawn(run).map(drop)
-}
-
-fn size(cols: u16, rows: u16) -> PtySize {
-    PtySize { cols, rows, pixel_width: 0, pixel_height: 0 }
 }

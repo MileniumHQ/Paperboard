@@ -1,5 +1,4 @@
 //! A place online is added on one computer, and another one can use it too.
-#![cfg(unix)]
 use paper::Control;
 use serde_json::{Value, json};
 use testkit::{

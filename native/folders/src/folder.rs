@@ -774,7 +774,23 @@ pub fn sweep_all(root: &Path) {
 /// How a folder is told to a person.
 pub fn shown(path: &Path) -> String {
     let text = path.display().to_string();
-    if text.len() > 1 { text.trim_end_matches(MAIN_SEPARATOR).into() } else { text }
+    if path.parent().is_some() { text.trim_end_matches(MAIN_SEPARATOR).into() } else { text }
+}
+
+/// Where a path really leads, as a person writes it. Windows puts `\\?\` before what it tells.
+pub fn real(path: &Path) -> io::Result<PathBuf> {
+    let real = path.canonicalize()?;
+    #[cfg(windows)]
+    if let Some(std::path::Component::Prefix(prefix)) = real.components().next() {
+        use std::path::Prefix::{VerbatimDisk, VerbatimUNC};
+        let rest = || real.components().skip(1);
+        return Ok(match prefix.kind() {
+            VerbatimDisk(letter) => PathBuf::from(format!("{}:", letter as char)).components().chain(rest()).collect(),
+            VerbatimUNC(server, share) => PathBuf::from(format!(r"\\{}\{}", server.display(), share.display())).components().chain(rest()).collect(),
+            _ => real,
+        });
+    }
+    Ok(real)
 }
 
 #[cfg(test)]
@@ -823,6 +839,7 @@ mod tests {
     #[test]
     fn nothing_outside_is_reached() {
         let (dir, place) = place();
+        fs::write(dir.path().join("secret"), "").unwrap();
         for path in ["..", "../secret", "a/../../secret", "/etc", "a//one.txt", ".", "a/.", "a\\one.txt", "a/\0"] {
             assert!(place.at(path).is_err(), "{path:?}");
         }

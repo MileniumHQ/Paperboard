@@ -2,12 +2,11 @@
 use std::{io, path::Path};
 
 use tokio::{
-    io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
-    net::UnixStream,
+    io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, split},
     sync::mpsc,
 };
 
-use crate::Frame;
+use crate::{Frame, local};
 
 /// How much is gathered into one write when a lot is waiting.
 const BATCH: usize = 256 * 1024;
@@ -38,12 +37,12 @@ impl Reader {
 }
 
 pub async fn connect(socket: &Path) -> io::Result<(Sender, Reader)> {
-    let (read, write) = UnixStream::connect(socket).await?.into_split();
+    let (read, write) = split(local::connect(socket).await?);
     Ok(open(read, write))
 }
 
-/// Starts sending and receiving, over anything that carries bytes in order. Its sending side
-/// closes once every `Sender` is dropped.
+/// Starts sending and receiving, over anything that carries bytes in order. The other side hears
+/// the end once every `Sender` is dropped.
 pub fn open(read: impl AsyncRead + Send + Unpin + 'static, mut write: impl AsyncWrite + Send + Unpin + 'static) -> (Sender, Reader) {
     let (sender, mut waiting) = mpsc::unbounded_channel::<Frame>();
     tokio::spawn(async move {
@@ -59,6 +58,8 @@ pub fn open(read: impl AsyncRead + Send + Unpin + 'static, mut write: impl Async
             }
             out.clear();
         }
+        // quiet: whoever is gone doesn't need to hear it
+        let _ = Frame::end(&mut write).await;
     });
     (Sender(sender), Reader::new(read))
 }

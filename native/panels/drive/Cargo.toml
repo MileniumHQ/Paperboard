@@ -11,7 +11,6 @@ folders.workspace = true
 paper.workspace = true
 brotli = "8"
 pictures.workspace = true
-dirs = "6"
 fs4 = "0.13"
 jiff = "0.2"
 notify = "8"

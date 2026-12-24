@@ -7,4 +7,6 @@ publish.workspace = true
 
 [dependencies]
 sha2.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
 tokio.workspace = true

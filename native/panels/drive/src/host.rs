@@ -5,13 +5,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use folders::{join, shown};
+use folders::{join, real, shown};
 use paper::{FileKind, FileRow};
 
 use crate::problem::{Problem, Result, problem};
 
 pub fn at(path: &str) -> PathBuf {
-    if cfg!(windows) { format!("{path}/").into() } else { Path::new("/").join(path) }
+    if cfg!(windows) { format!("{path}/").replace('/', "\\").into() } else { Path::new("/").join(path) }
 }
 
 /// What it's called here.
@@ -44,11 +44,11 @@ pub fn list(path: &str) -> Result<Vec<FileRow>> {
 pub fn linkable(path: &str, home: &Path, own: &Path) -> Result<PathBuf> {
     let full = at(path);
     let name = shown(&full);
-    let real = full.canonicalize().map_err(|error| Problem::from(error).of(&name))?;
+    let real = real(&full).map_err(|error| Problem::from(error).of(&name))?;
     if !real.is_dir() {
         return Err(folders::problem("notFolder").of(name));
     }
-    let is_in = |folder: &Path| folder.canonicalize().is_ok_and(|folder| real.starts_with(folder));
+    let is_in = |folder: &Path| folders::real(folder).is_ok_and(|folder| real.starts_with(folder));
     if is_in(own) || is_in(home) {
         return Err(problem(if is_in(own) { "inDrive" } else { "inData" }).of(name));
     }

@@ -12,7 +12,7 @@ use testkit::{Computer, Window};
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_drive");
 
 pub fn root(computer: &Computer) -> PathBuf {
-    computer.dir.path().join("files/dev.paperboard.drive/files")
+    ["files", "dev.paperboard.drive", "files"].iter().fold(computer.dir.path().into(), |full: PathBuf, part| full.join(part))
 }
 
 pub fn view(window: &Window) -> Value {

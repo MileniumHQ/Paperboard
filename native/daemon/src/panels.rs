@@ -3,6 +3,7 @@ use std::{
     collections::BTreeMap,
     fs::{self, File},
     hash::{DefaultHasher, Hash, Hasher},
+    io,
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -11,7 +12,7 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use paper::{PanelInfo, place};
 use serde::Deserialize;
-use tokio::{process::Command, sync::oneshot, time::timeout};
+use tokio::{net::TcpStream, process::Command, sync::oneshot, time::timeout};
 
 use crate::{endpoints::Endpoints, older};
 
@@ -85,6 +86,16 @@ fn read(folder: &Path) -> Result<Panel> {
         program: folder.join(manifest.program),
         folder: folder.into(),
     })
+}
+
+/// Windows gives an accepted connection to every panel that's started later. It would stay open
+/// there when the daemon ends, and the other side wouldn't hear that it did.
+pub fn keep_from_panels(connection: &TcpStream) -> io::Result<()> {
+    #[cfg(windows)]
+    socket2::SockRef::from(connection).set_no_inherit(true)?;
+    #[cfg(unix)]
+    let _ = connection;
+    Ok(())
 }
 
 /// Starts a panel's program. What's returned second finishes once the program has ended; dropping

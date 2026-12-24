@@ -1,5 +1,4 @@
 //! Using blocks, in plain JSON as any language would.
-#![cfg(unix)]
 mod common;
 
 use std::fs;

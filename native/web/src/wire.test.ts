@@ -17,6 +17,10 @@ test("frames come out whole however their bytes are cut", () => {
     }
 });
 
+test("the end of a connection isn't a frame", () => {
+    expect([...new Unpacker().take(new Uint8Array([...pack(VIEW, 1, new Uint8Array(0)), 0, 0, 0, 0]))]).toHaveLength(1);
+});
+
 test("an impossible size is refused", () => {
     expect(() => [...new Unpacker().take(new Uint8Array([255, 255, 255, 255]))]).toThrow();
 });

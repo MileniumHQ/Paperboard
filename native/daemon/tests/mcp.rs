@@ -1,10 +1,9 @@
 //! `papercrane mcp`, as an AI app uses it.
-#![cfg(unix)]
 mod common;
 
 use std::{path::Path, process::Stdio, time::Duration};
 
-use common::{Daemon, ID, Peer, until};
+use common::{Daemon, ID, Peer};
 use paper::{
     Control, FrameKind,
     blocks::{self, Blocks, Choice, Does, Offer, Project, Said, field, text},
@@ -226,7 +225,7 @@ async fn it_waits_for_paperboard_and_ends_with_its_app() {
     let read = json!({ "block": "self:value.paperboard-version" });
     assert!(agent.call("read_block", read.clone()).await.unwrap_err().contains("isn't running"));
     let daemon = Daemon::start_in(dir, &[]);
-    until(|| std::os::unix::net::UnixStream::connect(paper::place::socket(daemon.dir.path())).is_ok()).await;
+    daemon.connect().await;
     assert_eq!(agent.call("read_block", read).await.unwrap(), env!("CARGO_PKG_VERSION"));
     drop(agent.tells);
     assert!(timeout(Duration::from_secs(10), agent.program.wait()).await.expect("it goes on").unwrap().success());

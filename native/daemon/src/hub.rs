@@ -13,10 +13,10 @@ use paper::{
     BackupPlace, Control, Frame, FrameKind, Loss, PROTOCOL, PackageState, Refusal, SETTINGS, Trouble,
     blocks::{PAPERBOARD, Reply, Said},
     link::{self, Reader, Sender},
+    local::Listener,
     place, store,
 };
 use tokio::{
-    net::UnixListener,
     sync::{mpsc, oneshot},
     task::{JoinSet, spawn_local},
     time::{interval, sleep, timeout},
@@ -236,7 +236,7 @@ pub struct Hub {
 }
 
 /// Runs until `stop` resolves, or the last app is gone when `with_app`.
-pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: UnixListener, stop: impl Future<Output = ()>) -> Result<()> {
+pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: &mut Listener, stop: impl Future<Output = ()>) -> Result<()> {
     let (events, mut happened) = mpsc::unbounded_channel();
     let peers = Peers::start(&home, events.clone())?;
     let backups = Service::start(&home, peers.clone(), events.clone()).context("can't make backups")?;
@@ -287,7 +287,7 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: 
     loop {
         tokio::select! {
             accepted = listener.accept() => {
-                let (read, write) = accepted?.0.into_split();
+                let (read, write) = accepted?;
                 let (sender, reader) = link::open(read, write);
                 hub.on_event(Event::Connected(sender, reader, Place::Here));
             }

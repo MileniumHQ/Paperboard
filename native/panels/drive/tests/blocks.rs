@@ -1,5 +1,4 @@
 //! Files as flows and agents use them, without a window.
-#![cfg(unix)]
 mod common;
 
 use std::{fs, path::Path};
@@ -147,10 +146,9 @@ async fn files_that_come_and_go_are_told() {
     let (computer, linked) = (Computer::start("one", PROGRAM), tempfile::tempdir().unwrap());
     let (files, mut app) = (root(&computer), computer.window().await);
     let app = &mut app;
-    let folder = linked.path().canonicalize().unwrap();
+    let folder = folders::real(linked.path()).unwrap();
     assert_eq!(run(app, "unlink-folder", json!({ "folder": folder })).await, Err(format!("“{}” isn't linked.", folder.display())));
     run(app, "link-folder", json!({ "folder": folder })).await.unwrap();
-    let own = files.canonicalize().unwrap();
     assert_eq!(app.field("type.place", "name", &json!(folder)).await, Ok(json!(folder.file_name().unwrap().to_str())));
 
     let added = app.listen("event.file-added", json!({ "place": folder }));
@@ -171,12 +169,12 @@ async fn files_that_come_and_go_are_told() {
     assert_eq!(told, json!({ "file": folder.join(name), "name": name, "place": folder }));
     let mine = loop {
         let told = app.told(anywhere).await.unwrap();
-        if told["place"] == json!(own) {
+        if told["place"] == json!(files) {
             break told;
         }
     };
     let name = mine["name"].as_str().unwrap();
-    assert_eq!(mine, json!({ "file": own.join(name), "name": name, "place": own, "item": name }));
+    assert_eq!(mine, json!({ "file": files.join(name), "name": name, "place": files, "item": name }));
     run(app, "unlink-folder", json!({ "folder": folder })).await.unwrap();
     assert!(folder.join("1.txt").exists());
 }

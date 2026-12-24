@@ -1483,6 +1483,7 @@ dependencies = [
  "tokio-rustls",
  "tokio-tungstenite",
  "tower-http",
+ "windows-sys 0.61.2",
  "zip",
 ]
 
@@ -1675,7 +1676,6 @@ name = "drive"
 version = "0.6.0-exp"
 dependencies = [
  "brotli",
- "dirs",
  "disks",
  "folders",
  "fs4",
@@ -2361,8 +2361,8 @@ dependencies = [
  "md-5",
  "paper",
  "pictures",
- "serde",
  "pulldown-cmark",
+ "serde",
  "serde_json",
  "sysinfo",
  "tempfile",
@@ -4952,10 +4952,13 @@ name = "paper"
 version = "0.6.0-exp"
 dependencies = [
  "base64 0.22.1",
+ "getrandom 0.4.4",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "unicode-normalization",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

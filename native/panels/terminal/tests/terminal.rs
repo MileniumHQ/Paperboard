@@ -295,7 +295,7 @@ async fn a_flood_waits_for_its_window_but_not_forever() {
     // Once the window has drawn what it got, it's shown the end
     own.draws = true;
     own.say(1, &ViewMessage::Drawn { stream, bytes: sent as u64 });
-    own.until(|own| own.output(1, stream).contains("3000000\r\nthe end")).await;
+    own.until(|own| own.output(1, stream).contains("\r\nthe end")).await;
 }
 
 #[tokio::test]

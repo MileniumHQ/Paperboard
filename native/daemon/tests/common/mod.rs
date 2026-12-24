@@ -2,7 +2,6 @@
 #![allow(dead_code, reason = "each test uses its own part")]
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
     path::Path,
     process::{Child, Command, ExitStatus},
     time::{Duration, Instant},
@@ -17,6 +16,9 @@ use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 
 /// Leaves its token where the test finds it, which then speaks as this panel. Ends when told to.
+#[cfg(windows)]
+pub const PANEL: &str = "@echo off\r\n>\"%PAPERBOARD_PANEL_DATA%\\token\" echo %PAPERBOARD_TOKEN%\r\n:again\r\nif exist \"%PAPERBOARD_PANEL_DATA%\\end\" exit\r\nif exist \"%PAPERBOARD_PANEL_DATA%\" goto again\r\n";
+#[cfg(unix)]
 pub const PANEL: &str = "#!/bin/sh\necho $PAPERBOARD_TOKEN > $PAPERBOARD_PANEL_DATA/token\nwhile [ -d $PAPERBOARD_PANEL_DATA ] && [ ! -e $PAPERBOARD_PANEL_DATA/end ]; do sleep 0.02; done\n";
 pub const ID: &str = "dev.paperboard.test";
 
@@ -41,9 +43,11 @@ impl Daemon {
     pub fn start_in(dir: TempDir, args: &[&str]) -> Self {
         let panel = dir.path().join("panels").join(ID);
         fs::create_dir_all(&panel).unwrap();
-        fs::write(panel.join("manifest.json"), format!(r#"{{"id":"{ID}","name":"Test","version":"1.0.0","program":"run","blocks":true}}"#)).unwrap();
-        fs::write(panel.join("run"), PANEL).unwrap();
-        fs::set_permissions(panel.join("run"), fs::Permissions::from_mode(0o755)).unwrap();
+        let program = if cfg!(windows) { "run.cmd" } else { "run" };
+        fs::write(panel.join("manifest.json"), format!(r#"{{"id":"{ID}","name":"Test","version":"1.0.0","program":"{program}","blocks":true}}"#)).unwrap();
+        fs::write(panel.join(program), PANEL).unwrap();
+        #[cfg(unix)]
+        fs::set_permissions(panel.join(program), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         fs::create_dir_all(dir.path().join("web")).unwrap();
         fs::write(dir.path().join("web/index.html"), "the page").unwrap();
         // Any that's free
@@ -59,9 +63,14 @@ impl Daemon {
 
     pub async fn connect(&self) -> Peer {
         let socket = place::socket(self.dir.path());
-        // One that was killed leaves its socket behind
-        until(|| std::os::unix::net::UnixStream::connect(&socket).is_ok()).await;
-        let (sender, reader) = link::connect(&socket).await.unwrap();
+        let start = Instant::now();
+        let (sender, reader) = loop {
+            match link::connect(&socket).await {
+                Ok(link) => break link,
+                Err(error) => assert!(start.elapsed() < Duration::from_secs(20), "{error}"),
+            }
+            sleep(Duration::from_millis(10)).await;
+        };
         Peer { sender, reader, views: 0, computers: None, told: Vec::new() }
     }
 

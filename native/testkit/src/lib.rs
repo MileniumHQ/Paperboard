@@ -1,12 +1,10 @@
 //! Computers with Papercrane and one panel on them, and a test as their windows.
-#![cfg(unix)]
 pub mod online;
 
 use std::{
     collections::HashMap,
+    env::consts::EXE_EXTENSION,
     fs,
-    io::Write,
-    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     process::{Child, Command},
     time::Duration,
@@ -35,6 +33,7 @@ pub struct Computer {
     name: String,
     /// The panel's ID.
     panel: String,
+    papercrane: PathBuf,
     daemon: Child,
 }
 
@@ -45,12 +44,7 @@ impl Drop for Computer {
             let log = self.dir.path().join("logs").join(format!("{}.log", self.panel));
             eprintln!("The panel of {} said:\n{}", self.name, fs::read_to_string(log).unwrap_or_default());
         }
-        for shell in fs::read_dir(self.dir.path().join("keep").join(&self.panel)).into_iter().flatten().flatten() {
-            let mut end = Vec::new();
-            Frame::json(FrameKind::Control, 0, &Ask::End { within: 0 }).append_to(&mut end);
-            // quiet: it may have ended a moment ago
-            let _ = UnixStream::connect(shell.path().join("s")).and_then(|mut to| to.write_all(&end));
-        }
+        end_kept(&self.dir.path().join("keep").join(&self.panel));
     }
 }
 
@@ -68,11 +62,13 @@ impl Computer {
         for file in ["manifest.json", manifest["icon"].as_str().unwrap_or_default()].into_iter().filter(|file| !file.is_empty()) {
             fs::copy(file, folder.join(file)).unwrap();
         }
-        fs::copy(program, folder.join(manifest["program"].as_str().unwrap())).unwrap();
+        fs::copy(program, folder.join(manifest["program"].as_str().unwrap()).with_extension(EXE_EXTENSION)).unwrap();
         fs::create_dir_all(dir.path().join("local")).unwrap();
         fs::write(dir.path().join("local/network.json"), r#"{"port":0,"nearby":false}"#).unwrap();
         fs::create_dir(dir.path().join(name)).unwrap();
-        Self { daemon: run(dir.path(), name), dir, name: name.into(), panel: panel.into() }
+        // Everything that's built is in one folder
+        let papercrane = Path::new(program).with_file_name("papercrane").with_extension(EXE_EXTENSION);
+        Self { daemon: run(&papercrane, dir.path(), name), dir, name: name.into(), panel: panel.into(), papercrane }
     }
 
     pub fn home(&self) -> PathBuf {
@@ -81,7 +77,7 @@ impl Computer {
 
     /// Papercrane starts again, after `stop`.
     pub fn again(&mut self) {
-        self.daemon = run(self.dir.path(), &self.name);
+        self.daemon = run(&self.papercrane, self.dir.path(), &self.name);
     }
 
     pub fn stop(&mut self) {
@@ -377,11 +373,30 @@ pub async fn pair(at_a: &mut Window, at_b: &mut Window, b: &Computer) {
     at_a.hear(|news| matches!(news, Control::Pairing { adding: Some(Adding::Added { .. }), .. }).then_some(())).await;
 }
 
-fn run(dir: &Path, name: &str) -> Child {
-    Command::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/debug/papercrane"))
+/// Ends the programs with keepers in this folder, which would go on after the test.
+fn end_kept(all: &Path) {
+    let kept: Vec<_> = fs::read_dir(all).into_iter().flatten().flatten().map(|shell| place::reachable(&shell.path().join("s"))).collect();
+    if kept.is_empty() {
+        return;
+    }
+    let end = async move {
+        for socket in kept {
+            // It may have ended a moment ago
+            let Ok((sender, mut reader)) = link::connect(&socket).await else { continue };
+            sender.send(Frame::json(FrameKind::Control, 0, &Ask::End { within: 0 }));
+            while let Ok(Ok(Some(_))) = timeout(Duration::from_secs(5), reader.next()).await {}
+        }
+    };
+    // What runs the test can't wait for this itself
+    let run = || tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(end);
+    std::thread::spawn(run).join().unwrap();
+}
+
+fn run(papercrane: &Path, dir: &Path, name: &str) -> Child {
+    Command::new(papercrane)
         .env("PAPERBOARD_DIR", dir)
         .env("PAPERBOARD_PANELS", dir.join("panels"))
-        .env("HOME", dir.join(name))
+        .env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, dir.join(name))
         // None of those of whoever runs the tests
         .env("PAPERBOARD_DISKS", dir.join("disks"))
         .env("SHELL", "/bin/bash")

@@ -1,5 +1,4 @@
 //! Bots as flows and agents use them, with stand-ins for their platforms.
-#![cfg(unix)]
 #[expect(dead_code, reason = "the other tests use the rest of it")]
 mod platforms;
 

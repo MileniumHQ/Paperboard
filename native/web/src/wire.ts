@@ -52,6 +52,11 @@ export class Unpacker {
             const head = this.peek(4);
             if (!head) return;
             const size = new DataView(head.buffer, head.byteOffset).getUint32(0, true);
+            if (size === 0) {
+                // Nothing more comes, and the socket closes too
+                this.drop(4);
+                continue;
+            }
             if (size < HEAD || size > MAX) throw new Error("a frame of an impossible size");
             const whole = this.peek(4 + size);
             if (!whole) return;

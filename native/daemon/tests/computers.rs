@@ -1,5 +1,4 @@
 //! Two daemons that become one group.
-#![cfg(unix)]
 mod common;
 
 use std::fs;

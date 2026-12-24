@@ -1,6 +1,7 @@
 //! A program without a terminal, with its keeper, and this test as the panel. There's one test
 //! because the keeper's place is this process's environment.
-#![cfg(unix)]
+#[cfg(windows)]
+use std::fs;
 use std::{env, process::Command, time::Duration};
 
 use paper::{
@@ -37,20 +38,28 @@ async fn end(mut hearing: Hearing) -> u32 {
     }
 }
 
-fn sh(script: &str) -> Command {
-    let mut command = Command::new("/bin/sh");
-    command.args(["-c", script]);
-    command
-}
-
-#[tokio::test]
-async fn a_program_without_a_terminal_goes_on_without_its_panel() {
+/// Where keepers are for this test, which nothing else runs beside.
+fn place() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     // SAFETY: nothing else in this process reads or changes the environment yet
     unsafe {
         env::set_var(place::KEEPER_VAR, env!("CARGO_BIN_EXE_papercrane"));
         env::set_var(place::KEEP_VAR, dir.path());
     }
+    dir
+}
+
+#[cfg(unix)]
+fn sh(script: &str) -> Command {
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", script]);
+    command
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_program_without_a_terminal_goes_on_without_its_panel() {
+    let dir = place();
     // Like a game server: it takes lines, saves when it's asked to end, and mixes in its errors
     let server = "trap 'echo saved; exit 7' TERM; test -t 0 || echo plain; while :; do read -r line && echo \"got $line\" && echo oops >&2 && echo after; done";
     let (kept, mut hearing) = Kept::start("server", &sh(server), None).unwrap();
@@ -99,4 +108,82 @@ async fn a_program_without_a_terminal_goes_on_without_its_panel() {
     }
     assert!(matches!(Kept::find("lost").await.unwrap(), Found::Lost(note) if note == "online"));
     assert!(matches!(Kept::find("lost").await.unwrap(), Found::Nothing));
+}
+
+#[cfg(windows)]
+fn cmd(script: &str) -> Command {
+    let mut command = Command::new("cmd.exe");
+    command.args(["/d", "/v:on", "/q", "/c", script]);
+    command
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_program_goes_on_without_its_panel() {
+    let dir = place();
+    let server = "echo plain&for /l %i in (0,0,1) do (set /p line=&echo got !line!&echo oops>&2&echo after)";
+    let (kept, mut hearing) = Kept::start("server", &cmd(server), None).unwrap();
+    until(&mut hearing, "plain\r\n").await;
+    kept.write(b"one\r\n");
+    assert_eq!(until(&mut hearing, "after\r\n").await, "got one\r\noops\r\nafter\r\n");
+    drop((kept, hearing));
+    let (kept, mut hearing) = found("server").await;
+    assert_eq!(until(&mut hearing, "after\r\n").await, "plain\r\ngot one\r\noops\r\nafter\r\n");
+    kept.ask(&Ask::End { within: 1 });
+    end(hearing).await;
+    assert_eq!(Kept::names().unwrap(), Vec::<String>::new());
+
+    // One that takes no notice of Ctrl+C itself ends as Windows ends it
+    let mut waits = Command::new(env!("CARGO_BIN_EXE_papercrane"));
+    waits.arg("mcp");
+    let (kept, hearing) = Kept::start("waits", &waits, None).unwrap();
+    sleep(Duration::from_millis(500)).await;
+    kept.ask(&Ask::End { within: 30 });
+    assert_eq!(end(hearing).await, 0xC000_013A);
+
+    // One that isn't there, and one that ends while nobody listens
+    let (_kept, mut hearing) = Kept::start("none", &Command::new(r"C:\no\such\program.exe"), None).unwrap();
+    assert!(matches!(hearing.next().await, Some(Heard::Failed(why)) if why.contains("program.exe")));
+    let mut short = cmd("echo here&for /l %i in (0,0,1) do if exist go (echo bye&exit -1073741819)");
+    let (kept, mut hearing) = Kept::start("short", short.current_dir(dir.path()), None).unwrap();
+    until(&mut hearing, "here\r\n").await;
+    drop((kept, hearing));
+    sleep(Duration::from_millis(200)).await;
+    fs::write(dir.path().join("go"), "").unwrap();
+    sleep(Duration::from_secs(1)).await;
+    let (_kept, mut hearing) = found("short").await;
+    until(&mut hearing, "bye\r\n").await;
+    assert_eq!(end(hearing).await, 0xC000_0005);
+
+    // What it started ends with it, by force too
+    let (kept, mut hearing) = Kept::start("deep", &cmd("cmd /d /c cmd /d /q /k echo here"), None).unwrap();
+    until(&mut hearing, "here\r\n").await;
+    kept.ask(&Ask::End { within: 0 });
+    end(hearing).await;
+
+    // One whose keeper went with the computer is told of once, with what was noted
+    let lost = dir.path().join("lost");
+    fs::create_dir(&lost).unwrap();
+    fs::write(lost.join("s"), r"\\.\pipe\paperboard-gone").unwrap();
+    fs::write(lost.join("note"), "online").unwrap();
+    assert!(matches!(Kept::find("lost").await.unwrap(), Found::Lost(note) if note == "online"));
+    assert!(matches!(Kept::find("lost").await.unwrap(), Found::Nothing));
+
+    in_a_terminal().await;
+}
+
+#[cfg(windows)]
+async fn in_a_terminal() {
+    let mut shell = Command::new("cmd.exe");
+    shell.args(["/d", "/k", "echo a \"b\" c"]);
+    let (kept, mut hearing) = Kept::start("shell", &shell, Some((80, 24))).unwrap();
+    until(&mut hearing, ">").await;
+    kept.write(b"echo one-%COMSPEC:~-7%\r");
+    until(&mut hearing, "one-cmd.exe").await;
+    drop((kept, hearing));
+    let (kept, mut hearing) = found("shell").await;
+    until(&mut hearing, "one-cmd.exe").await;
+    kept.ask(&Ask::Resize { cols: 100, rows: 30 });
+    kept.write(b"exit 7\r");
+    assert_eq!(end(hearing).await, 7);
 }

@@ -6,7 +6,8 @@ mod online;
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     rc::Rc,
     sync::{
@@ -398,13 +399,22 @@ impl Shop {
     }
 }
 
+/// What the system says of a disk that's gone.
+#[cfg(unix)]
+const PULLED_OUT: [i32; 3] = [libc::EIO, libc::ENXIO, libc::ENODEV];
+#[cfg(windows)]
+const PULLED_OUT: [i32; 4] = {
+    use windows_sys::Win32::Foundation::{ERROR_DEVICE_NOT_CONNECTED, ERROR_IO_DEVICE, ERROR_NO_SUCH_DEVICE, ERROR_NOT_READY};
+    [ERROR_DEVICE_NOT_CONNECTED as i32, ERROR_IO_DEVICE as i32, ERROR_NO_SUCH_DEVICE as i32, ERROR_NOT_READY as i32]
+};
+
 /// What the disk mounted here was given to be known by. `None` when it wasn't, or when there's none.
 fn drive_at(root: &Path) -> io::Result<Option<String>> {
     match fs::read_to_string(root.join(ON_DISK).join("id")) {
         Ok(id) => Ok(Some(id.trim().to_string()).filter(|id| id.len() == 32 && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))),
         // Someone else's says nothing here, and neither does one that's being pulled out
         Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::PermissionDenied) => Ok(None),
-        Err(error) if matches!(error.raw_os_error(), Some(libc::EIO | libc::ENXIO | libc::ENODEV)) => Ok(None),
+        Err(error) if error.raw_os_error().is_some_and(|code| PULLED_OUT.contains(&code)) => Ok(None),
         Err(error) => Err(error),
     }
 }
@@ -664,8 +674,9 @@ fn mark(root: &Path) -> Result<String> {
     let (folder, id) = (root.join(ON_DISK), random::<16>()?);
     fs::create_dir_all(&folder)?;
     let made = folder.join("id.part");
-    fs::write(&made, &id)?;
-    fs::File::open(&made)?.sync_all()?;
+    let mut file = fs::File::create(&made)?;
+    file.write_all(id.as_bytes())?;
+    file.sync_all()?;
     fs::rename(made, folder.join("id"))?;
     Ok(id)
 }

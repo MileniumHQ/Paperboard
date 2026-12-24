@@ -1,11 +1,9 @@
 //! The daemon between apps, panels and browsers.
-#![cfg(unix)]
 mod common;
 
 use std::{
     fs,
     io::{BufRead, BufReader},
-    os::unix::fs::PermissionsExt,
     process::{Command, Stdio},
     time::Duration,
 };
@@ -74,20 +72,21 @@ async fn only_a_panel_being_started_may_connect_as_one() {
         assert!(matches!(stranger.hear().await, Control::Refused { .. }));
         assert_eq!(stranger.frame().await, None);
     }
-    let mode = fs::metadata(place::socket(daemon.dir.path())).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o600);
+    #[cfg(unix)]
+    {
+        let mode = std::os::unix::fs::PermissionsExt::mode(&fs::metadata(place::socket(daemon.dir.path())).unwrap().permissions());
+        assert_eq!(mode & 0o777, 0o600);
+    }
 }
 
+#[cfg(unix)]
 #[tokio::test]
-async fn stopping_lets_panels_finish_and_a_crash_leaves_nothing_in_the_way() {
+async fn stopping_lets_panels_finish() {
     let mut daemon = Daemon::start(&[]);
     let (app, views) = daemon.app().await;
     app.say(&open(views, ID));
     let mut panel = daemon.panel().await;
     panel.hear().await;
-
-    let mut second = run(daemon.dir.path(), &[]);
-    assert!(!second.wait().unwrap().success(), "two daemons ran in one folder");
 
     Command::new("kill").arg(daemon.process.id().to_string()).status().unwrap();
     assert_eq!(panel.frame().await, None);
@@ -95,15 +94,19 @@ async fn stopping_lets_panels_finish_and_a_crash_leaves_nothing_in_the_way() {
     assert!(daemon.process.try_wait().unwrap().is_none(), "it didn't wait for its panel");
     fs::write(daemon.data().join("end"), "").unwrap();
     assert!(daemon.ended().await.success());
+}
 
-    daemon.process = run(daemon.dir.path(), &[]);
+#[tokio::test]
+async fn one_runs_in_a_folder_and_a_crash_leaves_nothing_in_the_way() {
+    let mut daemon = Daemon::start(&[]);
     daemon.app().await;
+    let mut second = run(daemon.dir.path(), &[]);
+    assert!(!second.wait().unwrap().success(), "two daemons ran in one folder");
     daemon.process.kill().unwrap();
     daemon.process.wait().unwrap();
     let socket = place::socket(daemon.dir.path());
     assert!(socket.exists());
     daemon.process = run(daemon.dir.path(), &[]);
-    until(|| std::os::unix::net::UnixStream::connect(&socket).is_ok()).await;
     daemon.app().await;
 }
 

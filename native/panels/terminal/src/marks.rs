@@ -86,7 +86,8 @@ mod tests {
     #[test]
     fn marks_are_found_however_output_is_cut() {
         let output = b"\x1b]7;file://host/home/a%20b\x07\x1b]133;A\x07$ ls\r\n\x1b]133;C;cmdline_url=ls%20-l\x1b\\file\x07\r\n\x1b]133;D;2\x07\x1b]0;title\x07";
-        let expected = [Mark::Folder("/home/a b".into()), Mark::Prompt, Mark::Started("ls -l".into()), Mark::Bell, Mark::Ended(2)];
+        let folder = if cfg!(windows) { r"home\a b" } else { "/home/a b" };
+        let expected = [Mark::Folder(folder.into()), Mark::Prompt, Mark::Started("ls -l".into()), Mark::Bell, Mark::Ended(2)];
         assert_eq!(Marks::default().read(output), expected);
         let mut marks = Marks::default();
         assert_eq!(output.iter().flat_map(|byte| marks.read(&[*byte])).collect::<Vec<_>>(), expected);

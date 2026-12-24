@@ -1,5 +1,4 @@
 //! The photos of two computers, with this test as the window.
-#![cfg(unix)]
 mod common;
 
 use std::{fs, path::Path};

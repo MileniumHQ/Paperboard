@@ -126,9 +126,7 @@ impl Kept {
         }
         keeper.arg("--").arg(command.get_program()).args(command.get_args());
         keeper.stdin(Stdio::null()).stdout(Stdio::piped());
-        // What's typed where the daemon runs, such as Ctrl+C, isn't for it
-        #[cfg(unix)]
-        keeper.process_group(0);
+        on_its_own(keeper.as_std_mut());
         Ok(Self::with(async move {
             let mut keeper = keeper.spawn()?;
             let mut said = String::new();
@@ -213,6 +211,15 @@ impl Kept {
         // quiet: fails only once it has ended, which `Hearing` says
         let _ = self.0.send(frame);
     }
+}
+
+/// Makes a program outlive the one that starts it: what's typed where that runs, such as Ctrl+C,
+/// isn't for it. On Windows it gets a console that nobody sees.
+pub fn on_its_own(command: &mut Command) {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(command, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(command, windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
 }
 
 /// What a keeper prints once its program runs. Anything else is why it doesn't.

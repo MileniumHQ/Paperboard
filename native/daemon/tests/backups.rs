@@ -1,5 +1,4 @@
 //! What a panel asks for with its backups.
-#![cfg(unix)]
 mod common;
 
 use std::{fs, path::Path};

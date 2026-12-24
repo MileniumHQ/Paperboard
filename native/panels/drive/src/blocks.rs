@@ -361,7 +361,7 @@ impl Drive {
                 let kind = if id == "eject-disk" { Kind::Disk } else { Kind::Folder };
                 let none = || if kind == Kind::Disk { problem("noDiskAt").with("folder", &folder) } else { problem("folderNotLinked").of(&folder) };
                 // quiet: one that isn't here now goes by its path alone
-                let real = fs::canonicalize(&folder).map(|real| folders::shown(&real)).unwrap_or_default();
+                let real = folders::real(Path::new(&folder)).map(|real| folders::shown(&real)).unwrap_or_default();
                 let found = self.own.state().places.into_iter().find(|own| own.kind == kind && [&folder, &real].contains(&&own.location));
                 let place = found.ok_or_else(none)?.id;
                 if kind == Kind::Disk { To::Eject { place } } else { To::Unlink { place } }.into()

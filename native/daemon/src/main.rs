@@ -15,12 +15,8 @@ mod web;
 use std::{env, fs, io, path::PathBuf, process::ExitCode};
 
 use anyhow::{Context, Result, bail};
-use paper::{Control, Frame, FrameKind, PROTOCOL, link, place};
-use tokio::{
-    net::UnixListener,
-    signal::unix::{SignalKind, signal},
-    task::LocalSet,
-};
+use paper::{Control, Frame, FrameKind, PROTOCOL, link, local::Listener, place};
+use tokio::task::LocalSet;
 
 #[derive(Debug)]
 struct OlderRuns(String);
@@ -88,14 +84,10 @@ async fn run() -> Result<()> {
         _ => {}
     }
     packages::clear(&home.join("packages")).context("can't clear away unfinished packages")?;
-    let listener = listen(&socket).with_context(|| format!("can't listen on {}", socket.display()))?;
+    let mut listener = Listener::bind(&socket).with_context(|| format!("can't listen on {}", socket.display()))?;
 
-    let (mut terminate, mut interrupt) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
-    let stop = async {
-        tokio::select! { _ = terminate.recv() => {}, _ = interrupt.recv() => {} }
-    };
-    let ended = hub::serve(home, panels::find(&folder)?, with_app, listener, stop).await;
-    fs::remove_file(&socket)?;
+    let ended = hub::serve(home, panels::find(&folder)?, with_app, &mut listener, asked_to_end()?).await;
+    listener.close()?;
     ended
 }
 
@@ -119,16 +111,22 @@ async fn page() -> Result<()> {
     bail!("Paperboard stopped")
 }
 
-/// Only this person's programs may connect. The socket is made inside a private folder and moved
-/// out, so it's never open to others, not even for a moment.
-fn listen(socket: &std::path::Path) -> Result<UnixListener> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-    let private = socket.with_extension(format!("{}", std::process::id()));
-    fs::DirBuilder::new().mode(0o700).create(&private)?;
-    let made = private.join("s");
-    let listener = UnixListener::bind(&made)?;
-    fs::set_permissions(&made, fs::Permissions::from_mode(0o600))?;
-    fs::rename(&made, socket)?;
-    fs::remove_dir(&private)?;
-    Ok(listener)
+/// Finishes once the computer or the person at its keyboard wants this to end.
+fn asked_to_end() -> io::Result<impl Future<Output = ()>> {
+    #[cfg(unix)]
+    let (mut one, mut other) = {
+        use tokio::signal::unix::{SignalKind, signal};
+        (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?)
+    };
+    #[cfg(windows)]
+    let (mut one, mut other, mut closed, mut left, mut off) = {
+        use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close, ctrl_logoff, ctrl_shutdown};
+        (ctrl_c()?, ctrl_break()?, ctrl_close()?, ctrl_logoff()?, ctrl_shutdown()?)
+    };
+    Ok(async move {
+        #[cfg(unix)]
+        tokio::select! { _ = one.recv() => {}, _ = other.recv() => {} }
+        #[cfg(windows)]
+        tokio::select! { _ = one.recv() => {}, _ = other.recv() => {}, _ = closed.recv() => {}, _ = left.recv() => {}, _ = off.recv() => {} }
+    })
 }

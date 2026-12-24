@@ -2,14 +2,14 @@
 //!
 //! | bytes | |
 //! |---|---|
-//! | 4 | length of what follows, little endian |
+//! | 4 | length of what follows, little endian; 0 when nothing more comes |
 //! | 1 | kind |
 //! | 8 | view ID, 0 for control |
 //! | rest | JSON, or for a stream its number (4 bytes) and then its bytes |
 use std::io;
 
 use serde::{Serialize, de::DeserializeOwned};
-use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// The largest frame anyone may send. Anything bigger travels as a stream.
 pub const MAX_FRAME: usize = 16 * 1024 * 1024;
@@ -61,10 +61,17 @@ impl Frame {
         out.extend(&self.body);
     }
 
-    /// The next frame, or `None` when the other side has closed the connection.
+    /// Says that nothing more comes. Not everything that carries frames can close in one direction.
+    pub async fn end(to: &mut (impl AsyncWrite + Unpin)) -> io::Result<()> {
+        to.write_all(&0u32.to_le_bytes()).await?;
+        to.shutdown().await
+    }
+
+    /// The next frame, or `None` when the other side is done or gone.
     pub async fn read(from: &mut (impl AsyncRead + Unpin)) -> io::Result<Option<Self>> {
         let bad = |why: &str| io::Error::new(io::ErrorKind::InvalidData, why);
         let length = match from.read_u32_le().await {
+            Ok(0) => return Ok(None),
             Ok(length) => length as usize,
             Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
             Err(error) => return Err(error),
