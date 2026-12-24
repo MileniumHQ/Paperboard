@@ -693,3 +693,217 @@ Flows name these ids, so they must stay:
 `result` is a value flows compare, so it stays in English: `Exit 0`, `Stopped`, `Timed out`, `Not run yet`, `Running`, or an error (T/src/blocks.ts:407-464).
 
 The manifest declares one widget, `pinned-command`, size `2x1`, with the option `command`, whose choices are the saved commands.
+
+## 8. Panels, packages and updates
+
+### The manifest, `panels/<id>/manifest.json` **PANEL** (D/panels/panelManifest.ts:29-115)
+
+| Field | Rule |
+|---|---|
+| `id` | must equal the folder and the registry's id |
+| `name` (or `title`) | text, at most 128 |
+| `description` | at most 2,048 |
+| `version` | at most 32 |
+| `publisher` (or `author`) | at most 128 |
+| `icon` | at most 256 |
+| `base` | the page, relative, no `..`, at most 256; default `./dist/index.html` |
+| `service` | the service's module, same rules; without it the panel has no service |
+| `minPaperboard` | `1.2.3` form; an older Paperboard refuses the panel |
+| `autostart` | true or false |
+| `widgets`, `endpoints`, `languages` | below |
+
+Unknown fields are dropped. `unlisted` and `store` (`about`, `screenshots`, `services`) are for the registry only.
+
+- **Panel id:** `^[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*$`, at most 128. Reserved: `library`, `settings`, `landing`, `app-settings`, `crane_version`, `default`, and `shell-*`.
+- **Widgets** (P/widgetManifest.ts): at most 8 of `{id, name, description, sizes, options}`, shown from `dist/widget.html`. `id` is `^[a-z0-9][a-z0-9-]{0,31}$`; name 64, description 256; sizes are 1 to 4 texts such as `"2x1"`, at most `4x4`, the first being the default; at most 2 options `{id, label}`. **DISK** for ids and option values: Home stores them.
+- **Endpoints** (P/endpointManifest.ts): at most 32 of `{id, name, url}`. `https`, or `http` on loopback; no sign-in, query, hash or trailing slash.
+- **Languages** (P/panelLanguages.ts): `{"es-419":{"name","description","widgets":{"<id>":{"name","description","options":{"<id>":"label"}}}}}`. All optional.
+
+### Serving a panel **PANEL** (D/server/http.ts:142-237)
+
+`GET /panel/<id>/<path>` with the host token as bearer. It answers with a weak ETag `W/"<size>-<mtime>"` (both base 36), `Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`, and the content policy of D/panels/panelNet.ts with `frame-ancestors 'none'`. A page is reached at `panel://<computer id>.<panel id>/<path>` in the app.
+
+The daemon's other HTTP routes: `/health` (`{"status":"ok","service":"papercrane","version":"0.5.0"}`, no sign-in; **PEER**), `/dav/session` and `/dav/…` (WebDAV; **PEER** for backups, section 9), `/panel-files/…`, the block-file route, the MCP route, and the local Cloud prefix. A wrong host gets 421, a malformed path 400.
+
+### The registry
+
+Base `https://origami.ariapis.com`. A record is read within 10 s and 256 KiB. Errors are `{"error":"…"}`. Requests carry `User-Agent: MileniumHQ/Paperboard/0.5.0 (+https://paperboard.dev)`.
+
+| `GET` | Answers |
+|---|---|
+| `/panels/index.json` | every listed panel |
+| `/panel/<id>.json` | `{id, name, version, sha256, signature, manifest?}` |
+| `/panel/<id>/download` | the `.tar.gz` |
+| `/package/<name>.json` | `{version, platforms:{"linux-x64":{url, sha256, sha1?, layout? or recipe?, signature}}}` |
+| `/package/index.json` | every package |
+| `/paperdl/crane/index.json` | `{"linux-x64":{version, sha256, signature, downloadUrl?}}` |
+| `/paperdl/crane/<platform>/download` | the server's `.tar.gz` |
+
+Platforms are `linux`, `macos` or `windows` with `-x64` or `-arm64`.
+
+**Signatures** (packages/release/src/signature.ts): base64 Ed25519 over the UTF-8 text `paperboard-release-v1\n<kind>\n<fields, one per line>`, without a newline at the end.
+
+| Kind | Fields |
+|---|---|
+| `panel` | id, version, sha256 |
+| `package` | name, version, platform, sha256, and the recipe's digest when it has one |
+| `crane` | version, sha256 of the archive |
+| `app` | version, file name, sha512 in base64 |
+
+The public key is the PEM body `MCowBQYDK2VwAyEAnPZxRUXmI+YzHGY7gJrpx4R+6+Q0nWQxQ9crtJjdxF8=`. The record is trusted only with a good signature.
+
+**Versions** compare number by number between dots. An older version is refused unless asked for; the same version with another sha256 is refused.
+
+### Installing a panel (D/engine/panels.ts:314-447)
+
+The archive, `<id>-<version>.tar.gz` (P/pack.ts), holds `manifest.json`, `dist/`, the base folder, and `branding/` or `icon.png`, perhaps inside one wrapper folder.
+
+1. Read and check the record; refuse a panel that needs a newer Paperboard.
+2. Download to `panels/<id>.tmp-<ms>.tar.gz` while hashing: at most 2 GiB, 45 s without a byte, 30 min in all.
+3. Unpack to `panels/<id>.staging-<ms>`: at most 100,000 entries, 4 GiB, 1,024 deep. Drop a lone wrapper folder.
+4. The manifest's id and version must match the record.
+5. Stop the service and the panel's workloads, park the old folder, move the new one in, start it and wait until it is ready.
+6. If that fails, put the old folder back and start it.
+
+A **symlink** in `panels/` is a panel linked from a working tree, for development. Installing over it is refused. **DISK**: people who make panels have these.
+
+Uninstalling keeps the panel's data unless asked to delete it.
+
+### Packages (runtimes such as Java) **DISK**, **PANEL** (D/engine/packages.ts)
+
+They live in `packages/<name>/`, with programs in `bin/`. An archive is described in one of two ways:
+
+- `layout`: `wrapped` (one folder around it, the default), `root`, or `bin` (it holds programs only).
+- `recipe`: `{"unpack":"zip|tar|tar.xz|dmg|msi|file","take":{"bin/java":"path/in/archive"}}`, 1 to 16 takes. `file` takes the download itself. Its digest is the SHA-256 hex of `JSON.stringify([unpack, entries of take, sorted])` (packages/release/src/recipe.ts).
+
+A package in use is replaced only when no workload runs from it. Packages can be downloaded again, so a rewrite may start over, but not while a running supervisor's program is in the old folder.
+
+### How the rewrite reaches a v0.5 server **DISK**
+
+This path must work, or servers without a screen stay on v0.5. It runs at start and every 6 hours, on Linux and macOS, only in the compiled server (D/packages/selfUpdate.ts, craneUpdate.ts).
+
+1. It reads `/paperdl/crane/index.json` and checks the signature.
+2. It downloads a `.tar.gz` that must hold a file named `papercrane-<platform>`.
+3. It runs `<new> --version`. **The new program must print exactly the version, and exit 0, within 30 s**, on every computer v0.5 runs on.
+4. It writes `<executable>.update/state.json` (`{version, binarySha256}`), parks the old program as `<executable>.update/previous`, and renames the new one into place.
+5. It exits with code 75 and the service manager starts the new one.
+
+The new program must then delete `<executable>.update`, once its own version and SHA-256 match `state.json`. While the folder is there, v0.5's code refuses the next update.
+
+The desktop app updates with electron-updater from `https://i.paperboard.dev/pb/latest*.yml` (app id `dev.paperboard.paperboard`), or by package on Linux. The same feed has to offer the rewrite in a form that updater can install *(inferred)*.
+
+### The command line that installed services keep **DISK**
+
+`install-service` wrote the command line into the service, so it never changes by itself: `papercrane --headless`, perhaps with `--port N`, `--host H`, `--data-dir D`, and on Windows `--exit-with-parent`.
+
+| System | Where |
+|---|---|
+| Linux | `~/.config/systemd/user/<name>.service` or `/etc/systemd/system/<name>.service`: `Restart=on-failure`, `RestartSec=5`, `KillMode=process`, `OOMPolicy=continue` |
+| macOS | `~/Library/LaunchAgents/dev.paperboard.<name>.plist` or `/Library/LaunchDaemons/…`: `KeepAlive` unless it ended well, `AbandonProcessGroup` |
+| Windows | a scheduled task, and a firewall rule |
+
+`<name>` is `papercrane` unless chosen. A stop must stop only the daemon: workloads go on, and the next daemon adopts them.
+
+Commands people and scripts use: `pair`, `status`, `identify`, `closeall` (each with `--json`), `mcp`, `cloud link`, `install-service`, `uninstall-service`, all with `--data-dir`. Exit codes (D/cli/cli.ts:19-32): 0 done, 1 failed, 2 wrong command line, 3 no daemon runs, 75 restart me, 130 interrupted.
+
+## 9. Backups
+
+**DISK** for reading: a backup is what people have when all else is lost. **PEER** for writing: several computers share a location, and v0.5 reads what the rewrite puts there.
+
+> **Keep writing format 3 while a v0.5 computer uses the location.** v0.5 refuses to list a target's backups at all when it finds one record it can't read, and then it can't make new ones there either (D/backups/catalog.ts:100-121, service.ts:257-259). A new format needs new file names, which v0.5 passes over: it looks only at names that match the pattern below.
+
+### Files at a location (D/backups/catalog.ts:1-45)
+
+```
+<panel id>/<target or _panel>/<id>.json         the record, written last
+<panel id>/<target or _panel>/<id>.pblist       the list of files
+<panel id>/<target or _panel>/<id>.pbbackup     the archive's first part
+<panel id>/<target or _panel>/<id>.2.pbbackup   the next, and so on
+```
+
+- `id` is `YYYYMMDD-HHMMSS-<6 hex>` in UTC, so ids sort by time.
+- A target is the panel's own name for a thing, such as a server's id: `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`.
+- Characters outside `A-Za-z0-9_.-` in a panel id become `_` in the folder's name.
+- A backup exists once its record does. A file is never written twice. Nothing is encrypted by Paperboard.
+
+**The record** (at most 1 MiB):
+
+```json
+{"format":3,"id":"20261214-031500-a1b2c3","panelId":"dev.paperboard.gameserver","target":"s1",
+ "createdAt":"2026-12-14T03:15:09.120Z","size":734003200,"sha256":"<hex, of the .pblist file>",
+ "panelVersion":"0.5.0","label":null,"root":null,"paths":["servers/s1"],"exclude":["servers/s1/cache"],
+ "added":1048576,"needs":["20261213-031500-d4e5f6"],
+ "computer":{"id":"c-…","name":"Desk"},"name":"Survival"}
+```
+
+- `size` counts all its files, `added` those packed this time. `needs` names at most 50 earlier backups whose archives hold the rest.
+- `paths` and `exclude` have at most 64 entries each: relative, `/` between names, at most 1,024 characters, none empty, `.` or `..`. `[""]` is the whole storage. No path is inside another.
+- `root` is null, or a folder on that computer that isn't the panel's. Such a backup is never restored in place, only copied out.
+
+**The list** is gzipped JSON, at most 64 MiB (256 MiB unzipped) (D/backups/list.ts:46-103):
+
+```json
+{"format":3,"scannedAt":1765682100000,"data":{"any":"JSON"},
+ "archives":[{"id":"20261214-031500-a1b2c3","bytes":1048576,"parts":[{"size":734121,"sha256":"…"}],"sections":[0]}],
+ "folders":["servers/s1/world"],
+ "files":[["servers/s1/world/level.dat",2048,1765682000000.5,1765682000000.5,420,"<sha256>",0,0]]}
+```
+
+A file's row is path, size, mtime, ctime (ms, may have a fraction), mode, SHA-256, index into `archives`, index into that archive's `sections`. `data` is the panel's own JSON, at most 16 MiB. At most 500,000 files.
+
+**The archive** is a tar of the new files, each under `files/`, with pax headers where needed. It is gzipped in sections: a new gzip member begins with the first file after 4 MiB, and `sections` holds where each starts, so one file can be read without the rest. Put together, the parts are a valid `.tar.gz`. A part is at most 64 MiB. Links are never stored.
+
+**Format 2**, from before v0.5, has no list: a record with `format: 2` and one `.pbbackup` of up to 5 GiB, a `.tar.gz` of `data.json` and `files/…`. `sha256` and `size` are the archive's. Read it; never write it.
+
+### Making and removing one
+
+1. Ask the panel (`before-backup`), copy the files while it waits, then tell it (`after-backup`), also when copying failed.
+2. A file is unchanged when its size, mtime and ctime are, and both times are more than 2.5 s older than the last `scannedAt`; else its contents are compared. An archive less than half used is leaned on no more.
+3. Put the parts, then the list. Look at the location again: every needed archive must still be whole. Then put the record.
+4. To remove one: the record first, then the list, then each archive that no other record and no list without a record needs.
+5. Files without a record go after 7 days.
+
+Steps 3 and 4 are how two computers share a location without a lock. **PEER**: keep that order.
+
+A restore checks every part and every file against the list, refuses a backup from a newer version of the panel, asks `before-restore` (which may answer other paths), swaps the files in, and tells `after-restore`; when that fails, the old files go back.
+
+### An interrupted restore, `backups/.work/restore-<uuid>/` **DISK** (D/backups/restore.ts)
+
+`journal.json` is `{"panelId","units":[{"path","existed"}],"exclude":[…]}` and `parked/` holds the originals. While the journal exists, the restore isn't finished: at start, before any service runs, put each parked unit back, last first, and delete a unit that didn't exist before. Excluded paths that went back to the live folder go into the original first. Then delete the journal, then the folder. Everything else in `.work` is left over. **Do this on the first run**, or an update during a restore leaves a panel half swapped.
+
+### Locations
+
+`backups/destinations.json` † (D/backups/config.ts):
+
+```json
+{"version":1,"destinations":[],"panels":{"dev.paperboard.gameserver":"local"},
+ "targets":{"dev.paperboard.gameserver":{"s1":"d-0123456789ab"}},"held":{"d-0123456789ab":"<rev>"}}
+```
+
+- `panels` says where a panel's backups go, `targets` where one target's do. `destinations` holds locations from before v0.5 that aren't in the shared list yet; `held` says which `rev` of a location's sign-in this computer has.
+- Location ids: `local` (this computer's `backups/panels/`), `c-<16 hex>` (a paired computer), `d-<12 hex>` (added). At most 16 added.
+
+An added location is a line in the shared list (section 5), `{id, label, rev, kind, …}` with a label of at most 60. What signs in to it is in the vault, owner `shell-backups`, named `<location id>.<name>`.
+
+| `kind` | Settings | Vault | Files are at |
+|---|---|---|---|
+| `device` | `device:{computer, driveId}` | none | `.paperboard-ext/backups/` on the drive whose `.paperboard-ext/id` is `driveId` (32 hex) |
+| `s3` | `s3:{endpoint, region, bucket, prefix, accessKeyId, pathStyle}` | `secret-key` | `<prefix>/<name>`, signature version 4 with `UNSIGNED-PAYLOAD` for uploads |
+| `gdrive` | `drive:{clientId, folderId}` | `client-secret`, `refresh-token` | the folder `folderId`; the file's name is its **whole** path, slashes included |
+| `onedrive` | `oneDrive:{clientId, driveId}` | `refresh-token`, replaced at each use | `/me/drive/special/approot:/<name>` |
+| `dropbox` | `dropbox:{clientId, accountId}` | `refresh-token` | `/Paperboard Backups/<name>` in the app's folder |
+
+In Google Drive, a format 2 backup is one file `<id>.pbbackup` with `appProperties.pbFormat` = `"2"` and the record as its description (D/backups/driveStore.ts:52-81).
+
+The sign-ins belong to Paperboard's own app registrations. A rewrite must use the same client ids, or everyone signs in again; Google and Dropbox also show an app only its own files.
+
+### Between computers **PEER**
+
+| Action | Params | Answer |
+|---|---|---|
+| `backup:stored` | `{prefix}` | `{files:[{name,size}], available}` |
+| `backup:stored-folder` | `{name}` | makes the folder the next upload goes in |
+| `backup:stored-remove` | `{name}` | removes one file |
+| `backup:location-secrets` | `{locationId}` | `{rev, secrets:{"refresh-token":"…"}}` |
+
+The files themselves travel as `PUT` and `GET https://<computer>/dav/backups/panels/<name>`, pinned TLS, with the peer token as bearer (D/backups/peerStore.ts).
