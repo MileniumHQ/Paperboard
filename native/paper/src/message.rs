@@ -56,6 +56,9 @@ pub enum Control {
     Page {
         address: String,
     },
+    /// From an app on the daemon's own socket: ends the daemon, and every panel with it. What they left
+    /// with keepers goes on.
+    End,
     Panels {
         panels: Vec<PanelInfo>,
     },

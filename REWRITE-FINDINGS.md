@@ -436,7 +436,7 @@ What each part is for, what it costs, and the smallest thing that does the same 
 
 ### `install-service`
 - **Could go:** named services, `--run-as`, and system and user scope on every platform. Few people run two servers on one computer.
-- **Smallest design:** one service per computer, three templates, one command to add and one to remove. **Keep** removing what v0.5 installed.
+- **Smallest design:** three templates, each a file and the few commands around it, and one way to add and to remove them. The rewrite kept names and `--run-as`, which cost little that way, in 560 lines instead of 830. On Windows most of the rest went once the daemon could be asked to end over its own socket: v0.5 asks Task Scheduler for its process through PowerShell instead.
 
 ### Terminal
 - **Could go:** the copies of saved commands kept in files for older versions, with 13 pieces of old-version code, and one of the three histories (finding 19).

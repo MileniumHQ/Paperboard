@@ -264,7 +264,7 @@ struct Offered {
 
 impl Paperboard {
     async fn connect(computer: &str) -> Result<Self> {
-        let home = place::home().context("Neither PAPERBOARD_DIR nor a home folder is set.")?;
+        let home = place::home()?;
         let (sender, mut reader) =
             link::connect(&place::socket(&home)).await.map_err(|_| anyhow!("Paperboard isn't running on this computer. Open it, then try again."))?;
         let (forward, frames) = mpsc::unbounded_channel();

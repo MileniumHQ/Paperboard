@@ -160,6 +160,10 @@ is the normal case, and the one on the same computer is a fast version of it.
   borders mean nothing. The Cloud relay will carry the same bytes, encrypted from end to end, so it
   never needs to know what a view is. Trust stays with the two computers, as in v0.5.
 
+**Commands** such as `papercrane status`, `pair` and `closeall` are apps too: they connect to the daemon's socket, and say
+and hear what the window does (`daemon/src/running.rs`). `Control::End` ends the daemon in the same way on every system,
+since on Windows a program that has no window can't be asked to.
+
 **The browser on this computer** works today. `papercrane web` prints an address with a pass that's
 new each time the daemon starts. Nothing listens until someone asks for it. The page drops the pass
 from the address bar, and the server refuses requests that name another host or come from another

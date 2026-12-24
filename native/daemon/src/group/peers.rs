@@ -66,6 +66,7 @@ struct Inner {
     shared: RefCell<Shared>,
     hub: UnboundedSender<Event>,
     acceptor: TlsAcceptor,
+    chosen: Chosen,
     /// `local/network.json`, which holds the port.
     file: PathBuf,
     /// Where backups are kept, also those of other computers.
@@ -109,6 +110,24 @@ struct Network {
     nearby: bool,
 }
 
+/// What was chosen for this run, instead of what's in the file.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Chosen {
+    pub port: Option<u16>,
+    /// The only address it can be reached at.
+    pub host: Option<IpAddr>,
+}
+
+impl Chosen {
+    fn address(&self) -> Option<String> {
+        match self.host.filter(|host| !host.is_unspecified()) {
+            Some(IpAddr::V6(host)) => Some(format!("[{host}]")),
+            Some(host) => Some(host.to_string()),
+            None => address(),
+        }
+    }
+}
+
 fn yes() -> bool {
     true
 }
@@ -124,13 +143,14 @@ enum Caller {
 
 impl Peers {
     /// `home` is Paperboard's folder.
-    pub fn start(home: &Path, hub: UnboundedSender<Event>) -> Result<Self> {
+    pub fn start(home: &Path, chosen: Chosen, hub: UnboundedSender<Event>) -> Result<Self> {
         let local = home.join("local");
         let group = Group::load(&local, here())?;
         let acceptor = tls::acceptor(group.identity())?;
         let own = Self(Rc::new(Inner {
             acceptor,
             hub,
+            chosen,
             file: local.join("network.json"),
             backups: home.join("backups"),
             port: RefCell::default(),
@@ -158,7 +178,14 @@ impl Peers {
 
     pub fn own(&self) -> ComputerInfo {
         let group = self.0.group.borrow();
-        ComputerInfo { id: group.id(), name: group.name(), icon: group.icon(), address: address().unwrap_or_default(), online: true, trouble: None }
+        ComputerInfo {
+            id: group.id(),
+            name: group.name(),
+            icon: group.icon(),
+            address: self.0.chosen.address().unwrap_or_default(),
+            online: true,
+            trouble: None,
+        }
     }
 
     pub fn others(&self) -> Vec<ComputerInfo> {
@@ -178,7 +205,7 @@ impl Peers {
     pub fn pairing(&self) -> Control {
         let shown = |code: &Code| {
             let port = self.0.port.borrow().as_ref().map_or(PORT, |(port, _)| *port);
-            let address = address().unwrap_or_default();
+            let address = self.0.chosen.address().unwrap_or_default();
             let until = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default() + code.left();
             ShownCode {
                 digits: code.digits.clone(),
@@ -248,6 +275,7 @@ impl Peers {
         let mut announced = self.0.announced.borrow_mut();
         if let Some(port) = port
             && announced.is_none()
+            && !self.0.chosen.host.is_some_and(|host| host.is_loopback())
             && self.network()?.nearby
         {
             match Announced::start(&self.0.group.borrow(), port) {
@@ -678,7 +706,8 @@ impl Peers {
     }
 
     fn network(&self) -> Result<Network> {
-        Ok(store::load(&self.0.file)?.unwrap_or(Network { port: PORT, nearby: true }))
+        let kept = store::load(&self.0.file)?.unwrap_or(Network { port: PORT, nearby: true });
+        Ok(Network { port: self.0.chosen.port.unwrap_or(kept.port), ..kept })
     }
 
     fn close_unused(&self) {
@@ -699,9 +728,9 @@ impl Peers {
         }
         let network = self.network()?;
         let wanted = network.port;
-        let listener = listen(wanted).or_else(|error| {
+        let listener = listen(self.0.chosen.host, wanted).or_else(|error| {
             eprintln!("papercrane: port {wanted} is taken, so other computers get another: {error}");
-            listen(0)
+            listen(self.0.chosen.host, 0)
         });
         let listener = TcpListener::from_std(listener.context("other computers can't reach this one")?)?;
         let port = listener.local_addr()?.port();
@@ -969,8 +998,8 @@ fn place_in(address: &str) -> Option<(String, u16)> {
     fits.then(|| (host.into(), port))
 }
 
-/// On every network this computer is on, over IPv6 and IPv4.
-fn listen(port: u16) -> std::io::Result<StdListener> {
+/// At this address, or on every network this computer is on, over IPv6 and IPv4.
+fn listen(host: Option<IpAddr>, port: u16) -> std::io::Result<StdListener> {
     let bind = |domain, address: SocketAddr| -> std::io::Result<StdListener> {
         let socket = Socket::new(domain, Type::STREAM, Some(Protocol::TCP))?;
         if domain == Domain::IPV6 {
@@ -984,6 +1013,9 @@ fn listen(port: u16) -> std::io::Result<StdListener> {
         socket.listen(128)?;
         Ok(StdListener::from(socket))
     };
+    if let Some(host) = host.filter(|host| !host.is_unspecified()) {
+        return bind(if host.is_ipv4() { Domain::IPV4 } else { Domain::IPV6 }, (host, port).into());
+    }
     let both = bind(Domain::IPV6, (std::net::Ipv6Addr::UNSPECIFIED, port).into());
     match both {
         Err(error) if error.kind() != std::io::ErrorKind::AddrInUse => bind(Domain::IPV4, (std::net::Ipv4Addr::UNSPECIFIED, port).into()),

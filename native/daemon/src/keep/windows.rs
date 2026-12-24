@@ -28,13 +28,13 @@ use windows_sys::Win32::{
         Threading::{
             CreateProcessW, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetExitCodeProcess, GetProcessTimes, INFINITE,
             InitializeProcThreadAttributeList, OpenProcess, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, PROCESS_NAME_WIN32,
-            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess,
-            UpdateProcThreadAttribute, WaitForSingleObject,
+            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, QueryFullProcessImageNameW, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+            TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
         },
     },
 };
 
-use super::Started;
+use super::{Started, as_word};
 
 /// How often what a program starts while it's made to end is looked for again.
 const SWEEPS: usize = 20;
@@ -102,6 +102,30 @@ impl Held {
             eprintln!("a program couldn't be ended: {error}");
         }
     }
+}
+
+/// Finishes once the program that started this one has ended.
+pub fn parent() -> Result<impl Future<Output = ()>> {
+    let own = sysinfo::get_current_pid().map_err(anyhow::Error::msg)?;
+    let mut all = sysinfo::System::new();
+    all.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[own]));
+    let parent = all.process(own).and_then(sysinfo::Process::parent).context("nothing started this")?;
+    // SAFETY: what it returns is this process's own, once it's checked
+    let parent = unsafe {
+        let parent = OpenProcess(PROCESS_SYNCHRONIZE, 0, parent.as_u32());
+        done((!parent.is_null()).into())?;
+        OwnedHandle::from_raw_handle(parent)
+    };
+    let (ended, mut hear) = tokio::sync::mpsc::unbounded_channel::<()>();
+    thread::Builder::new().name("parent".into()).spawn(move || {
+        // SAFETY: the handle is open for as long as this waits
+        unsafe { WaitForSingleObject(parent.as_raw_handle(), INFINITE) };
+        drop(ended);
+    })?;
+    // Nothing is said: that the other end is gone says it
+    Ok(async move {
+        hear.recv().await;
+    })
 }
 
 /// Finishes once the computer wants this keeper to end.
@@ -310,34 +334,11 @@ fn wait(process: &OwnedHandle) -> u32 {
     code
 }
 
-/// A program and what it's given in one line, as Windows wants it. Programs take it apart again
-/// with the rules that this follows.
+/// A program and what it's given in one line, as Windows wants it.
 fn command_line(program: &[String]) -> Result<Vec<u16>> {
     ensure!(program.iter().all(|piece| !piece.contains('\0')) && !program[0].contains('"'), "its name or what it's given isn't text");
     let mut line = format!("\"{}\"", program[0]);
-    for piece in &program[1..] {
-        line.push(' ');
-        if !piece.is_empty() && !piece.contains([' ', '\t', '\n', '\u{b}', '"']) {
-            line.push_str(piece);
-            continue;
-        }
-        line.push('"');
-        let mut slashes = 0;
-        for letter in piece.chars() {
-            match letter {
-                '\\' => slashes += 1,
-                // Before a quote, each of them counts for half
-                '"' => line.extend(std::iter::repeat_n('\\', slashes + 1)),
-                _ => {}
-            }
-            if letter != '\\' {
-                slashes = 0;
-            }
-            line.push(letter);
-        }
-        line.extend(std::iter::repeat_n('\\', slashes));
-        line.push('"');
-    }
+    program[1..].iter().for_each(|word| line.extend([" ", &as_word(word)]));
     Ok(OsStr::new(&line).encode_wide().chain([0]).collect())
 }
 

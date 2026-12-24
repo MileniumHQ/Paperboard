@@ -35,7 +35,7 @@ enum After {
 
 /// Where files are that were opened with something else.
 fn opened() -> io::Result<PathBuf> {
-    Ok(place::home().ok_or(io::ErrorKind::NotFound)?.join("local").join("opened"))
+    Ok(place::home()?.join("local").join("opened"))
 }
 
 /// Takes away what was opened before the app started this time.

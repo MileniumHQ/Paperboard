@@ -12,10 +12,10 @@ use paper::place;
 
 fn main() {
     paper::end_on_mistakes();
-    let Some(home) = place::home() else {
-        eprintln!("paperboard: neither PAPERBOARD_DIR nor a home folder is set");
+    let home = place::home().unwrap_or_else(|error| {
+        eprintln!("paperboard: {error}");
         std::process::exit(1);
-    };
+    });
     gpui_platform::application().run(move |cx| {
         if let Err(error) = paperui::init(cx) {
             eprintln!("paperboard: its fonts can't be read: {error:#}");

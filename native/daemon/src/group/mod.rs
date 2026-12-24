@@ -15,7 +15,7 @@ mod v05;
 
 pub use door::{hex, random, same};
 pub use files::{Far, Way};
-pub use peers::Peers;
+pub use peers::{Chosen, Peers};
 pub use v05::trouble;
 
 #[cfg(test)]

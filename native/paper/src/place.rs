@@ -1,8 +1,13 @@
 //! Where Paperboard keeps things on this computer.
 use std::{
-    env, fs,
+    env,
+    ffi::OsString,
+    fmt::Display,
+    fs, io,
     path::{Path, PathBuf},
 };
+
+use serde::Deserialize;
 
 /// What a panel is started with: the socket to connect to, its one-time token, and the folder it
 /// keeps its data in.
@@ -21,12 +26,41 @@ pub const WITH_APP_VAR: &str = "PAPERBOARD_WITH_APP";
 /// What the daemon exits with when one from before v0.6 has its folder open.
 pub const OLDER_RUNS: u8 = 3;
 
-/// Paperboard's own folder: `PAPERBOARD_DIR`, or `.paperboard` at home.
-pub fn home() -> Option<PathBuf> {
+/// Paperboard's own folder: `PAPERBOARD_DIR`, or this account's.
+pub fn home() -> io::Result<PathBuf> {
     match env::var_os("PAPERBOARD_DIR") {
-        Some(dir) if !dir.is_empty() => Some(dir.into()),
-        _ => env::home_dir().map(|home| home.join(".paperboard")),
+        Some(dir) if !dir.is_empty() => Ok(dir.into()),
+        _ => home_of(&env::home_dir().ok_or_else(|| io::Error::other("this account has no home folder"))?, |name| env::var_os(name)),
     }
+}
+
+/// The one of the account whose home folder this is: `.paperboard` in it, or where Settings moved it.
+/// `var` is that account's environment.
+pub fn home_of(home: &Path, var: impl Fn(&str) -> Option<OsString>) -> io::Result<PathBuf> {
+    let (name, usual) = if cfg!(windows) {
+        ("APPDATA", "AppData/Roaming")
+    } else if cfg!(target_os = "macos") {
+        ("", "Library/Application Support")
+    } else {
+        ("XDG_CONFIG_HOME", ".config")
+    };
+    let settings = var(name).filter(|folder| !folder.is_empty()).map_or_else(|| home.join(usual), PathBuf::from);
+    let moved = settings.join("Paperboard").join("location.json");
+    let wrong = |why: &dyn Display| io::Error::other(format!("{} doesn't say where Paperboard's files are: {why}", moved.display()));
+    match fs::read(&moved) {
+        Ok(said) => {
+            let Location { dir } = serde_json::from_slice(&said).map_err(|error| wrong(&error))?;
+            // Never looked for in a place that depends on where this was started
+            if dir.is_absolute() { Ok(dir) } else { Err(wrong(&"it isn't a full path")) }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(home.join(".paperboard")),
+        Err(error) => Err(wrong(&error)),
+    }
+}
+
+#[derive(Deserialize)]
+struct Location {
+    dir: PathBuf,
 }
 
 /// The daemon's socket. v0.5 keeps its own in the same folder, under other names.
@@ -67,6 +101,25 @@ fn name_of(path: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_that_was_moved_is_found() {
+        let home = tempfile::tempdir().unwrap();
+        let settings = home.path().join("settings");
+        let find = || home_of(home.path(), |_| (!cfg!(target_os = "macos")).then(|| settings.clone().into()));
+        let settings = if cfg!(target_os = "macos") { home.path().join("Library/Application Support") } else { settings.clone() };
+        assert_eq!(find().unwrap(), home.path().join(".paperboard"));
+        fs::create_dir_all(settings.join("Paperboard")).unwrap();
+        let say = |text: String| fs::write(settings.join("Paperboard/location.json"), text).unwrap();
+        let moved = home.path().join("other");
+        say(serde_json::json!({ "dir": moved, "moveTo": home.path() }).to_string());
+        assert_eq!(find().unwrap(), moved);
+        // An empty Paperboard in the usual place would look as if everything was lost
+        for wrong in ["", "{}", r#"{"dir":"other"}"#] {
+            say(wrong.into());
+            find().unwrap_err();
+        }
+    }
 
     #[test]
     fn a_deep_folder_still_has_a_socket() {

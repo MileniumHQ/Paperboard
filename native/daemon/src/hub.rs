@@ -25,7 +25,7 @@ use tokio::{
 use crate::{
     backups::{Asker, Service},
     endpoints,
-    group::{Peers, random, same, trouble},
+    group::{Chosen, Peers, random, same, trouble},
     own_blocks::OwnBlocks,
     packages,
     panels::{self, Panel},
@@ -64,6 +64,8 @@ pub enum Event {
     Ended(usize, u64),
     TooSlow(usize, u64),
     Alone(u64),
+    /// Someone asked for that.
+    End,
     /// An app that was away for the nth time didn't come back.
     Forgotten(AppId, u64),
     /// Something about the group of computers changed.
@@ -236,9 +238,9 @@ pub struct Hub {
 }
 
 /// Runs until `stop` resolves, or the last app is gone when `with_app`.
-pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: &mut Listener, stop: impl Future<Output = ()>) -> Result<()> {
+pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, network: Chosen, listener: &mut Listener, stop: impl Future<Output = ()>) -> Result<()> {
     let (events, mut happened) = mpsc::unbounded_channel();
-    let peers = Peers::start(&home, events.clone())?;
+    let peers = Peers::start(&home, network, events.clone())?;
     let backups = Service::start(&home, peers.clone(), events.clone()).context("can't make backups")?;
     let stay: Option<BTreeSet<String>> = store::load(&home.join(STAY)).unwrap_or_else(|error| {
         eprintln!("papercrane: which panels run without a window can't be read: {error}");
@@ -343,6 +345,7 @@ impl Hub {
                     self.tell_shared(panel, None);
                 }
             }
+            Event::End => return true,
             Event::Disks => self.backups.look(),
             Event::Places(look, places) => {
                 if self.backups.found(look, places) {
@@ -484,6 +487,8 @@ impl Hub {
             (Who::Panel(_), Control::StopBackup { ask }) => self.backups.stop(id, ask),
             (Who::Far(far), message) => self.on_far(id, far, message),
             (Who::App(_), Control::Ping) => self.say(id, &Control::Pong),
+            // quiet: fails only when it's ending already
+            (Who::App(_), Control::End) if from == Place::Here => drop(self.events.send(Event::End)),
             (Who::App(_), Control::AskPage) if from == Place::Here => match self.page() {
                 Ok(address) => self.say(id, &Control::Page { address }),
                 Err(error) => self.refuse(id, Refusal::Mistake, &format!("{error:#}")),

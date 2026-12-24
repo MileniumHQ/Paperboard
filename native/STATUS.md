@@ -30,6 +30,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   after it's gone, so quitting and opening again right away loses nothing.
 - **Beside v0.5**: it won't start while v0.5 runs on the same data folder, and says so. v0.5 doesn't
   notice v0.6 the same way.
+- **Without a window**: `papercrane` shows a code to pair another computer, says whether it runs and what it's paired
+  with, ends everything, and installs itself as a service of systemd, launchd or Windows' Task Scheduler. It takes the
+  flags that v0.5's services start it with. Tried for real with systemd and launchd for one's own account, also after a
+  crash. `--system` and Windows' tasks were only checked as text.
 - **Home**: the panels, with their icons.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
@@ -155,7 +159,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Settings' other pages, themes, the library, installing and updating panels, widgets on Home
 - A page to choose other addresses for online services. The ones chosen in v0.5 are used
 - Backups of Blocks and Bot Creator
-- The CLI's other commands, running as a service
+- From the CLI: `identify` and `pair --json`, which setting a computer up over SSH needs, and `cloud link`. The screen it
+  opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
+- Moving the data folder from Settings. One that v0.5 moved is found
 - Packages, updates and CI
 
 ## Not tested

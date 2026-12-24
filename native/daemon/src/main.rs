@@ -1,5 +1,6 @@
 //! Papercrane's command line.
 mod backups;
+mod cli;
 mod endpoints;
 mod group;
 mod hub;
@@ -9,13 +10,22 @@ mod older;
 mod own_blocks;
 mod packages;
 mod panels;
+mod running;
+mod service;
 mod vault;
 mod web;
 
-use std::{env, fs, io, path::PathBuf, process::ExitCode};
+use std::{
+    env, fs, io,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 use anyhow::{Context, Result, bail};
-use paper::{Control, Frame, FrameKind, PROTOCOL, link, local::Listener, place};
+use clap::Parser;
+use cli::{Cli, Command};
+use group::Chosen;
+use paper::{local::Listener, place};
 use tokio::task::LocalSet;
 
 #[derive(Debug)]
@@ -31,9 +41,15 @@ impl std::fmt::Display for OlderRuns {
 
 fn main() -> ExitCode {
     paper::end_on_mistakes();
+    // It's started for every program that's kept, and what comes after is that program's
+    let cli = (env::args_os().nth(1).as_deref() != Some("keep".as_ref())).then(Cli::parse);
+    if let Some(folder) = cli.as_ref().and_then(|cli| cli.data_dir.as_ref()) {
+        // SAFETY: nothing else runs in this process yet
+        unsafe { env::set_var("PAPERBOARD_DIR", folder) };
+    }
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("an event loop");
-    match LocalSet::new().block_on(&runtime, run()) {
-        Ok(()) => ExitCode::SUCCESS,
+    match LocalSet::new().block_on(&runtime, run(cli)) {
+        Ok(code) => code,
         Err(error) if error.is::<OlderRuns>() => {
             eprintln!("papercrane: {error}");
             ExitCode::from(place::OLDER_RUNS)
@@ -45,35 +61,31 @@ fn main() -> ExitCode {
     }
 }
 
-async fn run() -> Result<()> {
-    let with_app = match env::args().nth(1).as_deref() {
-        None => false,
-        Some("--with-app") => true,
-        Some("--version") => {
-            println!("{}", env!("CARGO_PKG_VERSION"));
-            return Ok(());
-        }
-        Some("web") => return page().await,
-        Some("keep") => return keep::run().await,
-        Some("mcp") => return mcp::run().await,
-        Some(other) => bail!("there's no command named {other}"),
-    };
-    let home = place::home().context("neither PAPERBOARD_DIR nor a home folder is set")?;
+async fn run(cli: Option<Cli>) -> Result<ExitCode> {
+    let Some(cli) = cli else { return keep::run().await.map(|()| ExitCode::SUCCESS) };
+    let home = place::home;
+    match cli.command.unwrap_or(Command::Serve(cli.serve)) {
+        Command::Serve(how) => serve(home()?, &how).await.map(|()| ExitCode::SUCCESS),
+        Command::Pair => running::pair(&home()?).await,
+        Command::Status => running::status(&home()?).await,
+        Command::Web => running::page(&home()?).await,
+        Command::Closeall => running::close_all(&home()?).await,
+        Command::Mcp => mcp::run().await.map(|()| ExitCode::SUCCESS),
+        Command::InstallService(how) => service::install(how, cli.data_dir).await,
+        Command::UninstallService(which) => service::uninstall(&which).await,
+    }
+}
+
+async fn serve(home: PathBuf, how: &cli::Serve) -> Result<()> {
+    if how.log {
+        service::log_to_file(&home)?;
+    }
     // Beside the program once installed, or wherever a test puts them
     let folder = match env::var_os("PAPERBOARD_PANELS") {
         Some(folder) => PathBuf::from(folder),
         None => env::current_exe()?.parent().context("this program has no folder")?.join("panels"),
     };
-    let sockets = home.join("sockets");
-    fs::create_dir_all(&sockets).with_context(|| format!("can't make {}", sockets.display()))?;
-
-    // Held for as long as this runs: two daemons never share one folder
-    let lock = fs::File::options().create(true).truncate(false).write(true).open(sockets.join("daemon-v1.lock"))?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(fs::TryLockError::WouldBlock) => bail!("already running for {}", home.display()),
-        Err(fs::TryLockError::Error(error)) => return Err(error.into()),
-    }
+    let _lock = lock(&home)?;
     if older::is_running(&home).await {
         return Err(OlderRuns(home.display().to_string()).into());
     }
@@ -86,29 +98,27 @@ async fn run() -> Result<()> {
     packages::clear(&home.join("packages")).context("can't clear away unfinished packages")?;
     let mut listener = Listener::bind(&socket).with_context(|| format!("can't listen on {}", socket.display()))?;
 
-    let ended = hub::serve(home, panels::find(&folder)?, with_app, &mut listener, asked_to_end()?).await;
+    let network = Chosen { port: how.listen.port, host: how.listen.host };
+    let asked = asked_to_end()?;
+    let parent = parent_ended(how.exit_with_parent)?;
+    let stop = async move {
+        tokio::select! { () = asked => {}, () = parent => {} }
+    };
+    let ended = hub::serve(home, panels::find(&folder)?, how.with_app, network, &mut listener, stop).await;
     listener.close()?;
     ended
 }
 
-/// `papercrane web`: prints where a browser on this computer opens it.
-async fn page() -> Result<()> {
-    let home = place::home().context("neither PAPERBOARD_DIR nor a home folder is set")?;
-    let (sender, mut reader) = link::connect(&place::socket(&home)).await.context("Paperboard isn't running")?;
-    let say = |message: &Control| sender.send(Frame::json(FrameKind::Control, 0, message));
-    say(&Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() });
-    say(&Control::AskPage);
-    while let Some(frame) = reader.next().await? {
-        match frame.read_json()? {
-            Control::Page { address } => {
-                println!("{address}");
-                return Ok(());
-            }
-            Control::Refused { why, .. } => bail!("{why}"),
-            _ => {}
-        }
+/// Two daemons never share one folder: this is held for as long as one runs.
+fn lock(home: &Path) -> Result<fs::File> {
+    let sockets = home.join("sockets");
+    fs::create_dir_all(&sockets).with_context(|| format!("can't make {}", sockets.display()))?;
+    let lock = fs::File::options().create(true).truncate(false).write(true).open(sockets.join("daemon-v1.lock"))?;
+    match lock.try_lock() {
+        Ok(()) => Ok(lock),
+        Err(fs::TryLockError::WouldBlock) => bail!("already running for {}", home.display()),
+        Err(fs::TryLockError::Error(error)) => Err(error.into()),
     }
-    bail!("Paperboard stopped")
 }
 
 /// Finishes once the computer or the person at its keyboard wants this to end.
@@ -128,5 +138,20 @@ fn asked_to_end() -> io::Result<impl Future<Output = ()>> {
         tokio::select! { _ = one.recv() => {}, _ = other.recv() => {} }
         #[cfg(windows)]
         tokio::select! { _ = one.recv() => {}, _ = other.recv() => {}, _ = closed.recv() => {}, _ = left.recv() => {}, _ = off.recv() => {} }
+    })
+}
+
+/// Finishes once the program that started this one has ended, if that's `wanted`. Ending a task on
+/// Windows only ends what it started, which is the console that this one is in.
+fn parent_ended(wanted: bool) -> Result<impl Future<Output = ()>> {
+    #[cfg(windows)]
+    let parent = wanted.then(keep::parent).transpose()?;
+    #[cfg(unix)]
+    let parent = wanted.then(std::future::pending::<()>);
+    Ok(async move {
+        match parent {
+            Some(parent) => parent.await,
+            None => std::future::pending().await,
+        }
     })
 }

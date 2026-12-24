@@ -26,10 +26,12 @@ use paper::{
     local, place,
 };
 use system::Held;
+#[cfg(windows)]
+pub use system::parent;
 use tokio::{
     io::{AsyncRead, AsyncWrite, AsyncWriteExt},
     sync::mpsc::{self, UnboundedSender},
-    task::JoinHandle,
+    task::{JoinHandle, JoinSet},
     time::{sleep, timeout},
 };
 
@@ -220,6 +222,68 @@ pub async fn run() -> Result<()> {
         let _ = timeout(STUCK, writer).await;
     }
     Ok(())
+}
+
+/// One word of a command line on Windows, by the rules that programs there take it apart with again.
+pub fn as_word(text: &str) -> String {
+    if !text.is_empty() && !text.contains([' ', '\t', '\n', '\u{b}', '"']) {
+        return text.into();
+    }
+    let (mut word, mut slashes) = (String::from("\""), 0);
+    for letter in text.chars() {
+        match letter {
+            '\\' => slashes += 1,
+            // Before a quote, each of them counts for half
+            '"' => word.extend(std::iter::repeat_n('\\', slashes + 1)),
+            _ => {}
+        }
+        if letter != '\\' {
+            slashes = 0;
+        }
+        word.push(letter);
+    }
+    word.extend(std::iter::repeat_n('\\', slashes));
+    word + "\""
+}
+
+/// Ends every program that's kept in this folder, `<panel>/<name>`, and waits until they have.
+pub async fn end_all(kept: &Path) -> Result<usize> {
+    let mut ending = JoinSet::new();
+    for panel in folders(kept)? {
+        for folder in folders(&panel)? {
+            ending.spawn(async move {
+                let (keeper, mut heard) = match link::connect(&place::reachable(&folder.join(SOCKET))).await {
+                    Ok(link) => link,
+                    // It was lost when the computer went down, which its panel is still to hear
+                    Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => return Ok(0),
+                    Err(error) => return Err(error).with_context(|| format!("can't reach what runs in {}", folder.display())),
+                };
+                keeper.send(Frame::json(FrameKind::Control, 0, &Ask::End { within: END }));
+                let ended = async {
+                    while let Some(frame) = heard.next().await? {
+                        if frame.kind == FrameKind::Control && matches!(frame.read_json()?, Tell::Ended { .. }) {
+                            break;
+                        }
+                    }
+                    Ok::<_, anyhow::Error>(1)
+                };
+                timeout(Duration::from_secs((END + 10).into()), ended).await.with_context(|| format!("what runs in {} doesn't end", folder.display()))?
+            });
+        }
+    }
+    let mut count = 0;
+    while let Some(ended) = ending.join_next().await {
+        count += ended??;
+    }
+    Ok(count)
+}
+
+fn folders(of: &Path) -> Result<Vec<PathBuf>> {
+    match fs::read_dir(of) {
+        Ok(found) => Ok(found.map(|entry| Ok(entry?.path())).collect::<std::io::Result<_>>()?),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error).with_context(|| format!("can't read {}", of.display())),
+    }
 }
 
 impl Keeper {

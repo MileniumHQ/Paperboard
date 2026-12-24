@@ -400,7 +400,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         fs::create_dir(home.path().join("local")).unwrap();
         fs::write(home.path().join("local/network.json"), r#"{"port":0,"nearby":false}"#).unwrap();
-        let peers = Peers::start(home.path(), unbounded_channel().0).unwrap();
+        let peers = Peers::start(home.path(), crate::group::Chosen::default(), unbounded_channel().0).unwrap();
         (home, peers)
     }
 
