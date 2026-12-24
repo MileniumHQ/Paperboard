@@ -237,7 +237,17 @@ and what's in a folder. The code is in `paper/src/files.rs` and, for browsers, `
 - **Keys are the menus'.** A file view does what its menus say, by the `keybind` on each item.
 
 **Saving** is up to the window: the app asks where with the system's own dialog, and a browser gets it as a
-download, through a service worker (`web/public/save.js`), so it's never whole in memory.
+download, through a service worker (`web/public/files.js`), so it's never whole in memory. A video plays the
+same way, by the parts that the player asks for.
+
+**Looking at a file** is up to the window as well, so a panel with files gets it for nothing. It says where the
+files of a list are had (`PaperFileView.sources`) and which of its buttons stand beside one (`file_tools`).
+The window has the arrows, zoom, pages and details. What it can't show, the app opens with whatever the
+computer has for it, on a copy that can't be written to and is gone when the app next starts.
+
+**Small pictures are made by the computer that has the files** and fetched when they come into view
+(`FileRow.picture`), so a folder of photos far away isn't sent for its icons. The `pictures` crate reads photos,
+drawings and PDFs for that and for the app.
 
 Moving between two computers isn't there yet: it copies and leaves the originals.
 

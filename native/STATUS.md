@@ -58,6 +58,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   duplicating, uploading files and folders by drop, paste or picker, saving files, and folders as a zip.
   What's deleted waits in one trash for 30 days and can be put back. Transfers go on when the page is left
   or a connection breaks. Tried between two computers and at a phone's width with touch.
+- **Looking at files**: photos, drawings, PDFs, Markdown, tables, text and code open over the page, with arrows
+  to the next, zoom and details, and folders show small pictures of them. The browser also plays video and audio.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
@@ -73,7 +75,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   warns that plugins and mods may not survive, but doesn't say which. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from
   Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.
-- **Drive**: missing are opening a file, small pictures of files, linked folders and disks, search, recents
+- **Looking at files in the app**: no colors in code, no selecting text in PDFs and Markdown, and video, audio,
+  fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
+  HEIC photos have no small pictures.
+- **Drive**: missing are linked folders and disks, search, recents
   and stars, moving between computers (it copies), earlier versions and backups, Photos, widgets and
   Blocks bindings. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
