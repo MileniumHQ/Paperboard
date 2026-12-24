@@ -29,6 +29,8 @@ pub enum Act {
     Info(String),
     ShowCode,
     Add,
+    /// Others may reach this one from now on.
+    Allow,
     /// The computer at this address, or one whose address is typed.
     Choose,
     AddressTyped,
@@ -49,6 +51,10 @@ pub enum Act {
 pub enum Dialog {
     #[default]
     None,
+    /// Whether others may reach this one, before the first does. What was pressed goes on then.
+    Open {
+        then: Box<Act>,
+    },
     /// This computer's code, once there is one.
     Code {
         until: Option<u64>,
@@ -160,6 +166,14 @@ fn is_name(name: &str) -> bool {
 impl Computers {
     pub fn act(&mut self, panel: &Panel, view: u64, window: &mut Window, act: Act, value: &Value) {
         let typed = value.as_str().unwrap_or_default();
+        let act = match (act, &mut window.computers) {
+            (act @ (Act::ShowCode | Act::Add), dialog) if panel.others().is_empty() && self.code.is_none() => {
+                *dialog = Dialog::Open { then: Box::new(act) };
+                return;
+            }
+            (Act::Allow, Dialog::Open { then }) => *then.clone(),
+            (act, _) => act,
+        };
         match (act, &mut window.computers) {
             (Act::Info(id), _) => window.computer = id,
             (Act::ShowCode, dialog) => {
@@ -241,7 +255,7 @@ impl Computers {
                 *dialog = Dialog::None;
             }
             // Typed into a dialog that has closed since
-            (Act::Choose | Act::AddressTyped | Act::PortTyped | Act::CodeTyped | Act::Next | Act::Back | Act::NameTyped, _) => {}
+            (Act::Allow | Act::Choose | Act::AddressTyped | Act::PortTyped | Act::CodeTyped | Act::Next | Act::Back | Act::NameTyped, _) => {}
         }
     }
 
@@ -411,6 +425,11 @@ impl Computers {
         let (title, children, footer) = match &window.computers {
             Dialog::None => return None,
             Dialog::Add(draft) => return Some(self.adding(window, draft)),
+            Dialog::Open { .. } => {
+                let body = PaperText { preset: PaperTextPreset::Text, children: window.say("open.body"), ..Default::default() };
+                let allow = button(PaperButtonVariant::Primary, "open.allow", false, Act::Allow);
+                (window.say("open.title"), nodes![body], nodes![cancel(), allow])
+            }
             Dialog::Code { until } => {
                 let waiting = |key| nodes![PaperLoader { loader_status: LoaderStatus::Indeterminate, label: window.say(key), ..Default::default() }];
                 let hint = |children| PaperText { preset: PaperTextPreset::Hint, align: Align::Center, children, ..Default::default() };

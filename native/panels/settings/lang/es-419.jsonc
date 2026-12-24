@@ -25,6 +25,12 @@
         "copy": "Copiar {what}",
         "remove": "Quitar computadora"
     },
+    // before the first computer is added
+    "open": {
+        "title": "¿Permitir que las computadoras accedan a esta?",
+        "allow": "Permitir",
+        "body": "Paperboard escuchará en tu red a tus computadoras. Cada una que agregues podrá usar esta como tú: sus paneles, archivos y programas."
+    },
     "code": {
         "title": "Agregar esta computadora",
         "getting": "Obteniendo un código...",

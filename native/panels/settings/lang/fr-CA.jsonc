@@ -25,6 +25,12 @@
         "copy": "Copier {what}",
         "remove": "Retirer l’ordinateur"
     },
+    // before the first computer is added
+    "open": {
+        "title": "Permettre aux ordinateurs de joindre celui-ci?",
+        "allow": "Autoriser",
+        "body": "Paperboard écoutera sur votre réseau pour vos ordinateurs. Chacun que vous ajoutez peut utiliser celui-ci comme vous : ses panneaux, ses fichiers et ses programmes."
+    },
     "code": {
         "title": "Ajouter cet ordinateur",
         "getting": "Obtention d’un code...",

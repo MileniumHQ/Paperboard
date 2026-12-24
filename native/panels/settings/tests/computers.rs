@@ -47,6 +47,13 @@ fn errors(window: &Window) -> Vec<bool> {
     window.all("PaperInput").iter().map(|input| input["error"] != "").collect()
 }
 
+/// Presses what opens this computer to its network, and allows that.
+async fn open_with(window: &mut Window, words: &str) {
+    press(window, words);
+    window.until(|own| asks(own, "Paperboard will listen on your network")).await;
+    press(window, "Allow");
+}
+
 #[tokio::test]
 async fn computers_are_added_named_and_removed() {
     let (a, mut b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
@@ -67,13 +74,13 @@ async fn computers_are_added_named_and_removed() {
     at_b.act("PaperModal", |_| true, "onNavigate", 1.into());
     at_b.until(|own| !rows(own).is_empty() && rows(own)[0].0 == "Basement").await;
 
-    press(&at_b, "Show Code");
+    open_with(&mut at_b, "Show Code").await;
     at_b.until(|own| asks(own, "10 minutes")).await;
     let code = at_b.all("PaperText")[0]["children"].as_str().unwrap().to_string();
     assert_eq!(code.len(), 7, "{code}");
 
     // An address with nobody there, and then a wrong code: each is said where it's typed
-    press(&at_a, "Add Computer");
+    open_with(&mut at_a, "Add Computer").await;
     // The network isn't looked at in a test, so there's only an address to type
     at_a.until(|own| asks(own, "Connect a Computer") && !shows(own, "Looking for")).await;
     at_a.act("PaperSelector", |_| true, "onValueChange", "typed".into());
@@ -135,7 +142,13 @@ async fn a_code_ends_with_its_window() {
     let shows = |window: &Window| window.news.iter().rev().find_map(|news| if let Control::Pairing { code, .. } = news { Some(code.is_some()) } else { None });
     window.open();
     window.until(|own| rows(own).len() == 1).await;
+    // Nobody reaches this one until that's allowed
     press(&window, "Show Code");
+    window.until(|own| asks(own, "Paperboard will listen on your network")).await;
+    press(&window, "Cancel");
+    window.until(|own| !has_dialog(own)).await;
+    assert_eq!(shows(&window), Some(false));
+    open_with(&mut window, "Show Code").await;
     window.until(|own| shows(own) == Some(true)).await;
     window.control(&Control::CloseView { view: window.view });
     window.until(|own| shows(own) == Some(false)).await;
