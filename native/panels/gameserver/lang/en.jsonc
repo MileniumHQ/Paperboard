@@ -1270,7 +1270,9 @@
             "noUsername": "No username on file for UUID {uuid}",
             "noVersion": "{what} has no version for this server",
             "noVersionNumbered": "{what} has no version {number} for this server",
-            "notPng": "A server icon is made from a PNG, and {name} is {type}"
+            "notPng": "A server icon is made from a PNG, and {name} is {type}",
+            "noLoaderSetting": "This server has no loader setting \"{id}\" now",
+            "noCrossplaySetting": "This server has no crossplay setting \"{id}\" now"
         },
         "categories": {
             "servers": "Servers",
@@ -1287,7 +1289,9 @@
             "plugins": "Plugins",
             "datapacks": "Datapacks",
             "modpack": "Modpack",
-            "resource-pack": "Resource Pack"
+            "resource-pack": "Resource Pack",
+            "loader": "Loader",
+            "crossplay": "Crossplay"
         },
         "names": {
             "accepted": "Is Accepted",
@@ -1347,7 +1351,9 @@
             "uuid": "UUID",
             "value": "Value",
             "version": "Version",
-            "world": "World"
+            "world": "World",
+            "on": "On",
+            "setting": "Setting"
         },
         "choices": {
             "restart": {
@@ -1387,6 +1393,10 @@
                 "fabric": "Fabric",
                 "neoforge": "NeoForge",
                 "forge": "Forge"
+            },
+            "on": {
+                "true": "on",
+                "false": "off"
             }
         },
         "type": {
@@ -2006,6 +2016,47 @@
                 "modpack": {
                     "name": "Modpack",
                     "description": "The modpack the server runs; none when it runs none"
+                }
+            }
+        },
+        "loader": {
+            "command": {
+                "set-loader-setting": {
+                    "name": "Set Loader Setting",
+                    "text": "Set loader setting {setting} to {value}",
+                    "description": "Changes one of the server's loader settings, as the Loader tab does; it applies when the server next starts"
+                }
+            },
+            "value": {
+                "loader-setting": {
+                    "name": "Loader Setting",
+                    "text": "Loader setting {setting}",
+                    "description": "What one of the server's loader settings is, as the Loader tab shows it"
+                }
+            }
+        },
+        "crossplay": {
+            "command": {
+                "set-crossplay-setting": {
+                    "name": "Set Crossplay Setting",
+                    "text": "Set crossplay setting {setting} to {value}",
+                    "description": "Changes one of the server's crossplay settings, as the Crossplay tab does; it applies when the server next starts"
+                },
+                "set-crossplay": {
+                    "name": "Turn Crossplay On or Off",
+                    "text": "Turn crossplay {on}",
+                    "description": "Turns crossplay on, installing Geyser and Floodgate, or off, moving them to the trash, as the Crossplay tab does; it applies when the server next starts"
+                }
+            },
+            "value": {
+                "crossplay-setting": {
+                    "name": "Crossplay Setting",
+                    "text": "Crossplay setting {setting}",
+                    "description": "What one of the server's crossplay settings is, as the Crossplay tab shows it"
+                },
+                "crossplay": {
+                    "name": "Crossplay Is On",
+                    "description": "Whether Bedrock players can join, as the Crossplay tab's switch shows it"
                 }
             }
         }

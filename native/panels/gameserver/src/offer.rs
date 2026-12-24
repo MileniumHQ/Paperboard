@@ -16,7 +16,13 @@ fn sets(server: &Server) -> Vec<String> {
         own.kinds(software).iter().any(|kind| mods.contains(kind))
     });
     let packs = runs.filter(|_| server.is_set_up).and_then(|own| own.packs()).is_some_and(|own| own.fits(software));
-    let more = [(takes, "plugins"), (packs, "modpacks")].into_iter().filter(|(has, _)| *has).map(|(_, set)| set.to_string());
+    let set_up = runs.filter(|_| server.is_set_up);
+    let loader = set_up.and_then(|own| own.loader(software)).is_some_and(|own| !own.is_empty());
+    let crossplay = set_up.is_some_and(|own| own.crossplay(software).is_some());
+    let more = [(takes, "plugins"), (packs, "modpacks"), (loader, "loader"), (crossplay, "crossplay")]
+        .into_iter()
+        .filter(|(has, _)| *has)
+        .map(|(_, set)| set.to_string());
     ["server".into(), server.game.clone()].into_iter().chain(more).collect()
 }
 
@@ -310,6 +316,27 @@ fn minecraft(all: &mut Offer) {
             value("modpack", "modpack").icon("package_2").maybe(),
         ],
     );
+    let setting = || [text("setting").asks(), text("value").follows(&["setting"]).any_value()];
+    all.add(
+        "loader",
+        "settings_applications",
+        "loader",
+        [
+            command("set-loader-setting").icon("settings_applications").with(setting()),
+            value("loader-setting", "text").icon("settings_applications").with([text("setting").asks()]),
+        ],
+    );
+    all.add(
+        "crossplay",
+        "devices",
+        "crossplay",
+        [
+            command("set-crossplay-setting").icon("devices").with(setting()),
+            command("set-crossplay").icon("toggle_on").with([flag("on").one_of([true, false])]),
+            value("crossplay-setting", "text").icon("devices").with([text("setting").asks()]),
+            value("crossplay", "boolean").icon("devices"),
+        ],
+    );
 }
 
 #[cfg(test)]
@@ -325,7 +352,7 @@ mod tests {
         };
         let all = projects(&[server("a", "paper"), server("b", "vanilla"), server("c", "fabric")]);
         let sets: Vec<Vec<&str>> = all.iter().map(|own| own.sets[2..].iter().map(String::as_str).collect()).collect();
-        assert_eq!(sets, [vec!["plugins"], vec![], vec!["plugins", "modpacks"]]);
+        assert_eq!(sets, [vec!["plugins", "loader", "crossplay"], vec![], vec!["plugins", "modpacks", "crossplay"]]);
         for lang in ["en", "es-419", "fr-CA"] {
             assert_eq!(offer(&all, lang).mistakes(), Vec::<String>::new(), "{lang}");
         }

@@ -5,9 +5,13 @@ use paper::blocks::BlockFile;
 
 use super::*;
 use crate::{
-    games::Listing,
+    games::{
+        Listing,
+        config::{File, Setting},
+        options::Kind,
+    },
     listing::icon_in,
-    words::{Addon, Deed, Errand, Given, NewIcon, Order, Pack, Player, Project, Release, Rule, Wanted, Who, World},
+    words::{Addon, ConfigFile, Deed, Errand, Given, NewIcon, Order, Pack, Player, Project, Release, Rule, Wanted, Who, World},
     world_files,
 };
 
@@ -46,11 +50,28 @@ fn versions(all: impl Iterator<Item = String>) -> Value {
 }
 
 impl OnServer {
-    pub(super) async fn minecraft_choices(&self, input: &str, own: &Inputs) -> Went {
+    pub(super) async fn minecraft_choices(&self, id: &str, input: &str, own: &Inputs) -> Went {
         let named = |key: &str| Some(own.text(key).trim()).filter(|own| !own.is_empty());
         Ok(match input {
             "rule" => choices(self.rules().await?.into_iter().map(|own| (own.name, own.id))),
             "world" => choices(self.worlds().await?.into_iter().map(|own| (own.name.clone(), own.name))),
+            "setting" => {
+                let all = self.configs(id).await?.into_iter();
+                let label = |file: &File, own: &Setting| format!("{} ({})", self.of_setting(own, "name"), file.called(&self.lang));
+                choices(all.flat_map(|(file, now)| {
+                    let there = file.settings.iter().filter(move |own| now.all.contains_key(own.id));
+                    there.map(move |own| (label(file, own), own.id.to_string()))
+                }))
+            }
+            "value" => {
+                let switch = |on: bool| (WORDS.get(&self.lang, &format!("blocks.choices.on.{on}"), &[]), on.to_string());
+                match self.config(id, own.text("setting")).await {
+                    Ok((own @ Setting { kind: Kind::Pick { of, .. }, .. }, _)) => choices(of.iter().map(|id| (self.of_setting(own, id), id.to_string()))),
+                    Ok((Setting { kind: Kind::Switch { .. }, .. }, _)) => choices([switch(true), switch(false)]),
+                    // It's typed, or there's no such setting yet
+                    _ => json!([]),
+                }
+            }
             _ if own.get("software").is_some() => {
                 let query = Query::Versions { game: self.server()?.game, software: own.text("software").into() };
                 let Answer::Versions(all) = self.find(query).await? else { return Ok(json!([])) };
@@ -171,6 +192,14 @@ impl OnServer {
                 let pack = found.ok_or_else(|| self.no_version(&name, version))?;
                 self.install(pack.choice).await
             }
+            "set-loader-setting" | "set-crossplay-setting" => {
+                let (setting, _) = self.config(id, own.text("setting")).await?;
+                let typed = own.get("value").cloned().unwrap_or_default();
+                let bad = || self.say("badValue", &[("option", &self.of_setting(setting, "name")), ("value", &text(&typed))]);
+                let value = setting.kind.fit(&typed).ok_or_else(bad)?;
+                self.have(To::Configure { id: setting.id.into(), value }).await
+            }
+            "set-crossplay" => self.have(To::Addon(Errand::Crossplay(own.flag("on")))).await,
             "remove-modpack" => {
                 let own = self.server()?;
                 match own.choice.pack {
@@ -234,12 +263,52 @@ impl OnServer {
                 let kinds = self.plugins()?.1;
                 self.addons().await?.iter().filter(|own| kinds.contains(&&*own.kind)).map(plugin_value).collect()
             }
+            "loader-setting" | "crossplay-setting" => text(&self.config(id, own.text("setting")).await?.1).into(),
+            "crossplay" => {
+                let Seen::Crossplay(own) = self.see(Look::Crossplay { server: self.id.clone() }).await? else { return Ok(Value::Null) };
+                own.on.into()
+            }
             "modpack" => {
                 let own = self.server()?.choice;
                 own.pack.map(|pack: Pack| json!({ "title": pack.name, "version": pack.version, "minecraft": own.version })).into()
             }
             _ => unreachable!("{id} isn't one of a server's"),
         })
+    }
+
+    /// The words of a setting that's in a file.
+    fn of_setting(&self, own: &Setting, part: &str) -> String {
+        WORDS.get(&self.lang, &format!("configs.{}.{part}", own.words), &[])
+    }
+
+    /// The files that a block's settings are in, and what's in those now.
+    async fn configs(&self, block: &str) -> Went<Vec<(&'static File, ConfigFile)>> {
+        let (software, (_, runs), server) = (self.server()?.choice.software, self.game()?, self.id.clone());
+        let (look, files) = match block {
+            "set-loader-setting" | "loader-setting" => (Look::Config { server }, runs.loader(&software)),
+            _ => (Look::Crossplay { server }, runs.crossplay(&software).map(|own| own.files())),
+        };
+        let now = match self.see(look).await? {
+            Seen::Config(all) => all,
+            Seen::Crossplay(own) => own.files,
+            _ => Vec::new(),
+        };
+        let find = |own: ConfigFile| Some((files?.iter().find(|file| file.id == own.id)?, own));
+        Ok(now.into_iter().filter_map(find).collect())
+    }
+
+    /// One setting, and how it is.
+    async fn config(&self, block: &str, id: &str) -> Went<(&'static Setting, Value)> {
+        for (file, mut now) in self.configs(block).await? {
+            let Some(own) = file.settings.iter().find(|own| own.id == id) else { continue };
+            if let Some(why) = now.trouble {
+                return Err(format!("{}: {why}", file.called(&self.lang)));
+            }
+            if let Some(value) = now.all.remove(id) {
+                return Ok((own, value));
+            }
+        }
+        Err(self.say(if block.contains("loader") { "noLoaderSetting" } else { "noCrossplaySetting" }, &[("id", &id)]))
     }
 
     async fn find(&self, query: Query) -> Went<Answer> {

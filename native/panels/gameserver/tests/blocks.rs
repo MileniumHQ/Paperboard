@@ -324,6 +324,48 @@ async fn plugins_and_packs_are_installed_by_blocks() {
 }
 
 #[tokio::test]
+async fn what_software_keeps_in_its_own_files_is_set_by_blocks() {
+    let a = host("a");
+    let spigot = a.server.join("spigot.yml");
+    fs::write(&spigot, "world-settings:\n  default:\n    max-tnt-per-tick: 100\n").unwrap();
+    // Geyser's port is the only one that can't be any
+    let geyser = a.server.join("plugins");
+    fs::create_dir_all(&geyser).unwrap();
+    fs::write(geyser.join("geyser.jar"), plugin("Geyser-Spigot", "2")).unwrap();
+    let mut app = a.computer.window().await;
+    let app = &mut app;
+
+    let tnt = |value: Value| json!({ "setting": "spigot.max-tnt-per-tick", "value": value });
+    let choices = async |app: &mut Window, input: &str, setting: &str| {
+        let want = json!({ "is": "choices", "block": "one/command.set-crossplay-setting", "input": input, "inputs": { "setting": setting } });
+        let ask = app.want(want);
+        app.told(ask).await.unwrap()
+    };
+    assert_eq!(choices(app, "setting", "").await[0], json!({ "label": "Bedrock port (Geyser)", "value": "geyser.port" }));
+    assert_eq!(choices(app, "value", "geyser.cooldown-type").await[1], json!({ "label": "Above the hotbar", "value": "hotbar" }));
+    assert_eq!(choices(app, "value", "geyser.emotes").await[0], json!({ "label": "on", "value": "true" }));
+    assert_eq!(choices(app, "value", "geyser.port").await, json!([]));
+
+    run(app, "set-loader-setting", tnt("20".into())).await.unwrap();
+    assert!(fs::read_to_string(&spigot).unwrap().contains("max-tnt-per-tick: 20\n"));
+    assert_eq!(read(app, "loader-setting", json!({ "setting": "spigot.max-tnt-per-tick" })).await, Ok("20".into()));
+    assert!(run(app, "set-loader-setting", tnt("many".into())).await.unwrap_err().contains("can't be many"));
+    // One whose file isn't there yet
+    assert!(read(app, "loader-setting", json!({ "setting": "paper.anti-xray" })).await.unwrap_err().contains("paper.anti-xray"));
+
+    let port = |value: u16| json!({ "setting": "geyser.port", "value": value.to_string() });
+    assert_eq!(read(app, "crossplay", none()).await, Ok(false.into()));
+    assert_eq!(read(app, "crossplay-setting", json!({ "setting": "geyser.port" })).await, Ok("19132".into()));
+    assert!(run(app, "set-crossplay-setting", port(a.port)).await.unwrap_err().contains("the Java server's port"));
+    run(app, "set-crossplay-setting", port(19000)).await.unwrap();
+    assert_eq!(read(app, "crossplay-setting", json!({ "setting": "geyser.port" })).await, Ok("19000".into()));
+    fs::write(geyser.join("floodgate.jar"), plugin("floodgate", "2")).unwrap();
+    assert_eq!(read(app, "crossplay", none()).await, Ok(true.into()));
+    run(app, "set-crossplay", json!({ "on": false })).await.unwrap();
+    assert_eq!((read(app, "crossplay", none()).await, geyser.join("geyser.jar").exists()), (Ok(false.into()), false));
+}
+
+#[tokio::test]
 async fn what_goes_wrong_with_nobody_there_is_told_until_it_s_right_again() {
     let mut a = host("a");
     let settings = a.computer.dir.path().join("configs").join(format!("{ID}.json"));

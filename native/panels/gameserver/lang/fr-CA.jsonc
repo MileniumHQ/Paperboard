@@ -1268,7 +1268,9 @@
             "noUsername": "Aucun nom d’utilisateur enregistré pour l’UUID {uuid}",
             "noVersion": "{what} n’a aucune version pour ce serveur",
             "noVersionNumbered": "{what} n’a pas de version {number} pour ce serveur",
-            "notPng": "L’icône d’un serveur est créée à partir d’un PNG, et {name} est {type}"
+            "notPng": "L’icône d’un serveur est créée à partir d’un PNG, et {name} est {type}",
+            "noLoaderSetting": "Ce serveur n’a plus de paramètre de chargeur « {id} »",
+            "noCrossplaySetting": "Ce serveur n’a plus de paramètre de jeu multiplateforme « {id} »"
         },
         "categories": {
             "servers": "Serveurs",
@@ -1285,7 +1287,9 @@
             "plugins": "Plugins",
             "datapacks": "Paquets de données",
             "modpack": "Modpack",
-            "resource-pack": "Pack de ressources"
+            "resource-pack": "Pack de ressources",
+            "loader": "Chargeur",
+            "crossplay": "Jeu multiplateforme"
         },
         "names": {
             "accepted": "Est accepté",
@@ -1345,7 +1349,9 @@
             "uuid": "UUID",
             "value": "Valeur",
             "version": "Version",
-            "world": "Monde"
+            "world": "Monde",
+            "on": "Activé",
+            "setting": "Paramètre"
         },
         "choices": {
             "restart": {
@@ -1385,6 +1391,10 @@
                 "fabric": "Fabric",
                 "neoforge": "NeoForge",
                 "forge": "Forge"
+            },
+            "on": {
+                "true": "activé",
+                "false": "désactivé"
             }
         },
         "type": {
@@ -2004,6 +2014,47 @@
                 "modpack": {
                     "name": "Modpack",
                     "description": "Le modpack qu’exécute le serveur; aucun s’il n’en exécute pas"
+                }
+            }
+        },
+        "loader": {
+            "command": {
+                "set-loader-setting": {
+                    "name": "Définir un paramètre de chargeur",
+                    "text": "Définir le paramètre de chargeur {setting} à {value}",
+                    "description": "Modifie l’un des paramètres de chargeur du serveur, comme le fait l’onglet Chargeur; s’applique au prochain démarrage du serveur"
+                }
+            },
+            "value": {
+                "loader-setting": {
+                    "name": "Paramètre de chargeur",
+                    "text": "Paramètre de chargeur {setting}",
+                    "description": "La valeur d’un des paramètres de chargeur du serveur, telle que l’affiche l’onglet Chargeur"
+                }
+            }
+        },
+        "crossplay": {
+            "command": {
+                "set-crossplay-setting": {
+                    "name": "Définir un paramètre de jeu multiplateforme",
+                    "text": "Définir le paramètre de jeu multiplateforme {setting} à {value}",
+                    "description": "Modifie l’un des paramètres de jeu multiplateforme du serveur, comme le fait l’onglet Jeu multiplateforme; s’applique au prochain démarrage du serveur"
+                },
+                "set-crossplay": {
+                    "name": "Activer ou désactiver le jeu multiplateforme",
+                    "text": "Jeu multiplateforme : {on}",
+                    "description": "Active le jeu multiplateforme, en installant Geyser et Floodgate, ou le désactive en les déplaçant dans la corbeille, comme le fait l’onglet Jeu multiplateforme; s’applique au prochain démarrage du serveur"
+                }
+            },
+            "value": {
+                "crossplay-setting": {
+                    "name": "Paramètre de jeu multiplateforme",
+                    "text": "Paramètre de jeu multiplateforme {setting}",
+                    "description": "La valeur d’un des paramètres de jeu multiplateforme du serveur, telle que l’affiche l’onglet Jeu multiplateforme"
+                },
+                "crossplay": {
+                    "name": "Jeu multiplateforme activé",
+                    "description": "Si les joueurs Bedrock peuvent se connecter, comme l’indique l’interrupteur de l’onglet Jeu multiplateforme"
                 }
             }
         }

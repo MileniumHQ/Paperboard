@@ -95,6 +95,7 @@ fn sure(seen: Seen) -> Went<Seen> {
         | Seen::Logs { trouble: Some(why), .. }
         | Seen::Project(Err(why)) => Err(why),
         Seen::Addons(own) if own.trouble.is_some() => Err(own.trouble.unwrap_or_default()),
+        Seen::Crossplay(own) if own.trouble.is_some() => Err(own.trouble.unwrap_or_default()),
         seen => Ok(seen),
     }
 }
@@ -474,18 +475,18 @@ impl OnServer {
 
     async fn run(self, does: Does, id: &str, own: &Inputs) -> Went {
         match does {
-            Does::Choices(input) => self.choices(&input, own).await,
+            Does::Choices(input) => self.choices(id, &input, own).await,
             Does::Run => self.command(id, own).await,
             _ => self.read(id, own).await,
         }
     }
 
-    async fn choices(&self, input: &str, own: &Inputs) -> Went {
+    async fn choices(&self, id: &str, input: &str, own: &Inputs) -> Went {
         if input == "option" {
             let game = self.server()?.game;
             return Ok(choices(self.fields()?.into_iter().map(|own| (self.name_of(&game, &own), own.id.into()))));
         }
-        self.minecraft_choices(input, own).await
+        self.minecraft_choices(id, input, own).await
     }
 
     async fn command(&self, id: &str, own: &Inputs) -> Went {
