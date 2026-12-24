@@ -1,15 +1,17 @@
 //! The places of this computer, and what's done in them.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering::Relaxed},
     time::{Duration, Instant},
 };
 
+use disks::{Disk, Stays};
 use paper::{
     FileInfo,
     files::{Fetcher, Source, Why},
     panel::Panel,
+    store,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -22,18 +24,19 @@ use tokio::{
 
 use crate::{
     WORDS,
-    folder::{Folder, shown, split, sweep_all},
+    folder::{Folder, random, shown, split, sweep_all},
+    host,
     listing::listing,
     moving::{Bring, From, Going},
     problem::{Problem, Result},
     small::{self, Small},
-    words::{self, Brought, Change, Effect, Job, Kind, LIST, OWN, Place, SMALL, State, TREE, To, What, ZIP},
+    words::{self, Brought, Change, Effect, HOST, Job, Kind, LIST, OWN, Place, Pulled, SMALL, State, TREE, To, What, ZIP},
     zip::zip,
 };
 
 /// How often windows hear how far something is.
 const NEWS: Duration = Duration::from_millis(250);
-/// How often the linked folders are looked for, and how full the disks are.
+/// How often the linked folders are looked for, and how full the disks are. Disks say when they come and go.
 const LOOK: Duration = Duration::from_secs(10);
 /// How often what's been in the trash for too long is let go.
 const TIDY: Duration = Duration::from_secs(60 * 60);
@@ -47,7 +50,11 @@ pub enum News {
     /// Something was done, with its answer.
     Did(Ticket, Result<Value, Why>),
     Job(u64, JobNews),
-    Looked(HashMap<String, Found>),
+    /// A folder that was asked for can be linked, and is there.
+    Link(Ticket, String, Result<PathBuf, Why>),
+    /// This place was ejected, or why it stays.
+    Ejected(Ticket, String, Result<(), Why>),
+    Looked(HashMap<String, Found>, Vec<Disk>),
     Tick,
 }
 
@@ -60,6 +67,15 @@ pub enum JobNews {
 pub struct Found {
     folder: Option<Arc<Folder>>,
     free: Option<u64>,
+    volume: Option<u64>,
+}
+
+/// Where a place is.
+struct Spot {
+    id: String,
+    kind: Kind,
+    name: String,
+    root: PathBuf,
 }
 
 /// A linked folder, as v0.5 keeps it.
@@ -84,9 +100,17 @@ pub struct Own {
     home: PathBuf,
     /// Drive's own files.
     root: PathBuf,
+    /// Where it's kept which folders are linked.
+    kept: PathBuf,
     linked: Vec<Linked>,
     trouble: Option<String>,
+    disks: Vec<Disk>,
+    /// The disks that are being ejected.
+    leaving: HashSet<String>,
+    pulled: Pulled,
     found: HashMap<String, Found>,
+    /// It's looking now, and whether it should again right after.
+    looking: Option<bool>,
     jobs: Vec<Running>,
     /// When the trash was last looked through.
     tidied: Option<Instant>,
@@ -98,31 +122,57 @@ pub struct Own {
     small: Small,
 }
 
+fn volume_of(root: &Path) -> Option<u64> {
+    #[cfg(unix)]
+    return std::fs::metadata(root).ok().map(|about| std::os::unix::fs::MetadataExt::dev(&about));
+    #[cfg(not(unix))]
+    None
+}
+
+fn place_of(disk: &Disk) -> String {
+    format!("disk:{}", disk.id)
+}
+
+/// Why a disk stays, as a problem.
+fn stays(why: Stays) -> Problem {
+    match why {
+        Stays::Busy => Problem::new("diskBusy"),
+        Stays::NotOne => Problem::new("notEjectable"),
+        Stays::NoTool => Problem::new("noEjecting"),
+        Stays::Said(error) => Problem::new("system").with("error", error),
+    }
+}
+
 fn name_of(root: &Path) -> String {
     root.file_name().map_or_else(|| shown(root), |name| name.to_string_lossy().into_owned())
 }
 
 impl Own {
-    pub fn load(panel: &Panel, news: mpsc::UnboundedSender<News>, lang: &str) -> std::io::Result<Self> {
+    pub fn load(panel: &Panel, news: mpsc::UnboundedSender<News>) -> std::io::Result<Self> {
         let data = Panel::data();
         let root = data.join("files");
         std::fs::create_dir_all(&root)?;
         // Its data is in `files/<panel>`
         let home = data.ancestors().nth(2).unwrap_or(&data).to_path_buf();
-        let (linked, trouble) = match paper::store::load::<Value>(&data.join("places.json")) {
+        let kept = data.join("places.json");
+        let (linked, trouble) = match store::load::<Value>(&kept) {
             Ok(saved) => match saved.map(|saved| serde_json::from_value::<Vec<Linked>>(saved["folders"].clone())).transpose() {
                 Ok(linked) => (linked.unwrap_or_default(), None),
                 Err(error) => (Vec::new(), Some(error.to_string())),
             },
             Err(error) => (Vec::new(), Some(format!("{error:#}"))),
         };
-        let trouble = trouble.map(|error| WORDS.get(lang, "errors.placesUnreadable", &[("error", &error)]));
         let own = Self {
             home,
             root,
+            kept,
             linked,
             trouble,
+            disks: Vec::new(),
+            leaving: HashSet::new(),
+            pulled: Pulled::default(),
             found: HashMap::new(),
+            looking: None,
             jobs: Vec::new(),
             tidied: None,
             last_job: 0,
@@ -134,33 +184,52 @@ impl Own {
         let root = own.root.clone();
         spawn_blocking(move || sweep_all(&root));
         let news = own.news.clone();
+        let mut watch = disks::Watch::new()?;
         tokio::spawn(async move {
             let mut tick = interval(LOOK);
             while news.send(News::Tick).is_ok() {
-                tick.tick().await;
+                tokio::select! {
+                    _ = tick.tick() => {}
+                    // quiet: what it says is only that it's time to look
+                    _ = watch.next() => {}
+                }
             }
         });
         Ok(own)
     }
 
-    fn roots(&self) -> Vec<(String, PathBuf)> {
-        let linked = self.linked.iter().map(|own| (own.id.clone(), own.path.clone()));
-        [(OWN.into(), self.root.clone())].into_iter().chain(linked).collect()
+    fn spots(&self) -> Vec<Spot> {
+        let own = Spot { id: OWN.into(), kind: Kind::Own, name: name_of(&self.root), root: self.root.clone() };
+        let disks = self.disks.iter().map(|disk| Spot { id: place_of(disk), kind: Kind::Disk, name: disk.name.clone(), root: disk.root.clone() });
+        let linked = self.linked.iter().map(|own| Spot { id: own.id.clone(), kind: Kind::Folder, name: name_of(&own.path), root: own.path.clone() });
+        [own].into_iter().chain(disks).chain(linked).collect()
     }
 
-    /// Looks which places are there, and how full they are.
+    /// Looks which places are there, and how full they are. Once at a time, so that what's found last is newest.
     fn look(&mut self) {
+        if let Some(again) = &mut self.looking {
+            *again = true;
+            return;
+        }
+        self.looking = Some(false);
         let tidy = self.tidied.is_none_or(|last| last.elapsed() >= TIDY);
         if tidy {
             self.tidied = Some(Instant::now());
         }
-        let (roots, home, news) = (self.roots(), self.home.clone(), self.news.clone());
+        let roots: Vec<_> = self.spots().into_iter().filter(|own| own.kind != Kind::Disk).map(|own| (own.id, own.root)).collect();
+        let (known, home, news) = (self.disks.clone(), self.home.clone(), self.news.clone());
         spawn_blocking(move || {
-            let find = |root: &Path| Found { folder: Folder::open(root, &home).ok().map(Arc::new), free: fs4::available_space(root).ok() };
-            let found: HashMap<_, _> = roots.into_iter().map(|(id, root)| (id, find(&root))).collect();
+            let disks = disks::all().unwrap_or_else(|error| {
+                eprintln!("which disks are plugged in can't be read: {error}");
+                known
+            });
+            let find =
+                |root: &Path| Found { folder: Folder::open(root, &home).ok().map(Arc::new), free: fs4::available_space(root).ok(), volume: volume_of(root) };
+            let roots = roots.into_iter().chain(disks.iter().map(|disk| (place_of(disk), disk.root.clone())));
+            let found: HashMap<_, _> = roots.map(|(id, root)| (id, find(&root))).collect();
             let old: Vec<_> = if tidy { found.values().filter_map(|own| own.folder.clone()).collect() } else { Vec::new() };
             // quiet: the panel is ending
-            let _ = news.send(News::Looked(found));
+            let _ = news.send(News::Looked(found, disks));
             for place in old {
                 if let Err(why) = place.tidy_trash() {
                     eprintln!("what's old in the trash of {} can't be let go: {}", place.root().display(), why.say("en"));
@@ -170,16 +239,16 @@ impl Own {
     }
 
     pub fn state(&self) -> State {
-        let places = self.roots().into_iter().map(|(id, root)| {
+        let places = self.spots().into_iter().map(|Spot { id, kind, name, root }| {
             let found = self.found.get(&id);
-            let kind = if id == OWN { Kind::Own } else { Kind::Folder };
             Place {
                 kind,
-                name: name_of(&root),
+                name,
                 location: shown(&root),
                 // Until it's known, nobody is told that it's gone
                 available: found.is_none_or(|found| found.folder.is_some()),
                 free: found.and_then(|found| found.free),
+                volume: found.and_then(|found| found.volume),
                 id,
             }
         });
@@ -187,7 +256,13 @@ impl Own {
             let total = own.going.total.load(Relaxed);
             Job { done: own.going.done.load(Relaxed), total: (total > 0).then_some(total), ..own.shown.clone() }
         });
-        State { places: places.collect(), jobs: jobs.collect(), trouble: self.trouble.clone() }
+        State {
+            places: places.collect(),
+            jobs: jobs.collect(),
+            trouble: self.trouble.clone(),
+            home: dirs::home_dir().map(|home| host::path_of(&home)).unwrap_or_default(),
+            pulled: self.pulled.clone(),
+        }
     }
 
     fn place(&self, id: &str) -> Result<Arc<Folder>> {
@@ -196,8 +271,8 @@ impl Own {
             return Ok(folder);
         }
         // Drive has only just started
-        let (_, root) = self.roots().into_iter().find(|(own, _)| own == id).ok_or(Problem::new("placeGone"))?;
-        Ok(Arc::new(Folder::open(&root, &self.home).map_err(|_| Problem::new("placeAway").of(shown(&root)))?))
+        let spot = self.spots().into_iter().find(|own| own.id == id).ok_or(Problem::new("placeGone"))?;
+        Ok(Arc::new(Folder::open(&spot.root, &self.home).map_err(|_| Problem::new("placeAway").of(spot.name))?))
     }
 
     /// What someone fetches. `<what>/<place>/<path>` Drive's own folder is called `title`, if anything.
@@ -211,14 +286,18 @@ impl Own {
     ) -> impl Future<Output = Result<Source, Why>> + Send + use<> {
         let mut parts = file.splitn(3, '/').map(String::from);
         let (what, place, path) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
-        let title = match self.linked.iter().find(|own| own.id == place) {
-            Some(linked) => name_of(&linked.path),
+        let title = match self.spots().into_iter().find(|own| own.id == place && own.kind != Kind::Own) {
+            Some(spot) => spot.name,
             None => title.unwrap_or_else(|| WORDS.get(&lang, "places.own", &[])),
         };
+        let anywhere = file.strip_prefix(HOST).map(|path| path.trim_matches('/').to_string());
         let (id, place) = (place.clone(), self.place(&place));
         let (changed, small) = (self.changed.subscribe(), self.small.clone());
         async move {
             let say = |why: Problem| why.say(&lang);
+            if let Some(path) = anywhere {
+                return Ok(listing(host::at(&path), changed, lang.clone(), Arc::new(move || host::list(&path))));
+            }
             let place = place.map_err(say)?;
             match what.as_str() {
                 LIST => {
@@ -304,14 +383,41 @@ impl Own {
             To::Empty { place, ids } => work(&place, Box::new(move |own| own.empty_trash(ids.as_deref()).map(|()| Value::Null))),
             To::Delete { place, paths } => work(&place, Box::new(move |own| own.delete(&paths).map(|()| Value::Null))),
             To::End { job } => {
-                for own in self.jobs.extract_if(.., |own| own.shown.id == job).collect::<Vec<_>>() {
-                    own.going.stop.store(true, Relaxed);
-                    own.task.abort();
-                    if own.shown.failed.is_none() {
-                        self.did(own.ticket, Ok(json!(Brought::Not)));
-                    }
-                }
+                self.stop(|own| own.id == job);
                 self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::Link { folder } => {
+                self.may_link()?;
+                let (home, root, news) = (self.home.clone(), self.root.clone(), self.news.clone());
+                spawn_blocking(move || {
+                    let went = host::linkable(&folder, &home, &root).map_err(|why| why.say(&asked));
+                    // quiet: the panel is ending
+                    let _ = news.send(News::Link(ticket, asked, went));
+                });
+                Ok(())
+            }
+            To::Unlink { place } => {
+                self.may_link()?;
+                let rest: Vec<_> = self.linked.iter().filter(|own| own.id != place).cloned().collect();
+                self.keep(rest)?;
+                self.stop(|own| own.place == place);
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::Eject { place } => {
+                let disk = self.disks.iter().find(|disk| place_of(disk) == place).cloned().ok_or(Problem::new("placeGone"))?;
+                let on_it: Vec<_> = self.spots().into_iter().filter(|own| own.root.starts_with(&disk.root)).map(|own| own.id).collect();
+                if self.jobs.iter().any(|own| own.shown.failed.is_none() && on_it.contains(&own.shown.place)) {
+                    return Err(Problem::new("diskBusy"));
+                }
+                self.leaving.insert(disk.id.clone());
+                let news = self.news.clone();
+                tokio::spawn(async move {
+                    let went = disks::eject(&disk).await.map_err(|why| stays(why).say(&asked));
+                    // quiet: the panel is ending
+                    let _ = news.send(News::Ejected(ticket, disk.id, went));
+                });
                 Ok(())
             }
             To::Bring { place, folder, what, taken } => {
@@ -368,6 +474,41 @@ impl Own {
         }
     }
 
+    /// Which are linked can't be changed while it isn't known, or the rest would be lost.
+    fn may_link(&self) -> Result<()> {
+        self.trouble.as_ref().map_or(Ok(()), |error| Err(Problem::new("placesUnreadable").with("error", error)))
+    }
+
+    fn keep(&mut self, linked: Vec<Linked>) -> Result<()> {
+        store::save(&self.kept, &json!({ "folders": linked }))?;
+        self.linked = linked;
+        self.look();
+        Ok(())
+    }
+
+    fn link(&mut self, path: PathBuf) -> Result<Value> {
+        if let Some(disk) = self.disks.iter().find(|disk| disk.root == path) {
+            return Err(Problem::new("isDisk").of(&disk.name));
+        }
+        if self.linked.iter().any(|own| own.path == path) {
+            return Err(Problem::new("isLinked").of(name_of(&path)));
+        }
+        let own = Linked { id: format!("folder-{}", random(6)?), path, rest: Map::new() };
+        let id = own.id.clone();
+        self.keep(self.linked.iter().cloned().chain([own]).collect())?;
+        Ok(id.into())
+    }
+
+    fn stop(&mut self, which: impl Fn(&Job) -> bool) {
+        for own in self.jobs.extract_if(.., |own| which(&own.shown)).collect::<Vec<_>>() {
+            own.going.stop.store(true, Relaxed);
+            own.task.abort();
+            if own.shown.failed.is_none() {
+                self.did(own.ticket, Ok(json!(Brought::Not)));
+            }
+        }
+    }
+
     /// Returns how something that was asked for went.
     pub fn on_news(&mut self, news: News) -> Option<(Ticket, Result<Value, Why>)> {
         match news {
@@ -390,7 +531,25 @@ impl Own {
                 return Some((ticket, Ok(json!(brought))));
             }
             News::Job(_, JobNews::Going) => {}
-            News::Looked(found) => self.found = found,
+            News::Link(ticket, lang, went) => return Some((ticket, went.and_then(|path| self.link(path).map_err(|why| why.say(&lang))))),
+            News::Ejected(ticket, id, went) => {
+                if went.is_err() {
+                    self.leaving.remove(&id);
+                }
+                self.look();
+                return Some((ticket, went.map(|()| Value::Null)));
+            }
+            News::Looked(found, disks) => {
+                for gone in self.disks.iter().filter(|disk| !disks.iter().any(|now| now.id == disk.id)) {
+                    if !self.leaving.remove(&gone.id) {
+                        self.pulled = Pulled { count: self.pulled.count + 1, name: gone.name.clone() };
+                    }
+                }
+                (self.found, self.disks) = (found, disks);
+                if self.looking.take() == Some(true) {
+                    self.look();
+                }
+            }
             News::Tick => self.look(),
         }
         None

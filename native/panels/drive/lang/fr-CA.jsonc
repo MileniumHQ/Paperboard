@@ -6,12 +6,37 @@
     "places": {
         "own": "Mon lecteur",
         "folders": "Dossiers",
+        "disks": "Lecteurs",
+        "link": "Lier un dossier",
+        "eject": "Éjecter",
+        "ejected": "Vous pouvez débrancher « {name} »",
+        "pulled": "« {name} » a été débranché",
+        "pulledFrom": "« {name} » a été débranché de {computer}",
+        "pulledNote": "Éjectez un disque avant de le débrancher pour ne rien perdre.",
+        "unlink": "Délier",
+        "unlinked": "« {name} » a été délié",
+        "stillOn": "Ses fichiers sont toujours sur {computer}.",
+        "stillHere": "Ses fichiers sont toujours sur cet ordinateur.",
+        "unreadable": "Impossible de lire les dossiers liés",
         "connecting": "Connexion",
         "away": "Non connecté",
         "missing": "Absent pour l’instant",
         "free": "{size} libres",
         "missingTitle": "« {name} » est absent pour l’instant",
         "missingNote": "Drive l’affichera de nouveau dès que {location} sera de retour."
+    },
+    "link": {
+        "link": "Lier",
+        "named": "Lier « {name} »",
+        "count": {
+            "one": "Lier {count} dossier",
+            "other": "Lier {count} dossiers"
+        },
+        "computers": "Ordinateurs",
+        "home": "Dossier personnel",
+        "note": "Ses fichiers s’affichent dans Drive là où ils sont. Rien n’est copié ni déplacé.",
+        "empty": "Aucun dossier ici",
+        "emptyNote": "Vous pouvez quand même lier celui-ci."
     },
     "files": {
         "path": "Chemin du dossier",
@@ -97,7 +122,10 @@
         "move": "Impossible de déplacer",
         "upload": "Impossible de téléverser",
         "undo": "Impossible d’annuler",
-        "stop": "Impossible d’arrêter"
+        "stop": "Impossible d’arrêter",
+        "link": "Impossible de le lier",
+        "unlink": "Impossible de le délier",
+        "eject": "Impossible de l’éjecter"
     },
     "errors": {
         "gone": "Il n’est plus là.",
@@ -130,6 +158,13 @@
         "placeGone": "Cet emplacement n’est plus dans Drive.",
         "placeAway": "« {name} » n’est pas ici pour l’instant.",
         "ofFile": "{name} : {why}",
+        "inDrive": "« {name} » fait partie des fichiers propres à Drive : ils sont déjà dans Drive.",
+        "inData": "« {name} » se trouve dans le dossier de données de Paperboard.",
+        "isDisk": "« {name} » est un disque : il est déjà sous Lecteurs.",
+        "isLinked": "« {name} » est déjà lié.",
+        "diskBusy": "Quelque chose utilise encore ses fichiers. Fermez-le, puis réessayez.",
+        "notEjectable": "Ce n’est pas un disque que cet ordinateur peut éjecter.",
+        "noEjecting": "Cet ordinateur n’a pas d’outil pour éjecter des disques.",
         "placesUnreadable": "Les dossiers liés ne peuvent pas être lus : {error}"
     }
 }

@@ -1,5 +1,6 @@
 //! The Drive panel: the files of every computer, the same in every window.
 mod folder;
+mod host;
 mod listing;
 mod moving;
 mod own;
@@ -16,7 +17,7 @@ use std::{
 };
 
 use paper::{
-    FileKind, FileNamed, FileRef, FileSort, FileSortKey, FilesOffered, FilesPut, ViewMessage,
+    FileKind, FileNamed, FileRef, FileSort, FileSortKey, FilesOffered, FilesPut, ToastVariant, ViewMessage,
     everywhere::{Asked, Asker, Everywhere, News, key, place_of},
     lang::Strings,
     panel::{Event, Panel},
@@ -43,6 +44,8 @@ struct Drive {
     /// Whoever wants something that isn't done yet, by its ticket.
     asked: HashMap<Ticket, Asker<Then>>,
     last_ticket: Ticket,
+    /// How many disks were pulled out of each computer, as far as the windows have heard.
+    pulled: HashMap<String, u32>,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -59,9 +62,9 @@ async fn main() -> ExitCode {
 async fn run() -> std::io::Result<()> {
     let (news, mut heard) = mpsc::unbounded_channel();
     let panel = Panel::connect().await?;
-    let own = Own::load(&panel, news, "en")?;
+    let own = Own::load(&panel, news)?;
     let all = Everywhere::new(&panel, "Drive", &WORDS);
-    let mut drive = Drive { panel, own, all, windows: HashMap::new(), asked: HashMap::new(), last_ticket: 0 };
+    let mut drive = Drive { panel, own, all, windows: HashMap::new(), asked: HashMap::new(), last_ticket: 0, pulled: HashMap::new() };
     loop {
         tokio::select! {
             event = drive.panel.next() => match event {
@@ -128,6 +131,19 @@ impl Drive {
             self.undone(view, then);
         }
         self.all.own_is(&self.panel, self.own.state());
+        let computers = self.all.computers();
+        for computer in computers.iter().filter(|own| own.away.is_none()) {
+            let pulled = &computer.state.pulled;
+            let known = self.pulled.insert(computer.info.id.clone(), pulled.count);
+            if known.is_none_or(|known| known >= pulled.count) {
+                continue;
+            }
+            for (view, own) in &self.windows {
+                let key = if computers.len() > 1 { "places.pulledFrom" } else { "places.pulled" };
+                let title = WORDS.get(&own.lang, key, &[("name", &pulled.name), ("computer", &computer.info.name)]);
+                self.panel.say(*view, &ViewMessage::Toast { title, message: own.say("places.pulledNote"), variant: ToastVariant::Warning });
+            }
+        }
         for (view, window) in &mut self.windows {
             let root = window.draw(self.all.computers());
             self.panel.show(*view, root);
@@ -144,6 +160,7 @@ impl Drive {
         let (computer, id) = place_of(&place);
         match act {
             Act::Show => window.place = read(value),
+            Act::AskLink => window.ask_link(self.all.computers()),
             Act::Go | Act::Up => {
                 let to: String = if act == Act::Up { split(&folder).0.into() } else { read(value) };
                 // Where someone comes from is chosen there
@@ -277,6 +294,45 @@ impl Drive {
                 }
             }
             Act::AskEmpty => window.dialog = Some(Dialog::Empty(if value.is_array() { read(value) } else { Vec::new() })),
+            Act::Unlink(place) => {
+                let (computer, id) = place_of(&place);
+                let own = self.all.computers().iter().find(|own| own.info.id == computer).and_then(|own| own.state.places.iter().find(|own| own.id == id));
+                let then = Then::Unlinked { computer: computer.into(), name: own.map(|own| own.name.clone()).unwrap_or_default() };
+                self.change(view, computer, "failed.unlink", To::Unlink { place: id.into() }, then);
+            }
+            Act::Eject(place) => {
+                let (computer, id) = place_of(&place);
+                let own = self.all.computers().iter().find(|own| own.info.id == computer).and_then(|own| own.state.places.iter().find(|own| own.id == id));
+                let then = Then::Ejected { name: own.map(|own| own.name.clone()).unwrap_or_default() };
+                self.change(view, computer, "failed.eject", To::Eject { place: id.into() }, then);
+            }
+            Act::LinkGo(_) | Act::LinkOpen | Act::LinkUp | Act::LinkChoose => {
+                let Some(Dialog::Link { at, chosen }) = &mut window.dialog else { return };
+                *at = match act {
+                    Act::LinkChoose => {
+                        *chosen = read(value);
+                        return;
+                    }
+                    Act::LinkGo(Some(to)) => to,
+                    Act::LinkOpen => key(place_of(at).0, &first(value).map(|file| file.path).unwrap_or_default()),
+                    Act::LinkUp => match place_of(at) {
+                        // The computers are above their folders
+                        (_, "") if self.all.computers().len() > 1 => String::new(),
+                        (computer, path) => key(computer, split(path).0),
+                    },
+                    _ => read(value),
+                };
+                chosen.clear();
+            }
+            Act::Link => {
+                let Some(Dialog::Link { at, chosen }) = &window.dialog else { return };
+                let (computer, here) = place_of(at);
+                let folders = if chosen.is_empty() { vec![here.to_string()] } else { paths(chosen) };
+                let computer = computer.to_string();
+                for folder in folders {
+                    self.change(view, &computer, "failed.link", To::Link { folder }, Then::Linked { computer: computer.clone() });
+                }
+            }
             Act::CloseMenu => {}
             Act::CloseDialog => window.dialog = None,
         }
@@ -359,6 +415,23 @@ impl Drive {
                 if let Some(why) = said["cannot"].as_str() {
                     self.all.toast(&self.panel, view, "failed.undo", why.into());
                 }
+            }
+            Then::Linked { computer } => {
+                window.dialog = None;
+                window.go(key(&computer, &read::<String>(said)), String::new(), Vec::new());
+            }
+            Then::Unlinked { computer, name } => {
+                let computers = self.all.computers();
+                let title = WORDS.get(&window.lang, "places.unlinked", &[("name", &name)]);
+                let message = match computers.iter().find(|own| own.info.id == computer).filter(|_| computers.len() > 1) {
+                    Some(own) => WORDS.get(&window.lang, "places.stillOn", &[("computer", &own.info.name)]),
+                    None => window.say("places.stillHere"),
+                };
+                self.panel.say(view, &ViewMessage::Toast { title, message, variant: ToastVariant::Success });
+            }
+            Then::Ejected { name } => {
+                let title = WORDS.get(&window.lang, "places.ejected", &[("name", &name)]);
+                self.panel.say(view, &ViewMessage::Toast { title, message: String::new(), variant: ToastVariant::Success });
             }
             Then::Trashed { place, paths } => match said["cannot"].as_str() {
                 Some(why) => window.dialog = Some(Dialog::Delete { place, paths, why: why.into() }),

@@ -6,6 +6,20 @@
     "places": {
         "own": "My Drive",
         "folders": "Folders",
+        "disks": "Drives",
+        "link": "Link a folder",
+        "eject": "Eject",
+        "ejected": "“{name}” can be unplugged",
+        // taken out without ejecting it first
+        "pulled": "“{name}” was unplugged",
+        "pulledFrom": "“{name}” was unplugged from {computer}",
+        "pulledNote": "Eject a disk before you pull it out, so nothing is lost.",
+        "unlink": "Unlink",
+        "unlinked": "Unlinked “{name}”",
+        "stillOn": "Its files are still on {computer}.",
+        "stillHere": "Its files are still on this computer.",
+        // a notice whose text says why
+        "unreadable": "The linked folders can't be read",
         "connecting": "Connecting",
         "away": "Not connected",
         "missing": "Not here right now",
@@ -14,6 +28,19 @@
         "missingTitle": "“{name}” isn't here right now",
         // {location} is where the folder is
         "missingNote": "Drive shows it again once {location} is back."
+    },
+    "link": {
+        "link": "Link",
+        "named": "Link “{name}”",
+        "count": {
+            "one": "Link {count} folder",
+            "other": "Link {count} folders"
+        },
+        "computers": "Computers",
+        "home": "Home folder",
+        "note": "Its files show in Drive where they are. Nothing is copied or moved.",
+        "empty": "No folders in here",
+        "emptyNote": "You can still link this one."
     },
     "files": {
         "path": "Folder path",
@@ -108,7 +135,10 @@
         "move": "Couldn't move it",
         "upload": "Couldn't upload it",
         "undo": "Couldn't undo that",
-        "stop": "Couldn't stop it"
+        "stop": "Couldn't stop it",
+        "link": "Couldn't link it",
+        "unlink": "Couldn't unlink it",
+        "eject": "Couldn't eject it"
     },
     "errors": {
         "gone": "It isn't there anymore.",
@@ -143,6 +173,13 @@
         "placeAway": "“{name}” isn't here right now.",
         // {name} is a file's, {why} one of these sentences
         "ofFile": "{name}: {why}",
+        "inDrive": "“{name}” is in Drive's own files: they're in Drive already.",
+        "inData": "“{name}” is in Paperboard's data folder.",
+        "isDisk": "“{name}” is a disk: it's already under Drives.",
+        "isLinked": "“{name}” is already linked.",
+        "diskBusy": "Something is still using its files. Close it, then try again.",
+        "notEjectable": "It isn't a disk this computer can eject.",
+        "noEjecting": "This computer has no tool to eject disks with.",
         "placesUnreadable": "The linked folders can't be read: {error}"
     }
 }

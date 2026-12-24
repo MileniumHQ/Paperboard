@@ -6,12 +6,37 @@
     "places": {
         "own": "Mi unidad",
         "folders": "Carpetas",
+        "disks": "Unidades",
+        "link": "Enlazar una carpeta",
+        "eject": "Expulsar",
+        "ejected": "Ya puedes desconectar “{name}”",
+        "pulled": "Se desconectó “{name}”",
+        "pulledFrom": "Se desconectó “{name}” de {computer}",
+        "pulledNote": "Expulsa un disco antes de desconectarlo para no perder nada.",
+        "unlink": "Desenlazar",
+        "unlinked": "Se desenlazó “{name}”",
+        "stillOn": "Sus archivos siguen en {computer}.",
+        "stillHere": "Sus archivos siguen en esta computadora.",
+        "unreadable": "No se pueden leer las carpetas enlazadas",
         "connecting": "Conectando",
         "away": "No conectado",
         "missing": "No está aquí ahora",
         "free": "{size} libres",
         "missingTitle": "“{name}” no está aquí ahora",
         "missingNote": "Drive lo mostrará de nuevo cuando {location} vuelva."
+    },
+    "link": {
+        "link": "Enlazar",
+        "named": "Enlazar “{name}”",
+        "count": {
+            "one": "Enlazar {count} carpeta",
+            "other": "Enlazar {count} carpetas"
+        },
+        "computers": "Computadoras",
+        "home": "Carpeta personal",
+        "note": "Sus archivos aparecen en Drive donde están. No se copia ni se mueve nada.",
+        "empty": "No hay carpetas aquí dentro",
+        "emptyNote": "Aun así puedes enlazar esta."
     },
     "files": {
         "path": "Ruta de la carpeta",
@@ -97,7 +122,10 @@
         "move": "No se pudo mover",
         "upload": "No se pudo subir",
         "undo": "No se pudo deshacer",
-        "stop": "No se pudo detener"
+        "stop": "No se pudo detener",
+        "link": "No se pudo enlazar",
+        "unlink": "No se pudo desenlazar",
+        "eject": "No se pudo expulsar"
     },
     "errors": {
         "gone": "Ya no está ahí.",
@@ -130,6 +158,13 @@
         "placeGone": "Ese lugar ya no está en Drive.",
         "placeAway": "“{name}” no está aquí ahora mismo.",
         "ofFile": "{name}: {why}",
+        "inDrive": "“{name}” está en los archivos propios de Drive: ya están en Drive.",
+        "inData": "“{name}” está en la carpeta de datos de Paperboard.",
+        "isDisk": "“{name}” es un disco: ya está en Unidades.",
+        "isLinked": "“{name}” ya está enlazada.",
+        "diskBusy": "Algo sigue usando sus archivos. Ciérralo y vuelve a intentarlo.",
+        "notEjectable": "No es un disco que esta computadora pueda expulsar.",
+        "noEjecting": "Esta computadora no tiene una herramienta para expulsar discos.",
         "placesUnreadable": "No se pueden leer las carpetas enlazadas: {error}"
     }
 }

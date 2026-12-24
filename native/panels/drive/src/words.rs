@@ -18,6 +18,8 @@ pub const SMALL: &str = "small";
 pub const ZIP: &str = "zip";
 /// Everything in it, as lines of `Piece`, to make a copy of it.
 pub const TREE: &str = "tree";
+/// The folders in one that's anywhere on the computer, which goes right after it.
+pub const HOST: &str = "host";
 
 /// One computer's places.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -28,6 +30,16 @@ pub struct State {
     pub jobs: Vec<Job>,
     /// Why the linked folders couldn't be read.
     pub trouble: Option<String>,
+    /// The home folder of whoever uses the computer, as `HOST` has it.
+    pub home: String,
+    /// The last disk that was pulled out without being ejected, and how many were.
+    pub pulled: Pulled,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Pulled {
+    pub count: u32,
+    pub name: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +47,7 @@ pub struct State {
 pub enum Kind {
     #[default]
     Own,
+    Disk,
     /// Linked from somewhere on the computer.
     Folder,
 }
@@ -51,6 +64,8 @@ pub struct Place {
     pub available: bool,
     /// In bytes, when that's known.
     pub free: Option<u64>,
+    /// Which disk it's on. Files are moved between places on the same one, and copied to another.
+    pub volume: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +147,18 @@ pub enum To {
     /// Stops one, or lets go of one that failed.
     End {
         job: u64,
+    },
+    /// Shows a folder of the computer as a place. Answers with its ID.
+    Link {
+        folder: String,
+    },
+    /// Its files stay where they are.
+    Unlink {
+        place: String,
+    },
+    /// So that it can be pulled out.
+    Eject {
+        place: String,
     },
 }
 

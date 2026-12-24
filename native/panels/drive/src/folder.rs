@@ -27,6 +27,8 @@ const REPLACED: &str = "replaced";
 const LEFT: Duration = Duration::from_secs(10 * 60);
 /// What a file's name can have, in bytes.
 const NAME: usize = 255;
+/// How many letters of a name fit a button.
+const SHORT: usize = 32;
 /// How long the trash keeps something.
 const KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const NOTE: &str = "info.json";
@@ -57,6 +59,12 @@ pub fn split(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
 }
 
+/// A name for a place that has little room, without its middle if it's long.
+pub fn short(name: &str) -> String {
+    let letters: Vec<char> = name.chars().collect();
+    if letters.len() <= SHORT { name.into() } else { [&letters[..SHORT - 10], &['…'], &letters[letters.len() - 9..]].concat().into_iter().collect() }
+}
+
 /// Without those in another of them: what's done to a folder is done to what's in it.
 pub fn outermost(paths: &[String]) -> Vec<&str> {
     let in_another = |path: &str| paths.iter().any(|other| path.strip_prefix(other.as_str()).is_some_and(|rest| rest.starts_with('/')));
@@ -64,7 +72,7 @@ pub fn outermost(paths: &[String]) -> Vec<&str> {
     paths.iter().map(String::as_str).filter(|path| !in_another(path) && seen.insert(*path)).collect()
 }
 
-fn random(bytes: usize) -> Result<String> {
+pub fn random(bytes: usize) -> Result<String> {
     let mut all = vec![0; bytes];
     getrandom::fill(&mut all).map_err(|error| Problem::new("system").with("error", error))?;
     Ok(all.iter().map(|byte| format!("{byte:02x}")).collect())

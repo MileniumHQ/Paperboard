@@ -175,3 +175,56 @@ async fn files_go_between_windows_and_computers() {
     lists(&mut at_a, on_a, &["Folder", "Folder 2", "large", "large 2"]).await;
     assert_eq!(content(root(&a).join("large 2")), b"small");
 }
+
+#[tokio::test]
+async fn a_folder_is_linked_where_it_is_and_unlinked_with_its_files_left_alone() {
+    let a = Computer::start("a", PROGRAM);
+    // Outside of Paperboard's data, unlike the person's home in here
+    let elsewhere = tempfile::tempdir().unwrap();
+    let work = elsewhere.path().canonicalize().unwrap().join("Work");
+    for folder in [&work, &a.home().join("Work")] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    fs::write(work.join("plan.txt"), "plan").unwrap();
+    let mut window = a.window().await;
+    window.open();
+    let is_picker = |own: &Value| own["lists"][0].as_str().is_some_and(|list| list.ends_with("/host"));
+    let picker = |window: &Window| window.all("PaperFileView").into_iter().find(is_picker);
+    let ask = async |window: &mut Window| {
+        window.until(|own| !own.all("PaperListAction").is_empty()).await;
+        window.act("PaperListAction", |_| true, "onClick", Value::Null);
+        window.until(|own| picker(own).is_some()).await;
+        picker(window).unwrap()
+    };
+    let link = |window: &Window| window.act("PaperButton", |button| button["key"] == json!("link"), "onClick", Value::Null);
+
+    let plain = |path: &Path| path.to_str().unwrap().trim_start_matches('/').to_string();
+    // It starts in the person's home, where a folder can be chosen
+    let shown = ask(&mut window).await;
+    let (host, home) = (shown["lists"][0].as_str().unwrap(), shown["folder"].as_str().unwrap());
+    let chosen = |path: String| json!([FileRef { list: host.into(), path, kind: FileKind::Folder }]);
+    window.act("PaperFileView", is_picker, "onChoose", chosen(plain(&work)));
+    window.until(|own| own.shown.to_string().contains("Link “Work”")).await;
+    link(&window);
+    window.until(|own| picker(own).is_none() && list(own).contains("/folder-")).await;
+    let top = follow(&mut window);
+    lists(&mut window, top, &["plan.txt"]).await;
+
+    // Neither twice, nor one that Paperboard has already
+    for (path, why) in [(plain(&work), "already linked"), (plain(&root(&a)), "Drive already"), (format!("{home}/Work"), "data folder")] {
+        let before = window.toasts.len();
+        ask(&mut window).await;
+        window.act("PaperFileView", is_picker, "onChoose", chosen(path));
+        link(&window);
+        window.until(|own| own.toasts.len() > before && own.toasts.last().unwrap().contains(why)).await;
+        window.act("PaperModal", |_| true, "onClose", Value::Null);
+        window.until(|own| picker(own).is_none()).await;
+    }
+
+    let place = list(&window).replace("/list/", "/");
+    window.act("PaperListItem", |item| item["value"] == json!(place), "onContextMenu", Value::Null);
+    shows(&mut window, "PaperContextMenuItem").await;
+    window.act("PaperContextMenuItem", |item| item.to_string().contains("Unlink"), "onClick", Value::Null);
+    window.until(|own| !own.shown.to_string().contains(&place)).await;
+    assert_eq!(content(work.join("plan.txt")), b"plan");
+}
