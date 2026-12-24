@@ -417,6 +417,70 @@ This half is **DROP** in a rewrite with its own app. What the other computer see
 
 mDNS `_papercrane._tcp`, named `<hostname> (<8 characters of the machine id>)`. TXT: `id`, `name`, `ver`, `os` (`linux`, `darwin`, `win32`), `icon`, `fp` (the certificate's fingerprint) and `mdns` (its .local name). Nothing in it is trusted.
 
+### Paperboard Cloud, as this repo's client speaks it
+
+Only needed by computers that are linked. **DISK**: the trust file. **PEER**: the list's `cloud/` lines and each computer's `cloud` facts, which must be carried even by a rewrite that has no Cloud client yet.
+
+**`local/cloud_trust.json`** (D/cloud/trustStore.ts:79-106), all base64url without padding:
+
+```json
+{"version":4,
+ "identityKey":{"publicKey":"<Ed25519, 32 bytes>","privateKeyPkcs8":"<48 bytes>"},
+ "sealKey":"<X25519 PKCS#8, 48 bytes, then an ML-KEM-768 seed, 64 bytes>",
+ "daemonToken":"<32 random bytes>",
+ "grants":[{"grant":{"grantId","computerId","clientName","scopes","expiresAt"},"credentialId":"…"}]}
+```
+
+A missing file starts fresh. An unreadable one turns Cloud off and is never written over. `mesh_facts.json` is `{own, peers:{<cloud id>:version}, listed:[{cloudOrigin, meshId}]}`; keep `own` rising, since others refuse an older version of our facts.
+
+A computer line's `cloud` facts: `{identityPublicKey, daemonTokenHash, sealPublicKey (X25519 then ML-KEM-768, 1,216 bytes), os, arch, daemonVersion}`.
+
+**Canonical bytes.** Everything signed or hashed is UTF-8 of a JSON array without spaces, `["<tag>", field, …]`; fields are texts, whole numbers from 0, or lists of texts (P/cloud/trust/canon.ts). "Digest" is SHA-256 of that, in base64url.
+
+| Name | Tag and fields |
+|---|---|
+| Cloud id of a computer | digest `pb-computer-id-v1` [identity public key] |
+| Link id | digest `pb-link-id-v2` [meshId, cloud id] |
+| Members digest | digest `pb-members-v1`, one field for each: `<key>.<life>.<0 or 1 for gone>`, sorted by key |
+| Session digest | digest `pb-session-v2` [computerId, daemonKey, daemonNonce, clientX25519, clientMlKem, daemonX25519, mlKemCiphertext, membersDigest] |
+| Daemon's hello | Ed25519 over `pb-session-daemon-v1` [session digest] |
+| Passkey challenge, session | digest `pb-session-client-v3` [session digest, browserKey] |
+| Passkey challenge, link | digest `pb-link-v2` [approvalId, nonce, secretHash, membersDigest] |
+| Link proof | HMAC-SHA256 keyed with the link secret over `pb-link-proof-v2` [approvalId, nonce, membersDigest, credentialId, publicKeyCose, clientDataJSON, authenticatorData, signature] |
+| Passkey challenge, MCP grant | digest `pb-mcp-grant-v2` [grantId, computerId, clientName, scopes, expiresAt] |
+| Browser pass | Ed25519 over `pb-browser-pass-v2` [computerId, credentialId, browserKey, expiresAt]; lasts 7 days |
+| Computer certificate | Ed25519 over `pb-computer-cert-v1` [subject key, life, expiresAt]; lasts 30 days |
+
+**Requests**, to the link's `cloudOrigin` with `Authorization: Bearer <daemonToken>`: `POST /v1/meshes/<meshId>/computers` lists computers, `DELETE /v1/computers/<cloud id>` leaves, `PUT /v1/mesh/<meshId>/facts` and `GET …/facts?since=0` exchange facts, and `GET /v1/relay/daemon/<cloud id>` is the WebSocket that sessions arrive on.
+
+**Facts**: the list's lines as JSON (at most 384 KiB), encrypted with a random AES-256-GCM key; that key is wrapped for each listed computer (at most 64) and the envelope is signed.
+
+1. For each: X25519 with a fresh key, and an ML-KEM-768 encapsulation to its seal key.
+2. Wrapping key: HKDF-SHA256 of both secrets joined, X25519 first, salt = canonical `pb-facts-key-v1` [from, version, to, x25519, mlKemCiphertext], empty info. It wraps the content key with a zero IV.
+3. Content: 12-byte random IV, additional data = canonical `pb-facts-aad-v1` [computerId, version].
+4. Signature: Ed25519 over `pb-facts-v1` [computerId, version, updatedAt, one `<to>.<x25519>.<mlKemCiphertext>.<key>` each, iv, ciphertext].
+
+`version` is the later of the last one plus 1 and the time in ms.
+
+**Sessions** (P/cloud/trust/session.ts). Relayed frames are JSON with a `clientId` that is taken off before reading and put back when answering.
+
+```json
+{"type":"session:hello","computerId":"…","x25519":"…","mlKem":"…"}
+{"type":"session:daemon_hello","daemonNonce":"…","x25519":"…","mlKemCiphertext":"…","members":[{"key":"…","life":1,"gone":false}],"signature":"…","controllerIds":["…"]}
+{"type":"session:auth","assertion":{…},"browserKey":"…"}
+{"type":"session:auth","pass":{…},"signature":"…"}
+{"type":"session:frame","seq":0,"ciphertext":"…"}
+{"type":"session:refused","code":"handshake_timeout"}
+```
+
+- Keys: HKDF-SHA256 of the X25519 secret then the ML-KEM secret, salt = session digest (raw bytes), info `pb-session-c2d-v1` from the client and `pb-session-d2c-v1` to it, AES-256-GCM.
+- IV, also the additional data: byte 0 is 1 from the client or 2 from the daemon, bytes 1-3 are 0, bytes 4-11 are `seq` big-endian. `seq` starts at 0 and may not skip.
+- The first frame each way is `{"kind":"ready"}`, the daemon's with the new `pass`. Then `{"kind":"heartbeat","at":ms}` at least every 15 s (45 s of silence ends it), or `{"kind":"message","body":…}`.
+- A body is `crane` `{data, channel?}` (one frame of section 2, as text), `crane_closed` `{reason, channel?}`, `http_request`/`http_response` (panel files only), or `rpc_request`/`rpc_response`.
+- Limits: a frame 1 MiB, 64 sessions, 32 channels each, 12 hours, 30 s to finish the handshake (D/cloud/relayClient.ts:43-68).
+- Any change to the link or its passkeys ends every session. Nothing Cloud answers changes what this computer trusts.
+- Only actions marked `cloud: "allow"` in P/protocol/rpc.ts work in a session.
+
 ## 6. The data directory
 
 ### Where it is (P/dataDir.ts:33-93) **DISK**
@@ -470,7 +534,7 @@ A panel's config saved with a path is a file in its data: `config.set(…, "tabs
 | `local/machine-id.json` | | `{"id":"<uuid>"}`, used in mDNS names (D/system/discovery.ts:45-61) | **DROP** |
 | `local/process-owners.json` | 0600 | `{"<workload id>":"<panel id>"\|null}` (D/engine/workloads.ts:94-227) | **DISK** only to adopt running v0.5 sessions |
 | `local/cloud_trust.json` † | 0600 | section 5 | **DISK** when linked to Cloud |
-| `local/mesh_facts.json` † | 0600 | what was already heard through Cloud (D/cloud/meshSync.ts:54) | **DROP** *(inferred: it is refilled by the next sync)* |
+| `local/mesh_facts.json` † | 0600 | what was already heard through Cloud (D/cloud/meshSync.ts:54) | **DISK** when linked: keep `own` rising (section 5); the rest refills |
 | `local/bin/`, `local/shell-integration/`, `local/block-files/` | | the supervisor binary, shell scripts, temporary files | **DROP** |
 | `packages/index.json` | | `{"<name>":{name,version,sha256,installedAt}}`; a bare version string in older ones | **DISK** if packages are kept |
 | `packages/users.json` | | `{"<package>":["<panel id>"]}` | **DISK** if packages are kept |
