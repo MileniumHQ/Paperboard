@@ -637,7 +637,7 @@ const PARTS: Record<string, Part> = {
                 <div class="view">
                     <Children of={props.node.children} />
                 </div>
-                <div class="aside" classList={{ over: phone() }}>
+                <div class="aside" classList={{ above: phone() }}>
                     <Children of={props.node.aside} />
                 </div>
             </PaperFlex>

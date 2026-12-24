@@ -283,6 +283,17 @@ pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
     }
 }
 
+/// The mark after a link, `--paper-link-font-scale` of the words before it.
+#[derive(IntoElement)]
+struct LeadsOut(Hsla);
+
+impl RenderOnce for LeadsOut {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let size = window.text_style().font_size.to_pixels(window.rem_size()) * 0.85;
+        icon("open_in_new", f32::from(size)).text_color(self.0)
+    }
+}
+
 /// Its words are a share of the size of what's around it, which is known as it's laid out.
 #[derive(IntoElement)]
 struct Badge {
@@ -1156,7 +1167,6 @@ impl Pen<'_, '_> {
         let stop = self.stop(at);
         let theme = self.theme;
         let href = own.href.clone();
-        let mark = icon("open_in_new", t::ICON_SIZE_SMALL).text_color(theme.text_faint);
         div()
             .id(at.id())
             .role(Role::Link)
@@ -1178,7 +1188,7 @@ impl Pen<'_, '_> {
                 browse(&href, cx);
             })
             .child(SharedString::from(own.children.clone()))
-            .child(mark)
+            .child(LeadsOut(theme.text_faint.into()))
             .into_any_element()
     }
 

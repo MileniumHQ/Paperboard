@@ -345,7 +345,7 @@
     background: var(--paper-surface);
 }
 
-.aside.over {
+.aside.above {
     width: 100%;
     max-height: 30%;
     border-left: 0;
