@@ -7,15 +7,16 @@ use std::{
     io,
     path::PathBuf,
     process,
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use serde::Serialize;
 use serde_json::Value;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use crate::{
-    ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, ViewMessage,
+    ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, PackageState, ViewMessage,
     link::{self, Sender},
     place,
 };
@@ -81,6 +82,8 @@ pub struct Panel {
     own: ComputerInfo,
     others: Vec<ComputerInfo>,
     shared: BTreeMap<String, Value>,
+    endpoints: BTreeMap<String, String>,
+    packages: Packages,
     /// Those that are open, or called.
     lines: HashSet<u64>,
     next_line: u64,
@@ -110,6 +113,8 @@ impl Panel {
             }
         });
         let mut panel = Self {
+            packages: Packages { sender: sender.clone(), states: Arc::default() },
+            endpoints: BTreeMap::new(),
             sender,
             frames,
             shown: HashMap::new(),
@@ -140,9 +145,19 @@ impl Panel {
         given(place::SETTINGS_VAR)
     }
 
-    /// The folder with a folder for each package, such as `java-21`.
-    pub fn packages() -> PathBuf {
-        given(place::PACKAGES_VAR)
+    /// The folder that a package's `bin` is in, or `None` when it isn't here. `Panel::packages` gets it.
+    pub fn package(name: &str) -> Option<PathBuf> {
+        place::package(&given(place::PACKAGES_VAR), name)
+    }
+
+    /// Gets what several panels run, such as Java. It can be sent wherever that's needed.
+    pub fn packages(&self) -> Packages {
+        self.packages.clone()
+    }
+
+    /// Where the online services in this panel's manifest are now, by name.
+    pub fn endpoints(&self) -> &BTreeMap<String, String> {
+        &self.endpoints
     }
 
     /// What happens next, or `None` when it's time to end.
@@ -197,6 +212,16 @@ impl Panel {
                 Control::Shared { values } => {
                     self.shared = values;
                     Event::Shared
+                }
+                Control::Endpoints { urls } => {
+                    self.endpoints = urls;
+                    return Ok(None);
+                }
+                Control::Package { name, state } => {
+                    if let Some(own) = self.packages.states().get(&name) {
+                        own.send_replace(Some(state));
+                    }
+                    return Ok(None);
                 }
                 Control::NotShared { key, why } => Event::NotShared { key, why },
                 group @ (Control::Pairing { .. } | Control::Nearby { .. } | Control::GroupTrouble { .. }) => Event::Group(group),
@@ -312,6 +337,41 @@ impl Panel {
 
     pub fn control(&self, message: &Control) {
         self.sender.send(Frame::json(FrameKind::Control, 0, message));
+    }
+}
+
+/// The daemon's packages, which are here once they're needed.
+#[derive(Clone)]
+pub struct Packages {
+    sender: Sender,
+    /// Those that were asked for, and what the daemon last said of each.
+    states: States,
+}
+
+type States = Arc<Mutex<HashMap<String, watch::Sender<Option<PackageState>>>>>;
+
+impl Packages {
+    fn states(&self) -> std::sync::MutexGuard<'_, HashMap<String, watch::Sender<Option<PackageState>>>> {
+        self.states.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The folder that its `bin` is in, once it's here. Fails in the words of the daemon, in this
+    /// language where it can. `news` hears how it goes. The panel has to read its events meanwhile.
+    pub async fn get(&self, name: &str, lang: &str, mut news: impl FnMut(PackageState)) -> Result<PathBuf, String> {
+        let mut state = self.states().entry(name.into()).or_insert_with(|| watch::channel(None).0).subscribe();
+        // What was said before was about another time
+        state.mark_unchanged();
+        self.sender.send(Frame::json(FrameKind::Control, 0, &Control::NeedPackage { name: name.into(), lang: lang.into() }));
+        loop {
+            state.changed().await.map_err(|error| error.to_string())?;
+            let now = state.borrow_and_update().clone();
+            match now {
+                Some(PackageState::Here { folder }) => return Ok(folder.into()),
+                Some(PackageState::Failed { why }) => return Err(why),
+                Some(going) => news(going),
+                None => {}
+            }
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 //! Where Paperboard keeps things on this computer.
 use std::{
-    env,
+    env, fs,
     path::{Path, PathBuf},
 };
 
@@ -42,6 +42,19 @@ pub fn reachable(socket: &Path) -> PathBuf {
         Some(folder) if socket.as_os_str().len() > LONGEST => Path::new(&folder).join(format!("paperboard-{:016x}.sock", name_of(socket))),
         _ => socket.into(),
     }
+}
+
+/// The folder of a package, such as `java-21`, that its `bin` is in. `None` when it isn't here.
+pub fn package(packages: &Path, name: &str) -> Option<PathBuf> {
+    /// Some archives have folders around it: Java's on macOS has `Contents/Home`.
+    fn look(folder: PathBuf, deeper: u32) -> Option<PathBuf> {
+        if folder.join("bin").is_dir() {
+            return Some(folder);
+        }
+        let inside = fs::read_dir(folder).ok().filter(|_| deeper > 0)?;
+        inside.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).find_map(|entry| look(entry.path(), deeper - 1))
+    }
+    look(packages.join(name), 4)
 }
 
 const LONGEST: usize = 96;

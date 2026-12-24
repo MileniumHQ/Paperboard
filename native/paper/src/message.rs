@@ -115,6 +115,23 @@ pub enum Control {
         key: String,
         why: String,
     },
+    /// To a panel that has any in its manifest: where the online services it uses are, by the names
+    /// it has for them there. A person can have chosen other addresses.
+    Endpoints {
+        urls: BTreeMap<String, String>,
+    },
+    /// From a panel: it uses this package, such as `java-21`, so it's got if it isn't here.
+    NeedPackage {
+        name: String,
+        /// For saying why it can't be.
+        #[serde(default)]
+        lang: String,
+    },
+    /// The answer, at first and as it goes on, until it's here or can't be.
+    Package {
+        name: String,
+        state: PackageState,
+    },
     /// To whoever may change the group, at first and whenever it changes: how adding a computer goes.
     Pairing {
         code: Option<ShownCode>,
@@ -159,6 +176,26 @@ pub enum Control {
     /// The daemon says nothing more on this connection.
     Refused {
         reason: Refusal,
+        why: String,
+    },
+}
+
+/// Something that several panels run, and what's happening to it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum PackageState {
+    Getting {
+        bytes: u64,
+        /// `None` when that isn't known.
+        of: Option<u64>,
+    },
+    Unpacking,
+    /// Its programs are in `bin` in this folder.
+    Here {
+        folder: String,
+    },
+    /// In the language asked for, or in the words of the system.
+    Failed {
         why: String,
     },
 }

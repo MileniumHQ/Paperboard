@@ -1,0 +1,378 @@
+//! What several panels run, such as Java: got from Paperboard's registry, and kept in a folder each.
+use std::{
+    collections::BTreeMap,
+    fs::{self, File},
+    io,
+    path::{Component, Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use anyhow::{Context, Result, bail, ensure};
+use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
+use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
+use fetch::Check;
+use flate2::read::GzDecoder;
+use paper::{PackageState, place, store};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use tokio::task::spawn_blocking;
+
+/// What Paperboard's releases are signed with.
+pub const KEY: &str = "nPZxRUXmI+YzHGY7gJrpx4R+6+Q0nWQxQ9crtJjdxF8=";
+/// More than this isn't a package.
+const ENTRIES: usize = 100_000;
+const BYTES: u64 = 4 << 30;
+
+#[derive(Deserialize)]
+struct Release {
+    name: String,
+    version: String,
+    platforms: BTreeMap<String, Build>,
+}
+
+#[derive(Deserialize)]
+struct Build {
+    url: String,
+    sha256: String,
+    signature: String,
+    #[serde(default)]
+    layout: Layout,
+    /// How to put together one that isn't just an archive.
+    recipe: Option<Value>,
+}
+
+/// Where its `bin` is in the archive.
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Layout {
+    /// In a folder around everything, or not.
+    #[default]
+    Wrapped,
+    Root,
+    /// The archive is what belongs in it.
+    Bin,
+}
+
+fn system() -> &'static str {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => "linux-x64",
+        ("linux", "aarch64") => "linux-arm64",
+        ("macos", "x86_64") => "macos-x64",
+        ("macos", "aarch64") => "macos-arm64",
+        ("windows", "x86_64") => "windows-x64",
+        ("windows", "aarch64") => "windows-arm64",
+        _ => "other",
+    }
+}
+
+fn is_name(name: &str) -> bool {
+    let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-._".contains(&byte);
+    (1..=64).contains(&name.len()) && !name.starts_with('.') && name.bytes().all(plain)
+}
+
+/// Notes that this panel uses it, so that it stays while the panel does. v0.5 reads this too.
+pub fn note_user(packages: &Path, name: &str, panel: &str) -> Result<()> {
+    ensure!(is_name(name), "{name:?} isn't a package's name");
+    let path = packages.join("users.json");
+    let mut users: BTreeMap<String, Vec<String>> = store::load(&path).context("users.json is damaged")?.unwrap_or_default();
+    let own = users.entry(name.into()).or_default();
+    if !own.iter().any(|own| own == panel) {
+        own.push(panel.into());
+        store::save(&path, &users)?;
+    }
+    Ok(())
+}
+
+/// Clears away what a daemon that ended was still getting.
+pub fn clear(packages: &Path) -> io::Result<()> {
+    let found = match fs::read_dir(packages) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        found => found?,
+    };
+    for entry in found {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().starts_with(GETTING) {
+            fs::remove_dir_all(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+const GETTING: &str = ".getting-";
+
+/// Gets a package that isn't here, and returns the folder that its `bin` is in. `registry` says
+/// where to get it, and `key` what it has to be signed with.
+pub async fn get(packages: &Path, registry: &str, key: &str, name: &str, mut news: impl FnMut(PackageState)) -> Result<PathBuf> {
+    ensure!(is_name(name), "{name:?} isn't a package's name");
+    if let Some(folder) = place::package(packages, name) {
+        return Ok(folder);
+    }
+    news(PackageState::Getting { bytes: 0, of: None });
+    let release: Release = fetch::json(&format!("{registry}/package/{name}.json")).await?;
+    ensure!(release.name == name, "the registry answered with {} instead", release.name);
+    let build = release.platforms.get(system()).with_context(|| format!("there's no {name} for this computer's system ({})", system()))?;
+    ensure!(build.recipe.is_none(), "this version of Paperboard can't unpack {name}");
+    verify(&release, build, key)?;
+
+    fs::create_dir_all(packages)?;
+    let own = packages.join(format!("{GETTING}{name}"));
+    if own.exists() {
+        fs::remove_dir_all(&own)?;
+    }
+    fs::create_dir(&own)?;
+    let went = async {
+        let archive = own.join("archive");
+        fetch::file(&build.url, &archive, &Check::Sha256(build.sha256.clone()), |now| news(PackageState::Getting { bytes: now.bytes, of: now.of })).await?;
+        news(PackageState::Unpacking);
+        let (to, layout) = (own.join("files"), build.layout);
+        let ready = spawn_blocking(move || unpack(&archive, &to, layout)).await??;
+        put(packages, &ready, &release, build)?;
+        place::package(packages, name).context("it has no programs")
+    }
+    .await;
+    fs::remove_dir_all(&own)?;
+    went
+}
+
+/// Only what Paperboard signed for this system is ever run.
+fn verify(release: &Release, build: &Build, key: &str) -> Result<()> {
+    let parts = ["paperboard-release-v1", "package", &release.name, &release.version, system(), &build.sha256.to_lowercase()];
+    ensure!(parts.iter().all(|part| !part.contains(['\n', '\r'])), "it isn't signed by Paperboard");
+    let key = BASE64.decode(key).context("a damaged key")?;
+    let signature = BASE64.decode(&build.signature).context("it isn't signed")?;
+    UnparsedPublicKey::new(&ED25519, key).verify(parts.join("\n").as_bytes(), &signature).ok().context("it isn't signed by Paperboard")
+}
+
+/// Unpacks it, and returns the folder in it that's the package.
+fn unpack(archive: &Path, to: &Path, layout: Layout) -> Result<PathBuf> {
+    let into = if matches!(layout, Layout::Bin) { to.join("bin") } else { to.into() };
+    fs::create_dir_all(&into)?;
+    let mut start = [0; 4];
+    io::Read::read_exact(&mut File::open(archive)?, &mut start)?;
+    match start {
+        [b'P', b'K', ..] => unzip(archive, &into)?,
+        [0x1f, 0x8b, ..] => untar(archive, &into)?,
+        _ => bail!("this version of Paperboard doesn't know this kind of archive"),
+    }
+    let root = to.canonicalize()?;
+    check_links(&root, &root)?;
+    if to.join("bin").is_dir() || !matches!(layout, Layout::Wrapped) {
+        return Ok(to.into());
+    }
+    let mut inside = fs::read_dir(to)?;
+    match (inside.next().transpose()?, inside.next()) {
+        (Some(only), None) if only.file_type()?.is_dir() => Ok(only.path()),
+        _ => bail!("it has no programs"),
+    }
+}
+
+fn untar(archive: &Path, to: &Path) -> Result<()> {
+    let mut archive = tar::Archive::new(GzDecoder::new(io::BufReader::new(File::open(archive)?)));
+    let mut bytes = 0;
+    for (count, entry) in archive.entries()?.enumerate() {
+        let mut entry = entry?;
+        bytes += entry.size();
+        ensure!(count < ENTRIES && bytes <= BYTES, "it's too large");
+        let kind = entry.header().entry_type();
+        if kind.is_pax_global_extensions() {
+            continue;
+        }
+        let path = entry.path()?.display().to_string();
+        ensure!(kind.is_file() || kind.is_dir() || kind.is_symlink() || kind.is_hard_link(), "{path} isn't a file");
+        // It leaves out what would land outside, also through a link
+        ensure!(entry.unpack_in(to)?, "{path} leads outside");
+    }
+    Ok(())
+}
+
+fn unzip(archive: &Path, to: &Path) -> Result<()> {
+    let mut archive = zip::ZipArchive::new(io::BufReader::new(File::open(archive)?))?;
+    ensure!(archive.len() < ENTRIES, "it's too large");
+    let mut bytes = 0;
+    for place in 0..archive.len() {
+        let mut entry = archive.by_index(place)?;
+        let path = entry.enclosed_name().context("something in it leads outside")?;
+        ensure!(!entry.is_symlink() && path.components().all(|part| matches!(part, Component::Normal(_))), "{} isn't a file", path.display());
+        let path = to.join(path);
+        if entry.is_dir() {
+            fs::create_dir_all(path)?;
+            continue;
+        }
+        fs::create_dir_all(path.parent().context("no folder")?)?;
+        let mut file = File::create_new(&path)?;
+        // What it says about its size isn't what counts
+        bytes += io::copy(&mut io::Read::take(&mut entry, BYTES - bytes + 1), &mut file)?;
+        ensure!(bytes <= BYTES, "it's too large");
+        #[cfg(unix)]
+        if let Some(mode) = entry.unix_mode() {
+            fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(mode & 0o755 | 0o600))?;
+        }
+    }
+    Ok(())
+}
+
+/// Nothing in it may lead out of it.
+fn check_links(root: &Path, folder: &Path) -> Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let (kind, path) = entry.and_then(|entry| Ok((entry.file_type()?, entry.path())))?;
+        if kind.is_dir() {
+            check_links(root, &path)?;
+        } else if kind.is_symlink() {
+            ensure!(path.canonicalize().is_ok_and(|end| end.starts_with(root)), "{} leads outside, or nowhere", path.display());
+        }
+    }
+    Ok(())
+}
+
+/// It's all there, so it takes its place.
+fn put(packages: &Path, ready: &Path, release: &Release, build: &Build) -> Result<()> {
+    let to = packages.join(&release.name);
+    if to.exists() {
+        // Without programs, or it would have been used
+        fs::remove_dir_all(&to)?;
+    }
+    fs::rename(ready, &to)?;
+    // v0.5 looks here for what it has
+    let path = packages.join("index.json");
+    let mut index: Map<String, Value> = store::load(&path).context("index.json is damaged")?.unwrap_or_default();
+    index.insert(release.name.clone(), json!({"name": release.name, "version": release.version, "sha256": build.sha256, "installedAt": now()?}));
+    Ok(store::save(&path, &index)?)
+}
+
+/// As JavaScript writes it.
+fn now() -> Result<String> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    Ok(time::OffsetDateTime::from_unix_timestamp(now as i64)?.format(&time::format_description::well_known::Rfc3339)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
+    use flate2::{Compression, write::GzEncoder};
+    use tar::{EntryType, Header};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    use super::*;
+
+    /// An archive of files, and of links that say where they lead.
+    fn archive(entries: &[(&str, EntryType, &str)]) -> Vec<u8> {
+        let mut archive = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+        for (path, kind, inside) in entries {
+            let mut header = Header::new_gnu();
+            header.set_entry_type(*kind);
+            header.set_mode(0o755);
+            // Written as it is, since the crate refuses to make a bad one
+            header.as_old_mut().name[..path.len()].copy_from_slice(path.as_bytes());
+            let body = if kind.is_file() { inside.as_bytes() } else { b"" };
+            if !kind.is_file() {
+                header.as_old_mut().linkname[..inside.len()].copy_from_slice(inside.as_bytes());
+            }
+            header.set_size(body.len() as u64);
+            header.set_cksum();
+            archive.append(&header, body).unwrap();
+        }
+        archive.into_inner().unwrap().finish().unwrap()
+    }
+
+    fn zipped(entries: &[(&str, &str)]) -> Vec<u8> {
+        let mut archive = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+        for (path, inside) in entries {
+            archive.start_file(*path, zip::write::SimpleFileOptions::default().unix_permissions(0o4755)).unwrap();
+            io::Write::write_all(&mut archive, inside.as_bytes()).unwrap();
+        }
+        archive.finish().unwrap().into_inner()
+    }
+
+    /// A registry with one package, signed with a key of its own.
+    async fn registry(archive: Vec<u8>, change: impl FnOnce(&mut Value)) -> (String, String) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let keys = Ed25519KeyPair::generate().unwrap();
+        let sum = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &archive);
+        let sum: String = sum.as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
+        let signature = BASE64.encode(keys.sign(format!("paperboard-release-v1\npackage\ntool-1\n1.2\n{}\n{sum}", system()).as_bytes()));
+        let mut record = json!({"name": "tool-1", "version": "1.2", "platforms": {system(): {"url": format!("{address}/file"), "sha256": sum, "size": archive.len(), "signature": signature}}});
+        change(&mut record);
+        tokio::spawn(async move {
+            loop {
+                let (mut caller, _) = listener.accept().await.unwrap();
+                let mut asked = [0; 4096];
+                let length = caller.read(&mut asked).await.unwrap();
+                let body = if asked[..length].starts_with(b"GET /file") { archive.clone() } else { record.to_string().into_bytes() };
+                let head = format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", body.len());
+                caller.write_all(&[head.as_bytes(), &body].concat()).await.unwrap();
+            }
+        });
+        (address, BASE64.encode(keys.public_key()))
+    }
+
+    const FILE: EntryType = EntryType::Regular;
+    const LINK: EntryType = EntryType::Symlink;
+
+    #[tokio::test]
+    async fn a_signed_package_is_here_with_its_programs() {
+        let folder = tempfile::tempdir().unwrap();
+        let packages = folder.path().join("packages");
+        let file = archive(&[("tool-1.2/bin/tool", FILE, "run"), ("tool-1.2/lib/a", FILE, "a"), ("tool-1.2/lib/b", LINK, "a")]);
+        let (registry, key) = registry(file, |_| {}).await;
+        let mut said = Vec::new();
+        let got = get(&packages, &registry, &key, "tool-1", |news| said.push(news)).await.unwrap();
+        assert_eq!(got, packages.join("tool-1"));
+        assert_eq!((fs::read_to_string(got.join("bin/tool")).unwrap().as_str(), fs::read_to_string(got.join("lib/b")).unwrap().as_str()), ("run", "a"));
+        assert_eq!(said.last(), Some(&PackageState::Unpacking));
+        let index: Value = store::load(&packages.join("index.json")).unwrap().unwrap();
+        assert_eq!(index["tool-1"]["version"], "1.2");
+        note_user(&packages, "tool-1", "a").unwrap();
+        note_user(&packages, "tool-1", "a").unwrap();
+        assert_eq!(store::load::<Value>(&packages.join("users.json")).unwrap().unwrap(), json!({"tool-1": ["a"]}));
+        assert!(note_user(&packages, "../configs", "a").is_err());
+        // Nothing is left of the way here
+        assert_eq!(fs::read_dir(&packages).unwrap().count(), 3);
+
+        // Windows gets a zip
+        let packages = folder.path().join("others");
+        let (registry, key) = self::registry(zipped(&[("tool-1.2/bin/tool", "run"), ("tool-1.2/lib/a", "a")]), |_| {}).await;
+        let got = get(&packages, &registry, &key, "tool-1", |_| {}).await.unwrap();
+        assert_eq!((fs::read_to_string(got.join("bin/tool")).unwrap().as_str(), fs::read_to_string(got.join("lib/a")).unwrap().as_str()), ("run", "a"));
+    }
+
+    #[tokio::test]
+    async fn one_that_is_not_as_signed_or_leads_outside_leaves_nothing() {
+        let good = || archive(&[("bin/tool", FILE, "run")]);
+        let build = |record: &mut Value, key: &str, value: &str| record["platforms"][system()][key] = value.into();
+        let outside = "/tmp".to_string();
+        let mut bad = vec![
+            registry(good(), |record| record["version"] = "1.3".into()).await,
+            registry(good(), |record| record["name"] = "tool-2".into()).await,
+            registry(good(), |record| build(record, "sha256", &"0".repeat(64))).await,
+            registry(good(), |record| build(record, "signature", "")).await,
+            registry(good(), |record| build(record, "layout", "other")).await,
+            registry(good(), |record| build(record, "recipe", "x")).await,
+        ];
+        // Signed, but by someone else
+        let (address, _) = registry(good(), |_| {}).await;
+        bad.push((address, KEY.into()));
+        for entries in [
+            vec![("bin/tool", FILE, "run"), ("../../out", FILE, "x")],
+            vec![("bin/tool", FILE, "run"), ("lib", LINK, &outside)],
+            vec![("bin/tool", FILE, "run"), ("lib", LINK, "../../.."), ("lib/out", FILE, "x")],
+            vec![("bin/tool", FILE, "run"), ("lib", LINK, "nowhere")],
+            vec![("bin/tool", FILE, "run"), ("lib", EntryType::Link, "/etc/hostname")],
+            vec![("bin/tool", FILE, "run"), ("lib", EntryType::Fifo, "")],
+            vec![("lib/tool", FILE, "run"), ("other", FILE, "x")],
+        ] {
+            bad.push(registry(archive(&entries), |_| {}).await);
+        }
+        bad.push(registry(zipped(&[("bin/tool", "run"), ("../../out", "x")]), |_| {}).await);
+        let folder = tempfile::tempdir().unwrap();
+        let packages = folder.path().join("packages");
+        fs::create_dir(&packages).unwrap();
+        for (place, (registry, key)) in bad.iter().enumerate() {
+            assert!(get(&packages, registry, key, "tool-1", |_| {}).await.is_err(), "{place}");
+            assert_eq!((fs::read_dir(&packages).unwrap().count(), fs::read_dir(folder.path()).unwrap().count()), (0, 1), "{place}");
+        }
+    }
+}

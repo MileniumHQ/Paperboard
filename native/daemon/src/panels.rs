@@ -1,5 +1,6 @@
 //! The panels on this computer: finding and starting them.
 use std::{
+    collections::BTreeMap,
     fs::{self, File},
     hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
@@ -12,6 +13,8 @@ use paper::{PanelInfo, place};
 use serde::Deserialize;
 use tokio::{process::Command, sync::oneshot, time::timeout};
 
+use crate::endpoints::Endpoints;
+
 /// How long a panel that was told to stop has to do it.
 const STOP: Duration = Duration::from_secs(3);
 
@@ -19,6 +22,8 @@ pub struct Panel {
     pub info: PanelInfo,
     /// A PNG picture.
     pub icon: Vec<u8>,
+    /// The online services it uses.
+    pub endpoints: Endpoints,
     folder: PathBuf,
     program: PathBuf,
 }
@@ -34,6 +39,13 @@ struct Manifest {
     #[serde(default)]
     icon: String,
     program: String,
+    #[serde(default)]
+    endpoints: BTreeMap<String, Endpoint>,
+}
+
+#[derive(Deserialize)]
+struct Endpoint {
+    url: String,
 }
 
 /// Reads the panels in `folder`. One that can't be read is said aloud and left out.
@@ -65,6 +77,7 @@ fn read(folder: &Path) -> Result<Panel> {
             icon: if icon.is_empty() { String::new() } else { format!("{:016x}", name.finish()) },
         },
         icon,
+        endpoints: manifest.endpoints.into_iter().map(|(name, endpoint)| (name, endpoint.url)).collect(),
         program: folder.join(manifest.program),
         folder: folder.into(),
     })

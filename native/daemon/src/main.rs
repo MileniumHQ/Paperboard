@@ -1,8 +1,10 @@
 //! Papercrane's command line.
+mod endpoints;
 mod group;
 mod hub;
 mod keep;
 mod older;
+mod packages;
 mod panels;
 mod web;
 
@@ -79,6 +81,7 @@ async fn run() -> Result<()> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error).with_context(|| format!("can't replace {}", socket.display())),
         _ => {}
     }
+    packages::clear(&home.join("packages")).context("can't clear away unfinished packages")?;
     let listener = listen(&socket).with_context(|| format!("can't listen on {}", socket.display()))?;
 
     let (mut terminate, mut interrupt) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);

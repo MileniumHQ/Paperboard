@@ -17,7 +17,7 @@ use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 
 /// Leaves its token where the test finds it, which then speaks as this panel. Ends when told to.
-pub const PANEL: &str = "#!/bin/sh\necho $PAPERBOARD_TOKEN > $PAPERBOARD_PANEL_DATA/token\nwhile [ ! -e $PAPERBOARD_PANEL_DATA/end ]; do sleep 0.02; done\n";
+pub const PANEL: &str = "#!/bin/sh\necho $PAPERBOARD_TOKEN > $PAPERBOARD_PANEL_DATA/token\nwhile [ -d $PAPERBOARD_PANEL_DATA ] && [ ! -e $PAPERBOARD_PANEL_DATA/end ]; do sleep 0.02; done\n";
 pub const ID: &str = "dev.paperboard.test";
 
 pub struct Daemon {

@@ -10,8 +10,9 @@ use std::{
 use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
-    Control, Frame, FrameKind, Loss, PROTOCOL, Refusal, SETTINGS, Trouble,
+    Control, Frame, FrameKind, Loss, PROTOCOL, PackageState, Refusal, SETTINGS, Trouble,
     link::{self, Reader, Sender},
+    place,
 };
 use tokio::{
     net::UnixListener,
@@ -21,7 +22,9 @@ use tokio::{
 };
 
 use crate::{
+    endpoints,
     group::{Peers, random, same, trouble},
+    packages,
     panels::{self, Panel},
     web,
 };
@@ -62,6 +65,8 @@ pub enum Event {
     Nearby,
     /// What this panel shares changed on another computer.
     Shared(String),
+    /// How getting a package goes.
+    Package(String, PackageState),
     /// Another computer called and signed in, with this print. `None` when its token isn't good.
     Caller {
         print: Option<String>,
@@ -169,6 +174,13 @@ struct Far {
     tries: u32,
 }
 
+/// A package on its way here.
+struct Getting {
+    state: PackageState,
+    /// The panels that need it.
+    by: HashSet<usize>,
+}
+
 pub struct Hub {
     home: PathBuf,
     /// This program, which also keeps what panels run. An update puts another one in its place.
@@ -180,6 +192,7 @@ pub struct Hub {
     fars: HashMap<FarId, Far>,
     next_far: FarId,
     peers: Peers,
+    getting: HashMap<String, Getting>,
     /// Who wants to know which computers are nearby.
     lookers: HashSet<ConnId>,
     next_conn: ConnId,
@@ -211,6 +224,7 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: 
         fars: HashMap::new(),
         next_far: 1,
         peers,
+        getting: HashMap::new(),
         lookers: HashSet::new(),
         next_conn: 1,
         next_app: 1,
@@ -278,6 +292,7 @@ impl Hub {
                     self.tell_shared(panel, None);
                 }
             }
+            Event::Package(name, state) => self.on_package(&name, state),
             Event::Caller { print, protocol, sender, reader } => {
                 let id = self.on_connected(sender, reader, Place::Afar);
                 match print {
@@ -354,6 +369,9 @@ impl Hub {
                 self.panels[panel].state = State::Running { conn: id };
                 self.greet(id, self.panels[panel].opener, String::new());
                 self.say(id, &self.computers());
+                if let Err(error) = self.tell_endpoints(id, panel) {
+                    return self.refuse(id, Refusal::Mistake, &format!("{error:#}"));
+                }
                 self.tell_shared(panel, None);
                 if self.panels[panel].panel.info.id == SETTINGS {
                     self.say(id, &self.peers.pairing());
@@ -375,6 +393,7 @@ impl Hub {
                     self.tell_shared(panel, Some(&Control::NotShared { key, why: format!("{error:#}") }));
                 }
             }
+            (Who::Panel(panel), Control::NeedPackage { name, lang }) => self.need_package(id, panel, name, lang),
             (Who::Far(far), message) => self.on_far(id, far, message),
             (Who::App(_), Control::Ping) => self.say(id, &Control::Pong),
             (Who::App(_), Control::AskPage) if from == Place::Here => match self.page() {
@@ -556,6 +575,66 @@ impl Hub {
             && let Some(app) = self.apps.get_mut(&app)
         {
             app.lost.push((view, why.clone()));
+        }
+    }
+
+    // What panels use
+
+    fn tell_endpoints(&self, id: ConnId, panel: usize) -> Result<()> {
+        let panel = &self.panels[panel].panel;
+        if !panel.endpoints.is_empty() {
+            self.say(id, &Control::Endpoints { urls: endpoints::of(&self.home, &panel.info.id, &panel.endpoints)? });
+        }
+        Ok(())
+    }
+
+    fn need_package(&mut self, id: ConnId, panel: usize, name: String, lang: String) {
+        let folder = self.home.join("packages");
+        let noted = packages::note_user(&folder, &name, &self.panels[panel].panel.info.id);
+        let state = match (noted, self.getting.get_mut(&name)) {
+            (Err(error), _) => PackageState::Failed { why: format!("{error:#}") },
+            (Ok(()), Some(getting)) => {
+                getting.by.insert(panel);
+                getting.state.clone()
+            }
+            (Ok(()), None) => match place::package(&folder, &name) {
+                Some(folder) => PackageState::Here { folder: folder.display().to_string() },
+                None => {
+                    let state = PackageState::Getting { bytes: 0, of: None };
+                    self.getting.insert(name.clone(), Getting { state: state.clone(), by: HashSet::from([panel]) });
+                    self.get_package(folder, name.clone(), lang);
+                    state
+                }
+            },
+        };
+        self.say(id, &Control::Package { name, state });
+    }
+
+    fn get_package(&self, folder: PathBuf, name: String, lang: String) {
+        let (events, registry) = (self.events.clone(), endpoints::registry(&self.home));
+        spawn_local(async move {
+            // quiet: fails only when the daemon itself is ending
+            let news = |state| drop(events.send(Event::Package(name.clone(), state)));
+            let got = async { packages::get(&folder, &registry?, packages::KEY, &name, news).await };
+            news(match got.await {
+                Ok(folder) => PackageState::Here { folder: folder.display().to_string() },
+                Err(error) => {
+                    eprintln!("papercrane: can't get {name}: {error:#}");
+                    let why = error.downcast_ref::<fetch::Trouble>().map(|trouble| trouble.say(&lang));
+                    PackageState::Failed { why: why.unwrap_or_else(|| format!("{error:#}")) }
+                }
+            });
+        });
+    }
+
+    fn on_package(&mut self, name: &str, state: PackageState) {
+        let Some(mut getting) = self.getting.remove(name) else { return };
+        for conn in getting.by.iter().filter_map(|panel| self.conn_of(*panel)) {
+            self.say(conn, &Control::Package { name: name.into(), state: state.clone() });
+        }
+        if matches!(state, PackageState::Getting { .. } | PackageState::Unpacking) {
+            getting.state = state;
+            self.getting.insert(name.into(), getting);
         }
     }
 
