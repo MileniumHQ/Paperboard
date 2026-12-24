@@ -263,7 +263,10 @@ in no system dialog. What someone chooses in a view is sent to a panel that asks
 v0.5's, so that what was starred or shared on one stays. `PAPERBOARD_DISKS` names other folders to look in, for
 tests: one that empties the trash mustn't reach the disks of whoever runs it.
 
-Moving between two computers isn't there yet: it copies and leaves the originals.
+**Moving between two computers** is a copy, and then the computer that had the originals deletes them, but only if
+they're still exactly what was copied (it's asked with a digest of their names, sizes and dates). Whatever goes wrong
+in between, both stay. The panel on the computer where someone asked for it sees to that, also when its window is closed
+meanwhile. Taking it back is a move the other way.
 
 ## The data folder
 

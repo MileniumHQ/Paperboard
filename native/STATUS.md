@@ -54,8 +54,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   swapped in at once, so a failed or interrupted change leaves the server as it was. Tried for real: one
   world went from Fabric to NeoForge to Paper 1.21.10, and the panel was killed in the middle of an install.
 - **Drive**: the files of all computers, as icons or a list, with the same menus, keys, dragging and undo
-  in the app and in a browser. New folders, renaming, moving, copying (also to another computer),
-  duplicating, uploading files and folders by drop, paste or picker, saving files, and folders as a zip.
+  in the app and in a browser. New folders, renaming, moving and copying (also to another
+  computer), duplicating, uploading files and folders by drop, paste or picker, saving files, and folders as a zip.
   What's deleted waits in one trash for 30 days and can be put back. Transfers go on when the page is left
   or a connection breaks. Tried between two computers and at a phone's width with touch.
 - **Linked folders and disks in Drive**: any folder of any computer can be linked where it is, and disks show up
@@ -84,8 +84,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Looking at files in the app**: no colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
   HEIC photos have no small pictures.
-- **Drive**: missing are disks on macOS and Windows, moving between computers (it copies), earlier versions and backups, Photos, widgets and
-  Blocks bindings. Emptying the trash is offered when it's empty too. Closing the app during a transfer
+- **Drive**: missing are disks on macOS and Windows, earlier versions and backups, Photos, widgets
+  and Blocks bindings. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Those can't be got yet, nor can any
   be updated or removed. Zip files, which Windows gets, were only tried in tests.
