@@ -51,6 +51,15 @@ impl Strings {
     }
 }
 
+/// Around a time in any text a window shows: milliseconds since 1970.
+pub const WHEN: char = '\u{e000}';
+pub const WHEN_ENDS: char = '\u{e001}';
+
+/// A time to put in a text. Each window says it in its own time zone, such as "today at 4:52 PM".
+pub fn when(time: u64) -> String {
+    format!("{WHEN}{time}{WHEN_ENDS}")
+}
+
 /// A number with its decimals the way `lang` has them.
 pub fn decimal(lang: &str, number: impl Display) -> String {
     let text = number.to_string();

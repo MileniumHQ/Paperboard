@@ -1,5 +1,6 @@
 //! Draws PaperUI's components with GPUI. What each looks like is `packages/paperui`'s to say.
 mod console;
+pub mod dates;
 mod draw;
 mod files;
 mod input;

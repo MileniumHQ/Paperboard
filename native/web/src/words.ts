@@ -21,3 +21,26 @@ export function say(crate: keyof typeof trees, key: string, values: Record<strin
     if (typeof found !== "string") throw new Error(`no string ${key}`);
     return found.replace(/\{(\w+)\}/g, (gap, name) => String(values[name] ?? gap));
 }
+
+/** A time inside a sentence: "today at 4:52 PM". */
+function dateOf(time: number): string {
+    const [at, now] = [new Date(time), new Date()];
+    const words = (key: string, values: Record<string, string | number>) => say("paperui", `files.${key}`, values);
+    const hour = at.getHours();
+    const clock = words(hour < 12 ? "morning" : "afternoon", { hour: ((hour + 11) % 12) + 1, hour24: hour, minute: String(at.getMinutes()).padStart(2, "0") });
+    for (const [key, days] of [["today", 0], ["yesterday", -1], ["tomorrow", 1]] as const) {
+        if (new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toDateString() === at.toDateString()) return words(key, { time: clock });
+    }
+    const values = { month: words(`months.${at.getMonth() + 1}`, {}), day: at.getDate(), year: at.getFullYear() };
+    return words("dateAt", { date: words(at.getFullYear() === now.getFullYear() ? "date" : "dateOfYear", values), time: clock });
+}
+
+/** Reads what a panel says, with each time in it the way it's said here. A panel puts them between two marks. */
+export function readPanel(text: string): any {
+    if (!/\uE000|\\ue000/i.test(text)) return JSON.parse(text);
+    const said = (_: string, time: string, place: number) => {
+        const date = dateOf(Number(time));
+        return place === 0 ? date[0].toUpperCase() + date.slice(1) : date;
+    };
+    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000(\d+)\uE001/g, said) : value));
+}

@@ -13,7 +13,7 @@ use paper::{
     Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, SETTINGS, ToastVariant, ViewMessage, files,
     lang::Strings, link::Sender, nodes, strings,
 };
-use paperui::{self as ui, Out, PaperView, Picture, Theme, icon, mix, tint};
+use paperui::{self as ui, Out, PaperView, Picture, Theme, dates, icon, mix, tint};
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Handle;
 
@@ -205,7 +205,7 @@ impl Shell {
                     }
                     return;
                 }
-                match frame.read_json() {
+                match dates::read(&frame.body, &self.lang) {
                     Ok(message) => self.on_said(frame.view, message, cx),
                     Err(error) => eprintln!("paperboard: a panel said something else: {error}"),
                 }

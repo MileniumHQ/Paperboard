@@ -15,7 +15,8 @@ const MAX = 16 * 1024 * 1024;
 const text = { in: new TextDecoder(), out: new TextEncoder() };
 
 export const bytesOf = (words: string) => text.out.encode(words);
-export const jsonOf = (frame: Frame) => JSON.parse(text.in.decode(frame.body));
+export const textOf = (frame: Frame) => text.in.decode(frame.body);
+export const jsonOf = (frame: Frame) => JSON.parse(textOf(frame));
 
 /** A stream frame's number and bytes. */
 export function streamOf(frame: Frame): [number, Uint8Array] {

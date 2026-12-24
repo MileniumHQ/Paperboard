@@ -19,12 +19,13 @@ use super::{
     Carried, Handed, SPRING,
     fetch::Fetches,
     glyph::glyph,
-    kind::{amount, date, extension, kind},
+    kind::{amount, extension, kind},
     listing::{Key, Listed, Listing},
     preview::{Does, Preview},
 };
 use crate::{
     Out, PaperView, Picture, WORDS,
+    dates::date,
     draw::{hint, icon},
     input::{Input, Typed},
     mix, tint,

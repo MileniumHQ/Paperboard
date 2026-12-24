@@ -34,15 +34,18 @@
         },
         // under the pointer while files are dragged
         "more": "{name} and {count} more",
-        // when a file changed; {time} is one of the two below
-        "today": "Today at {time}",
-        "yesterday": "Yesterday at {time}",
+        // these are inside a sentence, or begin one with a capital; {time} is one of the two below
+        "today": "today at {time}",
+        "yesterday": "yesterday at {time}",
+        "tomorrow": "tomorrow at {time}",
         // {hour24} is the hour of 24, for languages that have no morning and afternoon
         "morning": "{hour}:{minute} AM",
         "afternoon": "{hour}:{minute} PM",
         // this year, and another
         "date": "{month} {day}",
         "dateOfYear": "{month} {day}, {year}",
+        // {date} is one of the two above
+        "dateAt": "{date} at {time}",
         // a file over the page
         "preview": {
             // why comes under it

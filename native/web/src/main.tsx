@@ -20,8 +20,8 @@ import logo from "../../app/assets/logo.svg?raw";
 import { connect, SETTINGS, type Control, type Loss, type PanelInfo } from "./link";
 import { tidy, type Node } from "./tree";
 import { View, ViewRoot } from "./view";
-import { bytesOf, CONTROL, jsonOf, pack, packStream, STREAM, streamOf, VIEW, type Frame } from "./wire";
-import { lang, say } from "./words";
+import { bytesOf, CONTROL, pack, packStream, STREAM, streamOf, textOf, VIEW, type Frame } from "./wire";
+import { lang, readPanel, say } from "./words";
 
 const PASS = "pass";
 
@@ -86,7 +86,7 @@ function Shell() {
         const view = leaving.get(frame.view) ?? (frame.view === open()?.id ? open()?.view : undefined);
         if (!view) return;
         if (frame.kind === STREAM) return view.stream(...streamOf(frame));
-        const message = jsonOf(frame);
+        const message = readPanel(textOf(frame));
         if (view.files.hear(message)) return letGo();
         if (message.is === "show") leaving.has(frame.view) || setShown("root", reconcile(tidy(message.root), { key: "id" }));
         else if (message.is === "screen") view.screen(message.stream).size(message.cols, message.rows, message.past);

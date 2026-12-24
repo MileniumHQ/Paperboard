@@ -32,12 +32,14 @@
             "many": "{count} de elementos"
         },
         "more": "{name} y {count} más",
-        "today": "Hoy, {time}",
-        "yesterday": "Ayer, {time}",
+        "today": "hoy, {time}",
+        "yesterday": "ayer, {time}",
+        "tomorrow": "mañana, {time}",
         "morning": "{hour}:{minute} a.m.",
         "afternoon": "{hour}:{minute} p.m.",
         "date": "{day} {month}",
         "dateOfYear": "{day} {month} {year}",
+        "dateAt": "{date}, {time}",
         "preview": {
             "failed": "No se pudo abrir {name}",
             "damaged": "Puede que esté dañado.",

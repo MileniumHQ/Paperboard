@@ -1,5 +1,4 @@
 //! What's said of a file: its symbol and color, what kind of file it is, and when it changed.
-use jiff::{Timestamp, Zoned, tz::TimeZone};
 use paper::{
     FileKind, FileRow, FileSort, FileSortKey, PaperColor,
     lang::{grouped, size},
@@ -64,28 +63,6 @@ pub fn amount(row: &FileRow, lang: &str) -> String {
     }
 }
 
-/// "Today at 4:52 PM", "Nov 3" or "Mar 2, 2024".
-pub fn date(modified: Option<u64>, lang: &str) -> String {
-    let time = modified.and_then(|time| Timestamp::from_millisecond(time as i64).ok());
-    time.map_or_else(|| "—".into(), |time| date_from(&time.to_zoned(TimeZone::system()), &Zoned::now(), lang))
-}
-
-fn date_from(time: &Zoned, now: &Zoned, lang: &str) -> String {
-    let (hour, minute) = (time.hour(), format!("{:02}", time.minute()));
-    let clock = if hour < 12 { "files.morning" } else { "files.afternoon" };
-    let clock = WORDS.get(lang, clock, &[("hour", &((hour + 11) % 12 + 1)), ("hour24", &hour), ("minute", &minute)]);
-    let yesterday = now.yesterday().ok().map(|day| day.date());
-    if time.date() == now.date() {
-        return WORDS.get(lang, "files.today", &[("time", &clock)]);
-    }
-    if Some(time.date()) == yesterday {
-        return WORDS.get(lang, "files.yesterday", &[("time", &clock)]);
-    }
-    let month = WORDS.get(lang, &format!("files.months.{}", time.month()), &[]);
-    let words = if time.year() == now.year() { "files.date" } else { "files.dateOfYear" };
-    WORDS.get(lang, words, &[("month", &month), ("day", &time.day()), ("year", &time.year())])
-}
-
 /// Where one goes among the others: folders first, and "2" before "10".
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 pub enum Order {
@@ -126,8 +103,6 @@ fn natural(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use jiff::civil::date;
-
     use super::*;
 
     #[test]
@@ -141,15 +116,5 @@ mod tests {
         };
         assert_eq!(sorted(false), ["Zoo", "a.txt", "b.txt", "eta.png", "Été.png", "img_9.png", "IMG_10.png"]);
         assert_eq!(sorted(true)[..3], ["Zoo", "IMG_10.png", "img_9.png"]);
-    }
-
-    #[test]
-    fn dates_read_the_way_each_language_has_them() {
-        let at = |month, day, hour, minute| date(2026, month, day).at(hour, minute, 0, 0).to_zoned(TimeZone::UTC).unwrap();
-        let now = at(3, 1, 9, 0);
-        assert_eq!(date_from(&at(3, 1, 0, 5), &now, "en"), "Today at 12:05 AM");
-        assert_eq!(date_from(&at(2, 28, 16, 52), &now, "fr-CA"), "Hier à 16\u{a0}h\u{a0}52");
-        assert_eq!(date_from(&at(1, 7, 1, 0), &now, "es-MX"), "7 ene");
-        assert_eq!(date_from(&at(1, 7, 1, 0), &date(2027, 1, 7).at(1, 0, 0, 0).to_zoned(TimeZone::UTC).unwrap(), "en"), "Jan 7, 2026");
     }
 }

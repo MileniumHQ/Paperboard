@@ -15,11 +15,12 @@ use serde::{Deserialize, Serialize};
 use super::{
     FileView,
     fetch::Fetches,
-    kind::{amount, date, kind, look},
+    kind::{amount, kind, look},
 };
 use crate::{
     FONT, PaperView, WORDS,
     console::Console,
+    dates::date,
     draw::{hint, icon, loader},
     tint,
     tokens::{self as t, Theme},
