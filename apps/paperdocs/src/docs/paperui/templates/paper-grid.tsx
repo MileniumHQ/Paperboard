@@ -95,6 +95,12 @@ export function Example() {
                         <td>Stretches the items across the whole row when there are fewer of them than columns that fit, instead of leaving empty columns at its end. Each column is still at least <PaperCode>min</PaperCode> wide, so they wrap the same way. Ignored when <PaperCode>columns</PaperCode> is set.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>across</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td>No default (off)</td>
+                        <td>Keeps the items in one row, each <PaperCode>min</PaperCode> wide, which is scrolled across. In a <PaperCode>PaperPage</PaperCode> the row runs on past the page's padding to its edges. Ignored when <PaperCode>columns</PaperCode> is set.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode>, <PaperCode>style</PaperCode></td>
                         <td>Solid props</td>
                         <td>No default</td>
@@ -115,7 +121,7 @@ export function Example() {
                 <li>The default uses <PaperCode>repeat(auto-fill, minmax(min(100%, min), 1fr))</PaperCode>. Rows size to their tallest cell, a short last row leaves empty tracks instead of stretching its cells, and a container narrower than <PaperCode>min</PaperCode> stays one column without overflowing.</li>
                 <li>With <PaperCode>fit</PaperCode> it uses <PaperCode>repeat(auto-fit, minmax(min(100%, min), 1fr))</PaperCode>: a single row of fewer items than fit shares the whole width. Once the items fill more than one row, it looks the same as the default.</li>
                 <li>Children are not wrapped. Put a <PaperCode>PaperCard</PaperCode> or <PaperCode>PaperStatTile</PaperCode> directly inside.</li>
-                <li>The grid has no role, no scrolling, and no empty state. Render a <PaperLink href="/docs/paperui/paperemptystate/">PaperEmptyState</PaperLink> instead of an empty grid.</li>
+                <li>The grid has no role and no empty state, and only scrolls with <PaperCode>across</PaperCode>. Render a <PaperLink href="/docs/paperui/paperemptystate/">PaperEmptyState</PaperLink> instead of an empty grid.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h2" id="examples">Examples</PaperText>

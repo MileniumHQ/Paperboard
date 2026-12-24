@@ -2,7 +2,9 @@
     width: 100%;
     max-width: var(--paper-page-width);
     margin: 0 auto;
-    padding: var(--paper-uigap-double);
+    /* a row that's scrolled across runs over this */
+    --page-edge: var(--paper-uigap-double);
+    padding: var(--page-edge);
     gap: var(--paper-uigap);
     box-sizing: border-box;
     display: flex;
@@ -13,7 +15,7 @@
 }
 
 .PaperPage.narrow {
-    padding: var(--paper-uigap);
+    --page-edge: var(--paper-uigap);
 }
 
 .PaperPage.wide {
