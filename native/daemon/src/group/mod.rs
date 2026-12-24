@@ -5,6 +5,7 @@ mod door;
 mod group;
 mod here;
 mod list;
+mod nearby;
 mod pairing;
 mod peers;
 mod shared;

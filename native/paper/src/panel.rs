@@ -181,7 +181,7 @@ impl Panel {
                     Event::Shared
                 }
                 Control::NotShared { key, why } => Event::NotShared { key, why },
-                group @ (Control::Pairing { .. } | Control::GroupTrouble { .. }) => Event::Group(group),
+                group @ (Control::Pairing { .. } | Control::Nearby { .. } | Control::GroupTrouble { .. }) => Event::Group(group),
                 _ => return Ok(None),
             },
         }))

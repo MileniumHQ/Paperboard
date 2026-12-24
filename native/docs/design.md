@@ -166,6 +166,14 @@ code shows, or one is being added. A computer that offers `paperboard-frames/1` 
 Anything else is v0.5's JSON, which is also what the group itself always speaks. A v0.5 computer can
 be in the group, but its panels can't be used from here.
 
+**Finding each other** is v0.5's multicast DNS (`daemon/src/group/nearby.rs`). A computer announces
+itself only while it shows a code, and looks only while someone is choosing which one to add. What's
+found is never trusted: it saves typing an address, and the code proves who is there. `"nearby":
+false` in `local/network.json` turns both off.
+
+**After a start**, a computer lets another in once the rest had the chance to say that it was removed.
+Each is waited for 15 seconds at most.
+
 **Settings is a panel**, with the ID `settings`. It's the only one that may change the group, and it
 opens from Home's corner instead of its grid. A browser with the pass can use it, as it can a shell.
 

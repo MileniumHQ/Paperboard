@@ -52,7 +52,7 @@ impl Computer {
         fs::write(folder.join("manifest.json"), format!(r#"{{"id":"{panel}","name":"Panel","version":"1.0.0","program":"run"}}"#)).unwrap();
         fs::copy(program, folder.join("run")).unwrap();
         fs::create_dir_all(dir.path().join("local")).unwrap();
-        fs::write(dir.path().join("local/network.json"), r#"{"port":0}"#).unwrap();
+        fs::write(dir.path().join("local/network.json"), r#"{"port":0,"nearby":false}"#).unwrap();
         fs::create_dir(dir.path().join(name)).unwrap();
         Self { daemon: run(dir.path(), name), dir, name: name.into(), panel: panel.into() }
     }

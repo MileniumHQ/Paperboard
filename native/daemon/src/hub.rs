@@ -1,6 +1,11 @@
 //! Connections, panels, and the views that join an app to a panel. One task owns all of it, so
 //! nothing here is shared or locked.
-use std::{collections::HashMap, env, path::PathBuf, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    env,
+    path::PathBuf,
+    time::Duration,
+};
 
 use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
@@ -53,6 +58,8 @@ pub enum Event {
     Forgotten(AppId, u64),
     /// Something about the group of computers changed.
     Computers,
+    /// Which computers are nearby changed.
+    Nearby,
     /// What this panel shares changed on another computer.
     Shared(String),
     /// Another computer called and signed in, with this print. `None` when its token isn't good.
@@ -173,6 +180,8 @@ pub struct Hub {
     fars: HashMap<FarId, Far>,
     next_far: FarId,
     peers: Peers,
+    /// Who wants to know which computers are nearby.
+    lookers: HashSet<ConnId>,
     next_conn: ConnId,
     next_app: AppId,
     /// Lets a browser in, for as long as this daemon runs.
@@ -202,6 +211,7 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: 
         fars: HashMap::new(),
         next_far: 1,
         peers,
+        lookers: HashSet::new(),
         next_conn: 1,
         next_app: 1,
         pass: random()?,
@@ -262,6 +272,7 @@ impl Hub {
                 }
             }
             Event::Computers => self.computers_changed(),
+            Event::Nearby => self.tell_nearby(),
             Event::Shared(id) => {
                 if let Some(panel) = self.panels.iter().position(|p| p.panel.info.id == id) {
                     self.tell_shared(panel, None);
@@ -579,6 +590,12 @@ impl Hub {
             Control::AddComputer { address, code } => self.peers.add(address, code),
             Control::ConfirmAdd => self.peers.confirm_add(),
             Control::EndAdd => self.peers.end_add(),
+            Control::LookNearby => {
+                self.lookers.insert(id);
+                self.peers.look(true);
+                self.say(id, &self.peers.nearby());
+            }
+            Control::EndLookNearby => self.stop_looking(id),
             Control::RemoveComputer { id } => changed = self.peers.remove(&id),
             Control::RenameComputer { id, name } => changed = self.peers.rename(&id, &name),
             _ => return self.refuse(id, Refusal::Mistake, "That message doesn't belong here."),
@@ -587,6 +604,17 @@ impl Hub {
             eprintln!("papercrane: {error:#}");
             self.say(id, &Control::GroupTrouble { why: trouble(&error) });
         }
+    }
+
+    fn stop_looking(&mut self, id: ConnId) {
+        if self.lookers.remove(&id) {
+            self.peers.look(!self.lookers.is_empty());
+        }
+    }
+
+    fn tell_nearby(&self) {
+        let nearby = self.peers.nearby();
+        self.lookers.iter().for_each(|id| self.say(*id, &nearby));
     }
 
     fn computers_changed(&mut self) {
@@ -619,6 +647,7 @@ impl Hub {
                 self.say(*id, &pairing);
             }
         }
+        self.tell_nearby();
     }
 
     /// A panel talks to itself on another computer.
@@ -801,6 +830,7 @@ impl Hub {
     }
 
     fn on_closed(&mut self, id: ConnId) {
+        self.stop_looking(id);
         let Some(conn) = self.conns.remove(&id) else { return };
         match conn.who {
             // On this computer it has ended. From elsewhere, its connection may just have broken

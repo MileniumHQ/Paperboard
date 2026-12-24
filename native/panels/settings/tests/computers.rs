@@ -56,7 +56,10 @@ async fn computers_are_added_named_and_removed() {
 
     // An address with nobody there, and then a wrong code: each is said at its own field
     press(&at_a, "Add Computer");
-    at_a.until(has_dialog).await;
+    // The network isn't looked at in a test, so there's only an address to type
+    at_a.until(|own| has_dialog(own) && !own.shown.to_string().contains("Looking for")).await;
+    at_a.act("PaperList", |list| list["key"] == "nearby", "onValueChange", "address".into());
+    at_a.until(|own| errors(own).len() == 2).await;
     fill(&at_a, "Computer address", "127.0.0.1:1");
     fill(&at_a, "Pairing code", &code);
     press(&at_a, "Add");
@@ -79,6 +82,11 @@ async fn computers_are_added_named_and_removed() {
 
     // One that's away can still be removed, and hears of it once it's back
     b.stop();
+    // It's noticed at the next call, which a new name makes at once
+    press(&at_a, "Change Name");
+    at_a.until(has_dialog).await;
+    fill(&at_a, "Name", "Attic");
+    press(&at_a, "Save");
     at_a.until(|own| rows(own)[1].1.starts_with("Unavailable - ")).await;
     press(&at_a, "Remove");
     at_a.until(|own| own.shown.to_string().contains("Remove Basement?")).await;

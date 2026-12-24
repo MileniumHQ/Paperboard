@@ -17,6 +17,8 @@ const NAME: usize = 64;
 pub enum Act {
     ShowCode,
     Add,
+    /// The computer at this address, or one whose address is typed.
+    Choose,
     AddressTyped,
     CodeTyped,
     AddNow,
@@ -38,6 +40,7 @@ pub enum Dialog {
         until: Option<u64>,
     },
     Add {
+        to: To,
         address: String,
         code: String,
     },
@@ -50,6 +53,15 @@ pub enum Dialog {
         id: String,
         name: String,
     },
+}
+
+/// Which computer to add.
+#[derive(Debug, PartialEq)]
+pub enum To {
+    Choosing,
+    /// One nearby, by its name.
+    Nearby(String),
+    Address,
 }
 
 #[derive(Default)]
@@ -77,8 +89,17 @@ impl Window {
 pub struct Computers {
     code: Option<ShownCode>,
     adding: Option<Adding>,
+    looks: bool,
+    /// What's nearby, once that's known.
+    nearby: Option<Nearby>,
     /// The window that last asked for something that can fail, and what that's called then.
     asked: Option<(u64, &'static str)>,
+}
+
+struct Nearby {
+    computers: Vec<NearbyComputer>,
+    looking: bool,
+    why: Option<String>,
 }
 
 fn can_add(address: &str, code: &str) -> bool {
@@ -103,15 +124,19 @@ impl Computers {
                 panel.control(&Control::ShowCode);
             }
             (Act::Add, dialog) => {
-                *dialog = Dialog::Add { address: String::new(), code: String::new() };
+                *dialog = Dialog::Add { to: To::Choosing, address: String::new(), code: String::new() };
                 // How the last one went is old news. One that's still going on is shown.
                 if matches!(self.adding, Some(Adding::Added { .. } | Adding::Failed { .. })) {
                     self.end_add(panel);
                 }
             }
+            (Act::Choose, Dialog::Add { to, address, .. }) => {
+                let found = self.nearby.iter().flat_map(|nearby| &nearby.computers).find(|found| found.address == typed);
+                (*to, *address) = found.map_or((To::Address, String::new()), |found| (To::Nearby(found.name.clone()), found.address.clone()));
+            }
             (Act::AddressTyped, Dialog::Add { address, .. }) => *address = typed.into(),
             (Act::CodeTyped, Dialog::Add { code, .. }) => *code = typed.into(),
-            (Act::AddNow, Dialog::Add { address, code }) => {
+            (Act::AddNow, Dialog::Add { address, code, .. }) => {
                 if can_add(address, code) && !matches!(self.adding, Some(Adding::Asking { .. } | Adding::Confirm { .. })) {
                     let address = address.trim().to_string();
                     self.adding = Some(Adding::Asking { address: address.clone() });
@@ -155,7 +180,7 @@ impl Computers {
                 *dialog = Dialog::None;
             }
             // Typed into a dialog that has closed since
-            (Act::AddressTyped | Act::CodeTyped | Act::AddNow | Act::NameTyped, _) => {}
+            (Act::Choose | Act::AddressTyped | Act::CodeTyped | Act::AddNow | Act::NameTyped, _) => {}
         }
     }
 
@@ -164,8 +189,14 @@ impl Computers {
         panel.control(&Control::EndAdd);
     }
 
-    /// A code ends with the last window that shows it.
-    pub fn settle(&mut self, panel: &Panel, windows: &mut HashMap<u64, Window>) {
+    /// A code ends with the last window that shows it, and looking with the last that chooses.
+    pub fn settle(&mut self, panel: &Panel, windows: &HashMap<u64, Window>) {
+        let looks = windows.values().any(|window| matches!(window.dialog, Dialog::Add { to: To::Choosing, .. }));
+        if looks != self.looks {
+            self.looks = looks;
+            self.nearby = None;
+            panel.control(if looks { &Control::LookNearby } else { &Control::EndLookNearby });
+        }
         if self.code.is_some() && !windows.values().any(|window| matches!(window.dialog, Dialog::Code { .. })) {
             self.code = None;
             panel.control(&Control::HideCode);
@@ -175,6 +206,10 @@ impl Computers {
     pub fn on_news(&mut self, panel: &Panel, windows: &mut HashMap<u64, Window>, news: Control) {
         match news {
             Control::Pairing { code, adding } => (self.code, self.adding) = (code, adding),
+            Control::Nearby { computers, looking, why } => {
+                self.nearby = self.looks.then_some(Nearby { computers, looking, why });
+                return;
+            }
             Control::GroupTrouble { why } => {
                 if let Some((view, what)) = self.asked.take()
                     && let Some(window) = windows.get_mut(&view)
@@ -228,11 +263,11 @@ impl Computers {
         let rows = [own].into_iter().chain(panel.others().iter().map(|other| row(window, other, false)));
         let list = PaperList { key: "computers".into(), standalone: true, full_width: true, children: rows.collect(), ..Default::default() };
         let page = PaperPage { key: "page".into(), children: nodes![header, list] };
-        let children = [page.into()].into_iter().chain(self.dialog(window)).collect();
+        let children = [page.into()].into_iter().chain(self.dialog(panel, window)).collect();
         PaperFlex { grow: true, children, ..Default::default() }.into()
     }
 
-    fn dialog(&self, window: &Window) -> Option<Node> {
+    fn dialog(&self, panel: &Panel, window: &Window) -> Option<Node> {
         let button = |variant, key: &str, disabled, act| PaperButton {
             variant,
             disabled,
@@ -252,7 +287,7 @@ impl Computers {
                         let (left, right) = code.digits.split_at(code.digits.len() / 2);
                         let digits =
                             PaperText { size: Some(7), weight: Some(700), align: Align::Center, children: format!("{left} {right}"), ..Default::default() };
-                        nodes![digits, words(window.say_with("code.hint", &[("address", &code.address)]))]
+                        nodes![digits, words(window.say_with("code.hint", &[("name", &panel.own().name), ("address", &code.address)]))]
                     }
                     (None, Some(_)) => waiting("code.entered"),
                     (None, None) => waiting("code.getting"),
@@ -268,7 +303,36 @@ impl Computers {
                 let sure = button(PaperButtonVariant::Primary, "adding.addAll", false, Act::AddAll);
                 (window.say_with("adding.manyTitle", &[("count", &count)]), nodes![words(body), all], nodes![close("cancel"), sure])
             }
-            (Dialog::Add { address, code }, adding) => {
+            (Dialog::Add { to: To::Choosing, .. }, _) => {
+                let mut rows: Vec<Node> = Vec::new();
+                let nearby = self.nearby.as_ref();
+                for found in nearby.iter().flat_map(|nearby| &nearby.computers) {
+                    let (value, description) = (found.address.clone(), found.address.clone());
+                    rows.push(PaperListItem { value, icon: found.icon.clone(), children: found.name.clone(), description, ..Default::default() }.into());
+                }
+                if rows.is_empty() && nearby.is_none_or(|nearby| nearby.looking) {
+                    let loader_status = Some(LoaderStatus::Indeterminate);
+                    rows.push(
+                        PaperListItem { value: "looking".into(), loader_status, disabled: true, children: window.say("adding.looking"), ..Default::default() }
+                            .into(),
+                    );
+                }
+                rows.push(
+                    PaperListItem { value: "address".into(), icon: "keyboard".into(), children: window.say("adding.typeAddress"), ..Default::default() }.into(),
+                );
+                let list = PaperList {
+                    key: "nearby".into(),
+                    standalone: true,
+                    full_width: true,
+                    on_value_change: Action::new(Act::Choose),
+                    children: rows,
+                    ..Default::default()
+                };
+                let why = nearby.and_then(|nearby| nearby.why.as_ref()).map(|why| words(window.say_with("adding.cantLook", &[("why", why)])).into());
+                let children = nodes![words(window.say("adding.hint"))].into_iter().chain(why).chain([list.into()]).collect();
+                (window.say("add"), children, nodes![close("cancel")])
+            }
+            (Dialog::Add { to, address, code }, adding) => {
                 let asking = matches!(adding, Some(Adding::Asking { .. }));
                 let (mut wrong_address, mut wrong_code) = Default::default();
                 if let Some(Adding::Failed { why }) = adding {
@@ -285,11 +349,19 @@ impl Computers {
                     on_submit: Action::new(Act::AddNow),
                     ..Default::default()
                 };
-                let children = nodes![
-                    words(window.say("adding.hint")),
-                    PaperInput { auto_focus: true, error: wrong_address, ..field("adding.address", address, Act::AddressTyped) },
-                    PaperInput { error: wrong_code, ..field("adding.code", code, Act::CodeTyped) },
-                ];
+                let code_field = field("adding.code", code, Act::CodeTyped);
+                let children = match to {
+                    To::Nearby(name) => nodes![
+                        words(window.say_with("adding.codeHint", &[("name", name)])),
+                        // Nobody typed the address, so what's wrong with it has no field of its own
+                        PaperInput { auto_focus: true, error: if wrong_code.is_empty() { wrong_address } else { wrong_code }, ..code_field },
+                    ],
+                    _ => nodes![
+                        words(window.say("adding.hint")),
+                        PaperInput { auto_focus: true, error: wrong_address, ..field("adding.address", address, Act::AddressTyped) },
+                        PaperInput { error: wrong_code, ..code_field },
+                    ],
+                };
                 let add = PaperButton { busy: asking, ..button(PaperButtonVariant::Primary, "adding.add", !can_add(address, code), Act::AddNow) };
                 (window.say("add"), children, nodes![close("cancel"), add])
             }

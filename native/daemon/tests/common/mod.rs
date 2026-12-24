@@ -45,7 +45,7 @@ impl Daemon {
         fs::write(dir.path().join("web/index.html"), "the page").unwrap();
         // Any that's free
         fs::create_dir_all(dir.path().join("local")).unwrap();
-        fs::write(dir.path().join("local/network.json"), r#"{"port":0}"#).unwrap();
+        fs::write(dir.path().join("local/network.json"), r#"{"port":0,"nearby":false}"#).unwrap();
         let process = run(dir.path(), args);
         Self { dir, process }
     }
@@ -56,7 +56,8 @@ impl Daemon {
 
     pub async fn connect(&self) -> Peer {
         let socket = place::socket(self.dir.path());
-        until(|| socket.exists()).await;
+        // One that was killed leaves its socket behind
+        until(|| std::os::unix::net::UnixStream::connect(&socket).is_ok()).await;
         let (sender, reader) = link::connect(&socket).await.unwrap();
         Peer { sender, reader, views: 0, computers: None }
     }

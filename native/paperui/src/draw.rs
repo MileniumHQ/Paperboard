@@ -317,11 +317,13 @@ impl Pen<'_, '_> {
             .flex_none()
             .w_full()
             .items_center()
+            // PaperUI's lets the actions cover the title instead
+            .flex_wrap()
             .gap(px(t::UIGAP_HALF))
             .pl(px(t::UIGAP))
             .text_color(theme.text_subtle)
             .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_MEDIUM)))
-            .child(div().flex_1().min_w_0().flex().child(title.child(SharedString::from(&header.title))))
+            .child(div().flex_grow(1.).max_w_full().flex().child(title.child(SharedString::from(&header.title))))
             .children(actions)
             .into_any_element()
     }
@@ -746,7 +748,11 @@ impl Pen<'_, '_> {
             _ => theme.primary_ink,
         };
         let front = match item.loader_status {
-            Some(status) => Some(loader(at.child("status").id(), status, t::ICON_SIZE_SMALL, None, theme)),
+            // As wide as the icon it stands for, so the words of all rows start at one line
+            Some(status) => {
+                let loader = loader(at.child("status").id(), status, t::ICON_SIZE_SMALL, None, theme);
+                Some(div().flex_none().w(px(glyph)).flex().justify_center().child(loader).into_any_element())
+            }
             None => (!item.icon.is_empty()).then(|| icon(item.icon.clone(), glyph).text_color(ink).into_any_element()),
         };
         let close = (!item.on_closed.is_none()).then(|| {

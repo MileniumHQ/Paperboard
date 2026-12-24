@@ -132,6 +132,19 @@ pub enum Control {
     ConfirmAdd,
     /// Stops adding, or has seen how it went.
     EndAdd,
+    /// From whoever may change the group: tells it which computers are nearby, until it says stop
+    /// or its connection ends.
+    LookNearby,
+    EndLookNearby,
+    /// The answer, at first and whenever it changes.
+    Nearby {
+        /// The ones that aren't in the group.
+        computers: Vec<NearbyComputer>,
+        /// False when that's turned off here, or didn't work.
+        looking: bool,
+        /// What went wrong.
+        why: Option<String>,
+    },
     RemoveComputer {
         id: String,
     },
@@ -174,6 +187,17 @@ pub struct ComputerInfo {
     /// Whether it answered last time, or why not.
     pub online: bool,
     pub trouble: Option<Trouble>,
+}
+
+/// One that says it's on this network, which nobody has checked.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NearbyComputer {
+    pub name: String,
+    /// A Material Symbol.
+    pub icon: String,
+    /// For `AddComputer`.
+    pub address: String,
 }
 
 /// A code that another computer can be added with, by typing it there.

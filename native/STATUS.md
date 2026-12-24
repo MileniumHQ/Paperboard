@@ -31,7 +31,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
   shell that's busy, and v0.5's tabs and settings read from where they are.
-- **Other computers**: adding one by its address and code, naming and removing them in Settings, and
+- **Other computers**: adding one that's nearby, or by its address, with a code, naming and removing them in Settings, and
   one Terminal with the tabs of all of them. It pairs with v0.5 computers, but their panels can't be
   used from here.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
@@ -42,8 +42,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Settings**: only its Computers page. Against v0.5, that one is missing computers found nearby,
-  choosing an icon, what a computer is and which ports it uses, and setting one up over SSH.
+- **Settings**: only its Computers page. Against v0.5, that one is missing choosing an
+  icon, what a computer is and which ports it uses, and setting one up over SSH.
 - **The window**: the system draws its title bar, and it has no icon.
 - **Phones**: the page fits, but a split stays side by side.
 - **Toasts**: no time line, and they don't wait while the pointer is on them.
@@ -68,8 +68,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Browsers other than Chrome, and real phones
 - Shells other than bash
 - Input methods for Chinese, Japanese and Korean, and screen readers
-- Two real machines, three over a real network, and networks with IPv6 only. Pairing was tried between
-  programs on one computer, and with a real v0.5 daemon in a network of their own
+- Two real machines, and networks with IPv6 only. Pairing and finding each other was tried between up
+  to three programs on one computer, and with a real v0.5 daemon in a network of their own
 - Opening a link from the native terminal, and the app and a browser on one shell at once
 
 ## Measured

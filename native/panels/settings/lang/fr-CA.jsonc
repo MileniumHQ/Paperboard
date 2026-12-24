@@ -16,7 +16,7 @@
     "code": {
         "title": "Ajouter cet ordinateur",
         "getting": "Obtention d’un code…",
-        "hint": "Sur l’autre ordinateur, ouvrez les paramètres, choisissez Ajouter un ordinateur et entrez ce code avec l’adresse {address}. Il expire dans 10 minutes.",
+        "hint": "Sur l’autre ordinateur, ouvrez les paramètres, choisissez Ajouter un ordinateur, puis {name}, et entrez ce code. Si {name} n’est pas dans la liste, son adresse est {address}. Le code expire dans 10 minutes.",
         "hintNoAddress": "Cet ordinateur n’est pas sur un réseau. Connectez-le au même que votre autre ordinateur.",
         "entered": "Le code a été entré. En attente de l’autre ordinateur…",
         "ended": "Le code de jumelage a expiré",
@@ -24,6 +24,10 @@
     },
     "adding": {
         "hint": "Sur l’autre ordinateur, ouvrez les paramètres et choisissez Afficher le code.",
+        "looking": "Recherche d’ordinateurs à proximité…",
+        "cantLook": "Impossible de chercher les ordinateurs à proximité : {why}",
+        "typeAddress": "Entrer une adresse",
+        "codeHint": "Entrez le code affiché par {name}. Pour l’obtenir, ouvrez les paramètres de cet ordinateur et choisissez Afficher le code.",
         "address": "Adresse de l’ordinateur",
         "code": "Code de jumelage",
         "add": "Ajouter",

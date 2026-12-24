@@ -70,6 +70,26 @@ async fn a_code_joins_two_computers_and_removing_parts_them() {
     until(|| std::net::TcpStream::connect(address(&a)).is_err() && std::net::TcpStream::connect(address(&b)).is_err()).await;
 }
 
+/// As after a power cut. Each waits to hear from others before it lets anyone in, but not from the
+/// very one that calls.
+#[tokio::test]
+async fn two_that_start_together_find_each_other_at_once() {
+    let (mut a, mut b) = (Daemon::start(&[]), Daemon::start(&[]));
+    pair(&mut b.app().await.0, &a, &mut a.app().await.0).await;
+    for daemon in [&mut a, &mut b] {
+        daemon.process.kill().unwrap();
+        daemon.process.wait().unwrap();
+    }
+    for daemon in [&mut a, &mut b] {
+        daemon.process = run(daemon.dir.path(), &[]);
+    }
+    let start = std::time::Instant::now();
+    for daemon in [&a, &b] {
+        others(&mut daemon.app().await.0, |others| others.len() == 1 && others[0].online).await;
+    }
+    assert!(start.elapsed().as_secs() < 8, "{:?}", start.elapsed());
+}
+
 #[tokio::test]
 async fn a_panel_talks_with_itself_on_another_computer() {
     let (mut a, b) = (Daemon::start(&[]), Daemon::start(&[]));

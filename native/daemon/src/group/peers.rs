@@ -20,7 +20,7 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::{
     io::{AsyncReadExt, split},
     net::{TcpListener, TcpStream},
-    sync::{Notify, mpsc::UnboundedSender, oneshot, watch},
+    sync::{Notify, mpsc::UnboundedSender, oneshot},
     task::{AbortHandle, spawn_local},
     time::{interval, sleep, timeout},
 };
@@ -31,6 +31,7 @@ use super::{
     door::{Cert, random},
     group::{Computer, Group, Place, id_of},
     here::{address, here},
+    nearby::{Announced, Looking},
     pairing::{Code, Guess, Paired, SHOWN, Typed},
     shared::{Shared, Values},
     tls::{self, ANSWER, Expected, Secure, call, has_frames},
@@ -68,6 +69,10 @@ struct Inner {
     file: PathBuf,
     port: RefCell<Option<(u16, AbortHandle)>>,
     code: RefCell<Option<Code>>,
+    /// While a code shows.
+    announced: RefCell<Option<Announced>>,
+    /// While someone wants to know who's nearby, or why that didn't work.
+    looking: RefCell<Option<Result<Looking, String>>>,
     adding: RefCell<Option<Adding>>,
     /// Stops adding, while that's still possible, or answers `Adding::Confirm`.
     add: RefCell<Option<(AbortHandle, Option<oneshot::Sender<()>>)>>,
@@ -80,7 +85,7 @@ struct Inner {
     /// They're about to be called.
     soon: Cell<bool>,
     /// The first round is over.
-    ready: watch::Sender<bool>,
+    ready: Cell<bool>,
 }
 
 /// How it goes with calling one computer.
@@ -96,6 +101,13 @@ struct Standing {
 #[derive(Serialize, Deserialize)]
 struct Network {
     port: u16,
+    /// Whether this computer may be found on its network, and look for others there.
+    #[serde(default = "yes")]
+    nearby: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// What a caller turned out to be.
@@ -119,6 +131,8 @@ impl Peers {
             file: local.join("network.json"),
             port: RefCell::default(),
             code: RefCell::default(),
+            announced: RefCell::default(),
+            looking: RefCell::default(),
             adding: RefCell::default(),
             add: RefCell::default(),
             joining: Cell::default(),
@@ -126,7 +140,7 @@ impl Peers {
             calls: RefCell::default(),
             changed: Notify::new(),
             soon: Cell::default(),
-            ready: watch::Sender::new(false),
+            ready: Cell::default(),
             group: RefCell::new(group),
             shared: RefCell::new(Shared::new(home.join("sync"))),
         }));
@@ -196,6 +210,7 @@ impl Peers {
         self.open()?;
         let code = Code::new(self.0.group.borrow().identity().cert.fingerprint())?;
         *self.0.code.borrow_mut() = Some(code);
+        self.announce()?;
         self.tell_hub();
         let own = self.clone();
         spawn_local(async move {
@@ -208,10 +223,70 @@ impl Peers {
         Ok(())
     }
 
+    /// Lets others on this network find this computer.
+    fn announce(&self) -> Result<()> {
+        let port = self.0.port.borrow().as_ref().map(|(port, _)| *port);
+        let mut announced = self.0.announced.borrow_mut();
+        if let Some(port) = port
+            && announced.is_none()
+            && self.network()?.nearby
+        {
+            match Announced::start(&self.0.group.borrow(), port) {
+                Ok(now) => *announced = Some(now),
+                // The code still works with the address beside it
+                Err(error) => eprintln!("papercrane: others can't find this computer on their own: {error:#}"),
+            }
+        }
+        Ok(())
+    }
+
     pub fn hide_code(&self) {
         *self.0.code.borrow_mut() = None;
         self.close_unused();
         self.tell_hub();
+    }
+
+    /// Starts or stops looking for others on this network.
+    pub fn look(&self, on: bool) {
+        if on == self.0.looking.borrow().is_some() {
+            return;
+        }
+        *self.0.looking.borrow_mut() = None;
+        let wanted = on && self.network().is_ok_and(|network| network.nearby);
+        if !wanted {
+            return;
+        }
+        let (looking, heard) = match Looking::start() {
+            Ok(started) => started,
+            Err(error) => {
+                eprintln!("papercrane: can't look for computers nearby: {error:#}");
+                *self.0.looking.borrow_mut() = Some(Err(format!("{error:#}")));
+                return;
+            }
+        };
+        *self.0.looking.borrow_mut() = Some(Ok(looking));
+        let own = self.clone();
+        spawn_local(async move {
+            // Ends with the one that was started above
+            while let Ok(event) = heard.recv_async().await {
+                if let Some(Ok(looking)) = own.0.looking.borrow_mut().as_mut()
+                    && looking.hear(event)
+                {
+                    // quiet: fails only when the daemon itself is ending
+                    let _ = own.0.hub.send(Event::Nearby);
+                }
+            }
+        });
+    }
+
+    pub fn nearby(&self) -> Control {
+        let group = self.0.group.borrow();
+        let known: Vec<String> = group.others().iter().map(|other| other.cert.fingerprint()).chain([group.identity().cert.fingerprint()]).collect();
+        match &*self.0.looking.borrow() {
+            Some(Ok(looking)) => Control::Nearby { computers: looking.new_ones(&known), looking: true, why: None },
+            Some(Err(why)) => Control::Nearby { computers: Vec::new(), looking: false, why: Some(why.clone()) },
+            None => Control::Nearby { computers: Vec::new(), looking: false, why: None },
+        }
     }
 
     /// Adds the computer at this address, which shows this code.
@@ -327,7 +402,12 @@ impl Peers {
             self.take_back(&cert, &at).await;
             return Err(error);
         }
-        self.reached_by_name(&cert, &at, facts["mdnsName"].as_str()).await;
+        // Nobody may answer for that name, which takes a while to turn out
+        let (own, name) = (self.clone(), facts["mdnsName"].as_str().map(String::from));
+        spawn_local({
+            let cert = cert.clone();
+            async move { own.reached_by_name(&cert, &at, name.as_deref()).await }
+        });
         self.settle();
         let name = self.find(|other| other.cert.print == cert.print).ok_or(Trouble::Interrupted)?.name;
         let back = self.ask(&cert.print, "peer:call-back", json!({})).await;
@@ -387,18 +467,11 @@ impl Peers {
     // Keeping in step
 
     async fn rounds(&self) {
-        let first = self.others().len();
         self.call_all();
-        if first > 0 {
-            let heard = async {
-                while self.0.calls.borrow().values().filter(|standing| standing.went.is_some()).count() < first {
-                    self.0.changed.notified().await;
-                }
-            };
-            // quiet: those that are off don't keep the others out
-            let _ = timeout(FIRST_ROUND, heard).await;
-        }
-        self.0.ready.send_replace(true);
+        // quiet: those that are off don't keep the others out
+        let _ = timeout(FIRST_ROUND, self.heard_from_all_but(None)).await;
+        self.0.ready.set(true);
+        self.0.changed.notify_waiters();
         let mut round = interval(ROUND);
         round.tick().await;
         loop {
@@ -560,7 +633,14 @@ impl Peers {
         !self.0.group.borrow().others().is_empty() || self.0.code.borrow().is_some() || self.0.joining.get() > 0
     }
 
+    fn network(&self) -> Result<Network> {
+        Ok(store::load(&self.0.file)?.unwrap_or(Network { port: PORT, nearby: true }))
+    }
+
     fn close_unused(&self) {
+        if self.0.code.borrow().is_none() {
+            *self.0.announced.borrow_mut() = None;
+        }
         if !self.in_use()
             && let Some((_, task)) = self.0.port.borrow_mut().take()
         {
@@ -573,15 +653,15 @@ impl Peers {
         if self.0.port.borrow().is_some() {
             return Ok(());
         }
-        let kept: Option<Network> = store::load(&self.0.file)?;
-        let wanted = kept.map_or(PORT, |kept| kept.port);
+        let network = self.network()?;
+        let wanted = network.port;
         let listener = listen(wanted).or_else(|error| {
             eprintln!("papercrane: port {wanted} is taken, so other computers get another: {error}");
             listen(0)
         });
         let listener = TcpListener::from_std(listener.context("other computers can't reach this one")?)?;
         let port = listener.local_addr()?.port();
-        store::save(&self.0.file, &Network { port })?;
+        store::save(&self.0.file, &Network { port, ..network })?;
         self.0.group.borrow_mut().announce(here(), port)?;
         let own = self.clone();
         let task = spawn_local(async move {
@@ -631,16 +711,27 @@ impl Peers {
         let Control::HelloComputer { protocol, token } = hello.await.context("no hello")?? else { anyhow::bail!("that isn't a computer") };
         let (read, write) = split(connection);
         let (sender, reader) = link::open(read, write);
-        self.first_round().await;
-        let print = self.0.group.borrow().who(&token);
+        let print = self.listed_with(&token).await;
         // quiet: fails only when the daemon itself is ending
         let _ = self.0.hub.send(Event::Caller { print, protocol, sender, reader });
         Ok(())
     }
 
-    async fn first_round(&self) {
-        // quiet: the sender lives as long as this does
-        let _ = self.0.ready.subscribe().wait_for(|ready| *ready).await;
+    /// Ends once every computer but this one was called, or the first round is over.
+    async fn heard_from_all_but(&self, print: Option<&str>) {
+        let heard =
+            |other: &Computer| Some(other.cert.print.as_str()) == print || self.0.calls.borrow().get(&other.cert.print).is_some_and(|it| it.went.is_some());
+        while !self.0.ready.get() && !self.0.group.borrow().others().iter().all(heard) {
+            self.0.changed.notified().await;
+        }
+    }
+
+    /// The print of the computer with this token, once the others would have said if it was removed.
+    /// It wouldn't say so itself, and two that start together would wait for each other.
+    async fn listed_with(&self, token: &str) -> Option<String> {
+        let print = self.0.group.borrow().who(token);
+        self.heard_from_all_but(print.as_deref()).await;
+        self.0.group.borrow().who(token)
     }
 
     /// Answers a computer that speaks as v0.5 does.
@@ -650,10 +741,7 @@ impl Peers {
         let mut stranger = Some(stranger);
         let mut caller = Caller::Stranger(None);
         if !asked.token.is_empty() {
-            self.first_round().await;
-            if let Some(print) = self.0.group.borrow().who(&asked.token) {
-                caller = Caller::Listed(print);
-            }
+            caller = self.listed_with(&asked.token).await.map_or(caller, Caller::Listed);
         }
         // Counts it for as long as it may join
         let mut joining = None;
@@ -693,11 +781,9 @@ impl Peers {
                     return Ok(facts);
                 }
                 _ => {
-                    self.first_round().await;
-                    let group = self.0.group.borrow();
-                    if let Some(print) = group.who(text("token")) {
+                    if let Some(print) = self.listed_with(text("token")).await {
                         *caller = Caller::Listed(print);
-                    } else if let Some(removed) = group.removed(text("token")).filter(|_| action == "peer:sync") {
+                    } else if let Some(removed) = self.0.group.borrow().removed(text("token")).filter(|_| action == "peer:sync") {
                         return Ok(json!({ "lines": [removed] }));
                     } else {
                         return Err(refused(UNAUTHORIZED, "Unauthorized. Authentication required."));
@@ -770,7 +856,7 @@ impl Peers {
     fn facts(&self) -> Value {
         let (group, here) = (self.0.group.borrow(), here());
         let local = here.hosts.iter().find(|host| host.ends_with(".local"));
-        let mut facts = json!({ "success": true, "hostname": here.name, "os": std::env::consts::OS, "arch": arch(), "icon": group.icon() });
+        let mut facts = json!({ "success": true, "hostname": group.name(), "os": std::env::consts::OS, "arch": arch(), "icon": group.icon() });
         if let Some(local) = local {
             facts["mdnsName"] = local.as_str().into();
         }

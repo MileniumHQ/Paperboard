@@ -16,7 +16,7 @@
     "code": {
         "title": "Agregar esta computadora",
         "getting": "Obteniendo un código…",
-        "hint": "En la otra computadora, abre Configuración, elige Agregar computadora e ingresa este código con la dirección {address}. Vence en 10 minutos.",
+        "hint": "En la otra computadora, abre Configuración, elige Agregar computadora y luego {name}, e ingresa este código. Si {name} no aparece en la lista, su dirección es {address}. El código vence en 10 minutos.",
         "hintNoAddress": "Esta computadora no está en una red. Conéctala a la misma que tu otra computadora.",
         "entered": "Se ingresó el código. Esperando a la otra computadora…",
         "ended": "El código de vinculación venció",
@@ -24,6 +24,10 @@
     },
     "adding": {
         "hint": "En la otra computadora, abre Configuración y elige Mostrar código.",
+        "looking": "Buscando computadoras cercanas…",
+        "cantLook": "No se pudo buscar computadoras cercanas: {why}",
+        "typeAddress": "Ingresar una dirección",
+        "codeHint": "Ingresa el código que muestra {name}. Para obtenerlo, abre Configuración allí y elige Mostrar código.",
         "address": "Dirección de la computadora",
         "code": "Código de vinculación",
         "add": "Agregar",

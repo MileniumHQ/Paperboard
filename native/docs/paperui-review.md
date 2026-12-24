@@ -180,6 +180,10 @@ Leave filtering and submission with the caller.
 - **Rewrite** · `marketing/MarketingButton/index.module.css:92` hardcodes padding, gap and font size. Keep those values in marketing tokens so a second renderer need not infer a button scale from CSS.
 - **Rewrite** · `marketing/iconPlay/index.ts:78` samples images on canvas and line 352 runs frame physics. Keep these 493 lines site-only. A static icon layout loses scattering and collisions but needs no panel API.
 
+- **Main** · `components/PaperSectionHeader/index.module.css:1` neither wraps nor cuts its title, so on a phone the actions cover it. "Computadoras" beside two buttons does at 390px. Let the row wrap, as `native/web` now makes it.
+- **Main** · `components/PaperList/index.tsx:523` puts a small loader where a large icon goes, so that row's words start left of the others. Keep the icon's width.
+- **Main** · `components/PaperList/index.tsx` marks an item with an empty `value` as chosen in a list that has none. Treat only an equal, non-empty value as chosen.
+
 ## Limits
 
 Source review only. I ran the range calculation in isolation. I did not launch the app, measure visual contrast,

@@ -28,10 +28,7 @@ async fn main() -> ExitCode {
     while let Some(event) = panel.next().await {
         match event {
             Event::Opened { view, lang } => windows.entry(view).or_default().lang = lang,
-            Event::Closed { view } => {
-                windows.remove(&view);
-                computers.settle(&panel, &mut windows);
-            }
+            Event::Closed { view } => drop(windows.remove(&view)),
             Event::Said { view, message } => {
                 if let ViewMessage::Act { on, value } = *message
                     && let Some(window) = windows.get_mut(&view)
@@ -40,12 +37,12 @@ async fn main() -> ExitCode {
                         Ok(act) => computers.act(&panel, view, window, act, &value),
                         Err(error) => eprintln!("not something to do here: {error}"),
                     }
-                    computers.settle(&panel, &mut windows);
                 }
             }
             Event::Group(news) => computers.on_news(&panel, &mut windows, news),
             _ => {}
         }
+        computers.settle(&panel, &windows);
         for (view, window) in &windows {
             let root = computers.draw(&panel, window);
             panel.show(*view, root);

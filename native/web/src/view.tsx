@@ -195,7 +195,7 @@ const PARTS: Record<string, Part> = {
         </PaperFlex>
     ),
     PaperSectionHeader: (props) => (
-        <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title}>
+        <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title} style={{ "flex-wrap": "wrap" }}>
             <Children of={props.node.children} />
         </PaperSectionHeader>
     ),

@@ -17,7 +17,7 @@
     "code": {
         "title": "Add This Computer",
         "getting": "Getting a code…",
-        "hint": "On the other computer, open Settings, choose Add Computer, and enter this code with the address {address}. It ends in 10 minutes.",
+        "hint": "On the other computer, open Settings, choose Add Computer and then {name}, and enter this code. If {name} isn't listed there, its address is {address}. The code ends in 10 minutes.",
         "hintNoAddress": "This computer isn't on a network. Connect it to the one your other computer is on.",
         "entered": "The code was entered. Waiting for the other computer…",
         "ended": "The pairing code ended",
@@ -25,6 +25,10 @@
     },
     "adding": {
         "hint": "On the other computer, open Settings and choose Show Code.",
+        "looking": "Looking for nearby computers…",
+        "cantLook": "Couldn't look for nearby computers: {why}",
+        "typeAddress": "Enter an Address",
+        "codeHint": "Enter the code that {name} shows. To get one, open Settings on it and choose Show Code.",
         "address": "Computer address",
         "code": "Pairing code",
         "add": "Add",
