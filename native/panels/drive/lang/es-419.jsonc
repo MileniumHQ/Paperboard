@@ -281,6 +281,10 @@
         "eject": "No se pudo expulsar"
     },
     "errors": {
+        "cantSweep": "Drive no puede vaciar de la papelera lo que es antiguo",
+        "cantLook": "Drive no puede ver qué discos están conectados",
+        "cantWatch": "Drive no puede vigilar los cambios de “{name}”",
+        "backupFailed": "No se pudo hacer la copia de seguridad de “{name}”",
         "notGuarded": "Esa carpeta no tiene copias de seguridad.",
         "guardedAlready": "Esa carpeta ya tiene copias de seguridad.",
         "stillGuarded": "Aún se hacen copias de seguridad de esa carpeta. Primero deja de hacerlas.",

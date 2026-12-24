@@ -7,6 +7,7 @@
         "names": {
             "computer": "Ordinateur",
             "panel": "Panneau",
+            "problem": "Problème",
             "name": "Nom",
             "version": "Version"
         },
@@ -39,12 +40,38 @@
                     "uptime": "Depuis combien de temps l’ordinateur est allumé"
                 }
             },
+            "problem": {
+                "name": "Problème",
+                "description": "Quelque chose qui a mal tourné dans un panneau, conservé jusqu’à ce qu’il soit réglé ou ignoré",
+                "with": {
+                    "key": "ID",
+                    "title": "Titre",
+                    "message": "Message",
+                    "at": "Heure du signalement"
+                },
+                "about": {
+                    "title": "Ce qui a échoué",
+                    "message": "Pourquoi, avec les mots de l’échec lui-même"
+                }
+            },
             "panel": {
                 "name": "Panneau",
                 "description": "Un panneau installé sur cet ordinateur",
                 "with": {
                     "running": "Est en cours d’exécution"
                 }
+            }
+        },
+        "command": {
+            "dismiss-problem": {
+                "name": "Ignorer un problème",
+                "description": "Retire un problème de son panneau; il revient s’il se produit encore",
+                "text": "Ignorer {problem}"
+            },
+            "restart-panel": {
+                "name": "Redémarrer un panneau",
+                "description": "Redémarre un panneau sur cet ordinateur",
+                "text": "Redémarrer le panneau {panel}"
             }
         },
         "value": {
@@ -72,6 +99,11 @@
                 "name": "Utilisation du système",
                 "description": "La part du processeur, de la mémoire et du disque de cet ordinateur qui est utilisée",
                 "text": "utilisation du système"
+            },
+            "problems": {
+                "name": "Problèmes des panneaux",
+                "description": "Ce qui a mal tourné dans les panneaux de cet ordinateur, le plus récent en premier",
+                "text": "problèmes des panneaux"
             },
             "installed-panels": {
                 "name": "Panneaux installés",

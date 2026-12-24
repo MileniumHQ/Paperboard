@@ -50,6 +50,9 @@ impl Drop for Watch {
     }
 }
 
+/// What became of files, by their paths, or why that isn't known.
+pub type Told = Result<Vec<(Became, String)>, String>;
+
 enum Said {
     /// Something is different here, or somewhere.
     At(PathBuf),
@@ -59,20 +62,26 @@ enum Said {
 }
 
 impl Watch {
-    /// `tell` hears what becomes of the files in `root`, and nothing of those in `not`.
-    pub fn new(root: PathBuf, not: PathBuf, tell: impl FnMut(Vec<(Became, String)>) + Send + 'static) -> Self {
+    /// `tell` hears what becomes of the files in `root`, and nothing of those in `not`. It also hears
+    /// that they can't be watched for now, and nothing once they are.
+    pub fn new(root: PathBuf, not: PathBuf, tell: impl FnMut(Told) + Send + 'static) -> Self {
         Self::with(root, not, TIMES, tell)
     }
 
-    fn with(root: PathBuf, not: PathBuf, times: Times, tell: impl FnMut(Vec<(Became, String)>) + Send + 'static) -> Self {
+    fn with(root: PathBuf, not: PathBuf, times: Times, tell: impl FnMut(Told) + Send + 'static) -> Self {
         let (say, heard) = channel();
         let sender = say.clone();
         thread::spawn(move || {
             // It isn't in the place when it isn't there
             let not = not.canonicalize().unwrap_or(not);
-            let mut watching = Watching { root, not, times, known: HashMap::new(), begun: false, tell };
+            let mut watching = Watching { root, not, times, known: HashMap::new(), begun: false, fails: false, tell };
+            let mut last = String::new();
             while let Err(why) = watching.run(&say, &heard) {
-                eprintln!("{} can't be watched for now: {why}", watching.root.display());
+                let why = why.to_string();
+                if !watching.fails || why != last {
+                    (watching.tell)(Err(why.clone()));
+                }
+                (watching.fails, last) = (true, why);
                 let until = Instant::now() + times.again;
                 loop {
                     match heard.recv_timeout(until.saturating_duration_since(Instant::now())) {
@@ -103,6 +112,8 @@ struct Watching<T> {
     known: HashMap<String, Files>,
     /// All of it was read once.
     begun: bool,
+    /// The last try didn't work.
+    fails: bool,
     tell: T,
 }
 
@@ -127,7 +138,7 @@ fn number_of(about: &fs::Metadata) -> u64 {
     }
 }
 
-impl<T: FnMut(Vec<(Became, String)>)> Watching<T> {
+impl<T: FnMut(Told)> Watching<T> {
     fn run(&mut self, say: &Sender<Said>, heard: &Receiver<Said>) -> Result<(), notify::Error> {
         let (root, say) = (self.root.canonicalize()?, say.clone());
         let hear = move |event: notify::Result<notify::Event>| {
@@ -152,6 +163,9 @@ impl<T: FnMut(Vec<(Became, String)>)> Watching<T> {
             self.known.clear();
             self.read("", &mut Vec::new())?;
             self.begun = true;
+        }
+        if std::mem::take(&mut self.fails) {
+            (self.tell)(Ok(Vec::new()));
         }
         loop {
             let due = since.map(|since: Instant| (last + self.times.quiet).min(since + self.times.longest));
@@ -209,7 +223,7 @@ impl<T: FnMut(Vec<(Became, String)>)> Watching<T> {
         }
         became.sort();
         if !became.is_empty() {
-            (self.tell)(became);
+            (self.tell)(Ok(became));
         }
         Ok(())
     }
@@ -298,7 +312,7 @@ mod tests {
         }
         let (tell, told) = mpsc::channel();
         let times = Times { quiet: Duration::from_millis(100), longest: Duration::from_millis(400), again: Duration::from_millis(100) };
-        let watch = Watch::with(root.clone(), root.join("own"), times, move |became| tell.send(became).unwrap());
+        let watch = Watch::with(root.clone(), root.join("own"), times, move |told| tell.send(told.unwrap()).unwrap());
         let hears = |count: usize| {
             let mut all = Vec::new();
             while all.len() < count {

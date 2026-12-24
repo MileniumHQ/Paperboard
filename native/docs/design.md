@@ -326,6 +326,10 @@ a panel or a user of blocks can be in any language.
   fields, so these never change. Names for people are in `lang` under `blocks`.
 - **Paperboard's own** are `dev.paperboard.self`, which the daemon answers. Its `list` has the computer's panels,
   each with whether it has blocks: its manifest says so, so nothing starts to find out.
+- **What went wrong while nobody looked** is told by a panel with `Report` (`Panel::reports`): what didn't work and
+  why, in every language, since nobody asked in one. The daemon keeps it until the panel says it's fixed or someone
+  dismisses it. It's a value of Paperboard's own blocks, `problems`, that can be listened to: an app shows those of all
+  computers over the same lines that flows use, so there's no second way to get them.
 - **Agents** use them through `papercrane mcp` (`daemon/src/mcp.rs`), which an AI app starts. It's a user of blocks like
   any other, on Papercrane's own socket, and made only from what panels offer. Its tools are looking, reading,
   running, and running what can't be undone, so an app can ask before some and not others. Each call is a connection

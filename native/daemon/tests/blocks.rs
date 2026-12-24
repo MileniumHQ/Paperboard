@@ -5,7 +5,7 @@ mod common;
 use std::fs;
 
 use common::{Daemon, ID, Peer, until};
-use paper::{Control, Frame, FrameKind, Loss, blocks::PAPERBOARD};
+use paper::{Control, Frame, FrameKind, Loss, Report, Words, blocks::PAPERBOARD};
 use serde_json::{Value, json};
 
 fn line(view: u64, panel: &str, computer: &str) -> Control {
@@ -94,4 +94,63 @@ async fn a_panel_starts_for_whoever_uses_its_blocks() {
     assert!(matches!(panel.hear().await, Control::OpenView { view, .. } if view == views));
     app.say(&Control::CloseView { view: views });
     assert_eq!(panel.hear().await, Control::CloseView { view: views });
+}
+
+#[tokio::test]
+async fn what_went_wrong_in_a_panel_stays_until_its_fixed_or_dismissed() {
+    let daemon = Daemon::start(&[]);
+    let (mut app, views) = daemon.app().await;
+    app.say(&line(views, PAPERBOARD, ""));
+    app.say(&line(views + 1, ID, ""));
+    begins(&mut app, views).await;
+    app.sender.send(Frame::json(FrameKind::View, views, &json!({ "ask": 2, "want": { "is": "listen", "block": "value.problems" } })));
+    let panel = daemon.panel().await;
+    let words = |text: &str| Words::from([("en".into(), text.into()), ("fr-CA".into(), format!("{text} (fr)"))]);
+    let report = |key: &str, why: Option<&str>| {
+        let problem = why.map(|why| Report { title: words("Not backed up"), why: words(why) });
+        panel.say(&Control::Report { key: key.into(), problem });
+    };
+    report("backup/a", Some("The disk is full"));
+    assert_eq!(heard(&mut app, views).await["news"]["is"], "happened");
+    let now = |lang: &str| json!({ "ask": 1, "lang": lang, "want": { "is": "read", "block": "value.problems" } });
+    app.sender.send(Frame::json(FrameKind::View, views, &now("fr-CA")));
+    let mut all = heard(&mut app, views).await["news"]["value"].take();
+    assert!(all[0].as_object_mut().unwrap().remove("at").unwrap().as_u64().unwrap() > 1_700_000_000_000);
+    assert_eq!(all, json!([{ "panel": ID, "key": "backup/a", "title": "Not backed up (fr)", "message": "The disk is full (fr)" }]));
+
+    // Said again it's the same one, and the latest
+    for (key, why) in [("backup/b", Some("It's gone")), ("backup/a", Some("It's full")), ("backups", Some("Not under it"))] {
+        report(key, why);
+        heard(&mut app, views).await;
+    }
+    let all = ask(&mut app, views, json!({ "is": "read", "block": "value.problems" })).await["value"].take();
+    assert_eq!(all.as_array().unwrap().iter().map(|own| own["message"].as_str().unwrap()).collect::<Vec<_>>(), ["Not under it", "It's full", "It's gone"]);
+    let dismiss = json!({ "is": "run", "block": "command.dismiss-problem", "inputs": { "problem": all[0] } });
+    app.sender.send(Frame::json(FrameKind::View, views, &json!({ "ask": 1, "want": dismiss })));
+    for news in ["happened", "done"] {
+        assert_eq!(heard(&mut app, views).await["news"]["is"], news);
+    }
+    report("backup", None);
+    heard(&mut app, views).await;
+    assert_eq!(ask(&mut app, views, json!({ "is": "read", "block": "value.problems" })).await["value"], json!([]));
+}
+
+#[tokio::test]
+async fn a_panel_restarts_once_it_has_ended() {
+    let daemon = Daemon::start(&[]);
+    let (mut app, views) = daemon.app().await;
+    let restart = |panel: &str| json!({ "is": "run", "block": "command.restart-panel", "inputs": { "panel": panel } });
+    app.say(&line(views, PAPERBOARD, ""));
+    begins(&mut app, views).await;
+    assert_eq!(ask(&mut app, views, restart("none")).await["why"], "This computer doesn't have the panel none.");
+    assert_eq!(ask(&mut app, views, restart(ID)).await["is"], "done");
+    let mut panel = daemon.panel().await;
+    app.sender.send(Frame::json(FrameKind::View, views, &json!({ "ask": 1, "want": restart(ID) })));
+    while panel.reader.next().await.is_ok_and(|frame| frame.is_some()) {}
+    // It's still saving, and has the folder to itself
+    let token = daemon.data().join("token");
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(!token.exists());
+    fs::write(daemon.data().join("end"), "").unwrap();
+    assert_eq!(heard(&mut app, views).await["news"]["is"], "done");
 }

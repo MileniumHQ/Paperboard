@@ -16,11 +16,12 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
 use crate::{
-    BackupPlace, ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, PackageState, ViewMessage,
+    BackupPlace, ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, PackageState, Report, ViewMessage, Words,
     backups::Backups,
     blocks::Said,
     end_on_mistakes,
     files::{Fetcher, Wanted},
+    is_under,
     link::{self, Sender},
     place,
 };
@@ -110,6 +111,7 @@ pub struct Panel {
     lines: HashSet<u64>,
     /// Those to its blocks.
     users: HashSet<u64>,
+    reports: Reports,
     next_line: u64,
     /// The files that this panel wants from elsewhere.
     orders: mpsc::UnboundedReceiver<Wanted>,
@@ -152,6 +154,7 @@ impl Panel {
             backups_at: BTreeMap::new(),
             secrets: Ok(BTreeMap::new()),
             endpoints: BTreeMap::new(),
+            reports: Reports { sender: sender.clone(), fixed: Arc::default() },
             sender,
             frames,
             shown: HashMap::new(),
@@ -224,6 +227,10 @@ impl Panel {
     /// Gets files from other computers and from windows.
     pub fn fetcher(&self) -> Fetcher {
         self.fetcher.clone()
+    }
+
+    pub fn reports(&self) -> Reports {
+        self.reports.clone()
     }
 
     pub(crate) fn sender(&self) -> &Sender {
@@ -456,6 +463,37 @@ impl Panel {
 
     pub fn control(&self, message: &Control) {
         self.sender.send(Frame::json(FrameKind::Control, 0, message));
+    }
+}
+
+/// Where a panel tells of what went wrong and nobody waits to hear of.
+#[derive(Clone)]
+pub struct Reports {
+    sender: Sender,
+    /// The keys of what isn't wrong, as far as that was said.
+    fixed: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Reports {
+    fn say(&self, key: &str, problem: Option<Report>) {
+        self.sender.send(Frame::json(FrameKind::Control, 0, &Control::Report { key: key.into(), problem }));
+    }
+
+    /// What didn't work, and why. It stays with the panel until it's `fixed`, or dismissed. Said again,
+    /// it's new again.
+    pub fn wrong(&self, key: &str, title: impl Into<Words>, why: impl Into<Words>) {
+        let report = Report { title: title.into(), why: why.into() };
+        eprintln!("{}: {}", report.title["en"], report.why["en"]);
+        self.fixed.lock().unwrap_or_else(PoisonError::into_inner).retain(|own| !is_under(key, own));
+        self.say(key, Some(report));
+    }
+
+    /// What was wrong with this key isn't anymore, nor is what was with any under it, `<key>/…`.
+    pub fn fixed(&self, key: &str) {
+        // The first time it may be left from before this program started
+        if self.fixed.lock().unwrap_or_else(PoisonError::into_inner).insert(key.into()) {
+            self.say(key, None);
+        }
     }
 }
 

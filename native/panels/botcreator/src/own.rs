@@ -14,6 +14,7 @@ use botcreator::{
     uses::Uses,
 };
 use paper::{
+    as_is,
     blocks::Reply,
     everywhere::Asker,
     panel::Panel,
@@ -457,6 +458,7 @@ impl BotCreator {
             self.end(id);
             self.live.remove(id);
             self.panel.keep_secret(&token_name(id), None);
+            self.panel.reports().fixed(id);
             self.blocks.changed_offer(|lang| offer(&self.bots.list, lang));
             self.blocks.happened("", "bot-deleted", &json!({ "name": name }));
             self.blocks.changed("", "bots");
@@ -625,7 +627,8 @@ impl BotCreator {
             }
             News::Trouble(why) => {
                 let name = self.bots.get(&id).map_or(id.as_str(), |own| &own.name);
-                eprintln!("{name}: {why}");
+                let key: String = why.say("en").chars().take(160).collect();
+                self.panel.reports().wrong(&format!("{id}/{key}"), as_is(name), &why);
                 return false;
             }
         }
@@ -642,8 +645,8 @@ impl BotCreator {
                 // Anyone can write that in Telegram
                 _ => return,
             }
-            let trouble = problem("life.someoneUsedWhichIsntOne").with("commandName", used.name);
-            return eprintln!("{}: {trouble}", bot.name);
+            let trouble = problem("life.someoneUsedWhichIsntOne").with("commandName", &used.name);
+            return self.panel.reports().wrong(&format!("{id}/{}", used.name), as_is(&bot.name), &trouble);
         };
         live.uses.note(command, now());
         self.blocks.happened(id, &blocks::command_event(command), &blocks::command_values(command, used));
@@ -655,12 +658,14 @@ impl BotCreator {
         if known || self.bots.get(id).is_none() {
             return;
         }
+        let name = me.name.clone();
         let went = self.edit_bot(id, |own| {
             (own.name, own.avatar, own.application_id) = (me.name, me.avatar, me.id);
             Ok(())
         });
-        if let Err(why) = went {
-            eprintln!("{id}'s new name and picture aren't saved: {why}");
+        match went {
+            Ok(()) => self.panel.reports().fixed(&format!("{id}/saving")),
+            Err(why) => self.panel.reports().wrong(&format!("{id}/saving"), as_is(&name), &why),
         }
     }
 

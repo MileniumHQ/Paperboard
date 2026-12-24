@@ -7,6 +7,7 @@
         "names": {
             "computer": "Computadora",
             "panel": "Panel",
+            "problem": "Problema",
             "name": "Nombre",
             "version": "Versión"
         },
@@ -39,12 +40,38 @@
                     "uptime": "Cuánto tiempo lleva encendida la computadora"
                 }
             },
+            "problem": {
+                "name": "Problema",
+                "description": "Algo que salió mal en un panel, se conserva hasta que se arregla o se descarta",
+                "with": {
+                    "key": "ID",
+                    "title": "Título",
+                    "message": "Mensaje",
+                    "at": "Hora del reporte"
+                },
+                "about": {
+                    "title": "Qué falló",
+                    "message": "El porqué, con las palabras del propio fallo"
+                }
+            },
             "panel": {
                 "name": "Panel",
                 "description": "Un panel instalado en esta computadora",
                 "with": {
                     "running": "Se está ejecutando"
                 }
+            }
+        },
+        "command": {
+            "dismiss-problem": {
+                "name": "Descartar problema",
+                "description": "Quita un problema de su panel; vuelve si pasa otra vez",
+                "text": "Descartar {problem}"
+            },
+            "restart-panel": {
+                "name": "Reiniciar panel",
+                "description": "Reinicia un panel en esta computadora",
+                "text": "Reiniciar el panel {panel}"
             }
         },
         "value": {
@@ -72,6 +99,11 @@
                 "name": "Uso del sistema",
                 "description": "Cuánto del procesador, la memoria y el disco de esta computadora está en uso",
                 "text": "uso del sistema"
+            },
+            "problems": {
+                "name": "Problemas de paneles",
+                "description": "Lo que salió mal en los paneles de esta computadora, lo más reciente primero",
+                "text": "problemas de paneles"
             },
             "installed-panels": {
                 "name": "Paneles instalados",

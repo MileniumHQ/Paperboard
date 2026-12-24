@@ -281,6 +281,10 @@
         "eject": "Impossible de l’éjecter"
     },
     "errors": {
+        "cantSweep": "Drive ne peut pas retirer de la corbeille ce qui est ancien",
+        "cantLook": "Drive ne peut pas voir quels disques sont branchés",
+        "cantWatch": "Drive ne peut pas surveiller les changements de « {name} »",
+        "backupFailed": "« {name} » n’a pas pu être sauvegardé",
         "notGuarded": "Ce dossier n’est pas sauvegardé.",
         "guardedAlready": "Ce dossier est déjà sauvegardé.",
         "stillGuarded": "Ce dossier est encore sauvegardé. Arrêtez d’abord sa sauvegarde.",

@@ -200,6 +200,12 @@ async fn one_that_is_due_is_backed_up_without_a_window() {
     let first = guarded(&a);
     assert_eq!((&first[0]["last"]["error"], &first[2]["last"]), (&Value::Null, &Value::Null));
     assert!(first[1]["last"]["error"].as_str().unwrap().contains("“Empty” is empty"));
+    // Nobody was there to see that, so it's told wherever Paperboard shows what went wrong
+    let mut window = a.window().await;
+    let problems = window.problems().await;
+    let of = |field: &str| problems.as_array().unwrap().iter().map(|own| own[field].clone()).collect::<Vec<_>>();
+    assert_eq!((of("key"), of("title")), (vec![json!("backup/02")], vec![json!("“Empty” couldn't be backed up")]));
+    drop(window);
 
     // It's due again, and only the newest is kept
     a.stop();

@@ -14,6 +14,7 @@ use std::{
 
 use paper::{
     Action, Adding, Control, FileInfo, FileOffered, FileRow, FileRows, FilesOffered, Frame, FrameKind, Loss, PROTOCOL, ViewMessage,
+    blocks::PAPERBOARD,
     files::{self, OPENED, OPENER, Offered},
     keep::Ask,
     link::{self, Reader, Sender},
@@ -321,6 +322,18 @@ impl Window {
     pub async fn field(&mut self, kind: &str, field: &str, value: &Value) -> Result<Value, String> {
         let ask = self.want(json!({ "is": "field", "block": kind, "field": field, "value": value }));
         self.told(ask).await
+    }
+
+    /// What went wrong in this computer's panels, as Paperboard's own blocks say it.
+    pub async fn problems(&mut self) -> Value {
+        let view = self.view + 2;
+        let line = Control::OpenView { view, panel: PAPERBOARD.into(), computer: String::new(), by: "tests".into(), lang: String::new() };
+        self.control(&line);
+        self.asks += 1;
+        self.sender.send(Frame::json(FrameKind::View, view, &json!({ "ask": self.asks, "want": { "is": "read", "block": "value.problems" } })));
+        let problems = self.told(self.asks).await.unwrap();
+        self.control(&Control::CloseView { view });
+        problems
     }
 
     pub fn listen(&mut self, event: &str, inputs: Value) -> u32 {

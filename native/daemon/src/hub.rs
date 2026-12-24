@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
     BackupPlace, Control, Frame, FrameKind, Loss, PROTOCOL, PackageState, Refusal, SETTINGS, Trouble,
-    blocks::{PAPERBOARD, Said},
+    blocks::{PAPERBOARD, Reply, Said},
     link::{self, Reader, Sender},
     place, store,
 };
@@ -137,6 +137,8 @@ struct Running {
     waiting: Vec<Frame>,
     /// Dropped to stop the program.
     stop: Option<oneshot::Sender<()>>,
+    /// Who wants it to start again as soon as its program has ended.
+    restart: Vec<Reply>,
 }
 
 struct App {
@@ -245,7 +247,10 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: 
     let mut hub = Hub {
         home,
         own: env::current_exe()?,
-        panels: panels.into_iter().map(|panel| Running { panel, state: State::Stopped, start: 0, opener: 0, waiting: Vec::new(), stop: None }).collect(),
+        panels: panels
+            .into_iter()
+            .map(|panel| Running { panel, state: State::Stopped, start: 0, opener: 0, waiting: Vec::new(), stop: None, restart: Vec::new() })
+            .collect(),
         conns: HashMap::new(),
         apps: HashMap::new(),
         views: HashMap::new(),
@@ -314,6 +319,9 @@ impl Hub {
             Event::Ended(panel, start) => {
                 if self.panels[panel].start == start && !matches!(self.panels[panel].state, State::Stopped) {
                     self.lose_panel(panel, &Loss::Stopped);
+                }
+                for reply in std::mem::take(&mut self.panels[panel].restart) {
+                    self.restart(panel, reply);
                 }
             }
             Event::TooSlow(panel, start) => {
@@ -462,6 +470,9 @@ impl Hub {
             (Who::Panel(panel), Control::AskBackup { ask, want, lang }) => {
                 let (sender, info) = (self.conns[&id].sender.clone(), &self.panels[panel].panel.info);
                 self.backups.ask(Asker { conn: id, sender, panel: info.id.clone(), version: info.version.clone() }, ask, *want, lang);
+            }
+            (Who::Panel(panel), Control::Report { key, problem }) => {
+                self.own_blocks.report(&self.panels[panel].panel.info.id, &key, problem);
             }
             (Who::Panel(panel), Control::KeepRunning { on }) => {
                 let id = &self.panels[panel].panel.info.id;
@@ -890,7 +901,12 @@ impl Hub {
         let (Some(conn), Ok(ask)) = (self.conns.get(&from), frame.read_json()) else { return };
         let panels: Vec<_> = self.panels.iter().map(|own| (own.panel.info.clone(), !matches!(own.state, State::Stopped))).collect();
         let computers: Vec<_> = [self.peers.own()].into_iter().chain(self.peers.others()).collect();
-        self.own_blocks.hear(Said::Asked(frame.view, conn.sender.clone(), ask), &computers, &panels, &self.home);
+        let restart = self.own_blocks.hear(Said::Asked(frame.view, conn.sender.clone(), ask), &computers, &panels, &self.home);
+        if let Some((id, reply)) = restart
+            && let Some(panel) = panels.iter().position(|(own, _)| own.id == id)
+        {
+            self.restart(panel, reply);
+        }
     }
 
     /// Whether an app may use blocks: one on the daemon's own socket, or another computer.
@@ -1037,6 +1053,15 @@ impl Hub {
         running.state = State::Starting { token };
         self.after(START, Event::TooSlow(index, start));
         Ok(())
+    }
+
+    /// Has a panel start again. What it holds is saved first, since its program gets to end.
+    fn restart(&mut self, panel: usize, reply: Reply) {
+        if matches!(self.panels[panel].state, State::Stopped) {
+            return reply.answer(self.start(panel).map(|()| serde_json::Value::Null).map_err(|error| format!("{error:#}")));
+        }
+        self.lose_panel(panel, &Loss::Stopped);
+        self.panels[panel].restart.push(reply);
     }
 
     /// Starts a panel that runs without a window too, if it doesn't.

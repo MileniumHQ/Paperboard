@@ -8,9 +8,10 @@ use std::{
 
 use folders::{Folder, TRASH, milliseconds, random, split};
 use paper::{
-    BackupAt, BackupNews, BackupPlace, BackupStep, BackupWant,
+    BackupAt, BackupNews, BackupPlace, BackupStep, BackupWant, as_is,
     backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
     files::Why,
+    panel::{Panel, Reports},
 };
 use serde_json::Value;
 use tokio::{
@@ -37,6 +38,7 @@ pub enum GuardNews {
     Going(Backing),
     Ended {
         id: String,
+        name: String,
         went: Result<usize, Why>,
     },
     Found {
@@ -67,6 +69,7 @@ type Look = (String, String);
 pub struct Guard {
     all: Arc<Saved<Guarded>>,
     backups: Backups,
+    reports: Reports,
     news: UnboundedSender<News>,
     going: Option<(Backing, JoinHandle<()>)>,
     /// Those that someone wants a backup of now.
@@ -118,10 +121,11 @@ pub fn moved(all: &Saved<Guarded>, from: (&str, &str), to: (&str, &str), disk: &
 }
 
 impl Guard {
-    pub fn new(all: Saved<Guarded>, backups: Backups, news: UnboundedSender<News>) -> Self {
+    pub fn new(all: Saved<Guarded>, panel: &Panel, news: UnboundedSender<News>) -> Self {
         Self {
             all: Arc::new(all),
-            backups,
+            backups: panel.backups(),
+            reports: panel.reports(),
             news,
             going: None,
             asked: VecDeque::new(),
@@ -209,9 +213,10 @@ impl Guard {
                     }
                 }
             };
+            let name = here.name.clone();
             let went = back_up(&backups, &own, here, by_hand, at, going).await;
             // quiet: the panel is ending
-            let _ = news.send(News::Guard(GuardNews::Ended { id: own.id, went }));
+            let _ = news.send(News::Guard(GuardNews::Ended { id: own.id, name, went }));
         });
         self.going = Some((backing, task));
     }
@@ -221,6 +226,7 @@ impl Guard {
             task.abort();
         }
         self.asked.retain(|own| own != id);
+        self.reports.fixed(&format!("backup/{id}"));
         self.tell_waiting(id, |lang| Err(folders::problem("stopped").say(lang)));
     }
 
@@ -378,10 +384,15 @@ impl Guard {
                     *own = backing;
                 }
             }
-            GuardNews::Ended { id, went } => {
+            GuardNews::Ended { id, name, went } => {
                 // One that was stopped just before isn't it
                 self.going.take_if(|(own, _)| own.id == id)?;
                 self.tell_waiting(&id, |_| went.clone().map(|_| Value::Null));
+                let key = format!("backup/{id}");
+                match &went {
+                    Ok(_) => self.reports.fixed(&key),
+                    Err(why) => self.reports.wrong(&key, &problem("backupFailed").of(name), as_is(why)),
+                }
                 let (now, at) = (now(), self.kept_at(&id).cloned());
                 self.ended.insert(id.clone(), now);
                 let saved = self.set(&id, |own| {

@@ -12,7 +12,7 @@ use paper::{
     BackupPlace, FileBadge, FileInfo, FileKind, FileRow, PaperRole,
     everywhere::key,
     files::{Fetcher, Source, Why},
-    panel::Panel,
+    panel::{Panel, Reports},
     store,
 };
 use serde::{Deserialize, Serialize};
@@ -36,7 +36,7 @@ use crate::{
     problem::{Problem, Result, problem},
     saved::Saved,
     small::{self, Shape, Small},
-    watch::{Became, Watch},
+    watch::{Became, Told, Watch},
     words::{
         self, COVER, Change, DRAWN, Effect, FACTS, FILE, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN, OnDisk, PHOTOS, Place, Pulled, RECENT,
         SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, WAS_ZIP, What, ZIP,
@@ -72,7 +72,7 @@ pub enum News {
     /// It's known now what has to be done for this, such as all that was in a folder of a backup.
     Next(Ticket, Box<Change>),
     /// What became of files in this place.
-    Files(String, Vec<(Became, String)>),
+    Files(String, Told),
     Tick,
 }
 
@@ -146,6 +146,7 @@ pub struct Own {
     changed: watch::Sender<()>,
     news: mpsc::UnboundedSender<News>,
     pub fetcher: Fetcher,
+    reports: Reports,
     small: Small,
     photos: Photos,
     /// What the photos add up to, in each language that someone looks at them in.
@@ -289,8 +290,9 @@ impl Own {
             changed,
             news,
             fetcher: panel.fetcher(),
+            reports: panel.reports(),
             small: Small::new(data.join("small")),
-            guard: Guard::new(Saved::new(data.join("protected.json")), panel.backups(), guard_news),
+            guard: Guard::new(Saved::new(data.join("protected.json")), panel, guard_news),
             past: Past::new(data.join("was"), panel.backups())?,
             watches: HashMap::new(),
             happened: Vec::new(),
@@ -334,12 +336,18 @@ impl Own {
             self.tidied = Some(Instant::now());
         }
         let roots: Vec<_> = self.spots().into_iter().filter(|own| own.kind != Kind::Disk).map(|own| (own.id, own.root)).collect();
-        let (known, home, news, noted) = (self.disks.clone(), self.home.clone(), self.news.clone(), self.noted.clone());
+        let (known, home, news, noted, reports) = (self.disks.clone(), self.home.clone(), self.news.clone(), self.noted.clone(), self.reports.clone());
         spawn_blocking(move || {
-            let disks = disks::all().unwrap_or_else(|error| {
-                eprintln!("which disks are plugged in can't be read: {error}");
-                known
-            });
+            let disks = match disks::all() {
+                Ok(disks) => {
+                    reports.fixed("disks");
+                    disks
+                }
+                Err(error) => {
+                    reports.wrong("disks", &problem("cantLook"), &Problem::system(error));
+                    known
+                }
+            };
             let find =
                 |root: &Path| Looked { folder: Folder::open(root, &home).ok().map(Arc::new), free: fs4::available_space(root).ok(), volume: volume_of(root) };
             let roots = roots.into_iter().chain(disks.iter().map(|disk| (place_of(disk), disk.root.clone())));
@@ -350,8 +358,10 @@ impl Own {
             for (id, place) in old {
                 let went = place.tidy_trash();
                 noted.left_in_trash(&id, &place);
-                if let Err(why) = went {
-                    eprintln!("what's old in the trash of {} can't be let go: {}", place.root().display(), why.say("en"));
+                let key = format!("trash/{id}");
+                match went {
+                    Ok(_) => reports.fixed(&key),
+                    Err(why) => reports.wrong(&key, &problem("cantSweep"), &why),
                 }
             }
         });
@@ -701,13 +711,19 @@ impl Own {
     pub fn watch(&mut self, is_heard: impl Fn(&str) -> bool) {
         let here = |own: &Spot| self.found.get(&own.id).is_some_and(|found| found.folder.is_some());
         let wanted: HashMap<_, _> = self.spots().into_iter().filter(|own| here(own) && is_heard(&shown(&own.root))).map(|own| (own.id, own.root)).collect();
-        self.watches.retain(|id, _| wanted.contains_key(id));
+        self.watches.retain(|id, _| {
+            let stays = wanted.contains_key(id);
+            if !stays {
+                self.reports.fixed(&format!("watch/{id}"));
+            }
+            stays
+        });
         for (id, root) in wanted {
             let (news, place) = (self.news.clone(), id.clone());
             self.watches.entry(id).or_insert_with(|| {
-                Watch::new(root, self.home.clone(), move |all| {
+                Watch::new(root, self.home.clone(), move |told| {
                     // quiet: the panel is ending
-                    let _ = news.send(News::Files(place.clone(), all));
+                    let _ = news.send(News::Files(place.clone(), told));
                 })
             });
         }
@@ -1049,6 +1065,7 @@ impl Own {
                     self.happened.extend(only_in(&disks, &self.disks).iter().map(|disk| event("disk-plugged-in", disk)));
                 }
                 for gone in self.disks.iter().filter(|disk| !disks.iter().any(|now| now.id == disk.id)) {
+                    self.reports.fixed(&format!("trash/{}", place_of(gone)));
                     if !self.leaving.remove(&gone.id) {
                         self.pulled = Pulled { count: self.pulled.count + 1, name: gone.name.clone() };
                     }
@@ -1075,9 +1092,15 @@ impl Own {
             }
             News::Guard(news) => return self.guard.on_news(news),
             News::Next(ticket, change) => self.apply(*change, "", ticket),
-            News::Files(place, all) => {
-                if let Some(Spot { kind, root, .. }) = self.spots().into_iter().find(|own| own.id == place) {
-                    self.happened.extend(all.into_iter().map(|(became, path)| file_event(kind, &root, became, &path)));
+            News::Files(place, told) => {
+                let Spot { kind, root, name, .. } = self.spots().into_iter().find(|own| own.id == place)?;
+                let key = format!("watch/{place}");
+                match told {
+                    Ok(all) => {
+                        self.reports.fixed(&key);
+                        self.happened.extend(all.into_iter().map(|(became, path)| file_event(kind, &root, became, &path)));
+                    }
+                    Err(why) => self.reports.wrong(&key, &problem("cantWatch").of(name), &Problem::system(why)),
                 }
             }
             News::Tick => self.look(),

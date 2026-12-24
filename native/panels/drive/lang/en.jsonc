@@ -303,6 +303,10 @@
         "eject": "Couldn't eject it"
     },
     "errors": {
+        "cantSweep": "Drive can't clear what is old from the trash",
+        "cantLook": "Drive can't see which disks are plugged in",
+        "cantWatch": "Drive can't watch “{name}” for changes",
+        "backupFailed": "“{name}” couldn't be backed up",
         "notGuarded": "That folder isn't backed up.",
         "guardedAlready": "That folder is backed up already.",
         "stillGuarded": "That folder is still backed up. Stop that first.",

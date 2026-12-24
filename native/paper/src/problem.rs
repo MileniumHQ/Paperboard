@@ -5,7 +5,10 @@ use std::{
     sync::LazyLock,
 };
 
-use crate::{lang::Strings, message::WORDS};
+use crate::{
+    lang::Strings,
+    message::{WORDS, Words},
+};
 
 #[derive(Clone)]
 pub struct Problem {
@@ -61,6 +64,12 @@ impl Problem {
         let why: Vec<_> = self.why.iter().map(|(name, why)| (*name, why.say(lang))).collect();
         let names: Vec<_> = self.names.iter().chain(&why).map(|(name, value)| (*name, value as &dyn Display)).collect();
         self.words.get(lang, &format!("errors.{}", self.key), &names)
+    }
+}
+
+impl From<&Problem> for Words {
+    fn from(problem: &Problem) -> Self {
+        problem.words.langs().map(|lang| (lang.into(), problem.say(lang))).collect()
     }
 }
 

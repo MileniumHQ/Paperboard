@@ -133,12 +133,13 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   be updated or removed. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: only its Computers and Backups pages. Against v0.5, the first is missing choosing an
   icon, what a computer is and which ports it uses, and setting one up over SSH.
-- **Bot Creator**: its pages and widgets are missing, so bots can only be added by a test. v0.5 listed a bot's problems in the
-  app too, which needs a place for problems first.
+- **Bot Creator**: its pages and widgets are missing, so bots can only be added by a test. Its bots' problems
+  are kept, but not shown yet.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same) and what Cloud lets in. Only tests and scripts have used it so far, no AI app.
-- **Paperboard's own blocks**: only what reads (computers, panels, version, how busy a computer is). Missing are its
-  problems, the library, updates, and adding, removing or restarting panels.
+- **Problems**: what went wrong while nobody looked is kept, and blocks can read and dismiss it. Home doesn't show it on
+  the panel's tile yet, as v0.5 does. Drive and Bot Creator tell theirs; Terminal and Game Server only write them to their logs.
+- **Paperboard's own blocks**: missing are the library, updates, and adding, removing, or turning panels on and off.
 - **The window**: the system draws its title bar, and it has no icon.
 - **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers
   a list appears at once instead of sliding in.

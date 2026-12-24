@@ -26,6 +26,11 @@ impl Strings {
         Self(files.into_iter().map(read).collect())
     }
 
+    /// The tags of its languages.
+    pub fn langs(&self) -> impl Iterator<Item = &'static str> {
+        self.0.iter().map(|(tag, _)| *tag)
+    }
+
     /// The string at `key` in the language closest to `lang`, with its `{gaps}` filled. A number
     /// named `count` picks between its plural forms.
     pub fn get(&self, lang: &str, key: &str, values: &[(&str, &dyn Display)]) -> String {

@@ -7,6 +7,7 @@
         "names": {
             "computer": "Computer",
             "panel": "Panel",
+            "problem": "Problem",
             "name": "Name",
             "version": "Version"
         },
@@ -39,12 +40,38 @@
                     "uptime": "How long the computer has been on"
                 }
             },
+            "problem": {
+                "name": "Problem",
+                "description": "Something that went wrong in a panel, kept until it's fixed or dismissed",
+                "with": {
+                    "key": "ID",
+                    "title": "Title",
+                    "message": "Message",
+                    "at": "Reported At"
+                },
+                "about": {
+                    "title": "What failed",
+                    "message": "Why, in the failure's own words"
+                }
+            },
             "panel": {
                 "name": "Panel",
                 "description": "A panel installed on this computer",
                 "with": {
                     "running": "Is Running"
                 }
+            }
+        },
+        "command": {
+            "dismiss-problem": {
+                "name": "Dismiss Problem",
+                "description": "Takes a problem away from its panel; it comes back if it happens again",
+                "text": "Dismiss {problem}"
+            },
+            "restart-panel": {
+                "name": "Restart Panel",
+                "description": "Restarts a panel on this computer",
+                "text": "Restart panel {panel}"
             }
         },
         "value": {
@@ -72,6 +99,11 @@
                 "name": "System Usage",
                 "description": "How much of this computer's processor, memory and disk is in use",
                 "text": "system usage"
+            },
+            "problems": {
+                "name": "Panel Problems",
+                "description": "What went wrong in this computer's panels, the latest first",
+                "text": "panel problems"
             },
             "installed-panels": {
                 "name": "Installed Panels",

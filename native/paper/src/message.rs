@@ -155,6 +155,13 @@ pub enum Control {
         name: String,
         state: PackageState,
     },
+    /// From a panel: something went wrong that nobody waits to hear of, such as a backup at night. It's
+    /// shown with the panel until this is said without a problem, or until someone dismisses it. That
+    /// also goes for all those under it, `<key>/…`.
+    Report {
+        key: String,
+        problem: Option<Report>,
+    },
     /// From a panel: whether it has something to do without a window. Such a one is started with
     /// Paperboard, and again when it ends by itself.
     KeepRunning {
@@ -232,6 +239,28 @@ pub enum Control {
         reason: Refusal,
         why: String,
     },
+}
+
+/// By language, as a BCP 47 tag. There's always `en`.
+pub type Words = BTreeMap<String, String>;
+
+/// A name, or other words that are the same in every language.
+pub fn as_is(text: &str) -> Words {
+    [("en".into(), text.into())].into()
+}
+
+/// Whether a key is this one, or `<of>/…`.
+pub fn is_under(key: &str, of: &str) -> bool {
+    key.strip_prefix(of).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Something that's wrong.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    /// What didn't work.
+    pub title: Words,
+    pub why: Words,
 }
 
 /// Something that several panels run, and what's happening to it.
