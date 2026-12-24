@@ -249,6 +249,13 @@ computer has for it, on a copy that can't be written to and is gone when the app
 (`FileRow.picture`), so a folder of photos far away isn't sent for its icons. The `pictures` crate reads photos,
 drawings and PDFs for that and for the app.
 
+**Files from many folders** are lists like any other: Drive's search, Recents and Starred. Each computer lists its
+own, with the place before each path (`recent`, `starred`, `search/<JSON>`), and says where a file is in
+`FileRow.place`. The window shows the lists of all computers as one. What's done with a file there is done where
+it is, so nothing else in Drive knows of such lists. A list that takes long says so in a `note`, and is shown
+before it's whole. A row's `tags` choose between menu items that are only for some files (`tag`, `untagged`), such as
+adding a star and removing it.
+
 **Choosing a folder** is a `PaperFileView` in a `PaperModal` that it fills, since another computer's folders are
 in no system dialog. What someone chooses in a view is sent to a panel that asks for it (`on_choose`).
 

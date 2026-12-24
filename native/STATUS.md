@@ -61,6 +61,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Linked folders and disks in Drive**: any folder of any computer can be linked where it is, and disks show up
   by themselves, with a way to eject them and a warning when one is pulled out before. Disks are Linux only
   so far. Tried with folders mounted as disks and a stand-in for `udisksctl`, not with a real stick.
+- **Search, Recents and Starred in Drive**: each is one list of the files of every computer. A search looks in
+  the names of everything, or in one folder, and shows what it finds as it goes. A star stays with its file when
+  that's renamed, moved, or deleted and put back. v0.5's stars and recent files are used as they are.
 - **Looking at files**: photos, drawings, PDFs, Markdown, tables, text and code open over the page, with arrows
   to the next, zoom and details, and folders show small pictures of them. The browser also plays video and audio.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
@@ -81,8 +84,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Looking at files in the app**: no colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
   HEIC photos have no small pictures.
-- **Drive**: missing are disks on macOS and Windows, search, recents
-  and stars, moving between computers (it copies), earlier versions and backups, Photos, widgets and
+- **Drive**: missing are disks on macOS and Windows, moving between computers (it copies), earlier versions and backups, Photos, widgets and
   Blocks bindings. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Those can't be got yet, nor can any
