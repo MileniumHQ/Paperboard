@@ -219,15 +219,13 @@ impl Pen<'_, '_> {
             )
             .map(|own| match item.disabled {
                 true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
-                false => own
-                    .cursor_pointer()
-                    .map(|own| stop.on(own))
-                    .hover(move |style| style.bg(mix(theme.contrast, 0.03, theme.surface_raised)))
-                    .on_click(move |_, _, cx| {
+                false => own.cursor_pointer().map(|own| stop.on(own)).hover(move |style| style.bg(mix(theme.contrast, 0.03, theme.surface_raised))).on_click(
+                    move |_, _, cx| {
                         if !chosen {
                             act.send(&on, value.clone(), cx);
                         }
-                    }),
+                    },
+                ),
             })
             .into_any_element()
     }
@@ -304,9 +302,7 @@ impl Pen<'_, '_> {
             .child(place.absolute().inset_0())
             .map(|button| match own.disabled {
                 true => button.opacity(0.45).cursor_not_allowed(),
-                false => {
-                    button.cursor_pointer().on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default()).on_click(press)
-                }
+                false => button.cursor_pointer().on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default()).on_click(press),
             });
         let button = Ring::on(button, &focus, theme, self.window);
         div()

@@ -6,7 +6,17 @@
         "copy": "Copiar",
         "paste": "Pegar",
         "find": "Buscar…",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "copied": "Selección copiada",
+        "copyFailed": "No se pudo copiar",
+        "nothingSelected": "No hay nada seleccionado. Selecciona texto en la pantalla y luego copia.",
+        "copyRefused": "El portapapeles rechazó la selección.",
+        "pasteFailed": "No se pudo pegar",
+        "clipboardUnreadable": "No se pudo leer el portapapeles aquí. Pega con {shortcut} en su lugar."
+    },
+    "tabs": {
+        "alongTop": "Pestañas arriba",
+        "downSide": "Pestañas al costado"
     },
     "console": {
         "selectAll": "Seleccionar todo"
@@ -158,6 +168,7 @@
     },
     "find": {
         "placeholder": "Buscar",
+        "label": "Buscar en esta terminal",
         "noMatches": "Sin resultados",
         "previous": "Resultado anterior",
         "next": "Resultado siguiente",

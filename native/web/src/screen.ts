@@ -171,9 +171,12 @@ export class Screen {
         });
     }
 
-    async copy() {
+    /** Whether it did. It says why when it didn't. */
+    async copy(): Promise<boolean> {
         const text = this.term.getSelection();
-        if (text && !(await copyText(text))) showError(say("paperui", "terminal.copy"), "clipboard");
+        const why = !text ? "nothingSelected" : (await copyText(text)) ? undefined : "copyRefused";
+        if (why) showError(say("paperui", "terminal.copyFailed"), say("paperui", `terminal.${why}`));
+        return !why;
     }
 
     paste(text: string) {

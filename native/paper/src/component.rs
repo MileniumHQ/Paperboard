@@ -55,6 +55,7 @@ components! {
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperFileBar, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
     PaperMarkdown, PaperImage, PaperTable, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
+    PaperTabs, PaperCode,
 }
 
 impl Node {
@@ -71,6 +72,7 @@ impl Node {
             Self::PaperPlaces(own) => &own.children,
             Self::PaperWizardStep(own) => &own.children,
             Self::PaperAside(own) => &own.children,
+            Self::PaperTabs(own) => &own.children,
             _ => return,
         };
         children.iter().for_each(|child| child.each(see));
@@ -161,6 +163,8 @@ props! {
         min_width: Option<PaperSize>,
         /// Down, or across when it's a row.
         scrollable: bool,
+        /// A line is between its children, which share the room. On a phone they're over each other.
+        panes: bool,
         /// Nothing in it can be used, and it's faint.
         inert: bool,
         children: Vec<Node>,
@@ -210,6 +214,20 @@ props! {
         children: Vec<Node>,
         /// A `PaperList`.
         aside: Vec<Node>,
+    }
+    /// Tabs along the top of what they open, or down its side. On a phone, and where the side has no room for them,
+    /// they're always along the top. The window sees to that, and to the button that turns them, by itself.
+    PaperTabs {
+        key: String,
+        /// They're down the side.
+        vertical: bool,
+        /// Its button is pressed.
+        on_turn: Action,
+        /// A `PaperList`.
+        tabs: Vec<Node>,
+        /// Small buttons after them.
+        tools: Vec<Node>,
+        children: Vec<Node>,
     }
     /// The name of a page. Its children stand at its end.
     PaperPageHeader {
@@ -340,6 +358,10 @@ props! {
         children: String,
         /// How the colors of those looks are drawn.
         colors: Vec<StyledColor>,
+    }
+    /// Code in a box, with a button that copies it.
+    PaperCode {
+        children: String,
     }
     PaperIcon {
         /// A Material Symbol's name.
@@ -476,6 +498,8 @@ props! {
         pressed: Option<bool>,
         /// Where the view is as narrow as a phone, it's only its icon.
         wide_words: bool,
+        /// It's only there where the view is wider than a phone.
+        wide: bool,
         /// Enter presses it, for one in a dialog.
         auto_focus: bool,
         /// Said on hover, and to a screen reader.
@@ -544,6 +568,8 @@ props! {
         auto_focus: bool,
         disabled: bool,
         error: String,
+        /// It looks wrong, as with an `error`, where something beside it says why.
+        invalid: bool,
         /// Sent with the text, at each change.
         on_input: Action,
         /// Sent with the text, at Enter.
@@ -876,6 +902,8 @@ props! {
         keybind: String,
         danger: bool,
         disabled: bool,
+        /// It's only there where the view is wider than a phone.
+        wide: bool,
         checked: bool,
         /// In a `PaperFileView`'s menus, only its keys work: something else shows it.
         hidden: bool,

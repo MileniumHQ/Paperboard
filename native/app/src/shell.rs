@@ -447,6 +447,7 @@ impl Shell {
                         Out::Say(message) => own.say_to(view, &message),
                         Out::Stream(stream, bytes) => own.send(Frame::stream(view, stream, &bytes)),
                         Out::Moved => cx.notify(),
+                        Out::Toast(note) => drop(own.toast(note.title, note.message, note.variant, cx)),
                         Out::Open(file) => own.open_file(view, file, cx),
                         Out::Save { on, file, now, was, done } => own.put_in(view, &on, file, [now, was], done),
                         Out::Offer { on, put, files } => own.offer(view, on, put, files, cx),

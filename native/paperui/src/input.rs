@@ -918,6 +918,7 @@ impl Input {
             ControlSize::Large => (t::FIELD_SIZE_LARGE, t::TEXT_SIZE_4),
         };
         let is_small = size == t::TEXT_SIZE_2;
+        let wrong = own.invalid || !own.error.is_empty();
         if let Some(looks) = &self.looks {
             return self.draw_styled(&looks.own.label, focused, theme, cx);
         }
@@ -938,7 +939,6 @@ impl Input {
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
             .map(|field| {
-                let wrong = !own.error.is_empty();
                 if own.label.is_empty() {
                     return field.border_color(if wrong { theme.danger } else { theme.border }).bg(theme.field);
                 }
@@ -952,6 +952,7 @@ impl Input {
                 field.border_color(transparent_black()).children(name(&own.label, edge, t::BORDER_RADIUS, theme.field, theme))
             })
             .text_size(px(size))
+            .when(wrong, |field| field.text_color(theme.danger_ink))
             .when(own.disabled, |field| field.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
             .when(!own.disabled, |field| field.cursor(CursorStyle::IBeam))
             .when(!own.icon.is_empty(), |field| {
@@ -960,8 +961,12 @@ impl Input {
             .child(div().flex_1().min_w_0().child(Line(cx.entity())))
             .when(focused && own.label.is_empty(), |field| {
                 // Its own shape, as rounded corners don't cut what's inside
-                let line = div().absolute().inset(px(-1.)).rounded(px(t::BORDER_RADIUS)).border_b(px(t::THICKEST_BORDER_WIDTH));
-                field.child(line.border_color(theme.primary))
+                let line = div().absolute().inset(px(-1.)).rounded(px(t::BORDER_RADIUS)).border_b(px(if is_small {
+                    t::THICK_BORDER_WIDTH
+                } else {
+                    t::THICKEST_BORDER_WIDTH
+                }));
+                field.child(line.border_color(if wrong { theme.danger } else { theme.primary }))
             })
     }
 }

@@ -484,6 +484,7 @@ impl Pen<'_, '_> {
             Node::PaperSeparator(separator) => self.separator(separator),
             Node::PaperSwatch(swatch) => self.dot(swatch),
             Node::PaperText(text) => self.text(text),
+            Node::PaperCode(own) => self.code(own, at),
             Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_MEDIUM, at),
             Node::PaperBadge(badge) => Badge::of(badge, self.theme),
             Node::PaperLoader(own) => self.loader(own, at),
@@ -500,6 +501,7 @@ impl Pen<'_, '_> {
             Node::PaperPage(page) => self.page(page, at),
             Node::PaperSectionHeader(header) => self.section_header(header, at),
             Node::PaperEmptyState(state) => self.empty_state(state, at),
+            Node::PaperButton(button) if button.wide && self.on_phone() => Empty.into_any_element(),
             Node::PaperButton(button) => self.grayed(button.disabled || button.busy, |own| own.button(button, at)),
             Node::PaperToggle(toggle) => self.grayed(toggle.disabled, |own| own.toggle(toggle, at)),
             Node::PaperCheckbox(checkbox) => self.grayed(checkbox.disabled, |own| own.checkbox(checkbox, at)),
@@ -529,6 +531,7 @@ impl Pen<'_, '_> {
             Node::PaperProgress(progress) => self.progress(progress, at),
             Node::PaperPanel(panel) => self.panel(panel, at),
             Node::PaperPlaces(own) => self.places(own, at),
+            Node::PaperTabs(own) => self.tabs_of(own, at),
             Node::PaperSplit(split) => self.split(split, at),
             Node::PaperChip(chip) => self.chip(chip, at),
             Node::PaperSettingList(list) => self.setting_list(list, at),
@@ -587,10 +590,18 @@ impl Pen<'_, '_> {
             PaperBackgroundSurface::SurfaceInset => self.theme.surface_inset,
             PaperBackgroundSurface::SurfaceElement => self.theme.surface_element,
         });
+        let across = flex.direction == FlexDirection::Row && !(flex.panes && self.on_phone());
+        if flex.panes {
+            let pane = |(place, child)| {
+                let own = div().flex().flex_1().min_w_0().min_h_0().border_color(self.theme.border).child(child);
+                own.when(place > 0, |own| if across { own.border_l_1() } else { own.border_t_1() }).into_any_element()
+            };
+            children = children.into_iter().enumerate().map(pane).collect();
+        }
         div()
             .id(at.id())
             .flex()
-            .map(|own| if flex.direction == FlexDirection::Row { own.flex_row() } else { own.flex_col() })
+            .map(|own| if across { own.flex_row() } else { own.flex_col() })
             .map(|own| match flex.align {
                 Align::Stretch => own.items_stretch(),
                 Align::Start => own.items_start(),
@@ -917,9 +928,7 @@ impl Pen<'_, '_> {
             .child(body)
             .when(!over.is_empty(), |own| own.child(badge_of.children(over)))
             .when(card.disabled, |own| own.opacity(0.5))
-            .when(!card.disabled && !on.is_none(), |own| {
-                own.cursor_pointer().map(|own| stop.on(own)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
-            })
+            .when(!card.disabled && !on.is_none(), |own| own.cursor_pointer().map(|own| stop.on(own)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx)))
             .map(|own| match card.effect {
                 Some(false) if card.disabled || card.on_click.is_none() => own,
                 Some(false) => own.hover(move |style| style.border_color(theme.primary)),
@@ -1003,6 +1012,38 @@ impl Pen<'_, '_> {
             .bg(theme.surface_raised)
             .when(!tile.icon.is_empty(), |own| own.child(front.child(icon(tile.icon.clone(), t::ICON_SIZE_MEDIUM))))
             .child(div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).child(value).child(label).children(meter))
+            .into_any_element()
+    }
+
+    fn code(&mut self, own: &PaperCode, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let copy = PaperCopyButton { text: own.children.clone(), title: self.view.say("terminal.copy"), ..Default::default() };
+        let copy = self.copy_button(&copy, at.child("copy"));
+        let scroll = self.scroll(at);
+        let words = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .min_w_full()
+            .min_h(px(t::CONTROL_SIZE_TINY + t::UIGAP))
+            .py(px(t::UIGAP_THREEFOURTHS))
+            .pl(px(t::UIGAP))
+            .pr(px(t::CONTROL_SIZE_TINY + t::UIGAP))
+            .whitespace_nowrap()
+            .font_family(crate::FONT_CODE)
+            .text_size(px(t::TEXT_SIZE_2))
+            .font_weight(FontWeight::MEDIUM)
+            .child(SharedString::from(&own.children));
+        div()
+            .relative()
+            .w_full()
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface)
+            .overflow_hidden()
+            .child(div().id(at.id()).flex().track_scroll(&scroll).overflow_x_scroll().restrict_scroll_to_axis().child(words))
+            .child(div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_HALF)).child(copy))
             .into_any_element()
     }
 
@@ -1713,9 +1754,9 @@ impl Pen<'_, '_> {
         if let Some(scroll) = &scroll
             && let Some(place) = list.children.iter().position(|node| matches!(node, Node::PaperListItem(item) if item.value == list.value))
         {
-            // The chosen one is brought into view when it changes, not held there
-            let shown = self.window.use_keyed_state(at.child("shown").id(), self.cx, |_, _| (String::new(), 0));
-            let now = (list.value.clone(), list.children.len());
+            // The chosen one is brought into view when it or the room changes, not held there
+            let shown = self.window.use_keyed_state(at.child("shown").id(), self.cx, |_, _| Default::default());
+            let now = (list.value.clone(), list.children.len(), self.window.viewport_size());
             if *shown.read(self.cx) != now {
                 shown.update(self.cx, |shown, _| *shown = now);
                 scroll.scroll_to_item(place);
@@ -1723,11 +1764,17 @@ impl Pen<'_, '_> {
         }
         let order: Vec<String> = values.into_iter().map(String::from).collect();
         let (act, on) = (self.act.clone(), list.on_reorder.clone());
-        div()
+        let tabs = across && !menu;
+        let fades = scroll.clone().filter(|_| tabs).map(|scroll| fades(scroll, theme.surface_inset.into()));
+        let own = div()
             .id(at.id())
             .role(Role::List)
             .flex()
-            .map(|own| if across { own.flex_row().items_stretch() } else { own.flex_col() })
+            .map(|own| match across {
+                true if tabs => own.flex_row().items_center().p(px(t::BORDER_WIDTH)),
+                true => own.flex_row().items_stretch(),
+                false => own.flex_col(),
+            })
             .map(|own| match (across, list.full_width || list.standalone || alone && !menu) {
                 (true, _) | (_, true) => own.w_full(),
                 // As wide as its longest one, so that no language cuts one off
@@ -1751,8 +1798,11 @@ impl Pen<'_, '_> {
                     act.send(&on, order, cx);
                 })
             })
-            .children(children)
-            .into_any_element()
+            .children(children);
+        match fades {
+            Some(fades) => div().relative().flex().when(list.flex, |own| own.flex_1()).min_w_0().child(own).child(fades).into_any_element(),
+            None => own.into_any_element(),
+        }
     }
 
     fn list_action(&mut self, action: &PaperListAction, list: &PaperList, at: Place) -> AnyElement {
@@ -1796,7 +1846,7 @@ impl Pen<'_, '_> {
                     Node::PaperIcon(own) => self.icon(own, glyph, at.child("front").child(place)),
                     node => self.node(node, at.child("front").child(place)),
                 });
-                Some(div().flex_none().children(front).into_any_element())
+                Some(div().flex_none().text_color(ink).children(front).into_any_element())
             }
             // The words alone make the row's height
             None => (!item.icon.is_empty()).then(|| {
@@ -2116,6 +2166,9 @@ impl Pen<'_, '_> {
 
     fn menu(&mut self, menu: &PaperContextMenu, at: Place) -> AnyElement {
         let theme = self.theme;
+        let slim = self.on_phone();
+        let shown = menu.children.iter().filter(|node| !matches!(node, Node::PaperContextMenuItem(own) if own.wide && slim));
+        let menu = &PaperContextMenu { children: shown.cloned().collect(), ..menu.clone() };
         let at_right = menu.placement == MenuPlacement::BelowRight && !menu.target.is_empty();
         let under = self.view.places.borrow().get(&menu.target).map(|bounds| {
             let corner = if at_right { bounds.bottom_right() } else { bounds.bottom_left() };
@@ -2281,6 +2334,25 @@ impl Pen<'_, '_> {
     }
 }
 
+/// Fades what scrolls across where there's more of it.
+fn fades(scroll: ScrollHandle, into: Hsla) -> impl IntoElement {
+    let paint = move |bounds: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
+        let (at, most, wide) = (-scroll.offset().x, scroll.max_offset().x, px(t::UIGAP_DOUBLE));
+        let mut fade = |place: Pixels, angle: f32| {
+            let clear = Hsla { a: 0., ..into };
+            let color = linear_gradient(angle, linear_color_stop(into, 0.), linear_color_stop(clear, 1.));
+            window.paint_quad(fill(Bounds::new(point(place, bounds.top()), size(wide, bounds.size.height)), color));
+        };
+        if at > px(1.) {
+            fade(bounds.left(), 90.);
+        }
+        if at < most - px(1.) {
+            fade(bounds.right() - wide, 270.);
+        }
+    };
+    div().absolute().inset_0().child(canvas(|_, _, _| {}, paint).size_full())
+}
+
 /// A list's item on its way to another place.
 #[derive(Clone)]
 struct Dragged {
@@ -2334,6 +2406,8 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperRange(own) => &own.key,
         Node::PaperFileBar(own) => &own.key,
         Node::PaperAside(own) => &own.key,
+        Node::PaperTabs(own) => &own.key,
+        Node::PaperPlaces(own) => &own.key,
         Node::PaperFileView(own) => &own.key,
         Node::PaperFileBrowser(own) => &own.key,
         _ => return None,

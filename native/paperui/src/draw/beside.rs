@@ -6,8 +6,10 @@ use super::{Place as At, *};
 use crate::files::{NARROW, photos_edge};
 
 /// The narrowest that a menu, and a list, have what's chosen beside them.
-pub(super) const PANEL: f32 = 520.;
+pub(crate) const PANEL: f32 = 520.;
 pub(super) const SPLIT: f32 = 680.;
+/// And tabs down their side: a phone's width and a half.
+const SIDE: f32 = PANEL * 1.5;
 
 pub(super) type Back = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -86,7 +88,7 @@ impl Pen<'_, '_> {
 
     /// What's shown, and a list at its end, or over it on a phone.
     pub(super) fn aside(&mut self, own: &PaperAside, at: At) -> AnyElement {
-        let narrow = self.window.viewport_size().width < px(PANEL);
+        let narrow = self.on_phone();
         let aside = self.nodes(&own.aside, at.child("aside"));
         let page = self.roomy(&own.children, at);
         let theme = self.theme;
@@ -97,6 +99,47 @@ impl Pen<'_, '_> {
             false => root.child(page).child(aside.w(px(t::SIZE_FIELD_WIDE)).border_l_1()),
         }
         .into_any_element()
+    }
+
+    /// The window is as narrow as a phone.
+    pub(super) fn on_phone(&self) -> bool {
+        self.window.viewport_size().width < px(PANEL)
+    }
+
+    pub(super) fn tabs_of(&mut self, own: &PaperTabs, at: At) -> AnyElement {
+        let has_side = self.window.viewport_size().width >= px(SIDE);
+        let vertical = own.vertical && has_side;
+        let tabs = own.tabs.iter().map(|node| match node {
+            Node::PaperList(list) => {
+                let direction = if vertical { Direction::Vertical } else { Direction::Horizontal };
+                PaperList { direction, compact: vertical || self.on_phone(), flex: true, ..list.clone() }.into()
+            }
+            other => other.clone(),
+        });
+        let tabs: Vec<Node> = tabs.collect();
+        let tabs = div().flex().flex_1().min_w_0().min_h_0().children(self.nodes(&tabs, at.child("tabs")));
+        let mut tools = own.tools.clone();
+        if has_side {
+            let (symbol, title) = if vertical { ("top_panel_open", "tabs.alongTop") } else { ("side_navigation", "tabs.downSide") };
+            tools.extend(nodes![PaperButton {
+                key: "turn".into(),
+                size: ControlSize::Tiny,
+                icon: true,
+                title: self.view.say(title),
+                on_click: own.on_turn.clone(),
+                children: nodes![PaperIcon { symbol: symbol.into(), ..Default::default() }],
+                ..Default::default()
+            }]);
+        }
+        let tools = self.nodes(&tools, at.child("tools"));
+        let tools = div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).px(px(t::UIGAP_HALF)).children(tools);
+        let bar = div().flex().flex_none().bg(self.theme.surface_inset);
+        let bar = match vertical {
+            true => bar.flex_col().h_full().child(tabs).child(tools.py(px(t::UIGAP_HALF))),
+            false => bar.w_full().items_center().child(tabs).child(tools),
+        };
+        let page = column().children(self.nodes(&own.children, at));
+        div().id(at.id()).flex().flex_1().min_w_0().min_h_0().when(!vertical, |own| own.flex_col()).child(bar).child(page).into_any_element()
     }
 
     pub(super) fn split(&mut self, own: &PaperSplit, at: At) -> AnyElement {
@@ -159,7 +202,7 @@ impl Pen<'_, '_> {
 
     /// Whether a dialog is a page of its own, as on a phone.
     pub(super) fn covers(&self) -> impl Fn(&PaperModal) -> bool + use<> {
-        let narrow = self.window.viewport_size().width < px(PANEL);
+        let narrow = self.on_phone();
         move |own| narrow && !own.page.is_empty()
     }
 
@@ -181,8 +224,9 @@ impl Pen<'_, '_> {
             self.stands.push(Place { title: place.title.clone().into(), back });
         }
         let (narrow, measure) = self.is_narrow(PANEL, at);
-        // Where it's as narrow as a phone, a place is a page of its own
-        let page = column().relative().child(measure).when(narrow && !own.places.is_empty(), |own| own.bg(self.theme.surface));
+        // Where it's as narrow as a phone, a place that's left for another is a page of its own
+        let is_page = own.places.iter().any(|place| !place.on_back.is_none());
+        let page = column().relative().child(measure).when(narrow && is_page, |own| own.bg(self.theme.surface));
         page.children(self.nodes(&own.children, at)).into_any_element()
     }
 

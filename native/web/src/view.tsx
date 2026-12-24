@@ -59,17 +59,19 @@ import {
     PaperToggle,
     ansiStyle,
     createPaperCompact,
+    createPaperMobile,
     createPlace,
     getVarCss,
     paperFileViewPicked,
     pasteText,
     readAnsi,
     showError,
+    showToast,
     usePaper,
     usePaperPanel,
     type MarkdownImage,
 } from "@mileniumhq/paperui";
-import { createContext, createEffect, createMemo, createSignal, createUniqueId, For, Index, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
+import { createContext, createEffect, createMemo, createSignal, createUniqueId, For, Index, on, onCleanup, onMount, mergeProps, Show, untrack, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
 import { Files, isFile, whole } from "./files";
@@ -423,7 +425,16 @@ const PARTS: Record<string, Part> = {
             wrap={props.node.wrap}
             scrollable={props.node.scrollable}
             inert={props.node.inert || undefined}
-            class={[props.node.scrollable && "scrolls", props.node.upTo && "up-to", props.node.inert && "away"].filter(Boolean).join(" ") || undefined}
+            class={
+                [
+                    props.node.scrollable && "scrolls",
+                    props.node.upTo && "up-to",
+                    props.node.inert && "away",
+                    props.node.panes && (props.node.direction === "row" ? "panes across" : "panes"),
+                ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+            }
             style={props.node.upTo ? { "--up-to": getVarCss(`size-${props.node.upTo as "field"}`) } : undefined}
             data-key={some(props.node.key)}
         >
@@ -464,6 +475,7 @@ const PARTS: Record<string, Part> = {
             <Styled text={props.node.children} colors={props.node.colors} />
         </PaperText>
     ),
+    PaperCode: (props) => <PaperCode block>{props.node.children}</PaperCode>,
     PaperIcon: (props) => {
         const view = useView();
         return (
@@ -634,12 +646,13 @@ const PARTS: Record<string, Part> = {
     PaperPlaces: (props) => {
         const phone = createPaperCompact();
         return (
-            <div class="view" classList={{ page: phone() && !!props.node.places.length }}>
+            <div class="view" classList={{ page: phone() && props.node.places.some((place: Node) => place.onBack !== null) }}>
                 <Index each={props.node.places as { title: string; onBack: unknown }[]}>{(place) => <Step place={place()} />}</Index>
                 <Children of={props.node.children} />
             </div>
         );
     },
+    PaperTabs: Tabs,
     PaperSplit: (props) => {
         const view = useView();
         const [covers, setCovers] = createSignal(false);
@@ -848,6 +861,7 @@ const PARTS: Record<string, Part> = {
                 title={some(props.node.keybind ? `${props.node.title} (${shortcut(props.node.keybind)})` : props.node.title)}
                 aria-label={some(props.node.title)}
                 data-key={some(props.node.key)}
+                class={props.node.wide ? "wider" : undefined}
                 // The keyboard stays with the shell or text that has it. A field is left, which is when it checks what was typed
                 onMouseDown={(event) => document.activeElement?.matches("textarea, [contenteditable=true]") && event.preventDefault()}
                 aria-pressed={props.node.pressed ?? undefined}
@@ -1018,6 +1032,7 @@ const PARTS: Record<string, Part> = {
                 fullWidth={props.node.fullWidth || !!setting()}
                 disabled={props.node.disabled}
                 error={some(props.node.error)}
+                invalid={props.node.invalid || undefined}
                 onInput={(event) => {
                     setText(event.currentTarget.value);
                     tell(props.node.onInput, event.currentTarget.value);
@@ -1259,23 +1274,113 @@ const PARTS: Record<string, Part> = {
         const view = useView();
         const about = useContext(About);
         const into = useContext(Into);
+        const phone = createPaperCompact();
         return (
-            <PaperContextMenuItem
-                icon={some(props.node.icon)}
-                description={some(props.node.description)}
-                keybind={some(shortcut(props.node.keybind))}
-                danger={props.node.danger}
-                disabled={props.node.disabled}
-                checked={props.node.checked || undefined}
-                onClick={() => (props.node.picks ? pick(view, props.node.picks, props.node.onClick, into) : view.act(props.node.onClick, about()))}
-            >
-                {props.node.children}
-            </PaperContextMenuItem>
+            <Show when={!props.node.wide || !phone()}>
+                <PaperContextMenuItem
+                    icon={some(props.node.icon)}
+                    description={some(props.node.description)}
+                    keybind={some(shortcut(props.node.keybind))}
+                    danger={props.node.danger}
+                    disabled={props.node.disabled}
+                    checked={props.node.checked || undefined}
+                    onClick={() => (props.node.picks ? pick(view, props.node.picks, props.node.onClick, into) : view.act(props.node.onClick, about()))}
+                >
+                    {props.node.children}
+                </PaperContextMenuItem>
+            </Show>
         );
     },
     PaperContextMenuHeader: (props) => <PaperContextMenuHeader>{props.node.children}</PaperContextMenuHeader>,
     PaperTerminal: Terminal,
 };
+
+/** The narrowest that a terminal's tabs are down its side: a phone's width and a half. */
+const SIDE = 780;
+
+function Tabs(props: { node: Node }) {
+    const view = useView();
+    const phone = createPaperCompact();
+    const mobile = createPaperMobile();
+    const query = window.matchMedia(`(min-width: ${SIDE}px)`);
+    const [hasSide, setHasSide] = createSignal(query.matches);
+    const change = () => setHasSide(query.matches);
+    query.addEventListener("change", change);
+    onCleanup(() => query.removeEventListener("change", change));
+    const vertical = () => props.node.vertical && hasSide();
+    const own = () => props.node.tabs[0] as Node;
+    const list = mergeProps(own, {
+        get direction() {
+            return vertical() ? "vertical" : "horizontal";
+        },
+        get compact() {
+            return vertical() || phone();
+        },
+        get onReorder() {
+            return mobile() ? null : own().onReorder;
+        },
+    }) as unknown as Node;
+    let place!: HTMLDivElement;
+    const [more, setMore] = createSignal({ before: false, after: false });
+    const look = () => {
+        const { scrollLeft: at, clientWidth: room, scrollWidth: all } = place.firstElementChild!;
+        setMore({ before: at > 1, after: at + room < all - 1 });
+    };
+    const reveal = () => {
+        if (own().value) place.querySelector(`[data-value="${CSS.escape(own().value)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        look();
+    };
+    createEffect(on([() => own().value, vertical, phone, () => own().children.length], () => queueMicrotask(reveal)));
+    onMount(() => {
+        const strip = place.firstElementChild as HTMLElement;
+        const turn = (event: WheelEvent) => {
+            if (vertical() || strip.scrollWidth <= strip.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+            event.preventDefault();
+            strip.scrollLeft += event.deltaY;
+        };
+        const resized = new ResizeObserver(reveal);
+        resized.observe(strip);
+        strip.addEventListener("scroll", look, { passive: true });
+        strip.addEventListener("wheel", turn, { passive: false });
+        onCleanup(() => resized.disconnect());
+    });
+    const turns = () => say("paperui", vertical() ? "tabs.alongTop" : "tabs.downSide");
+    return (
+        <PaperFlex direction={vertical() ? "row" : "column"} flex minWidth={0} minHeight={0}>
+            <PaperFlex
+                direction={vertical() ? "column" : "row"}
+                align={vertical() ? undefined : "center"}
+                fullHeight={vertical()}
+                minWidth={0}
+                minHeight={0}
+                background="surface-inset"
+            >
+                <PaperFlex
+                    ref={(element: HTMLDivElement) => (place = element)}
+                    // A tab that's chosen takes the keyboard from the shell, also when it's the one that's shown
+                    onClick={() => setTimeout(() => place.contains(document.activeElement) && view.front?.term.focus())}
+                    flex
+                    minWidth={0}
+                    minHeight={0}
+                    class={vertical() ? undefined : ["tabs", more().before && "before", more().after && "after"].filter(Boolean).join(" ")}
+                >
+                    <Paint node={list} />
+                </PaperFlex>
+                <PaperFlex direction="row" align="center" gap="half" paddingX="half" paddingY={vertical() ? "half" : undefined}>
+                    <Children of={props.node.tools} />
+                    <Show when={hasSide()}>
+                        <PaperButton size="tiny" icon title={turns()} aria-label={turns()} onClick={() => view.act(props.node.onTurn)}>
+                            <PaperIcon symbol={vertical() ? "top_panel_open" : "side_navigation"} />
+                        </PaperButton>
+                    </Show>
+                </PaperFlex>
+            </PaperFlex>
+            <PaperFlex direction="column" flex minWidth={0} minHeight={0} fullHeight={vertical()}>
+                <Children of={props.node.children} />
+            </PaperFlex>
+        </PaperFlex>
+    );
+}
 
 function Terminal(props: { node: Node }) {
     const view = useView();
@@ -1288,6 +1393,8 @@ function Terminal(props: { node: Node }) {
     const screen = () => view.screen(props.node.stream);
     const mac = /Mac|iPhone|iPad/.test(navigator.platform);
     const shortcut = (key: string) => (mac ? `⌘${key}` : say("paperui", "shortcut", { key }));
+    const phone = createPaperCompact();
+    const mobile = createPaperMobile();
 
     // The emulator moves in and out of the page with its tab
     createEffect(
@@ -1327,8 +1434,12 @@ function Terminal(props: { node: Node }) {
     const paste = async () => {
         screen().term.focus();
         const text = await pasteText();
-        if (text === null) showError(say("paperui", "terminal.paste"), shortcut("V"));
+        if (text === null) showError(say("paperui", "terminal.pasteFailed"), say("paperui", "terminal.clipboardUnreadable", { shortcut: shortcut("V") }));
         else screen().paste(text);
+    };
+    const copy = async () => {
+        // A phone shows no pointer or selection handles, so a copy says it happened
+        if ((await screen().copy()) && mobile()) showToast({ title: say("paperui", "terminal.copied"), variant: "success", duration: 1500 });
     };
     const lines = () => asked().replace(/(\r\n|\r|\n)$/, "").split(/\r\n|\r|\n/);
     const tool = (symbol: string, key: string, onClick: () => void) => (
@@ -1337,25 +1448,16 @@ function Terminal(props: { node: Node }) {
         </PaperButton>
     );
     return (
-        <PaperFlex flex minWidth={0} minHeight={0} padding="full" background="surface-raised" class="screen" onClick={() => screen().term.focus()}>
-            <div
-                ref={place}
-                class="cells"
-                on:pointerdown={{ handleEvent: use, capture: true }}
-                onKeyDown={use}
-                onContextMenu={(event) => {
-                    event.preventDefault();
-                    setMenu({ x: event.clientX, y: event.clientY });
-                }}
-            />
+        <PaperFlex direction="column" flex minWidth={0} minHeight={0}>
             <Show when={finding()}>
-                <div class="find">
+                <PaperFlex direction="row" align="center" gap="half" padding="half" fullWidth>
                     <PaperInput
                         ref={(element: HTMLInputElement) => queueMicrotask(() => element.select())}
                         size="small"
+                        fullWidth
                         icon="search"
                         placeholder={say("paperui", "find.placeholder")}
-                        aria-label={say("paperui", "find.placeholder")}
+                        aria-label={say("paperui", "find.label")}
                         invalid={missed()}
                         value={words()}
                         onInput={(event) => {
@@ -1368,23 +1470,35 @@ function Terminal(props: { node: Node }) {
                         }}
                     />
                     <Show when={missed()}>
-                        <PaperText size={1} color="text-subtle">
+                        <PaperText size={1} color="text-subtle" truncate>
                             {say("paperui", "find.noMatches")}
                         </PaperText>
                     </Show>
                     {tool("keyboard_arrow_up", "find.previous", () => find(true))}
                     {tool("keyboard_arrow_down", "find.next", () => find())}
                     {tool("close", "find.close", endFind)}
-                </div>
+                </PaperFlex>
             </Show>
+            <PaperFlex flex minWidth={0} minHeight={0} padding="full" background="surface-raised" onClick={() => screen().term.focus()}>
+                <div
+                    ref={place}
+                    class="cells"
+                    on:pointerdown={{ handleEvent: use, capture: true }}
+                    onKeyDown={use}
+                    onContextMenu={(event) => {
+                        event.preventDefault();
+                        setMenu({ x: event.clientX, y: event.clientY });
+                    }}
+                />
+            </PaperFlex>
             <PaperContextMenu open={!!menu()} target={menu() ?? null} onClose={() => setMenu()}>
-                <PaperContextMenuItem icon="content_copy" keybind={shortcut("C")} disabled={!screen().term.hasSelection()} onClick={() => screen().copy()}>
+                <PaperContextMenuItem icon="content_copy" keybind={phone() ? undefined : shortcut("C")} onClick={copy}>
                     {say("paperui", "terminal.copy")}
                 </PaperContextMenuItem>
-                <PaperContextMenuItem icon="content_paste" keybind={shortcut("V")} onClick={paste}>
+                <PaperContextMenuItem icon="content_paste" keybind={phone() ? undefined : shortcut("V")} onClick={paste}>
                     {say("paperui", "terminal.paste")}
                 </PaperContextMenuItem>
-                <PaperContextMenuItem icon="search" keybind={shortcut("F")} onClick={() => setFinding(true)}>
+                <PaperContextMenuItem icon="search" keybind={phone() ? undefined : shortcut("F")} onClick={() => setFinding(true)}>
                     {say("paperui", "terminal.find")}
                 </PaperContextMenuItem>
                 <Children of={props.node.menu} />

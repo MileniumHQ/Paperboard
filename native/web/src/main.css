@@ -238,28 +238,60 @@
     border-radius: var(--paper-border-radius-half);
 }
 
-.screen {
-    position: relative;
-}
-
 .cells {
     flex: 1;
     min-height: 0;
     overflow: hidden;
 }
 
-.find {
-    position: absolute;
-    top: var(--paper-uigap-half);
-    right: var(--paper-uigap-sixfourths);
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: var(--paper-uigap-half);
-    padding: var(--paper-uigap-half);
-    background: var(--paper-surface-raised);
-    border: var(--paper-border-width) solid var(--paper-border);
-    border-radius: var(--paper-border-radius);
+/* Tabs wider than their strip scroll without a bar, and fade where there are more */
+.tabs {
+    --before: black;
+    --after: black;
+    mask-image: linear-gradient(
+        to right,
+        var(--before),
+        black var(--paper-uigap-double),
+        black calc(100% - var(--paper-uigap-double)),
+        var(--after)
+    );
+}
+
+.tabs.before {
+    --before: transparent;
+}
+
+.tabs.after {
+    --after: transparent;
+}
+
+.tabs > * {
+    scrollbar-width: none;
+}
+
+.panes > * + * {
+    border-top: var(--paper-border-width) solid var(--paper-border);
+}
+
+.panes.across > * + * {
+    border-top: 0;
+    border-left: var(--paper-border-width) solid var(--paper-border);
+}
+
+/* A phone, as `PaperPanel` has it */
+@media (max-width: 519.98px) {
+    .panes.across {
+        flex-direction: column !important;
+    }
+
+    .panes.across > * + * {
+        border-top: var(--paper-border-width) solid var(--paper-border);
+        border-left: 0;
+    }
+
+    .wider {
+        display: none !important;
+    }
 }
 
 .styled {

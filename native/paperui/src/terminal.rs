@@ -126,6 +126,8 @@ pub struct Terminal {
     /// Draws the menu, the question and the find bar.
     over: Entity<PaperView>,
     menu: bool,
+    /// The window is as narrow as one.
+    on_phone: bool,
     asking: Option<String>,
     find: Option<Find>,
     lit: bool,
@@ -177,6 +179,7 @@ impl Terminal {
             told: None,
             link: None,
             menu: false,
+            on_phone: false,
             asking: None,
             find: None,
             lit: true,
@@ -280,9 +283,18 @@ impl Terminal {
     }
 
     fn copy(&self, cx: &mut App) {
-        if let Some(text) = self.term.selection_to_string().filter(|text| !text.is_empty()) {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        match self.term.selection_to_string().filter(|text| !text.is_empty()) {
+            Some(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            None => {
+                let (title, message) = (self.say("terminal.copyFailed"), self.say("terminal.nothingSelected"));
+                (self.send)(Out::Toast(Toast { title, message, variant: ToastVariant::Danger, ..Default::default() }), cx);
+            }
         }
+    }
+
+    /// How a key that a terminal's own menu shows is pressed.
+    fn shortcut(&self, key: &str) -> String {
+        if cfg!(target_os = "macos") { format!("⌘{key}") } else { WORDS.get(&self.lang, "shortcut", &[("key", &key)]) }
     }
 
     fn paste(&mut self, text: Option<String>, cx: &mut Context<Self>) {
@@ -320,7 +332,7 @@ impl Terminal {
             Own::Typed => {
                 let words = value.as_str().unwrap_or_default().to_string();
                 self.find = Some(Find { search: RegexSearch::new(&escape(&words)).ok().filter(|_| !words.is_empty()), words, at: None });
-                self.find_next(Direction::Left, cx);
+                self.find_next(Direction::Right, cx);
             }
             Own::Next => self.find_next(Direction::Right, cx),
             Own::Previous => self.find_next(Direction::Left, cx),
@@ -339,13 +351,13 @@ impl Terminal {
         self.show_over(cx);
     }
 
-    /// The first search goes up from the end, as what was printed last is what's looked for.
     fn find_next(&mut self, direction: Direction, cx: &mut Context<Self>) {
         let Some(Find { search: Some(search), at, .. }) = &mut self.find else { return };
         let from = match (at.as_ref(), direction) {
             (Some(at), Direction::Right) => at.end().add(&self.term, alacritty_terminal::index::Boundary::None, 1),
             (Some(at), Direction::Left) => at.start().sub(&self.term, alacritty_terminal::index::Boundary::None, 1),
-            (None, _) => Cell::new(self.term.bottommost_line(), self.term.last_column()),
+            (None, Direction::Right) => Cell::new(self.term.topmost_line(), Column(0)),
+            (None, Direction::Left) => Cell::new(self.term.bottommost_line(), self.term.last_column()),
         };
         *at = self.term.search_next(search, from, direction, if direction == Direction::Left { Side::Right } else { Side::Left }, None);
         if let Some(at) = at.clone() {
@@ -366,47 +378,56 @@ impl Terminal {
                 children: nodes![icon(symbol)],
                 ..Default::default()
             };
+            let missed = !find.words.is_empty() && find.at.is_none();
             let input = PaperInput {
                 key: "find".into(),
+                icon: "search".into(),
                 value: find.words.clone(),
                 placeholder: self.say("find.placeholder"),
+                invalid: missed,
                 size: ControlSize::Small,
                 full_width: true,
                 auto_focus: true,
                 on_input: Action::new(Own::Typed),
-                on_submit: Action::new(Own::Previous),
+                on_submit: Action::new(Own::Next),
                 ..Default::default()
             };
-            let mut line = nodes![PaperFlex { width: Some(PaperSize::FieldWide), children: nodes![input], ..Default::default() }];
-            if !find.words.is_empty() && find.at.is_none() {
-                line.extend(nodes![PaperText { preset: PaperTextPreset::Hint, children: self.say("find.noMatches"), ..Default::default() }]);
+            let mut line = nodes![PaperFlex { grow: true, children: nodes![input], ..Default::default() }];
+            if missed {
+                line.extend(nodes![PaperText {
+                    size: Some(1),
+                    color: Some(PaperColor::TextSubtle),
+                    truncate: true,
+                    children: self.say("find.noMatches"),
+                    ..Default::default()
+                }]);
             }
             line.extend(nodes![
                 button("keyboard_arrow_up", "find.previous", Own::Previous),
                 button("keyboard_arrow_down", "find.next", Own::Next),
                 button("close", "find.close", Own::CloseFind),
             ]);
-            let line = PaperFlex { direction: FlexDirection::Row, align: Align::Center, gap: PaperSpacing::Onefourth, children: line, ..Default::default() };
-            children.extend(nodes![PaperCard {
-                surface: CardSurface::Frontest,
-                padding: Some(PaperSpacing::Half),
-                children: nodes![line],
+            children.extend(nodes![PaperFlex {
+                direction: FlexDirection::Row,
+                align: Align::Center,
+                gap: PaperSpacing::Half,
+                padding: PaperSpacing::Half,
+                children: line,
                 ..Default::default()
             }]);
         }
         if self.menu {
-            let item = |symbol: &str, words: &str, key: &str, disabled, act: Own| PaperContextMenuItem {
+            let item = |symbol: &str, words: &str, key: &str, act: Own| PaperContextMenuItem {
                 icon: symbol.into(),
-                keybind: if cfg!(target_os = "macos") { format!("⌘{key}") } else { WORDS.get(&self.lang, "shortcut", &[("key", &key)]) },
-                disabled,
+                keybind: if self.on_phone { String::new() } else { self.shortcut(key) },
                 on_click: Action::new(act),
                 children: self.say(words),
                 ..Default::default()
             };
             let mut items = nodes![
-                item("content_copy", "terminal.copy", "C", self.term.selection.as_ref().is_none_or(Selection::is_empty), Own::Copy),
-                item("content_paste", "terminal.paste", "V", false, Own::Paste),
-                item("search", "terminal.find", "F", false, Own::Find),
+                item("content_copy", "terminal.copy", "C", Own::Copy),
+                item("content_paste", "terminal.paste", "V", Own::Paste),
+                item("search", "terminal.find", "F", Own::Find),
             ];
             items.extend(self.own.menu.iter().cloned().map(|node| match node {
                 Node::PaperContextMenuItem(item) => PaperContextMenuItem { on_click: Action::new(Own::Theirs(item.on_click)), ..item }.into(),
@@ -417,22 +438,23 @@ impl Terminal {
         if let Some(text) = &self.asking {
             let count = text.trim_end().replace("\r\n", "\n").split(['\r', '\n']).count();
             let words = |key: &str| WORDS.get(&self.lang, key, &[("count", &count)]);
-            let button =
-                |variant, words: &str, act: Own| PaperButton { variant, on_click: Action::new(act), children: nodes![self.say(words)], ..Default::default() };
-            let shown: Vec<_> = text.lines().take(8).collect();
+            let button = |variant, words: &str, act: Own| PaperButton {
+                variant,
+                auto_focus: variant == PaperButtonVariant::Primary,
+                on_click: Action::new(act),
+                children: nodes![self.say(words)],
+                ..Default::default()
+            };
+            const MOST: usize = 12;
+            let shown: Vec<_> = text.lines().take(MOST).collect();
+            let shown = shown.join("\n") + if text.lines().count() > MOST { "\n…" } else { "" };
+            let said = nodes![PaperText { preset: PaperTextPreset::Body, children: words("paste.body"), ..Default::default() }, PaperCode { children: shown }];
             children.extend(nodes![PaperModal {
                 key: "paste".into(),
                 title: words("paste.title"),
                 size: ModalSize::Small,
                 on_close: Action::new(Own::Close),
-                children: nodes![
-                    PaperText { children: words("paste.body"), ..Default::default() },
-                    PaperText {
-                        family: TextFamily::Code,
-                        children: shown.join("\n") + if text.lines().count() > 8 { "\n…" } else { "" },
-                        ..Default::default()
-                    },
-                ],
+                children: nodes![PaperFlex { gap: PaperSpacing::Half, children: said, ..Default::default() }],
                 footer: nodes![
                     button(PaperButtonVariant::Text, "terminal.cancel", Own::Close),
                     button(PaperButtonVariant::Primary, "terminal.paste", Own::PasteSure)
@@ -1045,7 +1067,9 @@ impl Render for Terminal {
             .role(Role::Terminal)
             .key_context("Terminal")
             .track_focus(&self.focus)
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .p(px(PADDING))
             .bg(theme.surface_raised)
             .cursor(if self.link.is_some() { CursorStyle::PointingHand } else { CursorStyle::IBeam })
@@ -1053,18 +1077,19 @@ impl Render for Terminal {
             .on_any_mouse_down(cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_wheel))
             .child(Screen(cx.entity()));
+        self.on_phone = window.viewport_size().width < px(crate::draw::beside::PANEL);
         // Always there, as it's what gives the keyboard back once its menu has closed
-        let over = div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_SIXFOURTHS)).occlude().child(self.over.clone());
+        let over = div().flex_none().w_full().child(self.over.clone());
         let over = over.on_key_down(cx.listener(|own, event: &KeyDownEvent, _, cx| {
             let act = match event.keystroke.key.as_str() {
                 "escape" => Own::CloseFind,
-                "enter" if event.keystroke.modifiers.shift => Own::Next,
+                "enter" if event.keystroke.modifiers.shift => Own::Previous,
                 _ => return,
             };
             cx.stop_propagation();
             own.act(Action::new(act), Value::Null, cx);
         }));
-        div().relative().size_full().overflow_hidden().child(screen).child(over)
+        div().flex().flex_col().size_full().overflow_hidden().child(over).child(screen)
     }
 }
 

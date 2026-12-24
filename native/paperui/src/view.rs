@@ -45,6 +45,8 @@ pub enum Out {
     },
     /// Gets this file, and opens it with whatever this computer has for such a one.
     Open(String),
+    /// A passing note about something only this window did.
+    Toast(paper::Toast),
     /// Where someone is in it is another place now (`PaperView::places`).
     Moved,
 }

@@ -6,7 +6,17 @@
         "copy": "Copier",
         "paste": "Coller",
         "find": "Rechercher…",
-        "cancel": "Annuler"
+        "cancel": "Annuler",
+        "copied": "Sélection copiée",
+        "copyFailed": "Impossible de copier",
+        "nothingSelected": "Rien n’est sélectionné. Sélectionnez du texte à l’écran, puis copiez.",
+        "copyRefused": "Le presse-papiers a refusé la sélection.",
+        "pasteFailed": "Impossible de coller",
+        "clipboardUnreadable": "Impossible de lire le presse-papiers ici. Collez plutôt avec {shortcut}."
+    },
+    "tabs": {
+        "alongTop": "Onglets en haut",
+        "downSide": "Onglets sur le côté"
     },
     "console": {
         "selectAll": "Tout sélectionner"
@@ -158,6 +168,7 @@
     },
     "find": {
         "placeholder": "Rechercher",
+        "label": "Rechercher dans ce terminal",
         "noMatches": "Aucun résultat",
         "previous": "Résultat précédent",
         "next": "Résultat suivant",
