@@ -26,7 +26,7 @@
     flex-shrink: 0;
 }
 
-.tone .icon {
+.icon.tone {
     color: var(--role-ink);
 }
 
