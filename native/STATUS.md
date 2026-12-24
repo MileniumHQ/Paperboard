@@ -161,10 +161,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 ## Not tested
 
 - Backups in a real bucket, Google Drive or Dropbox
-- macOS and Windows by hand. On an Intel Mac everything but Game Server builds, and its tests pass but
-  for those that start v0.5, which isn't there. For Windows the same builds on Linux, and the tests of the
-  daemon, Drive, Settings and Bot Creator pass under Wine. No real Windows ran any of it, the Terminal's
-  shells and Game Server weren't tried, and neither was the native window on either
+- macOS beyond a first look: Home, the Terminal with zsh and an empty Drive work in the native window on an
+  Intel Mac. All tests of what has no window pass there, but for Game Server's, which weren't run, and
+  those that start v0.5, which isn't on it. Apple silicon wasn't tried
+- Windows itself. It's built on Linux, and the tests of the daemon, Drive, Settings and Bot Creator pass
+  under Wine. The Terminal's shells, Game Server and the native window weren't tried
 - Browsers other than Chrome, and real phones. Saving a file in Safari depends on its service workers
 - Dropping files from another program on the native window, and the system's real file dialogs. A stand-in
   answered for those
