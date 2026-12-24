@@ -67,11 +67,6 @@
         "duplicate": "Dupliquer",
         "reveal": "Afficher dans le dossier",
         "trash": "Mettre à la corbeille",
-        "named": "« {name} »",
-        "items": {
-            "one": "{count} élément",
-            "other": "{count} éléments"
-        },
         "deleteTitle": "Supprimer {what} définitivement?",
         "deleteBody": "{why} La suppression serait immédiate, avec tout son contenu. Cette action est irréversible."
     },
@@ -251,18 +246,6 @@
         "removeBody": "Ce qui ne se trouve que dans cette sauvegarde est perdu. Cette action est irréversible.",
         "removeNow": "Supprimer"
     },
-    "taken": {
-        "titleNamed": "« {name} » existe déjà ici",
-        "title": {
-            "other": "{count} éléments existent déjà ici"
-        },
-        "body": {
-            "one": "Conservez les deux, et celui que vous ajoutez reçoit un numéro après son nom, ou remplacez celui qui s’y trouve.",
-            "other": "Conservez les deux, et ceux que vous ajoutez reçoivent un numéro après leur nom, ou remplacez ceux qui s’y trouvent."
-        },
-        "replace": "Remplacer",
-        "keepBoth": "Conserver les deux"
-    },
     "jobs": {
         "copying": "Copie de {what}",
         "moving": "Déplacement de {what}",
@@ -306,15 +289,8 @@
         "emptyNow": "« {name} » est vide; il n’a donc pas été sauvegardé.",
         "notPruned": "Il a été sauvegardé, mais les anciennes sauvegardes n’ont pas été supprimées : {error}",
         "nothingThen": "Il n’y a rien à restaurer ici.",
-        "alreadyThere": "« {name} » est déjà là.",
-        "inItself": "« {name} » ne peut pas aller dans lui-même.",
-        "noRoom": "Il ne reste pas assez d’espace libre sur ce disque.",
-        "noLinks": "« {name} » est un lien, que cet ordinateur ne peut pas conserver. Copiez-le plutôt.",
-        "changed": "Il a changé pendant sa copie.",
-        "stopped": "Il a été arrêté.",
         "placeGone": "Cet emplacement n’est plus dans Drive.",
         "placeAway": "« {name} » n’est pas ici pour l’instant.",
-        "ofFile": "{name} : {why}",
         "inDrive": "« {name} » fait partie des fichiers propres à Drive : ils sont déjà dans Drive.",
         "inData": "« {name} » se trouve dans le dossier de données de Paperboard.",
         "isDisk": "« {name} » est un disque : il est déjà sous Lecteurs.",

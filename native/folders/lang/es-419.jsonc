@@ -1,7 +1,27 @@
 {
     "archive": "Archivo",
+    "named": "“{name}”",
+    "items": {
+        "one": "{count} elemento",
+        "other": "{count} elementos"
+    },
+    "taken": {
+        "titleNamed": "“{name}” ya está ahí",
+        "title": {
+            "other": "{count} elementos ya están ahí"
+        },
+        "body": {
+            "one": "Conserva ambos, y el que agregas recibe un número después de su nombre, o reemplaza el que ya está.",
+            "other": "Conserva ambos, y los que agregas reciben un número después de su nombre, o reemplaza los que ya están."
+        },
+        "replace": "Reemplazar",
+        "keepBoth": "Conservar ambos",
+        "cancel": "Cancelar"
+    },
     "errors": {
         "notFolder": "“{name}” no es una carpeta.",
+        "notFile": "“{name}” no es un archivo.",
+        "changedSince": "Cambió después de que lo abriste.",
         "notPath": "“{name}” no es una ruta.",
         "emptyName": "Un nombre no puede estar vacío.",
         "ownName": "“{name}” no puede ser un nombre.",
@@ -18,6 +38,12 @@
         "holdsPaperboard": "“{name}” contiene la carpeta de datos de Paperboard.",
         "holdsTrash": "“{name}” tiene una papelera propia. Vacíala primero.",
         "holdsArriving": "Todavía está llegando algo a “{name}”.",
-        "unreadableName": "“{name}” tiene un nombre que no se puede leer."
+        "unreadableName": "“{name}” tiene un nombre que no se puede leer.",
+        "inItself": "“{name}” no puede ir dentro de sí mismo.",
+        "noRoom": "No queda suficiente espacio libre en este disco.",
+        "noLinks": "“{name}” es un enlace, y esta computadora no puede guardarlo. Cópialo en su lugar.",
+        "changed": "Cambió mientras se copiaba.",
+        "stopped": "Se detuvo.",
+        "ofFile": "{name}: {why}"
     }
 }

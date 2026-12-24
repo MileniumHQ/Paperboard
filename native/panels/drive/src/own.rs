@@ -7,7 +7,7 @@ use std::{
 };
 
 use disks::{Disk, Stays};
-use folders::{Folder, Follow, listing, outermost, random, shown, split, sweep_all, zip};
+use folders::{Bring, Brought, Folder, Follow, From, Going, listing, outermost, random, shown, split, sweep_all, zip};
 use paper::{
     BackupPlace, FileBadge, FileInfo, FileKind, FileRow, PaperRole,
     everywhere::key,
@@ -30,15 +30,14 @@ use crate::{
     guard::{self, Guard, GuardNews, guards},
     host,
     kept::{Entry, Kept, Noted, follows},
-    moving::{self, Bring, From, Going},
     past::{self, Past},
     photos::{AlbumInfo, Marked, Photos, Sum, Which},
     problem::{Problem, Result, problem},
     saved::Saved,
     small::{self, Shape, Small},
     words::{
-        self, Brought, COVER, Change, DRAWN, Effect, FACTS, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN, OnDisk, PHOTOS, Place, Pulled,
-        RECENT, SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, WAS_ZIP, What, ZIP,
+        self, COVER, Change, DRAWN, Effect, FACTS, FILE, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN, OnDisk, PHOTOS, Place, Pulled, RECENT,
+        SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, WAS_ZIP, What, ZIP,
     },
 };
 
@@ -615,7 +614,7 @@ impl Own {
                         let walk = spawn_blocking(move || {
                             place.pieces(&path, &mut |piece| {
                                 let line = serde_json::to_string(&piece).expect("a piece is JSON") + "\n";
-                                send.blocking_send(line).map_err(|_| problem("stopped"))
+                                send.blocking_send(line).map_err(|_| folders::problem("stopped"))
                             })
                         });
                         while let Some(line) = lines.recv().await {
@@ -704,7 +703,7 @@ impl Own {
                     let infos = albums.all()?;
                     let info = |id: Option<String>| infos.iter().find(|own| Some(&own.id) == id.as_ref()).cloned();
                     let left = Left { starred, albums: were.into_iter().filter_map(|(id, paths)| Some((info(id)?, paths))).collect() };
-                    moving::leave(own, &paths, &was)?;
+                    folders::leave(own, &paths, &was)?;
                     noted.follow(|own| own.deleted(&place, &paths));
                     Ok(json!(left))
                 }),
@@ -814,7 +813,9 @@ impl Own {
                 let source = if let What::Files { place, .. } = &what { Some(place.clone()) } else { None };
                 let (from, keep) = match what {
                     What::Files { computer, place, paths, keep } if computer == own => (From::Here { place: self.place(&place)?, paths }, keep),
-                    What::Files { computer, place, paths, keep } => (From::There { computer, place, paths }, keep),
+                    What::Files { computer, place, paths, keep } => {
+                        (From::There { computer, trees: format!("{TREE}/{place}"), files: format!("{FILE}/{place}"), paths }, keep)
+                    }
                     What::Offered { computer, view, offered } => (From::Window { computer, view, offered }, true),
                     What::Was { at, paths, .. } => (From::Was { backups: self.past.backups.clone(), at, paths }, true),
                 };

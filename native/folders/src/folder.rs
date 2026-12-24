@@ -6,8 +6,8 @@
 //! deleted waits in the place's trash. Both are v0.5's own.
 use std::{
     collections::HashSet,
-    fs::{self, Metadata},
-    io,
+    fs::{self, File, Metadata},
+    io::{self, Write},
     path::{MAIN_SEPARATOR, Path, PathBuf},
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -161,7 +161,7 @@ pub enum Taken {
     /// The new one gets a number.
     #[default]
     Both,
-    /// The old one goes to the trash.
+    /// The old one goes to the trash, if there is one.
     Replace,
 }
 
@@ -189,6 +189,9 @@ pub struct Folder {
     real: PathBuf,
     /// Paperboard's own data, when that's in here. It's shown, and otherwise left alone.
     paperboard: Option<PathBuf>,
+    has_trash: bool,
+    /// What's at the top that isn't of this folder, by name.
+    apart: Vec<String>,
 }
 
 impl Folder {
@@ -200,7 +203,21 @@ impl Folder {
         }
         // One in Paperboard's folder, which is Drive's own, isn't kept out of itself
         let paperboard = home.canonicalize().ok().filter(|home| home.starts_with(&real) && *home != real);
-        Ok(Self { root: root.into(), real, paperboard })
+        Ok(Self { root: root.into(), real, paperboard, has_trash: true, apart: Vec::new() })
+    }
+
+    /// What's deleted or replaced here is gone.
+    pub fn without_trash(self) -> Self {
+        Self { has_trash: false, ..self }
+    }
+
+    /// These at its top are something else's. They aren't there for anyone who looks here.
+    pub fn without(self, apart: Vec<String>) -> Self {
+        Self { apart, ..self }
+    }
+
+    fn is_apart(&self, folder: &str, name: &str) -> bool {
+        folder.is_empty() && self.apart.iter().any(|own| own == name)
     }
 
     pub fn root(&self) -> &Path {
@@ -209,7 +226,11 @@ impl Folder {
 
     /// Where this is on the disk. It's there, and it's one that may be used.
     pub fn at(&self, path: &str) -> Result<PathBuf> {
-        let full = parts(path)?.into_iter().fold(self.root.clone(), |full, part| full.join(part));
+        let parts = parts(path)?;
+        if parts.first().is_some_and(|name| self.is_apart("", name)) {
+            return Err(Problem::gone().of(path));
+        }
+        let full = parts.into_iter().fold(self.root.clone(), |full, part| full.join(part));
         let real = full.canonicalize().map_err(|error| Problem::from(error).of(path))?;
         if !real.starts_with(&self.real) {
             return Err(problem("outside").of(path));
@@ -244,7 +265,7 @@ impl Folder {
             if is_part(&name) {
                 sweep(&folder, &name, LEFT);
             }
-            if is_hidden(&name) || check_name(&name).is_err() {
+            if is_hidden(&name) || check_name(&name).is_err() || self.is_apart(path, &name) {
                 continue;
             }
             // It may be gone since, or not for this to see
@@ -501,6 +522,28 @@ impl Folder {
         Ok(())
     }
 
+    /// Puts `now` in a file that has `was` in it. With something else in it by now, it stays as it is.
+    pub fn write(&self, path: &str, now: &[u8], was: &[u8]) -> Result<()> {
+        let of = |error: io::Error| Problem::from(error).of(split(path).1);
+        // Where a link leads there's the file
+        let full = self.item(path)?.canonicalize().map_err(of)?;
+        let inside = full.strip_prefix(&self.real).expect("it isn't outside").to_string_lossy().replace(MAIN_SEPARATOR, "/");
+        let about = full.metadata().map_err(of)?;
+        if !about.is_file() {
+            return Err(problem("notFile").of(split(path).1));
+        }
+        let arrival = self.receive(split(&inside).0)?;
+        let new = arrival.hidden.join("new");
+        let mut file = File::create_new(&new).map_err(of)?;
+        file.write_all(now).map_err(of)?;
+        file.set_permissions(about.permissions()).map_err(of)?;
+        file.sync_all().map_err(of)?;
+        if about.len() != was.len() as u64 || fs::read(&full).map_err(of)? != was {
+            return Err(problem("changedSince"));
+        }
+        fs::rename(&new, &full).map_err(of)
+    }
+
     /// Deletes these for good, for a place that has no trash.
     pub fn delete(&self, paths: &[String]) -> Result<()> {
         for path in outermost(paths) {
@@ -626,6 +669,10 @@ impl Arrival {
         drop(naming);
         let name = to.file_name().unwrap_or_default().to_string_lossy().into_owned();
         self.landed.insert(name.to_lowercase());
+        if let Some(aside) = aside.as_ref().filter(|_| !place.has_trash) {
+            remove(aside)?;
+            return Ok(join(&self.path, &name));
+        }
         // Nothing is lost by replacing it
         if let Some(aside) = aside
             && place.put_in_trash(&join(&self.path, wanted), &aside).is_err()
@@ -715,6 +762,28 @@ mod tests {
         let mut names: Vec<_> = place.list(path).unwrap().iter().map(|row| row.path.clone()).collect();
         names.sort();
         names
+    }
+
+    #[test]
+    fn a_file_is_only_written_over_what_was_read() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("run.sh"), "one").unwrap();
+        let place = Folder::open(dir.path(), dir.path()).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{PermissionsExt, symlink};
+            fs::set_permissions(dir.path().join("run.sh"), fs::Permissions::from_mode(0o750)).unwrap();
+            symlink("run.sh", dir.path().join("link")).unwrap();
+            place.write("link", b"one", b"one").unwrap();
+            assert!(dir.path().join("link").is_symlink());
+        }
+        place.write("run.sh", b"two", b"one").unwrap();
+        assert_eq!(place.write("run.sh", b"three", b"one").unwrap_err().key, "changedSince");
+        assert_eq!(fs::read(dir.path().join("run.sh")).unwrap(), b"two");
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&dir.path().join("run.sh").metadata().unwrap().permissions()) & 0o777, 0o750);
+        // Nothing is left of what was on its way
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), if cfg!(unix) { 2 } else { 1 });
     }
 
     #[test]

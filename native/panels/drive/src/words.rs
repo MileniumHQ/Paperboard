@@ -360,18 +360,6 @@ pub struct Left {
     pub albums: Vec<(AlbumInfo, Vec<String>)>,
 }
 
-/// How bringing something went.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Brought {
-    /// These names are, and nobody said what to do then. Nothing was brought.
-    Taken(Vec<String>),
-    /// Where they are now, and what they were when they came from another computer that is to `Leave` them.
-    Here { paths: Vec<String>, was: Option<String> },
-    /// It failed or was stopped, which its job says.
-    Not,
-}
-
 impl everywhere::State for State {
     type Look = Look;
     type Seen = Seen;

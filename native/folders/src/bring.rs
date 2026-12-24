@@ -13,24 +13,20 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-use folders::{Arrival, Folder, Piece, PieceKind, Taken, join, modified, outermost, split};
 use paper::{
     BackupAt, BackupNews, FilesOffered,
     backups::Backups,
     everywhere::{key, offered},
     files::{Fetcher, Why},
 };
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::{
     io::AsyncWriteExt,
     task::{JoinSet, spawn_blocking},
 };
 
-use crate::{
-    WORDS,
-    problem::{Problem, Result, problem},
-    words::{Brought, FILE, TREE},
-};
+use crate::{Arrival, Folder, Piece, PieceKind, Problem, Result, Taken, WORDS, join, modified, outermost, problem, split};
 
 /// How many files are on their way at once from elsewhere. Small ones wait mostly for an answer.
 const AT_ONCE: usize = 8;
@@ -42,9 +38,12 @@ pub enum From {
         place: Arc<Folder>,
         paths: Vec<String>,
     },
+    /// `trees` and `files` are what the pieces of something in that folder and the bytes of a file there are got
+    /// by, before their paths.
     There {
         computer: String,
-        place: String,
+        trees: String,
+        files: String,
         paths: Vec<String>,
     },
     Window {
@@ -117,6 +116,18 @@ fn whole(offered: &FilesOffered) -> Whole<'_> {
 
 fn top(path: &str) -> &str {
     path.split('/').next().unwrap_or_default()
+}
+
+/// How bringing something went.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Brought {
+    /// These names are, and nobody said what to do then. Nothing was brought.
+    Taken(Vec<String>),
+    /// Where they are now, and what they were when they came from another computer that is to `leave` them.
+    Here { paths: Vec<String>, was: Option<String> },
+    /// It failed or was stopped, which whoever shows it says.
+    Not,
 }
 
 pub struct Bring {
@@ -223,16 +234,16 @@ impl Bring {
                 let found = blocking(move || pieces(&place, &paths)).await.map_err(|why| why.say(&self.lang))?;
                 plan.extend(found.into_iter().map(|(of, piece)| Planned { of, piece, file: String::new() }));
             }
-            From::There { computer, place, paths } => {
+            From::There { computer, trees, files, paths } => {
                 for (of, path) in outermost(paths).into_iter().enumerate() {
-                    let mut tree = self.fetcher.get(key(computer, &format!("{TREE}/{place}/{path}")), &self.lang).await?;
+                    let mut tree = self.fetcher.get(key(computer, &format!("{trees}/{path}")), &self.lang).await?;
                     let mut text = Vec::new();
                     while let Some(bytes) = tree.next().await? {
                         text.extend(bytes);
                     }
                     for line in text.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
                         let piece: Piece = serde_json::from_slice(line).map_err(|error| error.to_string())?;
-                        let file = key(computer, &format!("{FILE}/{place}/{}", join(split(path).0, &piece.path)));
+                        let file = key(computer, &format!("{files}/{}", join(split(path).0, &piece.path)));
                         plan.push(Planned { of, piece, file });
                     }
                 }
@@ -253,7 +264,7 @@ impl Bring {
         }
         // Another computer, or a window, says what these are called
         for own in &plan {
-            own.piece.path.split('/').try_for_each(folders::check_name).map_err(|why| why.say(&self.lang))?;
+            own.piece.path.split('/').try_for_each(crate::check_name).map_err(|why| why.say(&self.lang))?;
         }
         Ok(plan)
     }

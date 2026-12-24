@@ -1,8 +1,29 @@
 {
     // the name of a zip of several items, before ".zip"
     "archive": "Archive",
+    "named": "“{name}”",
+    "items": {
+        "one": "{count} item",
+        "other": "{count} items"
+    },
+    // the question when something goes where its name is taken, and its buttons
+    "taken": {
+        "titleNamed": "“{name}” is already there",
+        "title": {
+            "other": "{count} items are already there"
+        },
+        "body": {
+            "one": "Keep both, and the one you're adding gets a number after its name, or replace the one that's there.",
+            "other": "Keep both, and the ones you're adding get a number after their names, or replace the ones that are there."
+        },
+        "replace": "Replace",
+        "keepBoth": "Keep Both",
+        "cancel": "Cancel"
+    },
     "errors": {
         "notFolder": "“{name}” isn't a folder.",
+        "notFile": "“{name}” isn't a file.",
+        "changedSince": "It changed after you opened it.",
         "notPath": "“{name}” isn't a path.",
         "emptyName": "A name can't be empty.",
         "ownName": "“{name}” can't be a name.",
@@ -19,6 +40,13 @@
         "holdsPaperboard": "“{name}” holds Paperboard's data folder.",
         "holdsTrash": "“{name}” has a trash of its own. Empty it first.",
         "holdsArriving": "Something is still on its way into “{name}”.",
-        "unreadableName": "“{name}” has a name that can't be read."
+        "unreadableName": "“{name}” has a name that can't be read.",
+        "inItself": "“{name}” can't go inside itself.",
+        "noRoom": "There isn't enough free space left on this disk.",
+        "noLinks": "“{name}” is a link, which this computer can't keep. Copy it instead.",
+        "changed": "It changed while it was being copied.",
+        "stopped": "It was stopped.",
+        // {name} is a file's, {why} one of these sentences
+        "ofFile": "{name}: {why}"
     }
 }

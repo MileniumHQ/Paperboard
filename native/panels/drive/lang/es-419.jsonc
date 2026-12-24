@@ -67,11 +67,6 @@
         "duplicate": "Duplicar",
         "reveal": "Mostrar en la carpeta",
         "trash": "Mover a la papelera",
-        "named": "“{name}”",
-        "items": {
-            "one": "{count} elemento",
-            "other": "{count} elementos"
-        },
         "deleteTitle": "¿Eliminar {what} definitivamente?",
         "deleteBody": "{why} Se eliminaría de inmediato, con todo lo que contiene. Esto no se puede deshacer."
     },
@@ -251,18 +246,6 @@
         "removeBody": "Se pierde lo que solo está en ella. Esto no se puede deshacer.",
         "removeNow": "Eliminar"
     },
-    "taken": {
-        "titleNamed": "“{name}” ya está ahí",
-        "title": {
-            "other": "{count} elementos ya están ahí"
-        },
-        "body": {
-            "one": "Conserva ambos, y el que agregas recibe un número después de su nombre, o reemplaza el que ya está.",
-            "other": "Conserva ambos, y los que agregas reciben un número después de su nombre, o reemplaza los que ya están."
-        },
-        "replace": "Reemplazar",
-        "keepBoth": "Conservar ambos"
-    },
     "jobs": {
         "copying": "Copiando {what}",
         "moving": "Moviendo {what}",
@@ -306,15 +289,8 @@
         "emptyNow": "“{name}” está vacía, así que no se hizo copia de seguridad.",
         "notPruned": "Se hizo la copia de seguridad, pero no se quitaron las más antiguas: {error}",
         "nothingThen": "No hay nada que restaurar aquí.",
-        "alreadyThere": "“{name}” ya está ahí.",
-        "inItself": "“{name}” no puede ir dentro de sí mismo.",
-        "noRoom": "No queda suficiente espacio libre en este disco.",
-        "noLinks": "“{name}” es un enlace, y esta computadora no puede guardarlo. Cópialo en su lugar.",
-        "changed": "Cambió mientras se copiaba.",
-        "stopped": "Se detuvo.",
         "placeGone": "Ese lugar ya no está en Drive.",
         "placeAway": "“{name}” no está aquí ahora mismo.",
-        "ofFile": "{name}: {why}",
         "inDrive": "“{name}” está en los archivos propios de Drive: ya están en Drive.",
         "inData": "“{name}” está en la carpeta de datos de Paperboard.",
         "isDisk": "“{name}” es un disco: ya está en Unidades.",

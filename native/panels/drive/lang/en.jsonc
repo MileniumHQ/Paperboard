@@ -68,17 +68,12 @@
         "downloadZip": "Download as Zip",
         "cut": "Cut",
         "copy": "Copy",
-        // {what} is files.named or files.items
+        // {what} is a name in quotes, or how many they are
         "paste": "Paste {what}",
         "duplicate": "Duplicate",
         "reveal": "Show in folder",
         "trash": "Move to Trash",
-        "named": "“{name}”",
-        "items": {
-            "one": "{count} item",
-            "other": "{count} items"
-        },
-        // {what} is files.named or files.items
+        // {what} is a name in quotes, or how many they are
         "deleteTitle": "Delete {what} for good?",
         // {why} is a sentence saying why it can't go to the trash
         "deleteBody": "{why} It would be deleted right away, with everything in it. This can't be undone."
@@ -270,20 +265,8 @@
         "removeBody": "Anything that's only in this backup is lost. This can't be undone.",
         "removeNow": "Remove"
     },
-    "taken": {
-        "titleNamed": "“{name}” is already there",
-        "title": {
-            "other": "{count} items are already there"
-        },
-        "body": {
-            "one": "Keep both, and the one you're adding gets a number after its name, or replace the one that's there.",
-            "other": "Keep both, and the ones you're adding get a number after their names, or replace the ones that are there."
-        },
-        "replace": "Replace",
-        "keepBoth": "Keep Both"
-    },
     "jobs": {
-        // {what} is files.named or files.items
+        // {what} is a name in quotes, or how many they are
         "copying": "Copying {what}",
         "moving": "Moving {what}",
         "uploading": "Uploading {what}",
@@ -328,16 +311,8 @@
         "emptyNow": "“{name}” is empty, so it wasn't backed up.",
         "notPruned": "It was backed up, but older backups weren't removed: {error}",
         "nothingThen": "There's nothing to put back here.",
-        "alreadyThere": "“{name}” is already there.",
-        "inItself": "“{name}” can't go inside itself.",
-        "noRoom": "There isn't enough free space left on this disk.",
-        "noLinks": "“{name}” is a link, which this computer can't keep. Copy it instead.",
-        "changed": "It changed while it was being copied.",
-        "stopped": "It was stopped.",
         "placeGone": "That place isn't in Drive anymore.",
         "placeAway": "“{name}” isn't here right now.",
-        // {name} is a file's, {why} one of these sentences
-        "ofFile": "{name}: {why}",
         "inDrive": "“{name}” is in Drive's own files: they're in Drive already.",
         "inData": "“{name}” is in Paperboard's data folder.",
         "isDisk": "“{name}” is a disk: it's already under Drives.",

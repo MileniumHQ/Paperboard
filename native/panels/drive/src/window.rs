@@ -410,10 +410,7 @@ impl Window {
 
     /// "photo.jpg" in quotes, or how many they are.
     pub fn what(&self, paths: &[String]) -> String {
-        match paths {
-            [path] => self.say_of("files.named", split(path).1),
-            _ => WORDS.get(&self.lang, "files.items", &[("count", &paths.len())]),
-        }
+        folders::what(&self.lang, paths)
     }
 
     /// Keeps how to take back what was just done.
@@ -651,15 +648,7 @@ impl Window {
             return nodes![PaperFlex { key: "missing".into(), grow: true, justify: Justify::Center, children: nodes![missing], ..Default::default() }];
         }
         let folder = self.folder();
-        let mut crumbs = vec![Crumb { value: String::new(), label: title.clone() }];
-        crumbs.extend(
-            folder
-                .match_indices('/')
-                .map(|(end, _)| &folder[..end])
-                .chain([folder])
-                .filter(|path| !path.is_empty())
-                .map(|path| Crumb { value: path.into(), label: split(path).1.into() }),
-        );
+        let crumbs = folders::crumbs(title.clone(), folder);
         let list = list_of(computer, place);
         let empty = match (folder, place.kind) {
             ("", Kind::Own) => self.say("files.emptyDrive"),
@@ -907,7 +896,7 @@ impl Window {
     }
 
     fn job(&self, computer: &Computer, job: &Job) -> Node {
-        let what = if job.count == 1 { self.say_of("files.named", &job.name) } else { WORDS.get(&self.lang, "files.items", &[("count", &job.count)]) };
+        let what = if job.count == 1 { folders::named(&self.lang, &job.name) } else { folders::items(&self.lang, job.count as usize) };
         let (symbol, title) = match job.effect {
             Effect::Copy => ("content_copy", "copying"),
             Effect::Move => ("drive_file_move", "moving"),
@@ -985,7 +974,7 @@ impl Window {
             scope.extend(nodes![
                 quiet(self.say("search.in")),
                 button(true, self.say("search.everywhere")),
-                button(false, self.say_of("files.named", &short(&name)))
+                button(false, folders::named(&self.lang, &short(&name)))
             ]);
         }
         if !away.is_empty() {
@@ -1188,6 +1177,9 @@ impl Window {
         let (title, words, footer) = match self.dialogs.front()? {
             Dialog::Link { at, chosen } => return Some(self.link_dialog(computers, at, chosen)),
             Dialog::Guard { .. } => return self.guard_dialog(computers),
+            Dialog::Taken { names, .. } => {
+                return Some(folders::taken_dialog(&self.lang, names, Action::new(Act::CloseDialog), |own| Action::new(Act::Taken(own))));
+            }
             Dialog::Forget { computer, id } => {
                 let own = computers.iter().find(|own| own.info.id == *computer).and_then(|own| own.state.guarded.iter().find(|own| own.id == *id))?;
                 let name = self.name_of(computers, &key(computer, &own.place), &own.path);
@@ -1211,18 +1203,6 @@ impl Window {
                 self.say("versions.removeTitle"),
                 self.say("versions.removeBody"),
                 nodes![cancel, button("delete", PaperButtonVariant::Danger, "versions.removeNow", Act::Remove)],
-            ),
-            Dialog::Taken { names, .. } => (
-                match names.as_slice() {
-                    [name] => self.say_of("taken.titleNamed", name),
-                    _ => WORDS.get(&self.lang, "taken.title", &[("count", &names.len())]),
-                },
-                WORDS.get(&self.lang, "taken.body", &[("count", &names.len())]),
-                nodes![
-                    cancel,
-                    button("replace", PaperButtonVariant::Danger, "taken.replace", Act::Taken(Taken::Replace)),
-                    button("both", PaperButtonVariant::Primary, "taken.keepBoth", Act::Taken(Taken::Both))
-                ],
             ),
             Dialog::Delete { paths, why, .. } => (
                 WORDS.get(&self.lang, "files.deleteTitle", &[("what", &self.what(paths))]),

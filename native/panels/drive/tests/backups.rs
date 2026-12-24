@@ -145,7 +145,7 @@ async fn a_folder_is_backed_up_and_comes_back_as_it_was() {
     at_a.until(|own| list(own).contains(first.as_str().unwrap())).await;
     press(&at_a, "restore");
     shows(&mut at_a, "2 items are already there").await;
-    press(&at_a, "both");
+    press(&at_a, "keepBoth");
     until(|| content(files.join("Old trip/three.txt")) == b"3" && files.join("Old trip/Day 2").is_dir()).await;
     at_a.until(|own| view(own)["folder"] == json!("Old trip")).await;
 

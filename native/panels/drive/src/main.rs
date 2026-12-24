@@ -4,7 +4,6 @@ mod guard;
 mod guarding;
 mod host;
 mod kept;
-mod moving;
 mod own;
 mod past;
 mod photos;
@@ -24,7 +23,7 @@ use std::{
     time::SystemTime,
 };
 
-use folders::{Taken, outermost, split};
+use folders::{Brought, Taken, outermost, split};
 use paper::{
     BackupAt, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FilesOffered, FilesPut, ToastVariant, ViewMessage,
     everywhere::{Asked, Asker, Everywhere, News, key, place_of},
@@ -40,7 +39,7 @@ use crate::{
     own::{Own, Ticket},
     photos::AlbumInfo,
     window::{Act, Back, Clip, Dialog, Finding, Liking, Past, Then, Window, place_in, settled},
-    words::{Brought, Change, FILE, Guarding, Left, State, TRASH, To, WAS, WAS_ZIP, What, ZIP, in_past},
+    words::{Change, FILE, Guarding, Left, State, TRASH, To, WAS, WAS_ZIP, What, ZIP, in_past},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -682,7 +681,7 @@ impl Drive {
 
     fn undone(&mut self, view: u64, then: Then) {
         match then {
-            Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer }),
+            Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer, undone: false }),
             Then::Changed => {
                 if let Some(window) = self.windows.get_mut(&view)
                     && let Some(Dialog::Guard { place, path, .. }) = window.dialogs.front()
@@ -749,7 +748,7 @@ impl Drive {
             Then::Nothing | Then::Changed => {}
             Then::InAlbum { name, count, all } => self.say_added(view, &name, count, all),
             Then::OutOfAlbum { computer, to } => window.keep(Back { computer, to: vec![to] }),
-            Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer }),
+            Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer, undone: false }),
             Then::Made { place } => {
                 let path: String = read(said);
                 let (computer, id) = place_of(&place);

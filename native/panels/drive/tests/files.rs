@@ -129,7 +129,7 @@ async fn files_go_between_windows_and_computers() {
     fs::write(root(&b).join("large"), "small").unwrap();
     act(&at_a, "onPaste", Value::Null);
     shows(&mut at_a, "2 items are already there").await;
-    at_a.act("PaperButton", |button| button["key"] == json!("both"), "onClick", Value::Null);
+    at_a.act("PaperButton", |button| button["key"] == json!("keepBoth"), "onClick", Value::Null);
     lists(&mut at_a, on_a, &["Folder", "Folder 2", "large", "large 2"]).await;
     assert_eq!(content(root(&a).join("large 2")), b"small");
 }
