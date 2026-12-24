@@ -75,7 +75,7 @@ Known gap: it doesn't set the axes of variable fonts, hence `tools/fonts.py`.
 
 ## Wire
 
-One frame, over a Unix socket on the same computer:
+One frame, over anything that carries bytes in order:
 
 | bytes | |
 |---|---|
@@ -87,5 +87,43 @@ One frame, over a Unix socket on the same computer:
 - The daemon reads control frames. It routes the others by view ID without decoding them, so what a
   view can say changes without changing the daemon.
 - JSON fields have defaults, and unknown ones are skipped: old and new sides can talk.
+- What's said is in `paper/src/message.rs`: `Control` with the daemon, `ViewMessage` between a panel
+  and a window.
 - **Streams** have a window: the receiver confirms what it has drawn, and the sender stops at 1 MB
-  unconfirmed. A program flooding its output can't fill memory or freeze anything.
+  unconfirmed. A program flooding its output can't fill memory or freeze anything. When several
+  windows show one terminal, a slow one is skipped and later shown the end of the history. The shell
+  waits only when all are behind, and 2 seconds at most.
+
+On the same computer the bytes go over a Unix socket in the data folder: `sockets/daemon-v1.sock`,
+or one in the runtime folder when that path is too long for a socket. Only its owner can open it, so
+it needs no pass. An app that finds no daemon starts one, and that one ends 5 seconds after the last
+app has left.
+
+## Far away: a browser, another computer, Cloud
+
+Paperboard v0.5 grew from one computer outwards, and Cloud came last. Here a window that is far away
+is the normal case, and the one on the same computer is a fast version of it.
+
+- **Nothing of this computer's in a view.** A view never holds a path, a port or an address for the
+  window to open. What it needs is sent: an icon is named by its hash and asked for once.
+- **Small and in one direction.** A window needs no answers to draw. The panel sends the whole tree
+  when its state changes, and typing, scrolling and dragging happen in the window.
+- **A connection may break at any time.** The daemon keeps the views of a window that dropped for 60
+  seconds. Coming back with the `key` from `Welcome` goes on with them, and each is shown again as
+  it is now. An open dialog is still open, and nothing is replayed.
+- **Silence is noticed.** Windows ping every 15 seconds; one that says nothing for 45 is gone.
+- **Who's there is settled first.** Any connection but the daemon's own socket has to prove itself
+  before it's told anything.
+- **What carries the bytes doesn't matter.** A WebSocket is used as a plain pipe, whose message
+  borders mean nothing. The Cloud relay will carry the same bytes, encrypted from end to end, so it
+  never needs to know what a view is. Trust stays with the two computers, as in v0.5.
+
+**The browser on this computer** works today. `papercrane web` prints an address with a pass that's
+new each time the daemon starts. Nothing listens until someone asks for it. The page drops the pass
+from the address bar, and the server refuses requests that name another host or come from another
+site.
+
+## The data folder
+
+v0.5's folder is read where it is. A panel gets `files/<panel id>`, the folder it has now, so a
+panel's data doesn't move. What v0.5 stores and says is in [v05-contracts.md](v05-contracts.md).
