@@ -1,0 +1,103 @@
+/// The panels on this computer: finding, starting and stopping them.
+namespace daemon
+
+@derive(Copy, Eq)
+enum PanelState {
+    Stopped
+    Starting { since: u64 }
+    Running { conn: u64 }
+}
+
+linear struct Panel {
+    info: paper.PanelInfo
+    /// Its folder, and the program in it.
+    folder: str
+    program: str
+    state: PanelState
+    token: str
+    /// The running program, if there is one: at most one, in a list because that can be changed in place.
+    child: Vec<std.sys.IoChild>
+}
+
+/// What a panel's `manifest.json` says that the daemon needs.
+@derive(std.Json)
+struct Manifest { id: str, name: str, description: str = "", version: str, icon: str = "", program: str }
+
+@derive(Show)
+pub struct BadPanel { folder: str, why: str }
+
+fn conn_of(p: Panel) -> Option<u64> { if p.state is .Running { conn } { .Some(conn) } else { .None } }
+
+fn skipped(folder: str, why: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln("papercrane: ${folder} isn't a panel: ${why}") }
+
+/// Reads the panels in `folder`. One that can't be read is said aloud and left out.
+fn find_panels(folder: str) -> Vec<Panel> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let names: Vec<str> = if std.sys.Fs.exists(folder)? { std.sys.Fs.list(folder)?.map(|e| e.name.clone()) } else { [] }
+    names.sort()
+    let found = Vec.new_linear<Panel>()
+    for name in names {
+        let at = "${folder}/${name}"
+        let read = try {
+            let m = std.json.decode<Manifest>(std.sys.Fs.read_text("${at}/manifest.json")?)?
+            if m.id != name { fail BadPanel { folder: at.clone(), why: "its folder isn't named ${m.id}" } }
+            m
+        } catch {
+            BadPanel { why, .. } => { skipped(at, why); continue }
+            std.json.Bad { field, expected, .. } => { skipped(at, "its manifest has no good ${field ?? "content"}, which should be ${expected}"); continue }
+            std.sys.IoError { path, kind } => { skipped(at, "${path}: ${kind}"); continue }
+            std.Malformed { .. } => { skipped(at, "its manifest isn't text"); continue }
+        }
+        found.push_linear(Panel {
+            info: paper.PanelInfo {
+                id: read.id, name: read.name, description: read.description, version: read.version
+                icon: if read.icon.len == 0 { "" } else { "${at}/${read.icon}" }
+            }
+            program: "${at}/${read.program}"
+            folder: move at
+            state: .Stopped
+            token: ""
+            child: Vec.new_linear<std.sys.IoChild>()
+        })
+    }
+    move found
+}
+
+/// Starts a panel's program. It's up once it connects with its token.
+fn start(mut p: Panel, home: str) needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Clock } fails { std.sys.IoError } {
+    let data = "${home}/panel-data/${p.info.id}"
+    let logs = "${home}/logs"
+    std.sys.Fs.make_dir_all(data)?
+    std.sys.Fs.make_dir_all(logs)?
+    let token = try { std.enc.hex_str(std.sys.Random.bytes(24)?) } catch { std.os.Errno { code } => fail std.sys.io_of(code, "random numbers") }
+    let env: Vec<str> = []
+    for (key, value) in std.sys.Env.vars() {
+        if !key.starts_with("PAPERBOARD_") { env.push("${key}=${value}") }
+    }
+    env.push("PAPERBOARD_DIR=${home}")
+    env.push("${paper.SOCKET_VAR}=${paper.socket_path(home)}")
+    env.push("${paper.TOKEN_VAR}=${token}")
+    env.push("${paper.DATA_VAR}=${data}")
+    let log: std.sys.Stream = .File { path: "${logs}/${p.info.id}.log", append: true }
+    let command = std.sys.Command { env: .Some(env), cwd: p.folder.clone(), ..std.sys.command(p.program) }
+    p.child.push_linear(std.sys.spawn_io(command, std.sys.SpawnOptions { stdin: .Null, stdout: log, stderr: .MergeStdout, own_group: true, reset_sigpipe: true })?)
+    p.token = token
+    p.state = .Starting { since: std.sys.Clock.now() }
+}
+
+fn has_ended(mut p: Panel) -> bool {
+    if p.child.len_linear() == 0 { return true }
+    try { p.child[0].try_wait()? is .Some(_) } catch { std.sys.IoError { .. } => true }
+}
+
+/// Ends a panel's program, if it still runs.
+fn stop(mut p: Panel) needs { std.sys.Process } {
+    p.state = .Stopped
+    p.token = ""
+    while p.child.len_linear() > 0 { let child = p.child.pop_linear() ?? return; child.abort() }
+}
+
+/// Ends a panel for good, when the daemon stops.
+fn Panel.close(move p: Panel) needs { std.sys.Process } {
+    let Panel { child, .. } = move p
+    Vec.drain_with(move child) { move c => c.abort() }
+}

@@ -1,0 +1,9 @@
+/// Papercrane, the daemon: one per computer. It starts panels and passes messages between them and apps.
+Package {
+    name: "daemon"
+    version: "0.6.0"
+    entry: "daemon.main"
+    deps: [Dep { name: "paper", caps: [.Net], allow_ffi: true }]
+    ffi: Ffi {}
+    caps: [.Env, .Fs, .Net, .Process, .Clock, .Random, .Stdio]
+}
