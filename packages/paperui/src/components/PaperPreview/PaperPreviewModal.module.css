@@ -179,24 +179,6 @@
     margin-left: auto;
 }
 
-/* on a phone, buttons that need more than half of it go under the name */
-@container (max-width: 480px) {
-    .top {
-        flex-wrap: wrap;
-        gap: var(--paper-uigap-half);
-    }
-
-    .name {
-        flex: 1 1 50%;
-    }
-
-    .actions {
-        flex-shrink: 1;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-    }
-}
-
 .PaperPreviewModal .preview {
     container-type: normal;
     flex: 0 1 auto;

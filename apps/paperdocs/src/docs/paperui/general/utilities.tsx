@@ -259,7 +259,7 @@ export function Clock() {
 
             <PaperText preset="subheader" as="h2" id="ansi">ANSI text</PaperText>
             <PaperText preset="body" as="p">
-                These read and write text with ANSI codes, such as a terminal's output.{" "}
+                These parse terminal output.{" "}
                 <PaperLink href="/docs/paperui/paperconsole/">PaperConsole</PaperLink> uses them, so you need them only to build your own terminal view.
                 Each treats a carriage return as an overwrite and keeps the text after the last one in a line.
             </PaperText>
@@ -281,15 +281,7 @@ export function Clock() {
                     </tr>
                     <tr>
                         <td><PaperCode>parseAnsiToSegments(input: string): AnsiSegment[]</PaperCode></td>
-                        <td>Runs of text with their style. <PaperCode>AnsiSegment</PaperCode> is <PaperCode>{"{ text: string; style: JSX.CSSProperties }"}</PaperCode>. The style carries the color, the background, and bold, italic, underline and strikethrough. A terminal's 16 colors are the theme's, and any other keeps its hue at a lightness that reads on the theme. Hidden text comes as <PaperCode>▒</PaperCode>.</td>
-                    </tr>
-                    <tr>
-                        <td><PaperCode>readAnsi(input: string): AnsiText[]</PaperCode></td>
-                        <td>The same runs as <PaperCode>{"{ text, look }"}</PaperCode>, to work with. <PaperCode>AnsiLook</PaperCode> says what is on, with <PaperCode>color</PaperCode> as a number of the 16 or as <PaperCode>"#rrggbb"</PaperCode>.</td>
-                    </tr>
-                    <tr>
-                        <td><PaperCode>writeAnsi(runs: AnsiText[]): string</PaperCode></td>
-                        <td>Text with ANSI codes, which <PaperCode>readAnsi</PaperCode> reads back.</td>
+                        <td>Runs of text with their style. <PaperCode>AnsiSegment</PaperCode> is <PaperCode>{"{ text: string; style: JSX.CSSProperties }"}</PaperCode>. The style carries <PaperCode>color</PaperCode> and <PaperCode>background</PaperCode> as <PaperCode>rgb()</PaperCode> values, <PaperCode>font-weight: 700</PaperCode> for bold, <PaperCode>font-style: italic</PaperCode>, and <PaperCode>text-decoration: underline</PaperCode>. Empty segments are dropped.</td>
                     </tr>
                 </tbody>
             </PaperTable>

@@ -1,6 +1,6 @@
 // The text as one cell for each character, so an offset into the cells is an
 // offset into the text. Internal: what goes in and out is ANSI text.
-import { readAnsi, sameLook, writeAnsi, type AnsiLook } from "../../utils/ansi";
+import { readAnsi, sameLook, writeAnsi, type AnsiLook } from "./ansi";
 
 export interface Cell {
     text: string;

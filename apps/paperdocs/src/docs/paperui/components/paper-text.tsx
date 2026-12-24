@@ -89,7 +89,7 @@ export function Example() {
                         <td><PaperCode>color</PaperCode></td>
                         <td><PaperCode>PaperColor</PaperCode></td>
                         <td>No default (the preset's, or inherited)</td>
-                        <td>A token such as <PaperCode>"text-subtle"</PaperCode> or <PaperCode>"success-ink"</PaperCode>, or a CSS value written as a hex, a color function, <PaperCode>currentColor</PaperCode>, or <PaperCode>transparent</PaperCode>. The text colors are <PaperCode>text</PaperCode>, <PaperCode>text-muted</PaperCode>, <PaperCode>text-subtle</PaperCode>, <PaperCode>text-faint</PaperCode>, <PaperCode>contrast</PaperCode>, and <PaperCode>on-color</PaperCode>; colored text uses an ink, <PaperCode>primary-ink</PaperCode>, <PaperCode>success-ink</PaperCode>, <PaperCode>danger-ink</PaperCode> or <PaperCode>warning-ink</PaperCode>, never a plain role.</td>
+                        <td>A token such as <PaperCode>"text-subtle"</PaperCode> or <PaperCode>"success-ink"</PaperCode>, or a CSS value written as a hex, a color function, <PaperCode>currentColor</PaperCode>, or <PaperCode>transparent</PaperCode>. The text colors are <PaperCode>text</PaperCode>, <PaperCode>text-muted</PaperCode>, <PaperCode>text-subtle</PaperCode>, <PaperCode>text-faint</PaperCode>, <PaperCode>contrast</PaperCode>, and <PaperCode>on-color</PaperCode>; colored text uses an ink, <PaperCode>primary-ink</PaperCode>, <PaperCode>success-ink</PaperCode> or <PaperCode>danger-ink</PaperCode>, never a plain role.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>family</PaperCode></td>

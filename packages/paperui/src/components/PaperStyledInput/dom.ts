@@ -1,19 +1,19 @@
 // The editable's element: a <div> for each line, with a <span> for each run
 // that looks the same.
-import { ansiStyle, type AnsiLook } from "../../utils/ansi";
+import { ansiStyle, type AnsiLook, type AnsiShade } from "./ansi";
 import { linesOf, type Cell } from "./cells";
 import styles from "./index.module.css";
 
 const looks = new WeakMap<Node, AnsiLook>();
 
-export function draw(root: HTMLElement, cells: readonly Cell[]) {
+export function draw(root: HTMLElement, cells: readonly Cell[], shades?: readonly AnsiShade[], defaultColor?: string) {
     root.replaceChildren(
         ...linesOf(cells).map((runs) => {
             const line = document.createElement("div");
             for (const { text, look } of runs) {
                 const run = document.createElement("span");
                 run.textContent = text;
-                for (const [name, value] of Object.entries(ansiStyle(look))) run.style.setProperty(name, String(value));
+                for (const [name, value] of Object.entries(ansiStyle({ ...look, color: look.color ?? defaultColor }, shades))) run.style.setProperty(name, String(value));
                 if (look.hidden) run.className = styles.hidden!;
                 looks.set(run, look);
                 line.append(run);

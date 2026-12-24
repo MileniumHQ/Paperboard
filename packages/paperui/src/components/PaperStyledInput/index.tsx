@@ -1,6 +1,6 @@
 import styles from "./index.module.css";
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show, untrack } from "solid-js";
-import { ansiColor, sameLook, type AnsiLook } from "../../utils/ansi";
+import { createEffect, createSignal, For, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
+import { ansiColor, sameLook, type AnsiLook, type AnsiShade } from "./ansi";
 import { t } from "../../lang";
 import { PaperButton } from "../PaperButton";
 import { PaperFlex } from "../../templates/PaperFlex";
@@ -8,10 +8,10 @@ import { PaperSwatch } from "../PaperSwatch";
 import { fromCells, lookOf, replaceCells, toCells, type Cell } from "./cells";
 import { draw, offsetAt, placeAt, read } from "./dom";
 
-export interface PaperStyledColor {
+export { ansiStyle, readAnsi, writeAnsi, type AnsiLook, type AnsiShade, type AnsiText } from "./ansi";
+
+export interface PaperStyledColor extends AnsiShade {
     name: string;
-    /** "#rrggbb" */
-    color: string;
 }
 
 export interface PaperStyledInputProps {
@@ -26,6 +26,8 @@ export interface PaperStyledInputProps {
     /** The most characters, without line breaks. */
     maxLength?: number;
     colors?: readonly PaperStyledColor[];
+    /** What words without a color have, as one of `colors`. */
+    defaultColor?: string;
     /** Offers to hide words, so that their place shows and not what they say. */
     hides?: boolean;
     autofocus?: boolean;
@@ -81,7 +83,7 @@ export function PaperStyledInput(props: PaperStyledInputProps) {
 
     const show = (state: State) => {
         cells = state.cells;
-        draw(root, cells);
+        draw(root, cells, props.colors, props.defaultColor);
         const [from, to] = [placeAt(root, state.start), placeAt(root, state.end)];
         getSelection()?.setBaseAndExtent(...from, ...to);
         refresh();
@@ -194,7 +196,7 @@ export function PaperStyledInput(props: PaperStyledInputProps) {
                 said = value;
                 cells = toCells(value);
                 [undo, redo, typing, next, last] = [[], [], undefined, undefined, undefined];
-                draw(root, cells);
+                draw(root, cells, props.colors, props.defaultColor);
                 if (document.activeElement === root) getSelection()?.collapse(...placeAt(root, cells.length));
                 setLook(lookOf(cells, cells.length));
             },
@@ -208,39 +210,26 @@ export function PaperStyledInput(props: PaperStyledInputProps) {
 
     // what's pressed doesn't take the selection
     const stay = (event: MouseEvent) => event.preventDefault();
-    const tool = (title: string, pressed: () => boolean | undefined, onClick: () => void, children: () => Element | string) => (
+    const tool = (title: string, pressed: () => boolean | undefined, onClick: () => void, children: () => JSX.Element) => (
         <PaperButton size="tiny" icon title={title} aria-label={title} aria-pressed={pressed()} onMouseDown={stay} onClick={onClick}>
             {children()}
         </PaperButton>
     );
     return (
         <PaperFlex direction="column" gap="half" fullWidth>
-            <div class={styles.palette}>
+            <PaperFlex direction="row" gap="onefourth" align="center" wrap class={styles.palette}>
                 <For each={FORMATS.filter(([format]) => format !== "hidden" || props.hides)}>
                     {([format, icon, title]) => tool(title(), () => !!look()[format], () => turnFormat(format), () => icon)}
                 </For>
                 {tool(t("styledInput.clear"), () => undefined, () => turn(() => ({})), () => "format_clear")}
-            </div>
-            <Show when={props.colors?.length}>
-                <div class={styles.palette}>
-                    <For each={props.colors}>
-                        {(own) => (
-                            <PaperButton
-                                size="tiny"
-                                icon
-                                title={own.name}
-                                aria-label={own.name}
-                                aria-pressed={look().color === own.color}
-                                class={styles.color}
-                                onMouseDown={stay}
-                                onClick={() => turn((before) => ({ ...before, color: own.color }))}
-                            >
-                                <PaperSwatch color={ansiColor(own.color)} />
-                            </PaperButton>
-                        )}
-                    </For>
-                </div>
-            </Show>
+                <For each={props.colors}>
+                    {(own) =>
+                        tool(own.name, () => look().color === own.color, () => turn((before) => ({ ...before, color: own.color })), () => (
+                            <PaperSwatch color={ansiColor(own.color, props.colors)} />
+                        ))
+                    }
+                </For>
+            </PaperFlex>
             <div
                 ref={root}
                 role="textbox"

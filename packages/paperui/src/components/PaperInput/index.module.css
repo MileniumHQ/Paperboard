@@ -54,10 +54,7 @@
     max-width: 100%;
     min-width: 0;
     border-radius: var(--paper-control-radius);
-    /* rounds the line along the bottom. Without a margin, a field that sits
-       between two pixels loses an edge of its border */
-    overflow: clip;
-    overflow-clip-margin: var(--paper-border-width);
+    overflow: hidden;
     display: flex;
     align-items: center;
     /* an overflow-clipped flex item has min-size 0: without this a short

@@ -24,18 +24,6 @@
     flex-shrink: 0;
 }
 
-/* the end rows are rounded too: on a fractional pixel the list's clip alone
-   lets their square corners paint over its border */
-.PaperSettingList:not(.flat) > .PaperSettingItem:first-child {
-    border-top-left-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
-    border-top-right-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
-}
-
-.PaperSettingList:not(.flat) > .PaperSettingItem:last-child {
-    border-bottom-left-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
-    border-bottom-right-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
-}
-
 /* full-bleed pane usage: no card edge to clip, so no border or rounding */
 .PaperSettingList.flat {
     border: none;
@@ -73,8 +61,6 @@
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
-    /* a value on two lines still ends at the row's edge */
-    text-align: end;
 }
 
 .disabled {
@@ -107,8 +93,7 @@
     .PaperSettingItem {
         padding: var(--paper-uigap);
         display: grid;
-        /* a value too long to fit wraps, and the title keeps its longest word */
-        grid-template-columns: minmax(min-content, 1fr) auto;
+        grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
             "title control"
             "description description";
@@ -134,7 +119,7 @@
         justify-self: end;
     }
 
-    .PaperSettingItem:has(textarea, [role="slider"], input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) {
+    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
             "title"
@@ -142,12 +127,12 @@
             "control";
     }
 
-    .PaperSettingItem:has(textarea, [role="slider"], input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control {
+    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control {
         justify-self: stretch;
         margin-top: var(--paper-uigap-half);
     }
 
-    .PaperSettingItem:has(textarea, [role="slider"], input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control > * {
+    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control > * {
         flex: 1 1 0%;
     }
 }

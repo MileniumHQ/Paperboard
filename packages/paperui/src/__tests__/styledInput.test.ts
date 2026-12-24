@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseAnsiToSegments, readAnsi, stripAnsi, writeAnsi } from "../index";
+import { ansiStyle, readAnsi, writeAnsi } from "../index";
 import { fromCells, lookOf, replaceCells, toCells } from "../components/PaperStyledInput/cells";
 
 const hex = (...channels: number[]) => "#" + channels.map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -15,15 +15,16 @@ describe("ANSI text", () => {
             { text: "!", look: {} },
         ]);
         expect(readAnsi(writeAnsi(runs))).toEqual(runs);
-        expect(stripAnsi("10%\r" + said)).toBe("[12:00 INFO]: Hi there!");
         expect(readAnsi("\x1b[38;5;208;104mx\x1b[")).toEqual([{ text: "x", look: { color: hex(255, 135, 0), background: 12 } }]);
-        expect(parseAnsiToSegments("\x1b[8msee me")).toEqual([{ text: "▒▒▒ ▒▒", style: {} }]);
+        const [gold, light, dark] = [hex(255, 170, 0), hex(160, 95, 0), hex(255, 180, 60)];
+        expect(ansiStyle(runs[2]!.look, [{ color: gold, light, dark }])).toEqual({ color: `light-dark(${light}, ${dark})` });
+        expect(ansiStyle(runs[2]!.look)).toEqual({ color: gold });
     });
 
     test("an edit keeps to the lines and the length, and to the looks around it", () => {
         const cells = toCells("\x1b[1mab\x1b[0m\ncd");
         const { cells: after, caret } = replaceCells(cells, 5, 5, toCells("e\nfgh"), { lines: 2, maxLength: 7 });
-        expect([stripAnsi(fromCells(after)), caret]).toEqual(["ab\ncde f", 8]);
+        expect([after.map((cell) => cell.text).join(""), caret]).toEqual(["ab\ncde f", 8]);
         expect(lookOf(cells, 2)).toEqual({ bold: true });
         expect(lookOf(cells, 0, 5).bold).toBeUndefined();
     });

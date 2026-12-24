@@ -187,11 +187,11 @@ Leave filtering and submission with the caller.
 - **Rewrite** · `components/PaperCard/index.tsx:47` has no padding unless a caller asks, so 255 of its 295 uses in the app and panels set it. Make that the default, as the JSON contract does.
 - **Main** · `components/PaperSelector/index.module.css:1` pads the list and `motion/PaperEffect/index.module.css:5` adds a margin to items that are already 100% wide, so choice cards end 5px past the fields above and below them. Take both off the width, as `paperui/src/draw/choices.rs` does.
 - **Main** · `components/PaperSelector/index.tsx` has no `label`, which every other field has. A caller puts text above it that a screen reader doesn't connect to the choice, and that looks different from the names around it.
-- **Main** · `components/PaperList/index.module.css:502` makes a panel's menu as wide as a phone, but line 397 still holds it to one and a half side bars, so a third of the screen is empty. The same cuts a menu list with `fullWidth` short. Fixed on this branch.
-- **Main** · `components/PaperStatTile/index.module.css:29` colors `.tone .icon`, while `index.tsx:59` puts both classes on one element, so a tile's icon never gets its tone. Fixed on this branch as `.icon.tone`.
+- **Main** · `components/PaperList/index.module.css:502` makes a panel's menu as wide as a phone, but line 397 still holds it to one and a half side bars, so a third of the screen is empty. The same cuts a menu list with `fullWidth` short. Lift the limit for both.
+- **Main** · `components/PaperStatTile/index.module.css:29` colors `.tone .icon`, while `index.tsx:59` puts both classes on one element, so a tile's icon never gets its tone. It has to be `.icon.tone`.
 - **Rewrite** · `templates/PaperPanel/index.tsx` and `templates/PaperSplit/index.tsx` are one idea, a choice that covers the list where both don't fit, built twice with two widths (520 and 680). `paperui/src/draw/beside.rs` draws both with one page and one bar.
 - **Main** · `templates/PaperSplit/index.tsx` puts its page at the screen's own corner (`position="fixed"`), so in a panel's page it covers the bar that names it, unless the app draws that bar. It should fill the page that it's in.
-- **Main** · `templates/PaperSettingList/index.module.css` moves an input under its title on a phone, but not a slider, which squeezes the title to a word per line. Fixed on this branch.
+- **Main** · `templates/PaperSettingList/index.module.css:122` moves an input under its title on a phone, but not a slider, which squeezes the title to a word per line. Add `[role="slider"]` there and at lines 130 and 135.
 - **Main** · `templates/PaperSettingList/index.tsx` shows a control's name and doesn't give it to the control, so a screen reader says "switch, on" without what for, unless every caller repeats the title. Tie them together in the row, as `native/web` and `paperui/src/draw/settings.rs` do.
 - **Rewrite** · `components/PaperInput/index.tsx` sets its text again after each event because parent and field both hold it. Let the field hold what's typed and say it once, at Enter or when it's left. `PaperInput.on_change` in the JSON contract does.
 - **Main** · `components/PaperBreadcrumbs/index.tsx:30` can't take what's dragged, though going up a folder is what its crumbs are for. Give it `PaperFileView`'s drop target, as `native/web` does around it.
@@ -204,16 +204,26 @@ Leave filtering and submission with the caller.
 - **Main** · `components/PaperMediaCard` has no banner until one of its tiles has loaded, so the page jumps. Keep its height from the start.
 - **Rewrite** · `components/PaperSectionHeader` pads its title by 12px and inset `PaperText` by 19px, so a title and the words under it never line up. Take both from one value.
 - **Main** · `components/PaperChip` always says `aria-pressed`, so a chip that does something once is read as a switch that's off. Say it only for a chip that can stay chosen. Its icon is also as small as its text, which no other button's is.
-- **Rewrite** · PaperUI had no row that scrolls across, so Drive's photos bring their own CSS for one. `PaperGrid` has `across` on this branch.
-- **Main** · `utils/ansi.ts` drew a program's colors as they came, picked for a black screen, so a console's yellow couldn't be read on the light theme. Fixed on this branch.
-- **Rewrite** · PaperUI had no field for words with looks, so Game Server built its own editor for a server's message. `PaperStyledInput` is on this branch.
-- **Main** · `components/PaperInput` without a label clips itself with rounded corners, so when it sits between two pixels, as in a dialog, an edge of its border is gone. `PaperSettingList` lost its corners the same way, and `PaperList` had that fixed for itself only. Fixed on this branch.
-- **Main** · `components/PaperModal` let the buttons at the bottom wrap only on a phone, so three of them ran off a small dialog on a desktop. Fixed on this branch.
-- **Main** · `templates/PaperSettingList/index.module.css` let a long value lie over the title beside it on a phone, such as a license's name. Fixed on this branch.
-- **Main** · `components/PaperLoader/index.module.css` made a centered loader as tall as the whole page, also beside other things, so a title above it was squeezed under the search field on a phone. Fixed on this branch.
-- **Main** · `components/PaperPreview/PaperPreviewModal.module.css` keeps a file's name and its buttons in one row on a phone, which leaves a letter of the name. Fixed on this branch.
-- **Main** · `components/PaperConsole/index.module.css` wrote warnings in plain yellow on a yellow tint, which can't be read on the light theme. Yellow had no ink like the other roles; `--paper-warning-ink` is on this branch.
+- **Rewrite** · PaperUI has no row that scrolls across, so Drive's photos bring their own CSS for one. The rewrite added `across` to `PaperGrid` (see Additions).
+- **Main** · `utils/ansi.ts:35` draws a program's colors as they come, picked for a black screen, so a console's yellow (`rgb(187, 187, 0)`), white and bright colors can't be read on the light theme, nor blue on the dark one. Only one of bold, italic and underline is drawn (lines 40-47). Keep the hue and move the lightness to where it reads.
+- **Rewrite** · PaperUI has no field for words with looks, so Game Server built its own editor for a server's message (`panels/dev.paperboard.gameserver/src/components/Motd.tsx`). The rewrite added `PaperStyledInput`, which looks like that one (see Additions).
+- **Main** · `components/PaperInput/index.module.css:57` clips a field without a label with rounded corners (`overflow: hidden`), so when it sits between two pixels, as in a dialog, an edge of its border is gone. `templates/PaperSettingList/index.module.css:21` loses its corners the same way. `PaperList` has that fixed for itself only. `overflow: clip` with a margin of the border's width, and rounding the first and last row, would do it.
+- **Main** · `components/PaperModal/index.module.css:154` lets the buttons at the bottom wrap only on a phone, so three of them run off a small dialog on a desktop. Put `flex-wrap` on `.footer` at line 191.
+- **Main** · `templates/PaperSettingList/index.module.css:96` lets a long value lie over the title beside it on a phone, such as a license's name. The title's column needs `minmax(min-content, 1fr)`.
+- **Main** · `components/PaperLoader/index.module.css:222` makes a centered loader as tall as the whole page (`min-height: 100%`), also beside other things, so a title above it is squeezed under the search field on a phone. `height: 100%` lets it shrink.
+- **Main** · `components/PaperPreview/PaperPreviewModal.module.css:154` keeps a file's name and its buttons in one row on a phone, which leaves a letter of the name. Let the buttons go under it.
+- **Main** · `components/PaperConsole/index.module.css:163` writes warnings in plain yellow on a yellow tint, which can't be read on the light theme. So is a warning's badge in `components/PaperFileView/index.module.css:238`. Lines 172 and 175 write information in the plain blue of a fill. Yellow has no ink like the other roles (`styles/derived.css:66`, `utils/colors.ts:26`): add one, and use inks for all of these.
 - **Rewrite** · `packages/paperapi/src/strings.ts` has one language for the whole page, set by a call that nothing misses when a host forgets it: PaperUI then stays English, without a word. Take it from the document's `lang`.
+
+## Additions
+
+The rewrite added these to `packages/paperui`. They change nothing that was there, and Pxl hasn't approved them.
+
+- `components/PaperStyledInput`: a field for words with looks, with `readAnsi`, `writeAnsi` and `ansiStyle`. It looks like the
+  editor for a server's message in Game Server.
+- `templates/PaperGrid`: `across`, a row that is scrolled across, and in `templates/PaperPage/index.module.css` the variable
+  `--page-edge` with the page's own padding, which that row runs over.
+- `components/PaperPreview/PaperPreviewModal.tsx`: `children`, shown in place of the viewer, for text that's edited where it's shown.
 
 ## Limits
 

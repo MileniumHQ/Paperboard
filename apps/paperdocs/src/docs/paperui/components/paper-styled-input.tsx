@@ -35,7 +35,8 @@ export default function PaperStyledInputDoc() {
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
             <PaperText preset="body" as="p">
                 The text is one string with ANSI codes for its looks, which{" "}
-                <PaperLink href="/docs/paperui/utilities/#ansi">readAnsi</PaperLink> turns into runs you can work with and <PaperCode>writeAnsi</PaperCode> turns back.
+                <PaperCode>readAnsi</PaperCode> turns into runs you can work with and <PaperCode>writeAnsi</PaperCode> turns back.{" "}
+                <PaperCode>ansiStyle</PaperCode> gives a run's look as CSS.
             </PaperText>
             <PaperCard data-docs-demo padding="double" surface="front">
                 <PaperStyledInput label="Message" lines={2} maxLength={256} colors={COLORS} value={message()} onInput={setMessage} />
@@ -110,7 +111,13 @@ export function Example() {
                         <td><PaperCode>colors</PaperCode></td>
                         <td><PaperCode>PaperStyledColor[]</PaperCode></td>
                         <td>none</td>
-                        <td>The colors it offers, each with a <PaperCode>name</PaperCode> and a <PaperCode>color</PaperCode> as <PaperCode>"#rrggbb"</PaperCode>. They are drawn at a lightness that reads on the theme.</td>
+                        <td>The colors it offers, each with a <PaperCode>name</PaperCode> and a <PaperCode>color</PaperCode> as <PaperCode>"#rrggbb"</PaperCode>. With <PaperCode>light</PaperCode> and <PaperCode>dark</PaperCode>, it is drawn as those on each theme.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>defaultColor</PaperCode></td>
+                        <td><PaperCode>string</PaperCode></td>
+                        <td>the text color</td>
+                        <td>What words without a color have, as one of <PaperCode>colors</PaperCode>.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>hides</PaperCode></td>

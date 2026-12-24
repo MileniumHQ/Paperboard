@@ -160,19 +160,19 @@
 
 .entry.warn {
     background: color-mix(in srgb, var(--paper-warning) 12%, transparent);
-    color: var(--paper-warning-ink);
+    color: var(--paper-warning);
     border-left: var(--paper-uigap-onefourth) solid var(--paper-warning);
     padding-left: var(--paper-uigap-onefourth);
 }
 .entry.warn .prefixIcon {
-    color: var(--paper-warning-ink);
+    color: var(--paper-warning);
 }
 
 .entry.info {
-    color: var(--paper-primary-ink);
+    color: var(--paper-primary);
 }
 .entry.info .prefixIcon {
-    color: var(--paper-primary-ink);
+    color: var(--paper-primary);
 }
 
 .inputArea {

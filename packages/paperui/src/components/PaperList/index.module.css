@@ -398,12 +398,6 @@
     flex-shrink: 0;
 }
 
-/* told to be as wide as what holds it */
-.PaperList.menu.fullWidth,
-.PaperList.menu.phoneNav {
-    max-width: none;
-}
-
 .PaperList.menu.embedded {
     background: transparent;
 }

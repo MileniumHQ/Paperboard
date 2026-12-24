@@ -23,7 +23,7 @@ export interface RoleVars {
 }
 
 // the roles whose plain color is under 4.5:1 as small text, and have an ink for it
-const INKS: Partial<Record<PaperRole, string>> = { primary: "primary-ink", brand: "primary-ink", success: "success-ink", danger: "danger-ink", warning: "warning-ink" };
+const INKS: Partial<Record<PaperRole, string>> = { primary: "primary-ink", brand: "primary-ink", success: "success-ink", danger: "danger-ink" };
 
 // the roles with their own color for text on their fill: a theme's action color may be light
 const ON: Partial<Record<PaperRole, string>> = { primary: "on-primary", brand: "on-primary" };
