@@ -21,6 +21,7 @@ import {
     PaperLink,
     PaperList,
     PaperListItem,
+    PaperListAction,
     PaperListLabel,
     PaperLoader,
     PaperMediaCard,
@@ -709,6 +710,14 @@ const PARTS: Record<string, Part> = {
             )}
         />
     ),
+    PaperListAction: (props) => {
+        const view = useView();
+        return (
+            <PaperListAction icon={some(props.node.icon)} disabled={props.node.disabled} data-key={some(props.node.key)} onClick={() => view.act(props.node.onClick)}>
+                {props.node.children}
+            </PaperListAction>
+        );
+    },
     PaperListLabel: (props) => <PaperListLabel>{props.node.children}</PaperListLabel>,
     PaperModal: (props) => {
         const view = useView();
@@ -719,10 +728,15 @@ const PARTS: Record<string, Part> = {
                 title={props.node.title}
                 icon={props.node.icon ? <PaperIcon symbol={props.node.icon} /> : undefined}
                 size={props.node.size}
+                noPadding={props.node.fill}
                 onClose={() => view.act(props.node.onClose)}
                 footer={props.node.footer.length ? <Children of={props.node.footer} /> : undefined}
             >
-                <Children of={props.node.children} />
+                <Show when={props.node.fill} fallback={<Children of={props.node.children} />}>
+                    <div class="fill">
+                        <Children of={props.node.children} />
+                    </div>
+                </Show>
             </PaperModal>
         );
     },

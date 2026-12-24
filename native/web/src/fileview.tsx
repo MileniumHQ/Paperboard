@@ -24,9 +24,10 @@ import { lang, say } from "./words";
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = (event: KeyboardEvent) => (mac ? event.metaKey : event.ctrlKey);
 
-/** Someone is typing, or something else has the keyboard. */
-const elsewhere = (target: EventTarget | null) =>
-    target instanceof Element && !!target.closest("input:not([type=radio], [type=checkbox]), textarea, [contenteditable], [role=dialog], [role=menu]");
+/** Someone is typing, or something else has the keyboard than what `own` is in. */
+const elsewhere = (target: EventTarget | null, own: Element) =>
+    target instanceof Element &&
+    (!!target.closest("input:not([type=radio], [type=checkbox]), textarea, [contenteditable], [role=menu]") || target.closest("[role=dialog]") !== own.closest("[role=dialog]"));
 
 /** A file larger than this is a card, as is an empty one, unless it's played, which doesn't take all of it at once. */
 const SHOWN = 500 * 1024 * 1024;
@@ -132,6 +133,7 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
     const [selection, setSelection] = createSignal<string[]>([]);
     const [menu, setMenu] = createSignal<{ x: number; y: number; items: () => Node[] }>();
     let own: PaperFileViewRef | undefined;
+    let root!: HTMLDivElement;
 
     const names = createMemo(() => props.node.lists.join("\n"));
     const listing = createMemo(
@@ -180,6 +182,7 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
 
     const ref = (path: string) => listing().ref(path);
     const chosen = () => selection().map(ref).filter((file) => file !== undefined);
+    createEffect(on(() => (props.node.onChoose === null ? "" : JSON.stringify(chosen())), (files) => files && view.act(props.node.onChoose, JSON.parse(files)), { defer: true }));
     const source = () => props.node.lists[0] ?? "";
     /** Its path in the view, if it's in it. */
     const pathOf = (file: Ref) => {
@@ -209,7 +212,7 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
     };
 
     // ---------- the keys that the view itself has no use for ----------
-    const mine = (event: Event) => !event.defaultPrevented && !elsewhere(event.target);
+    const mine = (event: Event) => !event.defaultPrevented && !elsewhere(event.target, root);
     const onKey = (event: KeyboardEvent) => {
         if (!mine(event)) return;
         if (menuKey(event)) return event.preventDefault();
@@ -264,7 +267,7 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
     };
 
     return (
-        <div class="files" onDragStart={() => (view.dragged = chosen())}>
+        <div ref={root} class="files" onDragStart={() => (view.dragged = chosen())}>
             <PaperFileView
                 ref={(made) => (own = made)}
                 aria-label={props.node.label}
@@ -318,9 +321,11 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
 export function Crumbs(props: { view: View; node: Node }) {
     const { view } = props;
     const items = () => props.node.items as { value: string; label: string }[];
+    // Of a long way it's the top and the end, with one step for what's between them
+    const steps = () => (items().length > 4 ? [items()[0], { value: items().at(-3)!.value, label: "…" }, ...items().slice(-2)] : items());
     const go = (value: string) => value !== items().at(-1)?.value && view.act(props.node.onNavigate, value);
     const target = dropTarget(view, () => props.node.onPut, () => [props.node.list], go);
-    const isLast = (at: number) => at === items().length - 1;
+    const isLast = (at: number) => at === steps().length - 1;
     return (
         <div class="crumbs">
             <Show when={items().at(-2)}>
@@ -331,7 +336,7 @@ export function Crumbs(props: { view: View; node: Node }) {
                 )}
             </Show>
             <nav aria-label={props.node.label}>
-                <Index each={items()}>
+                <Index each={steps()}>
                     {(crumb, at) => (
                         <>
                             <Show when={at}>

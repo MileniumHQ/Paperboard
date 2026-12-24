@@ -44,8 +44,14 @@ impl Pen<'_, '_> {
         let Some((last, above)) = own.items.split_last() else { return line.into_any_element() };
         if !narrow {
             let mut steps = Vec::new();
-            for crumb in above {
-                steps.push(self.crumb(own, crumb, false, t::UIGAP, at));
+            // Of a long way it's the top and the end, with one step for what's between them
+            let hidden = if above.len() > 3 { 1..above.len() - 1 } else { 0..0 };
+            for (place, crumb) in above.iter().enumerate() {
+                if hidden.contains(&place) && place + 1 != hidden.end {
+                    continue;
+                }
+                let between = Crumb { value: crumb.value.clone(), label: "…".into() };
+                steps.push(self.crumb(own, if hidden.contains(&place) { &between } else { crumb }, false, t::UIGAP, at));
                 steps.push(icon("chevron_right", t::ICON_SIZE_SMALL).text_color(self.theme.text_faint).into_any_element());
             }
             return line.children(steps).child(self.crumb(own, last, true, t::UIGAP, at)).into_any_element();
@@ -87,10 +93,9 @@ impl Pen<'_, '_> {
         let takes = Takes { on: &own.on_put, folder: &crumb.value, list: Some(&own.list), moves: vec![own.list.clone()] };
         let step = self.takes(step, takes);
         if last {
-            return step.max_w_full().into_any_element();
+            return step.flex_shrink(2.).into_any_element();
         }
-        // The way gives way from the top down, and where someone is stays whole longest
-        let step = step.flex_shrink(100.).max_w(px(t::SIZE_FIELD_WIDE)).text_color(theme.text_muted).cursor_pointer();
+        let step = step.max_w(px(t::SIZE_FIELD)).text_color(theme.text_muted).cursor_pointer();
         let (stop, act, on, value) = (self.stop(at), self.act.clone(), own.on_navigate.clone(), crumb.value.clone());
         let (hold, held) =
             ((self.act.clone(), on.clone(), value.clone()), self.window.use_keyed_state(at.child("held").id(), self.cx, |_, _| None::<Task<()>>));

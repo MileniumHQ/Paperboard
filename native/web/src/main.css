@@ -134,6 +134,13 @@
     border-radius: var(--paper-border-radius);
 }
 
+/* What fills a dialog */
+.fill {
+    display: flex;
+    flex-direction: column;
+    height: min(var(--paper-size-panel-height-wide), 60dvh);
+}
+
 /* A file view, and the way to its folder */
 .files {
     display: flex;
@@ -156,11 +163,10 @@
     overflow: hidden;
 }
 
-/* The way gives way from the top down, and where someone is stays whole longest */
 .crumbs nav button {
     flex: 0 1 auto;
     min-width: 0;
-    max-width: var(--paper-size-field-wide);
+    max-width: var(--paper-size-field);
 }
 
 .crumbs nav button > span {
@@ -174,7 +180,7 @@
 }
 
 .crumbs nav button:last-of-type {
-    flex-shrink: 0;
+    flex-shrink: 2;
     max-width: 100%;
 }
 

@@ -173,6 +173,8 @@ pub struct FileView {
     /// They aren't what the listing says anymore.
     stale: bool,
     chosen: HashSet<Key>,
+    /// Those that the panel knows of.
+    said: Vec<FileRef>,
     /// The one that the keys go on from, and the other end of what Shift chooses.
     lead: Option<Key>,
     anchor: Option<Key>,
@@ -234,6 +236,7 @@ impl FileView {
             items: Vec::new(),
             stale: true,
             chosen: HashSet::new(),
+            said: Vec::new(),
             lead: None,
             anchor: None,
             waiting: (!own.chosen.is_empty()).then(|| (own.chosen.clone(), own.renaming)),
@@ -347,6 +350,20 @@ impl FileView {
 
     /// Takes in what changed. The order is only worked out here, once a frame at most.
     pub fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.take_in(window, cx);
+        if self.own.on_choose.is_none() {
+            return;
+        }
+        let refs = self.refs();
+        if refs != self.said {
+            self.said.clone_from(&refs);
+            let (act, on) = (self.act.clone(), self.own.on_choose.clone());
+            // Later, as it's being drawn
+            cx.defer(move |cx| act.send(&on, json!(refs), cx));
+        }
+    }
+
+    fn take_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.stale) {
             self.items = self.shown.listed(self.own.sort, self.is_tree());
             let there: HashSet<&Key> = self.items.iter().map(|item| &item.key).collect();

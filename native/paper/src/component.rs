@@ -46,7 +46,7 @@ macro_rules! components {
 components! {
     PaperFlex, PaperCard, PaperSeparator, PaperText, PaperIcon, PaperBadge, PaperLoader,
     PaperEmptyState, PaperButton, PaperToggle, PaperInput, PaperList, PaperListItem,
-    PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuHeader,
+    PaperListAction, PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuHeader,
     PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader, PaperPageHeader, PaperGrid,
     PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
@@ -477,6 +477,14 @@ props! {
         /// Controls at the end of the row.
         actions: Vec<Node>,
     }
+    /// A row that does something instead of being chosen, such as to add one to the list.
+    PaperListAction {
+        key: String,
+        icon: String,
+        disabled: bool,
+        on_click: Action,
+        children: String,
+    }
     PaperListLabel {
         children: String,
     }
@@ -520,6 +528,8 @@ props! {
         renaming: bool,
         /// Sent with a `FileSort`.
         on_sort: Action,
+        /// Sent with the `FileRef`s that are chosen, when they're others.
+        on_choose: Action,
         /// Sent with a `FileRef`, at Enter or a double click, and for a file at Space.
         on_open: Action,
         /// Sent with a `FileNamed`.
@@ -550,6 +560,8 @@ props! {
         title: String,
         icon: String,
         size: ModalSize,
+        /// What's in it reaches its edges, and scrolls by itself.
+        fill: bool,
         on_close: Action,
         children: Vec<Node>,
         footer: Vec<Node>,

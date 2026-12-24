@@ -288,7 +288,8 @@ impl Pen<'_, '_> {
             Node::PaperToggle(toggle) => self.toggle(toggle, at),
             Node::PaperInput(input) => self.input(input, at),
             Node::PaperList(list) => self.list(list, at),
-            Node::PaperListItem(item) => self.list_item(item, &PaperList::default(), at),
+            Node::PaperListItem(item) => self.list_item(item, &PaperList::default(), false, at),
+            Node::PaperListAction(action) => self.list_action(action, &PaperList::default(), at),
             Node::PaperListLabel(label) => self.list_label(label),
             Node::PaperModal(modal) => self.modal(modal, at),
             Node::PaperContextMenu(menu) => self.menu(menu, at),
@@ -1062,7 +1063,8 @@ impl Pen<'_, '_> {
         let scroll = list.scrollable.then(|| self.scroll(at));
         let children: Vec<AnyElement> = self.within(scroll.as_ref(), |own| {
             let draw = |(place, node): (usize, &Node)| match node {
-                Node::PaperListItem(item) => own.list_item(item, list, at.child(&item.value)),
+                Node::PaperListItem(item) => own.list_item(item, list, false, at.child(&item.value)),
+                Node::PaperListAction(action) => own.list_action(action, list, at.child(&action.key)),
                 node => own.node(node, at.child(place)),
             };
             list.children.iter().enumerate().map(draw).collect()
@@ -1087,6 +1089,8 @@ impl Pen<'_, '_> {
             .map(|own| if across { own.flex_row().items_stretch() } else { own.flex_col() })
             .map(|own| match (across, list.full_width || list.standalone || alone) {
                 (true, _) | (_, true) => own.w_full(),
+                // As wide as its longest one, so that no language cuts one off
+                _ if menu => own.flex_none().min_w(px(t::SIZE_SIDEBAR)).max_w(px(t::SIZE_SIDEBAR * 1.5)),
                 _ => own.w(px(t::SIZE_SIDEBAR)),
             })
             .when(!across && !list.standalone && !list.flex, |own| own.h_full())
@@ -1112,12 +1116,23 @@ impl Pen<'_, '_> {
             .into_any_element()
     }
 
-    fn list_item(&mut self, item: &PaperListItem, list: &PaperList, at: Place) -> AnyElement {
+    fn list_action(&mut self, action: &PaperListAction, list: &PaperList, at: Place) -> AnyElement {
+        let (value, icon, children) = (action.key.clone(), action.icon.clone(), action.children.clone());
+        let row = PaperListItem { value, icon, children, disabled: action.disabled, on_click: action.on_click.clone(), ..Default::default() };
+        self.list_item(&row, list, true, at)
+    }
+
+    /// One that `acts` isn't chosen, and opens no page.
+    fn list_item(&mut self, item: &PaperListItem, list: &PaperList, acts: bool, at: Place) -> AnyElement {
         let theme = self.theme;
         let (menu, across) = (list.variant == ListVariant::Menu, list.direction == Direction::Horizontal);
-        let selected = !list.value.is_empty() && list.value == item.value;
+        let selected = !acts && !list.value.is_empty() && list.value == item.value;
         // The card's corners aren't cut from what's in it
-        let is_own = |node: Option<&Node>| matches!(node, Some(Node::PaperListItem(own)) if own.value == item.value);
+        let is_own = |node: Option<&Node>| match node {
+            Some(Node::PaperListItem(own)) => !acts && own.value == item.value,
+            Some(Node::PaperListAction(own)) => acts && own.key == item.value,
+            _ => false,
+        };
         let (first, last) = (is_own(list.children.first()), is_own(list.children.last()));
         let corner = px(t::BORDER_RADIUS - 1.);
         let actions = self.nodes(&item.actions, at.child("actions"));
@@ -1151,7 +1166,8 @@ impl Pen<'_, '_> {
             self.button(&close, at.child("close"))
         });
         let closes = close.is_some();
-        let (act, on_click, on_change, value) = (self.act.clone(), item.on_click.clone(), list.on_value_change.clone(), item.value.clone());
+        let on_change = if acts { Action::default() } else { list.on_value_change.clone() };
+        let (act, on_click, value) = (self.act.clone(), item.on_click.clone(), item.value.clone());
         let chooses = !item.disabled && (!on_click.is_none() || !on_change.is_none());
         let words = SharedString::from(&item.children);
         let (all_around, sides) = match (menu, list.compact, closes) {
@@ -1163,9 +1179,9 @@ impl Pen<'_, '_> {
         };
         let line = div()
             .id(at.id())
-            .role(Role::ListItem)
+            .role(if acts { Role::Button } else { Role::ListItem })
             .aria_label(words.clone())
-            .aria_selected(selected)
+            .when(!acts, |own| own.aria_selected(selected))
             .relative()
             .flex()
             .flex_none()
@@ -1230,7 +1246,7 @@ impl Pen<'_, '_> {
         if !chooses {
             return line.into_any_element();
         }
-        let (stop, opens) = (self.stop(at), self.pages.clone());
+        let (stop, opens) = (self.stop(at), self.pages.clone().filter(|_| !acts));
         let line = line
             .cursor_pointer()
             .map(|own| stop.on(own))
@@ -1262,7 +1278,7 @@ impl Pen<'_, '_> {
                 )
             }
         };
-        if list.on_reorder.is_none() {
+        if acts || list.on_reorder.is_none() {
             return line.into_any_element();
         }
         let dragged = Dragged { value: item.value.clone(), words, icon: item.icon.clone().into() };
@@ -1305,7 +1321,7 @@ impl Pen<'_, '_> {
         self.tabs = true;
         self.hints = !self.menu;
         let scroll = self.scroll(at);
-        let children = self.within(Some(&scroll), |own| own.nodes(&modal.children, at));
+        let children = self.within((!modal.fill).then_some(&scroll), |own| own.nodes(&modal.children, at));
         let footer = self.nodes(&modal.footer, at.child("footer"));
         let (act, on) = (self.act.clone(), modal.on_close.clone());
         let close = PaperButton {
@@ -1331,17 +1347,11 @@ impl Pen<'_, '_> {
             .child(div().flex_1().min_w_0().truncate().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::BOLD).child(SharedString::from(&modal.title)))
             .child(self.button(&close, at.child("close")));
         self.tabs = false;
-        let body = div()
-            .id("body")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .gap(px(t::UIGAP))
-            .p(px(t::UIGAP_DOUBLE))
-            .track_scroll(&scroll)
-            .overflow_y_scroll()
-            .children(children);
+        let body = div().id("body").flex().flex_col().flex_1().min_h_0().children(children);
+        let body = match modal.fill {
+            true => body,
+            false => body.gap(px(t::UIGAP)).p(px(t::UIGAP_DOUBLE)).track_scroll(&scroll).overflow_y_scroll(),
+        };
         let width = match modal.size {
             ModalSize::Small => t::SIZE_PANEL_SMALL,
             ModalSize::Medium => t::SIZE_PANEL_MEDIUM,
@@ -1364,6 +1374,7 @@ impl Pen<'_, '_> {
             .flex_col()
             .w_full()
             .max_w(px(width))
+            .when(modal.fill, |own| own.h(px(t::SIZE_PANEL_HEIGHT_WIDE)))
             .max_h(relative(0.85))
             .overflow_hidden()
             .rounded(px(t::BORDER_RADIUS))
