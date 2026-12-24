@@ -1,12 +1,16 @@
 //! The Drive panel: the files of every computer, the same in every window.
 mod folder;
 mod found;
+mod guard;
+mod guarding;
 mod host;
 mod kept;
 mod listing;
 mod moving;
 mod own;
+mod past;
 mod problem;
+mod saved;
 mod small;
 mod window;
 mod words;
@@ -20,7 +24,7 @@ use std::{
 };
 
 use paper::{
-    FileKind, FileNamed, FileRef, FileSort, FileSortKey, FilesOffered, FilesPut, ToastVariant, ViewMessage,
+    BackupAt, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FilesOffered, FilesPut, ToastVariant, ViewMessage,
     everywhere::{Asked, Asker, Everywhere, News, key, place_of},
     lang::Strings,
     panel::{Event, Panel},
@@ -33,8 +37,8 @@ use tokio::sync::mpsc;
 use crate::{
     folder::{Taken, outermost, split},
     own::{Own, Ticket},
-    window::{Act, Back, Clip, Dialog, Finding, Liking, Then, Window, place_in, settled},
-    words::{Brought, Change, FILE, State, TRASH, To, What, ZIP},
+    window::{Act, Back, Clip, Dialog, Finding, Liking, Past, Then, Window, place_in, settled},
+    words::{Brought, Change, FILE, Guarding, State, TRASH, To, WAS, WAS_ZIP, What, ZIP, in_past},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -150,7 +154,15 @@ impl Drive {
         for (view, then) in self.all.undone() {
             self.undone(view, then);
         }
+        for (view, window) in &self.windows {
+            self.all.look(&self.panel, *view, window.looks());
+        }
+        self.own.hears(&self.panel, self.all.looks());
         self.all.own_is(&self.panel, self.own.state());
+        for (look, seen) in self.own.guard.versions() {
+            self.all.seen_is(&self.panel, look.clone(), seen.clone());
+        }
+        self.panel.keep_running(self.own.guard.has_work());
         let computers = self.all.computers();
         for computer in computers.iter().filter(|own| own.away.is_none()) {
             let pulled = &computer.state.pulled;
@@ -182,12 +194,16 @@ impl Drive {
         let Some(window) = self.windows.get_mut(&view) else { return };
         // Whatever is chosen in a menu closes it
         window.menu = None;
+        if window.past.is_some() && self.act_in_past(view, &act, &value) {
+            return;
+        }
+        let Some(window) = self.windows.get_mut(&view) else { return };
         // Once they're chosen, what's chosen is up to whoever uses the window
         (window.chosen, window.renaming) = (Vec::new(), false);
         let (place, folder) = (window.liking.place.clone(), window.folder().to_string());
         let (computer, id) = place_of(&place);
         match act {
-            Act::Show => (window.liking.place, window.finding) = (read(value), None),
+            Act::Show => (window.liking.place, window.finding, window.past) = (read(value), None, None),
             Act::AskLink => window.ask_link(self.all.computers()),
             Act::Go | Act::Up => {
                 let to: String = if act == Act::Up { split(&folder).0.into() } else { read(value) };
@@ -385,8 +401,149 @@ impl Drive {
                 }
             }
             Act::CloseMenu => {}
+            Act::AskGuard(at) => {
+                let (place, path) = match at {
+                    Some(at) => at,
+                    None => first(value).map(|file| (place_in(&file.list), file.path)).unwrap_or_default(),
+                };
+                window.ask_guard(self.all.computers(), place, path);
+            }
+            Act::Every | Act::Kept | Act::KeptIn => {
+                let Some(Dialog::Guard { place, path, every_hours, keep, at }) = window.dialogs.front_mut() else { return };
+                let value: String = read(value);
+                let what = match act {
+                    Act::Every => {
+                        *every_hours = value.parse().unwrap_or(*every_hours);
+                        Guarding::Every(*every_hours)
+                    }
+                    Act::Kept => {
+                        *keep = value.parse().unwrap_or(*keep);
+                        Guarding::Keep(*keep)
+                    }
+                    _ => {
+                        at.clone_from(&value);
+                        Guarding::At(value)
+                    }
+                };
+                // One that's backed up already is changed right away
+                if let Some(own) = guarding::guarded(self.all.computers(), place, path) {
+                    let (computer, id) = (place_of(place).0.to_string(), own.id.clone());
+                    self.change(view, &computer, "failed.guard", To::Change { id, what }, Then::Changed);
+                }
+            }
+            Act::Folder(place, folder) => window.go(place, folder, Vec::new()),
+            Act::Guard => {
+                let Some(Dialog::Guard { place, path, every_hours, keep, at }) = window.dialogs.pop_front() else { return };
+                let (computer, id) = place_of(&place);
+                let name = window.name_of(self.all.computers(), &place, &path);
+                let to = To::Guard { place: id.into(), path, every_hours, keep, at };
+                self.change(view, computer, "failed.guard", to, Then::Guarded { name });
+            }
+            Act::Change(computer, id, what) => {
+                let own = self.all.computers().iter().find(|own| own.info.id == computer).and_then(|own| own.state.guarded.iter().find(|own| own.id == id));
+                let then = match own.filter(|_| what == Guarding::Stop) {
+                    Some(own) => {
+                        window.dialogs.retain(|own| !matches!(own, Dialog::Guard { .. }));
+                        Then::Stopped { name: window.name_of(self.all.computers(), &key(&computer, &own.place), &own.path) }
+                    }
+                    None => Then::Nothing,
+                };
+                window.dialogs.retain(|own| !matches!(own, Dialog::Forget { .. }));
+                self.change(view, &computer, "failed.guard", To::Change { id, what }, then);
+            }
+            Act::AskForget(computer, id) => window.dialogs.push_back(Dialog::Forget { computer, id }),
+            Act::Versions(at) => {
+                let at = match at {
+                    Some(at) => at,
+                    None => first(value).map(|file| (place_in(&file.list), file.path)).unwrap_or_default(),
+                };
+                window.dialogs.clear();
+                window.look_back(self.all.computers(), &at.0, &at.1);
+            }
+            Act::VersionsOf(at) => {
+                let (computer, target) = place_of(&at);
+                window.dialogs.clear();
+                window.past = Some(Past { computer: computer.into(), target: target.into(), ..Default::default() });
+            }
+            // These are for a window that looks back
+            Act::At | Act::Choose | Act::Restore | Act::AskRemove(_) | Act::Remove => {}
             Act::CloseDialog => drop(window.dialogs.pop_front()),
         }
+    }
+
+    /// What's done where a folder is shown as it was. Returns false for what's the same everywhere.
+    fn act_in_past(&mut self, view: u64, act: &Act, value: &Value) -> bool {
+        let computers = self.all.computers();
+        let Some(window) = self.windows.get_mut(&view) else { return true };
+        let shown = window.version(computers);
+        let Some(past) = &mut window.past else { return false };
+        match act {
+            Act::At => {
+                let at: String = read(value.clone());
+                if at.is_empty() {
+                    let (computer, target) = (past.computer.clone(), past.target.clone());
+                    let own = computers.iter().find(|own| own.info.id == computer).and_then(|own| own.state.guarded.iter().find(|own| own.id == target));
+                    match own {
+                        Some(own) => {
+                            let inside = past.folder.clone();
+                            window.go(key(&computer, &own.place), [own.path.as_str(), &inside].join("/").trim_matches('/').into(), Vec::new());
+                        }
+                        None => window.past = None,
+                    }
+                } else {
+                    // Those that were there too stay chosen
+                    window.chosen = std::mem::take(&mut past.chosen);
+                    past.at = Some(at);
+                }
+            }
+            Act::Go | Act::Up => {
+                past.folder = if *act == Act::Up { split(&past.folder).0.into() } else { read(value.clone()) };
+                past.chosen.clear();
+            }
+            Act::Open => {
+                if let Some(file) = first(value.clone()).filter(|file| file.kind == FileKind::Folder) {
+                    (past.folder, past.chosen) = (file.path, Vec::new());
+                }
+            }
+            Act::Choose => past.chosen = files(value.clone()).into_iter().map(|file| file.path).collect(),
+            Act::Download => {
+                let (Some((at, _)), files) = (shown, files(value.clone())) else { return true };
+                let file = match files.as_slice() {
+                    [] => return true,
+                    [file] if file.kind == FileKind::File => format!("{}/{}", in_past(WAS, &at), file.path),
+                    files => format!("{}/{}", in_past(WAS_ZIP, &at), json!(paths(files))),
+                };
+                self.panel.say(view, &ViewMessage::Save { file: key(&past.computer, &file) });
+            }
+            Act::Restore => {
+                let Some((at, own)) = shown else { return true };
+                let (computer, place, top) = (past.computer.clone(), own.place.clone(), own.path.clone());
+                // From a menu they're said, and beside the files they're those that are chosen
+                let chosen = if value.is_null() { past.chosen.clone() } else { paths(&files(value.clone())) };
+                let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
+                for path in outermost(&chosen) {
+                    folders.entry(split(path).0.into()).or_default().push(path.into());
+                }
+                if folders.is_empty() {
+                    folders.insert(past.folder.clone(), Vec::new());
+                }
+                for (was_in, paths) in folders {
+                    let folder = [top.as_str(), &was_in].join("/").trim_matches('/').to_string();
+                    let to = To::Bring { place: place.clone(), folder, what: What::Was { at: at.clone(), folder: was_in, paths }, taken: None };
+                    self.change(view, &computer, "failed.restore", to.clone(), Then::Brought { computer: computer.clone(), to });
+                }
+            }
+            Act::AskRemove(at) => window.dialogs.push_back(Dialog::Remove { at: at.clone() }),
+            Act::Remove => {
+                let Some(Dialog::Remove { at }) = window.dialogs.pop_front() else { return true };
+                let (computer, target) = (past.computer.clone(), past.target.clone());
+                let (place, id) = place_of(&at);
+                let to = To::RemoveBackup(BackupAt { place: place.into(), target: Some(target), id: id.into() });
+                self.change(view, &computer, "failed.remove", to, Then::Nothing);
+            }
+            _ => return false,
+        }
+        true
     }
 
     fn trash(&mut self, view: u64, files: Vec<FileRef>) {
@@ -437,6 +594,15 @@ impl Drive {
     fn undone(&mut self, view: u64, then: Then) {
         match then {
             Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer }),
+            Then::Changed => {
+                if let Some(window) = self.windows.get_mut(&view)
+                    && let Some(Dialog::Guard { place, path, .. }) = window.dialogs.front()
+                {
+                    let (place, path) = (place.clone(), path.clone());
+                    window.dialogs.pop_front();
+                    window.ask_guard(self.all.computers(), place, path);
+                }
+            }
             // The originals are still there, so it's a copy
             Then::Left { computer, to: To::Bring { place, .. }, paths, back: true } => {
                 if let Some(window) = self.windows.get_mut(&view) {
@@ -486,7 +652,7 @@ impl Drive {
         }
         let Some(window) = self.windows.get_mut(&view) else { return };
         match then {
-            Then::Nothing => {}
+            Then::Nothing | Then::Changed => {}
             Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer }),
             Then::Made { place } => {
                 let path: String = read(said);
@@ -523,6 +689,14 @@ impl Drive {
                 };
                 self.panel.say(view, &ViewMessage::Toast { title, message, variant: ToastVariant::Success });
             }
+            Then::Guarded { name } => {
+                let title = WORDS.get(&window.lang, "guard.begun", &[("name", &name)]);
+                self.panel.say(view, &ViewMessage::Toast { title, message: String::new(), variant: ToastVariant::Success });
+            }
+            Then::Stopped { name } => {
+                let title = WORDS.get(&window.lang, "guard.stopped", &[("name", &name)]);
+                self.panel.say(view, &ViewMessage::Toast { title, message: window.say("guard.stoppedNote"), variant: ToastVariant::Success });
+            }
             Then::Ejected { name } => {
                 let title = WORDS.get(&window.lang, "places.ejected", &[("name", &name)]);
                 self.panel.say(view, &ViewMessage::Toast { title, message: String::new(), variant: ToastVariant::Success });
@@ -541,7 +715,13 @@ impl Drive {
             }
             Then::Brought { computer, to } => match serde_json::from_value(said) {
                 Ok(Brought::Taken(names)) => window.dialogs.push_back(Dialog::Taken { computer, to, names }),
-                Ok(Brought::Here { paths, .. }) => window.keep(back(computer, to, paths)),
+                Ok(Brought::Here { paths, .. }) => {
+                    // They're chosen where they are again
+                    if let (Some(_), To::Bring { place, folder, what: What::Was { .. }, .. }) = (&window.past, &to) {
+                        window.go(key(&computer, place), folder.clone(), paths.clone());
+                    }
+                    window.keep(back(computer, to, paths));
+                }
                 Ok(Brought::Not) => {}
                 Err(error) => eprintln!("not how bringing files goes: {error}"),
             },

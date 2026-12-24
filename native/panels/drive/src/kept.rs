@@ -1,18 +1,9 @@
 //! Files that something is kept of, as v0.5 keeps it: those that were opened last, and those with a star.
-use std::{
-    collections::HashSet,
-    path::PathBuf,
-    sync::{Mutex, PoisonError},
-    time::SystemTime,
-};
+use std::{collections::HashSet, path::PathBuf, time::SystemTime};
 
-use paper::store;
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    folder::milliseconds,
-    problem::{Result, problem},
-};
+use crate::{folder::milliseconds, problem::Result, saved::Saved};
 
 /// How many of the last ones are kept.
 const LAST: usize = 100;
@@ -44,59 +35,37 @@ impl Entry {
 }
 
 /// The last one is first.
-pub struct Kept {
-    file: PathBuf,
-    /// `None` until it could be read. It's never saved over before that.
-    all: Mutex<Option<Vec<Entry>>>,
-}
+pub struct Kept(Saved<Entry>);
 
 /// What comes after `top` when this is `top` or in it.
-fn under<'a>(path: &'a str, top: &str) -> Option<&'a str> {
+pub fn under<'a>(path: &'a str, top: &str) -> Option<&'a str> {
     path.strip_prefix(top).filter(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 impl Kept {
     pub fn new(file: PathBuf) -> Self {
-        Self { file, all: Mutex::new(None) }
+        Self(Saved::new(file))
     }
 
     /// The same for one that can be done without, so one that can't be read begins anew.
     pub fn or_none(file: PathBuf) -> Self {
         let own = Self::new(file);
         if let Err(why) = own.all() {
-            eprintln!("{} begins anew: {}", own.file.display(), why.say("en"));
-            *own.all.lock().unwrap_or_else(PoisonError::into_inner) = Some(Vec::new());
+            eprintln!("{} begins anew: {}", own.0.file().display(), why.say("en"));
+            own.0.begin_anew();
         }
         own
     }
 
-    fn with<T>(&self, use_it: impl FnOnce(&mut Vec<Entry>) -> Result<T>) -> Result<T> {
-        let mut all = self.all.lock().unwrap_or_else(PoisonError::into_inner);
-        let all = match &mut *all {
-            Some(all) => all,
-            none => {
-                let read = store::load(&self.file).map_err(|error| problem("keptUnreadable").with("file", self.file.display()).with("error", error))?;
-                none.insert(read.unwrap_or_default())
-            }
-        };
-        use_it(all)
-    }
-
     pub fn all(&self) -> Result<Vec<Entry>> {
-        self.with(|all| Ok(all.clone()))
+        self.0.all()
     }
 
     fn change(&self, how: impl FnOnce(&mut Vec<Entry>)) -> Result<()> {
-        self.with(|all| {
-            let mut new = all.clone();
-            how(&mut new);
+        self.0.change(|all| {
+            how(all);
             let mut seen = HashSet::new();
-            new.retain(|own| seen.insert((own.place.clone(), own.path.clone(), own.trash.as_ref().map(|trash| trash.id.clone()))));
-            if new != *all {
-                store::save(&self.file, &new)?;
-                *all = new;
-            }
-            Ok(())
+            all.retain(|own| seen.insert((own.place.clone(), own.path.clone(), own.trash.as_ref().map(|trash| trash.id.clone()))));
         })
     }
 
@@ -173,7 +142,7 @@ impl Kept {
 /// What's kept follows what was done, which is done either way.
 pub fn follows(went: Result<()>) {
     if let Err(why) = went {
-        eprintln!("a star stays where its file was: {}", why.say("en"));
+        eprintln!("what's kept of a file stays where that was: {}", why.say("en"));
     }
 }
 

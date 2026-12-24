@@ -130,6 +130,90 @@
         },
         "deleteBody": "This can't be undone."
     },
+    "guard": {
+        "menu": "Back Up…",
+        "menuOf": "Back Up “{name}”",
+        "again": "Back Up Again…",
+        "change": "Backup Settings…",
+        "title": "Back up “{name}”",
+        "titleOf": "Backups of “{name}”",
+        "about": "Only what changed is copied each time. You can look at any earlier version, and put back what you need.",
+        "aFolder": "A folder",
+        "keptIn": "Kept in",
+        // {name} is a disk that's unplugged, or a computer
+        "keptAway": "{name}, not here right now",
+        "keptHere": "If this computer breaks, these backups go with it. A USB drive is safer.",
+        "howOften": "How often",
+        "everyHour": "Every hour",
+        "everyHours": {
+            "other": "Every {count} hours"
+        },
+        "everyDay": "Every day",
+        "everyWeek": "Every week",
+        "keep": "Keep",
+        "keepNote": "Older ones are removed, except for those made with Back Up Now.",
+        "newest": {
+            "other": "The newest {count}"
+        },
+        "begin": "Back Up",
+        "now": "Back Up Now",
+        "stop": "Stop Backing Up",
+        "begun": "“{name}” is being backed up",
+        "stopped": "“{name}” isn't backed up anymore",
+        "stoppedNote": "Its earlier versions are still under Backups.",
+        "going": "Backing up…",
+        "goingFar": "Backing up… {percent}%",
+        "lastFailed": "The last backup failed: {error}",
+        // {when} is a time, such as "today at 9:41 AM"
+        "last": "Last backed up {when}",
+        "lastWithout": {
+            "one": "Last backed up {when}, without {count} file that can't be read",
+            "other": "Last backed up {when}, without {count} files that can't be read"
+        },
+        "next": "Next {when}",
+        "nextSoon": "The next one is about to start",
+        "waits": "Goes on once “{name}” is here",
+        "noMore": "Not backed up anymore"
+    },
+    "backups": {
+        "title": "Backups",
+        "empty": "Nothing is backed up yet",
+        "emptyNote": "Any folder can be: choose Back Up in its menu.",
+        // under the title in the sidebar
+        "failed": "A backup failed",
+        "unreadable": "What's backed up on {computer} can't be read",
+        "open": "Show Folder",
+        "forget": "Remove All Backups…",
+        "forgetTitle": "Remove all backups of “{name}”?",
+        "forgetBody": "Anything that's only in these backups is lost. This can't be undone."
+    },
+    "versions": {
+        "menu": "Earlier Versions",
+        "title": "Earlier versions",
+        // goes back to the folder as it is
+        "now": "Back to “{name}”",
+        // above files. {when} is a time, such as "today at 9:41 AM"
+        "asOf": "As it was {when}",
+        "reading": "Reading the backups",
+        "none": "No backups yet",
+        "noneNote": "This folder isn't backed up.",
+        "unread": "The backups can't be shown",
+        "nothingThen": "Nothing was here then",
+        "nothingNew": "Nothing new",
+        // {size} is already written out, such as "4 MB"
+        "added": "{size} new",
+        "byHand": "Backed up by you",
+        "damaged": "Damaged",
+        // read out for a file, beside it
+        "deleted": "Deleted since",
+        "changed": "Changed since",
+        "restore": "Put Back",
+        "restoreAll": "Put Back All",
+        "remove": "Remove…",
+        "removeTitle": "Remove this backup?",
+        "removeBody": "Anything that's only in this backup is lost. This can't be undone.",
+        "removeNow": "Remove"
+    },
     "taken": {
         "titleNamed": "“{name}” is already there",
         "title": {
@@ -147,15 +231,20 @@
         "copying": "Copying {what}",
         "moving": "Moving {what}",
         "uploading": "Uploading {what}",
+        "restoring": "Putting back {what}",
         "copyingFailed": "Couldn't copy {what}",
         "movingFailed": "Couldn't move {what}",
         "uploadingFailed": "Couldn't upload {what}",
+        "restoringFailed": "Couldn't put back {what}",
         // both are written out, such as "12 GB"
         "ofTotal": "{done} of {total}",
         "dismiss": "Dismiss"
     },
     "failed": {
         // the title of a notice that says why
+        "guard": "Couldn't change how it's backed up",
+        "restore": "Couldn't put it back",
+        "remove": "Couldn't remove it",
         "open": "Couldn't open it",
         "star": "Couldn't change its star",
         "make": "Couldn't make a folder",
@@ -174,6 +263,13 @@
         "eject": "Couldn't eject it"
     },
     "errors": {
+        "notGuarded": "That folder isn't backed up.",
+        "guardedAlready": "That folder is backed up already.",
+        "stillGuarded": "That folder is still backed up. Stop that first.",
+        "goneNow": "“{name}” isn't there anymore.",
+        "emptyNow": "“{name}” is empty, so it wasn't backed up.",
+        "notPruned": "It was backed up, but older backups weren't removed: {error}",
+        "nothingThen": "There's nothing to put back here.",
         "notFolder": "“{name}” isn't a folder.",
         "notPath": "“{name}” isn't a path in the drive.",
         "emptyName": "A name can't be empty.",

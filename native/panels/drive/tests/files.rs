@@ -1,8 +1,10 @@
 //! Files on two computers, with this test as the windows.
 #![cfg(unix)]
+mod common;
+
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering::Relaxed},
@@ -11,60 +13,10 @@ use std::{
     time::Duration,
 };
 
+use common::*;
 use paper::{FileKind, FileNamed, FileRef, FilesPut};
 use serde_json::{Value, json};
 use testkit::{Computer, Window, pair};
-
-const PROGRAM: &str = env!("CARGO_BIN_EXE_drive");
-
-fn root(computer: &Computer) -> PathBuf {
-    computer.dir.path().join("files/dev.paperboard.drive/files")
-}
-
-fn view(window: &Window) -> Value {
-    window.all("PaperFileView").first().cloned().unwrap_or_default()
-}
-
-fn act(window: &Window, handler: &str, value: impl serde::Serialize) {
-    window.act("PaperFileView", |_| true, handler, json!(value));
-}
-
-fn list(window: &Window) -> String {
-    view(window)["lists"][0].as_str().unwrap_or_default().into()
-}
-
-fn file(window: &Window, path: &str) -> FileRef {
-    FileRef { list: list(window), path: path.into(), kind: FileKind::File }
-}
-
-/// Lists the folder that's shown, for as long as the test runs.
-fn follow(window: &mut Window) -> u32 {
-    let (list, folder) = (list(window), view(window)["folder"].as_str().unwrap_or_default().to_string());
-    window.fetch(&format!("{list}/{folder}"))
-}
-
-async fn lists(window: &mut Window, stream: u32, paths: &[&str]) {
-    window.until(|own| own.files[&stream].rows().is_some_and(|rows| rows.iter().map(|row| &row.path).eq(paths))).await;
-}
-
-async fn shows(window: &mut Window, words: &str) {
-    window.until(|own| own.shown.to_string().contains(words)).await;
-}
-
-/// Goes to Drive's own files on a computer: the one it's on is the first.
-async fn go_to(window: &mut Window, computer: usize) {
-    let own =
-        |window: &Window| window.all("PaperListItem").into_iter().map(|item| item["value"].clone()).filter(|value| value.as_str().unwrap().ends_with("/drive"));
-    window.until(|window| own(window).count() > computer).await;
-    let place = own(window).nth(computer).unwrap();
-    window.act("PaperList", |list| list["key"] == json!("places"), "onValueChange", place.clone());
-    let id = place.as_str().unwrap().split('/').next().unwrap().to_string();
-    window.until(|own| list(own).starts_with(&id)).await;
-}
-
-fn content(path: impl AsRef<Path>) -> Vec<u8> {
-    fs::read(path).unwrap_or_default()
-}
 
 #[tokio::test]
 async fn a_folder_is_followed_and_what_is_done_in_it_can_be_taken_back() {

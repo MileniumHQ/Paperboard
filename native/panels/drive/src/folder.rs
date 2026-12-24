@@ -83,7 +83,7 @@ fn is_part(name: &str) -> bool {
     id.is_some_and(|id| id.len() == 24 && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
 }
 
-fn is_hidden(name: &str) -> bool {
+pub fn is_hidden(name: &str) -> bool {
     name == TRASH || is_part(name)
 }
 

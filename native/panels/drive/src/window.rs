@@ -12,9 +12,11 @@ use crate::{
     WORDS,
     folder::{Taken, short, split},
     found::Search,
-    words::{Effect, FILE, HOST, Job, Kind, LIST, OWN, Place, RECENT, SEARCH, STARRED, State, TRASH, To},
+    words::{Effect, FILE, GUARDED, Guarding, HOST, Job, Kind, LIST, OLD, OWN, Place, RECENT, SEARCH, STARRED, State, TRASH, To},
 };
 
+/// What the window shows for the folders that are backed up, instead of a place.
+pub const BACKUPS: &str = "backups";
 /// How many things can be taken back.
 const KEPT: usize = 50;
 
@@ -85,6 +87,30 @@ pub enum Act {
     /// Asks whether to delete these of the trash for good. All of it when there are none.
     AskEmpty,
     CloseDialog,
+    /// Shows this folder of a place.
+    Folder(String, String),
+    /// Asks how to back up a folder: this one of a place, or the one that's the value.
+    AskGuard(Option<(String, String)>),
+    /// What's chosen for that is the value: how often in hours, how many are kept, and where.
+    Every,
+    Kept,
+    KeptIn,
+    Guard,
+    /// Of a folder that's backed up, on this computer and by its ID.
+    Change(String, String, Guarding),
+    /// Asks whether to remove all its backups.
+    AskForget(String, String),
+    /// Shows a folder as it was: this one of a place, or what's the value.
+    Versions(Option<(String, String)>),
+    /// The same by its computer and ID.
+    VersionsOf(String),
+    /// Shows the version that's the value, or how it is now when that's empty.
+    At,
+    Choose,
+    /// Puts back what's the value, or else what's chosen, or else all of the folder.
+    Restore,
+    AskRemove(String),
+    Remove,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -92,6 +118,10 @@ pub enum Menu {
     Sort,
     /// Of a place.
     Place(String),
+    /// Of a folder that's backed up, by its computer and ID.
+    Guarded(String),
+    /// Of one of its backups, by its place and ID.
+    Version(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -105,6 +135,12 @@ pub enum Dialog {
     Delete { place: String, paths: Vec<String>, why: String },
     /// For good, out of the trash.
     Empty(Vec<FileRef>),
+    /// How a folder is backed up, or is to be.
+    Guard { place: String, path: String, every_hours: u32, keep: u32, at: String },
+    /// All backups of one that's stopped.
+    Forget { computer: String, id: String },
+    /// One backup, by its place and ID.
+    Remove { at: String },
 }
 
 /// What to do in a window once something is done.
@@ -152,6 +188,15 @@ pub enum Then {
     Ejected {
         name: String,
     },
+    /// This folder is backed up from now on, or not anymore.
+    Guarded {
+        name: String,
+    },
+    Stopped {
+        name: String,
+    },
+    /// How a folder is backed up was changed in its dialog.
+    Changed,
     /// These were brought to a place, or their names are taken there.
     Brought {
         computer: String,
@@ -170,7 +215,7 @@ pub struct Clip {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Liking {
-    /// The place that's shown, `TRASH`, `RECENT` or `STARRED`. Empty until someone chooses one.
+    /// The place that's shown, `TRASH`, `RECENT`, `STARRED` or `BACKUPS`. Empty until someone chooses one.
     pub place: String,
     pub mode: FileViewMode,
     /// For files from many folders.
@@ -190,6 +235,18 @@ pub struct Finding {
     pub everywhere: bool,
 }
 
+/// Shows a folder as it was in its backups.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Past {
+    pub computer: String,
+    pub target: String,
+    /// The version, by its place and ID. `None` until it's known which there are.
+    pub at: Option<String>,
+    /// Of what the backup has.
+    pub folder: String,
+    pub chosen: Vec<String>,
+}
+
 /// What takes back something that was done, on which computer.
 pub struct Back {
     pub computer: String,
@@ -202,9 +259,10 @@ pub struct Window {
     pub liking: Liking,
     /// The folder that's open in each place.
     pub folders: HashMap<String, String>,
-    /// By what they're of: `LIST`, `TRASH`, `RECENT`, `STARRED` or `SEARCH`.
+    /// By what they're of: `LIST`, `TRASH`, `RECENT`, `STARRED`, `SEARCH` or `OLD`.
     pub sorts: HashMap<&'static str, FileSort>,
     pub finding: Option<Finding>,
+    pub past: Option<Past>,
     pub chosen: Vec<String>,
     pub renaming: bool,
     pub clip: Option<Clip>,
@@ -218,7 +276,7 @@ pub fn icon(symbol: &str) -> PaperIcon {
     PaperIcon { symbol: symbol.into(), ..Default::default() }
 }
 
-fn row(gap: PaperSpacing, children: Vec<Node>) -> PaperFlex {
+pub fn row(gap: PaperSpacing, children: Vec<Node>) -> PaperFlex {
     PaperFlex { direction: FlexDirection::Row, align: Align::Center, gap, children, ..Default::default() }
 }
 
@@ -251,7 +309,7 @@ fn list_of(computer: &Computer, place: &Place) -> String {
     key(&computer.info.id, &format!("{LIST}/{}", place.id))
 }
 
-fn find<'a>(computers: &'a [Computer], place: &str) -> Option<(&'a Computer, Place)> {
+pub fn find<'a>(computers: &'a [Computer], place: &str) -> Option<(&'a Computer, Place)> {
     let (computer, id) = place_of(place);
     let computer = computers.iter().find(|own| own.info.id == computer)?;
     Some((computer, places_of(computer).into_iter().find(|own| own.id == id)?))
@@ -267,7 +325,7 @@ impl Window {
         WORDS.get(&self.lang, key, &[])
     }
 
-    fn say_of(&self, key: &str, name: &str) -> String {
+    pub fn say_of(&self, key: &str, name: &str) -> String {
         WORDS.get(&self.lang, key, &[("name", &name)])
     }
 
@@ -290,6 +348,8 @@ impl Window {
     /// What's shown.
     fn shows(&self) -> &'static str {
         match self.liking.place.as_str() {
+            _ if self.past.is_some() => OLD,
+            BACKUPS => BACKUPS,
             _ if self.is_searching() => SEARCH,
             TRASH => TRASH,
             RECENT => RECENT,
@@ -314,12 +374,12 @@ impl Window {
     }
 
     /// Whether they're shown as icons or as a list, here.
-    fn mode(&self) -> FileViewMode {
-        if matches!(self.shows(), LIST | TRASH) { self.liking.mode } else { self.liking.found }
+    pub fn mode(&self) -> FileViewMode {
+        if matches!(self.shows(), LIST | TRASH | OLD) { self.liking.mode } else { self.liking.found }
     }
 
     pub fn show_as(&mut self, mode: FileViewMode) {
-        *if matches!(self.shows(), LIST | TRASH) { &mut self.liking.mode } else { &mut self.liking.found } = mode;
+        *if matches!(self.shows(), LIST | TRASH | OLD) { &mut self.liking.mode } else { &mut self.liking.found } = mode;
     }
 
     pub fn folder(&self) -> &str {
@@ -329,11 +389,11 @@ impl Window {
     /// Goes to a folder of a place, with these chosen.
     pub fn go(&mut self, place: String, folder: String, chosen: Vec<String>) {
         self.folders.insert(place.clone(), folder);
-        (self.liking.place, self.chosen, self.renaming, self.finding) = (place, chosen, false, None);
+        (self.liking.place, self.chosen, self.renaming, self.finding, self.past) = (place, chosen, false, None, None);
     }
 
     /// What a place is called: Drive's own folder has its computer's name when there are several.
-    fn title(&self, computers: &[Computer], computer: &Computer, place: &Place) -> String {
+    pub fn title(&self, computers: &[Computer], computer: &Computer, place: &Place) -> String {
         match place.kind {
             Kind::Own if computers.len() > 1 => computer.info.name.clone(),
             Kind::Own => self.say("places.own"),
@@ -342,7 +402,7 @@ impl Window {
     }
 
     pub fn draw(&mut self, computers: &[Computer]) -> Node {
-        let of_all = [TRASH, RECENT, STARRED].contains(&self.liking.place.as_str());
+        let of_all = [TRASH, RECENT, STARRED, BACKUPS].contains(&self.liking.place.as_str());
         if !of_all && find(computers, &self.liking.place).is_none() {
             let (id, _) = place_of(&self.liking.place);
             // One that hasn't said yet which places it has may have it
@@ -350,13 +410,17 @@ impl Window {
                 self.liking.place = key(&computers[0].info.id, OWN);
             }
         }
+        self.pin(computers);
+        let menu = if self.past.is_some() { self.timeline(computers) } else { self.places(computers) };
         let inside = match (self.shows(), find(computers, &self.liking.place)) {
+            (OLD, _) => self.past(computers),
+            (BACKUPS, _) => self.backups(computers),
             (TRASH, _) => self.trash(computers),
             (LIST, Some((computer, place))) => self.files(computers, computer, &place),
             (LIST, None) => computers.iter().find(|own| own.info.id == place_of(&self.liking.place).0).and_then(|own| self.away(own)).unwrap_or_default(),
             (_, shown) => self.found(computers, shown),
         };
-        let mut children = nodes![PaperPanel { key: "drive".into(), menu: nodes![self.places(computers)], children: inside }];
+        let mut children = nodes![PaperPanel { key: "drive".into(), menu: nodes![menu], children: inside }];
         children.extend(self.menu(computers));
         children.extend(self.dialog(computers));
         PaperFlex { key: "view".into(), grow: true, children, ..Default::default() }.into()
@@ -390,11 +454,7 @@ impl Window {
                 icon,
                 description: [on, how].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · "),
                 actions: if place.kind == Kind::Disk && usable { nodes![eject] } else { Vec::new() },
-                on_context_menu: if place.kind == Kind::Own || computer.away.is_some() {
-                    Action::default()
-                } else {
-                    Action::new(Act::Menu(Menu::Place(id.clone())))
-                },
+                on_context_menu: if computer.away.is_some() { Action::default() } else { Action::new(Act::Menu(Menu::Place(id.clone()))) },
                 on_put: if usable { Action::new(Act::PutOn(id)) } else { Action::default() },
                 moves: beside.map(|own| list_of(computer, &own)).collect(),
                 children: self.title(computers, computer, place),
@@ -420,6 +480,12 @@ impl Window {
             ..of_all(TRASH, "delete", "trash.title")
         };
         children.push(trash.into());
+        let failed = computers.iter().any(|own| own.state.guarded.iter().any(|own| own.last.as_ref().is_some_and(|last| last.error.is_some()) && !own.stopped));
+        let mut backups = of_all(BACKUPS, "shield", "backups.title");
+        if failed {
+            (backups.status, backups.description) = (Some(PaperRole::Danger), self.say("backups.failed"));
+        }
+        children.push(backups.into());
         let disks = of(Kind::Disk);
         if !disks.is_empty() {
             children.push(PaperListLabel { children: self.say("places.disks") }.into());
@@ -450,16 +516,23 @@ impl Window {
     }
 
     /// What can be done with a place itself.
-    fn place_items(&self, id: &str, place: &Place) -> Vec<Node> {
-        match place.kind {
-            Kind::Own => Vec::new(),
-            Kind::Disk => nodes![self.item("eject", "places.eject", "", Act::Eject(id.into()))],
-            Kind::Folder => nodes![self.item("link_off", "places.unlink", "", Act::Unlink(id.into()))],
+    fn place_items(&self, computers: &[Computer], id: &str) -> Vec<Node> {
+        let Some((_, place)) = find(computers, id) else { return Vec::new() };
+        let mut items = if place.available { self.guard_items(computers, id, "") } else { Vec::new() };
+        let own = match place.kind {
+            Kind::Own => return items,
+            Kind::Disk => self.item("eject", "places.eject", "", Act::Eject(id.into())),
+            Kind::Folder => self.item("link_off", "places.unlink", "", Act::Unlink(id.into())),
+        };
+        if !items.is_empty() {
+            items.push(PaperSeparator::default().into());
         }
+        items.push(own.into());
+        items
     }
 
     /// Why there are no files of a computer.
-    fn away(&self, computer: &Computer) -> Option<Vec<Node>> {
+    pub fn away(&self, computer: &Computer) -> Option<Vec<Node>> {
         let (title, description) = computer.why_not(&self.lang, "Drive")?;
         let children = nodes![PaperEmptyState { icon: "cloud_off".into(), title, description, ..Default::default() }];
         Some(nodes![PaperFlex { key: "away".into(), grow: true, justify: Justify::Center, children, ..Default::default() }])
@@ -538,7 +611,7 @@ impl Window {
                 folder_menu: self.file_menu(FileKind::Folder, 1),
                 several_menu: self.file_menu(FileKind::File, 2),
                 file_tools: self.file_tools(),
-                space_menu: self.space_menu(place),
+                space_menu: self.space_menu(computers, place),
                 empty: nodes![PaperEmptyState {
                     icon: "cloud_upload".into(),
                     title: empty,
@@ -558,7 +631,7 @@ impl Window {
     }
 
     /// What can be done with a file that's over the page.
-    fn file_tools(&self) -> Vec<Node> {
+    pub fn file_tools(&self) -> Vec<Node> {
         nodes![PaperButton {
             key: "download".into(),
             size: ControlSize::Small,
@@ -568,7 +641,7 @@ impl Window {
         }]
     }
 
-    fn tool(&self, key: &str, symbol: &str, words: &str, act: Act) -> PaperButton {
+    pub fn tool(&self, key: &str, symbol: &str, words: &str, act: Act) -> PaperButton {
         PaperButton {
             key: key.into(),
             size: ControlSize::Small,
@@ -582,7 +655,7 @@ impl Window {
     }
 
     /// Where someone is, how the files are shown, and what can be done there.
-    fn bar(&self, crumbs: Vec<Crumb>, list: &str, tools: Vec<Node>) -> Node {
+    pub fn bar(&self, crumbs: Vec<Crumb>, list: &str, tools: Vec<Node>) -> Node {
         let way = PaperBreadcrumbs {
             key: "way".into(),
             label: self.say("files.path"),
@@ -619,7 +692,7 @@ impl Window {
         };
         let mut children = nodes![PaperFlex { grow: true, ..row(PaperSpacing::Half, first) }, row(PaperSpacing::None, modes), sort];
         if self.finding.is_none() {
-            if self.shows() != TRASH {
+            if !matches!(self.shows(), TRASH | OLD) {
                 children.push(self.tool("find", "search", "search.title", Act::Find).into());
             }
             children.extend(tools);
@@ -627,7 +700,7 @@ impl Window {
         PaperFlex { key: "bar".into(), padding: PaperSpacing::Half, ..row(PaperSpacing::Half, children) }.into()
     }
 
-    fn item(&self, symbol: &str, words: &str, keybind: &str, act: Act) -> PaperContextMenuItem {
+    pub fn item(&self, symbol: &str, words: &str, keybind: &str, act: Act) -> PaperContextMenuItem {
         PaperContextMenuItem { icon: symbol.into(), keybind: keybind.into(), on_click: Action::new(act), children: self.say(words), ..Default::default() }
     }
 
@@ -650,6 +723,15 @@ impl Window {
             star(false, "starred.remove"),
             PaperSeparator::default()
         ]);
+        if count == 1 {
+            if kind == FileKind::Folder {
+                items.push(self.item("shield", "guard.menu", "", Act::AskGuard(None)).into());
+            }
+            items.push(PaperContextMenuItem { tag: GUARDED.into(), ..self.item("history", "versions.menu", "", Act::Versions(None)) }.into());
+            if kind == FileKind::Folder {
+                items.push(PaperSeparator::default().into());
+            }
+        }
         if in_folder {
             items.push(self.item("content_cut", "files.cut", "Mod+X", Act::Cut).into());
         }
@@ -665,7 +747,7 @@ impl Window {
         self.item("search", "search.title", "Mod+F", Act::Find)
     }
 
-    fn space_menu(&self, place: &Place) -> Vec<Node> {
+    fn space_menu(&self, computers: &[Computer], place: &Place) -> Vec<Node> {
         let mut items = nodes![
             self.find_item(),
             PaperSeparator::default(),
@@ -681,17 +763,25 @@ impl Window {
                 PaperContextMenuItem { children: words, ..self.item("content_paste", "files.copy", "Mod+V", Act::Paste) }
             ]);
         }
-        if self.folder().is_empty() && place.kind != Kind::Own {
-            items.push(PaperSeparator::default().into());
-            items.extend(self.place_items(&self.liking.place, place));
-        }
+        items.push(PaperSeparator::default().into());
+        items.extend(match self.folder() {
+            "" if place.kind != Kind::Own => self.place_items(computers, &self.liking.place),
+            folder => self.guard_items(computers, &self.liking.place, folder),
+        });
         items
     }
 
     fn menu(&self, computers: &[Computer]) -> Option<Node> {
         let on_close = Action::new(Act::CloseMenu);
-        if let Menu::Place(id) = self.menu.as_ref()? {
-            let children = self.place_items(id, &find(computers, id)?.1);
+        let of = match self.menu.as_ref()? {
+            Menu::Sort => None,
+            Menu::Place(id) => Some((id, self.place_items(computers, id))),
+            Menu::Guarded(id) => Some((id, self.guarded_items(computers, id))),
+            Menu::Version(id) => {
+                Some((id, nodes![PaperContextMenuItem { danger: true, ..self.item("delete_forever", "versions.remove", "", Act::AskRemove(id.clone())) }]))
+            }
+        };
+        if let Some((id, children)) = of {
             return Some(PaperContextMenu { key: format!("menu of {id}"), on_close, children, ..Default::default() }.into());
         }
         let by = |by: FileSortKey, words: &str| PaperContextMenuItem { checked: self.sort().by == by, ..self.item("", words, "", Act::SortBy(by)) };
@@ -709,7 +799,7 @@ impl Window {
     }
 
     /// What's on its way into this place.
-    fn jobs(&self, computer: &Computer, place: &Place) -> Vec<Node> {
+    pub fn jobs(&self, computer: &Computer, place: &Place) -> Vec<Node> {
         let here = computer.state.jobs.iter().filter(|job| job.place == place.id);
         here.flat_map(|job| nodes![PaperSeparator::default(), self.job(computer, job)]).collect()
     }
@@ -720,6 +810,7 @@ impl Window {
             Effect::Copy => ("content_copy", "copying"),
             Effect::Move => ("drive_file_move", "moving"),
             Effect::Upload => ("upload", "uploading"),
+            Effect::Restore => ("restore", "restoring"),
         };
         let failed = job.failed.is_some();
         let title = if failed { format!("jobs.{title}Failed") } else { format!("jobs.{title}") };
@@ -994,6 +1085,24 @@ impl Window {
         let cancel = button("cancel", PaperButtonVariant::Text, "common.cancel", Act::CloseDialog);
         let (title, words, footer) = match self.dialogs.front()? {
             Dialog::Link { at, chosen } => return Some(self.link_dialog(computers, at, chosen)),
+            Dialog::Guard { .. } => return self.guard_dialog(computers),
+            Dialog::Forget { computer, id } => {
+                let own = computers.iter().find(|own| own.info.id == *computer).and_then(|own| own.state.guarded.iter().find(|own| own.id == *id))?;
+                let name = self.name_of(computers, &key(computer, &own.place), &own.path);
+                (
+                    self.say_of("backups.forgetTitle", &name),
+                    self.say("backups.forgetBody"),
+                    nodes![
+                        cancel,
+                        button("delete", PaperButtonVariant::Danger, "versions.removeNow", Act::Change(computer.clone(), id.clone(), Guarding::Forget))
+                    ],
+                )
+            }
+            Dialog::Remove { .. } => (
+                self.say("versions.removeTitle"),
+                self.say("versions.removeBody"),
+                nodes![cancel, button("delete", PaperButtonVariant::Danger, "versions.removeNow", Act::Remove)],
+            ),
             Dialog::Taken { names, .. } => (
                 match names.as_slice() {
                     [name] => self.say_of("taken.titleNamed", name),

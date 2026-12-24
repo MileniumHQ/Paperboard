@@ -1,4 +1,4 @@
-//! Files on their way into a folder here: from another place, from another computer, or from a window.
+//! Files on their way into a folder here: from another place, another computer, a window or a backup.
 //! All of it is made in a hidden folder where it goes, and each thing gets its name once it's whole. One
 //! that fails or is stopped leaves nothing behind.
 use std::{
@@ -14,7 +14,8 @@ use std::{
 };
 
 use paper::{
-    FilesOffered,
+    BackupAt, BackupNews, FilesOffered,
+    backups::Backups,
     everywhere::{key, offered},
     files::{Fetcher, Why},
 };
@@ -37,16 +38,35 @@ const AT_ONCE: usize = 8;
 const STEP: u64 = 64 * 1024 * 1024;
 
 pub enum From {
-    Here { place: Arc<Folder>, paths: Vec<String> },
-    There { computer: String, place: String, paths: Vec<String> },
-    Window { computer: String, view: u64, offered: FilesOffered },
+    Here {
+        place: Arc<Folder>,
+        paths: Vec<String>,
+    },
+    There {
+        computer: String,
+        place: String,
+        paths: Vec<String>,
+    },
+    Window {
+        computer: String,
+        view: u64,
+        offered: FilesOffered,
+    },
+    /// Out of a backup, which the daemon does.
+    Was {
+        backups: Backups,
+        at: BackupAt,
+        paths: Vec<String>,
+    },
 }
 
 impl From {
     /// What it's called where it goes.
     pub fn names(&self) -> Vec<String> {
         match self {
-            Self::Here { paths, .. } | Self::There { paths, .. } => outermost(paths).into_iter().map(|path| split(path).1.into()).collect(),
+            Self::Here { paths, .. } | Self::There { paths, .. } | Self::Was { paths, .. } => {
+                outermost(paths).into_iter().map(|path| split(path).1.into()).collect()
+            }
             Self::Window { offered, .. } => {
                 let whole = whole(offered);
                 let folders = whole.folders.iter().map(|(_, path)| *path);
@@ -138,6 +158,19 @@ impl Bring {
         let say = |why: Problem| why.say(&self.lang);
         let (into, folder) = (self.into.clone(), self.folder.clone());
         let mut arrival = blocking(move || into.receive(&folder)).await.map_err(say)?;
+        if let From::Was { backups, at, paths } = &self.from {
+            let came = arrival.hidden.join("was");
+            let news = |news| {
+                if let BackupNews::Going { done, of, .. } = news {
+                    self.going.total.store(of, Relaxed);
+                    self.going.done.store(done, Relaxed);
+                }
+            };
+            backups.bring(at.clone(), paths.clone(), came.to_string_lossy().into_owned(), &self.lang, news).await.map_err(|no| no.why)?;
+            let (paths, into, taken) = (paths.clone(), self.into.clone(), self.taken);
+            let landed = blocking(move || outermost(&paths).into_iter().map(|path| arrival.land(&into, &came.join(path), split(path).1, taken)).collect());
+            return Ok(Brought::Here { paths: landed.await.map_err(say)?, was: None });
+        }
         if let (From::Here { place, paths }, false) = (&self.from, self.keep) {
             let (place, paths, into, taken) = (place.clone(), paths.clone(), self.into.clone(), self.taken);
             let moved = self.moved.clone();
@@ -204,6 +237,8 @@ impl Bring {
                     }
                 }
             }
+            // The daemon has done it
+            From::Was { .. } => {}
             From::Window { computer, view, offered: all } => {
                 let whole = whole(all);
                 let piece = |path: &str, kind| Piece { path: path.into(), kind, size: 0, modified: 0 };

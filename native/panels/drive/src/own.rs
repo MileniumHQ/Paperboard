@@ -1,6 +1,6 @@
 //! The places of this computer, and what's done in them.
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, PoisonError, atomic::Ordering::Relaxed},
     time::{Duration, Instant},
@@ -8,7 +8,7 @@ use std::{
 
 use disks::{Disk, Stays};
 use paper::{
-    FileBadge, FileInfo, FileKind, FileRow, PaperRole,
+    BackupPlace, FileBadge, FileInfo, FileKind, FileRow, PaperRole,
     everywhere::key,
     files::{Fetcher, Source, Why},
     panel::Panel,
@@ -27,13 +27,19 @@ use crate::{
     WORDS,
     folder::{Folder, outermost, random, shown, split, sweep_all},
     found::{Found, Here, Titles, searching},
+    guard::{self, Guard, GuardNews, guards},
     host,
     kept::{Entry, Kept, follows},
     listing::listing,
     moving::{self, Bring, From, Going},
+    past::{self, Past},
     problem::{Problem, Result, problem},
+    saved::Saved,
     small::{self, Small},
-    words::{self, Brought, Change, Effect, HOST, Job, Kind, LIST, OWN, Place, Pulled, RECENT, SEARCH, SMALL, STARRED, State, TREE, To, What, ZIP},
+    words::{
+        self, Brought, Change, Effect, GUARDED, Guarded, HOST, Job, Kind, LIST, Look, OLD, OWN, OnDisk, Place, Pulled, RECENT, SEARCH, SMALL, STARRED, State,
+        TREE, To, WAS, WAS_ZIP, What, ZIP,
+    },
     zip::zip,
 };
 
@@ -58,6 +64,9 @@ pub enum News {
     /// This place was ejected, or why it stays.
     Ejected(Ticket, String, Result<(), Why>),
     Looked(HashMap<String, Seen>, Vec<Disk>),
+    Guard(GuardNews),
+    /// Everything that was in that folder of a backup is to be brought, and these are all.
+    Filled(Ticket, Box<Change>),
     Tick,
 }
 
@@ -127,6 +136,11 @@ pub struct Own {
     news: mpsc::UnboundedSender<News>,
     fetcher: Fetcher,
     small: Small,
+    pub guard: Guard,
+    past: Past,
+    /// Where backups can be kept, and where they are.
+    keeps: Vec<BackupPlace>,
+    kept_at: BTreeMap<String, String>,
 }
 
 fn volume_of(root: &Path) -> Option<u64> {
@@ -150,19 +164,34 @@ fn stays(why: Stays) -> Problem {
     }
 }
 
+/// What's kept of files, beside them.
+#[derive(Clone)]
+struct Marks {
+    stars: Arc<Kept>,
+    guarded: Arc<Saved<Guarded>>,
+    /// What a star is called.
+    badge: String,
+}
+
 /// Adds what only Drive knows of these. They're from one place, or have theirs in their path.
-fn dress(rows: &mut [FileRow], place: &str, stars: &Kept, badge: &str) {
-    // quiet: Starred says why they can't be read
+fn dress(rows: &mut [FileRow], place: &str, marks: &Marks) {
+    // quiet: Starred and Backups say why they can't be read
+    let guarded = marks.guarded.all().unwrap_or_default();
+    // quiet: the same
     let starred: HashSet<String> =
-        stars.all().unwrap_or_default().into_iter().filter(|own| own.trash.is_none()).map(|own| key(&own.place, &own.path)).collect();
+        marks.stars.all().unwrap_or_default().into_iter().filter(|own| own.trash.is_none()).map(|own| key(&own.place, &own.path)).collect();
     for row in rows {
         let path = if place.is_empty() { row.path.clone() } else { key(place, &row.path) };
         if row.size.is_some_and(|size| small::has(row.name(), size)) {
             row.picture = format!("{SMALL}/{path}");
         }
+        let (at, inside) = path.split_once('/').unwrap_or((&path, ""));
+        if guards(&guarded, at, inside).is_some() {
+            row.tags.push(GUARDED.into());
+        }
         if starred.contains(&path) {
-            row.tags = vec![STARRED.into()];
-            row.badge = Some(FileBadge { icon: "star".into(), label: badge.into(), tone: Some(PaperRole::Warning) });
+            row.tags.push(STARRED.into());
+            row.badge = Some(FileBadge { icon: "star".into(), label: marks.badge.clone(), tone: Some(PaperRole::Warning) });
         }
     }
 }
@@ -186,6 +215,7 @@ impl Own {
             },
             Err(error) => (Vec::new(), Some(format!("{error:#}"))),
         };
+        let guard_news = news.clone();
         let own = Self {
             home,
             root,
@@ -207,6 +237,10 @@ impl Own {
             news,
             fetcher: panel.fetcher(),
             small: Small::new(data.join("small")),
+            guard: Guard::new(Saved::new(data.join("protected.json")), panel.backups(), guard_news),
+            past: Past::new(data.join("was"), panel.backups())?,
+            keeps: Vec::new(),
+            kept_at: BTreeMap::new(),
         };
         let root = own.root.clone();
         spawn_blocking(move || sweep_all(&root));
@@ -267,6 +301,46 @@ impl Own {
         });
     }
 
+    /// The disk that this is on, if that's one that can be unplugged.
+    fn disk_of(&self, root: &Path) -> Option<OnDisk> {
+        let disk = self.disks.iter().filter(|disk| root.starts_with(&disk.root)).max_by_key(|disk| disk.root.as_os_str().len())?;
+        Some(OnDisk { id: place_of(disk), name: disk.name.clone() })
+    }
+
+    fn disk_under(&self, place: &str) -> Option<OnDisk> {
+        self.spots().iter().find(|own| own.id == place).and_then(|own| self.disk_of(&own.root))
+    }
+
+    /// Begins the next backup that's due.
+    fn back_up(&mut self) {
+        let mut roots: HashMap<_, _> = HashMap::new();
+        for Spot { id, name, root, .. } in self.spots() {
+            // One that's only just started doesn't know yet which disks there are
+            if let Some(place) = self.found.get(&id).and_then(|found| found.folder.clone()) {
+                roots.insert(id, (place, name, self.disk_of(&root)));
+            }
+        }
+        self.guard.advance(|own| {
+            let (place, name, disk) = roots.get(&own.place)?;
+            let is_same = disk.as_ref().map(|disk| &disk.id) == own.disk.as_ref().map(|disk| &disk.id);
+            let name = if own.place == OWN { WORDS.get(&own.lang, "places.own", &[]) } else { name.clone() };
+            is_same.then(|| guard::Here { place: place.clone(), name: guard::name_of(own, &name) })
+        });
+    }
+
+    /// What anyone looks at, and where backups can be kept.
+    pub fn hears(&mut self, panel: &Panel, looks: HashSet<Look>) {
+        let (keeps, kept_at) = (panel.backup_places(), panel.backups_at());
+        if self.keeps != keeps || self.kept_at != *kept_at {
+            (self.keeps, self.kept_at) = (keeps.to_vec(), kept_at.clone());
+            if let Err(why) = self.guard.places_are(keeps, kept_at) {
+                eprintln!("a backup that failed waits for its time: {}", why.say("en"));
+            }
+        }
+        self.guard.look(looks);
+        self.back_up();
+    }
+
     pub fn state(&self) -> State {
         let places = self.spots().into_iter().map(|Spot { id, kind, name, root }| {
             let found = self.found.get(&id);
@@ -291,6 +365,12 @@ impl Own {
             trouble: self.trouble.clone(),
             home: dirs::home_dir().map(|home| host::path_of(&home)).unwrap_or_default(),
             pulled: self.pulled.clone(),
+            unguarded: self.guard.all().err().map(|why| why.say("en")),
+            // quiet: the line above says why they can't be read
+            guarded: self.guard.all().unwrap_or_default(),
+            backing: self.guard.backing(),
+            keeps: self.keeps.clone(),
+            kept_at: self.kept_at.clone(),
         }
     }
 
@@ -322,16 +402,51 @@ impl Own {
         let (anywhere, search) = (after(HOST), after(SEARCH));
         let kept = if what == RECENT { Some(self.recent.clone()) } else { (what == STARRED).then(|| self.stars.clone()) };
         let (id, place) = (place.clone(), self.place(&place));
-        let (changed, small, stars, here) = (self.changed.subscribe(), self.small.clone(), self.stars.clone(), Found { here: self.here.clone(), titles });
+        let marks = Marks { stars: self.stars.clone(), guarded: self.guard.saved(), badge: WORDS.get(&lang, "starred.badge", &[]) };
+        let (changed, small, here) = (self.changed.subscribe(), self.small.clone(), Found { here: self.here.clone(), titles });
+        let past = self.past.clone();
+        let was = [OLD, WAS, WAS_ZIP].iter().find_map(|what| past::named(file.strip_prefix(what)?.strip_prefix('/')?));
+        // Where what's in the backup came from, for telling what's different now
+        let now = was.as_ref().and_then(|(at, inside)| {
+            // quiet: it's shown without what changed since
+            let own = self.guard.all().unwrap_or_default().into_iter().find(|own| Some(&own.id) == at.target.as_ref())?;
+            let place = self.found.get(&own.place)?.folder.clone()?;
+            (self.disk_under(&own.place) == own.disk).then(|| (place, [own.path.as_str(), inside].join("/").trim_matches('/').to_string()))
+        });
         async move {
             let say = |why: Problem| why.say(&lang);
             if let Some(path) = anywhere {
                 return Ok(listing(Some(host::at(&path)), changed, lang.clone(), Arc::new(move || host::list(&path))));
             }
-            let badge = WORDS.get(&lang, "starred.badge", &[]);
+            if let Some((at, path)) = was {
+                return match what.as_str() {
+                    OLD => {
+                        let files = past.backups.look(at, path.clone(), &lang).await.map_err(|no| no.why)?;
+                        let (watched, said) = (now.as_ref().and_then(|(place, path)| place.at(path).ok()), lang.clone());
+                        let list = move || {
+                            let now = now.as_ref().and_then(|(place, path)| match place.list(path) {
+                                Ok(rows) => Some(rows),
+                                // All of it was deleted since
+                                Err(why) => (why == Problem::gone().of(path)).then(Vec::new),
+                            });
+                            Ok(past::rows(&path, &files, now, &said))
+                        };
+                        Ok(listing(watched, changed, lang.clone(), Arc::new(list)))
+                    }
+                    WAS => {
+                        let brought = past.bring(at, vec![path.clone()], &lang).await?.join(&path);
+                        Source::open(&brought, from, upto).await.map_err(|error| say(Problem::from(error).of(split(&path).1)))
+                    }
+                    _ => {
+                        let paths: Vec<String> = serde_json::from_str(&path).map_err(|_| say(Problem::gone()))?;
+                        let place = past.place(at, paths.clone(), &lang).await?;
+                        Ok(zip(Arc::new(place), paths, lang.clone()))
+                    }
+                };
+            }
             if let Some(search) = search {
                 let search = serde_json::from_str(&search).map_err(|_| say(Problem::gone()))?;
-                return Ok(searching(here, search, move |rows| dress(rows, "", &stars, &badge), changed, lang.clone()));
+                return Ok(searching(here, search, move |rows| dress(rows, "", &marks), changed, lang.clone()));
             }
             if let Some(kept) = kept {
                 let list = move || {
@@ -343,7 +458,7 @@ impl Own {
                         .filter(|(opened, row)| !opened || row.kind == FileKind::File)
                         .map(|(_, row)| row)
                         .collect();
-                    dress(&mut rows, "", &stars, &badge);
+                    dress(&mut rows, "", &marks);
                     Ok(rows)
                 };
                 return Ok(listing(None, changed, lang.clone(), Arc::new(list)));
@@ -354,7 +469,7 @@ impl Own {
                     let full = place.at(&path).map_err(say)?;
                     let list = move || {
                         let mut rows = place.list(&path)?;
-                        dress(&mut rows, &id, &stars, &badge);
+                        dress(&mut rows, &id, &marks);
                         Ok(rows)
                     };
                     Ok(listing(Some(full), changed, lang.clone(), Arc::new(list)))
@@ -416,17 +531,18 @@ impl Own {
             });
             Ok(())
         };
-        let (asked, stars) = (lang.to_string(), self.stars.clone());
+        let (asked, stars, guarded) = (lang.to_string(), self.stars.clone(), self.guard.saved());
         match to {
             To::Make { place, folder, name } => work(&place, Box::new(move |own| own.make(&folder, &name).map(Value::from))),
-            To::Rename { place, path, name } => work(
-                &place.clone(),
+            To::Rename { place, path, name } => work(&place.clone(), {
+                let disk = self.disk_under(&place);
                 Box::new(move |own| {
                     let to = own.rename(&path, &name)?;
                     follows(stars.moved((&place, &path), (&place, &to)));
+                    follows(guard::moved(&guarded, (&place, &path), (&place, &to), &disk));
                     Ok(to.into())
-                }),
-            ),
+                })
+            }),
             To::Trash { place, paths } => work(
                 &place.clone(),
                 Box::new(move |own| match own.trash(&paths) {
@@ -499,6 +615,8 @@ impl Own {
                 let rest: Vec<_> = self.linked.iter().filter(|own| own.id != place).cloned().collect();
                 self.keep(rest)?;
                 self.stop(|own| own.place == place);
+                // Its backups are still there, and can be looked at
+                self.guard.stop_place(&place)?;
                 self.did(ticket, Ok(Value::Null));
                 Ok(())
             }
@@ -517,13 +635,40 @@ impl Own {
                 });
                 Ok(())
             }
+            To::Guard { place, path, every_hours, keep, at } => {
+                self.place(&place)?.at(&path)?;
+                let disk = self.disk_under(&place);
+                self.guard.guard(Guarded { place, path, disk, every_hours, keep, lang: asked, ..Default::default() }, at, ticket)
+            }
+            To::Change { id, what } => self.guard.change(id, what, asked, ticket),
+            To::RemoveBackup(at) => self.guard.remove(at, asked, ticket),
+            To::Bring { place, folder, what: What::Was { at, folder: was_in, paths }, taken } if paths.is_empty() => {
+                let (past, news) = (self.past.clone(), self.news.clone());
+                tokio::spawn(async move {
+                    // quiet: the panel is ending
+                    let _ = news.send(match past.names(at.clone(), was_in.clone(), &asked).await {
+                        Ok(paths) if paths.is_empty() => News::Did(ticket, Err(problem("nothingThen").say(&asked))),
+                        Ok(paths) => {
+                            let what = What::Was { at, folder: was_in, paths };
+                            News::Filled(ticket, Box::new(Change { lang: asked, to: To::Bring { place, folder, what, taken } }))
+                        }
+                        Err(why) => News::Did(ticket, Err(why)),
+                    });
+                });
+                Ok(())
+            }
             To::Bring { place, folder, what, taken } => {
                 let into = self.place(&place)?;
+                if matches!(what, What::Was { .. }) {
+                    // It may have been deleted since
+                    into.make_all(&folder)?;
+                }
                 let source = if let What::Files { place, .. } = &what { Some(place.clone()) } else { None };
                 let (from, keep) = match what {
                     What::Files { computer, place, paths, keep } if computer == own => (From::Here { place: self.place(&place)?, paths }, keep),
                     What::Files { computer, place, paths, keep } => (From::There { computer, place, paths }, keep),
                     What::Offered { computer, view, offered } => (From::Window { computer, view, offered }, true),
+                    What::Was { at, paths, .. } => (From::Was { backups: self.past.backups.clone(), at, paths }, true),
                 };
                 let names = from.names();
                 if taken.is_none() && !matches!(from, From::Window { .. }) {
@@ -537,6 +682,7 @@ impl Own {
                 let id = self.last_job;
                 let effect = match (&from, keep) {
                     (From::Window { .. }, _) => Effect::Upload,
+                    (From::Was { .. }, _) => Effect::Restore,
                     (_, true) => Effect::Copy,
                     (_, false) => Effect::Move,
                 };
@@ -544,8 +690,11 @@ impl Own {
                     From::Here { .. } => source.unwrap_or_default(),
                     _ => String::new(),
                 };
-                let at = place.clone();
-                let moved = Arc::new(move |from: &str, to: &str| follows(stars.moved((&was, from), (&at, to))));
+                let (at, disk) = (place.clone(), self.disk_under(&place));
+                let moved = Arc::new(move |from: &str, to: &str| {
+                    follows(stars.moved((&was, from), (&at, to)));
+                    follows(guard::moved(&guarded, (&was, from), (&at, to), &disk));
+                });
                 let shown = Job { id, place, effect, name: names.first().cloned().unwrap_or_default(), count: names.len() as u32, ..Default::default() };
                 let going = Arc::new(Going::default());
                 let bring = Bring {
@@ -674,6 +823,8 @@ impl Own {
                     self.look();
                 }
             }
+            News::Guard(news) => return self.guard.on_news(news),
+            News::Filled(ticket, change) => self.apply(*change, "", ticket),
             News::Tick => self.look(),
         }
         None

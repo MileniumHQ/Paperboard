@@ -1,6 +1,9 @@
 //! What the Drives of all computers know of each other's, and ask of each other.
-use paper::{FilesOffered, everywhere};
+use std::collections::BTreeMap;
+
+use paper::{BackupAt, BackupInfo, BackupPlace, FilesOffered, everywhere};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::folder::Taken;
 
@@ -27,6 +30,18 @@ pub const STARRED: &str = "starred";
 pub const SEARCH: &str = "search";
 /// The folders in one that's anywhere on the computer, which goes right after it.
 pub const HOST: &str = "host";
+/// What a folder held in one of its backups, a file of that, and some of it as one. The backup comes
+/// before the path, by `in_past`.
+pub const OLD: &str = "old";
+pub const WAS: &str = "was";
+pub const WAS_ZIP: &str = "waszip";
+
+/// The tag of files that are in a folder which has backups, and of that folder.
+pub const GUARDED: &str = "guarded";
+
+pub fn in_past(what: &str, at: &BackupAt) -> String {
+    format!("{what}/{}/{}/{}", at.target.as_deref().unwrap_or_default(), at.place, at.id)
+}
 
 /// One computer's places.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -41,6 +56,93 @@ pub struct State {
     pub home: String,
     /// The last disk that was pulled out without being ejected, and how many were.
     pub pulled: Pulled,
+    /// The folders that are backed up, or were.
+    pub guarded: Vec<Guarded>,
+    /// Why those couldn't be read.
+    pub unguarded: Option<String>,
+    pub backing: Option<Backing>,
+    /// Where backups can be kept, and where they are: a place's ID, by the ID of what's backed up. The
+    /// one for whatever isn't here has no name.
+    pub keeps: Vec<BackupPlace>,
+    pub kept_at: BTreeMap<String, String>,
+}
+
+/// A folder that's backed up, the way v0.5 keeps it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Guarded {
+    /// What its backups go by.
+    pub id: String,
+    pub place: String,
+    pub path: String,
+    /// The disk it's on, when that can be unplugged. Another one in its place isn't it.
+    pub disk: Option<OnDisk>,
+    pub every_hours: u32,
+    /// How many of those that nobody asked for are kept.
+    pub keep: u32,
+    /// Milliseconds since 1970.
+    pub next: u64,
+    pub last: Option<Last>,
+    /// There are no new ones, and it's here for those it has. v0.5 doesn't have these three.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
+    /// Where some were kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<String>,
+    /// Of whoever wanted it last, for saying what went wrong.
+    #[serde(default)]
+    pub lang: String,
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct OnDisk {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Last {
+    pub at: u64,
+    pub error: Option<String>,
+    /// How many files it doesn't have, as they couldn't be read.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub left_out: usize,
+}
+
+fn is_none(count: &usize) -> bool {
+    *count == 0
+}
+
+/// The backup that's being made.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Backing {
+    pub id: String,
+    /// `None` until it's known.
+    pub percent: Option<u8>,
+}
+
+/// Asks which versions there are of a folder. What goes wrong is said in this language.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Look {
+    pub target: String,
+    pub lang: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Versions {
+    /// The last one is first.
+    pub all: Vec<Version>,
+    /// Where there may be more, and why that can't be read.
+    pub unread: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Version {
+    pub place: String,
+    pub info: BackupInfo,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -82,6 +184,8 @@ pub enum Effect {
     Copy,
     Move,
     Upload,
+    /// From a backup.
+    Restore,
 }
 
 /// Files on their way into a folder.
@@ -185,6 +289,35 @@ pub enum To {
     Eject {
         place: String,
     },
+    /// Backs up a folder from now on, and keeps its backups at this place.
+    Guard {
+        place: String,
+        path: String,
+        every_hours: u32,
+        keep: u32,
+        at: String,
+    },
+    /// Of a folder that's backed up, by its ID.
+    Change {
+        id: String,
+        what: Guarding,
+    },
+    RemoveBackup(BackupAt),
+}
+
+/// What to change about a folder's backups.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Guarding {
+    Every(u32),
+    Keep(u32),
+    At(String),
+    /// Makes one now, which isn't removed for being old.
+    Now,
+    /// Makes no more. Those there are stay.
+    Stop,
+    /// Removes all of them, once it's stopped.
+    Forget,
 }
 
 /// Where what's brought into a folder comes from.
@@ -195,6 +328,8 @@ pub enum What {
     Files { computer: String, place: String, paths: Vec<String>, keep: bool },
     /// From a window of that computer.
     Offered { computer: String, view: u64, offered: FilesOffered },
+    /// From a backup on the computer they go to. No paths are all that was in this folder.
+    Was { at: BackupAt, folder: String, paths: Vec<String> },
 }
 
 /// How bringing something went.
@@ -210,8 +345,8 @@ pub enum Brought {
 }
 
 impl everywhere::State for State {
-    type Look = ();
-    type Seen = ();
+    type Look = Look;
+    type Seen = Versions;
 
     fn streams(&self) -> impl Iterator<Item = &str> {
         std::iter::empty()
