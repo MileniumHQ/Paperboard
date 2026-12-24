@@ -49,7 +49,9 @@
         "split": "Impossible de diviser l’onglet",
         "closeSplit": "Impossible de fermer la division",
         "saveLayout": "Impossible d’enregistrer la disposition",
-        "renameTab": "Impossible de renommer l’onglet"
+        "renameTab": "Impossible de renommer l’onglet",
+        "lastTab": "Le dernier onglet n’a pas été mémorisé",
+        "lastTabWhy": "La prochaine fenêtre pourrait s’ouvrir sur un autre onglet : {error}"
     },
     "screen": {
         "exited": "Ce shell s’est terminé.",

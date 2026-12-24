@@ -34,7 +34,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   with, ends everything, and installs itself as a service of systemd, launchd or Windows' Task Scheduler. It takes the
   flags that v0.5's services start it with. Tried for real with systemd and launchd for one's own account, also after a
   crash. `--system` and Windows' tasks were only checked as text.
-- **Home**: the panels, with their icons.
+- **Home**: the panels, with their icons, and how many things went wrong in each while nobody looked, on any computer.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
   shell that's busy, and v0.5's tabs and settings read from where they are.
@@ -146,8 +146,6 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   wait for the Blocks panel.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same) and what Cloud lets in. Only tests and scripts have used it so far, no AI app.
-- **Problems**: what went wrong while nobody looked shows on the panel's tile, as in v0.5, but Terminal only writes its own to
-  its log.
 - **Paperboard's own blocks**: missing are the library, updates, and adding, removing, or turning panels on and off.
 - **The window**: the system draws its title bar, and it has no icon.
 - **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers

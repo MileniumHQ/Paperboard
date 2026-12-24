@@ -13,6 +13,7 @@ use paper::{
     everywhere::Watcher,
     keep::{Found, Heard, Kept, Tell},
     panel::Panel,
+    problem::Problem,
     store,
 };
 use serde_json::{Value, json};
@@ -162,7 +163,7 @@ impl Own {
                 }
                 let folder = marks.into_iter().rev().find_map(|mark| if let Mark::Folder(folder) = mark { Some(folder) } else { None });
                 if let Some(folder) = folder {
-                    self.moved(&id, folder);
+                    self.moved(panel, &id, folder);
                 }
                 // One without a command is a line that was left empty
                 for (command, code) in ended.into_iter().filter_map(|(command, code)| Some((command?, code))) {
@@ -222,15 +223,12 @@ impl Own {
         }
     }
 
-    fn moved(&mut self, id: &str, folder: String) {
+    fn moved(&mut self, panel: &Panel, id: &str, folder: String) {
         if let Some(session) = self.tabs.session_mut(id)
             && session.cwd.as_ref() != Some(&folder)
         {
             session.cwd = Some(folder);
-            // Only where the next shell starts is lost, so it isn't worth a word in every window
-            if let Err(error) = self.save() {
-                eprintln!("a shell's folder wasn't saved: {error}");
-            }
+            self.save_quietly(panel);
         }
     }
 
@@ -299,16 +297,24 @@ impl Own {
     }
 
     /// Remembers the tab that a new window opens on. True when it's another one.
-    pub fn shown(&mut self, tab: &str) -> bool {
+    pub fn shown(&mut self, panel: &Panel, tab: &str) -> bool {
         let changed = self.tabs.active_tab_id != tab;
         if changed {
             self.tabs.active_tab_id = tab.into();
-            // Not worth interrupting anyone: the next window opens on another tab
-            if let Err(error) = self.save() {
-                eprintln!("the tab last shown wasn't saved: {error}");
-            }
+            self.save_quietly(panel);
         }
         changed
+    }
+
+    /// Saves where the next window begins, which isn't worth a word in those that are open.
+    fn save_quietly(&self, panel: &Panel) {
+        match self.save() {
+            Ok(()) => panel.reports().fixed("last-tab"),
+            Err(error) => {
+                let why = Problem::new(&WORDS, "lastTabWhy").with("error", format!("{error:#}"));
+                panel.reports().wrong("last-tab", &Problem::new(&WORDS, "lastTab"), &why);
+            }
+        }
     }
 
     /// Changes the tabs once the change is saved, so nobody sees what a restart would lose.

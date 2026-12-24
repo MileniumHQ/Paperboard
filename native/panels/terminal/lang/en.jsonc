@@ -51,7 +51,9 @@
         "split": "Couldn't split the tab",
         "closeSplit": "Couldn't close the split",
         "saveLayout": "Couldn't save the layout",
-        "renameTab": "Couldn't rename the tab"
+        "renameTab": "Couldn't rename the tab",
+        "lastTab": "The last tab wasn't remembered",
+        "lastTabWhy": "The next window may open on another tab: {error}"
     },
     "screen": {
         "exited": "This shell exited.",

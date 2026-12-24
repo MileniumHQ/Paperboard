@@ -12,11 +12,12 @@ use std::{collections::HashMap, process::ExitCode, sync::LazyLock};
 
 use anyhow::Result;
 use paper::{
-    LoaderStatus, ViewMessage,
+    LoaderStatus, ViewMessage, as_is,
     blocks::Blocks,
     everywhere::{Asked, Asker, Away, Everywhere, News, key, place_of},
     lang::Strings,
     panel::{Event, Panel},
+    problem::Problem,
     strings,
 };
 use serde_json::{Value, json};
@@ -115,8 +116,11 @@ impl Terminal {
                 }
             }
             News::Event(Event::NotShared { key, why }) => {
-                eprintln!("{key} isn't the same on every computer: {why}");
-                if key == ORDER {
+                if key == LAST {
+                    self.panel.reports().wrong("last-tab", &Problem::new(&WORDS, "lastTab"), &Problem::new(&WORDS, "lastTabWhy").with("error", why));
+                } else if self.windows.is_empty() {
+                    self.panel.reports().wrong("tab-order", &Problem::new(&WORDS, "saveOrder"), as_is(&why));
+                } else {
                     self.windows.keys().for_each(|view| self.all.toast(&self.panel, *view, "errors.saveOrder", why.clone()));
                 }
             }
@@ -225,7 +229,7 @@ impl Terminal {
     fn remember(&mut self, tab: String) {
         let (computer, id) = place_of(&tab);
         if computer == self.all.computers()[0].info.id {
-            if self.own.shown(id) {
+            if self.own.shown(&self.panel, id) {
                 self.blocks.changed("", "active-tab");
             }
         }

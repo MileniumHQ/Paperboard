@@ -148,8 +148,9 @@ impl Terminal {
                 let frame = self.reader.next().await.unwrap().expect("the panel ended");
                 let view = frame.view;
                 if frame.kind == FrameKind::Control {
-                    let shared = frame.read_json().unwrap();
-                    assert!(matches!(shared, Control::Share { ref key, .. } if key == "lastTab/last"), "{shared:?}");
+                    let said = frame.read_json().unwrap();
+                    let is_shared = matches!(&said, Control::Share { key, .. } if key == "lastTab/last");
+                    assert!(is_shared || matches!(said, Control::Report { problem: None, .. }), "{said:?}");
                     continue;
                 }
                 if let Some((stream, bytes)) = frame.read_stream().filter(|_| frame.kind == FrameKind::Stream) {
