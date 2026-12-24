@@ -9,6 +9,11 @@
     "console": {
         "selectAll": "Seleccionar todo"
     },
+    "select": {
+        "placeholder": "Selecciona…",
+        "search": "Buscar",
+        "noMatches": "Sin resultados"
+    },
     "shortcut": "Ctrl+Shift+{key}",
     "find": {
         "placeholder": "Buscar",

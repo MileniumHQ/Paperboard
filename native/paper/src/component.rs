@@ -47,7 +47,8 @@ components! {
     PaperEmptyState, PaperButton, PaperToggle, PaperInput, PaperList, PaperListItem,
     PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuHeader,
     PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader, PaperPageHeader, PaperGrid,
-    PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink,
+    PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
+    PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress,
 }
 
 impl Node {
@@ -233,6 +234,9 @@ props! {
     PaperIcon {
         /// A Material Symbol's name.
         symbol: String,
+        /// A picture instead, by its name (`ViewMessage::AskPicture`).
+        src: String,
+        /// Also a picture's: all that's drawn of it is its shape.
         color: Option<PaperColor>,
         /// What it means, when nothing beside it says so.
         label: String,
@@ -312,6 +316,52 @@ props! {
         on_input: Action,
         /// Sent with the text, at Enter.
         on_submit: Action,
+    }
+    /// A choice between a few things, all of them in view.
+    PaperSelector {
+        key: String,
+        direction: Direction,
+        /// The chosen item's `value`.
+        value: String,
+        /// Sent with the chosen item's `value`.
+        on_value_change: Action,
+        /// `PaperSelectorItem`s.
+        children: Vec<Node>,
+    }
+    PaperSelectorItem {
+        value: String,
+        icon: Vec<Node>,
+        description: String,
+        disabled: bool,
+        children: String,
+    }
+    /// A choice between many things, in a menu that opens.
+    PaperSelectMenu {
+        key: String,
+        /// The chosen item's `value`.
+        value: String,
+        label: String,
+        placeholder: String,
+        disabled: bool,
+        full_width: bool,
+        /// The menu has a field to search it with.
+        searchable: bool,
+        search_placeholder: String,
+        /// Sent with the chosen item's `value`.
+        on_value_change: Action,
+        /// `PaperSelectMenuItem`s.
+        children: Vec<Node>,
+    }
+    PaperSelectMenuItem {
+        value: String,
+        icon: String,
+        children: String,
+    }
+    /// How much of something is done.
+    PaperProgress {
+        /// Out of 100. Without one it only says that something is going on.
+        value: Option<f32>,
+        variant: Option<PaperRole>,
     }
     PaperList {
         key: String,

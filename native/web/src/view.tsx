@@ -24,8 +24,13 @@ import {
     PaperModal,
     PaperPage,
     PaperPageHeader,
+    PaperProgress,
     PaperQuote,
     PaperSectionHeader,
+    PaperSelectMenu,
+    PaperSelectMenuItem,
+    PaperSelector,
+    PaperSelectorItem,
     PaperSeparator,
     PaperStatTile,
     PaperText,
@@ -206,7 +211,17 @@ const PARTS: Record<string, Part> = {
             {props.node.children}
         </PaperText>
     ),
-    PaperIcon: (props) => <PaperIcon symbol={props.node.symbol} tint={some(props.node.color)} label={some(props.node.label)} />,
+    PaperIcon: (props) => {
+        const view = useView();
+        return (
+            <PaperIcon
+                symbol={props.node.src ? undefined : props.node.symbol}
+                src={view.picture(props.node.src)}
+                tint={some(props.node.color)}
+                label={some(props.node.label)}
+            />
+        );
+    },
     PaperBadge: (props) => (
         <PaperBadge variant={props.node.variant} icon={some(props.node.icon)}>
             {props.node.children}
@@ -339,6 +354,53 @@ const PARTS: Record<string, Part> = {
         );
     },
     PaperLink: (props) => <PaperLink href={props.node.href.startsWith("https:") ? props.node.href : undefined}>{props.node.children}</PaperLink>,
+    PaperSelector: (props) => {
+        const view = useView();
+        return (
+            <PaperSelector
+                horizontal={props.node.direction === "horizontal"}
+                name={createUniqueId()}
+                value={props.node.value}
+                onValueChange={(value) => view.act(props.node.onValueChange, value)}
+            >
+                <Children of={props.node.children} />
+            </PaperSelector>
+        );
+    },
+    PaperSelectorItem: (props) => (
+        <PaperSelectorItem
+            value={props.node.value}
+            icon={props.node.icon.length ? <Children of={props.node.icon} /> : undefined}
+            description={some(props.node.description)}
+            disabled={props.node.disabled}
+        >
+            {props.node.children}
+        </PaperSelectorItem>
+    ),
+    PaperSelectMenu: (props) => {
+        const view = useView();
+        return (
+            <PaperSelectMenu
+                name={createUniqueId()}
+                value={props.node.value}
+                label={some(props.node.label)}
+                placeholder={some(props.node.placeholder)}
+                disabled={props.node.disabled}
+                fullWidth={props.node.fullWidth}
+                searchable={props.node.searchable}
+                searchPlaceholder={some(props.node.searchPlaceholder)}
+                onValueChange={(value) => view.act(props.node.onValueChange, value)}
+            >
+                <Children of={props.node.children} />
+            </PaperSelectMenu>
+        );
+    },
+    PaperSelectMenuItem: (props) => (
+        <PaperSelectMenuItem value={props.node.value} icon={some(props.node.icon)}>
+            {props.node.children}
+        </PaperSelectMenuItem>
+    ),
+    PaperProgress: (props) => <PaperProgress value={props.node.value ?? undefined} variant={props.node.variant ?? undefined} />,
     PaperToggle: (props) => {
         const view = useView();
         return (

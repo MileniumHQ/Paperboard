@@ -7,7 +7,10 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
     FONT_ROUNDED,
-    draw::icon,
+    draw::{
+        icon,
+        name::{Edge, name},
+    },
     tokens::{self as t, Theme},
 };
 
@@ -408,17 +411,28 @@ impl Render for Input {
             .w_full()
             .h(px(height))
             .px(px(if own.icon.is_empty() { t::UIGAP } else { t::UIGAP_THREEFOURTHS }))
-            .overflow_hidden()
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(if own.error.is_empty() { theme.border } else { theme.danger })
-            .bg(theme.field)
+            .map(|field| {
+                let wrong = !own.error.is_empty();
+                if own.label.is_empty() {
+                    return field.border_color(if wrong { theme.danger } else { theme.border }).bg(theme.field);
+                }
+                let edge = if wrong {
+                    Edge::Wrong
+                } else if focused {
+                    Edge::Used
+                } else {
+                    Edge::Plain
+                };
+                field.border_color(transparent_black()).children(name(&own.label, edge, t::BORDER_RADIUS, theme.field, theme))
+            })
             .text_size(px(size))
             .when(own.disabled, |field| field.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
             .when(!own.disabled, |field| field.cursor(CursorStyle::IBeam))
             .when(!own.icon.is_empty(), |field| field.child(icon(own.icon.clone(), t::ICON_SIZE_MEDIUM).text_color(theme.text_faint)))
             .child(div().flex_1().min_w_0().child(Line(cx.entity())))
-            .when(focused, |field| {
+            .when(focused && own.label.is_empty(), |field| {
                 // Its own shape, as rounded corners don't cut what's inside
                 let line = div().absolute().inset(px(-1.)).rounded(px(t::BORDER_RADIUS)).border_b(px(t::THICKEST_BORDER_WIDTH));
                 field.child(line.border_color(theme.primary))

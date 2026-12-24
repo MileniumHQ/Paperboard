@@ -3,7 +3,7 @@
 //! halves as well, and drawn from the one that's nearest in size.
 use std::sync::Arc;
 
-use gpui::{Bounds, Corners, Element, ObjectFit, Pixels, RenderImage, Styled, canvas};
+use gpui::{Bounds, Corners, Element, ObjectFit, Pixels, RenderImage, Rgba, Styled, canvas};
 use image::{Frame, ImageError, RgbaImage};
 
 /// The first is as large as the file's.
@@ -26,6 +26,18 @@ impl Picture {
                 None => return Ok(Self(all.into())),
             }
         }
+    }
+
+    /// Only its shape, in this color.
+    pub fn shape(&self, color: Rgba) -> Self {
+        let color = [color.b, color.g, color.r].map(|part| (part * 255.).round() as u8);
+        let shape = |own: &Arc<RenderImage>| {
+            let (size, bytes) = (own.size(0), own.as_bytes(0).unwrap_or_default());
+            let bytes = bytes.as_chunks::<4>().0.iter().flat_map(|pixel| [color[0], color[1], color[2], pixel[3]]).collect();
+            let own = RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bytes).unwrap_or_default();
+            Arc::new(RenderImage::new([Frame::new(own)]))
+        };
+        Self(self.0.iter().map(shape).collect())
     }
 
     /// Fills the box around it, and is cut off where it's too long. The corners are round by so much.

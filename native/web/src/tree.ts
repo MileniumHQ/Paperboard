@@ -12,10 +12,13 @@ export interface Node {
 
 const HOLDERS = ["children", "footer", "actions", "menu", "icon", "badge", "footerLeft", "footerRight", "empty"];
 
+/** They go by what they stand for. */
+const CHOICES = new Set(["PaperListItem", "PaperSelectorItem", "PaperSelectMenuItem"]);
+
 export function tidy(sent: Sent, place: number | string = 0): Node {
     const [is, props] = Object.entries(sent)[0];
     if (is === "Text") return { id: `${place} Text`, is, text: props };
-    const node: Node = { ...props, id: `${props.key || (is === "PaperListItem" && props.value) || place} ${is}`, is };
+    const node: Node = { ...props, id: `${props.key || (CHOICES.has(is) && props.value) || place} ${is}`, is };
     for (const holder of HOLDERS) {
         if (Array.isArray(node[holder])) node[holder] = node[holder].map(tidy);
     }

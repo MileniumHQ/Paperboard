@@ -1,0 +1,382 @@
+//! Choices between things, and how much of something is done.
+use super::{
+    name::{Edge, name},
+    *,
+};
+
+/// The tallest a menu's list gets.
+const TALLEST: f32 = t::SIZE_PANEL_HEIGHT_SMALL * 0.75;
+const ROW: f32 = t::CONTROL_SIZE_MEDIUM;
+
+/// What only the window knows of a menu to choose from.
+struct Select {
+    open: bool,
+    /// The field that searches it. Made anew each time it opens, so it begins with all of them.
+    search: Option<Entity<Input>>,
+    /// Which of those in view the arrow keys are on.
+    picked: usize,
+    /// Those in view, by their `value`.
+    values: Vec<String>,
+    on: Action,
+    act: view::Act,
+    /// The button's, and the open menu's.
+    button: FocusHandle,
+    menu: FocusHandle,
+    scroll: UniformListScrollHandle,
+    /// Where the button is.
+    bounds: Bounds<Pixels>,
+}
+
+impl Select {
+    fn open(&mut self, own: &PaperSelectMenu, words: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.open = true;
+        self.picked = own.children.iter().position(|node| matches!(node, Node::PaperSelectMenuItem(item) if item.value == own.value)).unwrap_or_default();
+        self.scroll = UniformListScrollHandle::new();
+        self.scroll.scroll_to_item(self.picked, ScrollStrategy::Center);
+        self.search = own.searchable.then(|| {
+            let field = PaperInput {
+                size: ControlSize::Small,
+                r#type: InputType::Search,
+                icon: "search".into(),
+                placeholder: if own.search_placeholder.is_empty() { words } else { own.search_placeholder.clone() },
+                ..Default::default()
+            };
+            let field = cx.new(|cx| Input::new(&field, cx));
+            cx.subscribe_in(&field, window, |own, _, typed, window, cx| match typed {
+                Typed::Changed => {
+                    own.picked = 0;
+                    own.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                    cx.notify();
+                }
+                Typed::Submitted => own.choose(own.picked, window, cx),
+            })
+            .detach();
+            field
+        });
+        let focus = self.search.as_ref().map_or(self.menu.clone(), |field| field.focus_handle(cx));
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open = false;
+        window.focus(&self.button, cx);
+        cx.notify();
+    }
+
+    fn choose(&mut self, place: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(value) = self.values.get(place) {
+            self.act.send(&self.on, value.clone(), cx);
+            self.close(window, cx);
+        }
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let last = self.values.len().saturating_sub(1);
+        let page = (TALLEST / ROW) as usize;
+        let next = match event.keystroke.key.as_str() {
+            "down" if self.picked < last => self.picked + 1,
+            "down" => 0,
+            "up" => self.picked.checked_sub(1).unwrap_or(last),
+            "pagedown" => (self.picked + page).min(last),
+            "pageup" => self.picked.saturating_sub(page),
+            "escape" => {
+                self.close(window, cx);
+                return cx.stop_propagation();
+            }
+            "enter" | "space" if self.search.is_none() => {
+                self.choose(self.picked, window, cx);
+                return cx.stop_propagation();
+            }
+            _ => return,
+        };
+        cx.stop_propagation();
+        self.picked = next;
+        self.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
+        cx.notify();
+    }
+}
+
+impl Pen<'_, '_> {
+    pub(super) fn selector(&mut self, own: &PaperSelector, at: Place) -> AnyElement {
+        let across = own.direction == Direction::Horizontal;
+        let mut children = Vec::new();
+        for (place, node) in own.children.iter().enumerate() {
+            children.push(match node {
+                Node::PaperSelectorItem(item) => self.selector_item(item, own, at.child(&item.value)),
+                node => self.node(node, at.child(place)),
+            });
+        }
+        div()
+            .id(at.id())
+            .role(Role::RadioGroup)
+            .flex()
+            .flex_none()
+            .w_full()
+            .gap(px(t::UIGAP_HALF + DEPTH))
+            .map(|own| if across { own.flex_wrap() } else { own.flex_col() })
+            // Of the border around the chosen one, and of what they lie on
+            .pt(px(t::BORDER_WIDTH))
+            .pl(px(t::BORDER_WIDTH))
+            .pr(px(DEPTH))
+            .pb(px(DEPTH))
+            .children(children)
+            .into_any_element()
+    }
+
+    pub(super) fn selector_item(&mut self, item: &PaperSelectorItem, list: &PaperSelector, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let tabs = self.tabs;
+        let across = list.direction == Direction::Horizontal;
+        let chosen = !item.value.is_empty() && item.value == list.value;
+        let icons: Vec<AnyElement> = item
+            .icon
+            .iter()
+            .map(|node| match node {
+                Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_HUGE, at.child("icon")),
+                node => self.node(node, at.child("icon")),
+            })
+            .collect();
+        let title = div().text_size(px(t::TEXT_SIZE_3)).font_weight(FontWeight::MEDIUM).when(across, |own| own.whitespace_nowrap());
+        let words = div().text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text_subtle);
+        let (act, on, value) = (self.act.clone(), list.on_value_change.clone(), item.value.clone());
+        div()
+            .id(at.id())
+            .role(Role::RadioButton)
+            .aria_label(item.children.clone())
+            .aria_toggled(if chosen { Toggled::True } else { Toggled::False })
+            .flex()
+            .items_center()
+            .map(|own| if across { own.flex_1().min_w_auto() } else { own.w_full() })
+            .gap(px(t::UIGAP_THREEFOURTHS))
+            .p(px(t::UIGAP))
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(if chosen { theme.primary_deep } else { theme.border_strong })
+            .bg(theme.surface_raised)
+            // The border is twice as wide, without moving what's in it
+            .shadow(match chosen {
+                true => vec![raised(theme.primary_deep), shadow(0., 0., t::BORDER_WIDTH, theme.primary_deep)],
+                false => vec![raised(theme.border_strong)],
+            })
+            .child(div().flex_none().flex().items_center().text_color(theme.primary_ink).children(icons))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .when(!across, |own| own.min_w_0())
+                    .child(title.child(SharedString::from(&item.children)))
+                    .when(!item.description.is_empty(), |own| own.child(words.child(SharedString::from(&item.description)))),
+            )
+            .map(|own| match item.disabled {
+                true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
+                false => own
+                    .cursor_pointer()
+                    .tab_stop(tabs)
+                    .focus_visible(ring(theme))
+                    .hover(move |style| style.bg(mix(theme.contrast, 0.03, theme.surface_raised)))
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    .on_click(move |_, _, cx| {
+                        if !chosen {
+                            act.send(&on, value.clone(), cx);
+                        }
+                    }),
+            })
+            .into_any_element()
+    }
+
+    pub(super) fn select_menu(&mut self, own: &PaperSelectMenu, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let act = self.act.clone();
+        let state = self.window.use_keyed_state(at.child("select").id(), self.cx, |_, cx| Select {
+            open: false,
+            search: None,
+            picked: 0,
+            values: Vec::new(),
+            on: Action::default(),
+            act,
+            button: cx.focus_handle(),
+            menu: cx.focus_handle(),
+            scroll: UniformListScrollHandle::new(),
+            bounds: Bounds::default(),
+        });
+        let items: Vec<&PaperSelectMenuItem> =
+            own.children.iter().filter_map(|node| if let Node::PaperSelectMenuItem(item) = node { Some(item) } else { None }).collect();
+        let chosen = items.iter().find(|item| item.value == own.value && !own.value.is_empty());
+        let shown = match chosen {
+            Some(item) => div().child(SharedString::from(&item.children)),
+            None if own.placeholder.is_empty() => div().text_color(theme.text_faint).child(self.view.say("select.placeholder")),
+            None => div().text_color(theme.text_faint).child(SharedString::from(&own.placeholder)),
+        };
+        let (open, focus) = (state.read(self.cx).open && !own.disabled, state.read(self.cx).button.clone());
+        let front = chosen.filter(|item| !item.icon.is_empty()).map(|item| icon(item.icon.clone(), t::ICON_SIZE_MEDIUM));
+        let place = canvas(
+            {
+                let state = state.clone();
+                move |bounds, _, cx| state.update(cx, |own, _| own.bounds = bounds.dilate(px(1.)))
+            },
+            |_, _, _, _| {},
+        );
+        let press = {
+            let (state, own, words) = (state.clone(), own.clone(), self.view.say("select.search"));
+            move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                cx.stop_propagation();
+                state.update(cx, |state, cx| state.open(&own, words.clone(), window, cx));
+            }
+        };
+        let button = div()
+            .id(at.id())
+            .role(Role::ComboBox)
+            .aria_label(if own.label.is_empty() { own.placeholder.clone() } else { own.label.clone() })
+            .aria_expanded(open)
+            .relative()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(t::UIGAP_HALF))
+            .h(px(t::FIELD_SIZE_MEDIUM))
+            .px(px(t::UIGAP))
+            .rounded(px(t::CONTROL_RADIUS))
+            .border_1()
+            .map(|button| {
+                if own.label.is_empty() {
+                    return button.border_color(if open { theme.primary } else { theme.border }).bg(theme.surface_raised);
+                }
+                let edge = if open { Edge::Used } else { Edge::Plain };
+                button.border_color(transparent_black()).children(name(&own.label, edge, t::CONTROL_RADIUS, theme.surface_raised, theme))
+            })
+            .text_size(px(t::TEXT_SIZE_3))
+            .font_weight(FontWeight::MEDIUM)
+            .track_focus(&focus.tab_stop(self.tabs && !own.disabled))
+            .child(div().flex_1().min_w_0().flex().items_center().gap(px(t::UIGAP_HALF)).children(front).child(shown.min_w_0().truncate()))
+            .child(icon(if open { "expand_less" } else { "expand_more" }, t::ICON_SIZE_MEDIUM).text_color(theme.text_faint))
+            .child(place.absolute().inset_0())
+            .map(|button| match own.disabled {
+                true => button.opacity(0.45).cursor_not_allowed(),
+                false => {
+                    button.cursor_pointer().focus_visible(ring(theme)).on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default()).on_click(press)
+                }
+            });
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .map(|field| if own.full_width { field.w_full() } else { field.w(px(t::SIZE_FIELD)) })
+            .when(!own.label.is_empty(), |field| field.pt(px(name::HEIGHT / 2.)))
+            .child(button)
+            .when(open, |field| field.child(self.options(own, &items, &state, at)))
+            .into_any_element()
+    }
+
+    /// The menu of one that's open.
+    fn options(&mut self, own: &PaperSelectMenu, items: &[&PaperSelectMenuItem], state: &Entity<Select>, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let field = state.read(self.cx).search.clone();
+        let typed = field.as_ref().map(|field| field.read(self.cx).text.to_lowercase()).unwrap_or_default();
+        let fits = |item: &PaperSelectMenuItem| {
+            let own = format!("{} {}", item.children, item.value).to_lowercase();
+            typed.split_whitespace().all(|word| own.contains(word))
+        };
+        let (values, items): (Vec<String>, Vec<_>) = items
+            .iter()
+            .filter(|item| fits(item))
+            .map(|item| (item.value.clone(), (SharedString::from(&item.children), SharedString::from(&item.icon), item.value == own.value)))
+            .unzip();
+        let (picked, scroll, menu, bounds) = state.update(self.cx, |state, _| {
+            (state.values, state.on) = (values, own.on_value_change.clone());
+            (state.picked, state.scroll.clone(), state.menu.clone(), state.bounds)
+        });
+        let none = items.is_empty().then(|| {
+            let words = div().px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF)).text_size(px(t::TEXT_SIZE_2)).text_color(theme.text_subtle);
+            words.child(self.view.say("select.noMatches"))
+        });
+        let over = mix(theme.contrast, 0.06, theme.surface_raised);
+        let height = (items.len() as f32 * ROW).min(TALLEST);
+        let rows = {
+            let state = state.clone();
+            uniform_list(at.child("rows").id(), items.len(), move |range, _, _| {
+                let row = |place: usize| {
+                    let (words, symbol, chosen) = items[place].clone();
+                    let state = state.clone();
+                    div()
+                        .id(place)
+                        .role(Role::ListBoxOption)
+                        .aria_label(words.clone())
+                        .aria_selected(chosen)
+                        .flex()
+                        .items_center()
+                        .gap(px(t::UIGAP_THREEFOURTHS))
+                        .w_full()
+                        .h(px(ROW))
+                        .px(px(t::UIGAP_THREEFOURTHS))
+                        .rounded(px(t::BORDER_RADIUS_HALF))
+                        .cursor_pointer()
+                        .when(place == picked, |own| own.bg(over))
+                        .hover(move |style| style.bg(over))
+                        .when(!symbol.is_empty(), |own| own.child(icon(symbol, t::ICON_SIZE_MEDIUM).text_color(theme.primary_ink)))
+                        .child(div().flex_1().min_w_0().truncate().child(words))
+                        .when(chosen, |own| own.child(icon("check", t::ICON_SIZE_SMALL).text_color(theme.primary)))
+                        .on_click(move |_, window, cx| state.update(cx, |state, cx| state.choose(place, window, cx)))
+                };
+                range.map(row).collect::<Vec<_>>()
+            })
+        };
+        let keys = state.clone();
+        let menu = div()
+            .id(at.child("menu").id())
+            .role(Role::ListBox)
+            .track_focus(&menu)
+            .on_key_down(move |event, window, cx| keys.update(cx, |state, cx| state.on_key(event, window, cx)))
+            .occlude()
+            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+            .flex()
+            .flex_col()
+            .gap(px(t::UIGAP_ONEFOURTH))
+            .w(bounds.size.width)
+            .p(px(t::UIGAP_HALF))
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface_raised)
+            .shadow(vec![shadow(2., 6., 1., rgba(0x00000033))])
+            .children(field)
+            .children(none)
+            .child(rows.track_scroll(&scroll).w_full().h(px(height)));
+        // Above it, when there's more room
+        let menu = anchored().attach(bounds, Anchor::BottomLeft).offset(point(px(0.), px(t::UIGAP_ONEFOURTH))).child(menu);
+        let size = self.window.viewport_size();
+        let away = state.clone();
+        let cover = div().id(at.child("cover").id()).w(size.width).h(size.height).occlude().on_any_mouse_down(move |_, window, cx| {
+            cx.stop_propagation();
+            window.prevent_default();
+            away.update(cx, |state, cx| state.close(window, cx));
+        });
+        div()
+            .absolute()
+            .child(deferred(anchored().position(point(px(0.), px(0.))).child(cover)).with_priority(2))
+            .child(deferred(menu).with_priority(3))
+            .into_any_element()
+    }
+
+    pub(super) fn progress(&self, own: &PaperProgress, at: Place) -> AnyElement {
+        let theme = self.theme;
+        const HEIGHT: f32 = t::THICKEST_BORDER_WIDTH * 2.;
+        let bar = div().absolute().top_0().h(px(HEIGHT)).rounded(px(HEIGHT / 2.)).bg(own.variant.map_or(theme.primary, |variant| theme.role(variant)));
+        let track = div().relative().flex_none().w_full().h(px(HEIGHT)).rounded(px(HEIGHT / 2.)).overflow_hidden().bg(tint(theme.contrast, 0.08));
+        let bar = match own.value {
+            Some(value) => bar.left_0().w(relative((value / 100.).clamp(0., 1.))).into_any_element(),
+            None => {
+                const WIDTH: f32 = 0.35;
+                let time = Animation::new(Duration::from_millis(1100)).repeat_synced().with_easing(ease_in_out).with_max_fps(60.);
+                let sweep = move |bar: Div, turn: f32| {
+                    // From before its start until past its end
+                    let from = -WIDTH + turn * (1. + WIDTH);
+                    bar.left(relative(from.max(0.))).w(relative((from + WIDTH).min(1.) - from.max(0.)))
+                };
+                bar.with_animation(at.id(), time, sweep).into_any_element()
+            }
+        };
+        track.id(at.child("track").id()).role(Role::ProgressIndicator).child(bar).into_any_element()
+    }
+}

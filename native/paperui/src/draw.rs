@@ -1,4 +1,7 @@
 //! What each component looks like: `packages/paperui`'s styles, in GPUI's words.
+mod choices;
+pub(crate) mod name;
+
 use std::{
     collections::HashSet,
     f32::consts::{FRAC_PI_2, TAU},
@@ -129,6 +132,14 @@ fn shadow(y: f32, blur: f32, spread: f32, color: impl Into<Hsla>) -> BoxShadow {
     BoxShadow { color: color.into(), offset: point(px(0.), px(y)), blur_radius: px(blur), spread_radius: px(spread), inset: false }
 }
 
+/// The sheet under something that can be pressed, which it seems to lie on. It takes `DEPTH` of
+/// room at the right and below.
+fn raised(color: impl Into<Hsla>) -> BoxShadow {
+    BoxShadow { offset: point(px(DEPTH), px(DEPTH)), ..shadow(0., 0., 0., color) }
+}
+
+const DEPTH: f32 = t::UIGAP_ONEFOURTH;
+
 /// A symbol someone may have picked: a glyph of the icon font by its name, in the color of the text
 /// around it, or `emoji:` or `monogram:` with what to show.
 pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
@@ -232,7 +243,7 @@ impl Pen<'_, '_> {
             Node::PaperCard(card) => self.card(card, at),
             Node::PaperSeparator(separator) => self.separator(separator),
             Node::PaperText(text) => self.text(text),
-            Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_MEDIUM),
+            Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_MEDIUM, at),
             Node::PaperBadge(badge) => self.badge(badge),
             Node::PaperLoader(own) => self.loader(own, at),
             Node::PaperQuote(quote) => self.quote(quote, at),
@@ -258,6 +269,11 @@ impl Pen<'_, '_> {
             Node::PaperCopyButton(button) => self.copy_button(button, at),
             Node::PaperConsole(console) => self.console(console, at),
             Node::PaperLink(link) => self.link(link, at),
+            Node::PaperSelector(selector) => self.selector(selector, at),
+            Node::PaperSelectorItem(item) => self.selector_item(item, &PaperSelector::default(), at),
+            Node::PaperSelectMenu(select) => self.select_menu(select, at),
+            Node::PaperSelectMenuItem(item) => div().child(SharedString::from(&item.children)).into_any_element(),
+            Node::PaperProgress(progress) => self.progress(progress, at),
         }
     }
 
@@ -660,7 +676,19 @@ impl Pen<'_, '_> {
             .into_any_element()
     }
 
-    fn icon(&self, own: &PaperIcon, size: f32) -> AnyElement {
+    fn icon(&mut self, own: &PaperIcon, size: f32, at: Place) -> AnyElement {
+        if !own.src.is_empty() {
+            let picture = self.view.picture_of(&own.src, self.cx);
+            let picture = match (picture, own.color.map(|color| self.theme.color(color))) {
+                (Some(picture), Some(color)) => {
+                    // Made once for each color
+                    let made = self.window.use_keyed_state(at.child((&own.src, u32::from(color))).id(), self.cx, |_, _| picture.shape(color));
+                    Some(made.read(self.cx).clone())
+                }
+                (picture, _) => picture,
+            };
+            return div().flex_none().size(px(size)).children(picture.map(|own| own.cover(Corners::default()))).into_any_element();
+        }
         icon(own.symbol.clone(), size).when_some(own.color, |icon, color| icon.text_color(self.theme.color(color))).into_any_element()
     }
 
@@ -789,8 +817,10 @@ impl Pen<'_, '_> {
             match node {
                 Node::PaperIcon(_) if marked => {}
                 // Set in a little, as a glyph has room of its own around it
-                Node::PaperIcon(own) if !button.icon => children.push(div().mx(px(-t::UIGAP_ONEFOURTH)).child(self.icon(own, glyph)).into_any_element()),
-                Node::PaperIcon(own) => children.push(self.icon(own, glyph)),
+                Node::PaperIcon(own) if !button.icon => {
+                    children.push(div().mx(px(-t::UIGAP_ONEFOURTH)).child(self.icon(own, glyph, at.child(place))).into_any_element())
+                }
+                Node::PaperIcon(own) => children.push(self.icon(own, glyph, at.child(place))),
                 node => children.push(self.node(node, at.child(place))),
             }
         }
@@ -931,8 +961,6 @@ impl Pen<'_, '_> {
         };
         entity.update(self.cx, |input, _| input.describe(own));
         let theme = self.theme;
-        let label =
-            (!own.label.is_empty()).then(|| div().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(&own.label)));
         let error = (!own.error.is_empty())
             .then(|| div().px(px(t::UIGAP)).text_size(px(t::TEXT_SIZE_2)).text_color(theme.danger_ink).child(SharedString::from(&own.error)));
         div()
@@ -940,7 +968,7 @@ impl Pen<'_, '_> {
             .flex_col()
             .gap(px(t::UIGAP_ONEFOURTH))
             .map(|field| if own.full_width { field.w_full() } else { field.w(px(t::SIZE_FIELD_WIDE)) })
-            .children(label)
+            .when(!own.label.is_empty(), |field| field.pt(px(name::HEIGHT / 2.)))
             .child(entity)
             .children(error)
             .into_any_element()
@@ -1467,6 +1495,8 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperGrid(own) => &own.key,
         Node::PaperMediaCard(own) => &own.key,
         Node::PaperConsole(own) => &own.key,
+        Node::PaperSelector(own) => &own.key,
+        Node::PaperSelectMenu(own) => &own.key,
         _ => return None,
     };
     Some(key.as_str()).filter(|key| !key.is_empty())
