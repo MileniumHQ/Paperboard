@@ -16,6 +16,7 @@ use tokio::{
 };
 
 use crate::{
+    group::{random, same},
     panels::{self, Panel},
     web,
 };
@@ -456,16 +457,4 @@ impl Hub {
         self.say(id, &Control::Refused { reason, why: why.into() });
         self.on_closed(id);
     }
-}
-
-/// Text nobody can guess.
-fn random() -> Result<String> {
-    let mut random = [0; 24];
-    getrandom::fill(&mut random)?;
-    Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
-}
-
-/// Whether two secrets are the same, in the time it takes whatever they are. An empty one never is.
-fn same(a: &str, b: &str) -> bool {
-    !a.is_empty() && a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |differs, (a, b)| differs | (a ^ b)) == 0
 }

@@ -1,0 +1,496 @@
+//! Who is in the group, as this computer has it. It decides and saves, and never waits: talking to
+//! the others is `peers`' job.
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context, Result, ensure};
+use paper::store;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::{
+    admission::{CLOUD, COMPUTER, HOME, Handed, LOCATION, PANEL, VOUCH, Vouch, cert_of, print_of},
+    door::{Cert, Identity, Tokens, same},
+    list::{Draft, Line, Lines, List},
+    pairing::Paired,
+};
+
+const HOSTS: usize = 8;
+/// How many listed computers vouch for one: enough that a removal leaves some.
+const VOUCHES: usize = 16;
+/// How many removed computers are remembered as not having heard so.
+const UNTOLD: usize = 200;
+
+/// What this computer says of itself to the others.
+#[derive(Clone, Debug)]
+pub struct Here {
+    /// Until someone names it.
+    pub name: String,
+    pub icon: String,
+    pub port: u16,
+    /// Where others could reach it.
+    pub hosts: Vec<String>,
+}
+
+/// Where a computer answered from here.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    pub port: u16,
+}
+
+/// What only this computer has to know, in `local/peers.json`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Kept {
+    reach: BTreeMap<String, Place>,
+    /// Computers that were removed here and haven't heard it.
+    untold: Vec<String>,
+    /// Given before there was a line to say it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    custom_icon: Option<Value>,
+}
+
+/// Another computer of the group.
+#[derive(Clone, Debug)]
+pub struct Computer {
+    pub cert: Cert,
+    pub name: String,
+    pub icon: String,
+    /// Where it may answer, best first.
+    pub places: Vec<(String, u16)>,
+}
+
+impl Computer {
+    /// What people and programs name it by. It's the same on every computer.
+    pub fn id(&self) -> String {
+        id_of(&self.cert.print)
+    }
+}
+
+pub fn id_of(print: &str) -> String {
+    format!("c-{}", &print[..16])
+}
+
+/// What a computer that joined gets back.
+pub struct Answer {
+    pub lines: Vec<Line>,
+    /// It was removed here and hadn't heard, so it forgets its other computers first.
+    pub fresh: bool,
+}
+
+pub struct Group {
+    identity: Identity,
+    here: Here,
+    list: List,
+    file: PathBuf,
+    kept: Kept,
+    /// By print. Working one out takes a moment, and signing in asks for all of them.
+    tokens: BTreeMap<String, Tokens>,
+}
+
+impl Group {
+    /// `folder` is `local/` in Paperboard's own.
+    pub fn load(folder: &Path, here: Here) -> Result<Self> {
+        let identity = Identity::load(&folder.join("tls_identity.json"))?;
+        let list = List::load(folder.join("shared.json"), identity.cert.print.clone())?;
+        let file = folder.join("peers.json");
+        let kept = store::load(&file).with_context(|| format!("can't read {}", file.display()))?.unwrap_or_default();
+        let mut own = Self { identity, here, list, file, kept, tokens: BTreeMap::new() };
+        own.announce()?;
+        if own.is_removed() {
+            // It was saved, and this program ended before it left
+            own.leave()?;
+        }
+        own.settle();
+        Ok(own)
+    }
+
+    pub fn identity(&self) -> &Identity {
+        &self.identity
+    }
+
+    pub fn name(&self) -> String {
+        let line = self.list.get(&self.own_key()).and_then(|line| line.value["name"].as_str());
+        line.or(self.kept.name.as_deref()).unwrap_or(&self.here.name).into()
+    }
+
+    pub fn lines(&self) -> &Lines {
+        self.list.lines()
+    }
+
+    /// Every other computer.
+    pub fn others(&self) -> Vec<Computer> {
+        others(self.list.lines(), &self.identity.cert.print).filter_map(|line| self.computer(line)).collect()
+    }
+
+    fn computer(&self, line: &Line) -> Option<Computer> {
+        let cert = cert_of(line)?;
+        let value = &line.value;
+        let port = value["port"].as_u64()? as u16;
+        let mut places = Vec::new();
+        if let Some(Place { host, address, port }) = self.kept.reach.get(&cert.print) {
+            places.extend([Some(host), address.as_ref()].into_iter().flatten().map(|host| (host.clone(), *port)));
+        }
+        for host in value["hosts"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            if !places.iter().any(|(known, at)| known == host && *at == port) {
+                places.push((host.into(), port));
+            }
+        }
+        let icon = [&value["customIcon"], &value["icon"]].into_iter().find_map(Value::as_str).unwrap_or("devices_other").into();
+        Some(Computer { name: value["name"].as_str()?.into(), icon, places, cert })
+    }
+
+    /// Computers that were taken off the list and haven't been told, with their line.
+    pub fn untold(&self) -> Vec<(Computer, Line)> {
+        let gone = self.kept.untold.iter().filter_map(|print| self.list.get(&key_of(print)));
+        gone.filter(|line| line.gone).filter_map(|line| Some((self.computer(line)?, line.clone()))).collect()
+    }
+
+    /// It was told, or doesn't know this computer anymore.
+    pub fn told(&mut self, print: &str) -> Result<()> {
+        self.keep(|kept| kept.untold.retain(|untold| untold != print))
+    }
+
+    /// The computer that signs in with this token.
+    pub fn who(&self, token: &str) -> Option<String> {
+        // Each is compared, so that the time it takes doesn't say which
+        let matching = self.tokens.iter().fold(None, |found, (print, tokens)| if same(&tokens.ours, token) { Some(print) } else { found })?;
+        self.list.present(&key_of(matching)).map(|_| matching.clone())
+    }
+
+    /// What this computer signs in at another one with.
+    pub fn token_for(&self, other: &Cert) -> String {
+        self.identity.tokens_with(other).theirs
+    }
+
+    /// What a computer that was removed hears when it signs in: its own line, gone.
+    pub fn removed(&self, token: &str) -> Option<Line> {
+        let mut gone = self.list.lines().values().filter(|line| line.gone && print_of(line).is_some());
+        gone.rfind(|line| cert_of(line).is_some_and(|cert| same(&self.identity.tokens_with(&cert).ours, token))).cloned()
+    }
+
+    // Changing it
+
+    /// Says where this computer is, once it's on the list. Only pairing puts it there.
+    pub fn announce(&mut self) -> Result<bool> {
+        let (here, kept, own) = (self.here.clone(), self.kept.clone(), self.identity.cert.clone());
+        self.edit(|list| {
+            if list.present(&key_of(&own.print)).is_some() {
+                announce(list, &own, &here, &kept, 0);
+            }
+            Ok(())
+        })
+    }
+
+    /// Vouches for every other computer, unless enough do already. True when that's news.
+    pub fn vouch(&mut self) -> Result<bool> {
+        let own = self.identity.cert.print.clone();
+        let mut owed = Vec::new();
+        let present = |print: &str| self.list.present(&key_of(print)).is_some();
+        let words: Vec<Vouch> = self.list.lines().values().filter_map(Vouch::read).collect();
+        for line in others(self.list.lines(), &own) {
+            let Some(print) = print_of(line) else { continue };
+            let standing: Vec<&Vouch> = words.iter().filter(|word| word.about == print && word.life == line.life && present(word.by)).collect();
+            if standing.len() < VOUCHES && !standing.iter().any(|word| word.by == own) {
+                owed.push((print.to_string(), line.life, self.identity.vouch(print, line.life)));
+            }
+        }
+        self.edit(|list| {
+            for (print, life, signature) in owed {
+                list.start(&format!("{VOUCH}{print}/{own}"), json!({ "sig": signature }), life - 1);
+            }
+            Ok(())
+        })
+    }
+
+    /// Takes what a listed computer knows. True when something is news here.
+    pub fn hear(&mut self, from: &str, handed: Handed) -> Result<bool> {
+        ensure!(self.list.present(&key_of(from)).is_some(), "This computer isn't paired with that one anymore.");
+        let had_others = !self.others().is_empty();
+        let changed = self.edit(|list| {
+            let admitted = handed.admit(list.lines(), from);
+            list.take(admitted);
+            Ok(())
+        })?;
+        if changed && self.is_removed() && had_others {
+            self.leave()?;
+        }
+        Ok(changed)
+    }
+
+    /// What this computer brings to one it's about to join.
+    pub fn invite(&mut self) -> Result<Vec<Line>> {
+        self.come_back()?;
+        Ok(self.list.lines().values().cloned().collect())
+    }
+
+    /// The computer that typed this one's code joins, with the others it has.
+    pub fn join(&mut self, from: &Cert, handed: Handed, seen: Option<String>, paired: &Paired) -> Result<Answer> {
+        ensure!(from.print != self.identity.cert.print, "A computer can't be paired with itself.");
+        self.come_back()?;
+        let (here, kept, own) = (self.here.clone(), self.kept.clone(), self.identity.cert.clone());
+        let (own_key, key) = (key_of(&own.print), key_of(&from.print));
+        let mut fresh = false;
+        self.list.edit(|list| {
+            let itself = handed.find(&key).filter(|line| !line.gone).cloned().context("That computer didn't say who it is.")?;
+            // This computer was removed there and hadn't heard: its own others are over
+            if let Some(removed) = handed.find(&own_key).filter(|line| line.gone && line.value["stopped"] != true)
+                && list.get(&own_key).is_some_and(|line| removed.life >= line.life)
+            {
+                forget(list, &own_key);
+                announce(list, &own, &here, &kept, removed.life);
+            }
+            let known = list.get(&key).cloned();
+            let together = known.as_ref().is_some_and(|line| !line.gone);
+            fresh = known.is_some_and(|line| line.gone && line.value["stopped"] != true && line.life >= itself.life);
+            if together {
+                list.take(handed.paired(paired));
+                return Ok(());
+            }
+            let theirs: Vec<Line> = handed.iter().cloned().collect();
+            let brought: Vec<&Line> = theirs.iter().filter(|line| !fresh || line.key == key).collect();
+            // Home and the Cloud link stay this group's, where it has them
+            let linked = list.get("cloud/link").is_some();
+            let ours: Vec<Line> =
+                list.lines().values().filter(|line| line.key.starts_with(HOME) && !line.gone || line.key.starts_with(CLOUD) && linked).cloned().collect();
+            // A computer, panel or place that either side still has stays, whatever the other once removed
+            let stays: BTreeSet<String> =
+                theirs.iter().filter(|line| line.gone && joins(line) && list.present(&line.key).is_some()).map(|line| line.key.clone()).collect();
+            let brings = |line: &Line| !stays.contains(&line.key) && (!fresh || line.key == key);
+            list.take(handed.only(brings).paired(paired));
+            for line in brought.iter().filter(|line| joins(line) && !line.gone) {
+                if list.get(&line.key).is_some_and(|known| known.gone) {
+                    list.start(&line.key, line.value.clone(), 0);
+                }
+            }
+            for line in theirs.iter().filter(|line| stays.contains(&line.key)) {
+                if let Some(mine) = list.present(&line.key).filter(|mine| mine.life <= line.life).cloned() {
+                    list.start(&line.key, mine.value, line.life);
+                }
+            }
+            for line in ours {
+                let came = theirs.iter().find(|came| came.key == line.key).map_or(0, |came| came.life);
+                list.start(&line.key, line.value, line.life.max(came));
+                if line.gone {
+                    list.end(&line.key, None);
+                }
+            }
+            Ok(())
+        })?;
+        self.keep(|kept| kept.untold.retain(|print| *print != from.print))?;
+        self.settle();
+        self.seen(&from.print, seen)?;
+        Ok(Answer { lines: self.list.lines().values().cloned().collect(), fresh })
+    }
+
+    /// The computer whose code was typed here took this one in, and answered with its list.
+    pub fn joined(&mut self, other: &Cert, handed: Handed, fresh: bool, at: Place, paired: &Paired) -> Result<()> {
+        let (own_key, key) = (self.own_key(), key_of(&other.print));
+        ensure!(handed.find(&key).is_some_and(|line| !line.gone), "That computer didn't say who it is.");
+        self.edit(|list| {
+            if fresh {
+                forget(list, &own_key);
+            }
+            list.take(handed.paired(paired));
+            ensure!(list.present(&own_key).is_some() && list.present(&key).is_some(), "One of the two computers was removed meanwhile. Pair them again.");
+            Ok(())
+        })?;
+        let seen = at.address.clone().unwrap_or_else(|| at.host.clone());
+        self.keep(|kept| {
+            kept.untold.retain(|print| *print != other.print);
+            kept.reach.insert(other.print.clone(), at);
+        })?;
+        self.seen(&other.print, Some(seen))
+    }
+
+    /// Takes a computer off the list, for all of them.
+    pub fn remove(&mut self, print: &str) -> Result<bool> {
+        self.keep(|kept| {
+            kept.untold.push(print.into());
+            let over = kept.untold.len().saturating_sub(UNTOLD);
+            kept.untold.drain(..over);
+        })?;
+        self.edit(|list| {
+            list.end(&key_of(print), None);
+            Ok(())
+        })
+    }
+
+    /// A computer asked to be forgotten because its pairing stopped half way. It isn't removed: it
+    /// may pair again as if it never had.
+    pub fn stopped(&mut self, print: &str) -> Result<bool> {
+        self.edit(|list| {
+            if let Some(line) = list.present(&key_of(print)) {
+                let mut value = line.value.clone();
+                value["stopped"] = true.into();
+                list.end(&key_of(print), Some(value));
+            }
+            Ok(())
+        })
+    }
+
+    /// Names a computer, or this one, for all of them.
+    pub fn rename(&mut self, print: Option<&str>, name: &str) -> Result<bool> {
+        let key = key_of(print.unwrap_or(&self.identity.cert.print));
+        if self.list.present(&key).is_none() {
+            ensure!(print.is_none(), "This computer isn't paired with that one anymore.");
+            self.keep(|kept| kept.name = Some(name.into()))?;
+            return Ok(true);
+        }
+        self.edit(|list| {
+            if let Some(line) = list.present(&key) {
+                let mut value = line.value.clone();
+                value["name"] = name.into();
+                list.set(&key, value);
+            }
+            Ok(())
+        })
+    }
+
+    /// A computer answered here, or called from there.
+    pub fn reached(&mut self, print: &str, host: &str, port: u16) -> Result<()> {
+        let known = self.kept.reach.get(print);
+        if !known.is_some_and(|at| at.port == port && (at.host == host || at.address.as_deref() == Some(host))) {
+            // A name keeps finding it when its address changes
+            let name = known.filter(|at| at.port == port && at.host.to_lowercase().ends_with(".local")).map(|at| at.host.clone());
+            let address = name.is_some().then(|| host.to_string());
+            let place = Place { host: name.unwrap_or_else(|| host.into()), address, port };
+            self.keep(|kept| drop(kept.reach.insert(print.into(), place)))?;
+        }
+        self.seen(print, Some(host.into()))
+    }
+
+    /// Where a computer was seen, which the others could reach it at too.
+    pub fn seen(&mut self, print: &str, host: Option<String>) -> Result<()> {
+        let key = key_of(print);
+        self.edit(|list| {
+            if let Some(line) = list.present(&key) {
+                let mut value = line.value.clone();
+                value["hosts"] = with_hosts(&value["hosts"], host);
+                list.set(&key, value);
+            }
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    fn come_back(&mut self) -> Result<()> {
+        let (here, kept, own) = (self.here.clone(), self.kept.clone(), self.identity.cert.clone());
+        self.edit(|list| {
+            announce(list, &own, &here, &kept, 0);
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    fn is_removed(&self) -> bool {
+        self.list.get(&self.own_key()).is_some_and(|line| line.gone)
+    }
+
+    /// This computer was removed, so the others are over for it.
+    fn leave(&mut self) -> Result<()> {
+        let key = self.own_key();
+        let icon = self.list.get(&key).map(|line| line.value["customIcon"].clone());
+        self.keep(|kept| kept.custom_icon = icon.filter(|icon| !icon.is_null()))?;
+        self.edit(|list| {
+            forget(list, &key);
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    fn own_key(&self) -> String {
+        key_of(&self.identity.cert.print)
+    }
+
+    fn edit(&mut self, change: impl FnOnce(&mut Draft) -> Result<()>) -> Result<bool> {
+        let ((), changed) = self.list.edit(change)?;
+        if changed {
+            self.settle();
+        }
+        Ok(changed)
+    }
+
+    /// Exactly the computers on the list are let in.
+    fn settle(&mut self) {
+        let mut before = std::mem::take(&mut self.tokens);
+        for line in others(self.list.lines(), &self.identity.cert.print) {
+            if let Some(cert) = cert_of(line) {
+                let tokens = before.remove(&cert.print).unwrap_or_else(|| self.identity.tokens_with(&cert));
+                self.tokens.insert(cert.print, tokens);
+            }
+        }
+    }
+
+    fn keep(&mut self, change: impl FnOnce(&mut Kept)) -> Result<()> {
+        let mut kept = self.kept.clone();
+        change(&mut kept);
+        if kept != self.kept {
+            store::save(&self.file, &kept).with_context(|| format!("can't write {}", self.file.display()))?;
+            self.kept = kept;
+        }
+        Ok(())
+    }
+}
+
+fn key_of(print: &str) -> String {
+    format!("{COMPUTER}{print}")
+}
+
+fn others<'a>(lines: &'a Lines, own: &str) -> impl Iterator<Item = &'a Line> {
+    lines.values().filter(move |line| !line.gone && print_of(line).is_some_and(|print| print != own))
+}
+
+/// What two groups say together once they pair, whatever one of them removed before.
+fn joins(line: &Line) -> bool {
+    [COMPUTER, PANEL, LOCATION].iter().any(|kind| line.key.starts_with(kind))
+}
+
+fn announce(list: &mut Draft, own: &Cert, here: &Here, kept: &Kept, past: u64) {
+    let key = key_of(&own.print);
+    let line = list.get(&key).cloned();
+    let mut value = line.as_ref().map_or_else(|| json!({}), |line| line.value.clone());
+    if let Some(value) = value.as_object_mut() {
+        value.remove("stopped");
+        value.entry("name").or_insert_with(|| kept.name.clone().unwrap_or_else(|| here.name.clone()).into());
+        value.entry("customIcon").or_insert_with(|| kept.custom_icon.clone().unwrap_or_default());
+        value.insert("cert".into(), own.pem.clone().into());
+        value.insert("port".into(), here.port.into());
+        value.insert("icon".into(), here.icon.clone().into());
+    }
+    value["hosts"] = with_hosts(&value["hosts"], here.hosts.iter().cloned());
+    match line {
+        Some(line) if !line.gone => list.set(&key, value),
+        _ => list.start(&key, value, past),
+    }
+}
+
+/// Only this computer's own line stays, so that it comes back as more than was removed, and what
+/// it needs without the others: where its backups go, and its Home.
+fn forget(list: &mut Draft, own: &str) {
+    list.end(own, None);
+    list.keep(|line| line.key == own || line.key.starts_with(LOCATION) || line.key.starts_with(HOME));
+}
+
+/// These hosts, with the new ones first. Past the most there may be, the oldest go.
+fn with_hosts(hosts: &Value, seen: impl IntoIterator<Item = String>) -> Value {
+    let known: Vec<String> = hosts.as_array().into_iter().flatten().filter_map(Value::as_str).map(Into::into).collect();
+    let mut all: Vec<String> = seen.into_iter().filter(|host| is_address(host) && !known.contains(host)).collect();
+    all.extend(known);
+    all.truncate(HOSTS);
+    all.into()
+}
+
+/// Whether another computer could use this address too.
+fn is_address(host: &str) -> bool {
+    let local = host.parse::<std::net::IpAddr>().is_ok_and(|address| address.to_canonical().is_loopback());
+    // A zone (fe80::1%eth0) is the computer's own
+    !host.is_empty() && !local && host != "localhost" && !host.contains('%')
+}

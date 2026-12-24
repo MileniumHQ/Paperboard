@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 paper.workspace = true
 anyhow.workspace = true
+argon2 = "0.5"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 base64.workspace = true
 getrandom.workspace = true
@@ -23,6 +24,18 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tower-http = { version = "0.6", default-features = false, features = ["fs"] }
+
+hkdf = "0.13"
+opaque-ke = { version = "4.0.1", features = ["argon2", "std"] }
+p256 = { version = "0.14", features = ["ecdh", "ecdsa", "pem", "pkcs8"] }
+rand = { version = "0.8", default-features = false, features = ["getrandom"] }
+rcgen = "0.14"
+rustls-pki-types = "1"
+sha2 = "0.11"
+# The version opaque-ke is made with
+sha2-opaque = { package = "sha2", version = "0.10" }
+time = "0.3"
+webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile = "3"

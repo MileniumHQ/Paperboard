@@ -1,4 +1,5 @@
 //! Papercrane's command line.
+mod group;
 mod hub;
 mod keep;
 mod panels;

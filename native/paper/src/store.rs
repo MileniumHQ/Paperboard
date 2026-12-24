@@ -12,12 +12,17 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
     }
 }
 
-/// Replaces a file whole: whatever happens meanwhile, it holds either the old or the new.
+/// Replaces a file whole: whatever happens meanwhile, it holds either the old or the new. Only this
+/// person can read it.
 pub fn save(path: &Path, value: &impl Serialize) -> io::Result<()> {
     let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(folder)?;
     let new = path.with_extension("new");
-    let file = fs::File::create(&new)?;
+    let mut options = fs::File::options();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let file = options.open(&new)?;
     serde_json::to_writer_pretty(io::BufWriter::new(&file), value)?;
     file.sync_all()?;
     fs::rename(new, path)

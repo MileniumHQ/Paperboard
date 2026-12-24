@@ -268,14 +268,15 @@ Six digits, 100000 to 999999. Spaces are ignored. It shows for 10 minutes. Neith
 | Setting | Value |
 |---|---|
 | Group and OPRF | ristretto255 (library's README) |
-| Hash, key exchange | SHA-512, 3DH *(inferred from opaque-ke's usual suite)* |
-| Key stretching | Argon2id, memory 8192 KiB, 1 iteration, 1 lane |
+| Hash, key exchange | SHA-512, 3DH (`TripleDh`) |
+| Key stretching | Argon2id 0x13, memory 8192 KiB, 1 iteration, 1 lane, salt of 16 zero bytes |
+| Context | none |
 | `userIdentifier` | `pairing` |
 | Client identity | `pairing` |
 | Server identity | the certificate's fingerprint, as above; empty on a plain socket |
-| Messages | base64url, no padding *(inferred)* |
+| Messages | base64url, no padding |
 
-The computer showing the code registers it with itself in memory (registration and record in one go), then acts as the server for a login. **Before relying on another implementation, make test vectors with this library**: the Argon2 salt and context string aren't visible from our code.
+The computer showing the code registers it with itself in memory (registration and record in one go), then acts as the server for a login. `opaque-ke` 4.0 with these settings pairs with it both ways: `daemon/src/group/tests.rs` runs v0.5's own code at the other end.
 
 Wrong guesses: the address waits 5 s, 30 s from the third on, and is refused after 10 (an IPv6 /64 counts as one). The code ends after 100 in all (D/security/auth.ts).
 
