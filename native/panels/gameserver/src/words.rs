@@ -508,6 +508,11 @@ pub enum Errand {
         kind: String,
         file: String,
     },
+    /// Something that players get from there.
+    Link {
+        kind: String,
+        url: String,
+    },
     /// Files that a window offers, on this computer.
     Add {
         computer: String,

@@ -246,6 +246,15 @@ pub struct AddonKind {
     pub symbol: &'static str,
     /// What their files' names end with.
     pub ending: &'static str,
+    /// Players get it from a link, so the server only says where that leads. It has one at most.
+    pub linked: bool,
+}
+
+/// Where players get something, and its SHA-1, when that's known.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Link {
+    pub url: String,
+    pub sum: String,
 }
 
 /// What an add-on's own file says it is. Any of it can be nothing.
@@ -273,6 +282,10 @@ pub struct Download {
 pub trait Addons: Sync {
     /// The first is what most are.
     fn kinds(&self, software: &str) -> Vec<&'static AddonKind>;
+    /// The one that players of a server with these options get.
+    fn link(&self, options: &Map<String, Value>) -> Option<Link>;
+    /// The options of a server whose players get this, or nothing.
+    fn linked(&self, link: Option<Link>) -> Map<String, Value>;
     /// Where they are in the server's folder.
     fn folder(&self, kind: &AddonKind, world: &str) -> PathBuf;
     /// The server put this there itself.
@@ -280,7 +293,7 @@ pub trait Addons: Sync {
     /// Fails for a file that can't be one.
     fn label(&self, kind: &AddonKind, software: &str, path: &Path) -> Result<Label>;
     fn library(&self) -> &'static str;
-    /// Those of these files that the library has, by their SHA-512.
+    /// Those of these files that the library has, by their SHA-512, or SHA-1 for what's linked.
     fn known(&self, choice: Choice, files: Vec<(&'static AddonKind, String)>, endpoints: Endpoints) -> Pending<BTreeMap<String, Known>>;
     /// Those that go by these words, or are used most, and whether there are more than so `many`.
     fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, many: u32, endpoints: Endpoints) -> Pending<(Vec<Offer>, bool)>;

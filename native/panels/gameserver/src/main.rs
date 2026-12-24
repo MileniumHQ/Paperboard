@@ -187,6 +187,7 @@ impl GameServer {
         for (view, then) in self.all.undone() {
             match (then, self.windows.get_mut(&view)) {
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
+                (Then::CloseDialog | Then::Player(_), Some(window)) => window.waits = false,
                 (Then::Added { offer, .. } | Then::Taken(offer), _) => self.panel.say(view, &ViewMessage::Taken { offer }),
                 _ => {}
             }
@@ -339,6 +340,14 @@ impl GameServer {
                 window.dialog = None;
                 self.change(view, &server, "errors.addon.get", to, Then::Nothing);
             }
+            Act::Link => {
+                if let Some(Dialog::Link { server, kind, url }) = &window.dialog
+                    && !url.trim().is_empty()
+                {
+                    let (server, errand) = (server.clone(), Errand::Link { kind: kind.clone(), url: url.clone() });
+                    self.change(view, &server, "errors.addon.get", To::Addon(errand), Then::CloseDialog);
+                }
+            }
             Act::Allow => {
                 if let Some(Dialog::Allow { server, name }) = &window.dialog {
                     let (server, who) = (server.clone(), Who { id: String::new(), name: name.trim().into() });
@@ -371,6 +380,7 @@ impl GameServer {
                     | Dialog::Allow { name: typed, .. }
                     | Dialog::Send { why: typed, .. }
                     | Dialog::AddWorld { name: typed, .. }
+                    | Dialog::Link { url: typed, .. }
                     | Dialog::NewWorld(worlds::Draft { name: typed, .. }),
                 ) = &mut window.dialog
                 {
@@ -494,6 +504,12 @@ impl GameServer {
     fn change(&mut self, view: u64, server: &str, title: &'static str, to: To, then: Then) {
         let (computer, id) = place_of(server);
         let Some(place) = self.all.place_of(computer) else { return };
+        if let Some(window) = self.windows.get_mut(&view).filter(|_| then.closes()) {
+            if window.waits {
+                return;
+            }
+            window.waits = true;
+        }
         let change = Change { server: id.into(), to };
         if let Some((asker, change)) = self.all.ask(&self.panel, place, change, Asked { view, title, then }) {
             self.carry_out(asker, change);
@@ -530,7 +546,8 @@ impl GameServer {
             (Then::Taken(offer), _) => self.panel.say(view, &ViewMessage::Taken { offer }),
             (Then::Save(_) | Then::Tell(_), _) if called_off => {}
             (Then::Save(file), _) => self.panel.say(view, &ViewMessage::Save { file }),
-            (Then::CloseDialog, Some(window)) => window.dialog = None,
+            // Whoever closed it may have opened another by now
+            (Then::CloseDialog, Some(window)) => window.dialog = window.dialog.take().filter(|_| !window.waits),
             (Then::Player(name), Some(window)) => {
                 (window.dialog, window.roster.open, window.roster.covers) = (None, Some(name), true);
                 window.tab = Tab::Players;

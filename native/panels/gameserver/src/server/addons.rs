@@ -3,10 +3,11 @@
 use std::{collections::BTreeMap, fs, io::ErrorKind, path::Path};
 
 use anyhow::ensure;
+use fetch::Check;
 
 use super::*;
 use crate::{
-    games::{AddonKind, Addons, Label, Packs},
+    games::{AddonKind, Addons, Download, Label, Link, Packs},
     list::new_name,
     words::{Addon, Errand, Known as Entry, Look, Offer, Project, Seen, Shelf as Shown},
     world_files::{self, Upload},
@@ -24,15 +25,16 @@ const WAIT: Duration = Duration::from_millis(1500);
 /// The most that can be asked for at once.
 const MANY: u32 = 100;
 
-/// One in its folder.
+/// One in its folder, or what's linked.
 #[derive(Clone)]
 pub struct Here {
     kind: &'static AddonKind,
+    /// Its name there, or the link.
     file: String,
     /// What tells whether it's still the same file.
     size: u64,
     changed: Option<SystemTime>,
-    /// Its SHA-512. Folders have none.
+    /// Its SHA-512, or the SHA-1 of what's linked. Folders have none.
     sum: String,
     /// `None` when it's damaged.
     label: Option<Label>,
@@ -104,6 +106,12 @@ pub struct New {
     to: PathBuf,
 }
 
+pub enum Arrived {
+    Files(Vec<New>),
+    /// Nothing came: it's players who get it.
+    Link(Link),
+}
+
 /// What came of what took a while.
 pub enum Shelved {
     Read(Result<Vec<Here>>),
@@ -114,7 +122,7 @@ pub enum Shelved {
         ticket: u64,
         hidden: PathBuf,
         going: Vec<String>,
-        went: Result<Vec<New>>,
+        went: Result<Arrived>,
     },
 }
 
@@ -124,18 +132,18 @@ pub fn icon(url: String) -> Pending<Option<Vec<u8>>> {
 }
 
 fn is_one(kind: &AddonKind, file: &str) -> bool {
-    file.to_lowercase().ends_with(&format!(".{}", kind.ending))
+    !kind.linked && file.to_lowercase().ends_with(&format!(".{}", kind.ending))
 }
 
 fn sum_of(path: &Path) -> Result<String> {
     if path.is_dir() { Ok(String::new()) } else { fetch::sha512(path).with_context(|| path.display().to_string()) }
 }
 
-/// All that's there. Those that were read before aren't again.
+/// All that's in the folders. Those that were read before aren't again.
 fn read(addons: &dyn Addons, packs: Option<&dyn Packs>, saved: &Saved, folder: &Path, world: &str, before: &[Here]) -> Result<Vec<Here>> {
     let (mut all, software) = (Vec::new(), saved.text("software"));
     let brought = packs.map(|own| own.brought(saved, folder)).transpose()?.unwrap_or_default();
-    for kind in addons.kinds(software) {
+    for kind in addons.kinds(software).into_iter().filter(|kind| !kind.linked) {
         let place = addons.folder(kind, world);
         let own = folder.join(&place);
         let entries = match fs::read_dir(&own) {
@@ -241,7 +249,9 @@ impl Server {
             Errand::Remove { kind, file } => {
                 let kind = self.kind(addons, &kind)?;
                 // One that's gone already is gone
-                if self.shelf.here.iter().any(|own| own.kind == kind && own.file == file) {
+                if kind.linked {
+                    self.set_for_next(addons.linked(None))?;
+                } else if self.shelf.here.iter().any(|own| own.kind == kind && own.file == file) {
                     let path = to(kind).join(&file);
                     let is_folder = path.symlink_metadata().is_ok_and(|about| about.is_dir());
                     match if is_folder { fs::remove_dir_all(&path) } else { fs::remove_file(&path) } {
@@ -268,6 +278,9 @@ impl Server {
                 self.shelves(async move {
                     let went = async {
                         let all = getting.await?;
+                        if let Some(Download { url, check: Check::Sha1(sum), .. }) = all.iter().find(|own| own.kind.linked) {
+                            return Ok(Arrived::Link(Link { url: url.clone(), sum: sum.clone() }));
+                        }
                         fs::create_dir_all(&hidden)?;
                         let mut files = Vec::new();
                         for own in all {
@@ -275,10 +288,30 @@ impl Server {
                             fetch::file(&own.url, &at, &own.check, |_| {}).await?;
                             files.push(New { to: to(own.kind), kind: own.kind, file: own.file, project: own.project, at });
                         }
-                        Ok(files)
+                        Ok(Arrived::Files(files))
                     };
                     let went = went.await;
                     Shelved::Came { ticket, hidden, going, went }
+                });
+                Ok(false)
+            }
+            Errand::Link { kind, url } => {
+                let (kind, url, software) = (self.kind(addons, &kind)?, url.trim().to_string(), self.saved.text("software").to_string());
+                self.shelves(async move {
+                    // What's there is looked at once, so that the game can tell if it's something else later
+                    let went = async {
+                        fs::create_dir_all(&hidden)?;
+                        let at = hidden.join(new_name());
+                        fetch::file(&url, &at, &Check::Nothing, |_| {}).await?;
+                        spawn_blocking(move || {
+                            let fits = addons.label(kind, &software, &at).is_ok_and(|label| !label.stranger);
+                            ensure!(fits, WORDS.get(&lang, &format!("addons.badLink.{}", kind.id), &[]));
+                            Ok(Arrived::Link(Link { url, sum: fetch::sha1(&at)? }))
+                        })
+                        .await?
+                    };
+                    let went = went.await;
+                    Shelved::Came { ticket, hidden, going: Vec::new(), went }
                 });
                 Ok(false)
             }
@@ -303,9 +336,13 @@ impl Server {
                             for own in &files {
                                 let say = |words: &str| WORDS.get(&lang, words, &[("file", &own.file)]);
                                 let label = addons.label(own.kind, &software, &own.at).with_context(|| say("addons.damagedFile"))?;
+                                let is = |kind: &&&AddonKind| kind.linked && addons.label(kind, &software, &own.at).is_ok_and(|label| !label.stranger);
+                                if let Some(kind) = kinds.iter().find(is).filter(|_| label.stranger) {
+                                    bail!(say(&format!("addons.needsLink.{}", kind.id)));
+                                }
                                 ensure!(!label.stranger, say("addons.stranger"));
                             }
-                            Ok(files)
+                            Ok(Arrived::Files(files))
                         })
                         .await?
                     };
@@ -330,11 +367,15 @@ impl Server {
     }
 
     /// Whatever it has of the same add-ons goes.
-    fn take_in(&mut self, new: &[New], hidden: &Path) -> Result<()> {
+    fn take_in(&mut self, new: Arrived, hidden: &Path) -> Result<()> {
         if self.backing().is_some() || self.is_busy() {
             bail!(self.word("backups.busy", &[]));
         }
         let addons = self.addons()?;
+        let new = &match new {
+            Arrived::Files(new) => new,
+            Arrived::Link(link) => return self.set_for_next(addons.linked(Some(link))),
+        };
         let software = self.saved.text("software");
         let mut olds = Vec::new();
         for own in new {
@@ -380,7 +421,7 @@ impl Server {
             }
             Shelved::Came { ticket, hidden, going, went } => {
                 shelf.going.retain(|own| !going.contains(own));
-                let went = went.and_then(|new| self.take_in(&new, &hidden));
+                let went = went.and_then(|new| self.take_in(new, &hidden));
                 if let Err(error) = fs::remove_dir_all(&hidden)
                     && error.kind() != ErrorKind::NotFound
                 {
@@ -393,6 +434,14 @@ impl Server {
                 self.answers.push((ticket, went.map(|()| Value::Null).map_err(|error| explain(&error, &self.lang))));
             }
         }
+    }
+
+    /// What its players get from a link.
+    fn linked(&self, addons: &dyn Addons) -> Result<Option<Here>> {
+        let Some(kind) = addons.kinds(self.saved.text("software")).into_iter().find(|kind| kind.linked) else { return Ok(None) };
+        let options = self.options(self.runs().context("no such game")?)?;
+        let here = |Link { url, sum }| Here { kind, file: url, size: 0, changed: None, sum, label: Some(Label::default()), packed: false };
+        Ok(addons.link(&options).map(here))
     }
 
     /// Someone looks at them, or at the library. Returns when to do so again.
@@ -412,9 +461,10 @@ impl Server {
                 self.shelf.reading = true;
                 let (folder, world, before) = (self.folder.clone(), self.facts.world.clone(), self.shelf.here.clone());
                 let (packs, saved) = (self.runs().and_then(|runs| runs.packs()), self.saved.clone());
+                let linked = self.linked(addons);
                 self.shelves(async move {
                     let went = spawn_blocking(move || read(addons, packs, &saved, &folder, &world, &before)).await;
-                    Shelved::Read(went.map_err(Error::from).flatten())
+                    Shelved::Read(went.map_err(Error::from).flatten().and_then(|here| Ok(here.into_iter().chain(linked?).collect())))
                 });
                 return None;
             }
@@ -501,7 +551,8 @@ impl Server {
                     update: known.update.clone().filter(|_| !own.packed),
                     ..known.clone()
                 });
-                let stem = own.file.rsplit_once('.').map_or(own.file.as_str(), |(stem, _)| stem);
+                let file = if own.kind.linked { fetch::name_in(&own.file) } else { own.file.clone() };
+                let stem = file.rsplit_once('.').map_or(file.as_str(), |(stem, _)| stem);
                 let named = known.as_ref().map(|known| known.offer.name.clone()).filter(|name| !name.is_empty());
                 let name = named.unwrap_or(if label.name.is_empty() { stem.into() } else { label.name });
                 let version = known.as_ref().map_or(label.version, |known| known.version.clone());

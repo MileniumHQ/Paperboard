@@ -398,10 +398,23 @@
         "add": "Ajouter",
         "addTitle": "Ajouter des extensions",
         "upload": "Téléverser",
+        "link": "Utiliser un lien",
+        "linkTo": "Lien",
+        "aboutLink": {
+            "resourcepack": "Le lien direct vers son fichier zip. Les joueurs le téléchargent à cet endroit."
+        },
+        "needsLink": {
+            "resourcepack": "{file} est un paquet de ressources. Les joueurs ne peuvent en recevoir qu’à partir d’un lien."
+        },
+        "badLink": {
+            "resourcepack": "Il n’y a pas de paquet de ressources d’au plus 250 Mo à ce lien."
+        },
+        "replaces": "Remplace {name}",
         "kinds": {
             "plugin": "Plugins",
             "mod": "Mods",
-            "datapack": "Paquets de données"
+            "datapack": "Paquets de données",
+            "resourcepack": "Paquet de ressources"
         },
         "ofWorld": "{kind} dans « {world} »",
         "about": {
@@ -449,6 +462,7 @@
         "removeTitle": "Retirer {name}?",
         "removeBody": "Ses paramètres sont conservés et vous pourrez la réinstaller plus tard.",
         "removeForGood": "Cela supprime son fichier et est irréversible. Ses paramètres sont conservés.",
+        "removeLinked": "Les joueurs ne le reçoivent plus quand ils se connectent.",
         "noFile": "{file} n’est pas une extension pour ce serveur.",
         "damagedFile": "{file} est endommagé.",
         "stranger": "{file} est pour un autre logiciel de serveur."
@@ -581,6 +595,14 @@
             "white-list": {
                 "name": "Liste blanche",
                 "about": "Seuls les joueurs de la liste blanche et les opérateurs peuvent se connecter."
+            },
+            "require-resource-pack": {
+                "name": "Exiger le paquet de ressources",
+                "about": "Les joueurs qui le refusent ne peuvent pas se connecter."
+            },
+            "resource-pack-prompt": {
+                "name": "Message du paquet de ressources",
+                "about": "Ce que voient les joueurs quand on leur demande de le télécharger."
             },
             "ramGB": {
                 "name": "Allocation de mémoire",

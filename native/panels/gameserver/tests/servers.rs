@@ -1154,3 +1154,108 @@ async fn a_modpack_is_a_server_s_software_and_goes_without_what_someone_added() 
     assert!(settings()["settings"]["modpack"].is_null() && !is_there("config/only 2.txt") && !is_there(".modpack"));
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
+
+#[tokio::test]
+async fn players_get_a_resource_pack_from_a_link_or_the_library_once_the_server_starts() {
+    let (a, b) = (host("a"), host("b"));
+    let mine = a.computer.dir.path();
+    let pack = |name: &str| zipped(&[("pack.mcmeta", name), ("assets/a.png", "")]);
+    let sum = |name: &str| {
+        fs::write(mine.join(name), pack(name)).unwrap();
+        fetch::sha1(&mine.join(name)).unwrap()
+    };
+    let (own_sum, sky_sum) = (sum("My Own.zip"), sum("sky.zip"));
+    let sky = sky_sum.clone();
+    let library = service(move |own, path| {
+        let version = json!({
+            "id": "sky1", "project_id": "sky", "version_number": "1.0", "version_type": "release", "loaders": ["minecraft"], "game_versions": ["1.21.4"],
+            "date_published": "2026-01-01T00:00:00Z", "dependencies": [{"project_id": "gone", "file_name": null, "dependency_type": "required"}],
+            "files": [{"url": format!("{own}/files/sky.zip"), "filename": "sky.zip", "primary": true, "hashes": {"sha512": "0".repeat(128), "sha1": sky}}],
+        });
+        let project =
+            json!({"id": "sky", "slug": "sky", "title": "Clear Sky", "description": "", "icon_url": null, "downloads": 5, "project_type": "resourcepack", "license": null});
+        let text = |value: Value| value.to_string().into_bytes();
+        Some(match path.split('?').next()? {
+            "/My%20Own.zip" => pack("My Own.zip"),
+            "/other.zip" => zipped(&[("readme.txt", "")]),
+            "/api/version_files" => text(json!({&*sky: version})),
+            "/api/version_files/update" => text(json!({})),
+            "/api/projects" => text(json!([project])),
+            "/api/project/sky/version" => text(json!([version])),
+            "/api/version/sky1" => text(version),
+            "/api/search" => {
+                let own = json!({"project_id": "sky", "title": "Clear Sky", "project_type": "resourcepack", "server_side": "unsupported", "downloads": 5});
+                text(json!({"hits": [own], "total_hits": 1}))
+            }
+            _ => return None,
+        })
+    })
+    .await;
+    let urls = json!({ID: {"modrinth": format!("{library}/api"), "modrinth-files": format!("{library}/files")}});
+    fs::write(b.computer.dir.path().join("local/endpoints.json"), urls.to_string()).unwrap();
+    let set = |id: &str| {
+        let all = fs::read_to_string(b.server.join("server.properties")).unwrap();
+        all.lines().find_map(|line| line.strip_prefix(&format!("{id}=")).map(String::from))
+    };
+    let row = |window: &Window, name: &str| window.all("PaperListItem").into_iter().find(|own| own["children"] == *name);
+    let sure = |window: &Window| window.act("PaperButton", |button| button["key"] == "sure", "onClick", Value::Null);
+
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    at_a.open();
+    show_soon(&mut at_a, "Server b").await;
+    press_soon(&mut at_a, "Start").await;
+    press_soon(&mut at_a, "Accept & Start").await;
+    at_a.until(|own| has(own, "0 / 20")).await;
+    choose(&at_a, "pages", "addons");
+    let link = async |window: &mut Window, url: &str| {
+        window.act("PaperInput", |own| own["key"] == "url", "onInput", url.into());
+        window.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "sure" && own["disabled"] != true)).await;
+        sure(window);
+    };
+    press_soon(&mut at_a, "Add").await;
+    at_a.until(|own| !own.all("PaperChip").is_empty()).await;
+    at_a.act("PaperChip", |own| own["children"].to_string().contains("Resource pack"), "onClick", Value::Null);
+    press_soon(&mut at_a, "Use a Link").await;
+    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["key"] == "url")).await;
+    link(&mut at_a, &format!("{library}/other.zip")).await;
+    at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("There's no resource pack"))).await;
+    at_a.toasts.clear();
+    link(&mut at_a, &format!("{library}/My%20Own.zip")).await;
+    at_a.until(|own| own.all("PaperModal").is_empty()).await;
+    press(&at_a, "Add-ons");
+
+    // It writes this file while it runs, so that's done once it has stopped
+    at_a.until(|own| row(own, "My Own").is_some() && has(own, "Your changes take effect when the server restarts")).await;
+    assert_eq!(set("resource-pack"), None);
+    choose(&at_a, "pages", "overview");
+    press_soon(&mut at_a, "Stop").await;
+    soon(|| set("resource-pack") == Some(format!("{library}/My%20Own.zip"))).await;
+    assert_eq!(set("resource-pack-sha1"), Some(own_sum));
+
+    // There's only one, and nothing else comes with it
+    choose(&at_a, "pages", "addons");
+    press_soon(&mut at_a, "Add").await;
+    at_a.until(|own| !own.all("PaperChip").is_empty()).await;
+    at_a.act("PaperChip", |own| own["children"].to_string().contains("Resource pack"), "onClick", Value::Null);
+    show_soon(&mut at_a, "Clear Sky").await;
+    at_a.until(|own| has(own, "Replaces My Own") && own.all("PaperButton").iter().any(|own| own["key"] == "sure" && own["disabled"] != true)).await;
+    sure(&at_a);
+    soon(|| set("resource-pack") == Some(format!("{library}/files/sky.zip"))).await;
+    assert_eq!(set("resource-pack-sha1"), Some(sky_sum));
+    press(&at_a, "Add-ons");
+    at_a.until(|own| row(own, "Clear Sky").is_some_and(|own| own["description"] == "1.0") && row(own, "My Own").is_none()).await;
+
+    // One in a file can't be had by players
+    let offered = serde_json::to_value(at_a.offer(&[("sky.zip", &mine.join("sky.zip"))], &[])).unwrap();
+    at_a.act("PaperButton", |own| own["key"] == "upload addons", "onClick", offered);
+    at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("sky.zip is a resource pack"))).await;
+
+    let own = row(&at_a, "Clear Sky").unwrap();
+    at_a.act("PaperListItem", |other| *other == own, "onClick", Value::Null);
+    press_soon(&mut at_a, "Remove").await;
+    at_a.until(|own| has(own, "Remove Clear Sky?")).await;
+    sure(&at_a);
+    at_a.until(|own| row(own, "Clear Sky").is_none()).await;
+    assert_eq!((set("resource-pack"), set("resource-pack-sha1")), (Some(String::new()), Some(String::new())));
+}

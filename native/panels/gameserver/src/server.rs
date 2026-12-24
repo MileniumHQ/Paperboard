@@ -437,6 +437,7 @@ impl Server {
         self.live = Live { status: Status::Starting, moved, ..Default::default() };
         self.crashed = false;
         self.shelf.loaded();
+        self.known.news = true;
         Ok(())
     }
 

@@ -335,6 +335,7 @@ impl Window {
         let sure = PaperButton {
             key: "sure".into(),
             disabled: wrong.is_some() || computer.away.is_some(),
+            busy: self.waits,
             on_click: Action::new(Act::MakeWorld),
             children: nodes![self.say(if offline { "worlds.create" } else { "worlds.createNow" })],
             ..Default::default()

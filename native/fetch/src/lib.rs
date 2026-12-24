@@ -7,8 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use aws_lc_rs::digest::{Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256, SHA512};
+use aws_lc_rs::digest::{Algorithm, Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256, SHA512};
 use paper::{lang::Strings, strings};
+use percent_encoding::percent_decode_str;
 use reqwest::{Client, ClientBuilder, Response, Url, header::CONTENT_TYPE, redirect::Policy};
 use serde::{Serialize, de::DeserializeOwned};
 use tokio::{
@@ -132,7 +133,16 @@ fn hex(bytes: &[u8]) -> String {
 
 /// The SHA-512 of a file that's here.
 pub fn sha512(path: &Path) -> io::Result<String> {
-    let (mut file, mut sum, mut part) = (fs::File::open(path)?, Context::new(&SHA512), vec![0; 1 << 18]);
+    sum(path, &SHA512)
+}
+
+/// Its SHA-1, for programs that know nothing better.
+pub fn sha1(path: &Path) -> io::Result<String> {
+    sum(path, &SHA1_FOR_LEGACY_USE_ONLY)
+}
+
+fn sum(path: &Path, of: &'static Algorithm) -> io::Result<String> {
+    let (mut file, mut sum, mut part) = (fs::File::open(path)?, Context::new(of), vec![0; 1 << 18]);
     loop {
         match file.read(&mut part)? {
             0 => return Ok(hex(sum.finish().as_ref())),
@@ -176,6 +186,13 @@ pub fn why(error: &reqwest::Error) -> String {
         why = next.source();
     }
     detail
+}
+
+/// What a file at this address is called, as people read it.
+pub fn name_in(address: &str) -> String {
+    let url = Url::parse(address).ok();
+    let name = url.as_ref().and_then(|url| url.path_segments()?.rfind(|part| !part.is_empty()));
+    percent_decode_str(name.unwrap_or(address)).decode_utf8_lossy().into()
 }
 
 /// An address that asks for these.

@@ -398,10 +398,23 @@
         "add": "Agregar",
         "addTitle": "Agregar complementos",
         "upload": "Subir",
+        "link": "Usar un enlace",
+        "linkTo": "Enlace",
+        "aboutLink": {
+            "resourcepack": "El enlace directo a su archivo zip. Los jugadores lo descargan de ahí."
+        },
+        "needsLink": {
+            "resourcepack": "{file} es un paquete de recursos. Los jugadores solo pueden recibirlos desde un enlace."
+        },
+        "badLink": {
+            "resourcepack": "En ese enlace no hay un paquete de recursos de hasta 250 MB."
+        },
+        "replaces": "Reemplaza {name}",
         "kinds": {
             "plugin": "Plugins",
             "mod": "Mods",
-            "datapack": "Paquetes de datos"
+            "datapack": "Paquetes de datos",
+            "resourcepack": "Paquete de recursos"
         },
         "ofWorld": "{kind} en “{world}”",
         "about": {
@@ -449,6 +462,7 @@
         "removeTitle": "¿Quitar {name}?",
         "removeBody": "Su configuración se conserva y puedes volver a instalarlo más adelante.",
         "removeForGood": "Esto elimina su archivo y no se puede deshacer. Su configuración se conserva.",
+        "removeLinked": "Los jugadores ya no lo reciben al entrar.",
         "noFile": "{file} no es un complemento para este servidor.",
         "damagedFile": "{file} está dañado.",
         "stranger": "{file} es para otro software de servidor."
@@ -581,6 +595,14 @@
             "white-list": {
                 "name": "Lista blanca",
                 "about": "Solo pueden entrar los jugadores de la lista blanca y los operadores."
+            },
+            "require-resource-pack": {
+                "name": "Exigir el paquete de recursos",
+                "about": "Quienes lo rechacen no pueden entrar."
+            },
+            "resource-pack-prompt": {
+                "name": "Mensaje del paquete de recursos",
+                "about": "Lo que ven los jugadores cuando se les pide descargarlo."
             },
             "ramGB": {
                 "name": "Asignación de memoria",

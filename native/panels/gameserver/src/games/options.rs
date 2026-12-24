@@ -17,6 +17,8 @@ pub enum Page {
     Advanced,
     /// How a world is made, so only that of a new one can be chosen.
     NewWorld,
+    /// They're about something that's among the add-ons.
+    Addons,
 }
 
 /// `usual` is what the game takes when nothing is set.

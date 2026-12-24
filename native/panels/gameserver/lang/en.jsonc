@@ -404,10 +404,23 @@
         "add": "Add",
         "addTitle": "Get add-ons",
         "upload": "Upload",
+        "link": "Use a Link",
+        "linkTo": "Link",
+        "aboutLink": {
+            "resourcepack": "The direct link to its zip file. Players download it from there."
+        },
+        "needsLink": {
+            "resourcepack": "{file} is a resource pack. Players can only get those from a link."
+        },
+        "badLink": {
+            "resourcepack": "There's no resource pack of up to 250 MB at that link."
+        },
+        "replaces": "Replaces {name}",
         "kinds": {
             "plugin": "Plugins",
             "mod": "Mods",
-            "datapack": "Datapacks"
+            "datapack": "Datapacks",
+            "resourcepack": "Resource pack"
         },
         "ofWorld": "{kind} in “{world}”",
         "about": {
@@ -454,6 +467,7 @@
         "removeTitle": "Remove {name}?",
         "removeBody": "Its settings are kept, and you can install it again later.",
         "removeForGood": "This deletes its file and can't be undone. Its settings are kept.",
+        "removeLinked": "Players don't get it anymore when they join.",
         "noFile": "{file} isn't an add-on for this server.",
         "damagedFile": "{file} is damaged.",
         "stranger": "{file} is for other server software."
@@ -586,6 +600,14 @@
             "white-list": {
                 "name": "Whitelist",
                 "about": "Only players on the whitelist and operators can join."
+            },
+            "require-resource-pack": {
+                "name": "Require Resource Pack",
+                "about": "Players who decline it can't join."
+            },
+            "resource-pack-prompt": {
+                "name": "Resource Pack Message",
+                "about": "What players see when they're asked to download it."
             },
             "ramGB": {
                 "name": "Memory Allocation",

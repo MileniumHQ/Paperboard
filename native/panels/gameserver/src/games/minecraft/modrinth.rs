@@ -52,6 +52,9 @@ struct Published {
 #[derive(Clone, Debug, Deserialize)]
 struct Hashes {
     sha512: String,
+    /// All that the game itself takes.
+    #[serde(default)]
+    sha1: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -107,6 +110,7 @@ fn loaders(kind: &AddonKind, software: &str) -> Vec<String> {
         ("datapack", _) => &["datapack"],
         // Paper runs those that were made for what it's built on
         ("plugin", _) => &["paper", "spigot", "bukkit"],
+        ("resourcepack", _) => &["minecraft"],
         _ => &[software],
     };
     all.iter().map(|own| own.to_string()).collect()
@@ -203,11 +207,13 @@ impl Library {
             let mut found = going.join_all().await;
             found.sort_by_key(|(place, ..)| *place);
             for (_, own, wanted) in found {
+                let kind = self.kind(&wanted.kind)?;
                 let Some(own) = own? else {
                     let names = self.projects([&wanted.project].into_iter()).await?;
                     bail!(self.say("addons.noFit", names.get(&wanted.project).map_or(&wanted.project, |own| &own.title)));
                 };
-                for needs in own.dependencies.iter().filter(|own| own.dependency_type == "required") {
+                // There's only one of what's linked, so nothing comes with it
+                for needs in own.dependencies.iter().filter(|own| !kind.linked && own.dependency_type == "required") {
                     let Some(project) = &needs.project_id else {
                         bail!(self.say("addons.elsewhere", needs.file_name.as_deref().unwrap_or("?")));
                     };
@@ -215,7 +221,7 @@ impl Library {
                         next.push(Wanted { kind: wanted.kind.clone(), project: project.clone(), release: String::new() });
                     }
                 }
-                all.push((self.kind(&wanted.kind)?, own));
+                all.push((kind, own));
             }
         }
         Ok(all)
@@ -236,35 +242,40 @@ impl Library {
         let is_plain = !name.starts_with('.') && !name.contains(|own: char| own.is_control() || "/\\:*?\"<>|".contains(own));
         ensure!(is_plain && name.to_lowercase().ends_with(&format!(".{}", kind.ending)), "a file called {name}");
         self.may_have(&file.url, &file.hashes)?;
-        let check = Check::Sha512(file.hashes.sha512.clone());
+        ensure!(!kind.linked || file.hashes.sha1.len() == 40, "a file that the game can't check");
+        let check = if kind.linked { Check::Sha1(file.hashes.sha1.clone()) } else { Check::Sha512(file.hashes.sha512.clone()) };
         Ok(Download { kind, project: own.project_id, file: name.clone(), url: file.url.clone(), check })
     }
 }
 
+/// What it's told about files of this kind.
+fn sums<'a>(kind: &AddonKind, sums: impl Iterator<Item = &'a String>) -> Value {
+    json!({"hashes": sums.collect::<Vec<_>>(), "algorithm": if kind.linked { "sha1" } else { "sha512" }})
+}
+
 pub async fn known(choice: Choice, files: Vec<(&'static AddonKind, String)>, endpoints: Endpoints) -> Result<BTreeMap<String, Known>> {
     let library = Library::new(choice, &endpoints, "en")?;
-    let sums: Vec<&String> = files.iter().map(|(_, sum)| sum).collect();
-    if sums.is_empty() {
-        return Ok(BTreeMap::new());
-    }
-    let found: BTreeMap<String, Version> = fetch::answer(&format!("{}/version_files", library.api), &json!({"hashes": sums, "algorithm": "sha512"})).await?;
-    let mut newer: BTreeMap<String, Version> = BTreeMap::new();
+    let (mut found, mut newer): (BTreeMap<String, Version>, BTreeMap<String, Version>) = Default::default();
     for kind in addons::Minecraft.kinds(&library.choice.software) {
+        let of = || files.iter().filter(|(of, _)| *of == kind).map(|(_, sum)| sum);
+        if of().next().is_none() {
+            continue;
+        }
+        let own: BTreeMap<String, Version> = fetch::answer(&format!("{}/version_files", library.api), &sums(kind, of())).await?;
         // Whoever has one that's ready isn't given one that isn't
         for ready in [true, false] {
-            let own = |(of, sum): &&(&AddonKind, String)| **of == *kind && found.get(sum).is_some_and(|own| (own.version_type == "release") == ready);
-            let sums: Vec<&String> = files.iter().filter(own).map(|(_, sum)| sum).collect();
-            if sums.is_empty() {
+            let mut asks = sums(kind, of().filter(|sum| own.get(*sum).is_some_and(|own| (own.version_type == "release") == ready)));
+            if asks["hashes"] == json!([]) {
                 continue;
             }
-            let mut asks =
-                json!({"hashes": sums, "algorithm": "sha512", "loaders": loaders(kind, &library.choice.software), "game_versions": [&library.choice.version]});
+            asks["loaders"] = json!(loaders(kind, &library.choice.software));
+            asks["game_versions"] = json!([&library.choice.version]);
             if ready {
                 asks["version_types"] = json!(["release"]);
             }
-            let own: BTreeMap<String, Version> = fetch::answer(&format!("{}/version_files/update", library.api), &asks).await?;
-            newer.extend(own);
+            newer.extend(fetch::answer::<BTreeMap<String, Version>>(&format!("{}/version_files/update", library.api), &asks).await?);
         }
+        found.extend(own);
     }
     let projects = library.projects(found.values().map(|own| &own.project_id).collect::<HashSet<_>>().into_iter()).await?;
     let known = |(sum, own): (String, Version)| {
@@ -315,8 +326,8 @@ async fn search(typed: String, facets: Vec<Vec<String>>, many: u32, endpoints: &
             downloads: own["downloads"].as_u64().unwrap_or_default(),
         }
     };
-    // It has some that say otherwise by themselves
-    let fits = |own: &&Value| own["server_side"] != "unsupported";
+    // It has some that say otherwise by themselves. Nothing that's for players is for servers
+    let fits = |own: &&Value| own["server_side"] != "unsupported" || own["project_type"] == "resourcepack";
     Ok((found.hits.iter().filter(fits).map(offer).collect(), found.total_hits > many))
 }
 
@@ -338,7 +349,7 @@ pub async fn about(choice: Choice, wanted: Wanted, has: HashSet<String>, endpoin
         return Ok(project);
     };
     let of = |kind: &str| release.dependencies.iter().filter(|own| own.dependency_type == kind).filter_map(|own| own.project_id.clone()).collect::<Vec<_>>();
-    let (likes, clashes) = (of("optional"), of("incompatible"));
+    let (likes, clashes) = if kind.linked { Default::default() } else { (of("optional"), of("incompatible")) };
     let whole = library.whole(vec![Wanted { release: release.id.clone(), ..wanted.clone() }], &has).await;
     let needs: Vec<String> = match whole {
         Ok(whole) => whole.into_iter().skip(1).map(|(_, own)| own.project_id).collect(),

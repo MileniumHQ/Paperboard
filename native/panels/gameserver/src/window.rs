@@ -85,6 +85,7 @@ pub enum Act {
     /// Has this one come along with what the dialog is about.
     AddonToo(String),
     GetAddon,
+    Link,
     /// What the dialog that's open is about.
     Allow,
     Send,
@@ -186,6 +187,12 @@ pub enum Dialog {
         /// It can be had from the library again.
         again: bool,
     },
+    /// Something that players get from a link.
+    Link {
+        server: String,
+        kind: String,
+        url: String,
+    },
     /// Puts one back, or removes it.
     Backup {
         server: String,
@@ -234,6 +241,13 @@ pub enum Then {
     Save(String),
     /// Says that it worked, in these words.
     Tell(&'static str),
+}
+
+impl Then {
+    /// The dialog stays until it's done.
+    pub fn closes(&self) -> bool {
+        matches!(self, Self::CloseDialog | Self::Player(_))
+    }
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -308,6 +322,8 @@ pub struct Window {
     /// A world of this server, by its name, that's shown once it's there.
     pub added: Option<(String, String)>,
     pub dialog: Option<Dialog>,
+    /// The dialog waits for what it wants, and closes once that's done.
+    pub waits: bool,
     /// While someone looks through it.
     pub library: Option<Library>,
 }
@@ -431,9 +447,11 @@ impl Window {
                 | Dialog::RemoveWorld { server, .. }
                 | Dialog::Addon(addons::Shown { server, .. })
                 | Dialog::RemoveAddon { server, .. }
+                | Dialog::Link { server, .. }
                 | Dialog::Forget { server, .. } => find(computers, server).is_none(),
             }
         });
+        self.waits &= self.dialog.is_some();
         let page = match (self.shown(computers), &self.page) {
             (Some((computer, server)), _) if server.is_set_up => self.server(computers, computer, server, art, catalog),
             (Some((computer, server)), _) => self.unready(computers, computer, server, art, catalog),
@@ -921,8 +939,30 @@ impl Window {
             Dialog::Addon(shown) => return self.addon_dialog(computers, shown),
             Dialog::RemoveAddon { server, kind, file, name, again } => {
                 let act = Act::Do(server.clone(), To::Addon(Errand::Remove { kind: kind.clone(), file: file.clone() }));
-                let body = self.say(if *again { "addons.removeBody" } else { "addons.removeForGood" });
+                let (_, kinds) = Self::addons_of(find(computers, server)?.1)?;
+                let body = match again {
+                    _ if kinds.iter().any(|own| own.linked && own.id == kind) => "addons.removeLinked",
+                    true => "addons.removeBody",
+                    false => "addons.removeForGood",
+                };
+                let body = self.say(body);
                 (WORDS.get(&self.lang, "addons.removeTitle", &[("name", name)]), vec![text(body)], "common.remove", PaperButtonVariant::Danger, act)
+            }
+            Dialog::Link { kind, url, .. } => {
+                let input = PaperInput {
+                    key: "url".into(),
+                    icon: "link".into(),
+                    label: self.say("addons.linkTo"),
+                    value: url.clone(),
+                    full_width: true,
+                    auto_focus: true,
+                    on_input: Action::new(Act::Typed),
+                    on_submit: Action::new(Act::Link),
+                    ..Default::default()
+                };
+                let about = self.say(&format!("addons.aboutLink.{kind}"));
+                let about = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: about, ..Default::default() };
+                (self.say("addons.link"), nodes![input, about], "addons.install", PaperButtonVariant::Primary, Act::Link)
             }
             Dialog::Agree(id) => {
                 let (_, server) = find(computers, id)?;
@@ -1009,7 +1049,16 @@ impl Window {
         let close = Action::new(Act::CloseDialog);
         let cancel =
             PaperButton { variant: PaperButtonVariant::Text, on_click: close.clone(), children: nodes![self.say("common.cancel")], ..Default::default() };
-        let sure = PaperButton { key: "sure".into(), variant, on_click: Action::new(act), children: nodes![self.say(words)], ..Default::default() };
+        let lacks = matches!(&self.dialog, Some(Dialog::Rename { name: typed, .. } | Dialog::Allow { name: typed, .. } | Dialog::Link { url: typed, .. }) if typed.trim().is_empty());
+        let sure = PaperButton {
+            key: "sure".into(),
+            variant,
+            disabled: lacks,
+            busy: self.waits,
+            on_click: Action::new(act),
+            children: nodes![self.say(words)],
+            ..Default::default()
+        };
         let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
         Some(
             PaperModal { key: "dialog".into(), title, size: ModalSize::Small, on_close: close, children, footer: nodes![cancel, sure], ..Default::default() }

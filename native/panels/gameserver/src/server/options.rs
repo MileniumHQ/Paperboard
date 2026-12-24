@@ -34,7 +34,7 @@ impl Server {
     }
 
     /// How it's set, with what's held.
-    fn options(&self, runs: &dyn Runs) -> Result<Map<String, Value>> {
+    pub(super) fn options(&self, runs: &dyn Runs) -> Result<Map<String, Value>> {
         let mut all = runs.options(&self.saved, &self.folder, self.live.moved)?;
         all.extend(self.part(HELD));
         Ok(all)
@@ -63,6 +63,17 @@ impl Server {
             self.hold(UNTOLD, id, value);
         }
         Ok(true)
+    }
+
+    /// Sets these at once, for the next time that it starts.
+    pub(super) fn set_for_next(&mut self, all: Map<String, Value>) -> Result<()> {
+        let runs = self.runs().context("no such game")?;
+        self.options.read = None;
+        if self.is_offline() {
+            return runs.set(&mut self.saved, &self.folder, &all);
+        }
+        all.into_iter().for_each(|(id, value)| self.hold(HELD, &id, value));
+        Ok(())
     }
 
     pub(super) fn say_to_it(&mut self, command: &str) {

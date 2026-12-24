@@ -1989,6 +1989,7 @@ version = "0.6.0-exp"
 dependencies = [
  "aws-lc-rs",
  "paper",
+ "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",

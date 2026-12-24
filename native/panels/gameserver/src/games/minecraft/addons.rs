@@ -1,24 +1,28 @@
 //! What can be added to Minecraft's servers, and what the files of that say.
 use std::{
     collections::{BTreeMap, HashSet},
-    fs::File,
+    fs::{self, File},
     io::{BufReader, Read},
     path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result, ensure};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use zip::ZipArchive;
 
-use super::modrinth;
+use super::{modrinth, options};
 use crate::{
-    games::{AddonKind, Addons, Download, Endpoints, Label, Pending},
+    games::{AddonKind, Addons, Download, Endpoints, Label, Link, Pending},
     words::{Choice, Known, Offer, Project, Wanted},
 };
 
-static PLUGIN: AddonKind = AddonKind { id: "plugin", symbol: "extension", ending: "jar" };
-static MOD: AddonKind = AddonKind { id: "mod", symbol: "extension", ending: "jar" };
-static DATAPACK: AddonKind = AddonKind { id: "datapack", symbol: "dataset", ending: "zip" };
+static PLUGIN: AddonKind = AddonKind { id: "plugin", symbol: "extension", ending: "jar", linked: false };
+static MOD: AddonKind = AddonKind { id: "mod", symbol: "extension", ending: "jar", linked: false };
+static DATAPACK: AddonKind = AddonKind { id: "datapack", symbol: "dataset", ending: "zip", linked: false };
+static RESOURCEPACK: AddonKind = AddonKind { id: "resourcepack", symbol: "texture", ending: "zip", linked: true };
+
+/// The largest resource pack that the game takes.
+const LARGEST_PACK: u64 = 250 << 20;
 
 /// The largest file in an add-on that's read.
 const LARGEST: u64 = 1 << 20;
@@ -70,10 +74,23 @@ fn label(name: &str, text: &str) -> Label {
 impl Addons for Minecraft {
     fn kinds(&self, software: &str) -> Vec<&'static AddonKind> {
         match software {
-            "paper" => vec![&PLUGIN, &DATAPACK],
-            "fabric" | "forge" | "neoforge" => vec![&MOD, &DATAPACK],
-            _ => vec![&DATAPACK],
+            "paper" => vec![&PLUGIN, &DATAPACK, &RESOURCEPACK],
+            "fabric" | "forge" | "neoforge" => vec![&MOD, &DATAPACK, &RESOURCEPACK],
+            _ => vec![&DATAPACK, &RESOURCEPACK],
         }
+    }
+
+    fn link(&self, options: &Map<String, Value>) -> Option<Link> {
+        let text = |id: &str| options.get(id).and_then(Value::as_str).unwrap_or_default().trim().to_string();
+        let sum = text(options::PACK_SUM).to_lowercase();
+        Some(Link { url: text(options::PACK), sum: if sum.len() == 40 { sum } else { String::new() } }).filter(|own| !own.url.is_empty())
+    }
+
+    fn linked(&self, link: Option<Link>) -> Map<String, Value> {
+        let link = link.unwrap_or_default();
+        // The game makes an ID of the link when there's none
+        let all = [(options::PACK, link.url), (options::PACK_SUM, link.sum), (options::PACK_ID, String::new())];
+        all.into_iter().map(|(id, value)| (id.into(), value.into())).collect()
     }
 
     fn folder(&self, kind: &AddonKind, world: &str) -> PathBuf {
@@ -95,8 +112,11 @@ impl Addons for Minecraft {
         }
         let mut zip = ZipArchive::new(BufReader::new(File::open(path)?))?;
         ensure!(!zip.is_empty(), "there's nothing in it");
-        if *kind == DATAPACK {
-            return Ok(Label { stranger: zip.index_for_name("pack.mcmeta").is_none(), ..Default::default() });
+        if [&DATAPACK, &RESOURCEPACK].contains(&kind) {
+            // Both have this. What's in them is in a folder of its own
+            let has = |folder: &str| zip.file_names().any(|name| name.is_ok_and(|name| name.starts_with(folder)));
+            let is_other = if kind.linked { fs::metadata(path)?.len() > LARGEST_PACK } else { has("assets/") && !has("data/") };
+            return Ok(Label { stranger: is_other || zip.index_for_name("pack.mcmeta").is_none(), ..Default::default() });
         }
         let mut stranger = false;
         for (name, of) in LABELS {

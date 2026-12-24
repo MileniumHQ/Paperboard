@@ -135,8 +135,7 @@ impl Window {
         let (symbol, title) = if advanced { ("settings", "options.advanced") } else { ("tune", "options.title") };
         let mut children = nodes![PaperPageHeader { icon: symbol.into(), title: self.say(title), ..Default::default() }];
         children.extend(self.away(computer));
-        let fields: Vec<Field> =
-            fields(server).into_iter().filter(|field| (field.page == Page::Advanced) == advanced && field.page != Page::NewWorld).collect();
+        let fields: Vec<Field> = fields(server).into_iter().filter(|field| field.page == if advanced { Page::Advanced } else { Page::Options }).collect();
         match computer.seen(&Look::Options { server: server.id.clone() }) {
             Some(Seen::Options { all, trouble }) => {
                 if let Some(trouble) = trouble {

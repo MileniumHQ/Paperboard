@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 paper.workspace = true
+percent-encoding = "2"
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "alloc"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "system-proxy"] }
 serde.workspace = true

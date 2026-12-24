@@ -70,7 +70,7 @@ fn updates(shelf: &Shelf) -> Vec<Wanted> {
 /// The key of the words for when this can't be done.
 pub fn failed(errand: &Errand) -> &'static str {
     match errand {
-        Errand::Get(_) => "errors.addon.get",
+        Errand::Get(_) | Errand::Link { .. } => "errors.addon.get",
         Errand::Remove { .. } => "errors.addon.remove",
         Errand::Add { .. } => "errors.addon.add",
     }
@@ -177,7 +177,7 @@ impl Window {
         for kind in kinds {
             let (packed, own): (Vec<&Addon>, Vec<_>) = shelf.all.iter().filter(|own| own.kind == kind.id).partition(|own| own.packed);
             // Those that are in a world are only in that one
-            let is_of_world = addons.folder(kind, "a") != addons.folder(kind, "b");
+            let is_of_world = !kind.linked && addons.folder(kind, "a") != addons.folder(kind, "b");
             let title = self.say(&format!("addons.kinds.{}", kind.id));
             let title = if is_of_world { WORDS.get(&self.lang, "addons.ofWorld", &[("kind", &title), ("world", &server.facts.world)]) } else { title };
             let pack = server.choice.pack.as_ref().map(|own| own.name.as_str()).unwrap_or_default();
@@ -284,7 +284,18 @@ impl Window {
         let symbol = kinds.iter().find(|kind| kind.id == library.kind).map_or("extension", |kind| kind.symbol);
         let title = PaperText { preset: PaperTextPreset::Title, children: self.say("addons.addTitle"), ..Default::default() };
         let back = PaperButton { title: self.say("addons.title"), on_click: Action::new(Act::LeaveLibrary), ..self.back() };
-        let mut children = nodes![row(PaperSpacing::Half, nodes![back, title])];
+        let link = PaperButton {
+            key: "link".into(),
+            size: ControlSize::Small,
+            variant: PaperButtonVariant::Outline,
+            disabled: away || server.backing.is_some(),
+            on_click: Action::new(Act::Ask(Dialog::Link { server: id.into(), kind: library.kind.clone(), url: String::new() })),
+            children: nodes![icon("link"), self.say("addons.link")],
+            ..Default::default()
+        };
+        let links = kinds.iter().any(|kind| kind.linked && kind.id == library.kind);
+        let top = [row(PaperSpacing::Half, nodes![back, title]).into()].into_iter().chain(links.then(|| link.into())).collect();
+        let mut children = nodes![PaperFlex { justify: Justify::SpaceBetween, wrap: true, ..row(PaperSpacing::Half, top) }];
         children.extend(self.away(computer));
         let words = [("library", addons.library()), ("software", &server.facts.software), ("version", &server.facts.version)];
         let words = words.each_ref().map(|(name, value)| (*name, value as &dyn std::fmt::Display));
@@ -416,7 +427,11 @@ impl Window {
         if let Some(own) = project.filter(|_| gets || has.is_none()) {
             children.extend(self.what_comes(kind, own, shown));
         }
-        children.extend(self.addon_facts(has, project, offer));
+        if let Some(other) = shelf.all.iter().find(|own| kind.linked && has.is_none() && own.kind == kind.id) {
+            let title = WORDS.get(&self.lang, "addons.replaces", &[("name", &other.name)]);
+            children.extend(nodes![PaperQuote { icon: "info".into(), title, ..Default::default() }]);
+        }
+        children.extend(self.addon_facts(kind, has, project, offer));
         if let Some(own) = project {
             let words = WORDS.get(&self.lang, "addons.view", &[("library", &addons.library())]);
             children.extend(nodes![PaperLink { href: own.link.clone(), children: words }]);
@@ -494,7 +509,7 @@ impl Window {
         children
     }
 
-    fn addon_facts(&self, has: Option<&Addon>, project: Option<&Project>, offer: Option<&Offer>) -> Option<Node> {
+    fn addon_facts(&self, kind: &AddonKind, has: Option<&Addon>, project: Option<&Project>, offer: Option<&Offer>) -> Option<Node> {
         let mut rows = Vec::new();
         let mut fact = |words: &str, value: String| {
             if !value.is_empty() {
@@ -509,7 +524,9 @@ impl Window {
             if own.known.as_ref().is_some_and(|known| known.update.is_some()) {
                 fact("addons.newVersion", new.unwrap_or_default());
             }
-            if Path::new(&own.file).file_stem().is_some_and(|stem| *stem != *own.name) {
+            if kind.linked && project.is_none() {
+                fact("addons.linkTo", own.file.clone());
+            } else if !kind.linked && Path::new(&own.file).file_stem().is_some_and(|stem| *stem != *own.name) {
                 fact("addons.file", own.file.clone());
             }
         } else {
