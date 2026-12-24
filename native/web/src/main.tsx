@@ -117,6 +117,7 @@ function Shell() {
         else if (message.is === "picture") view.pictured(message.name, message.data);
         else if (message.is === "save") void view.save(message.file).then(letGo);
         else if (message.is === "copy") copyText(message.text);
+        else if (message.is === "close") void close();
         else if (message.is === "browse" && message.address.startsWith("https:")) window.open(message.address, "_blank", "noopener");
     }
 
@@ -180,9 +181,24 @@ function Shell() {
 
     const nameOf = (panel: PanelInfo) => (panel.id === SETTINGS ? say("app", "settings") : panel.name);
     const detail = (why: Loss) => (why.is === "failed" ? why.detail : undefined);
+    // Settings is a dialog of its own, over Home
+    const over = createMemo(() => open()?.panel.id === SETTINGS && !lost());
     const waiting = <PaperLoader loaderStatus="indeterminate" size="large" centered delay={400} />;
     return (
-        <Switch fallback={<Home />}>
+        <Switch
+            fallback={
+                <>
+                    <Home />
+                    <Show when={open()} keyed>
+                        {(open) => (
+                            <div class="over">
+                                <Show when={shown.root}>{(root) => <ViewRoot view={open.view} root={root()} />}</Show>
+                            </div>
+                        )}
+                    </Show>
+                </>
+            }
+        >
             <Match when={refused()}>
                 {(refused) => (
                     <PaperFlex fullWidth fullHeight center>
@@ -196,7 +212,7 @@ function Shell() {
                 )}
             </Match>
             <Match when={link.state() === "connecting"}>{waiting}</Match>
-            <Match when={open()} keyed>
+            <Match when={!over() && open()} keyed>
                 {(open) => (
                     <PaperFlex fullWidth fullHeight>
                         <Bar open={open} />

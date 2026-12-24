@@ -179,7 +179,8 @@ props! {
     /// all and what's chosen covers it. The window sees to that, and to the way back, by itself.
     PaperPanel {
         key: String,
-        /// A `PaperList` that's a menu.
+        /// A `PaperList` that's a menu. When it's `Horizontal`, it's a strip over what's chosen instead where there's
+        /// no room for both, as in a dialog.
         menu: Vec<Node>,
         children: Vec<Node>,
     }
@@ -215,6 +216,8 @@ props! {
         icon: String,
         title: String,
         subtitle: String,
+        /// A dot in this color before the subtitle.
+        status: Option<PaperRole>,
         children: Vec<Node>,
     }
     /// Columns of one width: as many as fit, or `columns`.
@@ -345,6 +348,8 @@ props! {
         src: String,
         /// Also a picture's: all that's drawn of it is its shape.
         color: Option<PaperColor>,
+        /// Instead of the one that what it's in gives it.
+        size: Option<ControlSize>,
         /// What it means, when nothing beside it says so.
         label: String,
     }
@@ -651,6 +656,8 @@ props! {
     PaperSelectMenuItem {
         value: String,
         icon: String,
+        /// Instead of an icon, a picture as a `PaperIcon`.
+        front: Vec<Node>,
         /// A line under it.
         description: String,
         disabled: bool,
@@ -691,6 +698,8 @@ props! {
         loader_status: Option<LoaderStatus>,
         title: String,
         description: String,
+        /// A second line under that.
+        more: String,
         /// That's on one line, ending in an ellipsis.
         truncate: bool,
         /// A dot in this color before the description, for how a computer or a place is doing.
@@ -837,10 +846,17 @@ props! {
         title: String,
         icon: String,
         size: ModalSize,
-        /// What's in it reaches its edges, and scrolls by itself. It's taller when it's `Full`.
+        /// What's in it reaches its edges, and scrolls by itself. It's taller when it's `Full`, when it has places
+        /// to go to, and when it has no title, as a wizard.
         fill: bool,
         /// On a phone it's a page of its own that covers the panel, with this name.
         page: String,
+        /// Where someone is in it, after its title.
+        crumbs: Vec<String>,
+        /// Sent with the place of the one that someone goes back to: 0 is the title.
+        on_navigate: Action,
+        /// Shows a back button.
+        on_back: Action,
         on_close: Action,
         children: Vec<Node>,
         footer: Vec<Node>,

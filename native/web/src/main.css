@@ -1,4 +1,11 @@
 /* Home, the bar over a panel, and a terminal's cells: what PaperUI has no component for */
+/* A dialog without a page of its own under it */
+.over {
+    position: fixed;
+    inset: 0;
+    display: flex;
+}
+
 .view {
     /* What covers all of a panel stays under the bar */
     contain: layout;
@@ -190,11 +197,11 @@
 }
 
 /* A panel's dialog covers the panel, and the bar over it stays in reach */
-:root:has(.view) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
+:root:has(.view):not(:has(.over)) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
     top: var(--paper-control-size-large);
 }
 
-:root:has(.bar) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
+:root:has(.bar):not(:has(.over)) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
     top: 38px;
 }
 
@@ -255,6 +262,22 @@
 
 .fill.tall {
     height: min(var(--paper-size-panel-height-wide), 75dvh);
+}
+
+/* As the app's settings */
+.fill.places {
+    height: 75vh;
+}
+
+/* As the app's wizard, which is all of a phone */
+.fill.steps {
+    height: 448px;
+}
+
+@media (max-width: 600px) {
+    .fill.steps {
+        height: calc(100dvh - var(--paper-uigap) - 2 * var(--paper-border-width));
+    }
 }
 
 /* A list at the end of what a dialog shows, or over it on a phone */

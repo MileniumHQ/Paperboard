@@ -93,7 +93,7 @@ pub struct PaperView {
     pub(crate) layered: bool,
     /// How much of the window is above it, which its dialogs leave in reach.
     pub top: Pixels,
-    /// It's drawn over something else, so it has no background and is as large as what's in it.
+    /// It's drawn over something else, so it's as large as what's in it.
     over: bool,
     /// Terminals are about to say how much they drew.
     telling: bool,
@@ -479,7 +479,7 @@ impl Render for PaperView {
             .text_size(px(16.))
             .line_height(relative(1.364))
             .text_color(theme.text)
-            .when(!over, |own| own.size_full().bg(theme.surface_app))
+            .when(!over, |own| own.size_full())
             .children(drawn)
     }
 }

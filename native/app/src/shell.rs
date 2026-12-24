@@ -112,6 +112,7 @@ impl Time {
 }
 
 pub struct Shell {
+    window: AnyWindowHandle,
     home: PathBuf,
     pub lang: String,
     focus: FocusHandle,
@@ -155,6 +156,7 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let mut shell = Self {
+            window: window.window_handle(),
             home,
             lang,
             focus,
@@ -293,6 +295,13 @@ impl Shell {
                 Err(error) => eprintln!("paperboard: {name} isn't a picture: {error}"),
             },
             ViewMessage::Browse { address } if address.starts_with("https:") => cx.open_url(&address),
+            ViewMessage::Close => {
+                let (own, window) = (cx.weak_entity(), self.window);
+                cx.defer(move |cx| {
+                    // quiet: the window has closed
+                    let _ = window.update(cx, |_, window, cx| own.update(cx, |own, cx| own.leave(view, window, cx)));
+                });
+            }
             ViewMessage::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             ViewMessage::Toast(own) => {
                 let id = self.toast(own.title, own.message, own.variant, cx);
@@ -439,6 +448,13 @@ impl Shell {
             let _ = window.update(cx, |_, window, cx| own.update(cx, |own, cx| own.go_home(window, cx)));
         };
         paper.update(cx, |paper, cx| paper.leave(then, cx));
+    }
+
+    /// Its panel has nothing more to show.
+    fn leave(&mut self, view: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open.as_ref().is_some_and(|open| open.view == view) {
+            self.go_home(window, cx);
+        }
     }
 
     fn go_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -873,6 +889,13 @@ impl Render for Shell {
         };
         let shown = match &self.open {
             _ if self.failed => div().size_full().child(self.notice.clone()),
+            // It's a dialog of its own, over Home
+            Some(open) if open.panel == SETTINGS && !open.lost => {
+                open.paper.update(cx, |paper, _| paper.top = px(0.));
+                let over = div().absolute().inset_0().child(open.paper.clone());
+                let is_empty = open.paper.read(cx).is_empty();
+                self.draw_home(window, cx).when(!is_empty, |own| own.child(over))
+            }
             Some(open) => {
                 let inside = match open.lost {
                     true => div().size_full().child(self.notice.clone()),

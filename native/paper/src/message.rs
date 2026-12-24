@@ -710,6 +710,8 @@ pub enum ViewMessage {
     Toast(Toast),
     /// Panel to window: opens a page in the person's browser, right after they asked for that.
     Browse { address: String },
+    /// Panel to window: closes it, as someone chose something that ends with that.
+    Close,
     /// Panel to window: puts text on the clipboard.
     Copy { text: String },
     /// Window to panel: what a picture in the view looks like. A name always means the same picture.

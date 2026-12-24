@@ -258,7 +258,10 @@ impl Pen<'_, '_> {
         };
         let (open, focus) = (state.read(self.cx).open && !own.disabled, state.read(self.cx).button.clone());
         let follow = self.follow(&focus);
-        let front = chosen.filter(|item| !item.icon.is_empty()).map(|item| icon(item.icon.clone(), t::ICON_SIZE_MEDIUM));
+        let front = chosen.and_then(|item| match item.front.first() {
+            Some(Node::PaperIcon(own)) => Some(self.icon(own, t::ICON_SIZE_MEDIUM, at.child("front"))),
+            _ => (!item.icon.is_empty()).then(|| icon(item.icon.clone(), t::ICON_SIZE_MEDIUM).into_any_element()),
+        });
         let place = canvas(
             {
                 let state = state.clone();
@@ -333,7 +336,9 @@ impl Pen<'_, '_> {
             .filter(|item| fits(item))
             .map(|item| {
                 let words = [&item.children, &item.icon, &item.description].map(SharedString::from);
-                ((!item.disabled).then(|| item.value.clone()), (words, item.disabled, item.value == own.value))
+                let picture = item.front.iter().find_map(|node| if let Node::PaperIcon(own) = node { Some(own) } else { None });
+                let picture = picture.and_then(|own| self.shape(own, at.child(&item.value)));
+                ((!item.disabled).then(|| item.value.clone()), (words, picture, item.disabled, item.value == own.value))
             })
             .unzip();
         let (picked, scroll, menu, bounds) = state.update(self.cx, |state, _| {
@@ -351,7 +356,7 @@ impl Pen<'_, '_> {
             let state = state.clone();
             uniform_list(at.child("rows").id(), items.len(), move |range, _, _| {
                 let option = |place: usize| {
-                    let ([words, symbol, about], disabled, chosen) = items[place].clone();
+                    let ([words, symbol, about], picture, disabled, chosen) = items[place].clone();
                     let state = state.clone();
                     div()
                         .id(place)
@@ -369,6 +374,7 @@ impl Pen<'_, '_> {
                             true => own.opacity(0.45).cursor_not_allowed(),
                             false => own.cursor_pointer().when(place == picked, |own| own.bg(over)).hover(move |style| style.bg(over)),
                         })
+                        .children(picture.map(|own| div().flex_none().size(px(t::ICON_SIZE_MEDIUM)).child(own.cover(Corners::default()))))
                         .when(!symbol.is_empty(), |own| own.child(icon(symbol, t::ICON_SIZE_MEDIUM).text_color(theme.primary_ink)))
                         .child(
                             div()

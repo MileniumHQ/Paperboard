@@ -25,6 +25,17 @@ pub(super) struct Over(pub Div);
 impl Pen<'_, '_> {
     pub(super) fn panel(&mut self, own: &PaperPanel, at: At) -> AnyElement {
         let (narrow, measure) = self.is_narrow(PANEL, at);
+        if let [Node::PaperList(menu)] = &own.menu[..]
+            && menu.direction == Direction::Horizontal
+        {
+            let menu = PaperList { direction: if narrow { Direction::Horizontal } else { Direction::Vertical }, clear: true, ..menu.clone() };
+            let menu = self.nodes(&[menu.into()], at.child("menu"));
+            // It fills a dialog, whose corner isn't cut from what's in it
+            let menu = div().flex().flex_col().flex_none().bg(self.theme.surface).when(!narrow, |own| own.rounded_bl(px(t::BORDER_RADIUS - 1.))).children(menu);
+            let page = self.roomy(&own.children, at);
+            let root = div().id(at.id()).relative().flex().flex_1().min_w_0().min_h_0().child(measure).child(menu).child(page);
+            return if narrow { root.flex_col() } else { root }.into_any_element();
+        }
         let open = self.window.use_keyed_state(at.child("open").id(), self.cx, |_, _| false);
         if !narrow {
             // Made narrow, the window still shows what's chosen

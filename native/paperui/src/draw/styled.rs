@@ -31,7 +31,7 @@ impl Pen<'_, '_> {
                     .detach();
                 // What's pressed above it is what the words at the caret look like
                 self.cx.observe(&entity, |_, _, cx| cx.notify()).detach();
-                if own.auto_focus {
+                if own.auto_focus || std::mem::take(&mut self.opens) {
                     let focus = entity.focus_handle(self.cx);
                     self.window.focus(&focus, self.cx);
                 }

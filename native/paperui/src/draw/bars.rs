@@ -142,32 +142,7 @@ impl Pen<'_, '_> {
     /// PaperUI's `PaperPageBar` when it's `dense`, with its `PaperBreadcrumbs`.
     pub(super) fn page_bar(&mut self, own: &PaperPageBar, at: Place) -> AnyElement {
         let theme = self.theme;
-        let last = own.crumbs.len();
-        // On a phone, those between the title and the last are behind one
-        let hidden = if self.window.viewport_size().width < px(beside::PANEL) && last > 2 { 1..last - 1 } else { 0..0 };
-        let titles = std::iter::once(&own.title).chain(&own.crumbs).enumerate().filter(|(place, _)| !hidden.contains(place));
-        let steps: Vec<_> = titles
-            .map(|(place, title)| {
-                let title = if hidden.end > 0 && place == hidden.end { SharedString::from("…") } else { title.into() };
-                let at = at.child(place);
-                let words = div().id(at.id()).min_w_0().truncate().child(title);
-                let words = match place {
-                    _ if place == 0 || place == last => words.font_weight(FontWeight(t::WEIGHT_BOLD)),
-                    _ => words.font_weight(FontWeight(t::WEIGHT_SEMIBOLD)).text_color(theme.text_subtle),
-                };
-                let words = if place < last {
-                    let (stop, act, on) = (self.stop(at), self.act.clone(), own.on_navigate.clone());
-                    let words = stop.on(words).role(Role::Button).cursor_pointer().focus_visible(ring(theme)).hover(|style| style.underline());
-                    words.on_click(move |_, _, cx| act.send(&on, place, cx))
-                } else {
-                    words
-                };
-                let step = div().flex().items_center().gap(px(t::UIGAP_SIXTH)).min_w_0();
-                let step = if place == last && place > 0 { step.flex_none().max_w(relative(0.65)) } else { step.flex_shrink(if place == 0 { 1. } else { 2. }) };
-                step.when(place > 0, |own| own.child(icon("chevron_right", t::ICON_SIZE_SMALL).text_color(theme.text_faint))).child(words)
-            })
-            .collect();
-        let trail = div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(px(t::UIGAP_SIXTH)).text_size(px(t::TEXT_SIZE_2)).children(steps);
+        let trail = self.trail(&own.title, &own.crumbs, &own.on_navigate, at);
         div()
             .id(at.id())
             .flex()
@@ -183,6 +158,37 @@ impl Pen<'_, '_> {
             .child(trail)
             .children(self.nodes(&own.children, at))
             .into_any_element()
+    }
+
+    /// A title, and the way from it to where someone is.
+    pub(super) fn trail(&mut self, title: &str, crumbs: &[String], on_navigate: &Action, at: Place) -> Div {
+        let theme = self.theme;
+        let last = crumbs.len();
+        // On a phone, those between the title and the last are behind one
+        let hidden = if self.window.viewport_size().width < px(beside::PANEL) && last > 2 { 1..last - 1 } else { 0..0 };
+        let titles = std::iter::once(title).chain(crumbs.iter().map(String::as_str)).enumerate().filter(|(place, _)| !hidden.contains(place));
+        let steps: Vec<_> = titles
+            .map(|(place, title)| {
+                let title = SharedString::from(if hidden.end > 0 && place == hidden.end { "…" } else { title });
+                let at = at.child(place);
+                let words = div().id(at.id()).min_w_0().truncate().child(title);
+                let words = match place {
+                    _ if place == 0 || place == last => words.font_weight(FontWeight(t::WEIGHT_BOLD)),
+                    _ => words.font_weight(FontWeight(t::WEIGHT_SEMIBOLD)).text_color(theme.text_subtle),
+                };
+                let words = if place < last {
+                    let (stop, act, on) = (self.stop(at), self.act.clone(), on_navigate.clone());
+                    let words = stop.on(words).role(Role::Button).cursor_pointer().focus_visible(ring(theme)).hover(|style| style.underline());
+                    words.on_click(move |_, _, cx| act.send(&on, place, cx))
+                } else {
+                    words
+                };
+                let step = div().flex().items_center().gap(px(t::UIGAP_SIXTH)).min_w_0();
+                let step = if place == last && place > 0 { step.flex_none().max_w(relative(0.65)) } else { step.flex_shrink(if place == 0 { 1. } else { 2. }) };
+                step.when(place > 0, |own| own.child(icon("chevron_right", t::ICON_SIZE_SMALL).text_color(theme.text_faint))).child(words)
+            })
+            .collect();
+        div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(px(t::UIGAP_SIXTH)).text_size(px(t::TEXT_SIZE_2)).children(steps)
     }
 
     pub(super) fn button_group(&mut self, own: &PaperButtonGroup, at: Place) -> AnyElement {

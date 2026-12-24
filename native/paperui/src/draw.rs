@@ -53,6 +53,8 @@ pub(crate) struct Pen<'a, 'b> {
     over: Option<beside::Over>,
     /// The setting that's being drawn, which says what its control is for.
     setting: Option<settings::Setting>,
+    /// A dialog has just opened, whose first field takes the keyboard.
+    opens: bool,
     /// What's scrolled moves in this.
     scrolled: Option<ScrollHandle>,
     /// The same for a row that's scrolled across.
@@ -105,6 +107,7 @@ impl PaperView {
             stands: Vec::new(),
             over: None,
             setting: None,
+            opens: false,
             scrolled: None,
             across: None,
             edge: 0.,
@@ -123,6 +126,11 @@ impl PaperView {
         self.keep(&seen, &streams, window, cx);
         drawn
     }
+}
+
+/// Before words, in the color of what they say.
+fn dot(color: Rgba) -> Div {
+    div().flex_none().size(px(t::UIGAP_HALF)).rounded_full().bg(color)
 }
 
 fn holds(root: &Node, wanted: impl Fn(&Node) -> bool) -> bool {
@@ -244,6 +252,8 @@ fn lifted(own: Stateful<Div>, color: Rgba, able: bool, edge: Option<Rgba>) -> St
 }
 
 /// A menu's rows, whose icons change with them under the pointer.
+/// How tall the app's wizards are.
+const WIZARD: f32 = 448.;
 const MENU_ROW: &str = "menu-row";
 
 /// A symbol someone may have picked: a glyph of the icon font by its name, in the color of the text
@@ -597,8 +607,11 @@ impl Pen<'_, '_> {
         }
         let (size, weight) = preset(PaperTextPreset::Title);
         let title = div().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight)).child(SharedString::from(&header.title));
-        let subtitle = (!header.subtitle.is_empty())
-            .then(|| div().text_size(px(t::TEXT_SIZE_3)).text_color(theme.text_subtle).child(SharedString::from(&header.subtitle)));
+        let subtitle = (!header.subtitle.is_empty()).then(|| {
+            let words = div().min_w_0().child(SharedString::from(&header.subtitle));
+            let line = div().flex().items_center().gap(px(t::UIGAP_HALF)).text_size(px(t::TEXT_SIZE_3)).text_color(theme.text_subtle);
+            line.children(header.status.map(|role| dot(theme.role(role)))).child(words)
+        });
         let words = div().flex().flex_col().min_w_0().gap(px(t::UIGAP_ONEFOURTH)).child(title).children(subtitle);
         let heading = div()
             .flex()
@@ -1199,17 +1212,23 @@ impl Pen<'_, '_> {
             .into_any_element()
     }
 
+    /// The picture of an icon that has one, in its color.
+    fn shape(&mut self, own: &PaperIcon, at: Place) -> Option<Picture> {
+        let picture = self.view.picture_of(&own.src, self.cx)?;
+        let Some(color) = own.color.map(|color| self.theme.color(color)) else { return Some(picture) };
+        // Made once for each color
+        let made = self.window.use_keyed_state(at.child((&own.src, u32::from(color))).id(), self.cx, |_, _| picture.shape(color));
+        Some(made.read(self.cx).clone())
+    }
+
     fn icon(&mut self, own: &PaperIcon, size: f32, at: Place) -> AnyElement {
+        let size = own.size.map_or(size, |size| match size {
+            ControlSize::Tiny | ControlSize::Small => t::ICON_SIZE_SMALL,
+            ControlSize::Medium => t::ICON_SIZE_MEDIUM,
+            ControlSize::Large => t::ICON_SIZE_LARGE,
+        });
         if !own.src.is_empty() {
-            let picture = self.view.picture_of(&own.src, self.cx);
-            let picture = match (picture, own.color.map(|color| self.theme.color(color))) {
-                (Some(picture), Some(color)) => {
-                    // Made once for each color
-                    let made = self.window.use_keyed_state(at.child((&own.src, u32::from(color))).id(), self.cx, |_, _| picture.shape(color));
-                    Some(made.read(self.cx).clone())
-                }
-                (picture, _) => picture,
-            };
+            let picture = self.shape(own, at);
             return div().flex_none().size(px(size)).children(picture.map(|own| own.cover(Corners::default()))).into_any_element();
         }
         icon(own.symbol.clone(), size).when_some(own.color, |icon, color| icon.text_color(self.theme.color(color))).into_any_element()
@@ -1577,7 +1596,8 @@ impl Pen<'_, '_> {
                         }
                     })
                     .detach();
-                if own.auto_focus {
+                if own.auto_focus || self.opens && !own.disabled {
+                    self.opens = false;
                     entity.update(self.cx, |input, _| input.select_all());
                     let focus = entity.focus_handle(self.cx);
                     self.window.focus(&focus, self.cx);
@@ -1656,10 +1676,10 @@ impl Pen<'_, '_> {
             .role(Role::List)
             .flex()
             .map(|own| if across { own.flex_row().items_stretch() } else { own.flex_col() })
-            .map(|own| match (across, list.full_width || list.standalone || alone) {
+            .map(|own| match (across, list.full_width || list.standalone || alone && !menu) {
                 (true, _) | (_, true) => own.w_full(),
                 // As wide as its longest one, so that no language cuts one off
-                _ if menu => own.flex_none().min_w(px(t::SIZE_SIDEBAR)).max_w(px(t::SIZE_SIDEBAR * 1.5)),
+                _ if menu => own.flex_none().when(alone, |own| own.w_full()).min_w(px(t::SIZE_SIDEBAR)).max_w(px(t::SIZE_SIDEBAR * 1.5)),
                 _ => own.w(px(t::SIZE_SIDEBAR)),
             })
             .when(!across && !list.standalone && !list.flex, |own| own.h_full())
@@ -1693,7 +1713,8 @@ impl Pen<'_, '_> {
     fn list_item(&mut self, item: &PaperListItem, list: &PaperList, acts: bool, at: Place) -> AnyElement {
         let theme = self.theme;
         let (menu, across) = (list.variant == ListVariant::Menu, list.direction == Direction::Horizontal);
-        let selected = !acts && !list.value.is_empty() && list.value == item.value;
+        // What a phone's menu opens covers it, so none stays chosen
+        let selected = !acts && !(menu && self.pages.is_some()) && !list.value.is_empty() && list.value == item.value;
         // The card's corners aren't cut from what's in it
         let is_own = |node: Option<&Node>| match node {
             Some(Node::PaperListItem(own)) => !acts && own.value == item.value,
@@ -1805,19 +1826,21 @@ impl Pen<'_, '_> {
                             .child(words.clone()),
                     )
                     .when(!item.description.is_empty(), |own| {
-                        let dot = |role| div().flex_none().size(px(t::UIGAP_HALF)).rounded_full().bg(theme.role(role));
                         own.child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap(px(t::UIGAP_HALF))
-                                .children(item.status.map(dot))
+                                .children(item.status.map(|role| dot(theme.role(role))))
                                 .text_size(px(t::TEXT_SIZE_1))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_subtle)
                                 .child(match item.truncate {
                                     true => div().min_w_0().truncate().child(SharedString::from(&item.description)),
-                                    false => div().min_w_0().child(flowing(&item.description)),
+                                    false => div()
+                                        .min_w_0()
+                                        .child(flowing(&item.description))
+                                        .when(!item.more.is_empty(), |own| own.child(div().child(flowing(&item.more)))),
                                 }),
                         )
                     }),
@@ -1891,9 +1914,11 @@ impl Pen<'_, '_> {
             return self.covering(modal, at);
         }
         let theme = self.theme;
+        let mut opens = false;
         let handle = self.window.use_keyed_state(at.child("focus").id(), self.cx, |window, cx| {
             let handle = cx.focus_handle();
             window.focus(&handle, cx);
+            opens = true;
             handle
         });
         let handle = handle.read(self.cx).clone();
@@ -1916,44 +1941,59 @@ impl Pen<'_, '_> {
         let within = window.height - self.view.top - rim * 2.;
         let before = (self.slim, self.photos_edge);
         self.has_room(px(width).min(window.width - rim * 2.));
+        self.opens = opens;
         let children = self.within((!modal.fill).then_some(&scroll), |own| own.nodes(&modal.children, at));
+        self.opens = false;
         (self.slim, self.photos_edge) = before;
         let footer = self.nodes(&modal.footer, at.child("footer"));
         let answer =
             modal.footer.iter().find_map(|node| if let Node::PaperButton(own) = node { Some(own).filter(|own| own.auto_focus && !own.disabled) } else { None });
         let (answer, focus) = (answer.map(|own| own.on_click.clone()), handle.clone());
         let (act, on) = (self.act.clone(), modal.on_close.clone());
-        let close = PaperButton {
+        let tool = |symbol: &str, title: String, on: &Action| PaperButton {
             size: ControlSize::Tiny,
             icon: true,
-            title: self.view.say("close"),
+            variant: PaperButtonVariant::Text,
+            title,
             on_click: on.clone(),
-            children: nodes![PaperIcon { symbol: "close".into(), ..Default::default() }],
+            children: nodes![PaperIcon { symbol: symbol.into(), ..Default::default() }],
             ..Default::default()
         };
+        let close = tool("close", self.view.say("close"), &on);
+        let back = tool("arrow_back", self.view.say("back"), &modal.on_back);
+        let back = (!modal.on_back.is_none()).then(|| self.button(&back, at.child("back")));
         let close = (!modal.on_close.is_none()).then(|| self.button(&close, at.child("close")));
         let bare = modal.title.is_empty();
         let (floating, close) = if bare { (close, None) } else { (None, close) };
+        let trail = self.trail(&modal.title, &modal.crumbs, &modal.on_navigate, at.child("trail"));
         let header = div()
             .flex()
             .flex_none()
             .items_center()
             .gap(px(t::UIGAP_HALF))
-            .px(px(t::UIGAP))
+            .pl(px(if back.is_some() { t::UIGAP_HALF } else { t::UIGAP }))
+            .pr(px(t::UIGAP))
             .py(px(t::UIGAP_HALF))
             .rounded_t(px(t::BORDER_RADIUS - 1.))
             .bg(theme.surface_sunken)
             .border_b_1()
             .border_color(theme.border)
+            .children(back)
             .when(!modal.icon.is_empty(), |own| own.child(icon(modal.icon.clone(), t::ICON_SIZE_SMALL)))
-            .child(div().flex_1().min_w_0().truncate().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::BOLD).child(SharedString::from(&modal.title)))
+            .child(trail)
             .children(close);
         self.tabs = false;
         let body = div().id("body").flex().flex_col().flex_1().min_h_0().children(children);
         let body = match modal.fill {
             true => {
-                let share = if modal.size == ModalSize::Full { 0.75 } else { 0.6 };
-                body.flex_none().h(px(height).min(window.height * share))
+                let height = match modal.size {
+                    _ if bare && rim < px(t::UIGAP) => within - px(t::BORDER_WIDTH * 2.),
+                    _ if bare => px(WIZARD),
+                    _ if !modal.on_navigate.is_none() => window.height * 0.75,
+                    ModalSize::Full => px(height).min(window.height * 0.75),
+                    _ => px(height).min(window.height * 0.6),
+                };
+                body.flex_none().h(height)
             }
             false => body.gap(px(t::UIGAP)).p(px(t::UIGAP_DOUBLE)).track_scroll(&scroll).overflow_y_scroll(),
         };
