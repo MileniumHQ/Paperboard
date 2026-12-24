@@ -1160,7 +1160,13 @@ impl Pen<'_, '_> {
                 let loader = loader(at.child("status").id(), status, t::ICON_SIZE_SMALL, None, theme);
                 Some(div().flex_none().w(px(glyph)).flex().justify_center().child(loader).into_any_element())
             }
-            None if !item.front.is_empty() => Some(div().flex_none().children(self.nodes(&item.front, at.child("front"))).into_any_element()),
+            None if !item.front.is_empty() => {
+                let front = item.front.iter().enumerate().map(|(place, node)| match node {
+                    Node::PaperIcon(own) => self.icon(own, glyph, at.child("front").child(place)),
+                    node => self.node(node, at.child("front").child(place)),
+                });
+                Some(div().flex_none().children(front).into_any_element())
+            }
             None => (!item.icon.is_empty()).then(|| icon(item.icon.clone(), glyph).text_color(ink).into_any_element()),
         };
         let close = (!item.on_closed.is_none()).then(|| {
