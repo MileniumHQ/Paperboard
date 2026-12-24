@@ -228,10 +228,8 @@ impl Terminal {
     /// The next window opens on this tab, on every computer.
     fn remember(&mut self, tab: String) {
         let (computer, id) = place_of(&tab);
-        if computer == self.all.computers()[0].info.id {
-            if self.own.shown(&self.panel, id) {
-                self.blocks.changed("", "active-tab");
-            }
+        if computer == self.all.computers()[0].info.id && self.own.shown(&self.panel, id) {
+            self.blocks.changed("", "active-tab");
         }
         self.panel.share(LAST, tab.into());
     }
