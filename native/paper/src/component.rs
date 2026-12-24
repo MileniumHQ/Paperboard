@@ -501,6 +501,9 @@ props! {
         /// The names of what lists it: files that a `/` and a folder's path go after, whose bytes are
         /// lines of `FileRows`. What several of them list is shown as one folder.
         lists: Vec<String>,
+        /// What a file's path goes after to get the file, for each of these. With them, the window shows a
+        /// file that's opened by itself.
+        sources: Vec<String>,
         /// The folder's path. The top is empty.
         folder: String,
         mode: FileViewMode,
@@ -517,10 +520,8 @@ props! {
         renaming: bool,
         /// Sent with a `FileSort`.
         on_sort: Action,
-        /// Sent with a `FileRef`, at Enter or a double click.
+        /// Sent with a `FileRef`, at Enter or a double click, and for a file at Space.
         on_open: Action,
-        /// Sent with a `FileRef`, at Space.
-        on_look: Action,
         /// Sent with a `FileNamed`.
         on_rename: Action,
         /// These are sent with the chosen `FileRef`s, at the usual keys.
@@ -538,6 +539,8 @@ props! {
         file_menu: Vec<Node>,
         folder_menu: Vec<Node>,
         several_menu: Vec<Node>,
+        /// Beside the name of a file that's shown. Buttons are sent with it, as an item of a menu is.
+        file_tools: Vec<Node>,
         space_menu: Vec<Node>,
         /// Shown while there's nothing in it.
         empty: Vec<Node>,
@@ -652,7 +655,8 @@ pub struct FileRow {
     /// Where it is, in a list from many folders.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub place: String,
-    /// The name of a small picture of it, on the computer that listed it.
+    /// The name of a small picture of it, on the computer that listed it. The window gets it when it's in
+    /// view.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub picture: String,
     /// A Material Symbol instead of a folder's own.

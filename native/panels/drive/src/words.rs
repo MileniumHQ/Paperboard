@@ -12,6 +12,8 @@ pub const LIST: &str = "list";
 /// What's in the trash of a place.
 pub const TRASH: &str = "trash";
 pub const FILE: &str = "file";
+/// A small picture of a file.
+pub const SMALL: &str = "small";
 /// Some files of a place as one. JSON of their paths goes after the place.
 pub const ZIP: &str = "zip";
 /// Everything in it, as lines of `Piece`, to make a copy of it.

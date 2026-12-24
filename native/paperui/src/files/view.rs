@@ -474,10 +474,7 @@ impl FileView {
                 None => return false,
             },
             "space" if self.typed.1.elapsed() < TYPING && !self.typed.0.is_empty() => self.type_in(" ", cx),
-            "space" => match self.lead() {
-                Some(lead) => self.act.send(&self.own.on_look, json!(self.ref_of(lead)), cx),
-                None => return false,
-            },
+            "space" if self.lead().is_some_and(|lead| lead.row.kind == FileKind::File) => self.open_lead(cx),
             "escape" if !self.chosen.is_empty() => self.choose(Vec::new(), cx),
             "down" => self.step(self.shape().columns as isize, held.shift, cx),
             "up" => self.step(-(self.shape().columns as isize), held.shift, cx),

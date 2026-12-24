@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     WORDS,
     folder::{Taken, split},
-    words::{Effect, Job, Kind, LIST, OWN, Place, State, TRASH, To},
+    words::{Effect, FILE, Job, Kind, LIST, OWN, Place, State, TRASH, To},
 };
 
 /// How many things can be taken back.
@@ -342,6 +342,7 @@ impl Window {
             PaperFileView {
                 key: format!("files {}", self.place),
                 label: folder.rsplit('/').next().filter(|name| !name.is_empty()).map_or(title, String::from),
+                sources: vec![key(&computer.info.id, &format!("{FILE}/{}", place.id))],
                 lists: vec![list],
                 folder: folder.into(),
                 mode: self.mode,
@@ -362,6 +363,13 @@ impl Window {
                 file_menu: self.file_menu(FileKind::File, 1),
                 folder_menu: self.file_menu(FileKind::Folder, 1),
                 several_menu: self.file_menu(FileKind::File, 2),
+                file_tools: nodes![PaperButton {
+                    key: "download".into(),
+                    size: ControlSize::Small,
+                    on_click: Action::new(Act::Download),
+                    children: nodes![icon("download"), self.say("files.download")],
+                    ..Default::default()
+                }],
                 space_menu: self.space_menu(),
                 empty: nodes![PaperEmptyState {
                     icon: "cloud_upload".into(),

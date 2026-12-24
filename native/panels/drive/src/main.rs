@@ -4,6 +4,7 @@ mod listing;
 mod moving;
 mod own;
 mod problem;
+mod small;
 mod window;
 mod words;
 mod zip;

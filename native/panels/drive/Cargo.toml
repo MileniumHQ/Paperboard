@@ -9,8 +9,12 @@ publish.workspace = true
 paper.workspace = true
 fs4 = "0.13"
 getrandom.workspace = true
+hayro = "0.10"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"] }
 jiff = "0.2"
 notify = "8"
+# As GPUI's
+resvg = { version = "0.49", default-features = false, features = ["memmap-fonts", "raster-images", "system-fonts", "text"] }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

@@ -26,7 +26,8 @@ use crate::{
     listing::listing,
     moving::{Bring, From, Going},
     problem::{Problem, Result},
-    words::{self, Brought, Change, Effect, Job, Kind, LIST, OWN, Place, State, TREE, To, What, ZIP},
+    small::{self, Small},
+    words::{self, Brought, Change, Effect, Job, Kind, LIST, OWN, Place, SMALL, State, TREE, To, What, ZIP},
     zip::zip,
 };
 
@@ -94,6 +95,7 @@ pub struct Own {
     changed: watch::Sender<()>,
     news: mpsc::UnboundedSender<News>,
     fetcher: Fetcher,
+    small: Small,
 }
 
 fn name_of(root: &Path) -> String {
@@ -127,6 +129,7 @@ impl Own {
             changed: watch::channel(()).0,
             news,
             fetcher: panel.fetcher(),
+            small: Small::new(data.join("small")),
         };
         let root = own.root.clone();
         spawn_blocking(move || sweep_all(&root));
@@ -212,20 +215,31 @@ impl Own {
             Some(linked) => name_of(&linked.path),
             None => title.unwrap_or_else(|| WORDS.get(&lang, "places.own", &[])),
         };
-        let place = self.place(&place);
-        let changed = self.changed.subscribe();
+        let (id, place) = (place.clone(), self.place(&place));
+        let (changed, small) = (self.changed.subscribe(), self.small.clone());
         async move {
             let say = |why: Problem| why.say(&lang);
             let place = place.map_err(say)?;
             match what.as_str() {
                 LIST => {
                     let full = place.at(&path).map_err(say)?;
-                    Ok(listing(full, changed, lang.clone(), Arc::new(move || place.list(&path))))
+                    let list = move || {
+                        let mut rows = place.list(&path)?;
+                        for row in rows.iter_mut().filter(|row| row.size.is_some_and(|size| small::has(row.name(), size))) {
+                            row.picture = format!("{SMALL}/{id}/{}", row.path);
+                        }
+                        Ok(rows)
+                    };
+                    Ok(listing(full, changed, lang.clone(), Arc::new(list)))
                 }
                 words::TRASH => Ok(listing(place.root().into(), changed, lang.clone(), Arc::new(move || place.list_trash(&title)))),
                 words::FILE => {
                     let full = place.at(&path).map_err(say)?;
                     Source::open(&full, from, upto).await.map_err(|error| say(Problem::from(error).of(split(&path).1)))
+                }
+                SMALL => {
+                    let own = small.of(place.at(&path).map_err(say)?).await.map_err(say)?;
+                    Source::open(&own, from, upto).await.map_err(|error| say(error.into()))
                 }
                 ZIP => {
                     let paths = serde_json::from_str(&path).map_err(|_| say(Problem::new("gone")))?;
