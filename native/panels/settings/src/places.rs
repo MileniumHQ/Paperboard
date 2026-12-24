@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::{sync::mpsc, task::JoinHandle};
 
-use crate::{Page, Window, icon};
+use crate::{Page, Window, bold, icon};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Act {
@@ -14,8 +14,9 @@ pub enum Act {
     /// A service of `Panel::backup_services`, or `BUCKET`.
     Choose,
     Typed(Field),
-    AddBucket,
-    SignIn(String),
+    /// What was chosen, with what was typed.
+    AddNow,
+    Reconnect(String),
     Remove(String),
     RemoveNow,
     Close,
@@ -41,16 +42,18 @@ const NAME: usize = 60;
 pub enum Dialog {
     #[default]
     None,
-    Choose,
-    /// Someone signs in, in their browser. With the address once it's known.
-    Waiting {
-        name: String,
-        address: String,
-        _work: Work,
-    },
-    Bucket {
+    Add {
+        /// A service, or `BUCKET`.
+        kind: String,
         form: Form,
         work: Option<Work>,
+        /// Where someone signs in, once that's known.
+        address: String,
+    },
+    /// Someone signs in again, which its row says.
+    Reconnect {
+        id: String,
+        _work: Work,
     },
     Remove {
         id: String,
@@ -81,10 +84,6 @@ impl Form {
             Field::Region => &mut self.region,
             Field::Name => &mut self.name,
         }
-    }
-
-    fn is_whole(&self) -> bool {
-        [&self.address, &self.bucket, &self.key_id, &self.secret].iter().all(|text| !text.trim().is_empty()) && !self.is_long()
     }
 
     fn is_long(&self) -> bool {
@@ -131,6 +130,8 @@ pub struct Places {
     seen: Option<Vec<BackupPlace>>,
     /// The pictures of services, by what those are called.
     logos: HashMap<&'static str, String>,
+    /// The one of a bucket, which every provider of those has.
+    bucket: String,
     news: mpsc::UnboundedSender<News>,
 }
 
@@ -142,11 +143,20 @@ fn name_of(service: &str) -> &'static str {
     }
 }
 
+/// Whom someone signs in to for it.
+fn account_of(service: &str) -> &'static str {
+    match service {
+        "gdrive" => "Google",
+        own => name_of(own),
+    }
+}
+
 impl Places {
     pub fn new(panel: &mut Panel, news: mpsc::UnboundedSender<News>) -> Self {
         let logos =
             [("gdrive", panel.picture(&include_bytes!("../art/google-drive.png")[..])), ("dropbox", panel.picture(&include_bytes!("../art/dropbox.png")[..]))];
-        Self { rooms: HashMap::new(), asking: Vec::new(), seen: None, logos: logos.into(), news }
+        let bucket = panel.picture(&include_bytes!("../art/bucket.png")[..]);
+        Self { rooms: HashMap::new(), asking: Vec::new(), seen: None, logos: logos.into(), bucket, news }
     }
 
     /// Looks how much there is at each, once a window shows them and whenever they change. What was known
@@ -183,27 +193,26 @@ impl Places {
         }))
     }
 
-    fn sign_in(&self, panel: &Panel, view: u64, lang: &str, name: String, place: NewPlace) -> Dialog {
-        Dialog::Waiting { _work: self.add(panel, view, lang, place), name, address: String::new() }
-    }
-
     pub fn act(&mut self, panel: &Panel, view: u64, window: &mut Window, act: Act, value: &Value) {
         let lang = window.lang.clone();
         let typed = value.as_str().unwrap_or_default();
         let known = |id: &str| panel.backup_places().iter().find(|place| place.id == id);
         match (act, &mut window.places) {
-            (Act::Add, dialog) => *dialog = Dialog::Choose,
-            (Act::Choose, dialog @ Dialog::Choose) if typed == BUCKET => *dialog = Dialog::Bucket { form: Form::default(), work: None },
-            (Act::Choose, dialog @ Dialog::Choose) if panel.backup_services().iter().any(|own| own == typed) => {
-                *dialog = self.sign_in(panel, view, &lang, name_of(typed).into(), NewPlace::Service { service: typed.into() });
+            (Act::Add, dialog) => {
+                let kind = panel.backup_services().first().cloned().unwrap_or(BUCKET.into());
+                *dialog = Dialog::Add { kind, form: Form::default(), work: None, address: String::new() };
             }
-            (Act::Typed(field), Dialog::Bucket { form, .. }) => *form.field(field) = typed.into(),
-            (Act::AddBucket, Dialog::Bucket { form, work: work @ None }) if form.is_whole() => {
-                *work = Some(self.add(panel, view, &lang, form.place()));
+            (Act::Choose, Dialog::Add { kind, form, work: None, .. }) if typed == BUCKET || panel.backup_services().iter().any(|own| own == typed) => {
+                (*kind, *form) = (typed.into(), Form::default());
             }
-            (Act::SignIn(id), dialog) => {
-                if let Some(place) = known(&id) {
-                    *dialog = self.sign_in(panel, view, &lang, place.name.clone(), NewPlace::Again { place: id });
+            (Act::Typed(field), Dialog::Add { form, .. }) => *form.field(field) = typed.into(),
+            (Act::AddNow, Dialog::Add { kind, form, work: work @ None, .. }) if !form.is_long() => {
+                let place = if kind == BUCKET { form.place() } else { NewPlace::Service { service: kind.clone() } };
+                *work = Some(self.add(panel, view, &lang, place));
+            }
+            (Act::Reconnect(id), dialog) => {
+                if known(&id).is_some() {
+                    *dialog = Dialog::Reconnect { _work: self.add(panel, view, &lang, NewPlace::Again { place: id.clone() }), id };
                 }
             }
             (Act::Remove(id), dialog) => {
@@ -226,41 +235,48 @@ impl Places {
     }
 
     pub fn on_news(&mut self, panel: &Panel, windows: &mut HashMap<u64, Window>, news: News) {
-        let (view, done, failed, went) = match news {
+        let (view, went) = match news {
             News::Room(id, room) => {
                 self.rooms.insert(id, room);
                 return;
             }
             News::Browse(view, new) => {
-                if let Some(Window { places: Dialog::Waiting { address, .. }, .. }) = windows.get_mut(&view) {
-                    address.clone_from(&new);
-                    panel.say(view, &ViewMessage::Browse { address: new });
+                match windows.get_mut(&view).map(|window| &mut window.places) {
+                    Some(Dialog::Add { address, .. }) => address.clone_from(&new),
+                    Some(Dialog::Reconnect { .. }) => {}
+                    _ => return,
                 }
+                panel.say(view, &ViewMessage::Browse { address: new });
                 return;
             }
-            News::Added(view, went) => (view, Some("places.added"), "places.notAdded", went),
-            News::Removed(view, went) => (view, None, "places.notRemoved", went),
+            News::Added(view, went) | News::Removed(view, went) => (view, went),
         };
         let Some(window) = windows.get_mut(&view) else { return };
-        match went {
-            Ok(()) => {
-                if let Some(done) = done {
-                    window.toast(panel, view, ToastVariant::Success, done, String::new());
-                }
-                window.places = Dialog::None;
+        // The list says what's there now
+        let Err(NoBackup { why, .. }) = went else {
+            window.places = Dialog::None;
+            return;
+        };
+        let name = |id: &str| panel.backup_places().iter().find(|place| place.id == id).map_or(String::new(), |place| place.name.clone());
+        let title = match &window.places {
+            Dialog::None => return,
+            Dialog::Add { .. } => window.say("newPlace.failed"),
+            Dialog::Reconnect { id, .. } => window.say_with("places.reconnectFailed", &[("name", &name(id))]),
+            Dialog::Remove { name, .. } => window.say_with("places.removeFailed", &[("name", name)]),
+        };
+        window.toast(panel, view, ToastVariant::Danger, title, why);
+        // What was typed is worth another try
+        match &mut window.places {
+            Dialog::Add { work, address, .. } => {
+                *work = None;
+                address.clear();
             }
-            Err(NoBackup { why, .. }) => {
-                window.toast(panel, view, ToastVariant::Danger, failed, why);
-                // What was typed is worth another try
-                match &mut window.places {
-                    Dialog::Bucket { work, .. } | Dialog::Remove { work, .. } => *work = None,
-                    dialog => *dialog = Dialog::None,
-                }
-            }
+            Dialog::Remove { work, .. } => *work = None,
+            dialog => *dialog = Dialog::None,
         }
     }
 
-    pub fn draw(&self, panel: &Panel, window: &Window) -> Vec<Node> {
+    pub fn list(&self, panel: &Panel, window: &Window) -> Vec<Node> {
         let add = PaperButton {
             key: "add".into(),
             size: ControlSize::Small,
@@ -272,138 +288,178 @@ impl Places {
         let header = PaperSectionHeader { title: window.say("places.title"), children: nodes![add], ..Default::default() };
         let rows = panel.backup_places().iter().map(|place| self.row(window, place));
         let list = PaperList { key: "places".into(), standalone: true, full_width: true, children: rows.collect(), ..Default::default() };
-        let page = PaperPage { key: "places page".into(), children: nodes![header, list], ..Default::default() };
-        [page.into()].into_iter().chain(self.dialog(panel, window)).collect()
+        let hint = PaperText { preset: PaperTextPreset::Hint, inset: true, children: window.say("places.hint"), ..Default::default() };
+        nodes![header, list, hint]
     }
 
-    fn front(&self, service: &str) -> Vec<Node> {
-        self.logos.get(service).map(|src| PaperIcon { src: src.clone(), ..Default::default() }.into()).into_iter().collect()
+    /// The mark of a service, or a symbol.
+    fn mark(&self, service: &str, symbol: &str) -> PaperIcon {
+        let color = Some(PaperColor::Primary);
+        match service {
+            BUCKET => PaperIcon { src: self.bucket.clone(), color, ..Default::default() },
+            _ => match self.logos.get(service) {
+                Some(src) => PaperIcon { src: src.clone(), ..Default::default() },
+                None => PaperIcon { symbol: symbol.into(), color, ..Default::default() },
+            },
+        }
     }
 
     fn row(&self, window: &Window, place: &BackupPlace) -> Node {
-        let (status, state) = match (self.rooms.get(&place.id), place.kind) {
-            (_, BackupPlaceKind::Disk) if !place.here => (None, window.say("places.unplugged")),
-            (_, BackupPlaceKind::Service) if !place.here => (Some(PaperRole::Warning), window.say("places.notGiven")),
-            _ if !place.here => (Some(PaperRole::Danger), window.say("state.unavailable")),
-            (None, _) => (None, window.say("places.checking")),
-            (Some(Err(no)), _) => (Some(PaperRole::Danger), no.why.clone()),
-            (Some(Ok((used, free))), _) => {
-                let sized = |key: &str, bytes: u64| window.say_with(key, &[("size", &size(&window.lang, bytes))]);
-                let used = if *used == 0 { window.say("places.empty") } else { sized("places.used", *used) };
-                (None, [Some(used), free.map(|free| sized("places.free", free))].into_iter().flatten().collect::<Vec<_>>().join(" · "))
+        let unavailable = |why: &str| window.say_with("places.unavailable", &[("reason", &why)]);
+        let is_computer = matches!(place.kind, BackupPlaceKind::Own | BackupPlaceKind::Computer);
+        let state = match self.rooms.get(&place.id) {
+            _ if !place.here && place.kind == BackupPlaceKind::Disk => window.say("places.unplugged"),
+            _ if !place.here && place.kind == BackupPlaceKind::Service => unavailable(&window.say("places.notGiven")),
+            _ if !place.here => window.say("places.unreachable"),
+            None => window.say("places.checking"),
+            Some(Err(_)) if is_computer => window.say("places.unreachable"),
+            Some(Err(no)) => unavailable(&no.why),
+            Some(Ok((used, free))) => {
+                let used = size(&window.lang, *used);
+                match free.map(|free| size(&window.lang, free)) {
+                    Some(free) => window.say_with("places.usedOfFree", &[("used", &used), ("free", &free)]),
+                    None => window.say_with("places.used", &[("used", &used)]),
+                }
             }
         };
-        let is_own = place.kind == BackupPlaceKind::Own;
-        let first = if is_own { window.say("state.this") } else { place.at.clone() };
-        let tool = |key: &str, symbol: &str, act| {
+        let act = |act| Action::new(crate::Act::Places(act));
+        let words = |key: &str, words, disabled, on_click| {
             Node::from(PaperButton {
                 key: format!("{key} {}", place.id),
                 size: ControlSize::Tiny,
-                icon: true,
-                title: window.say(key),
-                on_click: Action::new(crate::Act::Places(act)),
-                children: nodes![icon(symbol)],
+                variant: PaperButtonVariant::Text,
+                disabled,
+                on_click,
+                children: nodes![words],
                 ..Default::default()
             })
         };
+        let signing_in = if let Dialog::Reconnect { id, .. } = &window.places { Some(id) } else { None };
+        let is_this = signing_in == Some(&place.id);
         let mut actions = Vec::new();
-        let works = place.here && !matches!(self.rooms.get(&place.id), Some(Err(_)));
-        if !works && self.logos.contains_key(&place.service[..]) {
-            actions.push(tool("places.signIn", "login", Act::SignIn(place.id.clone())));
+        if self.logos.contains_key(&place.service[..]) {
+            let says = if is_this { window.say_with("places.waiting", &[("account", &name_of(&place.service))]) } else { window.say("places.reconnect") };
+            actions.push(words("reconnect", says, signing_in.is_some(), act(Act::Reconnect(place.id.clone()))));
         }
-        // Computers are in Settings' other list. A disk nothing was kept on isn't a place of anyone's yet
-        if place.kind == BackupPlaceKind::Service || place.kind == BackupPlaceKind::Disk && place.id.starts_with("d-") {
-            actions.push(tool("remove", "delete", Act::Remove(place.id.clone())));
+        if is_this {
+            actions.push(words("cancel", window.say("cancel"), false, act(Act::Close)));
+        } else if place.kind == BackupPlaceKind::Service || place.kind == BackupPlaceKind::Disk && place.id.starts_with("d-") {
+            // Computers are in Settings' other list. A disk nothing was kept on isn't a place of anyone's yet
+            actions.extend(nodes![PaperButton {
+                key: format!("remove {}", place.id),
+                size: ControlSize::Tiny,
+                icon: true,
+                title: window.say("list.remove"),
+                on_click: act(Act::Remove(place.id.clone())),
+                children: nodes![icon("delete")],
+                ..Default::default()
+            }]);
         }
+        let (description, more) = if place.at.is_empty() { (state, String::new()) } else { (place.at.clone(), state) };
         PaperListItem {
             value: place.id.clone(),
-            icon: place.icon.clone(),
-            front: self.front(&place.service),
+            front: nodes![PaperIcon { size: Some(ControlSize::Medium), ..self.mark(&place.service, &place.icon) }],
             children: place.name.clone(),
-            description: [first, state].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" · "),
-            status,
+            description,
+            more,
             actions,
             ..Default::default()
         }
         .into()
     }
 
-    fn dialog(&self, panel: &Panel, window: &Window) -> Option<Node> {
+    pub fn dialog(&self, panel: &Panel, window: &Window) -> Option<Node> {
         let act = |act| Action::new(crate::Act::Places(act));
-        let button = |variant, key: &str, act| PaperButton { variant, on_click: act, children: nodes![window.say(key)], ..Default::default() };
-        let cancel = || Node::from(button(PaperButtonVariant::Text, "cancel", act(Act::Close)));
-        let words = |children: String| PaperText { children, ..Default::default() };
+        let cancel = |disabled| PaperButton {
+            variant: PaperButtonVariant::Text,
+            disabled,
+            on_click: act(Act::Close),
+            children: nodes![window.say("cancel")],
+            ..Default::default()
+        };
+        let text = |children| PaperText { preset: PaperTextPreset::Text, children, ..Default::default() };
         let (title, children, footer) = match &window.places {
-            Dialog::None => return None,
-            Dialog::Choose => {
-                let services = panel.backup_services().iter().map(|service| PaperListItem {
-                    value: service.clone(),
-                    front: self.front(service),
-                    children: name_of(service).into(),
-                    ..Default::default()
-                });
-                let bucket = PaperListItem {
-                    value: BUCKET.into(),
-                    icon: "cloud".into(),
-                    children: window.say("places.bucket"),
-                    description: window.say("places.bucketNote"),
-                    ..Default::default()
-                };
-                let list = PaperList {
-                    key: "services".into(),
-                    standalone: true,
-                    full_width: true,
-                    on_value_change: act(Act::Choose),
-                    children: services.chain([bucket]).map(Node::from).collect(),
-                    ..Default::default()
-                };
-                (window.say("places.add"), nodes![list, words(window.say("places.disks"))], vec![cancel()])
-            }
-            Dialog::Waiting { name, address, .. } => {
-                let mut children = nodes![
-                    words(window.say_with("places.signInHint", &[("name", name)])),
-                    PaperLoader { loader_status: LoaderStatus::Indeterminate, label: window.say("places.waiting"), ..Default::default() },
-                ];
-                if !address.is_empty() {
-                    children.extend(nodes![PaperLink { href: address.clone(), children: window.say("places.openAgain"), ..Default::default() }]);
+            Dialog::None | Dialog::Reconnect { .. } => return None,
+            Dialog::Add { kind, form, work, address } => {
+                let busy = work.is_some();
+                let mut children = nodes![self.kinds(panel, window, kind, busy)];
+                if kind == BUCKET {
+                    children.extend(self.fields(window, form, busy));
+                } else {
+                    children.extend(nodes![text(window.say(&format!("newPlace.{kind}")))]);
                 }
-                (window.say_with("places.signInTo", &[("name", name)]), children, vec![cancel()])
-            }
-            Dialog::Bucket { form, work } => {
-                let field = |field: Field, key: &str, value: &str| PaperInput {
-                    key: key.into(),
-                    value: value.into(),
-                    label: window.say(key),
-                    full_width: true,
-                    disabled: work.is_some(),
-                    on_input: act(Act::Typed(field)),
-                    on_submit: act(Act::AddBucket),
-                    ..Default::default()
+                if !address.is_empty() {
+                    children.extend(nodes![PaperLink { href: address.clone(), children: window.say("newPlace.again"), ..Default::default() }]);
+                }
+                let account = account_of(kind);
+                let says = match (kind == BUCKET, busy) {
+                    (true, false) => window.say("newPlace.addBucket"),
+                    (true, true) => window.say("newPlace.checking"),
+                    (false, false) => window.say_with("newPlace.signIn", &[("account", &account)]),
+                    (false, true) => window.say_with("places.waiting", &[("account", &account)]),
                 };
-                let long = if form.is_long() { window.say_with("places.tooLong", &[("max", &NAME)]) } else { String::new() };
-                let fields = nodes![
-                    PaperInput { auto_focus: true, placeholder: "https://".into(), ..field(Field::Address, "places.address", &form.address) },
-                    field(Field::Bucket, "places.bucketName", &form.bucket),
-                    field(Field::KeyId, "places.keyId", &form.key_id),
-                    PaperInput { r#type: InputType::Password, ..field(Field::Secret, "places.secret", &form.secret) },
-                    field(Field::Folder, "places.folder", &form.folder),
-                    field(Field::Region, "places.region", &form.region),
-                    PaperInput { error: long, ..field(Field::Name, "places.name", &form.name) },
-                ];
-                let add =
-                    PaperButton { busy: work.is_some(), disabled: !form.is_whole(), ..button(PaperButtonVariant::Primary, "adding.add", act(Act::AddBucket)) };
-                (window.say("places.addBucket"), fields, nodes![cancel(), add])
+                let add = PaperButton { disabled: busy || form.is_long(), on_click: act(Act::AddNow), children: nodes![says], ..Default::default() };
+                let all = PaperFlex { gap: PaperSpacing::Full, children, ..Default::default() };
+                (window.say("newPlace.title"), nodes![all], nodes![cancel(busy && kind == BUCKET), add])
             }
             Dialog::Remove { name, work, .. } => {
-                let sure = PaperButton { busy: work.is_some(), ..button(PaperButtonVariant::Danger, "remove", act(Act::RemoveNow)) };
-                (
-                    window.say_with("removing.title", &[("name", name)]),
-                    nodes![words(window.say_with("places.removeBody", &[("name", name)]))],
-                    nodes![cancel(), sure],
-                )
+                let busy = work.is_some();
+                let sure = PaperButton {
+                    variant: PaperButtonVariant::Danger,
+                    disabled: busy,
+                    on_click: act(Act::RemoveNow),
+                    children: nodes![window.say(if busy { "places.removing" } else { "places.remove" })],
+                    ..Default::default()
+                };
+                let body = text(window.say_with("places.removeBody", &[("name", &bold(name))]));
+                (window.say("places.removeTitle"), nodes![body], nodes![cancel(busy), sure])
             }
         };
         let modal = PaperModal { key: "place dialog".into(), title, size: ModalSize::Small, on_close: act(Act::Close), children, footer, ..Default::default() };
         Some(modal.into())
+    }
+
+    /// What there is to add.
+    fn kinds(&self, panel: &Panel, window: &Window, kind: &str, disabled: bool) -> PaperSelectMenu {
+        let item = |value: &str, description, children| {
+            let front = nodes![self.mark(value, "")];
+            Node::from(PaperSelectMenuItem { value: value.into(), front, description, children, ..Default::default() })
+        };
+        let service = |own: &String| item(own, window.say_with("newPlace.about", &[("account", &account_of(own))]), name_of(own).into());
+        let bucket = item(BUCKET, window.say("newPlace.bucketAbout"), window.say("newPlace.bucket"));
+        PaperSelectMenu {
+            key: "kinds".into(),
+            value: kind.into(),
+            disabled,
+            full_width: true,
+            on_value_change: Action::new(crate::Act::Places(Act::Choose)),
+            children: panel.backup_services().iter().map(service).chain([bucket]).collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Of a bucket.
+    fn fields(&self, window: &Window, form: &Form, disabled: bool) -> Vec<Node> {
+        let act = |act| Action::new(crate::Act::Places(act));
+        let field = |field: Field, key: &str, value: &str| PaperInput {
+            key: key.into(),
+            value: value.into(),
+            label: window.say(key),
+            full_width: true,
+            disabled,
+            on_input: act(Act::Typed(field)),
+            on_submit: act(Act::AddNow),
+            ..Default::default()
+        };
+        let long = if form.is_long() { window.say_with("newPlace.tooLong", &[("max", &NAME)]) } else { String::new() };
+        nodes![
+            PaperInput { error: long, ..field(Field::Name, "newPlace.name", &form.name) },
+            field(Field::Address, "newPlace.address", &form.address),
+            field(Field::Region, "newPlace.region", &form.region),
+            field(Field::Bucket, "newPlace.bucketName", &form.bucket),
+            field(Field::Folder, "newPlace.folder", &form.folder),
+            field(Field::KeyId, "newPlace.keyId", &form.key_id),
+            PaperInput { r#type: InputType::Password, ..field(Field::Secret, "newPlace.secret", &form.secret) },
+        ]
     }
 }

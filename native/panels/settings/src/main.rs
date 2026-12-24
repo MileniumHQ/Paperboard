@@ -5,7 +5,8 @@ mod places;
 use std::{collections::HashMap, fmt::Display, process::ExitCode, sync::LazyLock};
 
 use paper::{
-    ListVariant, Node, PaperIcon, PaperList, PaperListItem, PaperPanel, Toast, ToastVariant, ViewMessage,
+    Direction, ListVariant, ModalSize, Node, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperModal, PaperPage, PaperPanel, Toast, ToastVariant,
+    ViewMessage,
     lang::Strings,
     nodes,
     panel::{Event, Panel},
@@ -22,6 +23,9 @@ static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 enum Act {
     /// To a `Page`.
     Go,
+    /// To one of the names over the dialog.
+    GoUp,
+    Close,
     Computers(computers::Act),
     Places(places::Act),
 }
@@ -38,6 +42,8 @@ enum Page {
 struct Window {
     lang: String,
     page: Page,
+    /// The ID of the one whose own page is open, in `Computers`.
+    computer: String,
     computers: computers::Dialog,
     places: places::Dialog,
 }
@@ -51,8 +57,8 @@ impl Window {
         WORDS.get(&self.lang, key, values)
     }
 
-    fn toast(&self, panel: &Panel, view: u64, variant: ToastVariant, title: &str, message: String) {
-        panel.say(view, &ViewMessage::Toast(Toast { title: self.say(title), message, variant, ..Default::default() }));
+    fn toast(&self, panel: &Panel, view: u64, variant: ToastVariant, title: String, message: String) {
+        panel.say(view, &ViewMessage::Toast(Toast { title, message, variant, ..Default::default() }));
     }
 }
 
@@ -60,23 +66,49 @@ fn icon(symbol: &str) -> PaperIcon {
     PaperIcon { symbol: symbol.into(), ..Default::default() }
 }
 
+/// Something's name, among other words.
+fn bold(name: &str) -> String {
+    format!("\x1b[1m{name}\x1b[0m")
+}
+
+/// A dialog over Home, with a page for each part of the settings.
 fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places) -> Node {
     let item = |value: &str, symbol: &str, words: &str| {
         Node::from(PaperListItem { value: value.into(), icon: symbol.into(), children: window.say(words), ..Default::default() })
     };
+    let (page, title) = match window.page {
+        Page::Computers => ("computers", window.say("computers")),
+        Page::Backups => ("backups", window.say("backups")),
+    };
     let menu = PaperList {
         key: "pages".into(),
         variant: ListVariant::Menu,
-        value: if window.page == Page::Computers { "computers" } else { "backups" }.into(),
+        direction: Direction::Horizontal,
+        value: page.into(),
         on_value_change: paper::Action::new(Act::Go),
-        children: vec![item("computers", "devices", "computers"), item("backups", "backup", "places.title")],
+        children: vec![item("computers", "devices", "computers"), item("backups", "backup", "backups")],
         ..Default::default()
     };
-    let children = match window.page {
-        Page::Computers => computers.draw(panel, window),
-        Page::Backups => places.draw(panel, window),
+    let computer = computers::all(panel).find(|own| window.page == Page::Computers && own.id == window.computer);
+    let (children, dialog) = match (window.page, computer) {
+        (Page::Computers, Some(own)) => (computers.info(panel, window, own), computers.dialog(panel, window)),
+        (Page::Computers, None) => (computers.list(panel, window), computers.dialog(panel, window)),
+        (Page::Backups, _) => (places.list(panel, window), places.dialog(panel, window)),
     };
-    PaperPanel { key: "settings".into(), menu: nodes![menu], children }.into()
+    let page = PaperPage { key: format!("{page} {}", window.computer), children, ..Default::default() };
+    let modal = PaperModal {
+        key: "settings".into(),
+        title: window.say("title"),
+        size: ModalSize::Full,
+        fill: true,
+        crumbs: [title].into_iter().chain(computer.map(|own| own.name.clone())).collect(),
+        on_navigate: paper::Action::new(Act::GoUp),
+        on_back: if computer.is_some() { paper::Action::new(Act::Go) } else { paper::Action::default() },
+        on_close: paper::Action::new(Act::Close),
+        children: nodes![PaperPanel { key: "pages".into(), menu: nodes![menu], children: nodes![page] }],
+        ..Default::default()
+    };
+    PaperFlex { children: [modal.into()].into_iter().chain(dialog).collect(), ..Default::default() }.into()
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -110,10 +142,17 @@ async fn main() -> ExitCode {
                 {
                     match on.read() {
                         Ok(Act::Go) => {
-                            if let Ok(page) = serde_json::from_value(value) {
-                                window.page = page;
-                            }
+                            // Without one it's back to the list that a computer is in
+                            window.page = serde_json::from_value(value).unwrap_or(window.page);
+                            window.computer.clear();
                         }
+                        Ok(Act::GoUp) => {
+                            if value == 0 {
+                                window.page = Page::default();
+                            }
+                            window.computer.clear();
+                        }
+                        Ok(Act::Close) => panel.say(view, &ViewMessage::Close),
                         Ok(Act::Computers(act)) => computers.act(&panel, view, window, act, &value),
                         Ok(Act::Places(act)) => places.act(&panel, view, window, act, &value),
                         Err(error) => eprintln!("not something to do here: {error}"),

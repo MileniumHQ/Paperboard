@@ -1,93 +1,121 @@
 {
+    "title": "Settings",
     "cancel": "Cancel",
-    "close": "Close",
     "computers": "Computers",
-    "showCode": "Show Code",
-    "add": "Add Computer",
-    "changeName": "Change Name",
-    "remove": "Remove",
+    "backups": "Backups",
     // under a computer's name
     "state": {
-        "this": "This computer",
         "connected": "Connected",
         "connecting": "Connecting…",
         "unavailable": "Unavailable",
-        "line": "{state} · {address}"
+        "line": "{state} - {address}"
+    },
+    "list": {
+        "showCode": "Show Code",
+        "add": "Add Computer",
+        "remove": "Remove",
+        "info": "Info"
+    },
+    // a computer's own page
+    "info": {
+        "changeName": "Change Name",
+        "unreachable": "{name} can't be reached",
+        "address": "Address",
+        "ip": "IP address",
+        "networkName": "Name on the network",
+        "port": "Port",
+        "copy": "Copy {what}",
+        "remove": "Remove Computer"
     },
     "code": {
-        "title": "Add This Computer",
-        "getting": "Getting a code…",
-        "hint": "On the other computer, open Settings, choose Add Computer and then {name}, and enter this code. If {name} isn't listed there, its address is {address}. The code ends in 10 minutes.",
+        "title": "Add this computer",
+        "getting": "Getting a code...",
+        "hint": "On the other computer, open Settings, choose Add Computer, pick {name} ({address}), and enter this code. It ends in 10 minutes.",
+        "how": "How pairing works",
         "hintNoAddress": "This computer isn't on a network. Connect it to the one your other computer is on.",
         "entered": "The code was entered. Waiting for the other computer…",
         "ended": "The pairing code ended",
-        "endedHint": "Show a new one to add a computer."
+        "endedHint": "Show a new one to add a computer.",
+        "failed": "Couldn't show a code"
     },
     "adding": {
-        "hint": "On the other computer, open Settings and choose Show Code.",
-        "looking": "Looking for nearby computers…",
-        "cantLook": "Couldn't look for nearby computers: {why}",
-        "typeAddress": "Enter an Address",
-        "codeHint": "Enter the code that {name} shows. To get one, open Settings on it and choose Show Code.",
+        "chooseTitle": "Connect a Computer",
+        "chooseBody": "Choose a computer found on your network, or connect to one by its address.",
+        "cantLook": "Nearby computers not listed",
+        "cantLookBody": "{reason}. You can still connect by address.",
+        "custom": "Custom IP",
+        "customHint": "Type the address of a computer that isn't listed.",
+        "looking": "Looking for computers on your network. They show up here as they're found.",
+        "detailsTitle": "Computer Details",
+        "detailsBody": "Enter the address of a computer running Paperboard Server.",
         "address": "Computer address",
+        "port": "Paperboard Server port",
+        "codeTitle": "Pairing Verification",
+        "codeBody": "Enter the 6-digit pairing code shown by Paperboard on {name}.",
         "code": "Pairing code",
-        "add": "Add",
         "manyTitle": "Add {count} Computers?",
         "manyBody": {
             "one": "{name} is already paired with another. They all pair with your computers, and can use each other as you can.",
             "other": "{name} is already paired with others. They all pair with your computers, and can use each other as you can."
         },
         "addAll": "Add All",
-        "added": "Computer added",
+        "next": "Next",
+        "back": "Back",
+        "done": "Computer added",
         "bothWays": "{name} and this computer can reach each other.",
+        "added": "{name} is added",
         "oneWay": "You can use {name} from here, but it couldn't reach this computer. A firewall or router may be in the way."
     },
     "rename": {
         "name": "Name",
         "save": "Save",
-        "tooLong": "A computer name can be at most {max} characters."
+        "tooLong": "A computer name can be at most {max} characters.",
+        "failed": "Couldn't rename this computer"
     },
     "removing": {
         "title": "Remove {name}?",
         "body": "Are you sure you want to remove {name}? It and all of your other computers stop reaching each other. Its panels keep their data.",
-        "remove": "Remove Computer"
+        "failed": "Couldn't remove this computer"
     },
     "places": {
-        "title": "Backups",
-        "add": "Add Place",
-        // under a place's name; {size} is already written out, such as "4 MB"
-        "used": "{size} of backups",
-        "free": "{size} free",
-        "empty": "No backups",
-        "checking": "Checking…",
+        "title": "Backup Locations",
+        "add": "Add Location",
+        "hint": "A panel asks where to keep its backups the first time it makes one. Each of your computers is a location, and any you add here work from all of them.",
+        "usedOfFree": "{used} of backups, {free} free",
+        "used": "{used} of backups, no space limit reported",
+        "checking": "Checking space…",
+        "unreachable": "Can't be reached right now",
+        "unavailable": "Unavailable: {reason}",
         "unplugged": "Not plugged in",
         "notGiven": "Turn on the computer it was added on",
-        "signIn": "Sign In Again",
+        "reconnect": "Reconnect",
+        "waiting": "Waiting for {account}...",
+        "reconnectFailed": "{name} couldn't be reconnected",
+        "removeTitle": "Remove Backup Location",
+        "removeBody": "Remove {name} from all your computers? Panels using it stop making backups until you choose another location. Backups already there are not deleted.",
+        "remove": "Remove",
+        "removing": "Removing...",
+        "removeFailed": "Couldn't remove {name}"
+    },
+    "newPlace": {
+        "title": "Add Backup Location",
+        "failed": "Couldn't add the backup location",
+        "about": "Save backups to your {account} account",
+        "signIn": "Sign In With {account}",
+        "again": "Open the page again",
+        "gdrive": "Paperboard keeps backups in a \"Paperboard Backups\" folder in your Drive and can't see your other files.",
+        "dropbox": "Paperboard keeps backups in a \"Paperboard Backups\" folder under Apps in your Dropbox and can't see your other files.",
         "bucket": "S3 bucket",
-        "bucketNote": "Amazon S3, Cloudflare R2, Backblaze B2, MinIO and others",
-        "disks": "A USB drive shows up by itself once it's plugged in.",
-        // {name} is a service, such as "Google Drive"
-        "signInTo": "Sign In to {name}",
-        "signInHint": "Allow Paperboard in your browser. In your {name}, it only sees its own files.",
-        "waiting": "Waiting for you to sign in…",
-        "openAgain": "Open the page again",
-        "addBucket": "Add S3 Bucket",
+        "bucketAbout": "Save backups to Amazon S3, R2, B2 or your own MinIO",
+        "name": "Name",
         "address": "Server address",
+        "region": "Region",
         "bucketName": "Bucket name",
+        "folder": "Folder (optional)",
         "keyId": "Access key ID",
         "secret": "Secret access key",
-        "folder": "Folder (optional)",
-        "region": "Region (optional)",
-        "name": "Name (optional)",
-        "tooLong": "A name can be at most {max} characters.",
-        "added": "Place added",
-        "notAdded": "Couldn't add it",
-        "notRemoved": "Couldn't remove it",
-        "removeBody": "Your computers can't keep backups there anymore. Those already in “{name}” stay."
-    },
-    "failed": {
-        "code": "Couldn't show a code",
-        "rename": "Couldn't rename this computer",
-        "remove": "Couldn't remove this computer"
+        "addBucket": "Add Bucket",
+        "checking": "Checking...",
+        "tooLong": "A name can be at most {max} characters."
     }
 }
