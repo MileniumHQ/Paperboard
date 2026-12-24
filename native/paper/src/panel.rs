@@ -90,6 +90,8 @@ pub struct Panel {
     shared: BTreeMap<String, Value>,
     endpoints: BTreeMap<String, String>,
     packages: Packages,
+    /// Whether it's to run without a window, once that was said.
+    stays: Option<bool>,
     backups: Backups,
     backup_places: Vec<BackupPlace>,
     backups_at: BTreeMap<String, String>,
@@ -129,6 +131,7 @@ impl Panel {
             fetcher: Fetcher { orders: order, sender: sender.clone() },
             orders,
             packages: Packages { sender: sender.clone(), states: Arc::default() },
+            stays: None,
             backups: Backups::new(sender.clone()),
             backup_places: Vec::new(),
             backups_at: BTreeMap::new(),
@@ -171,6 +174,14 @@ impl Panel {
     /// Gets what several panels run, such as Java. It can be sent wherever that's needed.
     pub fn packages(&self) -> Packages {
         self.packages.clone()
+    }
+
+    /// Whether this panel has something to do without a window, so it's started with Paperboard too.
+    pub fn keep_running(&mut self, on: bool) {
+        if self.stays != Some(on) {
+            self.stays = Some(on);
+            self.control(&Control::KeepRunning { on });
+        }
     }
 
     /// Makes backups, and gets things back from them. It can be sent wherever that's needed.

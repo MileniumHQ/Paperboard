@@ -132,6 +132,11 @@ pub enum Control {
         name: String,
         state: PackageState,
     },
+    /// From a panel: whether it has something to do without a window. Such a one is started with
+    /// Paperboard, and again when it ends by itself.
+    KeepRunning {
+        on: bool,
+    },
     /// From a panel: something with its backups. It's answered with `Backup`s of the same number, the
     /// last of which is `Done` or `Failed`.
     AskBackup {

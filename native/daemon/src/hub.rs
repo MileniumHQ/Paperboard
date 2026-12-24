@@ -1,7 +1,7 @@
 //! Connections, panels, and the views that join an app to a panel. One task owns all of it, so
 //! nothing here is shared or locked.
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     env,
     path::PathBuf,
     time::Duration,
@@ -12,7 +12,7 @@ use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
     BackupPlace, Control, Frame, FrameKind, Loss, PROTOCOL, PackageState, Refusal, SETTINGS, Trouble,
     link::{self, Reader, Sender},
-    place,
+    place, store,
 };
 use tokio::{
     net::UnixListener,
@@ -38,6 +38,10 @@ const ALONE: Duration = Duration::from_secs(5);
 const VIEWS_PER_APP: u64 = 1 << 32;
 const OTHER_VERSION: &str = "The two have different versions of Paperboard.";
 
+/// How long a panel that also runs without a window stays stopped when it ended by itself.
+const AGAIN: Duration = Duration::from_secs(10);
+/// Which ones do, in Paperboard's folder.
+const STAY: &str = "local/running.json";
 /// How long the views of an app are kept for it after its connection broke.
 const AWAY: Duration = Duration::from_secs(60);
 /// How long anyone elsewhere may say nothing, and how often who called says something.
@@ -85,6 +89,8 @@ pub enum Event {
     CallAgain(String),
     /// It's time to open this line again.
     OpenAgain(u64),
+    /// It's time to start this panel, unless it runs or has nothing to do anymore.
+    Start(usize),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -199,6 +205,8 @@ pub struct Hub {
     peers: Peers,
     backups: Service,
     getting: HashMap<String, Getting>,
+    /// The IDs of the panels that run without a window too.
+    stay: BTreeSet<String>,
     /// Who wants to know which computers are nearby.
     lookers: HashSet<ConnId>,
     next_conn: ConnId,
@@ -221,6 +229,10 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: 
     let (events, mut happened) = mpsc::unbounded_channel();
     let peers = Peers::start(&home, events.clone())?;
     let backups = Service::start(&home, peers.clone(), events.clone()).context("can't make backups")?;
+    let stay: Option<BTreeSet<String>> = store::load(&home.join(STAY)).unwrap_or_else(|error| {
+        eprintln!("papercrane: which panels run without a window can't be read: {error}");
+        None
+    });
     let mut hub = Hub {
         home,
         own: env::current_exe()?,
@@ -233,6 +245,7 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: 
         peers,
         backups,
         getting: HashMap::new(),
+        stay: stay.clone().unwrap_or_default(),
         lookers: HashSet::new(),
         next_conn: 1,
         next_app: 1,
@@ -244,6 +257,16 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: 
         programs: JoinSet::new(),
     };
     hub.apps_changed();
+    for panel in 0..hub.panels.len() {
+        // While that isn't known, any that was used may have to. They say so once they run
+        if stay.is_none() && hub.home.join("files").join(&hub.panels[panel].panel.info.id).is_dir() {
+            hub.start(panel).unwrap_or_else(|error| eprintln!("papercrane: a panel can't start: {error:#}"));
+        }
+        hub.keep_up(panel);
+    }
+    if stay.is_none() {
+        store::save(&hub.home.join(STAY), &hub.stay)?;
+    }
     tokio::pin!(stop);
     let mut ping = interval(PING);
     loop {
@@ -287,6 +310,7 @@ impl Hub {
                     self.lose_panel(panel, &Loss::Slow);
                 }
             }
+            Event::Start(panel) => self.keep_up(panel),
             Event::Alone(changes) => return changes == self.app_changes,
             Event::Forgotten(app, away) => {
                 if self.apps.get(&app).is_some_and(|app| app.conn.is_none() && app.away == away) {
@@ -412,6 +436,13 @@ impl Hub {
             (Who::Panel(panel), Control::AskBackup { ask, want, lang }) => {
                 let (sender, info) = (self.conns[&id].sender.clone(), &self.panels[panel].panel.info);
                 self.backups.ask(Asker { conn: id, sender, panel: info.id.clone(), version: info.version.clone() }, ask, *want, lang);
+            }
+            (Who::Panel(panel), Control::KeepRunning { on }) => {
+                let id = &self.panels[panel].panel.info.id;
+                let changed = if on { self.stay.insert(id.clone()) } else { self.stay.remove(id) };
+                if changed && let Err(error) = store::save(&self.home.join(STAY), &self.stay) {
+                    eprintln!("papercrane: which panels run without a window isn't remembered: {error}");
+                }
             }
             (Who::Panel(_), Control::StopBackup { ask }) => self.backups.stop(id, ask),
             (Who::Far(far), message) => self.on_far(id, far, message),
@@ -920,6 +951,18 @@ impl Hub {
         Ok(())
     }
 
+    /// Starts a panel that runs without a window too, if it doesn't.
+    fn keep_up(&mut self, panel: usize) {
+        let own = &self.panels[panel];
+        if self.stay.contains(&own.panel.info.id)
+            && matches!(own.state, State::Stopped)
+            && let Err(error) = self.start(panel)
+        {
+            eprintln!("papercrane: {} can't start: {error:#}", self.panels[panel].panel.info.id);
+            self.after(AGAIN, Event::Start(panel));
+        }
+    }
+
     /// Ends a panel and tells every window that was showing it.
     fn lose_panel(&mut self, panel: usize, why: &Loss) {
         let running = &mut self.panels[panel];
@@ -934,6 +977,7 @@ impl Hub {
         opened.into_iter().for_each(|view| self.close_view(view));
         let lost: Vec<(u64, View)> = self.views.extract_if(|_, view| view.at == At::Panel(panel)).collect();
         lost.into_iter().for_each(|(id, view)| self.lose_view(id, view.opener, why));
+        self.after(AGAIN, Event::Start(panel));
     }
 
     fn on_closed(&mut self, id: ConnId) {

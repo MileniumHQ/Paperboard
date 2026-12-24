@@ -191,3 +191,33 @@ async fn it_stays_out_of_a_folder_that_v05_has_open() {
     older.kill().unwrap();
     older.wait().unwrap();
 }
+
+#[tokio::test]
+async fn a_panel_with_something_to_do_runs_without_a_window() {
+    let mut daemon = Daemon::start(&[]);
+    let (app, views) = daemon.app().await;
+    app.say(&open(views, ID));
+    let panel = daemon.panel().await;
+    panel.say(&Control::KeepRunning { on: true });
+    let kept = daemon.dir.path().join("local/running.json");
+    until(|| fs::read_to_string(&kept).is_ok_and(|text| text.contains(ID))).await;
+    drop((app, panel));
+
+    // Nobody opens it, and it's there
+    let mut again = async || {
+        daemon.process.kill().unwrap();
+        daemon.process.wait().unwrap();
+        // It ends with its daemon, which this one didn't do for it
+        fs::write(daemon.data().join("end"), "").unwrap();
+        sleep(Duration::from_millis(100)).await;
+        fs::remove_file(daemon.data().join("end")).unwrap();
+        daemon.process = run(daemon.dir.path(), &[]);
+        daemon.panel().await
+    };
+    again().await.say(&Control::KeepRunning { on: false });
+    until(|| fs::read_to_string(&kept).is_ok_and(|text| !text.contains(ID))).await;
+
+    // From before that was kept, it may have something to do
+    fs::remove_file(&kept).unwrap();
+    again().await;
+}
