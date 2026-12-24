@@ -1,0 +1,41 @@
+.palette {
+    display: grid;
+    grid-template-columns: repeat(8, max-content);
+    gap: var(--paper-uigap-onefourth);
+}
+
+/* PaperInput's field, as high as its lines */
+.editable {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: calc(var(--paper-styled-input-lines) * 1lh + var(--paper-uigap) + 2 * var(--paper-border-width));
+    padding: var(--paper-uigap-half) var(--paper-uigap);
+    border: var(--paper-border-width) solid var(--paper-border);
+    border-radius: var(--paper-control-radius);
+    background: var(--paper-field);
+    color: var(--paper-text);
+    font-family: var(--paper-font-family);
+    font-size: var(--paper-text-size-3);
+    line-height: var(--paper-leading-normal);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    cursor: text;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.editable:focus {
+    border-color: var(--paper-border-emphasis);
+    box-shadow: inset 0 calc(-1 * var(--paper-thickest-border-width)) var(--paper-primary);
+}
+
+/* it can still be read here, to be changed */
+.hidden {
+    opacity: 0.4;
+}
+
+/* a color stays itself while it is the one in use */
+.color {
+    --role-base: color-mix(in srgb, var(--paper-contrast) 14%, transparent);
+}

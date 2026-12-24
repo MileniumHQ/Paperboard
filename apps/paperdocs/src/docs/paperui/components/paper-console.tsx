@@ -219,7 +219,7 @@ export function Example() {
                         <td><PaperCode>content</PaperCode></td>
                         <td><PaperCode>string | JSX.Element</PaperCode></td>
                         <td>Required, no default</td>
-                        <td>The line. A string with ANSI color codes is drawn in color (foreground, background, bold, italic, underline). An element is rendered as is.</td>
+                        <td>The line. A string with ANSI color codes is drawn in color (foreground, background, bold, italic, underline, strikethrough), at a lightness that reads on the theme. An element is rendered as is.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>markdown</PaperCode></td>

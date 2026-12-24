@@ -253,6 +253,10 @@
                     "name": "PaperRange",
                     "file": "paper-range"
                 },
+                "paperstyledinput": {
+                    "name": "PaperStyledInput",
+                    "file": "paper-styled-input"
+                },
                 "papertokeninput": {
                     "name": "PaperTokenInput",
                     "file": "paper-token-input"

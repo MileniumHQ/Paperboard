@@ -70,7 +70,6 @@
         "solid-js": "^1.9.19"
     },
     "dependencies": {
-        "anser": "^2.3.5",
         "marked": "^18.2.1",
         "prismjs": "^1.30.0",
         "solid-transition-group": "^0.3.0"

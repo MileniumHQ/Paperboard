@@ -113,6 +113,11 @@
 
     /* the tone opposite the theme background, for tints and mixes */
     --paper-contrast: #000000;
+
+    /* how dark and how light a color can be that a program picked for a
+       terminal: utils/ansi.ts, and native/paperui/src/styled.rs */
+    --paper-ansi-darkest: 0;
+    --paper-ansi-lightest: 0.47;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -154,6 +159,8 @@
         --paper-extra-3: #df4ab8;
         --paper-ink-toward: white;
         --paper-ink-amount: 25%;
+        --paper-ansi-darkest: 0.62;
+        --paper-ansi-lightest: 1;
 
         --paper-scrim: rgba(0, 0, 0, 0.6);
     }
@@ -195,6 +202,8 @@
     --paper-extra-3: #d82aaf;
     --paper-ink-toward: black;
     --paper-ink-amount: 20%;
+    --paper-ansi-darkest: 0;
+    --paper-ansi-lightest: 0.47;
 }
 
 [data-paperui-theme="dark"],
@@ -230,4 +239,6 @@
     --paper-extra-3: #df4ab8;
     --paper-ink-toward: white;
     --paper-ink-amount: 25%;
+    --paper-ansi-darkest: 0.62;
+    --paper-ansi-lightest: 1;
 }

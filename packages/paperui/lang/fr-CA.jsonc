@@ -97,6 +97,14 @@
         "search": "Rechercher",
         "noMatches": "Aucun résultat"
     },
+    "styledInput": {
+        "bold": "Gras",
+        "italic": "Italique",
+        "underline": "Souligné",
+        "strikethrough": "Barré",
+        "hidden": "Brouillé",
+        "clear": "Effacer la mise en forme"
+    },
     "tokenInput": {
         "none": "Rien à ajouter pour l’instant",
         "noMatches": "Aucun résultat",
