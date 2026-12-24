@@ -278,7 +278,8 @@ The daemon makes them for every panel, so a panel only says which folder, and la
 - **Two computers can share a place without a lock.** Whoever makes a backup puts its list there first and
   then looks which there are. Whoever removes one removes its record first and then looks for lists. One
   of the two always sees the other.
-- **A place** is this computer or a disk. A disk is known by an ID that's written on it with its first backup, so it's the
+- **A place** is this computer, another one of the group, or a disk. Computers keep files for each other as v0.5
+  has them do it (`daemon/src/group/files.rs`), so one with v0.5 can hold them too. A disk is known by an ID that's written on it with its first backup, so it's the
   same one wherever it's plugged in, and another disk in the same folder isn't.
 - **One that's damaged is a row that says so**, and doesn't stop the others.
 - **When** is up to the panel. Drive has a list of folders (`protected.json`, v0.5's own) and makes one backup at a time. One whose
