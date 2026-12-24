@@ -1,0 +1,82 @@
+//! Papercrane's command line.
+mod hub;
+mod panels;
+
+use std::{env, fs, io, path::PathBuf, process::ExitCode};
+
+use anyhow::{Context, Result, bail};
+use paper::place;
+use tokio::{
+    net::UnixListener,
+    signal::unix::{SignalKind, signal},
+    task::LocalSet,
+};
+
+fn main() -> ExitCode {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("an event loop");
+    match LocalSet::new().block_on(&runtime, run()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("papercrane: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> Result<()> {
+    let with_app = match env::args().nth(1).as_deref() {
+        None => false,
+        Some("--with-app") => true,
+        Some("--version") => {
+            println!("{}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some(other) => bail!("there's no command named {other}"),
+    };
+    let home = place::home().context("neither PAPERBOARD_DIR nor a home folder is set")?;
+    // Beside the program once installed, or wherever a test puts them
+    let folder = match env::var_os("PAPERBOARD_PANELS") {
+        Some(folder) => PathBuf::from(folder),
+        None => env::current_exe()?.parent().context("this program has no folder")?.join("panels"),
+    };
+    let sockets = home.join("sockets");
+    fs::create_dir_all(&sockets).with_context(|| format!("can't make {}", sockets.display()))?;
+
+    // Held for as long as this runs: two daemons never share one folder
+    let lock = fs::File::options().create(true).truncate(false).write(true).open(sockets.join("daemon-v1.lock"))?;
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(fs::TryLockError::WouldBlock) => bail!("already running for {}", home.display()),
+        Err(fs::TryLockError::Error(error)) => return Err(error.into()),
+    }
+    let socket = place::socket(&home);
+    // With the lock held, one that's still here was left by a daemon that crashed
+    match fs::remove_file(&socket) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error).with_context(|| format!("can't replace {}", socket.display())),
+        _ => {}
+    }
+    let listener = listen(&socket).with_context(|| format!("can't listen on {}", socket.display()))?;
+
+    let (mut terminate, mut interrupt) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
+    let stop = async {
+        tokio::select! { _ = terminate.recv() => {}, _ = interrupt.recv() => {} }
+    };
+    let computer = gethostname::gethostname().to_string_lossy().into_owned();
+    let ended = hub::serve(home, computer, panels::find(&folder)?, with_app, listener, stop).await;
+    fs::remove_file(&socket)?;
+    ended
+}
+
+/// Only this person's programs may connect. The socket is made inside a private folder and moved
+/// out, so it's never open to others, not even for a moment.
+fn listen(socket: &std::path::Path) -> Result<UnixListener> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let private = socket.with_extension(format!("{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&private)?;
+    let made = private.join("s");
+    let listener = UnixListener::bind(&made)?;
+    fs::set_permissions(&made, fs::Permissions::from_mode(0o600))?;
+    fs::rename(&made, socket)?;
+    fs::remove_dir(&private)?;
+    Ok(listener)
+}

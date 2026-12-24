@@ -1004,6 +1004,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "daemon"
+version = "0.6.0"
+dependencies = [
+ "anyhow",
+ "gethostname",
+ "getrandom 0.4.4",
+ "paper",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "data-url"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3541,7 +3555,6 @@ version = "0.6.0"
 dependencies = [
  "serde",
  "serde_json",
- "thiserror 2.0.24",
  "tokio",
 ]
 

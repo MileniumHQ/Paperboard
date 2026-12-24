@@ -1,0 +1,331 @@
+//! Connections, panels, and the views that join an app to a panel. One task owns all of it, so
+//! nothing here is shared or locked.
+use std::{collections::HashMap, path::PathBuf, time::Duration};
+
+use anyhow::Result;
+use paper::{
+    Control, Frame, FrameKind, PROTOCOL,
+    link::{self, Reader, Sender},
+};
+use tokio::{
+    net::UnixListener,
+    sync::{mpsc, oneshot},
+    task::{JoinSet, spawn_local},
+    time::sleep,
+};
+
+use crate::panels::{self, Panel};
+
+/// How long a panel has to connect after it's started.
+const START: Duration = Duration::from_secs(20);
+/// How long a daemon that an app started waits for the next app: enough for the app to restart itself.
+const ALONE: Duration = Duration::from_secs(5);
+/// Each app numbers its own views, this far apart from the next app's.
+const VIEWS_PER_APP: u64 = 1 << 32;
+
+type ConnId = u64;
+
+enum Event {
+    Connected(Sender, Reader),
+    Frame(ConnId, Frame),
+    Closed(ConnId),
+    /// A panel's program ended. The number says which start of it.
+    Ended(usize, u64),
+    TooSlow(usize, u64),
+    Alone(u64),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Who {
+    /// Hasn't said yet.
+    Unknown,
+    App,
+    /// By its place in `Hub::panels`.
+    Panel(usize),
+}
+
+struct Conn {
+    who: Who,
+    sender: Sender,
+}
+
+enum State {
+    Stopped,
+    Starting { token: String },
+    Running { conn: ConnId },
+}
+
+struct Running {
+    panel: Panel,
+    state: State,
+    /// Counts its starts, so news of an earlier one is told apart.
+    start: u64,
+    /// Dropped to stop the program.
+    stop: Option<oneshot::Sender<()>>,
+}
+
+/// What one window shows of one panel.
+struct View {
+    app: ConnId,
+    panel: usize,
+}
+
+pub struct Hub {
+    home: PathBuf,
+    computer: String,
+    panels: Vec<Running>,
+    conns: HashMap<ConnId, Conn>,
+    views: HashMap<u64, View>,
+    next_conn: ConnId,
+    /// Ends once the last app has gone, because an app started it.
+    with_app: bool,
+    /// Counts apps coming and going, so a wait that an app interrupted is told apart.
+    app_changes: u64,
+    events: mpsc::UnboundedSender<Event>,
+    /// Every panel's program that hasn't ended.
+    programs: JoinSet<()>,
+}
+
+/// Runs until `stop` resolves, or the last app is gone when `with_app`.
+pub async fn serve(home: PathBuf, computer: String, panels: Vec<Panel>, with_app: bool, listener: UnixListener, stop: impl Future<Output = ()>) -> Result<()> {
+    let (events, mut happened) = mpsc::unbounded_channel();
+    let mut hub = Hub {
+        home,
+        computer,
+        panels: panels.into_iter().map(|panel| Running { panel, state: State::Stopped, start: 0, stop: None }).collect(),
+        conns: HashMap::new(),
+        views: HashMap::new(),
+        next_conn: 1,
+        with_app,
+        app_changes: 0,
+        events,
+        programs: JoinSet::new(),
+    };
+    hub.apps_changed();
+    tokio::pin!(stop);
+    loop {
+        tokio::select! {
+            accepted = listener.accept() => {
+                let (sender, reader) = link::open(accepted?.0);
+                hub.on_event(Event::Connected(sender, reader));
+            }
+            Some(event) = happened.recv() => if hub.on_event(event) { break },
+            () = &mut stop => break,
+        }
+    }
+    // Panels save what they hold when their connection closes, so they get to finish
+    hub.conns.clear();
+    hub.panels.clear();
+    while hub.programs.join_next().await.is_some() {}
+    Ok(())
+}
+
+impl Hub {
+    /// True when it's time to end.
+    fn on_event(&mut self, event: Event) -> bool {
+        match event {
+            Event::Connected(sender, reader) => self.on_connected(sender, reader),
+            Event::Frame(id, frame) => match frame.kind {
+                FrameKind::Control => self.on_control(id, &frame),
+                FrameKind::View | FrameKind::Stream => self.pass_on(id, frame),
+            },
+            Event::Closed(id) => self.on_closed(id),
+            Event::Ended(panel, start) => {
+                if self.panels[panel].start == start && !matches!(self.panels[panel].state, State::Stopped) {
+                    self.lose_panel(panel, "stopped.");
+                }
+            }
+            Event::TooSlow(panel, start) => {
+                if self.panels[panel].start == start && matches!(self.panels[panel].state, State::Starting { .. }) {
+                    self.lose_panel(panel, "took too long to start.");
+                }
+            }
+            Event::Alone(changes) => return changes == self.app_changes,
+        }
+        false
+    }
+
+    fn on_connected(&mut self, sender: Sender, mut reader: Reader) {
+        let id = self.next_conn;
+        self.next_conn += 1;
+        self.conns.insert(id, Conn { who: Who::Unknown, sender });
+        let events = self.events.clone();
+        spawn_local(async move {
+            loop {
+                let event = match reader.next().await {
+                    Ok(Some(frame)) => Event::Frame(id, frame),
+                    Ok(None) => break,
+                    Err(error) => {
+                        eprintln!("papercrane: a connection broke: {error}");
+                        break;
+                    }
+                };
+                if events.send(event).is_err() {
+                    return;
+                }
+            }
+            // quiet: fails only when the daemon itself is ending
+            let _ = events.send(Event::Closed(id));
+        });
+    }
+
+    fn on_control(&mut self, id: ConnId, frame: &Frame) {
+        let Some(conn) = self.conns.get_mut(&id) else { return };
+        let message = match frame.read_json::<Control>() {
+            Ok(message) => message,
+            Err(error) => return self.refuse(id, &format!("That isn't a message: {error}")),
+        };
+        match (conn.who, message) {
+            (Who::Unknown, Control::HelloApp { protocol: PROTOCOL }) => {
+                conn.who = Who::App;
+                self.say(id, &Control::Welcome { computer: self.computer.clone(), version: env!("CARGO_PKG_VERSION").into(), views: id * VIEWS_PER_APP });
+                self.say(id, &Control::Panels { panels: self.panels.iter().map(|p| p.panel.info.clone()).collect() });
+                self.apps_changed();
+            }
+            (Who::Unknown, Control::HelloPanel { protocol: PROTOCOL, token }) => {
+                let starting = self.panels.iter().position(|p| matches!(&p.state, State::Starting { token: own } if *own == token));
+                let Some(panel) = starting else { return self.refuse(id, "That panel isn't being started.") };
+                conn.who = Who::Panel(panel);
+                self.panels[panel].state = State::Running { conn: id };
+                let waiting: Vec<u64> = self.views.iter().filter(|(_, view)| view.panel == panel).map(|(id, _)| *id).collect();
+                for view in waiting {
+                    self.say(id, &Control::OpenView { view, panel: String::new() });
+                }
+            }
+            (Who::Unknown, Control::HelloApp { .. } | Control::HelloPanel { .. }) => {
+                self.refuse(id, "This app and this computer have different versions of Paperboard.")
+            }
+            (Who::App, Control::OpenView { view, panel }) => self.open_view(id, view, &panel),
+            (Who::App, Control::CloseView { view }) if self.views.get(&view).is_some_and(|v| v.app == id) => self.close_view(view),
+            // Its panel stopped at the same moment
+            (Who::App, Control::CloseView { .. }) => {}
+            _ => self.refuse(id, "That message doesn't belong here."),
+        }
+    }
+
+    /// Hands a view's frame to its other side, without looking inside.
+    fn pass_on(&self, from: ConnId, frame: Frame) {
+        // One for a view that has just closed has nowhere to go
+        let (Some(conn), Some(view)) = (self.conns.get(&from), self.views.get(&frame.view)) else { return };
+        let to = match conn.who {
+            Who::App if view.app == from => self.conn_of(view.panel),
+            Who::Panel(panel) if view.panel == panel => Some(view.app),
+            _ => None,
+        };
+        if let Some(to) = to.and_then(|id| self.conns.get(&id)) {
+            to.sender.send(frame);
+        }
+    }
+
+    fn open_view(&mut self, app: ConnId, view: u64, id: &str) {
+        if view / VIEWS_PER_APP != app || self.views.contains_key(&view) {
+            return self.refuse(app, "That view isn't this app's to open.");
+        }
+        let Some(panel) = self.panels.iter().position(|p| p.panel.info.id == id) else {
+            return self.say(app, &Control::ViewLost { view, why: "This computer doesn't have that panel.".into() });
+        };
+        if matches!(self.panels[panel].state, State::Stopped)
+            && let Err(error) = self.start(panel)
+        {
+            eprintln!("papercrane: {id} can't start: {error:#}");
+            let why = format!("{} couldn't start: {error:#}", self.panels[panel].panel.info.name);
+            return self.say(app, &Control::ViewLost { view, why });
+        }
+        self.views.insert(view, View { app, panel });
+        if let Some(conn) = self.conn_of(panel) {
+            self.say(conn, &Control::OpenView { view, panel: String::new() });
+        }
+    }
+
+    fn close_view(&mut self, id: u64) {
+        let Some(view) = self.views.remove(&id) else { return };
+        if let Some(conn) = self.conn_of(view.panel) {
+            self.say(conn, &Control::CloseView { view: id });
+        }
+    }
+
+    fn start(&mut self, index: usize) -> Result<()> {
+        let mut random = [0; 24];
+        getrandom::fill(&mut random)?;
+        let token: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
+        while self.programs.try_join_next().is_some() {}
+        let running = &mut self.panels[index];
+        let start = running.start + 1;
+        let events = self.events.clone();
+        let (stop, ended) = panels::start(&running.panel, &self.home, &token)?;
+        self.programs.spawn_local(async move {
+            ended.await;
+            // quiet: fails only when the daemon itself is ending
+            let _ = events.send(Event::Ended(index, start));
+        });
+        running.stop = Some(stop);
+        running.start = start;
+        running.state = State::Starting { token };
+        self.after(START, Event::TooSlow(index, start));
+        Ok(())
+    }
+
+    /// Ends a panel and tells every window that was showing it.
+    fn lose_panel(&mut self, panel: usize, what: &str) {
+        let running = &mut self.panels[panel];
+        running.stop = None;
+        let state = std::mem::replace(&mut running.state, State::Stopped);
+        let why = format!("{} {what}", running.panel.info.name);
+        eprintln!("papercrane: {why}");
+        if let State::Running { conn } = state {
+            self.conns.remove(&conn);
+        }
+        let lost: Vec<(u64, ConnId)> = self.views.extract_if(|_, view| view.panel == panel).map(|(id, view)| (id, view.app)).collect();
+        for (view, app) in lost {
+            self.say(app, &Control::ViewLost { view, why: why.clone() });
+        }
+    }
+
+    fn on_closed(&mut self, id: ConnId) {
+        let Some(conn) = self.conns.remove(&id) else { return };
+        match conn.who {
+            Who::App => {
+                let open: Vec<u64> = self.views.iter().filter(|(_, view)| view.app == id).map(|(id, _)| *id).collect();
+                open.into_iter().for_each(|view| self.close_view(view));
+                self.apps_changed();
+            }
+            Who::Panel(panel) => self.lose_panel(panel, "stopped."),
+            Who::Unknown => {}
+        }
+    }
+
+    fn apps_changed(&mut self) {
+        self.app_changes += 1;
+        if self.with_app && !self.conns.values().any(|conn| conn.who == Who::App) {
+            self.after(ALONE, Event::Alone(self.app_changes));
+        }
+    }
+
+    fn after(&self, wait: Duration, event: Event) {
+        let events = self.events.clone();
+        spawn_local(async move {
+            sleep(wait).await;
+            // quiet: fails only when the daemon itself is ending
+            let _ = events.send(event);
+        });
+    }
+
+    fn conn_of(&self, panel: usize) -> Option<ConnId> {
+        match self.panels[panel].state {
+            State::Running { conn } => Some(conn),
+            State::Stopped | State::Starting { .. } => None,
+        }
+    }
+
+    fn say(&self, to: ConnId, message: &Control) {
+        if let Some(conn) = self.conns.get(&to) {
+            conn.sender.send(Frame::json(FrameKind::Control, 0, message));
+        }
+    }
+
+    fn refuse(&mut self, id: ConnId, why: &str) {
+        eprintln!("papercrane: refused a connection: {why}");
+        self.say(id, &Control::Refused { why: why.into() });
+        self.on_closed(id);
+    }
+}
