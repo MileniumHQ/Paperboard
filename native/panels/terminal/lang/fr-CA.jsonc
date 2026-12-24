@@ -15,9 +15,7 @@
     "toolbar": {
         "newTabOnComputer": "Nouvel onglet sur un autre ordinateur",
         "newTabWithShell": "Nouvel onglet avec un autre shell",
-        "split": "Diviser",
-        "tabsAlongTop": "Onglets en haut",
-        "tabsDownSide": "Onglets sur le côté"
+        "split": "Diviser"
     },
     "menus": {
         "newTabOn": "Nouvel onglet sur",

@@ -184,7 +184,7 @@ impl Own {
                 };
                 let how = json!({ "tab": self.tab_of(&id), "succeeded": code == 0, "exit-code": code, "result": format!("Exit {code}") });
                 self.happened.push(("terminal-exit", how));
-                self.on_ended(panel, &id, &format!("\r\n{} {}", dim(why), dim(self.say("screen.startNew", &[]))));
+                self.on_ended(panel, &id, &stopped(&why, &self.say("screen.startNew", &[])));
                 true
             }
             News::Heard(_, Heard::Failed(error)) => {
@@ -245,7 +245,7 @@ impl Own {
     fn on_failed(&mut self, panel: &Panel, id: &str, error: &str) {
         eprintln!("a shell failed: {error}");
         let why = self.say("screen.openFailed", &[("error", &error)]);
-        self.on_ended(panel, id, &format!("{}\r\n{}", dim(why), dim(self.say("screen.pressToRetry", &[]))));
+        self.on_ended(panel, id, &stopped(&why, &self.say("screen.pressToRetry", &[])));
     }
 
     /// Does what a window asked for, here or on another computer.
@@ -344,6 +344,11 @@ impl Own {
     fn add_session(&mut self, id: String) {
         self.live.insert(id.clone(), Session::new(id, self.news.clone()));
     }
+}
+
+/// Why a shell has stopped, and what brings it back.
+fn stopped(why: &str, then: &str) -> String {
+    format!("\r\n\x1b[31m{why}\x1b[0m\r\n{then}\r\n")
 }
 
 fn dim(text: impl Display) -> String {

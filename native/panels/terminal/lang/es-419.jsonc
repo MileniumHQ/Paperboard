@@ -15,9 +15,7 @@
     "toolbar": {
         "newTabOnComputer": "Nueva pestaña en otra computadora",
         "newTabWithShell": "Nueva pestaña con otro shell",
-        "split": "Dividir",
-        "tabsAlongTop": "Pestañas arriba",
-        "tabsDownSide": "Pestañas al costado"
+        "split": "Dividir"
     },
     "menus": {
         "newTabOn": "Nueva pestaña en",

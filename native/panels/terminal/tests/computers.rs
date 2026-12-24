@@ -74,7 +74,7 @@ async fn one_bar_holds_the_tabs_of_every_computer() {
     // Its daemon goes. The tab stays, and says so, and goes on once the daemon's back
     b.stop();
     at_a.until(|own| !own.all("PaperQuote").is_empty()).await;
-    assert_eq!((tabs(&at_a), &at_a.all("PaperListItem")[0]["icon"]), (turned.to_vec(), &json!("cloud_off")));
+    assert_eq!((tabs(&at_a), &at_a.all("PaperListItem")[0]["front"][0]["PaperIcon"]["symbol"]), (turned.to_vec(), &json!("cloud_off")));
     b.again();
     at_a.until(|own| own.all("PaperQuote").is_empty()).await;
     run(&mut at_a, "echo back-$((1+2))\n", "back-3").await;

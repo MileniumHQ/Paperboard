@@ -16,9 +16,7 @@
     "toolbar": {
         "newTabOnComputer": "New tab on another computer",
         "newTabWithShell": "New tab with another shell",
-        "split": "Split",
-        "tabsAlongTop": "Tabs along the top",
-        "tabsDownSide": "Tabs down the side"
+        "split": "Split"
     },
     "menus": {
         "newTabOn": "New tab on",

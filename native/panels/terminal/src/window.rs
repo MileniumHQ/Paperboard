@@ -178,29 +178,29 @@ impl Window {
             if let Some(error) = unreadable {
                 return self.empty("error", "empty.tabsUnreadable", error.clone(), vec![]);
             }
-            let new =
-                PaperButton { on_click: Action::new(Act::New(None, None)), children: nodes![icon("add"), self.say("common.newTab")], ..Default::default() };
+            let new = PaperButton {
+                on_click: Action::new(Act::New(None, None)),
+                effect: true,
+                children: nodes![icon("add"), self.say("common.newTab")],
+                ..Default::default()
+            };
             return self.empty("terminal", "empty.noTerminals", self.say("empty.noTerminalsDescription"), nodes![new]);
         };
-        let vertical = bar.vertical;
-        let tools = PaperFlex {
-            key: "bar".into(),
-            direction: if vertical { FlexDirection::Column } else { FlexDirection::Row },
-            align: if vertical { Align::Stretch } else { Align::Center },
-            background: Some(PaperBackgroundSurface::SurfaceInset),
-            children: nodes![self.tabs(&bar), self.tools(&bar, tab)],
-            ..Default::default()
-        };
-        let mut children = nodes![tools];
-        if vertical {
-            children.extend(nodes![PaperSeparator { direction: SeparatorDirection::Vertical, flush: true }]);
-        }
-        let mut under: Vec<Node> = self.notices(&bar, tab);
-        under.extend(nodes![self.screens(tab)]);
-        children.extend(nodes![PaperFlex { key: "screens".into(), direction: FlexDirection::Column, grow: true, children: under, ..Default::default() }]);
+        let mut children: Vec<Node> = self.notices(&bar, tab);
+        children.extend(nodes![self.screens(tab)]);
         children.extend(self.menu(&bar, tab));
         children.extend(self.dialog());
-        PaperFlex { direction: if vertical { FlexDirection::Row } else { FlexDirection::Column }, grow: true, children, ..Default::default() }.into()
+        let all = PaperTabs {
+            key: "all".into(),
+            vertical: bar.vertical,
+            on_turn: Action::new(Act::ToggleLayout),
+            tabs: nodes![self.tabs(&bar)],
+            tools: self.tools(&bar, tab),
+            children,
+        };
+        // It's named over the panel, with nothing before it to go back to
+        let title = self.title(&tab.key, tab.tab, &tab.computer.state);
+        PaperPlaces { key: "place".into(), places: vec![Place { title, on_back: Action::default() }], children: nodes![all] }.into()
     }
 
     fn empty(&self, symbol: &str, title: &str, description: String, children: Vec<Node>) -> Node {
@@ -235,7 +235,6 @@ impl Window {
     }
 
     fn tabs(&self, bar: &Bar) -> PaperList {
-        let vertical = bar.vertical;
         let mut children = Vec::new();
         let mut value = String::new();
         for placed in bar.tabs {
@@ -258,12 +257,12 @@ impl Window {
             };
             children.push(Node::from(PaperListItem {
                 value: placed.key.clone(),
-                icon: if missed.is_some_and(|missed| missed.rang) { "notifications_active" } else { bar.icon(placed) }.into(),
+                front: nodes![icon(if missed.is_some_and(|missed| missed.rang) { "notifications_active" } else { bar.icon(placed) })],
                 loader_status: if busy { Some(LoaderStatus::Indeterminate) } else { missed.and_then(|missed| missed.ended) },
-                title: hint(&tab.first, if vertical { "" } else { &title }),
+                title: hint(&tab.first, if bar.vertical { "" } else { &title }),
                 on_closed: Action::new(Act::Close(placed.key.clone(), Part::Tab)),
                 on_context_menu: Action::new(Act::Menu(Menu::Tab(placed.key.clone()))),
-                children: if vertical { named } else { short(&named) },
+                children: short(&named),
                 ..Default::default()
             }));
             if let Some(split) = &tab.split {
@@ -281,10 +280,7 @@ impl Window {
         }
         PaperList {
             key: "tabs".into(),
-            direction: if vertical { Direction::Vertical } else { Direction::Horizontal },
             value,
-            compact: vertical,
-            borderless: true,
             scrollable: true,
             flex: true,
             on_value_change: Action::new(Act::Choose),
@@ -294,11 +290,12 @@ impl Window {
         }
     }
 
-    fn tools(&self, bar: &Bar, placed: &Placed) -> PaperFlex {
-        let vertical = bar.vertical;
+    fn tools(&self, bar: &Bar, placed: &Placed) -> Vec<Node> {
         let away = placed.computer.away.is_some();
         let tool = |key: &str, symbol: &str, title: &str, disabled: bool, act: Act| {
             Node::from(PaperButton {
+                // A split is for a computer's screen: a phone can only close one
+                wide: key == "split" && placed.tab.split.is_none(),
                 key: key.into(),
                 size: ControlSize::Tiny,
                 icon: true,
@@ -319,20 +316,7 @@ impl Window {
             Some(_) => tool("split", "close_fullscreen", "common.closeSplit", away, Act::Close(placed.key.clone(), Part::Second)),
             None => tool("split", "vertical_split", "toolbar.split", away, Act::Menu(Menu::Split)),
         });
-        children.push(match vertical {
-            true => tool("layout", "top_panel_open", "toolbar.tabsAlongTop", false, Act::ToggleLayout),
-            false => tool("layout", "side_navigation", "toolbar.tabsDownSide", false, Act::ToggleLayout),
-        });
-        PaperFlex {
-            key: "tools".into(),
-            direction: FlexDirection::Row,
-            align: Align::Center,
-            gap: PaperSpacing::Half,
-            padding_x: Some(PaperSpacing::Half),
-            padding_y: vertical.then_some(PaperSpacing::Half),
-            children,
-            ..Default::default()
-        }
+        children
     }
 
     fn screens(&self, placed: &Placed) -> PaperFlex {
@@ -350,21 +334,20 @@ impl Window {
         let mut children = vec![screen(&tab.first)];
         let mut direction = FlexDirection::Row;
         if let Some(split) = &tab.split {
-            let line = match split.direction {
-                Beside::Right => SeparatorDirection::Vertical,
-                Beside::Down => SeparatorDirection::Horizontal,
-            };
             if split.direction == Beside::Down {
                 direction = FlexDirection::Column;
             }
-            children.extend(nodes![PaperSeparator { direction: line, flush: true }]);
             children.push(screen(&split.session));
         }
-        PaperFlex { key: format!("screens {}", placed.key), direction, grow: true, children, ..Default::default() }
+        PaperFlex { key: format!("screens {}", placed.key), direction, grow: true, panes: true, children, ..Default::default() }
     }
 
     fn split_items(&self, tab: &Placed) -> Vec<Node> {
-        let item = |symbol: &str, words: &str, act: Act| self.item(symbol, words, tab.computer.away.is_some(), act);
+        let disabled = tab.computer.away.is_some();
+        let item = |symbol: &str, words: &str, act: Act| -> Node {
+            let (icon, on_click, wide) = (symbol.into(), Action::new(act), tab.tab.split.is_none());
+            PaperContextMenuItem { icon, disabled, wide, on_click, children: self.say(words), ..Default::default() }.into()
+        };
         match tab.tab.split {
             Some(_) => vec![item("close_fullscreen", "common.closeSplit", Act::Close(tab.key.clone(), Part::Second))],
             None => vec![
@@ -451,7 +434,9 @@ impl Window {
 
     fn dialog(&self) -> Option<Node> {
         let button = |variant, words: &str, disabled, act| {
-            Node::from(PaperButton { variant, disabled, on_click: Action::new(act), children: nodes![self.say(words)], ..Default::default() })
+            // Closing is what Enter does, once it's asked
+            let auto_focus = variant == PaperButtonVariant::Danger;
+            Node::from(PaperButton { variant, disabled, auto_focus, on_click: Action::new(act), children: nodes![self.say(words)], ..Default::default() })
         };
         let cancel = button(PaperButtonVariant::Text, "common.cancel", false, Act::CloseDialog);
         let (title, children, footer) = match self.dialog.as_ref()? {
@@ -479,8 +464,9 @@ impl Window {
                     Part::Second => ("closeConfirm.closesSplit", "common.closeSplit"),
                 };
                 let still = WORDS.get(&self.lang, "closeConfirm.stillRunning", &[("count", &count)]);
-                let mut children = nodes![PaperText { children: format!("{still} {}", self.say(what)), ..Default::default() }];
-                children.extend(commands.iter().map(|line| Node::from(PaperText { family: TextFamily::Code, children: line.clone(), ..Default::default() })));
+                let mut children = nodes![PaperText { preset: PaperTextPreset::Body, children: format!("{still} {}", self.say(what)), ..Default::default() }];
+                children.extend(commands.iter().map(|line| Node::from(PaperCode { children: line.clone() })));
+                let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
                 (title, children, button(PaperButtonVariant::Danger, close, false, Act::CloseSure))
             }
         };
