@@ -251,7 +251,171 @@ Sent to it: `attach`, `stdin {data}`, `stdin-close`, `resize {cols,rows}`, `kill
 - A workload holds back an update to its panel or runtime when it is `important` or has run for 10 minutes.
 ## 5. Pairing and trust between computers
 
-*Being written.*
+All of this section is **PEER** unless marked. The paired computers act as one: each holds the same list, trusts every computer on it, and tells the others what changed.
+
+### Identity
+
+- A P-256 key and a self-signed certificate, made once and valid for 3,650 days: ecdsa-with-SHA256, v3, CN `Paperboard Server`, SAN DNS `paperboard-server`, 16-byte serial, valid from a day before (D/security/tlsIdentity.ts:52-73). **Keep an existing one, bytes and all.** A new certificate is a new computer.
+- **Fingerprint**: SHA-256 of the DER certificate as `AB:CD:…` in capitals. This form goes into the pairing proof.
+- **Print**: the same as 64 lowercase hex characters without colons.
+- **Computer id**: `c-` + the print's first 16 characters (D/peers/computerLine.ts:31-33).
+- A connection to a listed computer accepts exactly its certificate and ignores the host name (D/security/pinnedTls.ts:17-30).
+
+### The code
+
+Six digits, 100000 to 999999. Spaces are ignored. It shows for 10 minutes. Neither side sends it: they run OPAQUE (RFC 9807), through `@serenity-kit/opaque` 1.1.0, a build of `opaque-ke` (D/security/pairingCode.ts).
+
+| Setting | Value |
+|---|---|
+| Group and OPRF | ristretto255 (library's README) |
+| Hash, key exchange | SHA-512, 3DH *(inferred from opaque-ke's usual suite)* |
+| Key stretching | Argon2id, memory 8192 KiB, 1 iteration, 1 lane |
+| `userIdentifier` | `pairing` |
+| Client identity | `pairing` |
+| Server identity | the certificate's fingerprint, as above; empty on a plain socket |
+| Messages | base64url, no padding *(inferred)* |
+
+The computer showing the code registers it with itself in memory (registration and record in one go), then acts as the server for a login. **Before relying on another implementation, make test vectors with this library**: the Argon2 salt and context string aren't visible from our code.
+
+Wrong guesses: the address waits 5 s, 30 s from the third on, and is refused after 10 (an IPv6 /64 counts as one). The code ends after 100 in all (D/security/auth.ts).
+
+### Pairing, in order
+
+"New" is where the code is typed, "shower" is where it shows. The new side's order is in `apps/paperboard/src/main/communication/papercrane/ConnectionPool.ts:635-737`.
+
+1. Shower, `peer:code-show`: it opens its network port and shows the code and its address.
+2. New connects over WSS, accepts any certificate, and keeps the one it was shown.
+3. New, own daemon, `peer:invite`: opens its port. Gives `{lines, cert, id}`. At most 1 MiB − 64 KiB.
+4. New → shower, not signed in:
+
+```json
+{"id":"1","action":"auth:pair-begin","params":{"request":"<OPAQUE KE1>","v":2}}
+{"type":"response","id":"1","result":{"response":"<OPAQUE KE2>","waitSeconds":5}}
+{"id":"2","action":"auth:pair","params":{"finish":"<OPAQUE KE3>","clientName":"atlas","v":2}}
+{"type":"response","id":"2","result":{"success":true,"token":"pc_<48 hex>","hostname":"…","os":"linux","arch":"x64","mdnsName":"atlas.local"}}
+```
+
+5. New → shower, `peer:group` → `{computers:[{id,name,icon}]}`. The person is asked when that adds computers they haven't got.
+6. New → shower, `peer:join {from: <own PEM>, lines}` → `{lines, fresh?}`.
+7. New → shower, `auth:revoke-self`. The random token is over. The shower drops it by itself 30 s after the join, or 10 minutes after the code was entered.
+8. New, own daemon, `peer:keep {answer, cert, host, address?, port}`.
+9. New → shower with its peer token, `peer:call-back` → `{reachable, error?}`: can the shower connect back?
+
+If it stops between 6 and 8, the new side signs in at the shower with the peer token and sends `auth:revoke-self`; the shower marks its line gone with `stopped: true`.
+
+### Peer tokens
+
+No token is ever sent to be kept. Both ends compute both (D/peers/peerToken.ts):
+
+```
+secret            = ECDH P-256(own private key, public key in the other's certificate), 32-byte x coordinate
+token(from, to)   = "pc_" + hex( HKDF-SHA256(ikm = secret, salt = "", info, 24 bytes) )
+info              = "paperboard computer token\n" + print(from) + "\n" + print(to)
+```
+
+A computer signs in at another with `token(own, other)` and accepts `token(other, own)`, while the other is on its list.
+
+### The list, `local/shared.json`
+
+```json
+{"lines":[
+ {"key":"computer/<print>","value":{"name":"atlas","cert":"-----BEGIN CERTIFICATE-----…","port":45464,"hosts":["atlas.local","192.168.1.20"],"icon":"dns"},"by":"<print>","count":12,"life":1},
+ {"key":"panel/dev.paperboard.terminal","value":{"version":"0.5.0"},"by":"<print>","count":13,"life":1},
+ {"key":"panel/dev.example.old","value":{"version":"1.0.0"},"by":"<print>","count":20,"life":1,"gone":true}
+]}
+```
+
+**Which line stands** when two have one key (D/peers/sharedList.ts:31-36): the higher `life`; then `gone` over not; then the higher `count`; then the greater `by` as text.
+
+**Writing** (83-103). `count` is always one past the highest in the whole list.
+- Change: a new value at the same life. A gone line can't be changed.
+- Start: `life` 1, or one past a gone line's.
+- End: `gone: true` at the same life. It stays in the list for good.
+
+**Limits**: 2,000 lines, value 16 KiB as JSON, key 256, `by` 128, `count` and `life` whole and under 2^48. A line whose value doesn't fit its key is left out alone, except that passing 2,000 refuses the batch.
+
+| Key | Value |
+|---|---|
+| `computer/<print>` | `{name ≤256, cert ≤8192, port, hosts ≤8 newest first, icon?, customIcon?: icon\|null, cloud?, stopped?: true}`. The certificate must be P-256 and match the print |
+| `panel/<panel id>` | `{version ≤32}`; `true` from v0.4, and then the first computer that has the panel names its version |
+| `location/<id>` | a backup location, without what signs in to it (section 9) |
+| `home/window`, `home/phone` | Home (section 6) |
+| `vouch/<print>/<print of the signer>` | `{sig}`, below |
+| `cloud/link` | `{meshId, cloudOrigin, appOrigin, accountId}` |
+| `cloud/passkey/<base64url SHA-256 of the credential id>` | `{meshId, credentialId, publicKeyCose}`; counts while `cloud/link` has the same `meshId` |
+| `cloud/revoked/<grant id>` | `{until: ms}` |
+
+A key none of these cover is judged as a computer line, and so left out (D/peers/peers.ts:1321-1323). **A rewrite can't add new kinds of lines that v0.5 computers will carry.**
+
+### Vouches
+
+A computer's line is taken from another computer only when a listed computer vouches for it (D/peers/peers.ts:1112-1200, P/cloud/trust/door.ts:945-975, P/cloud/trust/canon.ts).
+
+- Signed bytes: UTF-8 of `["pb-vouch-v1","<print>",<life>]`, a JSON array without spaces.
+- Signature: ECDSA P-256 with SHA-256 by the signer's TLS key, as raw r and s (64 bytes), base64url without padding (86 characters).
+- The vouch line's own `life` is the life vouched for.
+- Each computer vouches for every other one it lists, unless 16 listed ones already do.
+- Needed for a new computer line, or a new life of one. Changes to a known one need none. A computer let in this way can vouch for the next in the same batch.
+- For computers from before vouching, a listed computer that hands over its own lines and has signed none is taken at its word, for lines at life 1 this one has never known (marked for removal after v0.7).
+
+### Joining two groups (D/peers/peers.ts:507-574)
+
+The shower merges and answers with its whole list:
+
+- Computers, panels and locations either side still has stay, even where the other once removed them: their line starts a new life.
+- The shower's Home wins, and its Cloud link if it ever had one.
+- A computer that was removed from this group and hadn't heard brings only its own line, and gets `fresh: true`: it forgets its other computers before taking the answer.
+
+### Staying in step
+
+Every 60 s, and 150 ms after a change, each computer asks each other one. A new connection carries one question (D/peers/askPeer.ts): all known addresses are dialled at once, with the header `x-paperboard-token: <peer token>`, then one frame out and one back. 10 s to connect, 10 s to answer.
+
+```json
+{"id":1,"action":"peer:sync","params":{"lines":[…],"token":"pc_…","v":2}}
+{"type":"response","id":1,"result":{"lines":[…]}}
+```
+
+`peer:sync` carries the whole list both ways. A computer that was removed gets its own gone line as the answer and forgets the group.
+
+Then panels' shared values, `sync/<panel id>.json`:
+
+1. `peer:panels {fingerprints:{"<panel id>":"<43 characters>"}}` → `{differ:["<panel id>"]}`.
+2. For each, `peer:panel {panelId, list}` → `{list}`.
+
+```json
+{"self":"9f3ac01be2d47a55","seen":{"9f3ac01be2d47a55":7,"02bb…":4},
+ "lines":[{"key":"commands/cmd_m3abc12","value":{"label":"Uptime","command":"uptime","place":1},"by":"9f3ac01be2d47a55","count":7}]}
+```
+
+- `self` is this file's own random writer id, not the computer's. `seen` is the highest count heard from each writer. Nothing is kept of what was deleted.
+- **Merge** (D/peers/panelLines.ts:106-129), per key: equal `by` and `count` stay. Otherwise, a side's line stands unless the other side has seen that change and doesn't hold it. If both stand, the higher `count` wins, then the greater `by`. `seen` takes the higher of each.
+- **Refuse whole** when any line is malformed or its count is above `seen` for its writer.
+- **An old copy put back**: when the other has seen more of `self` than this file has, the file takes a new `self` and makes its own lines anew.
+- **When the other forgot changes of its own**, its list isn't taken that time.
+- **Fingerprint** (78-83): base64url SHA-256 over the sorted, newline-joined JSON texts of `[key,by,count]` for each line and `[writer,count]` for each of `seen`.
+- Limits: 2,000 lines in a file; a panel may write 200 values and 256 KiB; a value 16 KiB; a key `<field>/<name>` of 256.
+
+### Panels everywhere (D/peers/panelKeeper.ts)
+
+Every computer installs, updates and removes panels to match the `panel/` lines, one at a time. A newer version anywhere raises the line. A failure tries again after 1 minute, doubling to an hour; when the panel is in use, after 5 minutes. **A rewrite in a mixed group must keep the `panel/` lines truthful**: a line it ends removes the panel from every v0.5 computer.
+
+### Tunnels: a page talking to another computer (D/server/wsTunnels.ts)
+
+A page or app talks only to its own daemon, which passes frames on.
+
+```json
+{"type":"remote:open","id":"t1","computerId":"c-0f3a9b27c4d1e865"}
+{"type":"tunnel-open","id":"t1"}
+{"type":"tunnel","id":"t1","payload":"{\"id\":\"9\",\"action\":\"system:info\",\"params\":{\"v\":2}}"}
+{"type":"tunnel-closed","id":"t1","reason":"unreachable"}
+{"type":"remote:close","id":"t1"}
+```
+
+This half is **DROP** in a rewrite with its own app. What the other computer sees is **PEER**: a WSS connection that sends `auth:verify` with the peer token as `__tunnel-auth`, then `auth:cloud` when the page came through Cloud, then `auth:scope {panelId}` for a panel's page, then ordinary requests. A ping goes every 15 s, and one missed answer ends it.
+
+### Finding computers nearby
+
+mDNS `_papercrane._tcp`, named `<hostname> (<8 characters of the machine id>)`. TXT: `id`, `name`, `ver`, `os` (`linux`, `darwin`, `win32`), `icon`, `fp` (the certificate's fingerprint) and `mdns` (its .local name). Nothing in it is trusted.
 
 ## 6. The data directory
 
