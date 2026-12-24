@@ -5,6 +5,10 @@
         "damaged": "This backup is damaged.",
         "tooLarge": "There's more to back up than one backup can hold.",
         "cannotBe": "This can't be backed up as it is.",
-        "meanwhile": "An older backup that this one builds on was removed meanwhile. Try again."
+        "meanwhile": "An older backup that this one builds on was removed meanwhile. Try again.",
+        // {name} is a disk or a computer
+        "away": "“{name}” isn't here right now.",
+        "noPlace": "Choose where backups go first.",
+        "placesUnreadable": "Where backups go can't be read: {error}"
     }
 }

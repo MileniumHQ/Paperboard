@@ -27,7 +27,7 @@ use tokio::{
 use tokio_rustls::TlsAcceptor;
 
 use super::{
-    admission::Handed,
+    admission::{Handed, LOCATION},
     door::{Cert, random},
     group::{Computer, Group, Place, id_of},
     here::{address, here},
@@ -439,6 +439,23 @@ impl Peers {
                 eprintln!("papercrane: {error:#}");
             }
         }
+    }
+
+    // Where backups go
+
+    /// The places that someone added, as every computer knows them.
+    pub fn locations(&self) -> Vec<Value> {
+        let group = self.0.group.borrow();
+        group.lines().values().filter(|line| line.key.starts_with(LOCATION) && !line.gone).map(|line| line.value.clone()).collect()
+    }
+
+    /// Adds one, or changes it, for all of them.
+    pub fn put_location(&self, location: &impl Serialize) -> Result<()> {
+        let changed = self.0.group.borrow_mut().put_location(serde_json::to_value(location)?)?;
+        if changed {
+            self.settle();
+        }
+        Ok(())
     }
 
     // What panels share

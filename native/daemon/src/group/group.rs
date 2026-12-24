@@ -365,6 +365,15 @@ impl Group {
         })
     }
 
+    /// Adds a place for backups, or changes it, for all of them.
+    pub fn put_location(&mut self, location: Value) -> Result<bool> {
+        let key = format!("{LOCATION}{}", location["id"].as_str().context("a place for backups has an ID")?);
+        self.edit(|list| {
+            list.start(&key, location, 0);
+            Ok(())
+        })
+    }
+
     /// A computer answered here, or called from there.
     pub fn reached(&mut self, print: &str, host: &str, port: u16) -> Result<()> {
         let known = self.kept.reach.get(print);

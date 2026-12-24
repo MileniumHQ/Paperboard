@@ -113,7 +113,7 @@ fn only_what_changed_is_packed_and_stays_for_as_long_as_it_is_needed() {
 
     // What's still needed of the first one stays
     trial.backups.remove(&Which::of(&first)).unwrap();
-    assert_eq!(trial.backups.all("test.panel/").unwrap().records, [second.clone()]);
+    assert_eq!(trial.backups.all("test.panel/").unwrap().records, std::slice::from_ref(&second));
     assert_eq!(back(&trial.backups, &second, Some(&["a"])), [large, "a/new=new", "a/small=small", "a/"]);
     trial.backups.remove(&Which::of(&second)).unwrap();
     assert_eq!(trial.files(), []);

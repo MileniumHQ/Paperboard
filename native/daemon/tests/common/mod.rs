@@ -35,7 +35,10 @@ impl Drop for Daemon {
 
 impl Daemon {
     pub fn start(args: &[&str]) -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        Self::start_in(tempfile::tempdir().unwrap(), args)
+    }
+
+    pub fn start_in(dir: TempDir, args: &[&str]) -> Self {
         let panel = dir.path().join("panels").join(ID);
         fs::create_dir_all(&panel).unwrap();
         fs::write(panel.join("manifest.json"), format!(r#"{{"id":"{ID}","name":"Test","version":"1.0.0","program":"run"}}"#)).unwrap();
@@ -123,11 +126,11 @@ impl Peer {
         frame
     }
 
-    /// The next message, but for news of the group.
+    /// The next message, but for news of the group and of where backups can be kept.
     pub async fn hear(&mut self) -> Control {
         loop {
             let message = self.frame().await.expect("the connection closed").read_json().unwrap();
-            if !matches!(message, Control::Computers { .. } | Control::Pairing { .. }) {
+            if !matches!(message, Control::Computers { .. } | Control::Pairing { .. } | Control::BackupPlaces { .. }) {
                 return message;
             }
         }
@@ -145,7 +148,14 @@ impl Peer {
 
 pub fn run(home: &Path, args: &[&str]) -> Child {
     let mut command = Command::new(env!("CARGO_BIN_EXE_papercrane"));
-    command.args(args).env("PAPERBOARD_DIR", home).env("PAPERBOARD_PANELS", home.join("panels")).env("PAPERBOARD_WEB", home.join("web")).spawn().unwrap()
+    command
+        .args(args)
+        .env("PAPERBOARD_DISKS", home.join("disks"))
+        .env("PAPERBOARD_DIR", home)
+        .env("PAPERBOARD_PANELS", home.join("panels"))
+        .env("PAPERBOARD_WEB", home.join("web"))
+        .spawn()
+        .unwrap()
 }
 
 pub fn hello(again: &str) -> Control {

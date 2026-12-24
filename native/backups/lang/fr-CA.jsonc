@@ -4,6 +4,9 @@
         "damaged": "Cette sauvegarde est endommagée.",
         "tooLarge": "Il y a plus à sauvegarder que ce qu’une sauvegarde peut contenir.",
         "cannotBe": "Cela ne peut pas être sauvegardé tel quel.",
-        "meanwhile": "Une ancienne sauvegarde sur laquelle celle-ci s’appuie a été supprimée entre-temps. Réessayez."
+        "meanwhile": "Une ancienne sauvegarde sur laquelle celle-ci s’appuie a été supprimée entre-temps. Réessayez.",
+        "away": "« {name} » n’est pas ici pour l’instant.",
+        "noPlace": "Choisissez d’abord où vont les sauvegardes.",
+        "placesUnreadable": "Impossible de lire où vont les sauvegardes : {error}"
     }
 }

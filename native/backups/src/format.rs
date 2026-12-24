@@ -8,10 +8,10 @@
 //!
 //! An archive has only the files that no earlier backup of the target has, so it's there for as long
 //! as any backup needs it. One from before v0.5 (`format` 2) is a record and one archive of everything.
-use std::{io::Read, path::Path};
+use std::{collections::BTreeSet, io::Read, path::Path};
 
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
-use paper::problem::Result;
+use paper::{BackupFile, BackupInfo, problem::Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -196,7 +196,45 @@ impl Record {
     }
 }
 
+impl From<&Record> for BackupInfo {
+    fn from(own: &Record) -> Self {
+        Self {
+            id: own.id.clone(),
+            target: own.target.clone(),
+            name: own.name.clone(),
+            label: own.label.clone(),
+            made: own.made().unwrap_or_default(),
+            size: own.size,
+            added: own.added,
+            version: own.panel_version.clone(),
+            computer: own.computer.as_ref().map(|by| by.name.clone()),
+            damaged: false,
+        }
+    }
+}
+
 impl List {
+    /// What's in one of its folders, which are first. `None` when it has no such folder.
+    pub fn folder(&self, folder: &str) -> Option<Vec<BackupFile>> {
+        let inside = |path: &'_ str| -> Option<String> {
+            let rest = path.strip_prefix(folder)?;
+            let rest = if folder.is_empty() { rest } else { rest.strip_prefix('/')? };
+            Some(rest.into())
+        };
+        // One from before v0.5 doesn't always name its folders
+        let files = self.files.iter().filter_map(|file| Some((inside(&file.seen.path)?, file)));
+        let (deeper, here): (Vec<_>, Vec<_>) = files.partition(|(path, _)| path.contains('/'));
+        let named = self.folders.iter().filter_map(|path| inside(path)).chain(deeper.into_iter().map(|(path, _)| path));
+        let folders: BTreeSet<String> = named.map(|path| path.split('/').next().unwrap_or_default().to_string()).collect();
+        if folder.is_empty() || !folders.is_empty() || !here.is_empty() || self.folders.iter().any(|own| own == folder) {
+            let folders = folders.into_iter().map(|name| BackupFile { name, folder: true, ..Default::default() });
+            let files =
+                here.into_iter().map(|(name, file)| BackupFile { name, folder: false, size: file.seen.size, modified: file.seen.modified.max(0.) as u64 });
+            return Some(folders.chain(files).collect());
+        }
+        None
+    }
+
     pub fn new(scanned_at: f64, data: Value, archives: Vec<Archive>, folders: Vec<String>, files: Vec<Listed>) -> Self {
         Self { format: 3, scanned_at, data, archives, folders, files }
     }

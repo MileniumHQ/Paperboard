@@ -1,4 +1,5 @@
 //! Papercrane's command line.
+mod backups;
 mod endpoints;
 mod group;
 mod hub;

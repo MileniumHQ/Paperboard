@@ -10,7 +10,7 @@ use std::{
 use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
-    Control, Frame, FrameKind, Loss, PROTOCOL, PackageState, Refusal, SETTINGS, Trouble,
+    BackupPlace, Control, Frame, FrameKind, Loss, PROTOCOL, PackageState, Refusal, SETTINGS, Trouble,
     link::{self, Reader, Sender},
     place,
 };
@@ -22,6 +22,7 @@ use tokio::{
 };
 
 use crate::{
+    backups::{Asker, Service},
     endpoints,
     group::{Peers, random, same, trouble},
     packages,
@@ -65,6 +66,10 @@ pub enum Event {
     Nearby,
     /// What this panel shares changed on another computer.
     Shared(String),
+    /// A disk may have been plugged in or pulled out.
+    Disks,
+    /// Where backups can be kept, as the nth look found.
+    Places(u64, Vec<BackupPlace>),
     /// How getting a package goes.
     Package(String, PackageState),
     /// Another computer called and signed in, with this print. `None` when its token isn't good.
@@ -192,6 +197,7 @@ pub struct Hub {
     fars: HashMap<FarId, Far>,
     next_far: FarId,
     peers: Peers,
+    backups: Service,
     getting: HashMap<String, Getting>,
     /// Who wants to know which computers are nearby.
     lookers: HashSet<ConnId>,
@@ -214,6 +220,7 @@ pub struct Hub {
 pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: UnixListener, stop: impl Future<Output = ()>) -> Result<()> {
     let (events, mut happened) = mpsc::unbounded_channel();
     let peers = Peers::start(&home, events.clone())?;
+    let backups = Service::start(&home, peers.clone(), events.clone()).context("can't make backups")?;
     let mut hub = Hub {
         home,
         own: env::current_exe()?,
@@ -224,6 +231,7 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: 
         fars: HashMap::new(),
         next_far: 1,
         peers,
+        backups,
         getting: HashMap::new(),
         lookers: HashSet::new(),
         next_conn: 1,
@@ -290,6 +298,12 @@ impl Hub {
             Event::Shared(id) => {
                 if let Some(panel) = self.panels.iter().position(|p| p.panel.info.id == id) {
                     self.tell_shared(panel, None);
+                }
+            }
+            Event::Disks => self.backups.look(),
+            Event::Places(look, places) => {
+                if self.backups.found(look, places) {
+                    (0..self.panels.len()).for_each(|panel| self.tell_places(panel));
                 }
             }
             Event::Package(name, state) => self.on_package(&name, state),
@@ -373,6 +387,7 @@ impl Hub {
                     return self.refuse(id, Refusal::Mistake, &format!("{error:#}"));
                 }
                 self.tell_shared(panel, None);
+                self.tell_places(panel);
                 if self.panels[panel].panel.info.id == SETTINGS {
                     self.say(id, &self.peers.pairing());
                 }
@@ -394,6 +409,11 @@ impl Hub {
                 }
             }
             (Who::Panel(panel), Control::NeedPackage { name, lang }) => self.need_package(id, panel, name, lang),
+            (Who::Panel(panel), Control::AskBackup { ask, want, lang }) => {
+                let (sender, info) = (self.conns[&id].sender.clone(), &self.panels[panel].panel.info);
+                self.backups.ask(Asker { conn: id, sender, panel: info.id.clone(), version: info.version.clone() }, ask, *want, lang);
+            }
+            (Who::Panel(_), Control::StopBackup { ask }) => self.backups.stop(id, ask),
             (Who::Far(far), message) => self.on_far(id, far, message),
             (Who::App(_), Control::Ping) => self.say(id, &Control::Pong),
             (Who::App(_), Control::AskPage) if from == Place::Here => match self.page() {
@@ -588,6 +608,12 @@ impl Hub {
         Ok(())
     }
 
+    fn tell_places(&self, panel: usize) {
+        if let (Some(conn), Some(places)) = (self.conn_of(panel), self.backups.places_for(&self.panels[panel].panel.info.id)) {
+            self.say(conn, &places);
+        }
+    }
+
     fn need_package(&mut self, id: ConnId, panel: usize, name: String, lang: String) {
         let folder = self.home.join("packages");
         let noted = packages::note_user(&folder, &name, &self.panels[panel].panel.info.id);
@@ -727,6 +753,8 @@ impl Hub {
             }
         }
         self.tell_nearby();
+        // Places are named after computers, and shared by them
+        self.backups.look();
     }
 
     /// A panel talks to itself on another computer.
@@ -910,6 +938,7 @@ impl Hub {
 
     fn on_closed(&mut self, id: ConnId) {
         self.stop_looking(id);
+        self.backups.stop_all(id);
         let Some(conn) = self.conns.remove(&id) else { return };
         match conn.who {
             // On this computer it has ended. From elsewhere, its connection may just have broken

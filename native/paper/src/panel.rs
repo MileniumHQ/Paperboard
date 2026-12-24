@@ -16,7 +16,8 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
 use crate::{
-    ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, PackageState, ViewMessage,
+    BackupPlace, ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, PackageState, ViewMessage,
+    backups::Backups,
     files::{Fetcher, Wanted},
     link::{self, Sender},
     place,
@@ -62,6 +63,8 @@ pub enum Event {
     Computers,
     /// Another computer changed something in `Panel::shared`.
     Shared,
+    /// `Panel::backup_places` and `backups_at` say something else.
+    BackupPlaces,
     /// This couldn't be shared, so `Panel::shared` is as before.
     NotShared {
         key: String,
@@ -87,6 +90,9 @@ pub struct Panel {
     shared: BTreeMap<String, Value>,
     endpoints: BTreeMap<String, String>,
     packages: Packages,
+    backups: Backups,
+    backup_places: Vec<BackupPlace>,
+    backups_at: BTreeMap<String, String>,
     /// Those that are open, or called.
     lines: HashSet<u64>,
     next_line: u64,
@@ -123,6 +129,9 @@ impl Panel {
             fetcher: Fetcher { orders: order, sender: sender.clone() },
             orders,
             packages: Packages { sender: sender.clone(), states: Arc::default() },
+            backups: Backups::new(sender.clone()),
+            backup_places: Vec::new(),
+            backups_at: BTreeMap::new(),
             endpoints: BTreeMap::new(),
             sender,
             frames,
@@ -162,6 +171,21 @@ impl Panel {
     /// Gets what several panels run, such as Java. It can be sent wherever that's needed.
     pub fn packages(&self) -> Packages {
         self.packages.clone()
+    }
+
+    /// Makes backups, and gets things back from them. It can be sent wherever that's needed.
+    pub fn backups(&self) -> Backups {
+        self.backups.clone()
+    }
+
+    /// Where backups can be kept.
+    pub fn backup_places(&self) -> &[BackupPlace] {
+        &self.backup_places
+    }
+
+    /// Where this panel's are, by target. The one for whatever isn't here has no name.
+    pub fn backups_at(&self) -> &BTreeMap<String, String> {
+        &self.backups_at
     }
 
     /// Gets files from other computers and from windows.
@@ -243,6 +267,15 @@ impl Panel {
                         own.send_replace(Some(state));
                     }
                     return Ok(None);
+                }
+                Control::Backup { ask, news } => {
+                    self.backups.hear(ask, news);
+                    return Ok(None);
+                }
+                Control::BackupPlaces { places, chosen } if (&places, &chosen) == (&self.backup_places, &self.backups_at) => return Ok(None),
+                Control::BackupPlaces { places, chosen } => {
+                    (self.backup_places, self.backups_at) = (places, chosen);
+                    Event::BackupPlaces
                 }
                 Control::NotShared { key, why } => Event::NotShared { key, why },
                 group @ (Control::Pairing { .. } | Control::Nearby { .. } | Control::GroupTrouble { .. }) => Event::Group(group),

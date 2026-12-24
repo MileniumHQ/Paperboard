@@ -358,7 +358,7 @@ pub fn unpack(from: &[Slice], wanted: &[&Listed], into: &Path) -> Result<()> {
 
 /// What's in an archive from before v0.5, which has a `data.json` beside its files and no list. Those
 /// that `wanted` says are written into the folder.
-pub fn unpack_old(archive: &Path, into: Option<(&Path, &dyn Fn(&str) -> bool)>) -> Result<List> {
+pub fn unpack_old(archive: &Path, into: Option<&Path>, wanted: impl Fn(&str) -> bool) -> Result<List> {
     let damaged = |_| problem("damaged");
     let mut tar = tar::Archive::new(GzDecoder::new(BufReader::with_capacity(1 << 20, File::open(archive)?)));
     let (mut data, mut files, mut folders) = (Value::Null, Vec::new(), Vec::new());
@@ -372,7 +372,7 @@ pub fn unpack_old(archive: &Path, into: Option<(&Path, &dyn Fn(&str) -> bool)>) 
         }
         let kind = entry.header().entry_type();
         let Some(path) = name.strip_prefix(INSIDE).filter(|path| is_path(path) && (kind.is_file() || kind.is_dir())) else { continue };
-        let into = into.filter(|(_, wanted)| wanted(path)).map(|(folder, _)| at(folder, path));
+        let into = into.filter(|_| wanted(path)).map(|folder| at(folder, path));
         if kind.is_dir() {
             folders.push(path.to_string());
             if let Some(folder) = into {

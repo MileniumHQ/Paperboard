@@ -21,6 +21,7 @@ use std::{
 };
 
 use paper::{
+    BackupInfo,
     lang::Strings,
     problem::{Problem, Result},
     strings,
@@ -34,7 +35,8 @@ pub use shelf::{Folder, Shelf, Slice};
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
-fn problem(key: &'static str) -> Problem {
+/// One of what goes wrong with backups, in people's words.
+pub fn problem(key: &'static str) -> Problem {
     Problem::new(&WORDS, key)
 }
 
@@ -140,6 +142,19 @@ pub fn folder_of(panel: &str, target: Option<&str>) -> String {
 }
 
 impl Which {
+    /// `None` when there can't be one like that.
+    pub fn new(panel: &str, target: Option<&str>, id: &str) -> Option<Self> {
+        (target.is_none_or(is_target) && is_id(id)).then(|| Self { folder: folder_of(panel, target), id: id.into() })
+    }
+
+    /// All that's known of one whose record can't be read.
+    pub fn info(&self) -> BackupInfo {
+        let target = self.folder.split_once('/').map(|(_, target)| target).filter(|target| is_target(target));
+        let time = jiff::civil::DateTime::strptime("%Y%m%d-%H%M%S", self.id.get(..15).unwrap_or_default());
+        let made = time.ok().and_then(|time| time.to_zoned(jiff::tz::TimeZone::UTC).ok()).map_or(0, |time| time.timestamp().as_millisecond());
+        BackupInfo { id: self.id.clone(), target: target.map(Into::into), made: made.max(0) as u64, damaged: true, ..Default::default() }
+    }
+
     pub fn of(record: &Record) -> Self {
         Self { folder: folder_of(&record.panel_id, record.target.as_deref()), id: record.id.clone() }
     }
@@ -278,7 +293,7 @@ impl Backups {
     /// What's in a backup.
     pub fn list(&self, record: &Record, news: &mut Steps<'_>) -> Result<List> {
         if record.format == 2 {
-            return unpack_old(&self.old(record, news)?.0, None);
+            return unpack_old(&self.old(record, news)?.0, None, |_| false);
         }
         List::read(&self.get(&Which::of(record).file(".pblist"), LIST)?.0, Some(&record.sha256))
     }
@@ -513,10 +528,14 @@ impl Backups {
     pub fn bring(&self, record: &Record, only: Option<&[String]>, into: &Path, news: &mut Steps<'_>) -> Result<Value> {
         let wanted = wants(only);
         if record.format == 2 {
-            let list = unpack_old(&self.old(record, news)?.0, Some((into, &wanted)))?;
+            let list = unpack_old(&self.old(record, news)?.0, Some(into), wanted)?;
             return Ok(list.data);
         }
         let list = self.list(record, news)?;
+        let has = |path: &String| path.is_empty() || list.files.iter().map(|file| &file.seen.path).chain(&list.folders).any(|own| is_in(own, path));
+        if !only.is_none_or(|only| only.iter().all(has)) {
+            return Err(Problem::gone());
+        }
         for folder in list.folders.iter().filter(|folder| wanted(folder)) {
             fs::create_dir_all(at(into, folder))?;
         }

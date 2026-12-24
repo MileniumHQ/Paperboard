@@ -132,6 +132,29 @@ pub enum Control {
         name: String,
         state: PackageState,
     },
+    /// From a panel: something with its backups. It's answered with `Backup`s of the same number, the
+    /// last of which is `Done` or `Failed`.
+    AskBackup {
+        ask: u32,
+        want: Box<BackupWant>,
+        /// For saying what goes wrong.
+        #[serde(default)]
+        lang: String,
+    },
+    /// From a panel: it doesn't want that anymore. Nothing of a backup that's stopped is kept.
+    StopBackup {
+        ask: u32,
+    },
+    Backup {
+        ask: u32,
+        news: BackupNews,
+    },
+    /// To a panel, at first and whenever it changes: where backups can be kept, and where its own are.
+    BackupPlaces {
+        places: Vec<BackupPlace>,
+        /// A place's ID, by target. The one for whatever isn't here has no name.
+        chosen: BTreeMap<String, String>,
+    },
     /// To whoever may change the group, at first and whenever it changes: how adding a computer goes.
     Pairing {
         code: Option<ShownCode>,
@@ -198,6 +221,178 @@ pub enum PackageState {
     Failed {
         why: String,
     },
+}
+
+/// What a panel wants with its backups. Each is of one `target`, a short ID that the panel gives to
+/// something of its own such as a server, or of the panel as a whole.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum BackupWant {
+    /// Copies files as they are. Whatever would write to them should wait until `Copied`.
+    Make {
+        #[serde(default)]
+        target: Option<String>,
+        /// What it is, for people.
+        #[serde(default)]
+        name: Option<String>,
+        /// Told apart by the panel, or said to people.
+        #[serde(default)]
+        label: Option<String>,
+        /// The folder that `paths` are in, when it isn't the panel's own.
+        #[serde(default)]
+        root: Option<String>,
+        /// An empty one is the whole folder. None is in another.
+        paths: Vec<String>,
+        /// Paths in those to leave out.
+        #[serde(default)]
+        exclude: Vec<String>,
+        /// Names to leave out wherever they are.
+        #[serde(default)]
+        skip: Vec<String>,
+        /// The panel gets this back with the files.
+        #[serde(default)]
+        data: Value,
+    },
+    /// Which there are of this target, or of all. A `Listed` comes for each place.
+    List {
+        #[serde(default)]
+        target: Option<String>,
+    },
+    /// What's in a folder of one.
+    Look {
+        at: BackupAt,
+        folder: String,
+    },
+    /// Writes files of one into a new folder: these and what's in them, or all there are.
+    Bring {
+        at: BackupAt,
+        #[serde(default)]
+        paths: Vec<String>,
+        into: String,
+    },
+    Remove {
+        at: BackupAt,
+    },
+    /// Keeps the next ones of this target at a place, or of all that have none of their own.
+    Keep {
+        #[serde(default)]
+        target: Option<String>,
+        place: String,
+    },
+}
+
+/// Which backup.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BackupAt {
+    /// Where it's kept.
+    pub place: String,
+    pub target: Option<String>,
+    pub id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum BackupNews {
+    Going {
+        step: BackupStep,
+        /// In bytes. 0 `of` 0 when that isn't known.
+        done: u64,
+        of: u64,
+    },
+    /// It has all it needs of the files.
+    Copied,
+    Listed {
+        place: String,
+        backups: Vec<BackupInfo>,
+        /// Why they can't be read.
+        why: Option<String>,
+    },
+    Done {
+        /// The one that was made.
+        #[serde(default)]
+        backup: Option<Box<BackupInfo>>,
+        /// What of it couldn't be read, so it isn't in it.
+        #[serde(default)]
+        left_out: Vec<String>,
+        /// What was in the folder.
+        #[serde(default)]
+        files: Vec<BackupFile>,
+        /// What the panel had given to it.
+        #[serde(default)]
+        data: Value,
+    },
+    /// In the language asked for.
+    Failed {
+        why: String,
+        /// Its place isn't here right now, such as a disk that's unplugged.
+        #[serde(default)]
+        away: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BackupStep {
+    Looking,
+    Packing,
+    Saving,
+    Loading,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BackupInfo {
+    pub id: String,
+    pub target: Option<String>,
+    pub name: Option<String>,
+    pub label: Option<String>,
+    /// Milliseconds since 1970.
+    pub made: u64,
+    /// The bytes of all its files, and of those it didn't share with an earlier one.
+    pub size: u64,
+    pub added: u64,
+    /// The version of the panel that made it, and the name of its computer.
+    pub version: Option<String>,
+    pub computer: Option<String>,
+    /// All that's known of it is that it can't be read.
+    pub damaged: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BackupFile {
+    pub name: String,
+    pub folder: bool,
+    pub size: u64,
+    /// Milliseconds since 1970.
+    pub modified: u64,
+}
+
+/// Somewhere backups can be kept.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BackupPlace {
+    /// It's another one once something is kept at a disk that nothing was kept at before.
+    pub id: String,
+    pub name: String,
+    /// A Material Symbol.
+    pub icon: String,
+    pub kind: BackupPlaceKind,
+    /// Whether it's there now.
+    pub here: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BackupPlaceKind {
+    /// This computer, which is no help when it breaks.
+    Own,
+    Computer,
+    Disk,
+    /// An online service.
+    #[default]
+    Service,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
