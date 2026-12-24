@@ -345,7 +345,7 @@ A computer signs in at another with `token(own, other)` and accepts `token(other
 | `cloud/passkey/<base64url SHA-256 of the credential id>` | `{meshId, credentialId, publicKeyCose}`; counts while `cloud/link` has the same `meshId` |
 | `cloud/revoked/<grant id>` | `{until: ms}` |
 
-A key none of these cover is judged as a computer line, and so left out (D/peers/peers.ts:1321-1323). **A rewrite can't add new kinds of lines that v0.5 computers will carry.**
+A key none of these cover is kept as it came and handed on (`lineMakesSense` ends in `makesSense`, which takes every line that isn't a computer's: D/peers/peers.ts:1321-1323, D/peers/computerLine.ts:42-43). **So a rewrite can add new kinds of lines, and v0.5 computers carry them**, within the limits above.
 
 ### Vouches
 

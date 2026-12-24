@@ -210,6 +210,15 @@ A registry entry has a `layout` or a `recipe`, never both. A recipe names each p
 - **Rewrite:** recipes only.
 - **Fix on `main`:** no, installed versions still read layouts.
 
+### 24. A lot of output in the Terminal can lose its end
+Found by running it: [the baseline](native/docs/baseline.md#bug-large-output-is-cut-off).
+
+In 13 of 20 runs of `cat` on a 50 MiB file, the prompt came back but the file's last lines never reached the screen. All 12 runs at 20 MiB were whole. The cause wasn't traced; two places give up on a slow reader, the supervisor's 64 MiB queue (`S/buffers.go`) and the daemon's 32 MiB one (`D/server/wsFrames.ts:13-20`).
+
+- **Causes:** someone reading a long build log or a test run doesn't see how it ended, and nothing says so.
+- **Rewrite:** the program waits while its window is behind, so nothing has to be dropped. A window that still falls behind skips the middle and is shown the end.
+- **Fix on `main`:** yes. It breaks the Terminal's one job.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

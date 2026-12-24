@@ -70,16 +70,21 @@ Release build, Linux, a virtual 1440×900 desktop. Memory is PSS, which counts s
 
 | | v0.6-exp | v0.5.0 |
 |---|---|---|
-| Launch to the first frame / window | 94 ms (90–106, 8 runs) | 466 ms (437–677, 12 runs) |
-| Launch to Home with 5 panels | 168 ms (159–185, 8 runs) | 602 ms (550–784, 12 runs) |
-| Memory at Home, app and daemon | 91 MB | being measured |
-| Memory with a terminal, before and after printing 250 MB | 93 MB, 133 MB | being measured |
-| Printing 50 MB with `cat` | 0.76 s (0.73–0.95, 5 runs) | being measured |
-| CPU while idle | 0% at Home, 0.2% in a terminal | being measured |
+| Launch to the first frame / window | 94 ms (90–106, 8 runs) | 451 ms (429–572, 12 runs) |
+| Launch to Home with 5 panels | 168 ms (159–185, 8 runs) | 570 ms (539–688, 12 runs) |
+| Memory at Home, everything | 91 MB | 475 MB |
+| Memory with a terminal open, everything | 94 MB | 514 MB |
+| Printing 50 MB with `cat` | 0.76 s (0.73–0.95, 5 runs) | 1.77 s (1.60–1.95), and 13 of 20 runs lost the end |
+| CPU while idle, Home / terminal | 0% / 0.2% | 3.3% / 0.15% |
+| App and daemon on disk | 32 MB, with most panels missing | 338 MB |
 
-- The two columns were timed by different scripts, so small differences between them mean nothing.
-  The first row isn't the same moment either: v0.6 is timed to its first frame, v0.5 to its window
-  being there.
-- v0.6 does far less than v0.5 today. Its numbers will grow as the missing parts arrive.
-- The memory and CPU numbers are from one run each.
-- Four of the five panels on Home were copies of Terminal. Only the opened one ran.
+Printing 50 MB of numbered lines five times showed the last line every time.
+
+Read these with care:
+
+- **v0.6 does far less than v0.5 today.** Four of the five panels on its Home were copies of Terminal,
+  and only the opened one ran, while v0.5 ran all five. Its numbers will grow.
+- The two were timed by different scripts ([the baseline](docs/baseline.md) says how v0.5 was).
+  v0.6 is timed to its first frame, v0.5 to its window being there. `cat` is timed in the shell for
+  v0.6, which is at most 1 MB ahead of the screen, and on the screen for v0.5.
+- v0.6's memory and CPU are from one run each, seconds after opening instead of a minute.
