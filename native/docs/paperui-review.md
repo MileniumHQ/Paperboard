@@ -1,0 +1,188 @@
+# PaperUI review for the native rewrite
+
+Paths start at `packages/paperui/src/` unless they start with `apps/`, `panels/` or `native/`.
+**Main** means fix the web library or its callers now. **Rewrite** means decide before adding that component to the JSON contract.
+Line counts cover the named source files, including comments, without their styles or imported helpers.
+
+## Big
+
+### 1. Shift selection includes disabled files · Main
+
+`components/PaperFileView/types.ts:24` promises a disabled entry cannot be chosen.
+Select a row, skip over a disabled row and Shift-click another. The range logic is in `components/PaperFileView/index.tsx:221`.
+The entire slice goes into selection. Shift-arrow skips disabled endpoints but calls the same range function at line 247.
+Select All and marquee already filter them at lines 270 and 382. Delete forwards every resolved selection at lines 261–272.
+A bulk action can therefore include something the person cannot select directly.
+
+Filter the ordered slice by eligibility, keeping the anchor and lead separate. Recheck eligibility when dispatching actions
+because a reload can disable an already selected entry. Test both gestures and a reload between selection and Delete.
+
+### 2. Drive actions disappear from the tab order · Main
+
+`components/PaperList/index.tsx:763` renders a div without a focus stop or keyboard handler when selection is off.
+The click at line 775 also runs for a disabled static row. The disabled style at `components/PaperList/index.module.css:108` only dims it and changes the cursor.
+Drive uses this path to add to an album, merge people and open a collection in
+`panels/dev.paperboard.drive/src/AddToAlbum.tsx:40`, `panels/dev.paperboard.drive/src/PersonWindow.tsx:60` and
+`panels/dev.paperboard.drive/src/CollectionsView.tsx:59`.
+
+Give `PaperListAction` (line 805) the description and trailing content these rows need and switch the callers.
+Use a real button for the primary action and keep any secondary controls beside it. Reserve static rows for display.
+Guard disabled activation in the existing click path too.
+
+### 3. Settings change type on the way back to the parent · Main
+
+`contexts/settingList.ts:43` accepts numbers and strings. `components/PaperSelectMenu/index.tsx:95` reads that value,
+line 186 looks up the option with strict equality, and lines 205–207 stringify the choice into a text input.
+`templates/PaperSettingList/index.tsx:61` takes every non-checkbox value as text.
+Choose numeric option `2` in a named, list-controlled menu and the record gets `"2"`. The trigger can show the raw ID
+instead of the option label. A named multi-selection also uses checkboxes (`components/contexts/selection.tsx:147`),
+so the list sees one boolean instead of the selected values.
+
+Have PaperUI controls report one typed field edit through the settings context. Keep DOM form handling for plain fields.
+Use the same event in JSON with field name and typed value. Send only the changed field across the wire.
+Lines 73–79 currently spread the entire parent record, so two edits before a controlled parent replies can overwrite one another.
+I found string and boolean settings in `apps/paperboard/src/renderer/src/components/settings/GeneralSettings.tsx:43`,
+but did not find a live numeric failure there.
+
+### 4. File views depend on synchronous access to the panel · Rewrite
+
+`components/PaperFileView/types.ts:47`, lines 67, 80–96 and 118–140 require browser Files, a synchronous drag rule,
+a live view ref, async directory and Blob providers and a MouseEvent. `templates/PaperFileBrowser/types.ts:46` and lines 60–82
+add reads, versioned writes, subscriptions and a promise to confirm leaving. Together the two index.tsx files are
+837 and 592 lines. Drive uses the first at `panels/dev.paperboard.drive/src/Browser.tsx:440` and Game Server uses
+the second at `panels/dev.paperboard.gameserver/src/components/Files.tsx:20`.
+
+The timing already matters. `components/PaperFileView/index.tsx:560` requests selection and immediately opens the menu.
+Drive at line 456 and `apps/paperboard/src/renderer/src/components/files/FilesModal.tsx:361` both read the parent's
+selection in that callback. Across a round trip the menu could act on the previous files.
+
+Send the effective paths and clicked ID together. Share a menu slot for background, single and multiple selection.
+Send keyed directory pages, thumbnail handles, transfer IDs and allowed drop effects. Keep hit testing, focus and
+drag feedback in the window. Send expand, move, rename and save requests with IDs and include the document version on save.
+Share the folder model and keep editing as a separate composition. A flat list alone loses tree expansion,
+range selection, drag targets and the unsaved-edit prompt.
+
+### 5. The focused control loses its name · Main
+
+- `components/PaperCheckbox/index.tsx:83` focuses a div with checkbox role. The label and description are siblings at line 111.
+  Supplied ARIA attributes and native disabled state go to the inner input at line 95. The focused div has no link to the text.
+  This affects consequential choices such as `apps/paperboard/src/renderer/src/components/settings/DataDirSetting.tsx:126`.
+  Use one native checkbox as the focus target, associate its description and draw the ring on the visible box.
+- `components/PaperSelectMenu/index.tsx:262` spreads the caller's accessible name onto the wrapper. The button at line 291
+  only uses the component's own label. `apps/paperboard/src/renderer/src/components/settings/GeneralSettings.tsx:43`
+  supplies an aria-label for language, leaving the button with just its current choice. Forward naming and description
+  props to the trigger and preserve the selected value in its announcement.
+
+## Medium
+
+### Keyboard focus disappears on touch hardware · Main
+
+`styles/styles.css:60` suppresses outlines on non-hover devices. `components/PaperCheckbox/index.module.css:24`,
+`components/PaperToggle/index.module.css:7` and `components/PaperButton/index.module.css:77` restrict the replacement ring to hover-capable devices.
+A tablet with a keyboard can tab without showing where focus went. Apply focus-visible regardless of pointer type.
+Keep only hover effects inside the hover query.
+
+### File keyboard handling steals keys from the sort buttons · Main
+
+`components/PaperFileView/index.tsx:618` places buttons inside the view. Its bubbling key handler at lines 264–278 and 696
+takes Enter even with no selection. Pressing Enter on a sort header can open the lead file or do nothing.
+Handle view shortcuts only when the view owns focus. Put aria-sort on column headers, give the cells at line 649 gridcell
+roles and connect the focused grid or listbox at line 691 to its active row or option with stable IDs.
+Currently selection changes without identifying the keyboard lead to assistive technology.
+
+### Touch can open a file but cannot extend a selection · Main
+
+`components/PaperFileView/index.tsx:338` selects and opens on an ordinary touch. Adding a second file requires a modifier,
+and line 361 excludes touch from marquee selection. A phone user cannot build a batch with those gestures.
+Add a visible Select action with tap-to-toggle, count and Done. Keep ordinary taps opening files outside selection mode.
+I did not check every host for its own workaround.
+
+### Panel state and local editing need an explicit handoff · Rewrite
+
+`components/PaperInput/index.tsx:61` accepts a validator and an input ref. Lines 319–329 pass browser events to handlers.
+`components/PaperToggle/index.tsx:89` uses a returned Promise to decide how long a press can cause haptics.
+Neither a DOM event nor a handler's return value exists in the JSON handler model in `native/docs/design.md:53`.
+An older full tree can also arrive while the person is still typing.
+
+Give editable controls stable IDs. Send value and edit sequence with input or commit, echo the accepted sequence
+and error in the tree, and distinguish an explicit reset. Keep composition, cursor and pending edits in the window.
+Use named local constraints for immediate validation. Drive haptics from the local interaction.
+The 652-line input also chooses between code boxes, multiline, color and symbol fields at lines 164, 398 and 634.
+Make those exclusive modes. A plain text field would lose code paste, picker preview and multiline resizing.
+
+### Lists have six opportunities to close one tab · Rewrite
+
+`components/PaperList/index.tsx:594` turns on a close button for any close callback, even with `closeable={false}`.
+Lines 648–684 pass a native event and cancellation methods through item and list hooks. Both close callbacks
+still run after a veto. Only the closed callbacks are withheld. A panel author can remove a tab in the wrong phase.
+I found no direct uses of `onBeforeItemClose`, `onItemClose` or `onItemClosed` in the app or panels.
+Terminal uses item-level `onClosed` at `panels/dev.paperboard.terminal/src/TabBar.tsx:134`.
+
+Send one close request with the item ID. The panel can ask for confirmation and omit the item when accepted.
+Keep reorder and button navigation local. Removing those from the 830-line list would lose draggable tabs and
+arrow navigation. Removing the extra hooks loses synchronous interception by multiple owners.
+
+### Layout and overlays require a browser to interpret the tree · Rewrite
+
+`contexts/layout.tsx:6` accepts CSS flex strings and arbitrary min/max lengths. Lines 84–98 let even `fullWidth={false}`
+erase an explicit width. `utils/theme.ts:19` accepts raw calc and CSS variables. `components/PaperButton/index.tsx:189`
+also accepts classes and inline styles. Native authors would have to guess which layouts survive.
+Use one size per axis (content, fill or token), min/max bounds, numeric grow and shrink, and named surface and spacing tokens.
+Keep web-only styling outside the shared schema.
+
+`components/PaperPopover/index.tsx:28` takes an HTMLElement as anchor. `components/PaperContextMenu/index.tsx:45`
+calls it target and tests for HTMLElement at line 227. Use one anchor field holding a node ID or local pointer event ID,
+plus placement. Resolve geometry, dismissal and focus return in the window so scrolling cannot detach the popup.
+
+### Wizard navigation depends on a synchronous veto · Rewrite
+
+`templates/PaperWizard/index.tsx:48` and lines 52–70 give steps a mutable controller, free-form data and a handler
+returning a boolean. A remote validation result cannot stop a synchronous Next. Send current step ID, available actions,
+pending state and validation errors. Emit a navigation request and advance when the panel changes the step ID.
+A smaller window implementation drops imperative step registration and direct access to sibling data. Keep those in the panel.
+
+### Sliders round valid values away and commit cancelled drags · Main
+
+`components/PaperRange/index.tsx:40` rounds using only the step's decimal places. Running the helper with value 1.5,
+minimum 0.5, maximum 5 and step 1 returned 2. Preserve the precision of both origin and step, including exponent notation.
+Lines 130–134 and 194–195 route pointer cancellation through the same commit as release. An interrupted gesture can save
+a preview. Track the active pointer, clear it on cancel and restore the last committed value without firing onChange.
+
+### Explicit themes inherit the system scrim · Main
+
+`styles/colors.css:39` sets black at 45%. System dark changes it to 60% at line 158.
+Neither forced light at line 162 nor forced dark at line 200 sets `--paper-scrim`.
+On a light system forced dark gets 45%, and on a dark system forced light gets 60%.
+The modal backdrop at `components/PaperModal/index.module.css:11` changes with the OS despite the explicit choice.
+Set both overrides and compare resolved token values for each forced theme under both OS preferences.
+
+### Search fields repeat the same work with different semantics · Main
+
+`panels/dev.paperboard.blocks/src/Library.tsx:125` and `panels/dev.paperboard.gameserver/src/games/source/MapCards.tsx:168`
+repeat icon, placeholder and event extraction. Both omit a separate accessible name and search type.
+`apps/paperboard/src/renderer/src/components/settings/EndpointsSettings.tsx:71` supplies both.
+Add a search preset to PaperInput with a required name, search keyboard hint, standard icon and text change event.
+Leave filtering and submission with the caller.
+
+## Small
+
+- **Rewrite** · `components/PaperList/index.tsx:182` and `components/PaperSelector/index.tsx:38` let horizontal override explicit vertical. Use one orientation enum as in `components/PaperRange/index.tsx:22` and state the default per component.
+- **Rewrite** · `components/PaperList/index.tsx:257` stacks borderless and standalone styles while embedded also changes scrolling at line 194. Give authors one frame choice and a separate scroll axis so contradictory frames cannot depend on CSS order.
+- **Main** · `components/PaperSelectMenu/index.tsx:268` leaves the named input enabled when the trigger at line 295 is disabled. Mirror disabled on the input so a disabled control stays out of form submission.
+- **Main** · `components/PaperSelectMenu/index.tsx:185` treats an empty string as missing although line 405 permits it. A selected empty option shows the placeholder. Reserve undefined for no selection.
+- **Main** · `components/PaperSelectMenu/index.tsx:441` stringifies keyboard IDs while line 186 compares typed values. Numeric 1 and string "1" share a highlight. Use distinct internal IDs.
+- **Main** · `components/PaperSelectMenu/index.module.css:27` fixes the trigger at medium. Compact only changes the popup at `components/PaperSelectMenu/index.tsx:333`. Add field size so small and large button rows align as promised in `components/PaperButton/index.module.css:84`.
+- **Rewrite** · `components/PaperRange/index.tsx:29` takes two format functions. Send number format, unit and optional spoken text per mark so the window can update the label during a drag.
+- **Rewrite** · `components/PaperStatTile/index.tsx:12` and `paperboard/PaperWidget/index.tsx:175` duplicate meter types and call the same explanatory text label and caption. Share the metric fields and retain separate layouts for icon tint and fitted widget text.
+- **Main** · `paperboard/PaperWidget/index.tsx:197` writes tone style after spreading HTML props, losing caller style unlike `components/PaperStatTile/index.tsx:66`. Merge it consistently in the web component.
+- **Rewrite** · `styles/styles.css:301` defines a 22px inline control size with no literal consumer found in this checkout. `components/PaperInlineChip/index.module.css:17` inherits type instead. Check dynamic lookups before exporting an unused size.
+- **Rewrite** · `motion/motion.css:5` calls 300ms mid and 400ms medium. Authors can easily choose the wrong duration. Give each a distinct duration name and generate both renderers from that scale.
+- **Rewrite** · `marketing/MarketingButton/index.module.css:92` hardcodes padding, gap and font size. Keep those values in marketing tokens so a second renderer need not infer a button scale from CSS.
+- **Rewrite** · `marketing/iconPlay/index.ts:78` samples images on canvas and line 352 runs frame physics. Keep these 493 lines site-only. A static icon layout loses scattering and collisions but needs no panel API.
+
+## Limits
+
+Source review only. I ran the range calculation in isolation. I did not launch the app, measure visual contrast,
+use a screen reader or test touch hardware. I sampled callers and did not audit every prop, generated token lookup,
+media decoder, editor, animation or native renderer. The remote timing cases are design risks inferred from the
+proposed full-tree protocol. I did not reproduce them over a live connection.

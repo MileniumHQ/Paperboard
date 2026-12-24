@@ -210,6 +210,16 @@ A registry entry has a `layout` or a `recipe`, never both. A recipe names each p
 - **Rewrite:** recipes only.
 - **Fix on `main`:** no, installed versions still read layouts.
 
+## PaperUI
+
+The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:
+
+- **Shift selection takes disabled files along** (`packages/paperui/src/components/PaperFileView/index.tsx:221`): Delete then gets files nobody could pick. The range has to skip them, as Select All already does.
+- **Rows that do something can't be reached with the keyboard** (`components/PaperList/index.tsx:763`): Drive's album, people and collection rows are a `div` with a click.
+- **A theme picked by hand keeps the system's scrim** (`styles/colors.css:162` and `:200`): dark on a light system dims by 45% instead of 60%, and the other way round.
+
+The rewrite takes the lesson, not the shape: typed values, one event per intent, and no prop that only means something in a browser.
+
 ## The known list, checked
 
 The cleanup list from the 2026-12-06 audit, against commit `046f7b07e`.
