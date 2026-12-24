@@ -28,7 +28,7 @@ is gone. A view on another computer or on a phone is the same messages over a lo
 
 A shell or a game server has to go on when its panel crashes, when the daemon restarts, and when
 Paperboard updates. So neither of them holds it. Each such program has a **keeper**, a process of
-its own that does nothing else: `papercrane keep`. It holds the program's terminal and the last
+its own that does nothing else: `papercrane keep`. It holds the program's terminal, or its plain input and output, and the last
 200 KB it printed, in 1.3 to 2.7 MB of memory. It replaces the Go supervisor.
 
 - **The panel talks to its keepers itself** (`paper/src/keep.rs`), over the frames below. The daemon

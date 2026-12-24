@@ -4,8 +4,12 @@ use std::{
     collections::HashSet,
     env, fs,
     io::{ErrorKind, Read, Write},
-    os::unix::fs::DirBuilderExt,
+    os::unix::{
+        fs::DirBuilderExt,
+        process::{CommandExt, ExitStatusExt},
+    },
     path::{Path, PathBuf},
+    process::Stdio,
     sync::mpsc as threads,
     thread,
     time::{Duration, Instant},
@@ -45,7 +49,8 @@ const END: u32 = 30;
 
 struct Arguments {
     folder: PathBuf,
-    size: (u16, u16),
+    /// The size of its terminal, if it's in one.
+    terminal: Option<(u16, u16)>,
     /// The daemon it ends with.
     with: Option<PathBuf>,
     program: Vec<String>,
@@ -54,12 +59,12 @@ struct Arguments {
 fn arguments() -> Option<Arguments> {
     let mut given = env::args().skip(2);
     let folder = given.next()?.into();
-    let size = (given.next()?.parse().ok()?, given.next()?.parse().ok()?);
-    let mut with = None;
+    let (mut terminal, mut with) = (None, None);
     loop {
         match given.next()?.as_str() {
+            "--terminal" => terminal = Some((given.next()?.parse().ok()?, given.next()?.parse().ok()?)),
             "--with" => with = Some(given.next()?.into()),
-            "--" => return Some(Arguments { folder, size, with, program: given.collect() }).filter(|own| !own.program.is_empty()),
+            "--" => return Some(Arguments { folder, terminal, with, program: given.collect() }).filter(|own| !own.program.is_empty()),
             _ => return None,
         }
     }
@@ -124,13 +129,13 @@ struct Keeper {
 
 /// Runs until the program has ended and the panel knows.
 pub async fn run() -> Result<()> {
-    let own = arguments().context("use: papercrane keep <folder> <columns> <rows> [--with <socket>] -- <program> [arguments]")?;
+    let own = arguments().context("use: papercrane keep <folder> [--terminal <columns> <rows>] [--with <socket>] -- <program> [arguments]")?;
     let (events, mut happened) = mpsc::unbounded_channel();
     let socket = place::reachable(&own.folder.join(SOCKET));
     let begin = || {
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&own.folder).with_context(|| format!("can't make {}", own.folder.display()))?;
         let listener = UnixListener::bind(&socket).with_context(|| format!("can't listen on {}", socket.display()))?;
-        Ok((listener, Program::start(&own.program, own.size, events.clone())?))
+        Ok((listener, Program::start(&own.program, own.terminal, events.clone())?))
     };
     let (listener, program) = match begin() {
         Ok(begun) => begun,
@@ -149,7 +154,7 @@ pub async fn run() -> Result<()> {
     }
     let mut keeper = Keeper {
         program,
-        history: History::new(own.size.0, own.size.1),
+        history: own.terminal.map_or_else(|| History::new(0, 0), |(cols, rows)| History::new(cols, rows)),
         note: String::new(),
         name: String::new(),
         ended: None,
@@ -254,12 +259,10 @@ impl Keeper {
             return self.stir();
         }
         match frame.read_json() {
-            Ok(Ask::Resize { cols, rows }) => {
-                self.history.resize(cols, rows);
-                if let Err(error) = self.program.resize(cols, rows) {
-                    eprintln!("a terminal didn't take its size: {error:#}");
-                }
-            }
+            Ok(Ask::Resize { cols, rows }) => match self.program.resize(cols, rows) {
+                Ok(()) => self.history.resize(cols, rows),
+                Err(error) => eprintln!("a terminal didn't take its size: {error:#}"),
+            },
             Ok(Ask::Note { text }) => self.note = text,
             Ok(Ask::End { within }) => self.end(within),
             Err(error) => eprintln!("not something to ask a keeper: {error}"),
@@ -409,9 +412,9 @@ fn clear(folder: &Path, socket: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A program in a terminal.
 struct Program {
-    pty: Box<dyn MasterPty + Send>,
+    /// Its terminal, if it's in one.
+    pty: Option<Box<dyn MasterPty + Send>>,
     typed: threads::Sender<Vec<u8>>,
     more: threads::Sender<()>,
     pid: Option<u32>,
@@ -419,19 +422,51 @@ struct Program {
 
 impl Program {
     /// It gets the environment and the folder this keeper was started with.
-    fn start(program: &[String], (cols, rows): (u16, u16), events: UnboundedSender<Event>) -> Result<Self> {
+    fn start(program: &[String], terminal: Option<(u16, u16)>, events: UnboundedSender<Event>) -> Result<Self> {
+        match terminal {
+            Some(size) => Self::in_terminal(program, size, events),
+            None => Self::plain(program, events),
+        }
+        .with_context(|| format!("can't start {}", program[0]))
+    }
+
+    fn in_terminal(program: &[String], (cols, rows): (u16, u16), events: UnboundedSender<Event>) -> Result<Self> {
         let pair = native_pty_system().openpty(size(cols, rows))?;
         let mut command = CommandBuilder::from_argv(program.iter().map(Into::into).collect());
         command.cwd(env::current_dir()?);
-        let mut child = pair.slave.spawn_command(command).with_context(|| format!("can't start {}", program[0]))?;
+        let mut child = pair.slave.spawn_command(command)?;
         drop(pair.slave);
-        let (mut from, mut to) = (pair.master.try_clone_reader()?, pair.master.take_writer()?);
+        let (from, to, pid) = (pair.master.try_clone_reader()?, pair.master.take_writer()?, child.process_id());
+        let wait = move || child.wait().map_or(1, |status| status.exit_code());
+        Self::hold(Some(pair.master), from, to, pid, wait, events)
+    }
+
+    /// What it prints as errors comes in its place among the rest, as in a terminal.
+    fn plain(program: &[String], events: UnboundedSender<Event>) -> Result<Self> {
+        let (from, out) = std::io::pipe()?;
+        let mut command = std::process::Command::new(&program[0]);
+        command.args(&program[1..]).stdin(Stdio::piped()).stderr(out.try_clone()?).stdout(out).process_group(0);
+        let mut child = command.spawn()?;
+        // It holds this end of the pipe open until then
+        drop(command);
+        let (to, pid) = (child.stdin.take().context("it has no input")?, child.id());
+        let wait = move || child.wait().map_or(1, |status| status.code().or(status.signal().map(|signal| 128 + signal)).unwrap_or(1) as u32);
+        Self::hold(None, from, to, Some(pid), wait, events)
+    }
+
+    fn hold(
+        pty: Option<Box<dyn MasterPty + Send>>,
+        mut from: impl Read + Send + 'static,
+        mut to: impl Write + Send + 'static,
+        pid: Option<u32>,
+        wait: impl FnOnce() -> u32 + Send + 'static,
+        events: UnboundedSender<Event>,
+    ) -> Result<Self> {
         let (typed, writing) = threads::channel::<Vec<u8>>();
         let (more, asked) = threads::channel();
         (0..AHEAD).try_for_each(|_| more.send(()))?;
-        let pid = child.process_id();
 
-        // A terminal is read and written with calls that wait, so each waits in a thread of its own
+        // They're read and written with calls that wait, so each waits in a thread of its own
         spawn("write", move || while writing.recv().is_ok_and(|bytes| to.write_all(&bytes).and_then(|()| to.flush()).is_ok()) {})?;
         let printed = events.clone();
         spawn("read", move || {
@@ -448,11 +483,10 @@ impl Program {
             let _ = printed.send(Event::Closed);
         })?;
         spawn("wait", move || {
-            let code = child.wait().map_or(1, |status| status.exit_code());
             // quiet: the same
-            let _ = events.send(Event::Ended(code));
+            let _ = events.send(Event::Ended(wait()));
         })?;
-        Ok(Self { pty: pair.master, typed, more, pid })
+        Ok(Self { pty, typed, more, pid })
     }
 
     fn write(&self, bytes: Vec<u8>) {
@@ -469,13 +503,13 @@ impl Program {
     }
 
     fn resize(&self, cols: u16, rows: u16) -> Result<()> {
-        self.pty.resize(size(cols, rows))
+        self.pty.as_ref().context("it isn't in one")?.resize(size(cols, rows))
     }
 
     /// The program the keyboard reaches: the shell, or what it runs.
     #[cfg(target_os = "linux")]
     fn in_front(&self) -> Option<String> {
-        let name = fs::read_to_string(format!("/proc/{}/comm", self.pty.process_group_leader()?)).ok()?;
+        let name = fs::read_to_string(format!("/proc/{}/comm", self.pty.as_ref()?.process_group_leader()?)).ok()?;
         Some(name.trim_end().into())
     }
 
@@ -483,14 +517,18 @@ impl Program {
     fn in_front(&self) -> Option<String> {
         let mut name = [0u8; 64];
         // SAFETY: it writes at most the size it's given
-        let length = unsafe { libc::proc_name(self.pty.process_group_leader()?, name.as_mut_ptr().cast(), name.len() as u32) };
+        let length = unsafe { libc::proc_name(self.pty.as_ref()?.process_group_leader()?, name.as_mut_ptr().cast(), name.len() as u32) };
         (length > 0).then(|| String::from_utf8_lossy(&name[..length as usize]).into())
     }
 
     /// Asks the program and what it runs to end, or makes them.
     fn end(&self, by_force: bool) {
-        let signal = if by_force { libc::SIGKILL } else { libc::SIGHUP };
-        let groups = HashSet::from([self.pid.map(|pid| pid as i32), self.pty.process_group_leader()]);
+        let signal = match (by_force, &self.pty) {
+            (true, _) => libc::SIGKILL,
+            (_, Some(_)) => libc::SIGHUP,
+            (_, None) => libc::SIGTERM,
+        };
+        let groups = HashSet::from([self.pid.map(|pid| pid as i32), self.pty.as_ref().and_then(|pty| pty.process_group_leader())]);
         for group in groups.into_iter().flatten().filter(|group| *group > 1) {
             // SAFETY: a plain system call. The program leads its own group, so this one isn't in it
             unsafe { libc::killpg(group, signal) };

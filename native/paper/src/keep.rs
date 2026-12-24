@@ -1,5 +1,5 @@
 //! Programs that go on when their panel, the daemon or an update ends. Each has a keeper, which is
-//! `papercrane keep`: a process that holds the program's terminal and what it printed. A panel
+//! `papercrane keep`: a process that holds the program's terminal, or its input and output, and what it printed. A panel
 //! talks to its keepers itself.
 //!
 //! A keeper's folder is `keep/<panel>/<name>/` in Paperboard's own, with its socket in it. It's
@@ -45,7 +45,7 @@ pub enum Ask {
 }
 
 /// From a keeper to a panel. First comes what was printed so far, each piece after the size its
-/// screen had, and then `Now`.
+/// screen had, and then `Now`. Without a terminal the sizes are zero.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", rename_all = "camelCase")]
 pub enum Tell {
@@ -58,7 +58,7 @@ pub enum Tell {
         rows: u16,
         note: String,
     },
-    /// The program the keyboard reaches.
+    /// The program the keyboard reaches, in a terminal.
     Program {
         name: String,
     },
@@ -90,9 +90,9 @@ impl Hearing {
 }
 
 impl Kept {
-    /// Starts a program in a terminal. It gets the environment and folder that `command` says, but
-    /// nothing that's only this panel's to know.
-    pub fn start(name: &str, command: &Command, (cols, rows): (u16, u16)) -> io::Result<(Self, Hearing)> {
+    /// Starts a program, in a terminal of this size or without one. It gets the environment and
+    /// folder that `command` says, but nothing that's only this panel's to know.
+    pub fn start(name: &str, command: &Command, terminal: Option<(u16, u16)>) -> io::Result<(Self, Hearing)> {
         let folder = folder(name)?;
         let mut keeper = process::Command::new(var(place::KEEPER_VAR)?);
         for (name, _) in env::vars_os().filter(|(name, _)| name.to_string_lossy().starts_with("PAPERBOARD_")) {
@@ -107,7 +107,10 @@ impl Kept {
         if let Some(folder) = command.get_current_dir() {
             keeper.current_dir(folder);
         }
-        keeper.arg("keep").arg(&folder).args([cols.to_string(), rows.to_string()]);
+        keeper.arg("keep").arg(&folder);
+        if let Some((cols, rows)) = terminal {
+            keeper.arg("--terminal").args([cols.to_string(), rows.to_string()]);
+        }
         // One that an app started has nobody to come back to it once the app is gone
         if env::var_os(place::WITH_APP_VAR).is_some() {
             keeper.arg("--with").arg(var(place::SOCKET_VAR)?);

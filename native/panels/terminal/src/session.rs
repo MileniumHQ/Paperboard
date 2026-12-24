@@ -122,7 +122,7 @@ impl Session {
         self.marks = Marks::default();
         self.live.doing = Doing::default();
         let command = shell::command(tab.shell.as_deref(), tab.cwd.as_deref().map(Path::new), scripts)?;
-        self.have(Kept::start(&tab.id, &command, size)?);
+        self.have(Kept::start(&tab.id, &command, Some(size))?);
         Ok(())
     }
 
