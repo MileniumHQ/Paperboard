@@ -45,49 +45,45 @@
     object-fit: cover;
 }
 
+/* As the app's launcher (`Launcher.module.css`) */
 .home {
+    position: relative;
     height: 100%;
+}
+
+.start {
+    position: absolute;
+    /* A long grid ends above the version, not under it */
+    inset: 0 0 calc(var(--paper-uigap) * 4 + env(safe-area-inset-bottom));
     box-sizing: border-box;
-    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 0 var(--paper-uigap) calc(var(--paper-uigap-half) + env(safe-area-inset-bottom));
-    text-align: center;
+    overflow-y: auto;
+    padding: calc(var(--paper-uigap) * 5) var(--paper-uigap-double) 0;
 }
 
-.home footer {
-    position: relative;
-    align-self: stretch;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: var(--paper-control-size-small);
-}
-
-.home footer button {
-    position: absolute;
-    right: 0;
+.logo {
+    flex-shrink: 0;
+    width: min(100%, calc(var(--paper-uigap) * 20));
 }
 
 .logo svg {
     display: block;
-    width: calc(var(--paper-uigap) * 20);
-    max-width: 80vw;
+    width: 100%;
     height: auto;
-    margin-top: calc(var(--paper-uigap) * 5);
+    overflow: visible;
     color: var(--paper-text);
 }
 
 .panels {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
     display: flex;
     flex-wrap: wrap;
-    place-content: safe center;
+    justify-content: center;
     gap: var(--paper-uigap-double) var(--paper-uigap);
     max-width: var(--paper-size-panel-large);
+    margin: auto;
+    padding: var(--paper-uigap-triple) 0;
 }
 
 .panel {
@@ -101,9 +97,73 @@
     border-radius: var(--paper-border-radius);
     background: none;
     color: var(--paper-text);
-    font: 700 var(--paper-text-size-4) var(--paper-font-family);
-    white-space: nowrap;
+    font: inherit;
+    text-align: center;
     cursor: pointer;
+}
+
+.panel .name {
+    margin-inline: calc(var(--paper-uigap-threefourths) * -1);
+}
+
+.coming {
+    visibility: hidden;
+}
+
+.version,
+.settings {
+    position: absolute;
+    bottom: calc(var(--paper-uigap-half) + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    height: var(--paper-control-size-small);
+}
+
+.version {
+    left: 0;
+    right: 0;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.settings {
+    right: var(--paper-uigap-half);
+}
+
+.settings > * {
+    height: 100%;
+}
+
+/* A finger needs a bigger target than the text shows */
+@media (pointer: coarse) {
+    .version,
+    .settings {
+        bottom: env(safe-area-inset-bottom);
+        height: var(--paper-control-size-large);
+    }
+}
+
+@media (max-width: 600px) {
+    .home {
+        --paper-layered-icon-size: calc(var(--paper-uigap) * 5.5);
+    }
+
+    .start {
+        padding-inline: var(--paper-uigap);
+    }
+
+    .panels {
+        gap: var(--paper-uigap-sixfourths) 0;
+    }
+
+    .panel {
+        width: calc(var(--paper-uigap) * 8.5);
+    }
+
+    .version {
+        left: var(--paper-uigap);
+        justify-content: flex-start;
+    }
 }
 
 .status {
@@ -117,11 +177,6 @@
     width: var(--paper-uigap-half);
     height: var(--paper-uigap-half);
     border-radius: 50%;
-}
-
-.panel img {
-    width: calc(var(--paper-uigap) * 7);
-    height: calc(var(--paper-uigap) * 7);
 }
 
 /* The window's own bar, over a panel */

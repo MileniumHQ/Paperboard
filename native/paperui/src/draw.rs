@@ -250,6 +250,43 @@ pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
     }
 }
 
+/// A panel's icon at the size of an app's: `PaperLayeredIcon`. Its picture is a tile on another, 75
+/// of its 875 further along, and the one in front moves with what's of `group`: under the pointer
+/// it lifts a third of that, and a press takes it all the way down.
+pub fn layered(picture: Option<Picture>, side: Pixels, group: &'static str) -> Div {
+    let own = div().relative().flex_none().size(side);
+    let Some(picture) = picture else { return own };
+    let (depth, round) = (side * (75. / 875.), side * (150. / 875.));
+    // The rim of the one behind goes on under the one in front, for when that lifts
+    let behind = picture.clone();
+    let behind = canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let tile = Bounds::from_corners(bounds.origin + point(depth, depth), bounds.bottom_right());
+            let corners = Corners { bottom_right: side * (225. / 875.), ..Corners::all(round) };
+            behind.paint(tile, bounds, corners, window);
+            behind.paint(tile, bounds - point(depth / 2., depth / 2.), corners, window);
+        },
+    );
+    let front = canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let tile = Bounds::from_corners(bounds.origin, bounds.bottom_right() - point(depth, depth));
+            picture.paint(tile, bounds, Corners::all(round), window);
+        },
+    );
+    let front = div()
+        .id("front")
+        .absolute()
+        .top_0()
+        .left_0()
+        .size(side)
+        .group_hover(group, move |style| style.top(depth / -3.).left(depth / -3.))
+        .group_active(group, move |style| style.top(depth).left(depth))
+        .child(front.size_full());
+    own.child(behind.absolute().size_full()).child(front)
+}
+
 /// The words shown while the pointer rests on something.
 pub(crate) struct Hint(SharedString);
 

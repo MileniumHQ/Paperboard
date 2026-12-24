@@ -14,7 +14,7 @@ use paper::{
     Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, SETTINGS, ToastVariant, ViewMessage, files,
     lang::Strings, link::Sender, nodes, strings,
 };
-use paperui::{self as ui, Out, PaperView, Picture, Theme, dates, icon, mix, tint};
+use paperui::{self as ui, Out, PaperView, Picture, Theme, dates, icon, tint};
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Handle;
 
@@ -26,9 +26,17 @@ const LOGO: &str = include_str!("../assets/logo.svg");
 const BAR: f32 = 38.;
 /// Narrower than this, a window is laid out as a phone is.
 const NARROW: f32 = 520.;
+/// What a panel's icon on Home moves with.
+const TILE: &str = "tile";
 /// Loading isn't worth showing before this.
 const PATIENCE: Duration = Duration::from_millis(400);
 const TOAST: Duration = Duration::from_secs(6);
+/// What went wrong, or what to watch, is read longer.
+const LONG_TOAST: Duration = Duration::from_secs(10);
+/// Past this many, the oldest go first.
+const MOST_TOASTS: usize = 5;
+/// Narrower than this, Home is laid out as a phone's is.
+const NARROW_HOME: f32 = 600.;
 
 actions!(shell, [GoBack]);
 
@@ -65,6 +73,39 @@ pub struct Toast {
     variant: ToastVariant,
     /// It stays for as long as this goes on, which is something of this view.
     pub work: Option<(u64, Task<()>)>,
+    /// None for one that stays.
+    time: Option<Time>,
+}
+
+/// How long a notice still shows. It holds while someone points at it.
+#[derive(Clone, Copy)]
+struct Time {
+    whole: Duration,
+    left: Duration,
+    /// Since when it has run on from `left`. None while it's held.
+    since: Option<Instant>,
+}
+
+impl Time {
+    fn left(&self) -> Duration {
+        self.left.saturating_sub(self.since.map_or(Duration::ZERO, |since| since.elapsed()))
+    }
+
+    /// The line along a notice's lower edge, cut back from its end as the time runs out.
+    fn line(self, accent: Rgba) -> impl IntoElement {
+        let paint = move |bounds: Bounds<Pixels>, (): (), window: &mut Window, _: &mut App| {
+            let share = self.left().as_secs_f32() / self.whole.as_secs_f32();
+            let shown = Bounds::new(bounds.origin, size(bounds.size.width * share, bounds.size.height));
+            let edge = Edges { bottom: px(ui::THICK_BORDER_WIDTH), ..Edges::default() };
+            window.with_content_mask(Some(ContentMask { bounds: shown }), |window| {
+                window.paint_quad(quad(bounds, px(ui::BORDER_RADIUS), gpui::transparent_black(), edge, accent, BorderStyle::Solid));
+            });
+            if self.since.is_some() {
+                window.request_animation_frame();
+            }
+        };
+        canvas(|_, _, _| {}, paint).absolute().inset(px(-ui::BORDER_WIDTH))
+    }
 }
 
 pub struct Shell {
@@ -417,19 +458,62 @@ impl Shell {
     }
 
     pub fn toast(&mut self, title: String, message: String, variant: ToastVariant, cx: &mut Context<Self>) {
-        let id = self.toast_that(title, message, variant, cx);
+        // What goes wrong again is said once, with its newest reason
+        let same = self.toasts.iter().find(|toast| variant == ToastVariant::Danger && toast.time.is_some() && toast.title == title).map(|toast| toast.id);
+        let id = match same {
+            Some(id) => id,
+            None => self.toast_that(title, String::new(), variant, cx),
+        };
+        let whole = if matches!(variant, ToastVariant::Danger | ToastVariant::Warning) { LONG_TOAST } else { TOAST };
+        self.change_toast(
+            id,
+            |toast| {
+                let held = toast.time.is_some_and(|time| time.since.is_none());
+                toast.message = message.into();
+                toast.time = Some(Time { whole, left: whole, since: (!held).then(Instant::now) });
+            },
+            cx,
+        );
+        self.run_out(id, cx);
+        if self.toasts.len() > MOST_TOASTS
+            && let Some(oldest) = self.toasts.iter().find(|toast| toast.work.is_none()).map(|toast| toast.id)
+        {
+            self.dismiss(oldest, cx);
+        }
+    }
+
+    /// Takes a notice away when its time is over.
+    fn run_out(&self, id: usize, cx: &mut Context<Self>) {
+        let time = move |shell: &Self| shell.toasts.iter().find(|toast| toast.id == id).and_then(|toast| toast.time);
+        let Some(left) = time(self).filter(|time| time.since.is_some()).map(|time| time.left()) else { return };
         cx.spawn(async move |shell, cx| {
-            cx.background_executor().timer(TOAST).await;
+            cx.background_executor().timer(left).await;
             // quiet: the window has closed
-            let _ = shell.update(cx, |shell, cx| shell.dismiss(id, cx));
+            let _ = shell.update(cx, |shell, cx| {
+                // It was held, or told something newer, and has another one waiting for it
+                if time(shell).is_some_and(|time| time.since.is_some() && time.left().is_zero()) {
+                    shell.dismiss(id, cx);
+                }
+            });
         })
         .detach();
+    }
+
+    fn hold_toast(&mut self, id: usize, held: bool, cx: &mut Context<Self>) {
+        let Some(time) = self.toasts.iter_mut().find(|toast| toast.id == id).and_then(|toast| toast.time.as_mut()) else { return };
+        if held == time.since.is_none() {
+            return;
+        }
+        time.left = time.left();
+        time.since = (!held).then(Instant::now);
+        cx.notify();
+        self.run_out(id, cx);
     }
 
     /// One that stays. Returns what to change it by.
     pub fn toast_that(&mut self, title: String, message: String, variant: ToastVariant, cx: &mut Context<Self>) -> usize {
         self.last_toast += 1;
-        self.toasts.push(Toast { id: self.last_toast, title: title.into(), message: message.into(), variant, work: None });
+        self.toasts.push(Toast { id: self.last_toast, title: title.into(), message: message.into(), variant, work: None, time: None });
         cx.notify();
         self.last_toast
     }
@@ -476,11 +560,17 @@ impl Shell {
         div().size(px(size)).flex_none().children(picture.map(|own| own.cover(Corners::default()))).into_any_element()
     }
 
-    fn draw_home(&self, cx: &mut Context<Self>) -> Div {
+    /// As the app's launcher.
+    fn draw_home(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let theme = Theme::now(cx);
         let ink = format!("#{:06x}", u32::from(theme.text) >> 8);
-        let logo = Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.replace("currentColor", &ink).into_bytes()));
+        let narrow = window.viewport_size().width < px(NARROW_HOME);
         let width = ui::UIGAP * 20.;
+        let height = width * 875. / 3739.;
+        // Drawn from much larger than it's shown, it would lose its edges
+        let logo = LOGO.replacen(r#"width="3739" height="875""#, &format!(r#"width="{width}" height="{height}""#), 1).replace("currentColor", &ink);
+        let logo = Arc::new(Image::from_bytes(ImageFormat::Svg, logo.into_bytes()));
+        let (tile, picture) = if narrow { (8.5, 5.5) } else { (10., 7.) };
         let tiles = self.panels.iter().filter(|panel| panel.id != SETTINGS).map(|panel| {
             let id = panel.id.clone();
             div()
@@ -491,15 +581,22 @@ impl Shell {
                 .flex_col()
                 .items_center()
                 .gap(px(ui::UIGAP_THREEFOURTHS))
-                .w(px(ui::UIGAP * 10.))
+                .w(px(ui::UIGAP * tile))
                 .p(px(ui::UIGAP_HALF))
                 .rounded(px(ui::BORDER_RADIUS))
                 .cursor_pointer()
                 .tab_index(0)
                 .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-                .hover(|style| style.opacity(0.9))
-                .child(self.picture(panel, ui::UIGAP * 7.))
-                .child(div().text_size(px(ui::TEXT_SIZE_4)).font_weight(FontWeight::BOLD).whitespace_nowrap().child(SharedString::from(&panel.name)))
+                .group(TILE)
+                .child(ui::layered(self.icons.get(&panel.icon).cloned(), px(ui::UIGAP * picture), TILE))
+                .child(
+                    div()
+                        .mx(px(-ui::UIGAP_THREEFOURTHS))
+                        .text_center()
+                        .text_size(px(ui::TEXT_SIZE_4))
+                        .font_weight(FontWeight::BOLD)
+                        .child(SharedString::from(&panel.name)),
+                )
                 .on_click(cx.listener(move |shell, _, _, cx| shell.open(id.clone(), cx)))
         });
         let version = self.version_label(env!("CARGO_PKG_VERSION"));
@@ -513,7 +610,7 @@ impl Shell {
                 .flex()
                 .items_center()
                 .gap(px(ui::UIGAP_ONEFOURTH))
-                .h(px(ui::CONTROL_SIZE_TINY))
+                .h_full()
                 .px(px(ui::UIGAP_THREEFOURTHS))
                 .rounded(px(ui::BORDER_RADIUS_HALF))
                 .font_family(ui::FONT_ROUNDED)
@@ -526,17 +623,29 @@ impl Shell {
                 .child(self.say("settings"))
                 .on_click(cx.listener(|shell, _, _, cx| shell.open(SETTINGS.into(), cx)))
         });
-        let foot = div().absolute().bottom(px(ui::UIGAP_HALF)).left_0().right_0().h(px(ui::CONTROL_SIZE_SMALL)).flex().items_center().justify_center();
+        let foot = div().absolute().bottom(px(ui::UIGAP_HALF)).left_0().right_0().h(px(ui::CONTROL_SIZE_SMALL)).flex().items_center();
+        let foot = if narrow { foot.pl(px(ui::UIGAP)) } else { foot.justify_center() };
         div()
             .relative()
             .size_full()
             .flex()
             .flex_col()
             .items_center()
-            .child(img(logo).mt(px(ui::UIGAP * 5.)).w(px(width)).h(px(width * 875. / 3739.)).flex_none())
-            .child(div().id("panels").flex_1().min_h_0().w_full().overflow_y_scroll().flex().flex_col().items_center().justify_center().child(
-                div().flex().flex_wrap().justify_center().gap_x(px(ui::UIGAP)).gap_y(px(ui::UIGAP_DOUBLE)).max_w(px(ui::SIZE_PANEL_LARGE)).children(tiles),
-            ))
+            .child(img(logo).mt(px(ui::UIGAP * 5.)).w(px(width)).h(px(height)).flex_none())
+            .child(
+                div().id("panels").flex_1().min_h_0().w_full().overflow_y_scroll().flex().flex_col().items_center().child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .flex_wrap()
+                        .justify_center()
+                        .map(|own| if narrow { own.gap_y(px(ui::UIGAP_SIXFOURTHS)) } else { own.gap_x(px(ui::UIGAP)).gap_y(px(ui::UIGAP_DOUBLE)) })
+                        .max_w(px(ui::SIZE_PANEL_LARGE))
+                        .my_auto()
+                        .py(px(ui::UIGAP_TRIPLE))
+                        .children(tiles),
+                ),
+            )
             .child(div().flex_none().h(px(ui::UIGAP_QUADRUPLE)))
             .child(
                 foot.text_size(px(ui::TEXT_SIZE_2))
@@ -641,7 +750,7 @@ impl Shell {
                 .flex_col()
                 .gap(px(ui::UIGAP_ONEFOURTH))
                 .pt(px(ui::UIGAP_ONEFOURTH))
-                .child(div().text_size(px(ui::TEXT_SIZE_2)).font_weight(FontWeight::BOLD).child(toast.title.clone()))
+                .child(div().text_size(px(ui::TEXT_SIZE_4)).font_weight(FontWeight::SEMIBOLD).child(toast.title.clone()))
                 .when(!toast.message.is_empty(), |words| {
                     words.child(div().text_size(px(ui::TEXT_SIZE_2)).text_color(theme.text_subtle).child(toast.message.clone()))
                 });
@@ -662,6 +771,14 @@ impl Shell {
                 .id(("toast", id))
                 .role(Role::Alert)
                 .occlude()
+                .relative()
+                // A move: one that shows up under a pointer that rests there isn't being read
+                .on_mouse_move(cx.listener(move |shell, _, _, cx| shell.hold_toast(id, true, cx)))
+                .on_hover(cx.listener(move |shell, over: &bool, _, cx| {
+                    if !over {
+                        shell.hold_toast(id, false, cx);
+                    }
+                }))
                 .flex()
                 .items_start()
                 .gap(px(ui::UIGAP_HALF))
@@ -671,18 +788,19 @@ impl Shell {
                 .pr(px(ui::UIGAP_ONEFOURTH))
                 .rounded(px(ui::BORDER_RADIUS))
                 .border_1()
-                .border_color(mix(accent, 0.45, theme.border))
+                .border_color(theme.border)
                 .bg(theme.surface_raised)
                 .shadow(vec![BoxShadow {
-                    color: rgba(0x00000040).into(),
-                    offset: point(px(0.), px(4.)),
-                    blur_radius: px(12.),
-                    spread_radius: px(0.),
+                    color: rgba(0x00000033).into(),
+                    offset: point(px(0.), px(2.)),
+                    blur_radius: px(6.),
+                    spread_radius: px(1.),
                     inset: false,
                 }])
-                .child(icon(symbol, ui::ICON_SIZE_SMALL).text_color(accent).mt(px(ui::UIGAP_ONEFOURTH)))
+                .child(icon(symbol, ui::ICON_SIZE_SMALL).text_color(accent).mt(px(ui::UIGAP_ONEFOURTH + ui::ICON_SIZE_SMALL * 0.1)))
                 .child(words)
                 .child(close)
+                .children(toast.time.map(|time| time.line(accent)))
         });
         let width = px(ui::SIZE_MENU_MAX).min(window.viewport_size().width - px(ui::UIGAP_DOUBLE));
         let stack = div().absolute().right(px(ui::UIGAP)).bottom(px(ui::UIGAP)).w(width);
@@ -714,7 +832,7 @@ impl Render for Shell {
                 div().size_full().flex().flex_col().child(self.draw_bar(open, window, cx)).child(div().flex_1().min_h_0().child(inside))
             }
             None if self.views.is_none() => waiting(self.since),
-            None => self.draw_home(cx),
+            None => self.draw_home(window, cx),
         };
         div()
             .key_context("Shell")

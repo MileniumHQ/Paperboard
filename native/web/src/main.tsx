@@ -7,6 +7,7 @@ import {
     PaperEmptyState,
     PaperFlex,
     PaperIcon,
+    PaperLayeredIcon,
     PaperLoader,
     PaperPageBar,
     PaperProvider,
@@ -15,6 +16,7 @@ import {
     HOST_BARS_ATTRIBUTE,
     copyText,
     createPaperCompact,
+    showError,
     showToast,
 } from "@mileniumhq/paperui";
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
@@ -104,6 +106,7 @@ function Shell() {
         if (view.files.hear(message)) return letGo();
         if (message.is === "show") leaving.has(frame.view) || setShown("root", reconcile(tidy(message.root), { key: "id" }));
         else if (message.is === "screen") view.screen(message.stream).size(message.cols, message.rows, message.past);
+        else if (message.is === "toast" && message.variant === "danger" && message.message) showError(message.title, message.message);
         else if (message.is === "toast") showToast({ title: message.title, message: message.message || undefined, variant: message.variant });
         else if (message.is === "picture") view.pictured(message.name, message.data);
         else if (message.is === "save") void view.save(message.file).then(letGo);
@@ -170,7 +173,6 @@ function Shell() {
     });
 
     const nameOf = (panel: PanelInfo) => (panel.id === SETTINGS ? say("app", "settings") : panel.name);
-    const icon = (panel: PanelInfo) => panel.id === SETTINGS ? <PaperIcon symbol="settings" /> : <Show when={icons[panel.icon]}>{(picture) => <img src={picture()} alt="" />}</Show>;
     const detail = (why: Loss) => (why.is === "failed" ? why.detail : undefined);
     const waiting = <PaperLoader loaderStatus="indeterminate" size="large" centered delay={400} />;
     return (
@@ -249,30 +251,37 @@ function Shell() {
     function Home() {
         return (
             <main class="home">
-                <div class="logo" innerHTML={logo} />
-                <div class="panels">
-                    <For each={panels().filter((panel) => panel.id !== SETTINGS)}>
-                        {(panel) => (
-                            <button type="button" class="panel" onClick={() => show(panel)}>
-                                {icon(panel)}
-                                {panel.name}
-                            </button>
-                        )}
-                    </For>
+                <div class="start">
+                    <div class="logo" innerHTML={logo} />
+                    <div class="panels">
+                        <For each={panels().filter((panel) => panel.id !== SETTINGS)}>
+                            {(panel) => (
+                                <button type="button" class="panel" onClick={() => show(panel)}>
+                                    {/* Its picture is on its way, or it has none */}
+                                    <PaperLayeredIcon src={icons[panel.icon]} class={panel.icon && !icons[panel.icon] ? "coming" : undefined}>
+                                        dashboard
+                                    </PaperLayeredIcon>
+                                    <PaperText weight={700} breakWord class="name">{panel.name}</PaperText>
+                                </button>
+                            )}
+                        </For>
+                    </div>
                 </div>
-                <footer>
-                    <Show when={link.state() === "away"} fallback={<PaperText size={2} color="text-subtle">{say("app", "version", { version: version() })}</PaperText>}>
+                <div class="version">
+                    <Show when={link.state() === "away"} fallback={<PaperText preset="hint">{say("app", "version", { version: version() })}</PaperText>}>
                         <PaperBadge variant="warning">{say("app", "reconnecting")}</PaperBadge>
                     </Show>
-                    <Show when={panels().find((panel) => panel.id === SETTINGS)}>
-                        {(settings) => (
+                </div>
+                <Show when={panels().find((panel) => panel.id === SETTINGS)}>
+                    {(settings) => (
+                        <div class="settings">
                             <PaperButton size="tiny" variant="text" onClick={() => show(settings())}>
-                                <PaperIcon symbol="settings" />
+                                <PaperIcon>settings</PaperIcon>
                                 {say("app", "settings")}
                             </PaperButton>
-                        )}
-                    </Show>
-                </footer>
+                        </div>
+                    )}
+                </Show>
             </main>
         );
     }

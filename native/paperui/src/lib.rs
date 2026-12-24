@@ -17,7 +17,7 @@ use std::{borrow::Cow, sync::LazyLock};
 use gpui::{App, Global, Hsla, KeyBinding, Rgba, TextRenderingMode, WindowAppearance, actions, rgba};
 use paper::{PaperRole, lang::Strings, strings};
 
-pub use draw::{icon, loader};
+pub use draw::{icon, layered, loader};
 pub use files::Handed;
 pub use picture::Picture;
 pub use tokens::*;
