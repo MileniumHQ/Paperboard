@@ -2,7 +2,13 @@
 #![cfg(unix)]
 mod common;
 
-use std::{fs, os::unix::fs::PermissionsExt, process::Command, time::Duration};
+use std::{
+    fs,
+    io::{BufRead, BufReader},
+    os::unix::fs::PermissionsExt,
+    process::{Command, Stdio},
+    time::Duration,
+};
 
 use common::{Daemon, ID, open, run, until};
 use futures_util::{SinkExt, StreamExt};
@@ -161,4 +167,27 @@ async fn a_browser_needs_the_pass_and_comes_back_to_its_views() {
     let (_socket, heard) = browse(address, pass, key).await;
     assert!(matches!(&heard[0], Control::Welcome { views: same, .. } if same == views));
     assert_eq!(panel.hear().await, open(*views, ""));
+}
+
+/// Two daemons of different versions would overwrite each other's files.
+#[tokio::test]
+async fn it_stays_out_of_a_folder_that_v05_has_open() {
+    let mut older = Command::new("bun").arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/older.ts")).stdout(Stdio::piped()).spawn().unwrap();
+    let mut port = String::new();
+    BufReader::new(older.stdout.take().unwrap()).read_line(&mut port).unwrap();
+    let mut daemon = Daemon::start(&[]);
+    let crane =
+        |token: &str| fs::write(daemon.dir.path().join("local/crane.json"), format!(r#"{{"port":{},"token":"{token}","pid":1}}"#, port.trim())).unwrap();
+    daemon.connect().await;
+    daemon.process.kill().unwrap();
+    daemon.process.wait().unwrap();
+
+    crane("its token");
+    assert_eq!(run(daemon.dir.path(), &[]).wait().unwrap().code(), Some(place::OLDER_RUNS.into()));
+    // Another program has that port now, so the file is an old one
+    crane("another token");
+    daemon.process = run(daemon.dir.path(), &[]);
+    daemon.connect().await;
+    older.kill().unwrap();
+    older.wait().unwrap();
 }

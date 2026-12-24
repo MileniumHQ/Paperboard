@@ -7,6 +7,7 @@
         "early": "Son service en arrière-plan s’est arrêté dès son démarrage.",
         "slow": "Son service en arrière-plan n’a pas répondu.",
         "missing": "Son service en arrière-plan est introuvable. Réinstallez Paperboard.",
+        "older": "Une version antérieure de Paperboard est en cours d’exécution. Quittez-la, puis réessayez.",
         "different": "Le service en arrière-plan de Paperboard est d’une autre version. Redémarrez Paperboard pour le mettre à jour."
     },
     "reconnecting": "Reconnexion…",

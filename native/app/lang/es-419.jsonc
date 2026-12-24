@@ -7,6 +7,7 @@
         "early": "Su servicio en segundo plano se detuvo apenas se inició.",
         "slow": "Su servicio en segundo plano no respondió.",
         "missing": "Falta su servicio en segundo plano. Instala Paperboard de nuevo.",
+        "older": "Se está ejecutando una versión anterior de Paperboard. Ciérrala y vuelve a intentarlo.",
         "different": "El servicio en segundo plano de Paperboard es de otra versión. Reinicia Paperboard para actualizarlo."
     },
     "reconnecting": "Reconectando…",

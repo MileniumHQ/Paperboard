@@ -2,6 +2,7 @@
 mod group;
 mod hub;
 mod keep;
+mod older;
 mod panels;
 mod web;
 
@@ -15,10 +16,25 @@ use tokio::{
     task::LocalSet,
 };
 
+#[derive(Debug)]
+struct OlderRuns(String);
+
+impl std::error::Error for OlderRuns {}
+
+impl std::fmt::Display for OlderRuns {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "an older version of Paperboard is running for {}. Quit it first.", self.0)
+    }
+}
+
 fn main() -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("an event loop");
     match LocalSet::new().block_on(&runtime, run()) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(error) if error.is::<OlderRuns>() => {
+            eprintln!("papercrane: {error}");
+            ExitCode::from(place::OLDER_RUNS)
+        }
         Err(error) => {
             eprintln!("papercrane: {error:#}");
             ExitCode::FAILURE
@@ -53,6 +69,9 @@ async fn run() -> Result<()> {
         Ok(()) => {}
         Err(fs::TryLockError::WouldBlock) => bail!("already running for {}", home.display()),
         Err(fs::TryLockError::Error(error)) => return Err(error.into()),
+    }
+    if older::is_running(&home).await {
+        return Err(OlderRuns(home.display().to_string()).into());
     }
     let socket = place::socket(&home);
     // With the lock held, one that's still here was left by a daemon that crashed

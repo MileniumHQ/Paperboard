@@ -15,6 +15,9 @@ pub const KEEPER_VAR: &str = "PAPERBOARD_KEEPER";
 pub const KEEP_VAR: &str = "PAPERBOARD_KEEP";
 pub const WITH_APP_VAR: &str = "PAPERBOARD_WITH_APP";
 
+/// What the daemon exits with when one from before v0.6 has its folder open.
+pub const OLDER_RUNS: u8 = 3;
+
 /// Paperboard's own folder: `PAPERBOARD_DIR`, or `.paperboard` at home.
 pub fn home() -> Option<PathBuf> {
     match env::var_os("PAPERBOARD_DIR") {

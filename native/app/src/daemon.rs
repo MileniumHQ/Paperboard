@@ -118,10 +118,13 @@ async fn reach(home: &Path) -> Result<(link::Sender, link::Reader), Failure> {
             thread::spawn(move || child.wait());
             return Ok(connected);
         }
-        if let Ok(Some(_)) = child.try_wait() {
+        if let Ok(Some(ended)) = child.try_wait() {
             // Another window may have started one at the same moment
             if let Ok(connected) = link::connect(&socket).await {
                 return Ok(connected);
+            }
+            if ended.code() == Some(place::OLDER_RUNS.into()) {
+                return Err(Failure::new("failed.older", ""));
             }
             let said = fs::read_to_string(&log).unwrap_or_default();
             return Err(Failure::new("failed.early", said.lines().last().unwrap_or_default().trim_start_matches("papercrane: ")));

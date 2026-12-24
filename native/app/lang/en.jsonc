@@ -7,6 +7,7 @@
         "early": "Its background service stopped as soon as it started.",
         "slow": "Its background service didn't answer.",
         "missing": "Its background service is missing. Install Paperboard again.",
+        "older": "An older version of Paperboard is running. Quit it, then try again.",
         "different": "Paperboard's background service is from another version. Restart Paperboard to update it."
     },
     "reconnecting": "Reconnecting…",

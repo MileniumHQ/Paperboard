@@ -12,7 +12,7 @@ mod shared;
 mod tls;
 mod v05;
 
-pub use door::{random, same};
+pub use door::{hex, random, same};
 pub use peers::Peers;
 pub use v05::trouble;
 
