@@ -174,12 +174,6 @@
         "eject": "Couldn't eject it"
     },
     "errors": {
-        "gone": "It isn't there anymore.",
-        "notAllowed": "Paperboard isn't allowed to do that there.",
-        "readOnly": "That folder can only be read.",
-        "diskFull": "There isn't enough free space left on this disk.",
-        // {error} is the system's own words
-        "system": "The computer says: {error}",
         "notFolder": "“{name}” isn't a folder.",
         "notPath": "“{name}” isn't a path in the drive.",
         "emptyName": "A name can't be empty.",

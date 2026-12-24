@@ -35,6 +35,13 @@
         "slow": "No llegó nada durante un minuto, así que se detuvo.",
         "changed": "Cambió mientras estaba en camino."
     },
+    "errors": {
+        "gone": "Ya no está ahí.",
+        "notAllowed": "Paperboard no tiene permiso para hacer eso ahí.",
+        "readOnly": "Esa carpeta es de solo lectura.",
+        "diskFull": "No queda suficiente espacio libre en este disco.",
+        "system": "La computadora dice: {error}"
+    },
     "sizes": {
         "bytes": {
             "one": "{count} byte",

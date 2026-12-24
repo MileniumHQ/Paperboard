@@ -12,6 +12,7 @@ mod message;
 mod names;
 pub mod panel;
 pub mod place;
+pub mod problem;
 pub mod store;
 
 pub use component::*;

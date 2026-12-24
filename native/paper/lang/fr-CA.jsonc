@@ -35,6 +35,13 @@
         "slow": "Rien n’est arrivé pendant une minute, alors le transfert a été arrêté.",
         "changed": "Il a changé pendant le transfert."
     },
+    "errors": {
+        "gone": "Il n’est plus là.",
+        "notAllowed": "Paperboard n’a pas la permission de faire cela à cet endroit.",
+        "readOnly": "Ce dossier est en lecture seule.",
+        "diskFull": "Il ne reste pas assez d’espace libre sur ce disque.",
+        "system": "L’ordinateur indique : {error}"
+    },
     "sizes": {
         "bytes": {
             "one": "{count} octet",

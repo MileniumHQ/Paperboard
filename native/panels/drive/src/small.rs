@@ -71,7 +71,7 @@ impl Small {
             Ok(())
         });
         // What reads a file may stumble over what's wrong with it
-        made.await.unwrap_or_else(|error| Err(Problem::new("system").with("error", error)))?;
+        made.await.unwrap_or_else(|error| Err(Problem::system(error)))?;
         Ok(kept)
     }
 }
@@ -100,7 +100,7 @@ fn tidy(folder: &Path) -> io::Result<()> {
 }
 
 fn wrong(error: impl std::fmt::Display) -> Problem {
-    Problem::new("system").with("error", error)
+    Problem::system(error)
 }
 
 /// What to scale one of this size by.

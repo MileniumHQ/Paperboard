@@ -16,7 +16,7 @@ use std::{
 use paper::{FileKind, FileRow};
 use serde::{Deserialize, Serialize};
 
-use crate::problem::{Problem, Result};
+use crate::problem::{Problem, Result, problem};
 
 pub const TRASH: &str = ".paperboard-trash";
 /// Around the 24 hex digits that name a hidden folder.
@@ -74,7 +74,7 @@ pub fn outermost(paths: &[String]) -> Vec<&str> {
 
 pub fn random(bytes: usize) -> Result<String> {
     let mut all = vec![0; bytes];
-    getrandom::fill(&mut all).map_err(|error| Problem::new("system").with("error", error))?;
+    getrandom::fill(&mut all).map_err(Problem::system)?;
     Ok(all.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
@@ -88,9 +88,9 @@ fn is_hidden(name: &str) -> bool {
 }
 
 pub fn check_name(name: &str) -> Result<()> {
-    Err(Problem::new(match name {
+    Err(problem(match name {
         _ if name.trim().is_empty() => "emptyName",
-        "." | ".." | TRASH => return Err(Problem::new("ownName").of(name)),
+        "." | ".." | TRASH => return Err(problem("ownName").of(name)),
         _ if name.contains(['/', '\\']) || cfg!(windows) && name.contains(':') => "slashes",
         _ if name.chars().any(|own| own.is_ascii_control()) => "invisible",
         _ if name.len() > NAME => "longName",
@@ -104,7 +104,7 @@ fn parts(path: &str) -> Result<Vec<&str>> {
     }
     let parts: Vec<_> = path.split('/').collect();
     for part in &parts {
-        check_name(part).map_err(|_| Problem::new("notPath").of(path))?;
+        check_name(part).map_err(|_| problem("notPath").of(path))?;
     }
     Ok(parts)
 }
@@ -125,7 +125,7 @@ fn is_taken(path: &Path) -> bool {
 
 fn free_name(folder: &Path, wanted: &str) -> Result<String> {
     let name = (1..).map(|number| numbered(wanted, number)).find(|name| !is_taken(&folder.join(name))).unwrap_or_default();
-    if name.len() > NAME { Err(Problem::new("longName")) } else { Ok(name) }
+    if name.len() > NAME { Err(problem("longName")) } else { Ok(name) }
 }
 
 fn remove(path: &Path) -> io::Result<()> {
@@ -196,7 +196,7 @@ impl Folder {
     pub fn open(root: &Path, home: &Path) -> Result<Self> {
         let real = root.canonicalize()?;
         if !real.is_dir() {
-            return Err(Problem::new("notFolder").of(root.display()));
+            return Err(problem("notFolder").of(root.display()));
         }
         // One in Paperboard's folder, which is Drive's own, isn't kept out of itself
         let paperboard = home.canonicalize().ok().filter(|home| home.starts_with(&real) && *home != real);
@@ -212,22 +212,22 @@ impl Folder {
         let full = parts(path)?.into_iter().fold(self.root.clone(), |full, part| full.join(part));
         let real = full.canonicalize().map_err(|error| Problem::from(error).of(path))?;
         if !real.starts_with(&self.real) {
-            return Err(Problem::new("outside").of(path));
+            return Err(problem("outside").of(path));
         }
         if self.paperboard.as_ref().is_some_and(|own| real.starts_with(own)) {
-            return Err(Problem::new("paperboard"));
+            return Err(problem("paperboard"));
         }
         Ok(full)
     }
 
     fn folder(&self, path: &str) -> Result<PathBuf> {
         let full = self.at(path)?;
-        if full.is_dir() { Ok(full) } else { Err(Problem::new("notFolder").of(path)) }
+        if full.is_dir() { Ok(full) } else { Err(problem("notFolder").of(path)) }
     }
 
     /// Something in it that can be changed, so not all of it.
     fn item(&self, path: &str) -> Result<PathBuf> {
-        if path.is_empty() { Err(Problem::new("whole")) } else { self.at(path) }
+        if path.is_empty() { Err(problem("whole")) } else { self.at(path) }
     }
 
     fn is_paperboard(&self, path: &Path) -> bool {
@@ -274,7 +274,7 @@ impl Folder {
 
     /// One that's here, by its path.
     pub fn row(&self, path: &str) -> Result<FileRow> {
-        self.row_of(&self.item(path)?, path.into()).ok_or(Problem::new("gone"))
+        self.row_of(&self.item(path)?, path.into()).ok_or(Problem::gone())
     }
 
     /// The paths of what's in a folder, and where those are that a search looks into. It skips what it can't
@@ -323,7 +323,7 @@ impl Folder {
             for entry in fs::read_dir(full).map_err(|error| Problem::from(error).of(path))? {
                 let entry = entry?;
                 // Without it, a move would lose it
-                let name = entry.file_name().into_string().map_err(|name| Problem::new("unreadableName").of(name.to_string_lossy()))?;
+                let name = entry.file_name().into_string().map_err(|name| problem("unreadableName").of(name.to_string_lossy()))?;
                 if is_hidden(&name) {
                     continue;
                 }
@@ -353,7 +353,7 @@ impl Folder {
             let _naming = naming();
             // Where capitals don't count, only those of its own name can change
             if is_taken(&to) && to.canonicalize()? != full.canonicalize()? {
-                return Err(Problem::new("taken").of(name));
+                return Err(problem("taken").of(name));
             }
             fs::rename(full, to)?;
         }
@@ -388,15 +388,15 @@ impl Folder {
 
     fn put_in_trash(&self, path: &str, full: &Path) -> Result<String> {
         let cannot = |error: io::Error| match error.kind() {
-            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => Problem::new("noTrash"),
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => problem("noTrash"),
             // Another disk is in there
-            io::ErrorKind::CrossesDevices => Problem::new("noTrashFor").of(split(path).1),
+            io::ErrorKind::CrossesDevices => problem("noTrashFor").of(split(path).1),
             _ => error.into(),
         };
         let trash = self.root.join(TRASH);
         // A link by that name could lead anywhere
         if trash.symlink_metadata().is_ok_and(|about| !about.is_dir()) {
-            return Err(Problem::new("noTrash"));
+            return Err(problem("noTrash"));
         }
         let id = random(8)?;
         let (folder, item) = (trash.join(&id), trash.join(&id).join(ITEM));
@@ -415,7 +415,7 @@ impl Folder {
     }
 
     fn trashed(&self, id: &str) -> Result<Trashed> {
-        let gone = || Problem::new("notInTrash");
+        let gone = || problem("notInTrash");
         if id.len() != 16 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err(gone());
         }
@@ -544,7 +544,7 @@ impl Folder {
         let holds = self.paperboard.is_some()
             && !full.is_symlink()
             && full.canonicalize().is_ok_and(|real| self.paperboard.as_ref().is_some_and(|own| own.starts_with(real)));
-        if holds { Err(Problem::new("holdsPaperboard").of(full.file_name().unwrap_or_default().display())) } else { Ok(()) }
+        if holds { Err(problem("holdsPaperboard").of(full.file_name().unwrap_or_default().display())) } else { Ok(()) }
     }
 
     /// Another place's trash, or something on its way, can be in a folder. Neither is shown, so
@@ -556,7 +556,7 @@ impl Folder {
         // Drive can't have put anything in one that it can't read
         let Ok(all) = fs::read_dir(full) else { return Ok(()) };
         for entry in all.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())) {
-            let holds = |key| Err(Problem::new(key).of(full.file_name().unwrap_or_default().display()));
+            let holds = |key| Err(problem(key).of(full.file_name().unwrap_or_default().display()));
             if entry.file_name() == TRASH {
                 return holds("holdsTrash");
             }

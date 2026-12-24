@@ -27,7 +27,7 @@ use tokio::{
 use crate::{
     WORDS,
     folder::{Arrival, Folder, Piece, PieceKind, Taken, join, modified, outermost, split},
-    problem::{Problem, Result},
+    problem::{Problem, Result, problem},
     words::{Brought, FILE, TREE},
 };
 
@@ -149,12 +149,12 @@ impl Bring {
         }
         let plan = self.plan().await?;
         if let Some(own) = plan.iter().find(|own| cfg!(not(unix)) && !self.keep && matches!(own.piece.kind, PieceKind::Link(_))) {
-            return Err(say(Problem::new("noLinks").of(split(&own.piece.path).1)));
+            return Err(say(problem("noLinks").of(split(&own.piece.path).1)));
         }
         let total = plan.iter().map(|own| own.piece.size).sum();
         self.going.total.store(total, Relaxed);
         if !self.into.has_room(total).map_err(say)? {
-            return Err(say(Problem::new("noRoom")));
+            return Err(say(problem("noRoom")));
         }
         self.copy(&plan, &arrival.hidden).await?;
         let from = match (&self.from, self.keep) {
@@ -262,7 +262,7 @@ fn joined(done: Option<Result<Result<(), Why>, tokio::task::JoinError>>) -> Resu
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
-    spawn_blocking(work).await.unwrap_or_else(|error| Err(Problem::new("system").with("error", error)))
+    spawn_blocking(work).await.unwrap_or_else(|error| Err(Problem::system(error)))
 }
 
 /// All that these are, by which of them each is of.
@@ -287,7 +287,7 @@ fn known_by(mut all: Vec<(usize, Piece)>) -> String {
 /// Deletes the originals of a copy. If one changed meanwhile, they all stay where they are.
 pub fn leave(place: &Folder, paths: &[String], was: &str) -> Result<()> {
     if known_by(pieces(place, paths)?) != was {
-        return Err(Problem::new("changed"));
+        return Err(problem("changed"));
     }
     place.delete(paths)
 }
@@ -299,7 +299,7 @@ fn rename(place: &Folder, paths: &[String], into: &Folder, arrival: &mut Arrival
         let (full, name) = (place.at(path)?, split(path).1);
         place.movable(path)?;
         if arrival.hidden.canonicalize()?.starts_with(full.canonicalize()?) {
-            return Err(Problem::new("inItself").of(name));
+            return Err(problem("inItself").of(name));
         }
         let aside = arrival.hidden.join(format!("moved-{of}"));
         match fs::rename(&full, &aside) {
@@ -343,7 +343,7 @@ fn copy_here(from: &Path, to: &Path, piece: &Piece, going: &Going) -> Result<()>
     let (mut source, mut copy) = (File::open(from).map_err(of)?, File::create_new(to).map_err(of)?);
     loop {
         if going.stop.load(Relaxed) {
-            return Err(Problem::new("stopped"));
+            return Err(problem("stopped"));
         }
         let copied = io::copy(&mut source.by_ref().take(STEP), &mut copy).map_err(of)?;
         if copied == 0 {
@@ -353,7 +353,7 @@ fn copy_here(from: &Path, to: &Path, piece: &Piece, going: &Going) -> Result<()>
     }
     let about = source.metadata()?;
     if (about.len(), modified(&about)) != (piece.size, piece.modified) {
-        return Err(Problem::new("changed"));
+        return Err(problem("changed"));
     }
     copy.set_permissions(about.permissions()).map_err(of)?;
     keep_time(&copy, piece.modified);
@@ -374,7 +374,7 @@ async fn fetch(fetcher: &Fetcher, file: String, to: &Path, piece: &Piece, going:
     }
     copy.flush().await.map_err(write)?;
     if length != piece.size {
-        return Err(of(Problem::new("changed").say(lang)));
+        return Err(of(problem("changed").say(lang)));
     }
     if piece.modified > 0 {
         keep_time(&copy.into_std().await, piece.modified);

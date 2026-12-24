@@ -9,7 +9,7 @@ use paper::{FileKind, FileRow};
 
 use crate::{
     folder::{join, shown},
-    problem::{Problem, Result},
+    problem::{Problem, Result, problem},
 };
 
 pub fn at(path: &str) -> PathBuf {
@@ -48,11 +48,11 @@ pub fn linkable(path: &str, home: &Path, own: &Path) -> Result<PathBuf> {
     let name = shown(&full);
     let real = full.canonicalize().map_err(|error| Problem::from(error).of(&name))?;
     if !real.is_dir() {
-        return Err(Problem::new("notFolder").of(name));
+        return Err(problem("notFolder").of(name));
     }
     let is_in = |folder: &Path| folder.canonicalize().is_ok_and(|folder| real.starts_with(folder));
     if is_in(own) || is_in(home) {
-        return Err(Problem::new(if is_in(own) { "inDrive" } else { "inData" }).of(name));
+        return Err(problem(if is_in(own) { "inDrive" } else { "inData" }).of(name));
     }
     fs::read_dir(&real).map_err(|error| Problem::from(error).of(name))?;
     Ok(real)

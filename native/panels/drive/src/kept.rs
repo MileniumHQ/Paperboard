@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     folder::milliseconds,
-    problem::{Problem, Result},
+    problem::{Result, problem},
 };
 
 /// How many of the last ones are kept.
@@ -75,7 +75,7 @@ impl Kept {
         let all = match &mut *all {
             Some(all) => all,
             none => {
-                let read = store::load(&self.file).map_err(|error| Problem::new("keptUnreadable").with("file", self.file.display()).with("error", error))?;
+                let read = store::load(&self.file).map_err(|error| problem("keptUnreadable").with("file", self.file.display()).with("error", error))?;
                 none.insert(read.unwrap_or_default())
             }
         };

@@ -35,6 +35,15 @@
         "slow": "Nothing came for a minute, so it was stopped.",
         "changed": "It changed while it was on its way."
     },
+    // what went wrong with something on the computer
+    "errors": {
+        "gone": "It isn't there anymore.",
+        "notAllowed": "Paperboard isn't allowed to do that there.",
+        "readOnly": "That folder can only be read.",
+        "diskFull": "There isn't enough free space left on this disk.",
+        // {error} is the system's own words
+        "system": "The computer says: {error}"
+    },
     "sizes": {
         "bytes": {
             "one": "{count} byte",

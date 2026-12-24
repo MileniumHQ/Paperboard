@@ -31,7 +31,7 @@ use crate::{
     kept::{Entry, Kept, follows},
     listing::listing,
     moving::{self, Bring, From, Going},
-    problem::{Problem, Result},
+    problem::{Problem, Result, problem},
     small::{self, Small},
     words::{self, Brought, Change, Effect, HOST, Job, Kind, LIST, OWN, Place, Pulled, RECENT, SEARCH, SMALL, STARRED, State, TREE, To, What, ZIP},
     zip::zip,
@@ -143,10 +143,10 @@ fn place_of(disk: &Disk) -> String {
 /// Why a disk stays, as a problem.
 fn stays(why: Stays) -> Problem {
     match why {
-        Stays::Busy => Problem::new("diskBusy"),
-        Stays::NotOne => Problem::new("notEjectable"),
-        Stays::NoTool => Problem::new("noEjecting"),
-        Stays::Said(error) => Problem::new("system").with("error", error),
+        Stays::Busy => problem("diskBusy"),
+        Stays::NotOne => problem("notEjectable"),
+        Stays::NoTool => problem("noEjecting"),
+        Stays::Said(error) => Problem::system(error),
     }
 }
 
@@ -300,8 +300,8 @@ impl Own {
             return Ok(folder);
         }
         // Drive has only just started
-        let spot = self.spots().into_iter().find(|own| own.id == id).ok_or(Problem::new("placeGone"))?;
-        Ok(Arc::new(Folder::open(&spot.root, &self.home).map_err(|_| Problem::new("placeAway").of(spot.name))?))
+        let spot = self.spots().into_iter().find(|own| own.id == id).ok_or(problem("placeGone"))?;
+        Ok(Arc::new(Folder::open(&spot.root, &self.home).map_err(|_| problem("placeAway").of(spot.name))?))
     }
 
     /// What someone fetches: `<what>/<place>/<path>`, or a list of files from all places. `computer` is what
@@ -330,7 +330,7 @@ impl Own {
             }
             let badge = WORDS.get(&lang, "starred.badge", &[]);
             if let Some(search) = search {
-                let search = serde_json::from_str(&search).map_err(|_| say(Problem::new("gone")))?;
+                let search = serde_json::from_str(&search).map_err(|_| say(Problem::gone()))?;
                 return Ok(searching(here, search, move |rows| dress(rows, "", &stars, &badge), changed, lang.clone()));
             }
             if let Some(kept) = kept {
@@ -369,7 +369,7 @@ impl Own {
                     Source::open(&own, from, upto).await.map_err(|error| say(error.into()))
                 }
                 ZIP => {
-                    let paths = serde_json::from_str(&path).map_err(|_| say(Problem::new("gone")))?;
+                    let paths = serde_json::from_str(&path).map_err(|_| say(Problem::gone()))?;
                     Ok(zip(place, paths, lang.clone()))
                 }
                 TREE => {
@@ -379,7 +379,7 @@ impl Own {
                         let walk = spawn_blocking(move || {
                             place.pieces(&path, &mut |piece| {
                                 let line = serde_json::to_string(&piece).expect("a piece is JSON") + "\n";
-                                send.blocking_send(line).map_err(|_| Problem::new("stopped"))
+                                send.blocking_send(line).map_err(|_| problem("stopped"))
                             })
                         });
                         while let Some(line) = lines.recv().await {
@@ -388,7 +388,7 @@ impl Own {
                         walk.await.map_err(|error| error.to_string())?.map_err(|why| why.say(&lang))
                     }))
                 }
-                _ => Err(say(Problem::new("gone"))),
+                _ => Err(say(Problem::gone())),
             }
         }
     }
@@ -503,10 +503,10 @@ impl Own {
                 Ok(())
             }
             To::Eject { place } => {
-                let disk = self.disks.iter().find(|disk| place_of(disk) == place).cloned().ok_or(Problem::new("placeGone"))?;
+                let disk = self.disks.iter().find(|disk| place_of(disk) == place).cloned().ok_or(problem("placeGone"))?;
                 let on_it: Vec<_> = self.spots().into_iter().filter(|own| own.root.starts_with(&disk.root)).map(|own| own.id).collect();
                 if self.jobs.iter().any(|own| own.shown.failed.is_none() && on_it.contains(&own.shown.place)) {
-                    return Err(Problem::new("diskBusy"));
+                    return Err(problem("diskBusy"));
                 }
                 self.leaving.insert(disk.id.clone());
                 let news = self.news.clone();
@@ -581,7 +581,7 @@ impl Own {
 
     /// Which are linked can't be changed while it isn't known, or the rest would be lost.
     fn may_link(&self) -> Result<()> {
-        self.trouble.as_ref().map_or(Ok(()), |error| Err(Problem::new("placesUnreadable").with("error", error)))
+        self.trouble.as_ref().map_or(Ok(()), |error| Err(problem("placesUnreadable").with("error", error)))
     }
 
     fn keep(&mut self, linked: Vec<Linked>) -> Result<()> {
@@ -593,10 +593,10 @@ impl Own {
 
     fn link(&mut self, path: PathBuf) -> Result<Value> {
         if let Some(disk) = self.disks.iter().find(|disk| disk.root == path) {
-            return Err(Problem::new("isDisk").of(&disk.name));
+            return Err(problem("isDisk").of(&disk.name));
         }
         if self.linked.iter().any(|own| own.path == path) {
-            return Err(Problem::new("isLinked").of(name_of(&path)));
+            return Err(problem("isLinked").of(name_of(&path)));
         }
         let own = Linked { id: format!("folder-{}", random(6)?), path, rest: Map::new() };
         let id = own.id.clone();

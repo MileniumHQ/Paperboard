@@ -157,11 +157,6 @@
         "eject": "Impossible de l’éjecter"
     },
     "errors": {
-        "gone": "Il n’est plus là.",
-        "notAllowed": "Paperboard n’a pas la permission de faire cela à cet endroit.",
-        "readOnly": "Ce dossier est en lecture seule.",
-        "diskFull": "Il ne reste pas assez d’espace libre sur ce disque.",
-        "system": "L’ordinateur indique : {error}",
         "notFolder": "« {name} » n’est pas un dossier.",
         "notPath": "« {name} » n’est pas un chemin du lecteur.",
         "emptyName": "Un nom ne peut pas être vide.",

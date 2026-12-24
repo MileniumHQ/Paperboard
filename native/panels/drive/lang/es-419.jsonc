@@ -157,11 +157,6 @@
         "eject": "No se pudo expulsar"
     },
     "errors": {
-        "gone": "Ya no está ahí.",
-        "notAllowed": "Paperboard no tiene permiso para hacer eso ahí.",
-        "readOnly": "Esa carpeta es de solo lectura.",
-        "diskFull": "No queda suficiente espacio libre en este disco.",
-        "system": "La computadora dice: {error}",
         "notFolder": "“{name}” no es una carpeta.",
         "notPath": "“{name}” no es una ruta de la unidad.",
         "emptyName": "Un nombre no puede estar vacío.",
