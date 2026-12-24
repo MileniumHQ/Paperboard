@@ -1,0 +1,23 @@
+{
+    "archive": "Archivo",
+    "errors": {
+        "notFolder": "“{name}” no es una carpeta.",
+        "notPath": "“{name}” no es una ruta.",
+        "emptyName": "Un nombre no puede estar vacío.",
+        "ownName": "“{name}” no puede ser un nombre.",
+        "slashes": "Un nombre no puede contener “/” ni “\\”.",
+        "invisible": "Un nombre no puede contener caracteres de control.",
+        "longName": "Ese nombre es demasiado largo.",
+        "outside": "“{name}” lleva fuera de esta carpeta.",
+        "paperboard": "La carpeta de datos de Paperboard no se puede abrir ni cambiar aquí.",
+        "whole": "Esa es toda la carpeta.",
+        "taken": "Allí ya hay algo llamado “{name}”.",
+        "noTrash": "Este lugar no puede tener papelera.",
+        "noTrashFor": "“{name}” no puede ir a la papelera.",
+        "notInTrash": "Eso ya no está en la papelera.",
+        "holdsPaperboard": "“{name}” contiene la carpeta de datos de Paperboard.",
+        "holdsTrash": "“{name}” tiene una papelera propia. Vacíala primero.",
+        "holdsArriving": "Todavía está llegando algo a “{name}”.",
+        "unreadableName": "“{name}” tiene un nombre que no se puede leer."
+    }
+}

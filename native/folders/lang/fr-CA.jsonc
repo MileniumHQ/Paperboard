@@ -1,0 +1,23 @@
+{
+    "archive": "Archive",
+    "errors": {
+        "notFolder": "« {name} » n’est pas un dossier.",
+        "notPath": "« {name} » n’est pas un chemin.",
+        "emptyName": "Un nom ne peut pas être vide.",
+        "ownName": "« {name} » ne peut pas être un nom.",
+        "slashes": "Un nom ne peut pas contenir « / » ni « \\ ».",
+        "invisible": "Un nom ne peut pas contenir de caractères de contrôle.",
+        "longName": "Ce nom est trop long.",
+        "outside": "« {name} » mène à l’extérieur de ce dossier.",
+        "paperboard": "Le dossier de données de Paperboard ne peut pas être ouvert ni modifié ici.",
+        "whole": "C’est tout le dossier.",
+        "taken": "Quelque chose s’appelle déjà « {name} » là-bas.",
+        "noTrash": "Cet emplacement ne peut pas avoir de corbeille.",
+        "noTrashFor": "« {name} » ne peut pas aller à la corbeille.",
+        "notInTrash": "Cela n’est plus dans la corbeille.",
+        "holdsPaperboard": "« {name} » contient le dossier de données de Paperboard.",
+        "holdsTrash": "« {name} » a sa propre corbeille. Videz-la d’abord.",
+        "holdsArriving": "Quelque chose est encore en route vers « {name} ».",
+        "unreadableName": "« {name} » a un nom illisible."
+    }
+}

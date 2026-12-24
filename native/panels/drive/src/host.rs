@@ -5,12 +5,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use folders::{join, shown};
 use paper::{FileKind, FileRow};
 
-use crate::{
-    folder::{join, shown},
-    problem::{Problem, Result, problem},
-};
+use crate::problem::{Problem, Result, problem};
 
 pub fn at(path: &str) -> PathBuf {
     if cfg!(windows) { format!("{path}/").into() } else { Path::new("/").join(path) }
@@ -48,7 +46,7 @@ pub fn linkable(path: &str, home: &Path, own: &Path) -> Result<PathBuf> {
     let name = shown(&full);
     let real = full.canonicalize().map_err(|error| Problem::from(error).of(&name))?;
     if !real.is_dir() {
-        return Err(problem("notFolder").of(name));
+        return Err(folders::problem("notFolder").of(name));
     }
     let is_in = |folder: &Path| folder.canonicalize().is_ok_and(|folder| real.starts_with(folder));
     if is_in(own) || is_in(home) {

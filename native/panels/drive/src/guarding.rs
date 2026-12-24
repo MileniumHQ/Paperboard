@@ -1,4 +1,5 @@
 //! What a window shows of backups: which folders have them, how they're made, and a folder as it was.
+use folders::{short, split};
 use paper::{
     backups::{Routine, Version, Versions, kept_at},
     everywhere::{key, place_of},
@@ -8,7 +9,6 @@ use paper::{
 
 use crate::{
     WORDS,
-    folder::{short, split},
     guard::{SCHEDULED, guards, now},
     window::{Act, Computer, Dialog, Menu, Past, Window, find, icon, row},
     words::{Guarded, Guarding, Kind, Look, OLD, Seen, WAS, in_past},

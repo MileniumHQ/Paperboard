@@ -1650,10 +1650,9 @@ dependencies = [
  "brotli",
  "dirs",
  "disks",
+ "folders",
  "fs4",
- "getrandom 0.4.4",
  "jiff",
- "notify",
  "paper",
  "pictures",
  "serde",
@@ -2082,6 +2081,22 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "spin 0.9.9",
+]
+
+[[package]]
+name = "folders"
+version = "0.6.0-exp"
+dependencies = [
+ "fs4",
+ "getrandom 0.4.4",
+ "jiff",
+ "notify",
+ "paper",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "zip",
 ]
 
 [[package]]

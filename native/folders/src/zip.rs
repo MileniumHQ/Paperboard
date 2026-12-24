@@ -15,9 +15,8 @@ use tokio::{io::AsyncWriteExt, sync::mpsc, task::spawn_blocking};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
-    WORDS,
+    Problem, Result, WORDS,
     folder::{Folder, PieceKind, join, numbered, outermost, split},
-    problem::{Problem, Result},
 };
 
 /// What's packed goes on in pieces of this size.
@@ -40,7 +39,7 @@ impl Write for Out {
 pub fn zip(place: Arc<Folder>, paths: Vec<String>, lang: String) -> Source {
     let name = match paths.as_slice() {
         [path] => split(path).1.to_string(),
-        _ => WORDS.get(&lang, "files.archive", &[]),
+        _ => WORDS.get(&lang, "archive", &[]),
     };
     let info = FileInfo { name: format!("{name}.zip"), ..Default::default() };
     Source::made(info, move |mut out| async move {

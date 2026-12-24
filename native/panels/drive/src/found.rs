@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use folders::{AGAIN, Folder, Follow, join, line_of, split};
 use paper::{FileInfo, FileRow, FileRows, files::Source};
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -17,13 +18,7 @@ use tokio::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-use crate::{
-    WORDS,
-    folder::{Folder, join, split},
-    listing::{AGAIN, Follow, line_of},
-    problem::Result,
-    words::OWN,
-};
+use crate::{WORDS, problem::Result, words::OWN};
 
 /// More than anyone looks through. A search ends there and says so.
 const MOST: usize = 1000;

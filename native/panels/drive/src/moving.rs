@@ -13,6 +13,7 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
+use folders::{Arrival, Folder, Piece, PieceKind, Taken, join, modified, outermost, split};
 use paper::{
     BackupAt, BackupNews, FilesOffered,
     backups::Backups,
@@ -27,7 +28,6 @@ use tokio::{
 
 use crate::{
     WORDS,
-    folder::{Arrival, Folder, Piece, PieceKind, Taken, join, modified, outermost, split},
     problem::{Problem, Result, problem},
     words::{Brought, FILE, TREE},
 };
@@ -253,7 +253,7 @@ impl Bring {
         }
         // Another computer, or a window, says what these are called
         for own in &plan {
-            own.piece.path.split('/').try_for_each(crate::folder::check_name).map_err(|why| why.say(&self.lang))?;
+            own.piece.path.split('/').try_for_each(folders::check_name).map_err(|why| why.say(&self.lang))?;
         }
         Ok(plan)
     }

@@ -1,14 +1,12 @@
 //! What the Drives of all computers know of each other's, and ask of each other.
 use std::collections::BTreeMap;
 
+use folders::Taken;
 use paper::{BackupAt, BackupPlace, FilesOffered, backups::Versions, everywhere};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{
-    folder::Taken,
-    photos::{AlbumInfo, Sum},
-};
+use crate::photos::{AlbumInfo, Sum};
 
 /// Drive's own folder, among a computer's places.
 pub const OWN: &str = "drive";

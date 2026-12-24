@@ -1,0 +1,24 @@
+{
+    // the name of a zip of several items, before ".zip"
+    "archive": "Archive",
+    "errors": {
+        "notFolder": "“{name}” isn't a folder.",
+        "notPath": "“{name}” isn't a path.",
+        "emptyName": "A name can't be empty.",
+        "ownName": "“{name}” can't be a name.",
+        "slashes": "A name can't have “/” or “\\” in it.",
+        "invisible": "A name can't have control characters in it.",
+        "longName": "That name is too long.",
+        "outside": "“{name}” leads out of this folder.",
+        "paperboard": "Paperboard's data folder can't be opened or changed here.",
+        "whole": "That's the whole folder.",
+        "taken": "There's already something called “{name}” there.",
+        "noTrash": "This place can't keep a trash.",
+        "noTrashFor": "“{name}” can't go to the trash.",
+        "notInTrash": "That isn't in the trash anymore.",
+        "holdsPaperboard": "“{name}” holds Paperboard's data folder.",
+        "holdsTrash": "“{name}” has a trash of its own. Empty it first.",
+        "holdsArriving": "Something is still on its way into “{name}”.",
+        "unreadableName": "“{name}” has a name that can't be read."
+    }
+}

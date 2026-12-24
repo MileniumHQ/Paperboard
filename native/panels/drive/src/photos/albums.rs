@@ -1,10 +1,10 @@
 //! Making albums, and what they're called.
+use folders::short;
 use paper::*;
 
 use super::AlbumInfo;
 use crate::{
     WORDS,
-    folder::short,
     window::{Act, Window},
 };
 

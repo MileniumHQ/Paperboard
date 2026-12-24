@@ -7,6 +7,7 @@ use std::{
 };
 
 use disks::{Disk, Stays};
+use folders::{Folder, Follow, listing, outermost, random, shown, split, sweep_all, zip};
 use paper::{
     BackupPlace, FileBadge, FileInfo, FileKind, FileRow, PaperRole,
     everywhere::key,
@@ -25,12 +26,10 @@ use tokio::{
 
 use crate::{
     WORDS,
-    folder::{Folder, outermost, random, shown, split, sweep_all},
     found::{Found, Here, Titles, searching},
     guard::{self, Guard, GuardNews, guards},
     host,
     kept::{Entry, Kept, Noted, follows},
-    listing::{Follow, listing},
     moving::{self, Bring, From, Going},
     past::{self, Past},
     photos::{AlbumInfo, Marked, Photos, Sum, Which},
@@ -41,7 +40,6 @@ use crate::{
         self, Brought, COVER, Change, DRAWN, Effect, FACTS, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN, OnDisk, PHOTOS, Place, Pulled,
         RECENT, SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, WAS_ZIP, What, ZIP,
     },
-    zip::zip,
 };
 
 /// How often windows hear how far something is.

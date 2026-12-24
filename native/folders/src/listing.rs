@@ -17,7 +17,7 @@ use tokio::{
     time::{Instant, sleep, timeout},
 };
 
-use crate::problem::Result;
+use crate::Result;
 
 /// Changes come in crowds, so a folder is read again only this long after the first.
 const CROWD: Duration = Duration::from_millis(100);

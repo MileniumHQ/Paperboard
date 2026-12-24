@@ -6,13 +6,11 @@ use std::{
     sync::Arc,
 };
 
+use folders::{Folder, is_hidden, join, random};
 use paper::{BackupAt, BackupFile, FileBadge, FileKind, FileRow, PaperRole, backups::Backups, files::Why};
 use tokio::{sync::Mutex, task::spawn_blocking};
 
-use crate::{
-    WORDS,
-    folder::{Folder, is_hidden, join, random},
-};
+use crate::WORDS;
 
 /// How many times files were brought here are kept, for whoever looks at them again.
 const KEPT: usize = 8;

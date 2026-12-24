@@ -2,13 +2,10 @@
 //! photos in albums.
 use std::{collections::HashSet, path::PathBuf, sync::Arc, time::SystemTime};
 
+use folders::{Folder, milliseconds};
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    folder::{Folder, milliseconds},
-    problem::Result,
-    saved::Saved,
-};
+use crate::{problem::Result, saved::Saved};
 
 /// How many of the last ones are kept.
 const LAST: usize = 100;

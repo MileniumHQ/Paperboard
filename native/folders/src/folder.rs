@@ -16,7 +16,7 @@ use std::{
 use paper::{FileKind, FileRow};
 use serde::{Deserialize, Serialize};
 
-use crate::problem::{Problem, Result, problem};
+use crate::{Problem, Result, problem};
 
 pub const TRASH: &str = ".paperboard-trash";
 /// Around the 24 hex digits that name a hidden folder.

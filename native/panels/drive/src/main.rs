@@ -1,11 +1,9 @@
 //! The Drive panel: the files of every computer, the same in every window.
-mod folder;
 mod found;
 mod guard;
 mod guarding;
 mod host;
 mod kept;
-mod listing;
 mod moving;
 mod own;
 mod past;
@@ -15,7 +13,6 @@ mod saved;
 mod small;
 mod window;
 mod words;
-mod zip;
 
 use std::{
     cell::Cell,
@@ -27,6 +24,7 @@ use std::{
     time::SystemTime,
 };
 
+use folders::{Taken, outermost, split};
 use paper::{
     BackupAt, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FilesOffered, FilesPut, ToastVariant, ViewMessage,
     everywhere::{Asked, Asker, Everywhere, News, key, place_of},
@@ -39,7 +37,6 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::{
-    folder::{Taken, outermost, split},
     own::{Own, Ticket},
     photos::AlbumInfo,
     window::{Act, Back, Clip, Dialog, Finding, Liking, Past, Then, Window, place_in, settled},
@@ -218,7 +215,7 @@ impl Drive {
                 let to: String = if act == Act::Up { split(&folder).0.into() } else { read(value) };
                 // Where someone comes from is chosen there
                 let rest = folder.strip_prefix(&to).map(|rest| rest.trim_start_matches('/')).and_then(|rest| rest.split('/').next());
-                let from = rest.filter(|name| !name.is_empty()).map(|name| folder::join(&to, name));
+                let from = rest.filter(|name| !name.is_empty()).map(|name| folders::join(&to, name));
                 window.go(place, to, from.into_iter().collect());
             }
             Act::Open => {
@@ -359,7 +356,7 @@ impl Drive {
                 let album = match act {
                     Act::PutIn(album) => album,
                     _ if name.trim().is_empty() => return,
-                    _ => match folder::random(16) {
+                    _ => match folders::random(16) {
                         Ok(id) => AlbumInfo { id, name: name.trim().into(), changed: now(), deleted: false },
                         Err(problem) => return self.all.toast(&self.panel, view, "failed.album", problem.say(&window.lang)),
                     },
@@ -844,7 +841,7 @@ fn back(computer: String, to: To, paths: Vec<String>) -> Back {
 
 /// Milliseconds since 1970.
 fn now() -> u64 {
-    folder::milliseconds(SystemTime::now())
+    folders::milliseconds(SystemTime::now())
 }
 
 /// A view says one file, or all that are chosen.

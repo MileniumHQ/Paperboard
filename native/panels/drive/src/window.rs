@@ -5,6 +5,7 @@ use std::{
     rc::Rc,
 };
 
+use folders::{Taken, short, split};
 use paper::{
     everywhere::{self, Away, key, place_of},
     lang::size,
@@ -14,7 +15,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WORDS,
-    folder::{Taken, short, split},
     found::Search,
     photos::{AlbumInfo, Page, Section, Which},
     words::{Effect, FILE, GUARDED, Guarding, HOST, Job, Kind, LIST, Look, OLD, OWN, PHOTOS, Place, RECENT, SEARCH, STARRED, State, TRASH, To},

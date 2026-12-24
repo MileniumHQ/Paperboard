@@ -6,6 +6,7 @@ use std::{
     time::SystemTime,
 };
 
+use folders::{Folder, TRASH, milliseconds, random, split};
 use paper::{
     BackupAt, BackupNews, BackupPlace, BackupStep, BackupWant,
     backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
@@ -18,7 +19,6 @@ use tokio::{
 };
 
 use crate::{
-    folder::{Folder, TRASH, milliseconds, random, split},
     kept::under,
     own::{News, Ticket},
     problem::{Problem, Result, problem},

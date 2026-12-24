@@ -27,17 +27,14 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+use folders::{Folder, join, milliseconds, modified, split};
 use jiff::{Timestamp, tz::TimeZone};
 use paper::{FileFact, FileKind, FileRow, lang::clock, store};
 use pictures::{About, Special, Spot};
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::{sync::watch, task::spawn_blocking, time::sleep};
 
-use crate::{
-    WORDS,
-    folder::{Folder, join, milliseconds, modified, split},
-    found::Here,
-};
+use crate::{WORDS, found::Here};
 use cities::City;
 pub use made::Section;
 pub use shown::Page;
