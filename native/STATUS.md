@@ -5,7 +5,7 @@ v0.6-exp, unreleased. Last checked 2026-12-24, mostly on Linux. How it's built i
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
 a browser. Game Server sets up and runs Minecraft servers with most of v0.5's pages, and Drive has the files of every computer. Bot Creator
-runs its bots but has no pages. The Blocks panel and Cloud aren't started, but what blocks do in the panels has begun.
+runs its bots but has no pages. The Blocks panel and Cloud aren't started, but every panel does what v0.5's blocks did with it.
 
 ## Try it
 
@@ -110,8 +110,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
 - **Secrets for panels**: kept by the daemon, in v0.5's file.
 - **Blocks, underneath**: a panel says what flows and agents can do with it, in any language that can read and write JSON, and
-  Paperboard checks what it's given. The Terminal, Bot Creator and Drive have theirs, with v0.5's names, so that saved flows
-  can go on. Drive tells flows of disks and files that come and go. Nothing uses them yet but the tests.
+  Paperboard checks what it's given. The Terminal, Bot Creator, Drive and Game Server have theirs, with v0.5's names, so that
+  saved flows can go on. Drive tells flows of disks and files that come and go, Game Server of servers, players, chat and backups.
+  Tried for real through `papercrane mcp`: a script made a Paper 1.21.4 server from nothing, started it, set its options and
+  rules, let a player in, backed it up, gave it a plugin and exported its world. Flows themselves can't run yet.
 - **Bots, underneath**: bots for Discord, Telegram and Slack log in, come back after a dropped connection or a restart, have
   their slash commands, and do all that v0.5's blocks did with them. v0.5's bots and tokens are used as they are. Only
   tried with stand-ins for the three, never with a real token.
@@ -124,7 +126,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Terminal**: missing against v0.5 are saved commands and their blocks,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
 - **Game Server**: missing are every game but Minecraft (they're listed, and say so), modpacks from
-  a file or CurseForge, resource packs from a file, choosing a loader's build, crossplay, and the pages for the map and the chat. A change of software
+  a file or CurseForge, resource packs from a file, choosing a loader's build, crossplay, updates by themselves, and the pages for the map and the chat. Blocks for these are missing too. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from
@@ -142,7 +144,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same) and what Cloud lets in. Only tests and scripts have used it so far, no AI app.
 - **Problems**: what went wrong while nobody looked is kept, and blocks can read and dismiss it. Home doesn't show it on
-  the panel's tile yet, as v0.5 does. Drive and Bot Creator tell theirs; Terminal and Game Server only write them to their logs.
+  the panel's tile yet, as v0.5 does. Terminal only writes its own to its log.
 - **Paperboard's own blocks**: missing are the library, updates, and adding, removing, or turning panels on and off.
 - **The window**: the system draws its title bar, and it has no icon.
 - **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers
