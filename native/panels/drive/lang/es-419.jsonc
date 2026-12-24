@@ -66,6 +66,7 @@
         "copy": "Copiar",
         "paste": "Pegar {what}",
         "duplicate": "Duplicar",
+        "reveal": "Mostrar en la carpeta",
         "trash": "Mover a la papelera",
         "named": "“{name}”",
         "items": {
@@ -74,6 +75,31 @@
         },
         "deleteTitle": "¿Eliminar {what} definitivamente?",
         "deleteBody": "{why} Se eliminaría de inmediato, con todo lo que contiene. Esto no se puede deshacer."
+    },
+    "recents": {
+        "title": "Recientes",
+        "date": "Última apertura",
+        "empty": "No hay archivos recientes",
+        "emptyNote": "Los archivos que abras o agregues aparecen aquí."
+    },
+    "starred": {
+        "title": "Destacados",
+        "badge": "Destacado",
+        "empty": "Nada destacado",
+        "emptyNote": "Destaca archivos y carpetas para encontrarlos aquí.",
+        "add": "Agregar a Destacados",
+        "remove": "Quitar de Destacados"
+    },
+    "search": {
+        "title": "Buscar",
+        "close": "Cerrar búsqueda",
+        "in": "En",
+        "everywhere": "En todas partes",
+        "away": "Sin conexión: {computers}",
+        "searching": "Buscando…",
+        "empty": "No se encontró nada",
+        "emptyNote": "Ningún archivo ni carpeta se llama “{words}”.",
+        "more": "Hay más. Busca con más palabras o en una sola carpeta."
     },
     "trash": {
         "title": "Papelera",
@@ -113,6 +139,8 @@
         "dismiss": "Descartar"
     },
     "failed": {
+        "open": "No se pudo abrir",
+        "star": "No se pudo cambiar en Destacados",
         "make": "No se pudo crear una carpeta",
         "rename": "No se pudo renombrar",
         "trash": "No se pudo mover a la papelera",
@@ -165,6 +193,7 @@
         "diskBusy": "Algo sigue usando sus archivos. Ciérralo y vuelve a intentarlo.",
         "notEjectable": "No es un disco que esta computadora pueda expulsar.",
         "noEjecting": "Esta computadora no tiene una herramienta para expulsar discos.",
+        "keptUnreadable": "No se puede leer {file}: {error}",
         "placesUnreadable": "No se pueden leer las carpetas enlazadas: {error}"
     }
 }

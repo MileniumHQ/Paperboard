@@ -1,5 +1,5 @@
 //! What a window shows of Drive: the places of every computer, and the files in one of them.
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use paper::{
     everywhere::{self, Away, key, place_of},
@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     WORDS,
     folder::{Taken, short, split},
-    words::{Effect, FILE, HOST, Job, Kind, LIST, OWN, Place, State, TRASH, To},
+    found::Search,
+    words::{Effect, FILE, HOST, Job, Kind, LIST, OWN, Place, RECENT, SEARCH, STARRED, State, TRASH, To},
 };
 
 /// How many things can be taken back.
@@ -30,6 +31,10 @@ pub enum Act {
     Up,
     /// These have what's done in the files as the value.
     Open,
+    /// Shows the folder that it's in.
+    Reveal,
+    /// Gives them a star, or takes it from them.
+    Star(bool),
     Name,
     Trash,
     Copy,
@@ -50,6 +55,13 @@ pub enum Act {
     Sort,
     SortBy(FileSortKey),
     SortDown(bool),
+    /// Shows a field for words to search for.
+    Find,
+    /// The words are the value.
+    Words,
+    /// Whether to search everywhere, and not only in the folder that's open.
+    Everywhere(bool),
+    StopFinding,
     Menu(Menu),
     CloseMenu,
     Unlink(String),
@@ -140,9 +152,32 @@ pub enum Then {
 /// Files that were cut or copied.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clip {
-    pub place: String,
     pub files: Vec<FileRef>,
     pub cut: bool,
+}
+
+/// How someone likes Drive to look. A new window begins like the last one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Liking {
+    /// The place that's shown, `TRASH`, `RECENT` or `STARRED`. Empty until someone chooses one.
+    pub place: String,
+    pub mode: FileViewMode,
+    /// For files from many folders.
+    pub found: FileViewMode,
+}
+
+impl Default for Liking {
+    fn default() -> Self {
+        Self { place: String::new(), mode: FileViewMode::Icons, found: FileViewMode::List }
+    }
+}
+
+/// What someone searches for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Finding {
+    pub words: String,
+    pub everywhere: bool,
 }
 
 /// What takes back something that was done, on which computer.
@@ -154,18 +189,19 @@ pub struct Back {
 #[derive(Default)]
 pub struct Window {
     pub lang: String,
-    /// The place that's shown, or `TRASH`. Empty until someone chooses one.
-    pub place: String,
+    pub liking: Liking,
     /// The folder that's open in each place.
     pub folders: HashMap<String, String>,
-    pub mode: FileViewMode,
-    pub sort: FileSort,
+    /// By what they're of: `LIST`, `TRASH`, `RECENT`, `STARRED` or `SEARCH`.
+    pub sorts: HashMap<&'static str, FileSort>,
+    pub finding: Option<Finding>,
     pub chosen: Vec<String>,
     pub renaming: bool,
     pub clip: Option<Clip>,
     pub done: Vec<Back>,
     pub menu: Option<Menu>,
-    pub dialog: Option<Dialog>,
+    /// The first is shown, and the others wait for it.
+    pub dialogs: VecDeque<Dialog>,
 }
 
 pub fn icon(symbol: &str) -> PaperIcon {
@@ -180,6 +216,16 @@ fn row(gap: PaperSpacing, children: Vec<Node>) -> PaperFlex {
 pub fn place_in(list: &str) -> String {
     let (computer, rest) = place_of(list);
     key(computer, split(rest).1)
+}
+
+/// The same file by its own place, when it's from files of many.
+pub fn settled(file: FileRef) -> FileRef {
+    let (computer, rest) = place_of(&file.list);
+    if ![RECENT, STARRED, SEARCH].contains(&rest.split('/').next().unwrap_or_default()) {
+        return file;
+    }
+    let (place, path) = place_of(&file.path);
+    FileRef { list: key(computer, &format!("{LIST}/{place}")), path: path.into(), kind: file.kind }
 }
 
 /// A computer's places. One that never answered has a drive of its own too, as far as anyone knows.
@@ -231,14 +277,49 @@ impl Window {
         self.done.push(Back { computer: computer.into(), to });
     }
 
+    /// What's shown.
+    fn shows(&self) -> &'static str {
+        match self.liking.place.as_str() {
+            _ if self.is_searching() => SEARCH,
+            TRASH => TRASH,
+            RECENT => RECENT,
+            STARRED => STARRED,
+            _ => LIST,
+        }
+    }
+
+    fn is_searching(&self) -> bool {
+        self.finding.as_ref().is_some_and(|own| !own.words.trim().is_empty())
+    }
+
+    pub fn sort(&self) -> FileSort {
+        let shows = self.shows();
+        // What was there last comes first
+        let newest = FileSort { by: FileSortKey::Modified, down: true };
+        self.sorts.get(shows).copied().unwrap_or(if matches!(shows, RECENT | TRASH) { newest } else { FileSort::default() })
+    }
+
+    pub fn sort_by(&mut self, sort: FileSort) {
+        self.sorts.insert(self.shows(), sort);
+    }
+
+    /// Whether they're shown as icons or as a list, here.
+    fn mode(&self) -> FileViewMode {
+        if matches!(self.shows(), LIST | TRASH) { self.liking.mode } else { self.liking.found }
+    }
+
+    pub fn show_as(&mut self, mode: FileViewMode) {
+        *if matches!(self.shows(), LIST | TRASH) { &mut self.liking.mode } else { &mut self.liking.found } = mode;
+    }
+
     pub fn folder(&self) -> &str {
-        self.folders.get(&self.place).map(String::as_str).unwrap_or_default()
+        self.folders.get(&self.liking.place).map(String::as_str).unwrap_or_default()
     }
 
     /// Goes to a folder of a place, with these chosen.
     pub fn go(&mut self, place: String, folder: String, chosen: Vec<String>) {
         self.folders.insert(place.clone(), folder);
-        (self.place, self.chosen, self.renaming) = (place, chosen, false);
+        (self.liking.place, self.chosen, self.renaming, self.finding) = (place, chosen, false, None);
     }
 
     /// What a place is called: Drive's own folder has its computer's name when there are several.
@@ -251,13 +332,19 @@ impl Window {
     }
 
     pub fn draw(&mut self, computers: &[Computer]) -> Node {
-        // One that's gone gives way to this computer's own
-        if self.place != TRASH && find(computers, &self.place).is_none() {
-            self.place = key(&computers[0].info.id, OWN);
+        let of_all = [TRASH, RECENT, STARRED].contains(&self.liking.place.as_str());
+        if !of_all && find(computers, &self.liking.place).is_none() {
+            let (id, _) = place_of(&self.liking.place);
+            // One that hasn't said yet which places it has may have it
+            if !computers.iter().any(|own| own.info.id == id && own.away.is_some() && own.state.places.is_empty()) {
+                self.liking.place = key(&computers[0].info.id, OWN);
+            }
         }
-        let inside = match find(computers, &self.place) {
-            Some((computer, place)) => self.files(computers, computer, &place),
-            None => self.trash(computers),
+        let inside = match (self.shows(), find(computers, &self.liking.place)) {
+            (TRASH, _) => self.trash(computers),
+            (LIST, Some((computer, place))) => self.files(computers, computer, &place),
+            (LIST, None) => computers.iter().find(|own| own.info.id == place_of(&self.liking.place).0).and_then(|own| self.away(own)).unwrap_or_default(),
+            (_, shown) => self.found(computers, shown),
         };
         let mut children = nodes![PaperPanel { key: "drive".into(), menu: nodes![self.places(computers)], children: inside }];
         children.extend(self.menu(computers));
@@ -310,13 +397,17 @@ impl Window {
             places.map(|(computer, place)| item(computer, &place)).collect::<Vec<_>>()
         };
         let mut children = of(Kind::Own);
+        let of_all = |value: &str, symbol: &str, words: &str| PaperListItem {
+            value: value.into(),
+            icon: symbol.into(),
+            children: self.say(words),
+            ..Default::default()
+        };
+        children.extend(nodes![of_all(RECENT, "schedule", "recents.title"), of_all(STARRED, "star", "starred.title")]);
         let trash = PaperListItem {
-            value: TRASH.into(),
-            icon: "delete".into(),
             on_put: Action::new(Act::PutOn(TRASH.into())),
             moves: computers.iter().flat_map(|computer| places_of(computer).into_iter().map(|place| list_of(computer, &place))).collect(),
-            children: self.say("trash.title"),
-            ..Default::default()
+            ..of_all(TRASH, "delete", "trash.title")
         };
         children.push(trash.into());
         let disks = of(Kind::Disk);
@@ -339,7 +430,7 @@ impl Window {
         PaperList {
             key: "places".into(),
             variant: ListVariant::Menu,
-            value: self.place.clone(),
+            value: self.liking.place.clone(),
             scrollable: true,
             on_value_change: Action::new(Act::Show),
             children,
@@ -357,15 +448,16 @@ impl Window {
         }
     }
 
+    /// Why there are no files of a computer.
+    fn away(&self, computer: &Computer) -> Option<Vec<Node>> {
+        let (title, description) = computer.why_not(&self.lang, "Drive")?;
+        let children = nodes![PaperEmptyState { icon: "cloud_off".into(), title, description, ..Default::default() }];
+        Some(nodes![PaperFlex { key: "away".into(), grow: true, justify: Justify::Center, children, ..Default::default() }])
+    }
+
     fn files(&self, computers: &[Computer], computer: &Computer, place: &Place) -> Vec<Node> {
-        if let Some((title, message)) = computer.why_not(&self.lang, "Drive") {
-            return nodes![PaperFlex {
-                key: "away".into(),
-                grow: true,
-                justify: Justify::Center,
-                children: nodes![PaperEmptyState { icon: "cloud_off".into(), title, description: message, ..Default::default() }],
-                ..Default::default()
-            }];
+        if let Some(away) = self.away(computer) {
+            return away;
         }
         let title = self.title(computers, computer, place);
         if !place.available {
@@ -375,7 +467,7 @@ impl Window {
                 description: WORDS.get(&self.lang, "places.missingNote", &[("location", &place.location)]),
                 children: nodes![PaperButton {
                     key: "unlink".into(),
-                    on_click: Action::new(Act::Unlink(self.place.clone())),
+                    on_click: Action::new(Act::Unlink(self.liking.place.clone())),
                     children: nodes![icon("link_off"), self.say("places.unlink")],
                     ..Default::default()
                 }],
@@ -409,16 +501,16 @@ impl Window {
         };
         let new = self.tool("new", "create_new_folder", "files.newFolder", Act::New);
         let faded = self.clip.iter().filter(|clip| clip.cut).flat_map(|clip| clip.files.iter().cloned()).collect();
-        let mut children = nodes![
-            self.bar(crumbs, &list, nodes![new, upload("upload")]),
+        let mut children = vec![self.bar(crumbs, &list, nodes![new, upload("upload")])];
+        children.push(
             PaperFileView {
-                key: format!("files {}", self.place),
+                key: format!("files {}", self.liking.place),
                 label: folder.rsplit('/').next().filter(|name| !name.is_empty()).map_or(title, String::from),
                 sources: vec![key(&computer.info.id, &format!("{FILE}/{}", place.id))],
                 lists: vec![list],
                 folder: folder.into(),
-                mode: self.mode,
-                sort: self.sort,
+                mode: self.mode(),
+                sort: self.sort(),
                 faded,
                 chosen: self.chosen.clone(),
                 renaming: self.renaming,
@@ -435,13 +527,7 @@ impl Window {
                 file_menu: self.file_menu(FileKind::File, 1),
                 folder_menu: self.file_menu(FileKind::Folder, 1),
                 several_menu: self.file_menu(FileKind::File, 2),
-                file_tools: nodes![PaperButton {
-                    key: "download".into(),
-                    size: ControlSize::Small,
-                    on_click: Action::new(Act::Download),
-                    children: nodes![icon("download"), self.say("files.download")],
-                    ..Default::default()
-                }],
+                file_tools: self.file_tools(),
                 space_menu: self.space_menu(place),
                 empty: nodes![PaperEmptyState {
                     icon: "cloud_upload".into(),
@@ -451,13 +537,25 @@ impl Window {
                 }],
                 ..Default::default()
             }
-        ];
+            .into(),
+        );
         if let Some(error) = computer.state.trouble.clone().filter(|_| place.kind == Kind::Own) {
             let title = self.say("places.unreadable");
             children.insert(0, PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![error] }.into());
         }
         children.extend(self.jobs(computer, place));
         children
+    }
+
+    /// What can be done with a file that's over the page.
+    fn file_tools(&self) -> Vec<Node> {
+        nodes![PaperButton {
+            key: "download".into(),
+            size: ControlSize::Small,
+            on_click: Action::new(Act::Download),
+            children: nodes![icon("download"), self.say("files.download")],
+            ..Default::default()
+        }]
     }
 
     fn tool(&self, key: &str, symbol: &str, words: &str, act: Act) -> PaperButton {
@@ -483,19 +581,39 @@ impl Window {
             on_put: if list.is_empty() { Action::default() } else { Action::new(Act::Put) },
             list: list.into(),
         };
+        let shown = self.mode();
         let mode = |mode: FileViewMode, key: &str, symbol: &str, words: &str| {
-            let on = self.mode == mode;
+            let on = shown == mode;
             let variant = if on { PaperButtonVariant::Primary } else { PaperButtonVariant::Text };
             PaperButton { variant, pressed: Some(on), ..self.tool(key, symbol, words, Act::Mode(mode)) }
         };
         let modes = nodes![mode(FileViewMode::Icons, "icons", "grid_view", "files.icons"), mode(FileViewMode::List, "list", "view_list", "files.list")];
         let sort = self.tool("sort", "swap_vert", "files.sortBy", Act::Menu(Menu::Sort));
-        let mut children = nodes![
-            PaperFlex { direction: FlexDirection::Row, align: Align::Center, grow: true, children: nodes![way], ..Default::default() },
-            row(PaperSpacing::None, modes),
-            sort
-        ];
-        children.extend(tools);
+        let first = match &self.finding {
+            Some(finding) => nodes![
+                PaperInput {
+                    key: "search".into(),
+                    icon: "search".into(),
+                    placeholder: self.say("search.title"),
+                    value: finding.words.clone(),
+                    size: ControlSize::Small,
+                    full_width: true,
+                    auto_focus: true,
+                    on_input: Action::new(Act::Words),
+                    on_escape: Action::new(Act::StopFinding),
+                    ..Default::default()
+                },
+                self.tool("stop finding", "close", "search.close", Act::StopFinding)
+            ],
+            None => nodes![way],
+        };
+        let mut children = nodes![PaperFlex { grow: true, ..row(PaperSpacing::Half, first) }, row(PaperSpacing::None, modes), sort];
+        if self.finding.is_none() {
+            if self.shows() != TRASH {
+                children.push(self.tool("find", "search", "search.title", Act::Find).into());
+            }
+            children.extend(tools);
+        }
         PaperFlex { key: "bar".into(), padding: PaperSpacing::Half, ..row(PaperSpacing::Half, children) }.into()
     }
 
@@ -504,26 +622,43 @@ impl Window {
     }
 
     fn file_menu(&self, kind: FileKind, count: usize) -> Vec<Node> {
+        // Those from many folders stay as they are there
+        let in_folder = self.shows() == LIST;
         let mut items = Vec::new();
         if count == 1 {
             items.push(self.item(if kind == FileKind::Folder { "folder_open" } else { "visibility" }, "files.open", "Enter", Act::Open).into());
-            items.push(self.item("edit", "files.rename", "F2", Act::Rename).into());
+            items.push(match in_folder {
+                true => self.item("edit", "files.rename", "F2", Act::Rename).into(),
+                false => self.item("folder", "files.reveal", "", Act::Reveal).into(),
+            });
         }
         let download = if count == 1 && kind == FileKind::File { "files.download" } else { "files.downloadZip" };
+        let star = |on: bool, words: &str| PaperContextMenuItem { tag: STARRED.into(), untagged: on, ..self.item("star", words, "", Act::Star(on)) };
         items.extend(nodes![
             self.item("download", download, "", Act::Download),
-            PaperSeparator::default(),
-            self.item("content_cut", "files.cut", "Mod+X", Act::Cut),
-            self.item("content_copy", "files.copy", "Mod+C", Act::Copy),
-            self.item("file_copy", "files.duplicate", "Mod+D", Act::Duplicate),
-            PaperSeparator::default(),
-            PaperContextMenuItem { danger: true, ..self.item("delete", "files.trash", "Delete", Act::Trash) }
+            star(true, "starred.add"),
+            star(false, "starred.remove"),
+            PaperSeparator::default()
         ]);
+        if in_folder {
+            items.push(self.item("content_cut", "files.cut", "Mod+X", Act::Cut).into());
+        }
+        items.push(self.item("content_copy", "files.copy", "Mod+C", Act::Copy).into());
+        if in_folder {
+            items.push(self.item("file_copy", "files.duplicate", "Mod+D", Act::Duplicate).into());
+        }
+        items.extend(nodes![PaperSeparator::default(), PaperContextMenuItem { danger: true, ..self.item("delete", "files.trash", "Delete", Act::Trash) }]);
         items
+    }
+
+    fn find_item(&self) -> PaperContextMenuItem {
+        self.item("search", "search.title", "Mod+F", Act::Find)
     }
 
     fn space_menu(&self, place: &Place) -> Vec<Node> {
         let mut items = nodes![
+            self.find_item(),
+            PaperSeparator::default(),
             self.item("create_new_folder", "files.newFolder", "Mod+Shift+N", Act::New),
             PaperContextMenuItem { picks: Some(FileKind::File), ..self.item("upload", "files.uploadFiles", "", Act::Upload) },
             PaperContextMenuItem { picks: Some(FileKind::Folder), ..self.item("drive_folder_upload", "files.uploadFolder", "", Act::Upload) }
@@ -538,7 +673,7 @@ impl Window {
         }
         if self.folder().is_empty() && place.kind != Kind::Own {
             items.push(PaperSeparator::default().into());
-            items.extend(self.place_items(&self.place, place));
+            items.extend(self.place_items(&self.liking.place, place));
         }
         items
     }
@@ -549,8 +684,8 @@ impl Window {
             let children = self.place_items(id, &find(computers, id)?.1);
             return Some(PaperContextMenu { key: format!("menu of {id}"), on_close, children, ..Default::default() }.into());
         }
-        let by = |by: FileSortKey, words: &str| PaperContextMenuItem { checked: self.sort.by == by, ..self.item("", words, "", Act::SortBy(by)) };
-        let down = |down: bool, words: &str| PaperContextMenuItem { checked: self.sort.down == down, ..self.item("", words, "", Act::SortDown(down)) };
+        let by = |by: FileSortKey, words: &str| PaperContextMenuItem { checked: self.sort().by == by, ..self.item("", words, "", Act::SortBy(by)) };
+        let down = |down: bool, words: &str| PaperContextMenuItem { checked: self.sort().down == down, ..self.item("", words, "", Act::SortDown(down)) };
         let children = nodes![
             by(FileSortKey::Name, "files.sortName"),
             by(FileSortKey::Modified, "files.sortModified"),
@@ -612,6 +747,84 @@ impl Window {
             .into()
     }
 
+    /// Files from many folders of every computer: those that were opened last, those with a star, or those
+    /// that are searched for. `shown` is the place whose folder can be searched alone.
+    fn found(&self, computers: &[Computer], shown: Option<(&Computer, Place)>) -> Vec<Node> {
+        let shows = self.shows();
+        let folder = self.folder();
+        let words = self.finding.as_ref().map(|own| own.words.trim().to_string()).unwrap_or_default();
+        let only = shown.as_ref().filter(|_| self.finding.as_ref().is_some_and(|own| !own.everywhere));
+        let list = match shows {
+            SEARCH => {
+                let within = only.map(|(_, place)| (place.id.clone(), folder.to_string()));
+                format!("{SEARCH}/{}", serde_json::to_string(&Search { words: words.clone(), within }).expect("a search is JSON"))
+            }
+            other => other.into(),
+        };
+        let asked = computers.iter().filter(|own| only.is_none_or(|(computer, _)| computer.info.id == own.info.id));
+        let (away, here): (Vec<_>, Vec<_>) = asked.partition(|own| own.away.is_some());
+        let mut scope = Vec::new();
+        let quiet = |children| PaperText { preset: PaperTextPreset::Caption, color: Some(PaperColor::TextMuted), children, ..Default::default() };
+        if let Some((computer, place)) = shown.as_ref().filter(|_| shows == SEARCH) {
+            let name = if folder.is_empty() { self.title(computers, computer, place) } else { split(folder).1.into() };
+            let button = |everywhere: bool, words: String| {
+                let on = only.is_none() == everywhere;
+                PaperButton {
+                    key: if everywhere { "everywhere" } else { "only here" }.into(),
+                    size: ControlSize::Small,
+                    variant: if on { PaperButtonVariant::Primary } else { PaperButtonVariant::Text },
+                    pressed: Some(on),
+                    on_click: Action::new(Act::Everywhere(everywhere)),
+                    children: nodes![words],
+                    ..Default::default()
+                }
+            };
+            scope.extend(nodes![
+                quiet(self.say("search.in")),
+                button(true, self.say("search.everywhere")),
+                button(false, self.say_of("files.named", &short(&name)))
+            ]);
+        }
+        if !away.is_empty() {
+            let names: Vec<_> = away.iter().map(|own| own.info.name.as_str()).collect();
+            scope.push(quiet(WORDS.get(&self.lang, "search.away", &[("computers", &names.join(", "))])).into());
+        }
+        let (title, icon, empty, note) = match shows {
+            RECENT => ("recents.title", "schedule", "recents.empty", self.say("recents.emptyNote")),
+            STARRED => ("starred.title", "star", "starred.empty", self.say("starred.emptyNote")),
+            _ => ("search.title", "search_off", "search.empty", WORDS.get(&self.lang, "search.emptyNote", &[("words", &short(&words))])),
+        };
+        let mut children = vec![self.bar(vec![Crumb { value: String::new(), label: self.say(title) }], "", Vec::new())];
+        if !scope.is_empty() {
+            let padding_x = Some(PaperSpacing::Full);
+            children.push(PaperFlex { key: "scope".into(), padding: PaperSpacing::Half, padding_x, ..row(PaperSpacing::Half, scope) }.into());
+        }
+        let view = PaperFileView {
+            key: shows.into(),
+            label: self.say(title),
+            sources: here.iter().map(|own| key(&own.info.id, FILE)).collect(),
+            lists: here.iter().map(|own| key(&own.info.id, &list)).collect(),
+            mode: self.mode(),
+            sort: self.sort(),
+            flat: true,
+            date_label: if shows == RECENT { self.say("recents.date") } else { String::new() },
+            on_sort: Action::new(Act::Sort),
+            on_open: Action::new(Act::Open),
+            on_delete: Action::new(Act::Trash),
+            on_copy: Action::new(Act::Copy),
+            on_undo: Action::new(Act::Undo),
+            file_menu: self.file_menu(FileKind::File, 1),
+            folder_menu: self.file_menu(FileKind::Folder, 1),
+            several_menu: self.file_menu(FileKind::File, 2),
+            file_tools: self.file_tools(),
+            space_menu: if self.finding.is_none() { nodes![self.find_item()] } else { Vec::new() },
+            empty: nodes![PaperEmptyState { icon: icon.into(), title: self.say(empty), description: note, ..Default::default() }],
+            ..Default::default()
+        };
+        children.push(view.into());
+        children
+    }
+
     /// What was deleted, from every place of every computer.
     fn trash(&self, computers: &[Computer]) -> Vec<Node> {
         let here = computers.iter().filter(|computer| computer.away.is_none());
@@ -632,8 +845,8 @@ impl Window {
                 key: "trash".into(),
                 label: self.say("trash.title"),
                 lists: lists.collect(),
-                mode: self.mode,
-                sort: self.sort,
+                mode: self.mode(),
+                sort: self.sort(),
                 flat: true,
                 date_label: self.say("trash.deleted"),
                 on_sort: Action::new(Act::Sort),
@@ -654,9 +867,9 @@ impl Window {
 
     /// What to show first for linking a folder: the home folder of the computer whose files are shown.
     pub fn ask_link(&mut self, computers: &[Computer]) {
-        let shown = find(computers, &self.place).map(|(own, _)| own).filter(|own| own.away.is_none());
+        let shown = find(computers, &self.liking.place).map(|(own, _)| own).filter(|own| own.away.is_none());
         let at = home_of(shown.unwrap_or(&computers[0]));
-        self.dialog = Some(Dialog::Link { at, chosen: Vec::new() });
+        self.dialogs.push_back(Dialog::Link { at, chosen: Vec::new() });
     }
 
     fn link_dialog(&self, computers: &[Computer], at: &str, chosen: &[FileRef]) -> Node {
@@ -769,7 +982,7 @@ impl Window {
             ..Default::default()
         };
         let cancel = button("cancel", PaperButtonVariant::Text, "common.cancel", Act::CloseDialog);
-        let (title, words, footer) = match self.dialog.as_ref()? {
+        let (title, words, footer) = match self.dialogs.front()? {
             Dialog::Link { at, chosen } => return Some(self.link_dialog(computers, at, chosen)),
             Dialog::Taken { names, .. } => (
                 match names.as_slice() {

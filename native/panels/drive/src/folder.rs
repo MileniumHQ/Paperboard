@@ -247,26 +247,55 @@ impl Folder {
             if is_hidden(&name) || check_name(&name).is_err() {
                 continue;
             }
-            let full = entry.path();
-            let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
-            if is_link && !full.canonicalize().is_ok_and(|real| real.starts_with(&self.real)) {
-                continue;
-            }
             // It may be gone since, or not for this to see
-            let Ok(about) = full.metadata() else { continue };
-            let disabled = about.is_dir() && self.is_paperboard(&full);
-            let count = || fs::read_dir(&full).ok().map(|all| all.flatten().filter(|one| !one.file_name().to_str().is_some_and(is_hidden)).count() as u32);
-            rows.push(FileRow {
-                path: join(path, &name),
-                kind: if about.is_dir() { FileKind::Folder } else { FileKind::File },
-                size: about.is_file().then_some(about.len()),
-                count: if about.is_dir() && !disabled { count() } else { None },
-                modified: Some(modified(&about)),
-                disabled,
-                ..Default::default()
-            });
+            rows.extend(self.row_of(&entry.path(), join(path, &name)));
         }
         Ok(rows)
+    }
+
+    /// One of them. A link that leads out isn't.
+    fn row_of(&self, full: &Path, path: String) -> Option<FileRow> {
+        if full.is_symlink() && !full.canonicalize().is_ok_and(|real| real.starts_with(&self.real)) {
+            return None;
+        }
+        let about = full.metadata().ok()?;
+        let disabled = about.is_dir() && self.is_paperboard(full);
+        let count = || fs::read_dir(full).ok().map(|all| all.flatten().filter(|one| !one.file_name().to_str().is_some_and(is_hidden)).count() as u32);
+        Some(FileRow {
+            path,
+            kind: if about.is_dir() { FileKind::Folder } else { FileKind::File },
+            size: about.is_file().then_some(about.len()),
+            count: if about.is_dir() && !disabled { count() } else { None },
+            modified: Some(modified(&about)),
+            disabled,
+            ..Default::default()
+        })
+    }
+
+    /// One that's here, by its path.
+    pub fn row(&self, path: &str) -> Result<FileRow> {
+        self.row_of(&self.item(path)?, path.into()).ok_or(Problem::new("gone"))
+    }
+
+    /// The paths of what's in a folder, and where those are that a search looks into. It skips what it can't
+    /// read, and doesn't follow links.
+    pub fn names(&self, path: &str) -> Vec<(String, Option<PathBuf>)> {
+        let Some(all) = self.folder(path).ok().and_then(|folder| fs::read_dir(folder).ok()) else { return Vec::new() };
+        let mut names: Vec<_> = all
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().to_str().filter(|name| !is_hidden(name) && check_name(name).is_ok())?.to_string();
+                let inside = entry.file_type().is_ok_and(|kind| kind.is_dir()).then(|| entry.path().canonicalize().ok()).flatten();
+                Some((join(path, &name), inside.filter(|full| self.paperboard.as_ref() != Some(full))))
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// What goes by these is in the trash.
+    pub fn in_trash(&self) -> Result<Vec<String>> {
+        Ok(self.list_trash("")?.into_iter().map(|row| row.path).collect())
     }
 
     /// This, and all that's in it, each folder before what's in it. Paperboard's data isn't copied.
@@ -424,7 +453,8 @@ impl Folder {
     }
 
     /// Puts these back where they were, by a free name. Their folders are made again. Returns where they are.
-    pub fn put_back(&self, ids: &[String]) -> Result<Vec<String>> {
+    /// `back` hears of each.
+    pub fn put_back(&self, ids: &[String], back: impl Fn(&str, &str)) -> Result<Vec<String>> {
         ids.iter()
             .map(|id| {
                 let own = self.trashed(id)?;
@@ -436,8 +466,10 @@ impl Folder {
                 let name = free_name(&into, &own.name)?;
                 fs::rename(&own.item, into.join(&name))?;
                 drop(naming);
+                let path = join(folder, &name);
+                back(id, &path);
                 self.throw_away(&own.folder)?;
-                Ok(join(folder, &name))
+                Ok(path)
             })
             .collect()
     }
@@ -446,7 +478,7 @@ impl Folder {
     pub fn empty_trash(&self, ids: Option<&[String]>) -> Result<()> {
         let all: Vec<_> = match ids {
             Some(ids) => ids.into(),
-            None => self.list_trash("")?.into_iter().map(|row| row.path).collect(),
+            None => self.in_trash()?,
         };
         all.iter().try_for_each(|id| self.throw_away(&self.trashed(id)?.folder))
     }
@@ -706,10 +738,10 @@ mod tests {
         assert_eq!((ids.len(), names(&place, "").len()), (1, 0));
         // Another one took its name meanwhile
         fs::create_dir(dir.path().join("drive/a")).unwrap();
-        assert_eq!(place.put_back(&ids).unwrap(), ["a 2"]);
+        assert_eq!(place.put_back(&ids, |_, _| {}).unwrap(), ["a 2"]);
         assert_eq!(names(&place, "a 2"), ["a 2/b", "a 2/one.txt"]);
         assert!(!dir.path().join("drive").join(TRASH).exists());
-        assert!(place.put_back(&["../../home".into()]).is_err());
+        assert!(place.put_back(&["../../home".into()], |_, _| {}).is_err());
     }
 
     #[test]

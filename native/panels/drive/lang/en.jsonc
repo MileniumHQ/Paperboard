@@ -73,6 +73,7 @@
         // {what} is files.named or files.items
         "paste": "Paste {what}",
         "duplicate": "Duplicate",
+        "reveal": "Show in folder",
         "trash": "Move to Trash",
         "named": "“{name}”",
         "items": {
@@ -83,6 +84,35 @@
         "deleteTitle": "Delete {what} for good?",
         // {why} is a sentence saying why it can't go to the trash
         "deleteBody": "{why} It would be deleted right away, with everything in it. This can't be undone."
+    },
+    "recents": {
+        "title": "Recents",
+        // above dates
+        "date": "Last opened",
+        "empty": "No recent files",
+        "emptyNote": "Files you open or add show here."
+    },
+    "starred": {
+        "title": "Starred",
+        // read out for a file that has a star
+        "badge": "Starred",
+        "empty": "Nothing starred",
+        "emptyNote": "Star files and folders to find them here.",
+        "add": "Add to Starred",
+        "remove": "Remove from Starred"
+    },
+    "search": {
+        "title": "Search",
+        "close": "Close search",
+        // before the choice of search.everywhere or a folder's name
+        "in": "In",
+        "everywhere": "Everywhere",
+        // {computers} is a list of computer names
+        "away": "{computers} not connected",
+        "searching": "Searching…",
+        "empty": "Nothing found",
+        "emptyNote": "No file or folder is called “{words}”.",
+        "more": "There are more. Search with more words, or in one folder."
     },
     "trash": {
         "title": "Trash",
@@ -126,6 +156,8 @@
     },
     "failed": {
         // the title of a notice that says why
+        "open": "Couldn't open it",
+        "star": "Couldn't change its star",
         "make": "Couldn't make a folder",
         "rename": "Couldn't rename it",
         "trash": "Couldn't move it to the trash",
@@ -180,6 +212,8 @@
         "diskBusy": "Something is still using its files. Close it, then try again.",
         "notEjectable": "It isn't a disk this computer can eject.",
         "noEjecting": "This computer has no tool to eject disks with.",
+        // {file} is where it is on the computer
+        "keptUnreadable": "{file} can't be read: {error}",
         "placesUnreadable": "The linked folders can't be read: {error}"
     }
 }

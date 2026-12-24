@@ -2,13 +2,14 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, atomic::Ordering::Relaxed},
+    sync::{Arc, PoisonError, atomic::Ordering::Relaxed},
     time::{Duration, Instant},
 };
 
 use disks::{Disk, Stays};
 use paper::{
-    FileInfo,
+    FileBadge, FileInfo, FileKind, FileRow, PaperRole,
+    everywhere::key,
     files::{Fetcher, Source, Why},
     panel::Panel,
     store,
@@ -24,13 +25,15 @@ use tokio::{
 
 use crate::{
     WORDS,
-    folder::{Folder, random, shown, split, sweep_all},
+    folder::{Folder, outermost, random, shown, split, sweep_all},
+    found::{Found, Here, Titles, searching},
     host,
+    kept::{Entry, Kept, follows},
     listing::listing,
     moving::{Bring, From, Going},
     problem::{Problem, Result},
     small::{self, Small},
-    words::{self, Brought, Change, Effect, HOST, Job, Kind, LIST, OWN, Place, Pulled, SMALL, State, TREE, To, What, ZIP},
+    words::{self, Brought, Change, Effect, HOST, Job, Kind, LIST, OWN, Place, Pulled, RECENT, SEARCH, SMALL, STARRED, State, TREE, To, What, ZIP},
     zip::zip,
 };
 
@@ -54,7 +57,7 @@ pub enum News {
     Link(Ticket, String, Result<PathBuf, Why>),
     /// This place was ejected, or why it stays.
     Ejected(Ticket, String, Result<(), Why>),
-    Looked(HashMap<String, Found>, Vec<Disk>),
+    Looked(HashMap<String, Seen>, Vec<Disk>),
     Tick,
 }
 
@@ -64,7 +67,7 @@ pub enum JobNews {
 }
 
 /// How a place is now. Its folder is `None` when it isn't there.
-pub struct Found {
+pub struct Seen {
     folder: Option<Arc<Folder>>,
     free: Option<u64>,
     volume: Option<u64>,
@@ -108,7 +111,11 @@ pub struct Own {
     /// The disks that are being ejected.
     leaving: HashSet<String>,
     pulled: Pulled,
-    found: HashMap<String, Found>,
+    found: HashMap<String, Seen>,
+    /// Those that are here, for lists of files from all of them.
+    here: Here,
+    recent: Arc<Kept>,
+    stars: Arc<Kept>,
     /// It's looking now, and whether it should again right after.
     looking: Option<bool>,
     jobs: Vec<Running>,
@@ -143,6 +150,23 @@ fn stays(why: Stays) -> Problem {
     }
 }
 
+/// Adds what only Drive knows of these. They're from one place, or have theirs in their path.
+fn dress(rows: &mut [FileRow], place: &str, stars: &Kept, badge: &str) {
+    // quiet: Starred says why they can't be read
+    let starred: HashSet<String> =
+        stars.all().unwrap_or_default().into_iter().filter(|own| own.trash.is_none()).map(|own| key(&own.place, &own.path)).collect();
+    for row in rows {
+        let path = if place.is_empty() { row.path.clone() } else { key(place, &row.path) };
+        if row.size.is_some_and(|size| small::has(row.name(), size)) {
+            row.picture = format!("{SMALL}/{path}");
+        }
+        if starred.contains(&path) {
+            row.tags = vec![STARRED.into()];
+            row.badge = Some(FileBadge { icon: "star".into(), label: badge.into(), tone: Some(PaperRole::Warning) });
+        }
+    }
+}
+
 fn name_of(root: &Path) -> String {
     root.file_name().map_or_else(|| shown(root), |name| name.to_string_lossy().into_owned())
 }
@@ -172,6 +196,9 @@ impl Own {
             leaving: HashSet::new(),
             pulled: Pulled::default(),
             found: HashMap::new(),
+            here: Here::default(),
+            recent: Arc::new(Kept::or_none(data.join("recents.json"))),
+            stars: Arc::new(Kept::new(data.join("starred.json"))),
             looking: None,
             jobs: Vec::new(),
             tidied: None,
@@ -217,21 +244,23 @@ impl Own {
             self.tidied = Some(Instant::now());
         }
         let roots: Vec<_> = self.spots().into_iter().filter(|own| own.kind != Kind::Disk).map(|own| (own.id, own.root)).collect();
-        let (known, home, news) = (self.disks.clone(), self.home.clone(), self.news.clone());
+        let (known, home, news, stars) = (self.disks.clone(), self.home.clone(), self.news.clone(), self.stars.clone());
         spawn_blocking(move || {
             let disks = disks::all().unwrap_or_else(|error| {
                 eprintln!("which disks are plugged in can't be read: {error}");
                 known
             });
             let find =
-                |root: &Path| Found { folder: Folder::open(root, &home).ok().map(Arc::new), free: fs4::available_space(root).ok(), volume: volume_of(root) };
+                |root: &Path| Seen { folder: Folder::open(root, &home).ok().map(Arc::new), free: fs4::available_space(root).ok(), volume: volume_of(root) };
             let roots = roots.into_iter().chain(disks.iter().map(|disk| (place_of(disk), disk.root.clone())));
             let found: HashMap<_, _> = roots.map(|(id, root)| (id, find(&root))).collect();
-            let old: Vec<_> = if tidy { found.values().filter_map(|own| own.folder.clone()).collect() } else { Vec::new() };
+            let old: Vec<_> = if tidy { found.iter().filter_map(|(id, own)| Some((id.clone(), own.folder.clone()?))).collect() } else { Vec::new() };
             // quiet: the panel is ending
             let _ = news.send(News::Looked(found, disks));
-            for place in old {
-                if let Err(why) = place.tidy_trash() {
+            for (id, place) in old {
+                let went = place.tidy_trash();
+                follows(place.in_trash().and_then(|left| stars.left_in_trash(&id, &left)));
+                if let Err(why) = went {
                     eprintln!("what's old in the trash of {} can't be let go: {}", place.root().display(), why.say("en"));
                 }
             }
@@ -275,28 +304,49 @@ impl Own {
         Ok(Arc::new(Folder::open(&spot.root, &self.home).map_err(|_| Problem::new("placeAway").of(spot.name))?))
     }
 
-    /// What someone fetches. `<what>/<place>/<path>` Drive's own folder is called `title`, if anything.
+    /// What someone fetches: `<what>/<place>/<path>`, or a list of files from all places. `computer` is what
+    /// this one is called when there are several.
     pub fn source(
         &self,
         file: &str,
         from: u64,
         upto: Option<u64>,
         lang: String,
-        title: Option<String>,
+        computer: Option<String>,
     ) -> impl Future<Output = Result<Source, Why>> + Send + use<> {
         let mut parts = file.splitn(3, '/').map(String::from);
         let (what, place, path) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
-        let title = match self.spots().into_iter().find(|own| own.id == place && own.kind != Kind::Own) {
-            Some(spot) => spot.name,
-            None => title.unwrap_or_else(|| WORDS.get(&lang, "places.own", &[])),
-        };
-        let anywhere = file.strip_prefix(HOST).map(|path| path.trim_matches('/').to_string());
+        let titles = Titles { computer, own: WORDS.get(&lang, "places.own", &[]) };
+        let title = titles.of(&place, &self.spots().into_iter().find(|own| own.id == place).map(|own| own.name).unwrap_or_default());
+        let after = |what: &str| file.strip_prefix(what).map(|rest| rest.trim_matches('/').to_string());
+        let (anywhere, search) = (after(HOST), after(SEARCH));
+        let kept = if what == RECENT { Some(self.recent.clone()) } else { (what == STARRED).then(|| self.stars.clone()) };
         let (id, place) = (place.clone(), self.place(&place));
-        let (changed, small) = (self.changed.subscribe(), self.small.clone());
+        let (changed, small, stars, here) = (self.changed.subscribe(), self.small.clone(), self.stars.clone(), Found { here: self.here.clone(), titles });
         async move {
             let say = |why: Problem| why.say(&lang);
             if let Some(path) = anywhere {
-                return Ok(listing(host::at(&path), changed, lang.clone(), Arc::new(move || host::list(&path))));
+                return Ok(listing(Some(host::at(&path)), changed, lang.clone(), Arc::new(move || host::list(&path))));
+            }
+            let badge = WORDS.get(&lang, "starred.badge", &[]);
+            if let Some(search) = search {
+                let search = serde_json::from_str(&search).map_err(|_| say(Problem::new("gone")))?;
+                return Ok(searching(here, search, move |rows| dress(rows, "", &stars, &badge), changed, lang.clone()));
+            }
+            if let Some(kept) = kept {
+                let list = move || {
+                    let all = kept.all()?.into_iter().filter(|own| own.trash.is_none());
+                    let row = |own: Entry| here.row(&own.place, &own.path).map(|row| FileRow { modified: own.at.or(row.modified), ..row });
+                    // Only files are opened, and a folder that came in isn't one of the last
+                    let mut rows: Vec<_> = all
+                        .filter_map(|own| Some((own.at.is_some(), row(own)?)))
+                        .filter(|(opened, row)| !opened || row.kind == FileKind::File)
+                        .map(|(_, row)| row)
+                        .collect();
+                    dress(&mut rows, "", &stars, &badge);
+                    Ok(rows)
+                };
+                return Ok(listing(None, changed, lang.clone(), Arc::new(list)));
             }
             let place = place.map_err(say)?;
             match what.as_str() {
@@ -304,14 +354,12 @@ impl Own {
                     let full = place.at(&path).map_err(say)?;
                     let list = move || {
                         let mut rows = place.list(&path)?;
-                        for row in rows.iter_mut().filter(|row| row.size.is_some_and(|size| small::has(row.name(), size))) {
-                            row.picture = format!("{SMALL}/{id}/{}", row.path);
-                        }
+                        dress(&mut rows, &id, &stars, &badge);
                         Ok(rows)
                     };
-                    Ok(listing(full, changed, lang.clone(), Arc::new(list)))
+                    Ok(listing(Some(full), changed, lang.clone(), Arc::new(list)))
                 }
-                words::TRASH => Ok(listing(place.root().into(), changed, lang.clone(), Arc::new(move || place.list_trash(&title)))),
+                words::TRASH => Ok(listing(Some(place.root().into()), changed, lang.clone(), Arc::new(move || place.list_trash(&title)))),
                 words::FILE => {
                     let full = place.at(&path).map_err(say)?;
                     Source::open(&full, from, upto).await.map_err(|error| say(Problem::from(error).of(split(&path).1)))
@@ -368,20 +416,60 @@ impl Own {
             });
             Ok(())
         };
-        let asked = lang.to_string();
+        let (asked, stars) = (lang.to_string(), self.stars.clone());
         match to {
             To::Make { place, folder, name } => work(&place, Box::new(move |own| own.make(&folder, &name).map(Value::from))),
-            To::Rename { place, path, name } => work(&place, Box::new(move |own| own.rename(&path, &name).map(Value::from))),
-            To::Trash { place, paths } => work(
-                &place,
-                Box::new(move |own| match own.trash(&paths) {
-                    Err(why @ Problem { key: "noTrash" | "noTrashFor", .. }) => Ok(json!({ "cannot": why.say(&asked) })),
-                    went => went.map(Value::from),
+            To::Rename { place, path, name } => work(
+                &place.clone(),
+                Box::new(move |own| {
+                    let to = own.rename(&path, &name)?;
+                    follows(stars.moved((&place, &path), (&place, &to)));
+                    Ok(to.into())
                 }),
             ),
-            To::PutBack { place, ids } => work(&place, Box::new(move |own| own.put_back(&ids).map(Value::from))),
-            To::Empty { place, ids } => work(&place, Box::new(move |own| own.empty_trash(ids.as_deref()).map(|()| Value::Null))),
-            To::Delete { place, paths } => work(&place, Box::new(move |own| own.delete(&paths).map(|()| Value::Null))),
+            To::Trash { place, paths } => work(
+                &place.clone(),
+                Box::new(move |own| match own.trash(&paths) {
+                    Err(why @ Problem { key: "noTrash" | "noTrashFor", .. }) => Ok(json!({ "cannot": why.say(&asked) })),
+                    Err(why) => Err(why),
+                    Ok(ids) => {
+                        follows(stars.trashed(&place, &outermost(&paths).into_iter().zip(&ids).collect::<Vec<_>>()));
+                        Ok(ids.into())
+                    }
+                }),
+            ),
+            To::PutBack { place, ids } => {
+                work(&place.clone(), Box::new(move |own| own.put_back(&ids, |id, path| follows(stars.put_back(&place, id, path))).map(Value::from)))
+            }
+            To::Empty { place, ids } => work(
+                &place.clone(),
+                Box::new(move |own| {
+                    let went = own.empty_trash(ids.as_deref());
+                    follows(own.in_trash().and_then(|left| stars.left_in_trash(&place, &left)));
+                    went.map(|()| Value::Null)
+                }),
+            ),
+            To::Delete { place, paths } => work(
+                &place.clone(),
+                Box::new(move |own| {
+                    own.delete(&paths)?;
+                    follows(stars.deleted(&place, &paths));
+                    Ok(Value::Null)
+                }),
+            ),
+            To::Opened { place, path } => {
+                // It's open either way
+                if let Err(why) = self.recent.opened(&place, &[path]) {
+                    eprintln!("what was opened isn't among the recent files: {}", why.say("en"));
+                }
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::Star { place, paths, on } => {
+                self.stars.set(&place, &paths, on)?;
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
             To::End { job } => {
                 self.stop(|own| own.id == job);
                 self.did(ticket, Ok(Value::Null));
@@ -422,6 +510,7 @@ impl Own {
             }
             To::Bring { place, folder, what, taken } => {
                 let into = self.place(&place)?;
+                let source = if let What::Files { place, .. } = &what { Some(place.clone()) } else { None };
                 let (from, keep) = match what {
                     What::Files { computer, place, paths, keep } if computer == own => (From::Here { place: self.place(&place)?, paths }, keep),
                     What::Files { computer, place, paths, .. } => (From::There { computer, place, paths }, true),
@@ -442,6 +531,12 @@ impl Own {
                     (_, true) => Effect::Copy,
                     (_, false) => Effect::Move,
                 };
+                let was = match &from {
+                    From::Here { .. } => source.unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let at = place.clone();
+                let moved = Arc::new(move |from: &str, to: &str| follows(stars.moved((&was, from), (&at, to))));
                 let shown = Job { id, place, effect, name: names.first().cloned().unwrap_or_default(), count: names.len() as u32, ..Default::default() };
                 let going = Arc::new(Going::default());
                 let bring = Bring {
@@ -453,6 +548,7 @@ impl Own {
                     lang: lang.into(),
                     fetcher: self.fetcher.clone(),
                     going: going.clone(),
+                    moved,
                 };
                 let news = self.news.clone();
                 let task = tokio::spawn(async move {
@@ -522,7 +618,15 @@ impl Own {
                 // One that was stopped has been answered
                 let at = self.jobs.iter().position(|own| own.shown.id == id)?;
                 let (ticket, brought) = match went {
-                    Ok(paths) => (self.jobs.remove(at).ticket, Brought::Here(paths)),
+                    Ok(paths) => {
+                        let job = self.jobs.remove(at);
+                        if job.shown.effect == Effect::Upload
+                            && let Err(why) = self.recent.opened(&job.shown.place, &paths)
+                        {
+                            eprintln!("what came in isn't among the recent files: {}", why.say("en"));
+                        }
+                        (job.ticket, Brought::Here(paths))
+                    }
                     Err(why) => {
                         self.jobs[at].shown.failed = Some(why);
                         (self.jobs[at].ticket, Brought::Not)
@@ -546,6 +650,16 @@ impl Own {
                     }
                 }
                 (self.found, self.disks) = (found, disks);
+                let here: HashMap<_, _> =
+                    self.spots().into_iter().filter_map(|own| Some((own.id.clone(), (own.name, self.found.get(&own.id)?.folder.clone()?)))).collect();
+                let mut known = self.here.write().unwrap_or_else(PoisonError::into_inner);
+                // What's kept of a place shows and goes with it
+                let same = known.len() == here.len() && known.iter().all(|(id, (name, _))| here.get(id).is_some_and(|own| own.0 == *name));
+                *known = here;
+                drop(known);
+                if !same {
+                    self.changed.send_replace(());
+                }
                 if self.looking.take() == Some(true) {
                     self.look();
                 }

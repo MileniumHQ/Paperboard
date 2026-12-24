@@ -66,6 +66,7 @@
         "copy": "Copier",
         "paste": "Coller {what}",
         "duplicate": "Dupliquer",
+        "reveal": "Afficher dans le dossier",
         "trash": "Mettre à la corbeille",
         "named": "« {name} »",
         "items": {
@@ -74,6 +75,31 @@
         },
         "deleteTitle": "Supprimer {what} définitivement?",
         "deleteBody": "{why} La suppression serait immédiate, avec tout son contenu. Cette action est irréversible."
+    },
+    "recents": {
+        "title": "Récents",
+        "date": "Dernière ouverture",
+        "empty": "Aucun fichier récent",
+        "emptyNote": "Les fichiers que vous ouvrez ou ajoutez s’affichent ici."
+    },
+    "starred": {
+        "title": "Favoris",
+        "badge": "Favori",
+        "empty": "Aucun favori",
+        "emptyNote": "Ajoutez des fichiers et des dossiers aux favoris pour les retrouver ici.",
+        "add": "Ajouter aux favoris",
+        "remove": "Retirer des favoris"
+    },
+    "search": {
+        "title": "Rechercher",
+        "close": "Fermer la recherche",
+        "in": "Dans",
+        "everywhere": "Partout",
+        "away": "Hors ligne : {computers}",
+        "searching": "Recherche…",
+        "empty": "Aucun résultat",
+        "emptyNote": "Aucun fichier ni dossier ne s’appelle « {words} ».",
+        "more": "Il y en a d’autres. Cherchez avec plus de mots, ou dans un seul dossier."
     },
     "trash": {
         "title": "Corbeille",
@@ -113,6 +139,8 @@
         "dismiss": "Ignorer"
     },
     "failed": {
+        "open": "Impossible de l’ouvrir",
+        "star": "Impossible de modifier les favoris",
         "make": "Impossible de créer un dossier",
         "rename": "Impossible de renommer",
         "trash": "Impossible de mettre à la corbeille",
@@ -165,6 +193,7 @@
         "diskBusy": "Quelque chose utilise encore ses fichiers. Fermez-le, puis réessayez.",
         "notEjectable": "Ce n’est pas un disque que cet ordinateur peut éjecter.",
         "noEjecting": "Cet ordinateur n’a pas d’outil pour éjecter des disques.",
+        "keptUnreadable": "Impossible de lire {file} : {error}",
         "placesUnreadable": "Les dossiers liés ne peuvent pas être lus : {error}"
     }
 }

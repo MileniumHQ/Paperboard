@@ -1,6 +1,8 @@
 //! The Drive panel: the files of every computer, the same in every window.
 mod folder;
+mod found;
 mod host;
+mod kept;
 mod listing;
 mod moving;
 mod own;
@@ -12,6 +14,7 @@ mod zip;
 
 use std::{
     collections::{BTreeMap, HashMap},
+    path::PathBuf,
     process::ExitCode,
     sync::LazyLock,
 };
@@ -21,7 +24,7 @@ use paper::{
     everywhere::{Asked, Asker, Everywhere, News, key, place_of},
     lang::Strings,
     panel::{Event, Panel},
-    strings,
+    store, strings,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -30,7 +33,7 @@ use tokio::sync::mpsc;
 use crate::{
     folder::{Taken, outermost, split},
     own::{Own, Ticket},
-    window::{Act, Back, Clip, Dialog, Then, Window, place_in},
+    window::{Act, Back, Clip, Dialog, Finding, Liking, Then, Window, place_in, settled},
     words::{Brought, Change, FILE, State, TRASH, To, What, ZIP},
 };
 
@@ -46,6 +49,8 @@ struct Drive {
     last_ticket: Ticket,
     /// How many disks were pulled out of each computer, as far as the windows have heard.
     pulled: HashMap<String, u32>,
+    /// How the last window looks that someone changed.
+    liking: Liking,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -64,7 +69,12 @@ async fn run() -> std::io::Result<()> {
     let panel = Panel::connect().await?;
     let own = Own::load(&panel, news)?;
     let all = Everywhere::new(&panel, "Drive", &WORDS);
-    let mut drive = Drive { panel, own, all, windows: HashMap::new(), asked: HashMap::new(), last_ticket: 0, pulled: HashMap::new() };
+    let liking = store::load(&liking_file()).unwrap_or_else(|error| {
+        eprintln!("how Drive looked is forgotten: {error}");
+        None
+    });
+    let mut drive =
+        Drive { panel, own, all, windows: HashMap::new(), asked: HashMap::new(), last_ticket: 0, pulled: HashMap::new(), liking: liking.unwrap_or_default() };
     loop {
         tokio::select! {
             event = drive.panel.next() => match event {
@@ -93,6 +103,10 @@ fn read<T: DeserializeOwned + Default>(value: Value) -> T {
     })
 }
 
+fn liking_file() -> PathBuf {
+    Panel::data().join("liking.json")
+}
+
 fn paths(files: &[FileRef]) -> Vec<String> {
     files.iter().map(|file| file.path.clone()).collect()
 }
@@ -110,13 +124,16 @@ impl Drive {
             }
             News::Event(Event::Opened { view, lang }) => {
                 // One that was here before is as it was
-                self.windows.entry(view).or_insert_with(|| Window { lang, ..Default::default() });
+                self.windows.entry(view).or_insert_with(|| Window { lang, liking: self.liking.clone(), ..Default::default() });
             }
             News::Event(Event::Closed { view }) => drop(self.windows.remove(&view)),
             News::Event(Event::Said { view, message }) => {
                 if let ViewMessage::Act { on, value } = *message {
                     match on.read() {
-                        Ok(act) => self.act(view, act, value),
+                        Ok(act) => {
+                            self.act(view, act, value);
+                            self.keep_liking(view);
+                        }
                         Err(error) => eprintln!("not something to do here: {error}"),
                     }
                 }
@@ -150,16 +167,24 @@ impl Drive {
         }
     }
 
+    fn keep_liking(&mut self, view: u64) {
+        let Some(window) = self.windows.get(&view).filter(|own| own.liking != self.liking) else { return };
+        self.liking.clone_from(&window.liking);
+        if let Err(error) = store::save(&liking_file(), &self.liking) {
+            eprintln!("how Drive looks isn't remembered: {error}");
+        }
+    }
+
     fn act(&mut self, view: u64, act: Act, value: Value) {
         let Some(window) = self.windows.get_mut(&view) else { return };
         // Whatever is chosen in a menu closes it
         window.menu = None;
         // Once they're chosen, what's chosen is up to whoever uses the window
         (window.chosen, window.renaming) = (Vec::new(), false);
-        let (place, folder) = (window.place.clone(), window.folder().to_string());
+        let (place, folder) = (window.liking.place.clone(), window.folder().to_string());
         let (computer, id) = place_of(&place);
         match act {
-            Act::Show => window.place = read(value),
+            Act::Show => (window.liking.place, window.finding) = (read(value), None),
             Act::AskLink => window.ask_link(self.all.computers()),
             Act::Go | Act::Up => {
                 let to: String = if act == Act::Up { split(&folder).0.into() } else { read(value) };
@@ -169,10 +194,23 @@ impl Drive {
                 window.go(place, to, from.into_iter().collect());
             }
             Act::Open => {
-                if let Some(file) = first(value)
-                    && file.kind == FileKind::Folder
-                {
-                    window.go(place, file.path, Vec::new());
+                let Some(file) = first(value) else { return };
+                let place = place_in(&file.list);
+                if file.kind == FileKind::Folder {
+                    return window.go(place, file.path, Vec::new());
+                }
+                let (computer, id) = place_of(&place);
+                self.change(view, computer, "failed.open", To::Opened { place: id.into(), path: file.path }, Then::Nothing);
+            }
+            Act::Reveal => {
+                if let Some(file) = first(value) {
+                    window.go(place_in(&file.list), split(&file.path).0.into(), vec![file.path]);
+                }
+            }
+            Act::Star(on) => {
+                for (place, paths) in by_place(files(value)) {
+                    let (computer, id) = place_of(&place);
+                    self.change(view, computer, "failed.star", To::Star { place: id.into(), paths, on }, Then::Nothing);
                 }
             }
             Act::Rename => {
@@ -190,12 +228,12 @@ impl Drive {
                 let to = To::Make { place: id.into(), folder, name: window.say("files.newFolder") };
                 self.change(view, computer, "failed.make", to, Then::Made { place: place.clone() });
             }
-            Act::Trash => self.trash(view, read(value)),
-            Act::PutOn(to) if to == TRASH => self.trash(view, read::<FilesPut>(value).files),
+            Act::Trash => self.trash(view, files(value)),
+            Act::PutOn(to) if to == TRASH => self.trash(view, read::<FilesPut>(value).files.into_iter().map(settled).collect()),
             Act::Copy | Act::Cut => {
-                let files: Vec<FileRef> = read(value);
+                let files = files(value);
                 if !files.is_empty() {
-                    window.clip = Some(Clip { place, files, cut: act == Act::Cut });
+                    window.clip = Some(Clip { files, cut: act == Act::Cut });
                 }
             }
             Act::Paste => {
@@ -204,12 +242,14 @@ impl Drive {
                     if !clip.cut {
                         window.clip = Some(clip.clone());
                     }
-                    self.bring(view, &place, folder, &clip.place, paths(&clip.files), !clip.cut);
+                    for (from, paths) in by_place(clip.files) {
+                        self.bring(view, &place, folder.clone(), &from, paths, !clip.cut);
+                    }
                 }
             }
             Act::Duplicate => {
                 let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
-                for path in outermost(&paths(&read::<Vec<FileRef>>(value))) {
+                for path in outermost(&paths(&files(value))) {
                     folders.entry(split(path).0.into()).or_default().push(path.into());
                 }
                 for (folder, paths) in folders {
@@ -226,19 +266,18 @@ impl Drive {
                 if let Some(offered) = put.offered {
                     self.upload(view, &to, folder.clone(), offered);
                 }
-                if let Some(file) = put.files.first() {
-                    let from = place_in(&file.list);
-                    self.bring(view, &to, folder, &from, paths(&put.files), put.copy);
+                for (from, paths) in by_place(put.files) {
+                    self.bring(view, &to, folder.clone(), &from, paths, put.copy);
                 }
             }
             Act::Download => {
-                let files: Vec<FileRef> = read(value);
-                let file = match files.as_slice() {
-                    [] => return,
-                    [file] if file.kind == FileKind::File => format!("{FILE}/{id}/{}", file.path),
-                    _ => format!("{ZIP}/{id}/{}", json!(paths(&files))),
-                };
-                self.panel.say(view, &ViewMessage::Save { file: key(computer, &file) });
+                let files = files(value);
+                let one = files.len() == 1 && files[0].kind == FileKind::File;
+                for (place, paths) in by_place(files) {
+                    let (computer, id) = place_of(&place);
+                    let file = if one { format!("{FILE}/{id}/{}", paths[0]) } else { format!("{ZIP}/{id}/{}", json!(paths)) };
+                    self.panel.say(view, &ViewMessage::Save { file: key(computer, &file) });
+                }
             }
             Act::Undo => {
                 if let Some(Back { computer, to }) = window.done.pop() {
@@ -247,25 +286,34 @@ impl Drive {
                     }
                 }
             }
-            Act::Mode(mode) => window.mode = mode,
-            Act::Sort => window.sort = read(value),
+            Act::Mode(mode) => window.show_as(mode),
+            Act::Sort => window.sort_by(read(value)),
             Act::SortBy(by) => {
                 // The newest and the largest come first
-                window.sort =
-                    FileSort { by, down: if window.sort.by == by { window.sort.down } else { matches!(by, FileSortKey::Modified | FileSortKey::Size) } };
+                let FileSort { by: was, down } = window.sort();
+                window.sort_by(FileSort { by, down: if was == by { down } else { matches!(by, FileSortKey::Modified | FileSortKey::Size) } });
             }
-            Act::SortDown(down) => window.sort.down = down,
+            Act::SortDown(down) => window.sort_by(FileSort { down, ..window.sort() }),
+            Act::Find => window.finding = Some(Finding { words: String::new(), everywhere: true }),
+            Act::StopFinding => window.finding = None,
+            Act::Words | Act::Everywhere(_) => {
+                let Some(finding) = &mut window.finding else { return };
+                match act {
+                    Act::Everywhere(everywhere) => finding.everywhere = everywhere,
+                    _ => finding.words = read(value),
+                }
+            }
             Act::Menu(menu) => window.menu = Some(menu),
             Act::End(computer, job) => self.change(view, &computer, "failed.stop", To::End { job }, Then::Nothing),
             Act::Taken(what) => {
-                if let Some(Dialog::Taken { computer, mut to, .. }) = window.dialog.take() {
+                if let Some(Dialog::Taken { computer, mut to, .. }) = window.dialogs.pop_front() {
                     if let To::Bring { taken, .. } = &mut to {
                         *taken = Some(what);
                     }
                     self.change(view, &computer, "failed.copy", to.clone(), Then::Brought { computer: computer.clone(), to });
                 }
             }
-            Act::Delete => match window.dialog.take() {
+            Act::Delete => match window.dialogs.pop_front() {
                 Some(Dialog::Delete { place, paths, .. }) => {
                     let (computer, id) = place_of(&place);
                     self.change(view, computer, "failed.delete", To::Delete { place: id.into(), paths }, Then::Nothing);
@@ -293,7 +341,7 @@ impl Drive {
                     self.change(view, computer, "failed.putBack", To::PutBack { place: id.into(), ids }, Then::Nothing);
                 }
             }
-            Act::AskEmpty => window.dialog = Some(Dialog::Empty(if value.is_array() { read(value) } else { Vec::new() })),
+            Act::AskEmpty => window.dialogs.push_back(Dialog::Empty(if value.is_array() { read(value) } else { Vec::new() })),
             Act::Unlink(place) => {
                 let (computer, id) = place_of(&place);
                 let own = self.all.computers().iter().find(|own| own.info.id == computer).and_then(|own| own.state.places.iter().find(|own| own.id == id));
@@ -307,7 +355,7 @@ impl Drive {
                 self.change(view, computer, "failed.eject", To::Eject { place: id.into() }, then);
             }
             Act::LinkGo(_) | Act::LinkOpen | Act::LinkUp | Act::LinkChoose => {
-                let Some(Dialog::Link { at, chosen }) = &mut window.dialog else { return };
+                let Some(Dialog::Link { at, chosen }) = window.dialogs.front_mut() else { return };
                 *at = match act {
                     Act::LinkChoose => {
                         *chosen = read(value);
@@ -325,7 +373,7 @@ impl Drive {
                 chosen.clear();
             }
             Act::Link => {
-                let Some(Dialog::Link { at, chosen }) = &window.dialog else { return };
+                let Some(Dialog::Link { at, chosen }) = window.dialogs.front() else { return };
                 let (computer, here) = place_of(at);
                 let folders = if chosen.is_empty() { vec![here.to_string()] } else { paths(chosen) };
                 let computer = computer.to_string();
@@ -334,7 +382,7 @@ impl Drive {
                 }
             }
             Act::CloseMenu => {}
-            Act::CloseDialog => window.dialog = None,
+            Act::CloseDialog => drop(window.dialogs.pop_front()),
         }
     }
 
@@ -398,7 +446,7 @@ impl Drive {
                 let path: String = read(said);
                 let (computer, id) = place_of(&place);
                 window.keep(computer, vec![To::Trash { place: id.into(), paths: vec![path.clone()] }]);
-                if window.place == place {
+                if window.liking.place == place {
                     (window.chosen, window.renaming) = (vec![path], true);
                 }
             }
@@ -406,7 +454,7 @@ impl Drive {
                 let path: String = read(said);
                 let (computer, id) = place_of(&place);
                 window.keep(computer, vec![To::Rename { place: id.into(), path: path.clone(), name: was }]);
-                if window.place == place {
+                if window.liking.place == place {
                     (window.chosen, window.renaming) = (vec![path], false);
                 }
             }
@@ -417,7 +465,7 @@ impl Drive {
                 }
             }
             Then::Linked { computer } => {
-                window.dialog = None;
+                window.dialogs.retain(|own| !matches!(own, Dialog::Link { .. }));
                 window.go(key(&computer, &read::<String>(said)), String::new(), Vec::new());
             }
             Then::Unlinked { computer, name } => {
@@ -434,14 +482,14 @@ impl Drive {
                 self.panel.say(view, &ViewMessage::Toast { title, message: String::new(), variant: ToastVariant::Success });
             }
             Then::Trashed { place, paths } => match said["cannot"].as_str() {
-                Some(why) => window.dialog = Some(Dialog::Delete { place, paths, why: why.into() }),
+                Some(why) => window.dialogs.push_back(Dialog::Delete { place, paths, why: why.into() }),
                 None => {
                     let (computer, id) = place_of(&place);
                     window.keep(computer, vec![To::PutBack { place: id.into(), ids: read(said) }]);
                 }
             },
             Then::Brought { computer, to } => match serde_json::from_value(said) {
-                Ok(Brought::Taken(names)) => window.dialog = Some(Dialog::Taken { computer, to, names }),
+                Ok(Brought::Taken(names)) => window.dialogs.push_back(Dialog::Taken { computer, to, names }),
                 Ok(Brought::Here(paths)) => window.keep(&computer, back(to, paths)),
                 Ok(Brought::Not) => {}
                 Err(error) => eprintln!("not how bringing files goes: {error}"),
@@ -466,12 +514,17 @@ fn back(to: To, paths: Vec<String>) -> Vec<To> {
 }
 
 /// A view says one file, or all that are chosen.
-fn first(value: Value) -> Option<FileRef> {
-    if value.is_array() { read::<Vec<FileRef>>(value).into_iter().next() } else { Some(read(value)) }
+fn files(value: Value) -> Vec<FileRef> {
+    let files = if value.is_array() { read(value) } else { vec![read(value)] };
+    files.into_iter().map(settled).collect()
 }
 
-fn by_place(files: Vec<FileRef>) -> HashMap<String, Vec<String>> {
-    let mut all: HashMap<String, Vec<String>> = HashMap::new();
+fn first(value: Value) -> Option<FileRef> {
+    files(value).into_iter().next()
+}
+
+fn by_place(files: Vec<FileRef>) -> BTreeMap<String, Vec<String>> {
+    let mut all: BTreeMap<String, Vec<String>> = BTreeMap::new();
     files.into_iter().for_each(|file| all.entry(place_in(&file.list)).or_default().push(file.path));
     all
 }

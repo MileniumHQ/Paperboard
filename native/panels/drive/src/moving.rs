@@ -108,7 +108,11 @@ pub struct Bring {
     pub lang: String,
     pub fetcher: Fetcher,
     pub going: Arc<Going>,
+    /// Hears where each went that moved.
+    pub moved: Moved,
 }
+
+pub type Moved = Arc<dyn Fn(&str, &str) + Send + Sync>;
 
 /// How far it is, for whoever shows it.
 #[derive(Default)]
@@ -135,7 +139,8 @@ impl Bring {
         let mut arrival = blocking(move || into.receive(&folder)).await.map_err(say)?;
         if let (From::Here { place, paths }, false) = (&self.from, self.keep) {
             let (place, paths, into, taken) = (place.clone(), paths.clone(), self.into.clone(), self.taken);
-            let went = blocking(move || rename(&place, &paths, &into, &mut arrival, taken).map(|went| (went, arrival))).await.map_err(say)?;
+            let moved = self.moved.clone();
+            let went = blocking(move || rename(&place, &paths, &into, &mut arrival, taken, &moved).map(|went| (went, arrival))).await.map_err(say)?;
             match went {
                 (Some(landed), _) => return Ok(landed),
                 (None, back) => arrival = back,
@@ -152,7 +157,7 @@ impl Bring {
             (From::Here { place, .. }, false) => Some(place.clone()),
             _ => None,
         };
-        let (into, taken, lang) = (self.into.clone(), self.taken, self.lang.clone());
+        let (into, taken, lang, moved) = (self.into.clone(), self.taken, self.lang.clone(), self.moved.clone());
         let paths = match &self.from {
             From::Here { paths, .. } => paths.clone(),
             _ => Vec::new(),
@@ -168,6 +173,7 @@ impl Bring {
                     return Err(Problem::new("changed"));
                 }
                 from.delete(&paths)?;
+                outermost(&paths).into_iter().zip(&landed).for_each(|(was, to)| moved(was, to));
             }
             Ok(landed)
         })
@@ -271,7 +277,7 @@ fn pieces(place: &Folder, paths: &[String]) -> Result<Vec<(usize, Piece)>> {
 }
 
 /// Moves by name alone, which is at once. `None` when they're on another disk.
-fn rename(place: &Folder, paths: &[String], into: &Folder, arrival: &mut Arrival, taken: Taken) -> Result<Option<Vec<String>>> {
+fn rename(place: &Folder, paths: &[String], into: &Folder, arrival: &mut Arrival, taken: Taken, moved: &Moved) -> Result<Option<Vec<String>>> {
     let mut landed = Vec::new();
     for (of, path) in outermost(paths).into_iter().enumerate() {
         let (full, name) = (place.at(path)?, split(path).1);
@@ -287,7 +293,10 @@ fn rename(place: &Folder, paths: &[String], into: &Folder, arrival: &mut Arrival
             Err(error) => return Err(Problem::from(error).of(name)),
         }
         match arrival.land(into, &aside, name, taken) {
-            Ok(path) => landed.push(path),
+            Ok(to) => {
+                moved(path, &to);
+                landed.push(to);
+            }
             Err(why) => {
                 fs::rename(&aside, &full)?;
                 return Err(why);

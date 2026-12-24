@@ -1637,6 +1637,7 @@ dependencies = [
  "tempfile",
  "testkit",
  "tokio",
+ "unicode-normalization",
  "zip",
 ]
 

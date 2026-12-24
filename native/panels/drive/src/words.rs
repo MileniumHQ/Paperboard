@@ -18,6 +18,13 @@ pub const SMALL: &str = "small";
 pub const ZIP: &str = "zip";
 /// Everything in it, as lines of `Piece`, to make a copy of it.
 pub const TREE: &str = "tree";
+/// The files that were opened last or came in, of all places. In this list and the next two, the place
+/// comes before a file's path.
+pub const RECENT: &str = "recent";
+/// Those with a star.
+pub const STARRED: &str = "starred";
+/// Those that a search finds: JSON of a `Search` goes after it.
+pub const SEARCH: &str = "search";
 /// The folders in one that's anywhere on the computer, which goes right after it.
 pub const HOST: &str = "host";
 
@@ -143,6 +150,17 @@ pub enum To {
         folder: String,
         what: What,
         taken: Option<Taken>,
+    },
+    /// Someone opened these.
+    Opened {
+        place: String,
+        path: String,
+    },
+    /// Gives these a star, or takes it from them.
+    Star {
+        place: String,
+        paths: Vec<String>,
+        on: bool,
     },
     /// Stops one, or lets go of one that failed.
     End {

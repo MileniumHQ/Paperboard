@@ -228,3 +228,54 @@ async fn a_folder_is_linked_where_it_is_and_unlinked_with_its_files_left_alone()
     window.until(|own| !own.shown.to_string().contains(&place)).await;
     assert_eq!(content(work.join("plan.txt")), b"plan");
 }
+
+/// Lists what's in view on every computer, which is there under these paths.
+async fn finds(window: &mut Window, key: &str, found: [&[&str]; 2]) {
+    window.until(|own| view(own)["key"] == json!(key) && view(own)["lists"].as_array().is_some_and(|lists| lists.len() == found.len())).await;
+    for (list, paths) in view(window)["lists"].as_array().unwrap().iter().zip(found) {
+        let stream = window.fetch(&format!("{}/", list.as_str().unwrap()));
+        lists(window, stream, paths).await;
+    }
+}
+
+#[tokio::test]
+async fn files_are_found_starred_and_opened_on_every_computer() {
+    let (a, b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
+    let (mut at_a, mut at_b) = (a.window().await, b.window().await);
+    fs::create_dir_all(root(&a).join("Trip")).unwrap();
+    fs::write(root(&a).join("Trip/Beach one.txt"), "1").unwrap();
+    fs::create_dir_all(root(&b).join("Far")).unwrap();
+    fs::write(root(&b).join("Far/beach two.txt"), "2").unwrap();
+    pair(&mut at_a, &mut at_b, &b).await;
+    at_a.open();
+    go_to(&mut at_a, 1).await;
+    go_to(&mut at_a, 0).await;
+
+    at_a.act("PaperButton", |own| own["key"] == json!("find"), "onClick", Value::Null);
+    at_a.until(|own| !own.all("PaperInput").is_empty()).await;
+    at_a.act("PaperInput", |_| true, "onInput", json!("beach"));
+    finds(&mut at_a, "search", [&["drive/Trip/Beach one.txt"], &["drive/Far/beach two.txt"]]).await;
+    let found = FileRef { list: view(&at_a)["lists"][1].as_str().unwrap().into(), path: "drive/Far/beach two.txt".into(), kind: FileKind::File };
+    act(&at_a, "onOpen", &found);
+    let star = |own: &Value| own["tag"] == json!("starred") && own["untagged"] == json!(true);
+    at_a.act("PaperContextMenuItem", star, "onClick", json!([&found]));
+    at_a.act("PaperContextMenuItem", |own| own["icon"] == json!("folder"), "onClick", json!([found]));
+    at_a.until(|own| view(own)["folder"] == json!("Far") && view(own)["chosen"] == json!(["Far/beach two.txt"])).await;
+
+    let show = |window: &Window, place: &str| window.act("PaperList", |list| list["key"] == json!("places"), "onValueChange", json!(place));
+    show(&at_a, "recent");
+    finds(&mut at_a, "recent", [&[], &["drive/Far/beach two.txt"]]).await;
+    show(&at_a, "starred");
+    finds(&mut at_a, "starred", [&[], &["drive/Far/beach two.txt"]]).await;
+    // It follows its file, also when that's changed on its own computer
+    at_b.open();
+    go_to(&mut at_b, 0).await;
+    let far = FileRef { list: list(&at_b), path: "Far".into(), kind: FileKind::Folder };
+    act(&at_b, "onRename", FileNamed { file: far, name: "Away".into() });
+    finds(&mut at_a, "starred", [&[], &["drive/Away/beach two.txt"]]).await;
+
+    // A new window begins where the last one was left
+    let mut again = a.window().await;
+    again.open();
+    finds(&mut again, "starred", [&[], &["drive/Away/beach two.txt"]]).await;
+}
