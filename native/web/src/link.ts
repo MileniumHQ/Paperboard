@@ -3,6 +3,8 @@ import { createSignal } from "solid-js";
 import { bytesOf, CONTROL, jsonOf, pack, Unpacker, type Frame } from "./wire";
 
 const PROTOCOL = 1;
+/** The panel that's Paperboard's own settings. It opens from Home's corner. */
+export const SETTINGS = "settings";
 const PING = 15_000;
 /** How long the answer to a ping may take. */
 const PONG = 8_000;

@@ -18,4 +18,5 @@ tokio.workspace = true
 libc = "0.2"
 
 [dev-dependencies]
+testkit.workspace = true
 tempfile = "3"

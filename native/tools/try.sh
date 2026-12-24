@@ -2,6 +2,7 @@
 # Builds and opens the app, or its page in a browser with `web`. It keeps its data in a folder of its
 # own, away from an installed Paperboard: PAPERBOARD_DIR, or native/target/try.
 set -euo pipefail
+shopt -s nullglob
 cd "$(dirname "$0")/.."
 export PAPERBOARD_DIR="${PAPERBOARD_DIR:-$PWD/target/try}" PAPERBOARD_WEB="$PWD/web/dist"
 cargo build --release --workspace
@@ -9,7 +10,7 @@ out="$PWD/target/release"
 for panel in panels/*/; do
     folder="$out/panels/$(sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' "$panel/manifest.json")"
     mkdir -p "$folder" "$PAPERBOARD_DIR"
-    cp "$panel/manifest.json" "$panel/icon.png" "$folder/"
+    cp "$panel/manifest.json" "$panel"/*.png "$folder/"
     ln -sf "$out/$(basename "$panel")" "$folder/"
 done
 if [ "${1:-}" != web ]; then exec "$out/paperboard"; fi

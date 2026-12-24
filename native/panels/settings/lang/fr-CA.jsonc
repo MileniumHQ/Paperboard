@@ -1,0 +1,56 @@
+{
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "computers": "Ordinateurs",
+    "showCode": "Afficher le code",
+    "add": "Ajouter un ordinateur",
+    "changeName": "Changer le nom",
+    "remove": "Retirer",
+    "state": {
+        "this": "Cet ordinateur",
+        "connected": "Connecté",
+        "connecting": "Connexion…",
+        "unavailable": "Indisponible",
+        "line": "{state} - {address}"
+    },
+    "code": {
+        "title": "Ajouter cet ordinateur",
+        "getting": "Obtention d’un code…",
+        "hint": "Sur l’autre ordinateur, ouvrez les paramètres, choisissez Ajouter un ordinateur et entrez ce code avec l’adresse {address}. Il expire dans 10 minutes.",
+        "hintNoAddress": "Cet ordinateur n’est pas sur un réseau. Connectez-le au même que votre autre ordinateur.",
+        "entered": "Le code a été entré. En attente de l’autre ordinateur…",
+        "ended": "Le code de jumelage a expiré",
+        "endedHint": "Affichez-en un nouveau pour ajouter un ordinateur."
+    },
+    "adding": {
+        "hint": "Sur l’autre ordinateur, ouvrez les paramètres et choisissez Afficher le code.",
+        "address": "Adresse de l’ordinateur",
+        "code": "Code de jumelage",
+        "add": "Ajouter",
+        "manyTitle": "Ajouter {count} ordinateurs?",
+        "manyBody": {
+            "one": "{name} est déjà jumelé à un autre. Ils se jumellent tous à vos ordinateurs et peuvent s’utiliser entre eux comme vous le faites.",
+            "other": "{name} est déjà jumelé à d’autres. Ils se jumellent tous à vos ordinateurs et peuvent s’utiliser entre eux comme vous le faites.",
+            "many": "{name} est déjà jumelé à d’autres. Ils se jumellent tous à vos ordinateurs et peuvent s’utiliser entre eux comme vous le faites."
+        },
+        "addAll": "Tout ajouter",
+        "added": "Ordinateur ajouté",
+        "bothWays": "{name} et cet ordinateur peuvent communiquer entre eux.",
+        "oneWay": "Vous pouvez utiliser {name} d’ici, mais il n’a pas pu joindre cet ordinateur. Un pare-feu ou un routeur est peut-être en cause."
+    },
+    "rename": {
+        "name": "Nom",
+        "save": "Enregistrer",
+        "tooLong": "Le nom d’un ordinateur peut compter au plus {max} caractères."
+    },
+    "removing": {
+        "title": "Retirer {name}?",
+        "body": "Voulez-vous vraiment retirer {name}? Il ne pourra plus communiquer avec vos autres ordinateurs, et inversement. Ses panneaux conservent leurs données.",
+        "remove": "Retirer l’ordinateur"
+    },
+    "failed": {
+        "code": "Impossible d’afficher un code",
+        "rename": "Impossible de renommer cet ordinateur",
+        "remove": "Impossible de retirer cet ordinateur"
+    }
+}

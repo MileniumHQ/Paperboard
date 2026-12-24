@@ -10,6 +10,9 @@ static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
 pub const PROTOCOL: u32 = 1;
 
+/// The panel that's Paperboard's own settings: it may change the group, and opens from Home's corner.
+pub const SETTINGS: &str = "settings";
+
 /// Between a program and the daemon.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -165,6 +168,9 @@ pub struct ComputerInfo {
     pub name: String,
     /// A Material Symbol.
     pub icon: String,
+    /// Where it's reached, or where others on this network reach it when it's this one. Empty when
+    /// that isn't known.
+    pub address: String,
     /// Whether it answered last time, or why not.
     pub online: bool,
     pub trouble: Option<Trouble>,
@@ -241,7 +247,7 @@ pub enum Trouble {
 impl Trouble {
     /// For a person who reads this language.
     pub fn say(&self, lang: &str) -> String {
-        let say = |key: &str, seconds: u32| WORDS.get(lang, &format!("trouble.{key}"), &[("seconds", &seconds)]);
+        let say = |key: &str, seconds: u32| WORDS.get(lang, &format!("trouble.{key}"), &[("count", &seconds)]);
         match self {
             Self::Unreachable { .. } => say("unreachable", 0),
             Self::WrongCode { wait } => say("wrongCode", *wait),

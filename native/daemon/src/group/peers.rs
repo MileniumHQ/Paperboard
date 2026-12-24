@@ -140,7 +140,7 @@ impl Peers {
 
     pub fn own(&self) -> ComputerInfo {
         let group = self.0.group.borrow();
-        ComputerInfo { id: group.id(), name: group.name(), icon: group.icon(), online: true, trouble: None }
+        ComputerInfo { id: group.id(), name: group.name(), icon: group.icon(), address: address().unwrap_or_default(), online: true, trouble: None }
     }
 
     pub fn others(&self) -> Vec<ComputerInfo> {
@@ -149,7 +149,8 @@ impl Peers {
             let went = calls.get(&other.cert.print).and_then(|standing| standing.went.as_ref());
             // One that answers, whatever it says, is there
             let online = went.is_some_and(|went| !matches!(went, Err(Trouble::Unreachable { .. })));
-            ComputerInfo { id: other.id(), name: other.name, icon: other.icon, online, trouble: went.and_then(|went| went.clone().err()) }
+            let address = other.places.first().map(|(host, _)| host.clone()).unwrap_or_default();
+            ComputerInfo { id: other.id(), name: other.name, icon: other.icon, address, online, trouble: went.and_then(|went| went.clone().err()) }
         };
         let mut others: Vec<ComputerInfo> = self.0.group.borrow().others().into_iter().map(info).collect();
         others.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));

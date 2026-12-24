@@ -1,5 +1,6 @@
 {
     "version": "Version {version}",
+    "settings": "Paramètres",
     "back": "Retour",
     "failed": {
         "title": "Impossible de démarrer Paperboard",

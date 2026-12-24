@@ -18,6 +18,20 @@
     text-align: center;
 }
 
+.home footer {
+    position: relative;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--paper-control-size-small);
+}
+
+.home footer button {
+    position: absolute;
+    right: 0;
+}
+
 .logo svg {
     display: block;
     width: calc(var(--paper-uigap) * 20);
@@ -52,6 +66,19 @@
     font: 700 var(--paper-text-size-4) var(--paper-font-family);
     white-space: nowrap;
     cursor: pointer;
+}
+
+.status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+}
+
+.dot {
+    flex: none;
+    width: var(--paper-uigap-half);
+    height: var(--paper-uigap-half);
+    border-radius: 50%;
 }
 
 .panel img {

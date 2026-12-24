@@ -1,0 +1,56 @@
+{
+    "cancel": "Cancel",
+    "close": "Close",
+    "computers": "Computers",
+    "showCode": "Show Code",
+    "add": "Add Computer",
+    "changeName": "Change Name",
+    "remove": "Remove",
+    // under a computer's name
+    "state": {
+        "this": "This computer",
+        "connected": "Connected",
+        "connecting": "Connecting…",
+        "unavailable": "Unavailable",
+        "line": "{state} - {address}"
+    },
+    "code": {
+        "title": "Add This Computer",
+        "getting": "Getting a code…",
+        "hint": "On the other computer, open Settings, choose Add Computer, and enter this code with the address {address}. It ends in 10 minutes.",
+        "hintNoAddress": "This computer isn't on a network. Connect it to the one your other computer is on.",
+        "entered": "The code was entered. Waiting for the other computer…",
+        "ended": "The pairing code ended",
+        "endedHint": "Show a new one to add a computer."
+    },
+    "adding": {
+        "hint": "On the other computer, open Settings and choose Show Code.",
+        "address": "Computer address",
+        "code": "Pairing code",
+        "add": "Add",
+        "manyTitle": "Add {count} Computers?",
+        "manyBody": {
+            "one": "{name} is already paired with another. They all pair with your computers, and can use each other as you can.",
+            "other": "{name} is already paired with others. They all pair with your computers, and can use each other as you can."
+        },
+        "addAll": "Add All",
+        "added": "Computer added",
+        "bothWays": "{name} and this computer can reach each other.",
+        "oneWay": "You can use {name} from here, but it couldn't reach this computer. A firewall or router may be in the way."
+    },
+    "rename": {
+        "name": "Name",
+        "save": "Save",
+        "tooLong": "A computer name can be at most {max} characters."
+    },
+    "removing": {
+        "title": "Remove {name}?",
+        "body": "Are you sure you want to remove {name}? It and all of your other computers stop reaching each other. Its panels keep their data.",
+        "remove": "Remove Computer"
+    },
+    "failed": {
+        "code": "Couldn't show a code",
+        "rename": "Couldn't rename this computer",
+        "remove": "Couldn't remove this computer"
+    }
+}

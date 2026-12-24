@@ -9,8 +9,8 @@ use std::{
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, ToastVariant, ViewMessage, lang::Strings,
-    nodes, strings,
+    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, SETTINGS, ToastVariant, ViewMessage,
+    lang::Strings, nodes, strings,
 };
 use paperui::{self as ui, Out, PaperView, Theme, icon, mix, tint};
 use serde::{Deserialize, Serialize};
@@ -227,8 +227,9 @@ impl Shell {
                         // The last two are for panels' own lines
                         Loss::Stopped | Loss::Closed | Loss::Away { .. } => ("lost.stopped", String::new()),
                     };
-                    let name = self.panels.iter().find(|panel| panel.id == open.panel).map_or(&open.panel, |panel| &panel.name);
-                    let title = WORDS.get(&self.lang, key, &[("panel", name)]);
+                    let panel = open.panel.clone();
+                    let name = self.name_of(&panel);
+                    let title = WORDS.get(&self.lang, key, &[("panel", &name)]);
                     self.notify("error", title, detail, Some(Act::Reopen), cx);
                 }
             }
@@ -316,6 +317,15 @@ impl Shell {
         cx.notify();
     }
 
+    fn name_of(&self, panel: &str) -> SharedString {
+        match self.panels.iter().find(|own| own.id == panel) {
+            // It's a part of Paperboard, so it's called what the button that opens it is
+            _ if panel == SETTINGS => self.say("settings").into(),
+            Some(own) => own.name.clone().into(),
+            None => panel.to_string().into(),
+        }
+    }
+
     fn picture(&self, panel: &PanelInfo, size: f32) -> AnyElement {
         match self.icons.get(&panel.icon) {
             Some(picture) => img(picture.clone()).size(px(size)).flex_none().into_any_element(),
@@ -328,7 +338,7 @@ impl Shell {
         let ink = format!("#{:06x}", u32::from(theme.text) >> 8);
         let logo = Arc::new(Image::from_bytes(ImageFormat::Svg, LOGO.replace("currentColor", &ink).into_bytes()));
         let width = ui::UIGAP * 20.;
-        let tiles = self.panels.iter().map(|panel| {
+        let tiles = self.panels.iter().filter(|panel| panel.id != SETTINGS).map(|panel| {
             let id = panel.id.clone();
             div()
                 .id(SharedString::from(&panel.id))
@@ -350,6 +360,29 @@ impl Shell {
                 .on_click(cx.listener(move |shell, _, _, cx| shell.open(id.clone(), cx)))
         });
         let version = env!("CARGO_PKG_VERSION").replacen(".0-", "-", 1);
+        let settings = self.panels.iter().any(|panel| panel.id == SETTINGS).then(|| {
+            div()
+                .id("settings")
+                .role(Role::Button)
+                .aria_label(self.say("settings"))
+                .absolute()
+                .right(px(ui::UIGAP_HALF))
+                .flex()
+                .items_center()
+                .gap(px(ui::UIGAP_ONEFOURTH))
+                .h(px(ui::CONTROL_SIZE_TINY))
+                .px(px(ui::UIGAP_THREEFOURTHS))
+                .rounded(px(ui::BORDER_RADIUS_HALF))
+                .font_family(ui::FONT_ROUNDED)
+                .font_weight(FontWeight::MEDIUM)
+                .cursor_pointer()
+                .tab_index(0)
+                .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
+                .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
+                .child(icon("settings", ui::ICON_SIZE_SMALL))
+                .child(self.say("settings"))
+                .on_click(cx.listener(|shell, _, _, cx| shell.open(SETTINGS.into(), cx)))
+        });
         let foot = div().absolute().bottom(px(ui::UIGAP_HALF)).left_0().right_0().h(px(ui::CONTROL_SIZE_SMALL)).flex().items_center().justify_center();
         div()
             .relative()
@@ -362,12 +395,20 @@ impl Shell {
                 div().flex().flex_wrap().justify_center().gap_x(px(ui::UIGAP)).gap_y(px(ui::UIGAP_DOUBLE)).max_w(px(ui::SIZE_PANEL_LARGE)).children(tiles),
             ))
             .child(div().flex_none().h(px(ui::UIGAP_QUADRUPLE)))
-            .child(foot.text_size(px(ui::TEXT_SIZE_2)).text_color(theme.text_subtle).child(WORDS.get(&self.lang, "version", &[("version", &version)])))
+            .child(
+                foot.text_size(px(ui::TEXT_SIZE_2))
+                    .text_color(theme.text_subtle)
+                    .child(WORDS.get(&self.lang, "version", &[("version", &version)]))
+                    .children(settings),
+            )
     }
 
     fn draw_bar(&self, open: &Open, cx: &mut Context<Self>) -> Div {
         let theme = Theme::now(cx);
-        let panel = self.panels.iter().find(|panel| panel.id == open.panel);
+        let picture = match self.panels.iter().find(|panel| panel.id == open.panel) {
+            _ if open.panel == SETTINGS => Some(icon("settings", ui::ICON_SIZE_SMALL).into_any_element()),
+            panel => panel.map(|panel| self.picture(panel, ui::ICON_SIZE_SMALL)),
+        };
         let back = div()
             .id("back")
             .role(Role::Button)
@@ -395,8 +436,8 @@ impl Shell {
             .border_b_1()
             .border_color(theme.border)
             .child(back)
-            .children(panel.map(|panel| self.picture(panel, ui::ICON_SIZE_SMALL)))
-            .children(panel.map(|panel| div().text_size(px(ui::TEXT_SIZE_2)).font_weight(FontWeight::BOLD).child(SharedString::from(&panel.name))))
+            .children(picture)
+            .child(div().text_size(px(ui::TEXT_SIZE_2)).font_weight(FontWeight::BOLD).child(self.name_of(&open.panel)))
     }
 
     fn draw_toasts(&self, cx: &mut Context<Self>) -> Div {

@@ -1,8 +1,16 @@
 {
     "trouble": {
         "unreachable": "Impossible de le joindre. Assurez-vous qu’il est allumé et sur ce réseau.",
-        "wrongCode": "Ce code n’est pas le bon. Attendez {seconds} secondes avant de réessayer.",
-        "wait": "Attendez {seconds} secondes avant de réessayer.",
+        "wrongCode": {
+            "one": "Ce code n’est pas le bon. Attendez {count} seconde avant de réessayer.",
+            "other": "Ce code n’est pas le bon. Attendez {count} secondes avant de réessayer.",
+            "many": "Ce code n’est pas le bon. Attendez {count} de secondes avant de réessayer."
+        },
+        "wait": {
+            "one": "Attendez {count} seconde avant de réessayer.",
+            "other": "Attendez {count} secondes avant de réessayer.",
+            "many": "Attendez {count} de secondes avant de réessayer."
+        },
         "tooManyGuesses": "Trop de codes incorrects. Affichez-en un nouveau sur cet ordinateur.",
         "noCode": "Cet ordinateur n’affiche aucun code, ou plus maintenant. Affichez-en un nouveau là-bas.",
         "noAddress": "Ce n’est pas l’adresse d’un ordinateur.",

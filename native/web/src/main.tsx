@@ -17,7 +17,7 @@ import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { render } from "solid-js/web";
 import logo from "../../app/assets/logo.svg?raw";
-import { connect, type Control, type Loss, type PanelInfo } from "./link";
+import { connect, SETTINGS, type Control, type Loss, type PanelInfo } from "./link";
 import { tidy, type Node } from "./tree";
 import { View, ViewRoot } from "./view";
 import { bytesOf, CONTROL, jsonOf, pack, packStream, STREAM, streamOf, VIEW, type Frame } from "./wire";
@@ -102,21 +102,27 @@ function Shell() {
         link.send(pack(CONTROL, 0, bytesOf(JSON.stringify({ is: "openView", view: id, panel: panel.id, lang }))));
     }
 
+    function tellClosed() {
+        const now = open();
+        if (now && !lost()) link.say({ is: "closeView", view: now.id });
+    }
+
     function close() {
         const now = open();
         if (!now) return;
-        if (!lost()) link.say({ is: "closeView", view: now.id });
+        tellClosed();
         now.view.dispose();
         setOpen();
         setShown("root", undefined);
     }
 
     // A closed page isn't waited for; one the browser only put aside comes back
-    const leave = (event: PageTransitionEvent) => event.persisted || close();
+    const leave = (event: PageTransitionEvent) => event.persisted || tellClosed();
     addEventListener("pagehide", leave);
     onCleanup(() => removeEventListener("pagehide", leave));
 
-    const icon = (panel: PanelInfo) => <Show when={icons[panel.icon]}>{(picture) => <img src={picture()} alt="" />}</Show>;
+    const nameOf = (panel: PanelInfo) => (panel.id === SETTINGS ? say("app", "settings") : panel.name);
+    const icon = (panel: PanelInfo) => panel.id === SETTINGS ? <PaperIcon symbol="settings" /> : <Show when={icons[panel.icon]}>{(picture) => <img src={picture()} alt="" />}</Show>;
     const detail = (why: Loss) => (why.is === "failed" ? why.detail : undefined);
     const waiting = <PaperLoader loaderStatus="indeterminate" size="large" centered delay={400} />;
     return (
@@ -143,7 +149,7 @@ function Shell() {
                             </PaperButton>
                             {icon(open.panel)}
                             <PaperText size={2} weight={700}>
-                                {open.panel.name}
+                                {nameOf(open.panel)}
                             </PaperText>
                             <Show when={link.state() === "away"}>
                                 <PaperBadge variant="warning">{say("app", "reconnecting")}</PaperBadge>
@@ -159,7 +165,7 @@ function Shell() {
                         >
                             {(why) => (
                                 <PaperFlex flex center>
-                                    <PaperEmptyState icon="error" title={say("app", `lost.${why().is}`, { panel: open.panel.name })} description={detail(why())}>
+                                    <PaperEmptyState icon="error" title={say("app", `lost.${why().is}`, { panel: nameOf(open.panel) })} description={detail(why())}>
                                         <PaperButton variant="primary" onClick={() => show(open.panel)}>
                                             {say("app", "tryAgain")}
                                         </PaperButton>
@@ -178,7 +184,7 @@ function Shell() {
             <main class="home">
                 <div class="logo" innerHTML={logo} />
                 <div class="panels">
-                    <For each={panels()}>
+                    <For each={panels().filter((panel) => panel.id !== SETTINGS)}>
                         {(panel) => (
                             <button type="button" class="panel" onClick={() => show(panel)}>
                                 {icon(panel)}
@@ -187,9 +193,19 @@ function Shell() {
                         )}
                     </For>
                 </div>
-                <Show when={link.state() === "away"} fallback={<PaperText size={2} color="text-subtle">{say("app", "version", { version: version() })}</PaperText>}>
-                    <PaperBadge variant="warning">{say("app", "reconnecting")}</PaperBadge>
-                </Show>
+                <footer>
+                    <Show when={link.state() === "away"} fallback={<PaperText size={2} color="text-subtle">{say("app", "version", { version: version() })}</PaperText>}>
+                        <PaperBadge variant="warning">{say("app", "reconnecting")}</PaperBadge>
+                    </Show>
+                    <Show when={panels().find((panel) => panel.id === SETTINGS)}>
+                        {(settings) => (
+                            <PaperButton size="tiny" variant="text" onClick={() => show(settings())}>
+                                <PaperIcon symbol="settings" />
+                                {say("app", "settings")}
+                            </PaperButton>
+                        )}
+                    </Show>
+                </footer>
             </main>
         );
     }

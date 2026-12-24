@@ -46,7 +46,7 @@ components! {
     PaperFlex, PaperCard, PaperSeparator, PaperText, PaperIcon, PaperBadge, PaperLoader,
     PaperEmptyState, PaperButton, PaperToggle, PaperInput, PaperList, PaperListItem,
     PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuHeader,
-    PaperTerminal, PaperQuote,
+    PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader,
 }
 
 impl From<&str> for Node {
@@ -113,6 +113,17 @@ props! {
         /// Takes the room its siblings leave.
         grow: bool,
         scrollable: bool,
+        children: Vec<Node>,
+    }
+    /// What a view holds that's read from top to bottom: a column in its middle, which scrolls.
+    PaperPage {
+        key: String,
+        children: Vec<Node>,
+    }
+    /// Over a list or a card. Its children stand at its end.
+    PaperSectionHeader {
+        icon: String,
+        title: String,
         children: Vec<Node>,
     }
     PaperCard {
@@ -238,6 +249,8 @@ props! {
         loader_status: Option<LoaderStatus>,
         title: String,
         description: String,
+        /// A dot in this color before the description. New in this version: v0.5's app drew its own.
+        status: Option<PaperRole>,
         disabled: bool,
         on_click: Action,
         /// Shows a close button.

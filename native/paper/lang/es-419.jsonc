@@ -1,8 +1,16 @@
 {
     "trouble": {
         "unreachable": "No se puede conectar con ella. Asegúrate de que esté encendida y en esta red.",
-        "wrongCode": "Ese código no es correcto. Espera {seconds} segundos antes de volver a intentarlo.",
-        "wait": "Espera {seconds} segundos antes de volver a intentarlo.",
+        "wrongCode": {
+            "one": "Ese código no es correcto. Espera {count} segundo antes de volver a intentarlo.",
+            "other": "Ese código no es correcto. Espera {count} segundos antes de volver a intentarlo.",
+            "many": "Ese código no es correcto. Espera {count} de segundos antes de volver a intentarlo."
+        },
+        "wait": {
+            "one": "Espera {count} segundo antes de volver a intentarlo.",
+            "other": "Espera {count} segundos antes de volver a intentarlo.",
+            "many": "Espera {count} de segundos antes de volver a intentarlo."
+        },
         "tooManyGuesses": "Demasiados códigos incorrectos. Muestra uno nuevo en esa computadora.",
         "noCode": "Esa computadora no muestra ningún código, o ya no. Muestra uno nuevo allí.",
         "noAddress": "Esa no es la dirección de una computadora.",

@@ -68,6 +68,7 @@ fn holds(node: &Node, wanted: &impl Fn(&Node) -> bool) -> bool {
     let children = match node {
         Node::PaperFlex(own) => &own.children,
         Node::PaperCard(own) => &own.children,
+        Node::PaperPage(own) => &own.children,
         _ => return wanted(node),
     };
     children.iter().any(|child| holds(child, wanted))
@@ -133,9 +134,22 @@ fn shadow(y: f32, blur: f32, spread: f32, color: impl Into<Hsla>) -> BoxShadow {
     BoxShadow { color: color.into(), offset: point(px(0.), px(y)), blur_radius: px(blur), spread_radius: px(spread), inset: false }
 }
 
-/// A glyph of the icon font, in the color of the text around it.
+/// A symbol someone may have picked: a glyph of the icon font by its name, in the color of the text
+/// around it, or `emoji:` or `monogram:` with what to show.
 pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
-    div().flex_none().font_family(FONT_ICONS).font_weight(FontWeight::NORMAL).text_size(px(size)).line_height(px(size)).child(symbol.into())
+    let symbol: SharedString = symbol.into();
+    let own = div().flex_none().line_height(px(size));
+    let stand_in = |text: &str, share: f32| {
+        let own = div().flex_none().flex().items_center().justify_center().size(px(size)).line_height(px(size));
+        own.text_size(px(size * share)).whitespace_nowrap().child(SharedString::from(text.to_string()))
+    };
+    if let Some(emoji) = symbol.strip_prefix("emoji:") {
+        stand_in(emoji, 0.76)
+    } else if let Some(letters) = symbol.strip_prefix("monogram:") {
+        stand_in(letters, 0.56).font_family(FONT_ROUNDED).font_weight(FontWeight::BOLD)
+    } else {
+        own.font_family(FONT_ICONS).font_weight(FontWeight::NORMAL).text_size(px(size)).child(symbol)
+    }
 }
 
 /// The words shown while the pointer rests on something.
@@ -227,6 +241,8 @@ impl Pen<'_, '_> {
             Node::PaperBadge(badge) => self.badge(badge),
             Node::PaperLoader(own) => self.loader(own, at),
             Node::PaperQuote(quote) => self.quote(quote, at),
+            Node::PaperPage(page) => self.page(page, at),
+            Node::PaperSectionHeader(header) => self.section_header(header, at),
             Node::PaperEmptyState(state) => self.empty_state(state, at),
             Node::PaperButton(button) => self.button(button, at),
             Node::PaperToggle(toggle) => self.toggle(toggle, at),
@@ -281,6 +297,32 @@ impl Pen<'_, '_> {
             .when(flex.grow, |own| own.flex_1().min_w_0().min_h_0())
             .when_some(scroll, |own, scroll| own.track_scroll(&scroll).overflow_y_scroll())
             .children(children)
+            .into_any_element()
+    }
+
+    fn page(&mut self, page: &PaperPage, at: Place) -> AnyElement {
+        let children = self.nodes(&page.children, at);
+        let scroll = self.scroll(at);
+        let column = div().flex().flex_col().flex_none().w_full().max_w(px(t::PAGE_WIDTH)).p(px(t::UIGAP_DOUBLE)).gap(px(t::UIGAP)).children(children);
+        div().id(at.id()).flex().flex_col().items_center().flex_1().min_h_0().track_scroll(&scroll).overflow_y_scroll().child(column).into_any_element()
+    }
+
+    fn section_header(&mut self, header: &PaperSectionHeader, at: Place) -> AnyElement {
+        let actions = self.nodes(&header.children, at);
+        let theme = self.theme;
+        let (size, weight) = preset(PaperTextPreset::Heading);
+        let title = div().min_w_0().truncate().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight));
+        div()
+            .flex()
+            .flex_none()
+            .w_full()
+            .items_center()
+            .gap(px(t::UIGAP_HALF))
+            .pl(px(t::UIGAP))
+            .text_color(theme.text_subtle)
+            .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_MEDIUM)))
+            .child(div().flex_1().min_w_0().flex().child(title.child(SharedString::from(&header.title))))
+            .children(actions)
             .into_any_element()
     }
 
@@ -689,6 +731,10 @@ impl Pen<'_, '_> {
         let theme = self.theme;
         let (menu, across) = (list.variant == ListVariant::Menu, list.direction == Direction::Horizontal);
         let selected = !list.value.is_empty() && list.value == item.value;
+        // The card's corners aren't cut from what's in it
+        let is_own = |node: Option<&Node>| matches!(node, Some(Node::PaperListItem(own)) if own.value == item.value);
+        let (first, last) = (is_own(list.children.first()), is_own(list.children.last()));
+        let corner = px(t::BORDER_RADIUS - 1.);
         let actions = self.nodes(&item.actions, at.child("actions"));
         let glyph = match (menu, list.compact) {
             (true, _) => t::ICON_SIZE_MEDIUM,
@@ -743,8 +789,13 @@ impl Pen<'_, '_> {
                     .rounded(px(t::BORDER_RADIUS))
                     .when(selected, |own| own.bg(tint(theme.primary, 0.12)).text_color(theme.primary_ink))
                     .when(!selected, |own| own.text_color(theme.text_subtle)),
-                false => own.bg(theme.surface_raised).border_color(theme.border).map(|own| if across { own.border_r_1() } else { own.border_b_1() }),
+                false => own
+                    .bg(theme.surface_raised)
+                    .border_color(theme.border)
+                    .map(|own| if across { own.border_r_1() } else { own.when(!(list.standalone && last), |own| own.border_b_1()) }),
             })
+            .when(list.standalone && first, |own| own.rounded_t(corner))
+            .when(list.standalone && last, |own| own.rounded_b(corner))
             .when(item.disabled, |own| own.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
             .when(selected && !menu, |own| {
                 let bar = div().absolute().bg(theme.primary);
@@ -768,12 +819,17 @@ impl Pen<'_, '_> {
                             .child(words.clone()),
                     )
                     .when(!item.description.is_empty(), |own| {
+                        let dot = |role| div().flex_none().size(px(t::UIGAP_HALF)).rounded_full().bg(theme.role(role));
                         own.child(
                             div()
+                                .flex()
+                                .items_center()
+                                .gap(px(t::UIGAP_HALF))
+                                .children(item.status.map(dot))
                                 .text_size(px(t::TEXT_SIZE_1))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_subtle)
-                                .child(SharedString::from(&item.description)),
+                                .child(div().min_w_0().child(SharedString::from(&item.description))),
                         )
                     }),
             )

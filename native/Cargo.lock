@@ -5478,6 +5478,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "settings"
+version = "0.6.0-exp"
+dependencies = [
+ "paper",
+ "serde",
+ "serde_json",
+ "testkit",
+ "tokio",
+]
+
+[[package]]
 name = "sha1"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5957,6 +5968,17 @@ dependencies = [
  "libc",
  "paper",
  "serde",
+ "serde_json",
+ "tempfile",
+ "testkit",
+ "tokio",
+]
+
+[[package]]
+name = "testkit"
+version = "0.6.0-exp"
+dependencies = [
+ "paper",
  "serde_json",
  "tempfile",
  "tokio",

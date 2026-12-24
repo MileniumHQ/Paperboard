@@ -1,5 +1,6 @@
 {
     "version": "Version {version}",
+    "settings": "Settings",
     "back": "Back",
     "failed": {
         "title": "Paperboard couldn't start",

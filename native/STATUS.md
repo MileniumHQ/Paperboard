@@ -3,8 +3,8 @@
 v0.6-exp, unreleased. Last checked 2026-12-23, on Linux only. How it's built is in
 [docs/design.md](docs/design.md).
 
-**In short:** one path works from end to end, in a native window and in a browser: Home, and the
-Terminal panel. The other four panels, other computers and Cloud aren't started.
+**In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
+a browser. The other four panels and Cloud aren't started.
 
 ## Try it
 
@@ -31,14 +31,19 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
   shell that's busy, and v0.5's tabs and settings read from where they are.
+- **Other computers**: adding one by its address and code, naming and removing them in Settings, and
+  one Terminal with the tabs of all of them. It pairs with v0.5 computers, but their panels can't be
+  used from here.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
 - English, Spanish and French.
 
 ## Partly
 
-- **Terminal**: missing against v0.5 are saved commands, Blocks bindings, tabs from other computers,
+- **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
+- **Settings**: only its Computers page. Against v0.5, that one is missing computers found nearby,
+  choosing an icon, what a computer is and which ports it uses, and setting one up over SSH.
 - **The window**: the system draws its title bar, and it has no icon.
 - **Phones**: the page fits, but a split stays side by side.
 - **Toasts**: no time line, and they don't wait while the pointer is on them.
@@ -47,10 +52,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 ## Missing
 
 - Drive, Blocks, Bot Creator and Game Server
-- Other computers: TLS, pairing, sharing Home and settings; Cloud and its relay
+- Sharing Home and settings between computers; Cloud and its relay
+- Telling v0.5 computers which panels are here
 - Keeping programs that don't have a terminal, such as game servers. Shells have it
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
-- Settings, themes, the library, installing and updating panels, widgets on Home
+- Settings' other pages, themes, the library, installing and updating panels, widgets on Home
 - Backups, secrets, the CLI's other commands, running as a service
 - Noticing that a v0.5 daemon has the data folder open
 - Windows: the daemon only has Unix sockets
@@ -62,9 +68,13 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Browsers other than Chrome, and real phones
 - Shells other than bash
 - Input methods for Chinese, Japanese and Korean, and screen readers
+- Two real machines, three over a real network, and networks with IPv6 only. Pairing was tried between
+  programs on one computer, and with a real v0.5 daemon in a network of their own
 - Opening a link from the native terminal, and the app and a browser on one shell at once
 
 ## Measured
+
+Before other computers were added; not measured again since.
 
 Release build, Linux, a virtual 1440×900 desktop. Memory is PSS, which counts shared pages once.
 

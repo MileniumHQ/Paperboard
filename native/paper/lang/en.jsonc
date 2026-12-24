@@ -2,8 +2,14 @@
     // why something with another computer didn't work
     "trouble": {
         "unreachable": "It can't be reached. Make sure it's on and on this network.",
-        "wrongCode": "That code isn't right. Wait {seconds} seconds before the next try.",
-        "wait": "Wait {seconds} seconds before the next try.",
+        "wrongCode": {
+            "one": "That code isn't right. Wait {count} second before the next try.",
+            "other": "That code isn't right. Wait {count} seconds before the next try."
+        },
+        "wait": {
+            "one": "Wait {count} second before the next try.",
+            "other": "Wait {count} seconds before the next try."
+        },
         "tooManyGuesses": "Too many wrong codes. Show a new one on that computer.",
         "noCode": "That computer shows no code, or not anymore. Show a new one there.",
         "noAddress": "That isn't a computer's address.",

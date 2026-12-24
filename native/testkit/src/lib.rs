@@ -1,0 +1,194 @@
+//! Computers with Papercrane and one panel on them, and a test as their windows.
+#![cfg(unix)]
+use std::{
+    collections::HashMap,
+    fs,
+    io::Write,
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
+    process::{Child, Command},
+    time::Duration,
+};
+
+use paper::{
+    Action, Control, Frame, FrameKind, Loss, PROTOCOL, ViewMessage,
+    keep::Ask,
+    link::{self, Reader, Sender},
+    place,
+};
+use serde_json::Value;
+use tempfile::TempDir;
+use tokio::time::{sleep, timeout};
+
+/// Its folder is also the home of whoever uses it, under its own name.
+pub struct Computer {
+    pub dir: TempDir,
+    name: String,
+    /// The panel's ID.
+    panel: String,
+    daemon: Child,
+}
+
+impl Drop for Computer {
+    fn drop(&mut self) {
+        self.stop();
+        for shell in fs::read_dir(self.dir.path().join("keep").join(&self.panel)).into_iter().flatten().flatten() {
+            let mut end = Vec::new();
+            Frame::json(FrameKind::Control, 0, &Ask::End { within: 0 }).append_to(&mut end);
+            // quiet: it may have ended a moment ago
+            let _ = UnixStream::connect(shell.path().join("s")).and_then(|mut to| to.write_all(&end));
+        }
+    }
+}
+
+impl Computer {
+    /// `program` is the panel's: `env!("CARGO_BIN_EXE_<name>")`.
+    pub fn start(name: &str, panel: &str, program: &str) -> Self {
+        // It's another package's, so testing a panel alone wouldn't build it
+        assert!(Command::new(env!("CARGO")).args(["build", "-q", "-p", "daemon"]).status().unwrap().success());
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("panels").join(panel);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("manifest.json"), format!(r#"{{"id":"{panel}","name":"Panel","version":"1.0.0","program":"run"}}"#)).unwrap();
+        fs::copy(program, folder.join("run")).unwrap();
+        fs::create_dir_all(dir.path().join("local")).unwrap();
+        fs::write(dir.path().join("local/network.json"), r#"{"port":0}"#).unwrap();
+        fs::create_dir(dir.path().join(name)).unwrap();
+        Self { daemon: run(dir.path(), name), dir, name: name.into(), panel: panel.into() }
+    }
+
+    pub fn home(&self) -> PathBuf {
+        self.dir.path().join(&self.name)
+    }
+
+    /// Papercrane starts again, after `stop`.
+    pub fn again(&mut self) {
+        self.daemon = run(self.dir.path(), &self.name);
+    }
+
+    pub fn stop(&mut self) {
+        // quiet: a test may have ended it already
+        let _ = self.daemon.kill();
+        let _ = self.daemon.wait();
+    }
+
+    /// Where the others reach it, once it shows a code.
+    pub fn address(&self) -> String {
+        let network: Value = serde_json::from_slice(&fs::read(self.dir.path().join("local/network.json")).unwrap()).unwrap();
+        format!("127.0.0.1:{}", network["port"])
+    }
+
+    pub async fn window(&self) -> Window {
+        let socket = place::socket(self.dir.path());
+        let (sender, reader) = loop {
+            match link::connect(&socket).await {
+                Ok(link) => break link,
+                Err(_) => sleep(Duration::from_millis(10)).await,
+            }
+        };
+        sender.send(Frame::json(FrameKind::Control, 0, &Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() }));
+        let mut window =
+            Window { sender, reader, view: 0, panel: self.panel.clone(), news: Vec::new(), shown: Value::Null, printed: HashMap::new(), toasts: Vec::new() };
+        window.view = window.hear(|news| if let Control::Welcome { views, .. } = news { Some(*views) } else { None }).await;
+        window
+    }
+}
+
+/// An app with one window.
+pub struct Window {
+    pub sender: Sender,
+    reader: Reader,
+    pub view: u64,
+    panel: String,
+    /// What it heard since `hear` last found something.
+    pub news: Vec<Control>,
+    /// The components, as they are on the wire.
+    pub shown: Value,
+    /// By stream, since its screen last began anew.
+    pub printed: HashMap<u32, String>,
+    pub toasts: Vec<String>,
+}
+
+impl Window {
+    pub fn control(&self, message: &Control) {
+        self.sender.send(Frame::json(FrameKind::Control, 0, message));
+    }
+
+    pub async fn hear<T>(&mut self, wanted: impl Fn(&Control) -> Option<T>) -> T {
+        self.until(|own| own.news.iter().any(|news| wanted(news).is_some())).await;
+        let place = self.news.iter().position(|news| wanted(news).is_some()).unwrap();
+        wanted(&self.news.drain(..=place).next_back().unwrap()).unwrap()
+    }
+
+    pub async fn until(&mut self, done: impl Fn(&Self) -> bool) {
+        let all = async {
+            while !done(self) {
+                let frame = self.reader.next().await.unwrap().expect("the daemon ended");
+                match frame.kind {
+                    FrameKind::Control => {
+                        let news = frame.read_json().unwrap();
+                        assert!(!matches!(news, Control::ViewLost { why: Loss::Stopped, .. }), "the panel stopped");
+                        self.news.push(news);
+                    }
+                    FrameKind::Stream => {
+                        let (stream, bytes) = frame.read_stream().unwrap();
+                        self.printed.entry(stream).or_default().push_str(&String::from_utf8_lossy(bytes));
+                        self.say(&ViewMessage::Drawn { stream, bytes: bytes.len() as u64 });
+                    }
+                    FrameKind::View => match frame.read_json().unwrap() {
+                        ViewMessage::Show { root } => self.shown = serde_json::to_value(root).unwrap(),
+                        ViewMessage::Screen { stream, past: true, .. } => drop(self.printed.remove(&stream)),
+                        ViewMessage::Toast { title, message, .. } => self.toasts.push(format!("{title}: {message}")),
+                        _ => {}
+                    },
+                }
+            }
+        };
+        if timeout(Duration::from_secs(20), all).await.is_err() {
+            let last: Vec<String> = self.printed.values().map(|text| text.chars().rev().take(300).collect::<Vec<_>>().into_iter().rev().collect()).collect();
+            panic!("waited too long. Shown: {:#}\nPrinted last: {last:?}\nToasts: {:?}", self.shown, self.toasts);
+        }
+    }
+
+    pub fn say(&self, message: &ViewMessage) {
+        self.sender.send(Frame::json(FrameKind::View, self.view, message));
+    }
+
+    pub fn open(&self) {
+        self.control(&Control::OpenView { view: self.view, panel: self.panel.clone(), computer: String::new(), lang: "en".into() });
+    }
+
+    /// The components with this name, wherever they are.
+    pub fn all(&self, name: &str) -> Vec<Value> {
+        fn look(node: &Value, name: &str, found: &mut Vec<Value>) {
+            match node {
+                Value::Array(nodes) => nodes.iter().for_each(|node| look(node, name, found)),
+                Value::Object(fields) => fields.iter().for_each(|(key, value)| {
+                    found.extend((key == name).then(|| value.clone()));
+                    look(value, name, found);
+                }),
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        look(&self.shown, name, &mut found);
+        found
+    }
+
+    /// Uses the first of the components with this name that's the one meant.
+    pub fn act(&self, component: &str, found: impl Fn(&Value) -> bool, handler: &str, value: Value) {
+        let all = self.all(component);
+        let on = &all.iter().find(|props| found(props)).unwrap_or_else(|| panic!("no such {component} in {:#}", self.shown))[handler];
+        self.say(&ViewMessage::Act { on: Action::new(on), value });
+    }
+}
+
+fn run(dir: &Path, name: &str) -> Child {
+    Command::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/debug/papercrane"))
+        .env("PAPERBOARD_DIR", dir)
+        .env("PAPERBOARD_PANELS", dir.join("panels"))
+        .env("HOME", dir.join(name))
+        .env("SHELL", "/bin/bash")
+        .spawn()
+        .unwrap()
+}

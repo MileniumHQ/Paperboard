@@ -16,10 +16,13 @@ import {
     PaperListLabel,
     PaperLoader,
     PaperModal,
+    PaperPage,
     PaperQuote,
+    PaperSectionHeader,
     PaperSeparator,
     PaperText,
     PaperToggle,
+    getVarCss,
     pasteText,
     showError,
 } from "@mileniumhq/paperui";
@@ -184,6 +187,18 @@ const PARTS: Record<string, Part> = {
             <Children of={props.node.children} />
         </PaperQuote>
     ),
+    PaperPage: (props) => (
+        <PaperFlex flex minHeight={0} scrollable>
+            <PaperPage>
+                <Children of={props.node.children} />
+            </PaperPage>
+        </PaperFlex>
+    ),
+    PaperSectionHeader: (props) => (
+        <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title}>
+            <Children of={props.node.children} />
+        </PaperSectionHeader>
+    ),
     PaperEmptyState: (props) => (
         <PaperEmptyState icon={props.node.icon} title={props.node.title} description={some(props.node.description)}>
             <Children of={props.node.children} />
@@ -275,7 +290,12 @@ const PARTS: Record<string, Part> = {
                 flex={props.node.flex || undefined}
                 reorderable={props.node.onReorder !== null}
                 onReorder={(order) => view.act(props.node.onReorder, order)}
-                onItemClosed={(value) => view.act(props.node.children.find((item: Node) => item.value === value)?.onClosed ?? null)}
+                onItemClosed={
+                    // With one, PaperList puts a close button on every item
+                    props.node.children.some((item: Node) => item.onClosed != null)
+                        ? (value) => view.act(props.node.children.find((item: Node) => item.value === value)?.onClosed ?? null)
+                        : undefined
+                }
                 data-key={some(props.node.key)}
             >
                 <Children of={props.node.children} />
@@ -290,7 +310,14 @@ const PARTS: Record<string, Part> = {
                 icon={some(props.node.icon)}
                 loaderStatus={some(props.node.loaderStatus)}
                 title={some(props.node.title)}
-                description={some(props.node.description)}
+                description={
+                    <Show when={props.node.status} fallback={some(props.node.description)}>
+                        <span class="status">
+                            <span class="dot" style={{ background: getVarCss(props.node.status) }} />
+                            {props.node.description}
+                        </span>
+                    </Show>
+                }
                 disabled={props.node.disabled}
                 closeable={props.node.onClosed !== null}
                 onMouseDown={(event) => event.preventDefault()}

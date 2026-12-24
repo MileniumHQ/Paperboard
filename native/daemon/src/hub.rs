@@ -5,7 +5,7 @@ use std::{collections::HashMap, env, path::PathBuf, time::Duration};
 use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
-    Control, Frame, FrameKind, Loss, PROTOCOL, Refusal, Trouble,
+    Control, Frame, FrameKind, Loss, PROTOCOL, Refusal, SETTINGS, Trouble,
     link::{self, Reader, Sender},
 };
 use tokio::{
@@ -36,8 +36,6 @@ const SILENCE: Duration = Duration::from_secs(45);
 const PING: Duration = Duration::from_secs(15);
 /// The longest between two tries to bring back a line to another computer.
 const LINE: Duration = Duration::from_secs(30);
-/// The panel that may change the group.
-const SETTINGS: &str = "settings";
 
 type ConnId = u64;
 type AppId = u64;

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "daemon", "paper", "paperui", "panels/*"]
+members = ["app", "daemon", "paper", "paperui", "testkit", "panels/*"]
 
 [workspace.package]
 version = "0.6.0-exp"
@@ -10,6 +10,7 @@ publish = false
 [workspace.dependencies]
 paper = { path = "paper" }
 paperui = { path = "paperui" }
+testkit = { path = "testkit" }
 anyhow = "1"
 base64 = "0.22"
 getrandom = "0.4"

@@ -1,0 +1,56 @@
+{
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "computers": "Computadoras",
+    "showCode": "Mostrar código",
+    "add": "Agregar computadora",
+    "changeName": "Cambiar nombre",
+    "remove": "Quitar",
+    "state": {
+        "this": "Esta computadora",
+        "connected": "Conectada",
+        "connecting": "Conectando…",
+        "unavailable": "No disponible",
+        "line": "{state} - {address}"
+    },
+    "code": {
+        "title": "Agregar esta computadora",
+        "getting": "Obteniendo un código…",
+        "hint": "En la otra computadora, abre Configuración, elige Agregar computadora e ingresa este código con la dirección {address}. Vence en 10 minutos.",
+        "hintNoAddress": "Esta computadora no está en una red. Conéctala a la misma que tu otra computadora.",
+        "entered": "Se ingresó el código. Esperando a la otra computadora…",
+        "ended": "El código de vinculación venció",
+        "endedHint": "Muestra uno nuevo para agregar una computadora."
+    },
+    "adding": {
+        "hint": "En la otra computadora, abre Configuración y elige Mostrar código.",
+        "address": "Dirección de la computadora",
+        "code": "Código de vinculación",
+        "add": "Agregar",
+        "manyTitle": "¿Agregar {count} computadoras?",
+        "manyBody": {
+            "one": "{name} ya está vinculada con otra. Todas se vinculan con tus computadoras y pueden usarse entre sí como tú las usas.",
+            "other": "{name} ya está vinculada con otras. Todas se vinculan con tus computadoras y pueden usarse entre sí como tú las usas.",
+            "many": "{name} ya está vinculada con otras. Todas se vinculan con tus computadoras y pueden usarse entre sí como tú las usas."
+        },
+        "addAll": "Agregar todas",
+        "added": "Computadora agregada",
+        "bothWays": "{name} y esta computadora ya pueden comunicarse.",
+        "oneWay": "Puedes usar {name} desde aquí, pero no pudo acceder a esta computadora. Puede que un firewall o un router lo impida."
+    },
+    "rename": {
+        "name": "Nombre",
+        "save": "Guardar",
+        "tooLong": "El nombre de una computadora puede tener {max} caracteres como máximo."
+    },
+    "removing": {
+        "title": "¿Quitar {name}?",
+        "body": "¿Seguro que quieres quitar {name}? Esa computadora y todas tus otras computadoras dejarán de comunicarse entre sí. Sus paneles conservan sus datos.",
+        "remove": "Quitar computadora"
+    },
+    "failed": {
+        "code": "No se pudo mostrar un código",
+        "rename": "No se pudo cambiar el nombre de esta computadora",
+        "remove": "No se pudo quitar esta computadora"
+    }
+}

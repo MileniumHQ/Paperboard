@@ -141,6 +141,34 @@ new each time the daemon starts. Nothing listens until someone asks for it. The 
 from the address bar, and the server refuses requests that name another host or come from another
 site.
 
+## Several computers
+
+Paired computers act as one. The group and its trust are v0.5's own: the same list
+(`local/shared.json`), certificates, pairing code and protocol, so the two versions pair with each
+other. The code is in `daemon/src/group/`.
+
+**One panel, many computers.** A window only ever talks to the panel on its own computer. That panel
+calls itself on the others and shows everything together, as the Terminal does with its tabs.
+
+- **A line** is a view between a panel and its copy on another computer. It carries JSON and streams
+  of the panel's own making. The daemon doesn't read either.
+- **The daemon keeps lines up.** Both ends hear when one is there. When it breaks they hear why, and
+  the daemon tries again by itself, 30 seconds apart at most, until the panel hangs up. Nothing said
+  before counts on the new line, so there's nothing to replay.
+- **Flow control goes from end to end**: what was drawn is confirmed all the way back to the shell.
+- **Shared values** are the few things a panel has in common everywhere, such as the order of its
+  tabs. They're in v0.5's files and merge by its rules (`daemon/src/group/shared.rs`).
+- **What went wrong travels as data** (`Trouble`, `Loss`), and is put in words in the language of
+  whoever reads it.
+
+Between computers it's TLS 1.3 on port 45464, which is open only while there are other computers, a
+code shows, or one is being added. A computer that offers `paperboard-frames/1` gets the frames above.
+Anything else is v0.5's JSON, which is also what the group itself always speaks. A v0.5 computer can
+be in the group, but its panels can't be used from here.
+
+**Settings is a panel**, with the ID `settings`. It's the only one that may change the group, and it
+opens from Home's corner instead of its grid. A browser with the pass can use it, as it can a shell.
+
 ## The data folder
 
 v0.5's folder is read where it is. A panel gets `files/<panel id>`, the folder it has now, so a
