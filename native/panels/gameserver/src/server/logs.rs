@@ -24,6 +24,9 @@ use crate::{
 /// What the lines of one are fetched by: `log/<server>/<a WantedLog>`.
 pub const FILE: &str = "log";
 const PACKED: &str = ".gz";
+/// How much of one is read at once, when it's packed and when it isn't.
+const UNPACKED_MOST: u64 = 64 << 20;
+const READ_MOST: u64 = 4 << 20;
 /// How often it's seen whether there's more in one, and whether there are others.
 const AGAIN: Duration = Duration::from_secs(1);
 
@@ -32,6 +35,12 @@ pub struct Logs {
     all: Vec<Log>,
     trouble: Option<String>,
     read: Option<Instant>,
+}
+
+impl Logs {
+    pub fn stale(&mut self) {
+        self.read = None;
+    }
 }
 
 /// The newest first. There are none before a server ran.
@@ -47,7 +56,7 @@ fn all(folder: &Path) -> Result<Vec<Log>> {
         // quiet: one that's gone by now isn't there
         if let Some(about) = file.ok().filter(|about| is_one && about.is_file()) {
             let modified = about.modified()?.duration_since(UNIX_EPOCH)?.as_millis() as u64;
-            all.push(Log { name, modified });
+            all.push(Log { name, modified, size: about.len() });
         }
     }
     all.sort_by(|a, b| (b.modified, &b.name).cmp(&(a.modified, &a.name)));
@@ -85,6 +94,28 @@ impl Server {
         let reads = Reads { path, find: find.trim().to_lowercase(), runs, follows, at: None, born: None };
         Ok(Source::made(FileInfo { live: follows, ..Default::default() }, move |out| reads.run(out)))
     }
+}
+
+/// All of a log, or the end of a long one.
+pub fn text_of(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path)?;
+    let mut text = Vec::new();
+    if path.to_string_lossy().ends_with(PACKED) {
+        // It says nowhere how much is in it
+        MultiGzDecoder::new(file).take(UNPACKED_MOST).read_to_end(&mut text)?;
+    } else {
+        let long = file.metadata()?.len() > READ_MOST;
+        if long {
+            file.seek(SeekFrom::End(-(READ_MOST as i64)))?;
+        }
+        file.take(READ_MOST).read_to_end(&mut text)?;
+        if long {
+            // The rest of a line
+            text.drain(..text.iter().position(|byte| *byte == b'\n').map_or(0, |at| at + 1));
+        }
+    }
+    let text = String::from_utf8_lossy(&text);
+    Ok(text.lines().map(|line| Styled::read(line).text).collect::<Vec<_>>().join("\n"))
 }
 
 struct Reads {

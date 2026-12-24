@@ -1,7 +1,7 @@
 //! A server's backups. One that runs goes on meanwhile: it writes its world to the disk, and nothing more there
 //! until its files are copied.
 use anyhow::anyhow;
-use paper::{BackupAt, BackupInfo, BackupNews, BackupStep, BackupWant, backups::NoBackup};
+use paper::{BackupAt, BackupNews, BackupStep, BackupWant, backups::NoBackup};
 use serde_json::json;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -62,6 +62,7 @@ enum Copied {
     Backup {
         routine: Option<Routine>,
         place: words::Place,
+        label: Option<String>,
     },
     /// For someone who wants this one of its worlds.
     World(String),
@@ -81,8 +82,7 @@ pub enum Backed {
     Copied,
     /// It should have written its world by now.
     Unwritten,
-    /// How many files couldn't be read.
-    Made(Result<usize, NoBackup>),
+    Made(Result<BackupInfo, NoBackup>),
     Brought(Result<Box<Brought>, String>),
     /// A world came or is ready to go, or files came.
     Passed(Result<Value, String>),
@@ -90,10 +90,9 @@ pub enum Backed {
 }
 
 /// How a backup of a server ended.
-#[derive(Debug, PartialEq)]
 pub struct Ended {
     pub routine: bool,
-    pub went: Result<usize, NoBackup>,
+    pub went: Result<(), NoBackup>,
 }
 
 fn percent(done: u64, of: u64) -> Option<u8> {
@@ -143,11 +142,11 @@ impl Server {
     }
 
     /// Makes a backup once it can. `answers` has this ticket when that's done.
-    pub fn back_up(&mut self, routine: Option<Routine>, place: words::Place, ticket: Option<u64>) -> Result<()> {
+    pub fn back_up(&mut self, routine: Option<Routine>, place: words::Place, label: Option<String>, ticket: Option<u64>) -> Result<()> {
         match &mut self.under {
             Some(under) if matches!(under.what, Doing::Make { what: Copied::Backup { .. }, .. }) => under.tickets.extend(ticket),
             Some(_) => bail!(self.word("backups.busy", &[])),
-            None => self.begin_under(BackingStep::Waiting, Doing::Make { what: Copied::Backup { routine, place }, quiet: false, runs: false }, ticket),
+            None => self.begin_under(BackingStep::Waiting, Doing::Make { what: Copied::Backup { routine, place, label }, quiet: false, runs: false }, ticket),
         }
         Ok(())
     }
@@ -233,12 +232,12 @@ impl Server {
     fn copy(&mut self, runs: bool) {
         let Some(Under { step, percent, what: Doing::Make { what, runs: own, .. }, .. }) = &mut self.under else { return };
         (*step, *percent, *own) = (BackingStep::Copying, None, runs);
-        let (routine, place) = match what {
+        let (routine, place, label) = match what {
             Copied::World(name) => {
                 let name = name.clone();
                 return self.pack(name);
             }
-            Copied::Backup { routine, place } => (routine.clone(), place.clone()),
+            Copied::Backup { routine, place, label } => (routine.clone(), place.clone(), label.clone()),
         };
         let mut exclude = Vec::new();
         if self.saved.directory.is_empty() {
@@ -248,7 +247,7 @@ impl Server {
         let want = BackupWant::Make {
             target: Some(id.clone()),
             name: Some(self.saved.name.clone()),
-            label: routine.as_ref().map(|_| ROUTINE.into()),
+            label: routine.as_ref().map(|_| ROUTINE.into()).or(label),
             root: None,
             paths: vec![self.saved.directory.clone()],
             exclude,
@@ -262,12 +261,12 @@ impl Server {
                 if let Some(place) = place {
                     backups.keep_at(Some(id.clone()), place, &lang).await?;
                 }
-                let (_, left_out) = backups.make(want, &lang, |news| tell_of(&tell, news)).await?;
+                let (made, _) = backups.make(want, &lang, |news| tell_of(&tell, news)).await?;
                 if let Some(Routine { keep, at, .. }) = routine {
                     let why = |no: NoBackup| WORDS.get(&lang, "backups.notPruned", &[("error", &no.why)]);
                     backups.prune(&id, &at, ROUTINE, keep, &lang).await.map_err(|no| NoBackup { why: why(no), away: false })?;
                 }
-                Ok(left_out.len())
+                Ok(made)
             };
             let went = went.await;
             // quiet: nobody wants it anymore
@@ -303,6 +302,17 @@ impl Server {
         }
         self.end_under(Ok(CALLED_OFF));
         Ok(())
+    }
+
+    /// Whoever wanted this doesn't anymore. A backup that nobody else wants isn't made then.
+    pub fn call_off(&mut self, ticket: u64) {
+        let Some(under) = &mut self.under else { return };
+        let wanted = under.tickets.len();
+        under.tickets.retain(|own| *own != ticket);
+        let is_routine = matches!(under.what, Doing::Make { what: Copied::Backup { routine: Some(_), .. }, .. });
+        if under.tickets.len() < wanted && under.tickets.is_empty() && !is_routine && !matches!(under.what, Doing::Restore { .. }) {
+            self.end_under(Ok(CALLED_OFF));
+        }
     }
 
     /// Nothing is under way anymore, and whoever wanted it hears how it went.
@@ -352,11 +362,14 @@ impl Server {
         Next::Nothing
     }
 
-    fn made(&mut self, went: Result<usize, NoBackup>) -> Next {
-        let under = self.end_under(went.clone().map(|_| Value::Null).map_err(|no| no.why));
-        let Some(Under { what: Doing::Make { what: Copied::Backup { routine, .. }, .. }, .. }) = under else { return Next::Nothing };
-        let routine = routine.is_some();
-        Next::BackedUp(Ended { routine, went })
+    fn made(&mut self, went: Result<BackupInfo, NoBackup>) -> Next {
+        let answer = went.as_ref().map(|made| json!(made)).map_err(|no| no.why.clone());
+        let Some(Under { what: Doing::Make { what: Copied::Backup { routine, .. }, .. }, .. }) = self.end_under(answer) else { return Next::Nothing };
+        self.happened.push(match &went {
+            Ok(made) => Happened::BackedUp(made.clone()),
+            Err(no) => Happened::NotBackedUp(no.why.clone()),
+        });
+        Next::BackedUp(Ended { routine: routine.is_some(), went: went.map(drop) })
     }
 
     fn unrestored(&mut self, why: String) -> Next {

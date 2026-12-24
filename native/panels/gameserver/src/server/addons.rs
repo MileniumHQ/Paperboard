@@ -14,7 +14,7 @@ use super::*;
 use crate::{
     games::{AddonKind, Addons, Download, Label, Link, Packs},
     list::new_name,
-    words::{Addon, Errand, Known as Entry, Look, Offer, Plan, Project, Seen, Shelf as Shown, Updated, Wanted},
+    words::{Addon, Errand, Known as Entry, Offer, Plan, Project, Seen, Shelf as Shown, Updated, Wanted},
     world_files::{self, Upload},
 };
 
@@ -86,6 +86,11 @@ pub struct Shelf {
 impl Shelf {
     pub fn stale(&mut self) {
         (self.read, self.outdated) = (None, self.reading);
+    }
+
+    /// The library may take a while to say what it knows of them, so that isn't waited for forever.
+    pub fn is_fresh(&self) -> bool {
+        self.read.is_some() && !self.reading && self.waits().is_none()
     }
 
     /// How much longer until they're shown, the first time that someone looks.
@@ -344,7 +349,9 @@ impl Server {
                         if let Some(Download { url, check: Check::Sha1(sum), .. }) = all.iter().find(|own| own.kind.linked) {
                             return Ok(Arrived::Link(Link { url: url.clone(), sum: sum.clone() }));
                         }
-                        Ok(Arrived::Files(download(all, &hidden, to).await?, Value::Null))
+                        // The one that's wanted, and then what it needs
+                        let file = all.first().map(|own| own.file.clone());
+                        Ok(Arrived::Files(download(all, &hidden, to).await?, file.into()))
                     };
                     let went = went.await;
                     Shelved::Came { ticket, hidden, going, went }
@@ -415,12 +422,13 @@ impl Server {
                 });
                 Ok(false)
             }
-            Errand::Add { kind, computer, view, what } => {
+            Errand::Add { kind, given } => {
                 let (kind, kinds) = (self.kind(addons, &kind)?, addons.kinds(self.saved.text("software")));
-                ensure!(what.files.len() <= MOST, "too many files");
+                let all = given.files();
+                ensure!(all.len() <= MOST, "too many files");
                 // A folder is one of them, with all that's in it
                 let (mut files, mut places): (Vec<New>, _) = (Vec::new(), Vec::new());
-                for (place, own) in what.files.iter().enumerate() {
+                for (place, own) in all.iter().enumerate() {
                     let (file, inside) = own.path.split_once('/').map_or((own.path.as_str(), None), |(file, inside)| (file, Some(inside)));
                     let is_plain = !file.starts_with('.') && !own.path.contains(['\\', ':', '\0']);
                     let is_inside = |path: &str| Path::new(path).components().all(|part| matches!(part, Component::Normal(_)));
@@ -436,12 +444,12 @@ impl Server {
                     };
                     places.push((place, inside.map_or(at.clone(), |path| at.join(path))));
                 }
-                let offered = Upload { name: String::new(), computer, view, what, lang: lang.clone() };
+                let offered = Upload { name: String::new(), given, here: panel.own().id.clone(), lang: lang.clone() };
                 let (fetcher, software) = (panel.fetcher(), self.saved.text("software").to_string());
                 self.shelves(async move {
                     let went = async {
                         fs::create_dir_all(&hidden)?;
-                        world_files::has_room(&hidden, offered.what.files.iter().map(|file| file.size).sum(), &lang)?;
+                        world_files::has_room(&hidden, all.iter().map(|file| file.size).sum(), &lang)?;
                         world_files::fetch(&fetcher, &offered, places, &(Arc::new(|_, _| {}) as world_files::Going)).await?;
                         spawn_blocking(move || {
                             for own in &files {

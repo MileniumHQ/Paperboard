@@ -124,9 +124,9 @@ fn loaders(kind: &AddonKind, software: &str) -> Vec<String> {
     all.iter().map(|own| own.to_string()).collect()
 }
 
-/// It becomes part of an address.
+/// An ID or the name in its page's address. It becomes part of an address.
 fn check(id: &str) -> Result<&str> {
-    ensure!((1..=64).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_alphanumeric()), "no such ID: {id}");
+    ensure!((1..=64).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte)), "no such ID: {id}");
     Ok(id)
 }
 
@@ -352,7 +352,7 @@ async fn search(typed: String, facets: Vec<Vec<String>>, many: u32, endpoints: &
 
 pub async fn about(choice: Choice, kind: &'static AddonKind, project: String, endpoints: Endpoints, lang: String) -> Result<Project> {
     let library = Library::new(choice, &endpoints, &lang)?;
-    let own = library.projects([&project].into_iter()).await?.remove(&project).with_context(|| library.say("addons.gone", ""))?;
+    let own = library.projects([&project].into_iter()).await?.into_values().next().with_context(|| library.say("addons.gone", ""))?;
     let mut all = library.versions(kind, &project).await?;
     let best = newest(&all).map(|own| own.id.clone());
     all.sort_by_key(|own| (Some(&own.id) != best.as_ref(), std::cmp::Reverse(own.date_published)));
@@ -461,14 +461,14 @@ fn mrpack(own: &Version) -> Option<&Published> {
 /// A modpack, and all of it that a server can have, the newest first.
 pub async fn releases(project: String, endpoints: Endpoints, lang: String) -> Result<(Offer, Vec<PackRelease>)> {
     let library = Library::new(Choice::default(), &endpoints, &lang)?;
-    let own = format!("{}/project/{}/version", library.api, check(&project)?);
-    let all: Vec<Version> = fetch::json(&fetch::with(&own, &[("include_changelog", "false")])?).await?;
-    let own = library.projects([&project].into_iter()).await?.remove(&project).with_context(|| WORDS.get(&lang, "packs.gone", &[]))?;
+    let own = library.projects([&project].into_iter()).await?.into_values().next().with_context(|| WORDS.get(&lang, "packs.gone", &[]))?;
+    let all = format!("{}/project/{}/version", library.api, check(&own.id)?);
+    let all: Vec<Version> = fetch::json(&fetch::with(&all, &[("include_changelog", "false")])?).await?;
     let release = |release: &Version| {
         mrpack(release)?;
         let software = PACKED.iter().find(|name| release.loaders.iter().any(|own| own == *name))?;
         let version = release.game_versions.iter().max_by_key(|own| numbers(own))?;
-        let pack = Pack { project: project.clone(), release: release.id.clone(), name: own.title.clone(), version: release.version_number.clone() };
+        let pack = Pack { project: own.id.clone(), release: release.id.clone(), name: own.title.clone(), version: release.version_number.clone() };
         Some(PackRelease {
             games: release.game_versions.clone(),
             choice: Choice { software: software.to_string(), version: version.clone(), pack: Some(pack) },

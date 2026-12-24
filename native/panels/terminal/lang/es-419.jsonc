@@ -196,6 +196,7 @@
         "event": {
             "tab-opened": {
                 "name": "Cuando se abre una pestaña",
+                "text": "Cuando se abre una pestaña",
                 "description": "Se activa cuando se abre una pestaña de terminal, desde el panel o desde un bloque",
                 "with": {
                     "tab": "Pestaña abierta",

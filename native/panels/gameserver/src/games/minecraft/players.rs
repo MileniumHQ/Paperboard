@@ -157,6 +157,7 @@ fn record(own: &Value) -> Option<Record> {
         mobs: of("mob_kills"),
         players: of("player_kills"),
         mined: mined.unwrap_or_default(),
+        jumps: of("jump"),
         distance: done.iter().filter(|(key, _)| key.ends_with("_one_cm")).filter_map(|(_, value)| value.as_u64()).sum::<u64>() / 100,
     })
 }

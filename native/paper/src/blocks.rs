@@ -870,11 +870,29 @@ impl Reply {
     }
 
     /// Answers with what this comes to, and drops it when nobody waits for it anymore.
-    pub fn with(mut self, work: impl Future<Output = Result<Value, String>> + Send + 'static) {
+    pub fn with(self, work: impl Future<Output = Result<Value, String>> + Send + 'static) {
+        self.going(|_| work);
+    }
+
+    /// The same, for work that says how far it is.
+    pub fn going<F: Future<Output = Result<Value, String>> + Send + 'static>(mut self, work: impl FnOnce(watch::Sender<f64>) -> F) {
+        let (tell, mut far) = watch::channel(0.);
+        let work = work(tell);
         tokio::spawn(async move {
-            tokio::select! {
-                answer = work => self.answer(answer),
-                () = self.stopped() => drop(self.to.take()),
+            tokio::pin!(work);
+            let answer = loop {
+                tokio::select! {
+                    answer = &mut work => break Some(answer),
+                    () = self.stopped() => break None,
+                    Ok(()) = far.changed() => {
+                        let far = *far.borrow_and_update();
+                        self.progress(far);
+                    }
+                }
+            };
+            match answer {
+                Some(answer) => self.answer(answer),
+                None => drop(self.to.take()),
             }
         });
     }

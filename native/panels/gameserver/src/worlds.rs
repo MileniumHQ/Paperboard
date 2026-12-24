@@ -14,7 +14,7 @@ use crate::{
         options::{Kind, Page, text},
     },
     window::{Act, Computer, Dialog, Window, find, icon, row},
-    words::{Deed, Look, Seen, Server, Status, To, World},
+    words::{Deed, Given, Look, Seen, Server, Status, To, World},
 };
 
 /// How a new world is to be.
@@ -391,7 +391,7 @@ impl Window {
             return None;
         }
         let (name, computer) = (name.trim().to_string(), computers.first()?.info.id.clone());
-        Some((server.clone(), To::World(Deed::Add { name, computer, view, what: offered.clone() })))
+        Some((server.clone(), To::World(Deed::Add { name, given: Given::Window { computer, view, what: offered.clone() } })))
     }
 }
 

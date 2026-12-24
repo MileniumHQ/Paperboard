@@ -21,7 +21,7 @@ use std::{
 
 use anyhow::{Context, Error, Result, bail};
 use paper::{
-    ConsoleLineType,
+    BackupInfo, ConsoleLineType,
     backups::Backups,
     keep::{Ask, Found, Heard, Hearing, Kept, Tell},
     panel::Panel,
@@ -40,15 +40,16 @@ use crate::{
     games::{self, Game, Job, Lacks, Pending, Runs, Said, Told},
     list::Saved,
     restore::{Journal, Restoring},
-    words::{self, Choice, Facts, Live, Moved, Order, Player, Setup, Status, Step, Who},
+    words::{self, Choice, Facts, Live, Look, Moved, Order, Player, Setup, Status, Step, Who},
 };
 use addons::{Shelf, Shelved};
 pub use addons::{icon, picture};
 use backups::{Backed, Under};
 pub use backups::{CALLED_OFF, Ended, ROUTINE, Routine};
 use daily::Daily;
-pub use logs::FILE as LOG;
+pub use files::text_in;
 use logs::Logs;
+pub use logs::{FILE as LOG, text_of};
 pub use options::HELD;
 use options::Options;
 use players::Known;
@@ -124,6 +125,23 @@ pub enum Next {
     Restored(Box<(Restoring, Journal)>),
 }
 
+/// What a flow can begin with.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Happened {
+    Started,
+    Stopped,
+    Crashed,
+    Joined(String),
+    Left(String),
+    Chat {
+        who: String,
+        words: String,
+    },
+    BackedUp(BackupInfo),
+    /// Why not.
+    NotBackedUp(String),
+}
+
 pub struct Server {
     pub saved: Saved,
     pub folder: PathBuf,
@@ -169,6 +187,10 @@ pub struct Server {
     atlas: Atlas,
     shelf: Shelf,
     logs: Logs,
+    /// Whoever waits until it has saved.
+    savers: Vec<u64>,
+    /// What flows may wait for, since the last time.
+    pub happened: Vec<Happened>,
     /// How orders went, by their ticket.
     pub answers: Vec<(u64, Result<Value, String>)>,
     news: mpsc::Sender<News>,
@@ -211,6 +233,8 @@ impl Server {
             atlas: Atlas::default(),
             shelf: Shelf::default(),
             logs: Logs::default(),
+            savers: Vec::new(),
+            happened: Vec::new(),
             answers: Vec::new(),
             news,
             lang: lang.into(),
@@ -387,6 +411,44 @@ impl Server {
     pub fn fail(&mut self, installing: bool, why: String) {
         let step = if let Some(Setup::Going { step, .. }) = self.setup { step } else { Step::Looking };
         self.setup = Some(Setup::Failed { installing, step, why });
+    }
+
+    /// Accepts what its maker requires.
+    pub fn agree(&mut self, panel: &mut Panel) -> Result<()> {
+        if !self.saved.is_set_up() {
+            bail!(self.word("launch.notSetUp", &[("name", &self.saved.name)]));
+        }
+        if self.is_busy() || self.is_held() {
+            bail!(self.word("backups.busy", &[]));
+        }
+        self.runs().context("no such game")?.agree(&self.folder)?;
+        self.look(panel);
+        Ok(())
+    }
+
+    /// Whoever looks at this wants to know how it is now, whatever was read before.
+    pub fn stale(&mut self, look: &Look) {
+        match look {
+            Look::Players { .. } => self.known.stale = true,
+            Look::Options { .. } => self.options.stale(),
+            Look::Rules { .. } => self.book.stale(),
+            Look::Worlds { .. } => self.atlas.stale(),
+            Look::Logs { .. } => self.logs.stale(),
+            Look::Addons { .. } => self.shelf.stale(),
+            _ => {}
+        }
+    }
+
+    /// Whether what's known for this is from after it was `stale`.
+    pub fn is_fresh(&self, look: &Look) -> bool {
+        match look {
+            Look::Players { .. } => self.known.is_fresh(),
+            Look::Rules { .. } => self.book.is_fresh(),
+            Look::Worlds { .. } => self.atlas.is_fresh(),
+            Look::Addons { .. } => self.shelf.is_fresh(),
+            // The others are read at once, or looked up for this alone
+            _ => true,
+        }
     }
 
     /// `taken` are the ports of others that may not have opened them yet.
@@ -575,6 +637,8 @@ impl Server {
                 if self.saving && saves == self.saves {
                     self.saving = false;
                     self.say(ConsoleLineType::Error, "console.saveUnconfirmed", &[]);
+                    let why = self.word("console.saveUnconfirmed", &[]);
+                    self.answers.extend(self.savers.drain(..).map(|ticket| (ticket, Err(why.clone()))));
                 }
                 Next::Nothing
             }
@@ -647,14 +711,20 @@ impl Server {
                 self.atlas.stale();
                 live.since = SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|since| since.as_millis() as u64);
                 greets = !past;
+                self.happened.extend((!past).then_some(Happened::Started));
             }
             // Someone typed it in the console or in the game
             Said::Stopping if live.status == Status::Online => live.status = Status::Stopping,
             Said::Joined(name) => {
                 live.players.retain(|own| !own.eq_ignore_ascii_case(&name));
-                live.players.push(name);
+                live.players.push(name.clone());
+                self.happened.extend((!past).then_some(Happened::Joined(name)));
             }
-            Said::Left(name) => live.players.retain(|own| !own.eq_ignore_ascii_case(&name)),
+            Said::Left(name) => {
+                live.players.retain(|own| !own.eq_ignore_ascii_case(&name));
+                self.happened.extend((!past).then_some(Happened::Left(name)));
+            }
+            Said::Chat { who, words } => self.happened.extend((!past).then_some(Happened::Chat { who, words })),
             Said::Players { most, names } => {
                 live.max_players = Some(most);
                 if let Some(names) = names {
@@ -667,6 +737,7 @@ impl Server {
             }
             Said::Saved => {
                 self.saving = false;
+                self.answers.extend(self.savers.drain(..).map(|ticket| (ticket, Ok(Value::Null))));
                 self.book.stale();
                 self.heard_paused(true);
             }
@@ -744,8 +815,10 @@ impl Server {
         }
     }
 
-    pub fn save(&mut self) -> Result<()> {
+    /// `answers` has the ticket once it's written.
+    pub fn save(&mut self, ticket: u64) -> Result<()> {
         let Some(runs) = self.runs().filter(|_| self.live.status == Status::Online) else { bail!(self.word("errors.commandOffline", &[])) };
+        self.savers.push(ticket);
         if !self.saving {
             self.saving = true;
             self.saves += 1;
@@ -797,7 +870,9 @@ impl Server {
         }
         let crashed = was.status != Status::Stopping && (self.crashed || code != Some(0));
         self.say(if crashed { ConsoleLineType::Warn } else { ConsoleLineType::Info }, "console.stopped", &[]);
+        self.happened.push(Happened::Stopped);
         if crashed {
+            self.happened.push(Happened::Crashed);
             self.after_crash(was.status == Status::Starting, code.filter(|code| *code != 0));
         }
         Next::Over

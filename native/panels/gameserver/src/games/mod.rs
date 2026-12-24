@@ -58,8 +58,9 @@ pub struct Listing {
     pub colors: Vec<StyledColor>,
     /// The color of words without one.
     pub default_color: String,
-    /// How wide and high its icon is, in pixels.
+    /// How wide and high its icon is, in pixels, and the file that's in.
     pub icon: u32,
+    pub icon_file: &'static str,
 }
 
 /// What can run a game's servers. `setup.about.<id>` says what it's like.
@@ -158,6 +159,11 @@ pub enum Said {
     Stopping,
     Joined(String),
     Left(String),
+    /// A player said this to everyone.
+    Chat {
+        who: String,
+        words: String,
+    },
     /// The answer to `Runs::WHO`. The names only when the line has them.
     Players {
         most: u32,

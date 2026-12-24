@@ -116,7 +116,7 @@ impl Runs for Minecraft {
             dark: (*dark).into(),
         };
         let colors = message::COLORS.iter().map(shade).collect();
-        Some(Listing { option: options::MESSAGE, lines: 2, longest: 256, colors, default_color: message::DEFAULT.into(), icon: 64 })
+        Some(Listing { option: options::MESSAGE, lines: 2, longest: 256, colors, default_color: message::DEFAULT.into(), icon: 64, icon_file: ICON })
     }
 
     fn read_message(&self, own: &str) -> Styled {

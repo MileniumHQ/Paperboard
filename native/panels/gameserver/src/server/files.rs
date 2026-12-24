@@ -36,6 +36,13 @@ impl Server {
             Filing::Make { folder, name } => self.files_do(ticket, at(place, lang, move |own| own.make(&folder, &name).map(Value::from))),
             Filing::Rename { path, name } => self.files_do(ticket, at(place, lang, move |own| own.rename(&path, &name).map(Value::from))),
             Filing::Delete(paths) => self.files_do(ticket, at(place, lang, move |own| own.delete(&paths).map(|()| Value::Null))),
+            Filing::Write { path, text } => self.files_do(
+                ticket,
+                at(place, lang, move |own| {
+                    let was = text_in(own, &path)?;
+                    own.write(&path, text.as_bytes(), was.as_bytes()).map(|()| Value::Null)
+                }),
+            ),
             Filing::Save { path, computer, view, what } => {
                 let fetcher = panel.fetcher();
                 self.files_do(ticket, async move {
@@ -94,6 +101,17 @@ impl Server {
             let _ = news.send(News { server, run, what: What::Files(ticket, work.await) }).await;
         });
     }
+}
+
+/// What a file has in it, when that's text.
+pub fn text_in(place: &Folder, path: &str) -> Result<String, Problem> {
+    let other = || Problem::new(&WORDS, "notTextFile").with("path", path);
+    let own = place.at(path)?;
+    if !own.is_file() || own.metadata()?.len() > WRITTEN_MOST {
+        return Err(other());
+    }
+    let text = std::fs::read(&own).map_err(|error| Problem::from(error).of(path))?;
+    String::from_utf8(text).ok().filter(|text| !text.contains('\0')).ok_or_else(other)
 }
 
 /// Does this with the files there.

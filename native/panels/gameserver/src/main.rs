@@ -1,6 +1,7 @@
 //! The Game Server panel: every computer's servers, the same in every window.
 mod addons;
 mod automation;
+mod blocks;
 mod catalog;
 mod choosing;
 mod console;
@@ -12,6 +13,7 @@ mod list;
 mod listing;
 mod logs;
 mod modpacks;
+mod offer;
 mod own;
 mod restore;
 mod roster;
@@ -28,6 +30,7 @@ use std::{collections::HashMap, process::ExitCode, sync::LazyLock, time::Duratio
 use anyhow::Result;
 use paper::{
     FilesOffered, ToastVariant, ViewMessage,
+    blocks::Blocks,
     everywhere::{self, Asked, Asker, Everywhere, News, place_of},
     lang::Strings,
     panel::{Event, Panel},
@@ -38,6 +41,7 @@ use tokio::{sync::mpsc, time::sleep};
 
 use crate::{
     addons::{Browsing, Doing},
+    blocks::Flows,
     catalog::{Catalog, Found},
     choosing::Choosing,
     images::Images,
@@ -46,7 +50,7 @@ use crate::{
     server::CALLED_OFF,
     setup::{At, Draft},
     window::{Act, Art, Dialog, Notice, Page, Tab, Then, Window},
-    words::{Change, Deed, Errand, NewIcon, Order, Setup, State, To, Updated, Who},
+    words::{Change, Deed, Errand, Given, NewIcon, Order, Setup, State, To, Updated, Who},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -64,6 +68,8 @@ struct GameServer {
     /// Whoever wants something that isn't done yet, by its ticket.
     asked: HashMap<u64, Asker<Then>>,
     last_ticket: u64,
+    blocks: Blocks,
+    flows: Flows,
     /// Hears of the icons that are made for servers.
     icons: mpsc::UnboundedSender<Icon>,
     /// When to find out again what someone looks at.
@@ -92,6 +98,7 @@ async fn run() -> Result<()> {
     let art = Art::new(&mut panel);
     let (found, mut lists) = mpsc::unbounded_channel::<Found>();
     let (made, mut icons) = mpsc::unbounded_channel();
+    let (wishes, mut wished) = mpsc::unbounded_channel();
     let mut own = GameServer {
         panel,
         own,
@@ -102,6 +109,8 @@ async fn run() -> Result<()> {
         catalog: Catalog::new(found),
         asked: HashMap::new(),
         last_ticket: 0,
+        blocks: Blocks::default(),
+        flows: Flows::new(wishes),
         due: None,
     };
     loop {
@@ -115,6 +124,7 @@ async fn run() -> Result<()> {
             Some(found) = lists.recv() => own.catalog.hear(found),
             Some(heard) = backups.recv() => own.own.hear_backups(heard),
             Some(icon) = icons.recv() => own.on_icon(icon),
+            Some(wish) = wished.recv() => own.on_wish(wish),
             Some(found) = looks.recv() => own.own.on_image(&mut own.panel, found, own.catalog.icons()),
             () = sleep(tick.unwrap_or_default()), if tick.is_some() => {}
         }
@@ -122,8 +132,9 @@ async fn run() -> Result<()> {
         let answers = own.own.answers();
         if !answers.is_empty() {
             for (ticket, went) in answers {
-                if let Some(asker) = own.asked.remove(&ticket) {
-                    own.went(asker, went);
+                match own.asked.remove(&ticket) {
+                    Some(asker) => own.went(asker, went),
+                    None => own.flows.answer(ticket, went),
                 }
             }
             own.settle();
@@ -174,6 +185,7 @@ impl GameServer {
                 let source = self.own.source(&file, from, upto, lang);
                 self.all.serve(&self.panel, by, source);
             }
+            News::Event(Event::Blocks(said)) => self.on_blocks(said).await,
             News::Event(_) => {}
         }
     }
@@ -205,11 +217,13 @@ impl GameServer {
         self.panel.keep_running(self.own.has_work());
         let state = self.own.state(&self.panel);
         self.all.own_is(&self.panel, state);
+        self.tell_flows();
         for (view, window) in &self.windows {
             self.all.look(&self.panel, *view, window.looks(self.all.computers()));
         }
         let looks = self.all.looks();
-        self.due = self.own.watch(&self.panel, &looks).into_iter().chain(due).min();
+        let wanted = looks.iter().chain(self.flows.looks()).cloned().collect();
+        self.due = self.own.watch(&self.panel, &wanted).into_iter().chain(due).min();
         for look in looks {
             if let Some(seen) = self.own.seen(&look, self.all.computers()[0].seen(&look).is_some()) {
                 self.all.seen_is(&self.panel, look, seen);
@@ -217,7 +231,8 @@ impl GameServer {
         }
         self.own.told();
         let queries = self.windows.values().flat_map(|window| window.queries(self.all.computers()).into_iter().map(|own| (own, window.lang.clone())));
-        self.catalog.want(&self.panel, queries);
+        self.catalog.want(&self.panel, queries.chain(self.flows.queries()));
+        self.show_flows();
         self.catalog.icons().for_each(|own| self.own.images.want(own, || Some(server::icon(own.into()))));
         self.art.web = self.catalog.icons().map(|own| (own.into(), self.own.images.of(own))).collect();
         for (view, window) in &mut self.windows {
@@ -333,7 +348,7 @@ impl GameServer {
                 let Ok(what) = serde_json::from_value::<FilesOffered>(value) else { return };
                 let (then, computer) = (Then::AddonsAdded { offer: what.offer.clone(), kind: kind.clone() }, self.all.computers()[0].info.id.clone());
                 (window.browsing.doing, window.notice) = (Some(Doing::Uploading), None);
-                self.change(view, &server, "errors.addon.add", To::Addon(Errand::Add { kind, computer, view, what }), then);
+                self.change(view, &server, "errors.addon.add", To::Addon(Errand::Add { kind, given: Given::Window { computer, view, what } }), then);
             }
             Act::UpdateAddons(server, kind) => {
                 window.dialog = None;
@@ -493,7 +508,7 @@ impl GameServer {
                     To::BackUp { .. } | To::StopBackup => "errors.backUp",
                     To::RestartAfterCrash(_) | To::DailyRestart(_) => "errors.automation",
                     To::KeepAt(_) | To::Routine { .. } => "errors.schedule",
-                    To::Start { .. } | To::Stop | To::Restart => "errors.start",
+                    To::Start { .. } | To::Agree | To::Stop | To::Restart => "errors.start",
                 };
                 let then = match (&to, &window.dialog) {
                     (To::Restore(_), Some(Dialog::Backup { made, .. })) => Then::Say(Notice::Restored(*made)),
@@ -515,7 +530,7 @@ impl GameServer {
             Act::KeptIn => {
                 let Some(Dialog::KeepAt { server, at, then }) = window.dialog.take() else { return };
                 match then {
-                    Some(To::BackUp { .. }) => return self.back_up(view, server, To::BackUp { place: Some(at) }, true),
+                    Some(To::BackUp { .. }) => return self.back_up(view, server, To::BackUp { place: Some(at), label: None }, true),
                     Some(To::Routine { on, .. }) => return self.back_up(view, server, To::Routine { on, place: Some(at) }, true),
                     _ => {}
                 }
@@ -557,7 +572,7 @@ impl GameServer {
     fn back_up(&mut self, view: u64, server: String, to: To, chosen: bool) {
         let Some(window) = self.windows.get_mut(&view) else { return };
         window.notice = None;
-        if let (To::BackUp { place: Some(at) } | To::Routine { place: Some(at), .. }, false) = (&to, chosen) {
+        if let (To::BackUp { place: Some(at), .. } | To::Routine { place: Some(at), .. }, false) = (&to, chosen) {
             window.dialog = Some(Dialog::KeepAt { server, at: at.clone(), then: Some(to) });
             return;
         }

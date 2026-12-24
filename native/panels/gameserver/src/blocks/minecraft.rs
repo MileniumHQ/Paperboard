@@ -1,0 +1,376 @@
+//! What only servers of Minecraft have for flows.
+use std::path::Path;
+
+use paper::blocks::BlockFile;
+
+use super::*;
+use crate::{
+    games::Listing,
+    listing::icon_in,
+    words::{Addon, Deed, Errand, Given, NewIcon, Order, Pack, Player, Project, Release, Rule, Wanted, Who, World},
+    world_files,
+};
+
+const DATAPACK: &str = "datapack";
+const RESOURCE_PACK: &str = "resourcepack";
+/// The largest picture that an icon is made from.
+const ICON_MOST: u64 = 16 << 20;
+
+fn player_value(own: &Player) -> Option<Value> {
+    let record = own.record?;
+    Some(json!({
+        "player": own.who.name,
+        "play-time": record.played * 1000,
+        "deaths": record.deaths,
+        "mob-kills": record.mobs,
+        "player-kills": record.players,
+        "jumps": record.jumps,
+        "blocks-mined": record.mined,
+        "distance": record.distance,
+    }))
+}
+
+fn plugin_value(own: &Addon) -> Value {
+    json!({ "file": own.file, "name": own.name, "version": own.version })
+}
+
+fn datapack_value(own: &Addon) -> Value {
+    json!({ "name": own.file, "title": own.name, "version": own.version })
+}
+
+/// Each once, though several can have the same.
+fn versions(all: impl Iterator<Item = String>) -> Value {
+    let mut own: Vec<String> = Vec::new();
+    all.for_each(|version| own.extend((!own.contains(&version)).then_some(version)));
+    choices(own.into_iter().map(|version| (version.clone(), version)))
+}
+
+impl OnServer {
+    pub(super) async fn minecraft_choices(&self, input: &str, own: &Inputs) -> Went {
+        let named = |key: &str| Some(own.text(key).trim()).filter(|own| !own.is_empty());
+        Ok(match input {
+            "rule" => choices(self.rules().await?.into_iter().map(|own| (own.name, own.id))),
+            "world" => choices(self.worlds().await?.into_iter().map(|own| (own.name.clone(), own.name))),
+            _ if own.get("software").is_some() => {
+                let query = Query::Versions { game: self.server()?.game, software: own.text("software").into() };
+                let Answer::Versions(all) = self.find(query).await? else { return Ok(json!([])) };
+                versions(all.into_iter().filter(|own| !own.early).map(|own| own.id))
+            }
+            _ => {
+                if let Some(pack) = named("modpack") {
+                    return Ok(versions(self.packs(pack).await?.1.into_iter().map(|own| own.version)));
+                }
+                let found = [("plugin", self.plugins()?.0), ("datapack", DATAPACK), ("pack", RESOURCE_PACK)].into_iter();
+                match found.filter_map(|(key, kind)| Some((named(key)?, kind))).next() {
+                    Some((project, kind)) => versions(self.project(kind, project).await?.releases.into_iter().map(|own| own.version)),
+                    None => json!([]),
+                }
+            }
+        })
+    }
+
+    pub(super) async fn minecraft_command(&self, id: &str, own: &Inputs) -> Went {
+        let who = || Who { id: String::new(), name: own.text("player").into() };
+        let order = match id {
+            "kick-player" => Some(Order::Kick { who: who(), why: own.text("reason").into() }),
+            "ban-player" => Some(Order::Ban { who: who(), why: own.text("reason").into() }),
+            "pardon-player" => Some(Order::Pardon(who())),
+            "kill-player" => Some(Order::Kill(who())),
+            "op-player" | "deop-player" => Some(Order::Operator { who: who(), on: id == "op-player" }),
+            "whitelist-player" | "unwhitelist-player" => Some(Order::Allow { who: who(), on: id == "whitelist-player" }),
+            "delete-player-data" => Some(Order::Forget(who())),
+            _ => None,
+        };
+        if let Some(order) = order {
+            return self.have(To::Order(order)).await;
+        }
+        match id {
+            "set-game-rule" => {
+                let (rule, typed) = (self.rule(own.text("rule")).await?, own.text("value").trim());
+                let value = match rule.value {
+                    Value::Bool(_) => typed.to_lowercase().parse().ok().map(Value::Bool),
+                    Value::Number(_) => typed.parse::<i64>().ok().map(Value::from),
+                    _ => Some(typed.into()),
+                };
+                let value = value.ok_or_else(|| self.say("badRule", &[("rule", &rule.id), ("value", &typed)]))?;
+                self.have(To::Rule { id: rule.id, value }).await
+            }
+            "switch-world" => {
+                let world = self.world(own.text("world"), "noWorldCreate").await?;
+                if world.active { Ok(Value::Null) } else { self.have(To::World(Deed::Choose { name: world.name, new: None })).await }
+            }
+            "create-world" => {
+                let seed = Some(own.text("seed").trim()).filter(|own| !own.is_empty()).map(|own| ("level-seed".to_string(), own.into()));
+                self.have(To::World(Deed::Choose { name: own.text("world").trim().into(), new: Some(seed.into_iter().collect()) })).await
+            }
+            "delete-world" => {
+                let world = self.made_world(own.text("world")).await?;
+                self.have(To::World(Deed::Delete(world.name))).await
+            }
+            "reset-world" => match self.worlds().await?.into_iter().find(|own| own.active && own.made) {
+                Some(world) => self.have(To::World(Deed::Delete(world.name))).await,
+                // The next start makes one
+                None => Ok(Value::Null),
+            },
+            "export-world" => {
+                let world = self.made_world(own.text("world")).await?;
+                self.have(To::World(Deed::Pack(world.name.clone()))).await?;
+                self.file_at(&world_files::packed(&self.id, &world.name))
+            }
+            "import-world" => {
+                let (name, given) = (own.text("world").trim().to_string(), self.given(own)?);
+                self.have(To::World(Deed::Add { name, given })).await
+            }
+            "install-software" => {
+                let software = Software { software: own.text("software").into(), version: own.text("version").trim().into(), pack: None };
+                self.install(software).await
+            }
+            "set-server-icon" => {
+                let file = own.file("icon").ok_or_else(|| Problem::gone().say(&self.lang))?;
+                if file.kind != "image/png" {
+                    return Err(self.say("notPng", &[("name", &file.name), ("type", &file.kind)]));
+                }
+                let whole = file.read(&self.here, &self.fetcher, ICON_MOST, &self.lang).await?;
+                let icon = icon_in(whole, self.listing()?.icon, &self.lang).await?;
+                self.have(To::List { message: None, icon: NewIcon::put(&icon) }).await
+            }
+            "remove-server-icon" => self.have(To::List { message: None, icon: NewIcon::Remove }).await,
+            "accept-eula" => self.have(To::Agree).await,
+            "install-datapack" => Ok(datapack_value(&self.get(DATAPACK, own.text("datapack"), own.text("version")).await?)),
+            "remove-datapack" => {
+                let datapack = own.text("datapack");
+                let found = self.addons().await?.into_iter().find(|own| own.kind == DATAPACK && own.file == datapack);
+                let found = found.ok_or_else(|| self.say("noDatapack", &[("datapack", &datapack)]))?;
+                self.have(To::Addon(Errand::Remove { kind: found.kind, files: vec![found.file] })).await
+            }
+            "upload-datapack" => self.have(To::Addon(Errand::Add { kind: DATAPACK.into(), given: self.given(own)? })).await,
+            "set-resource-pack" => {
+                let (project, release) = self.release(RESOURCE_PACK, own.text("pack"), own.text("version")).await?;
+                self.have(To::Addon(Errand::Get(vec![Wanted { kind: RESOURCE_PACK.into(), project, release: release.id }]))).await
+            }
+            "set-resource-pack-address" => self.have(To::Addon(Errand::Link { kind: RESOURCE_PACK.into(), url: own.text("address").into() })).await,
+            "remove-resource-pack" => self.have(To::Addon(Errand::Remove { kind: RESOURCE_PACK.into(), files: Vec::new() })).await,
+            "install-plugin" => Ok(plugin_value(&self.get(self.plugins()?.0, own.text("plugin"), own.text("version")).await?)),
+            "delete-plugin" => {
+                let (file, kinds) = (own.text("file"), self.plugins()?.1);
+                let found = self.addons().await?.into_iter().find(|own| kinds.contains(&&*own.kind) && own.file == file);
+                let found = found.ok_or_else(|| self.say("noPlugin", &[("file", &file)]))?;
+                self.have(To::Addon(Errand::Remove { kind: found.kind, files: vec![found.file] })).await
+            }
+            "uninstall-plugins" => {
+                let kinds = self.plugins()?.1;
+                let many = self.addons().await?.iter().filter(|own| kinds.contains(&&*own.kind)).count();
+                self.have(To::Addon(Errand::RemoveAll)).await?;
+                Ok(many.into())
+            }
+            "upload-plugin" => self.have(To::Addon(Errand::Add { kind: self.plugins()?.0.into(), given: self.given(own)? })).await,
+            "install-modpack" => {
+                let (wanted, version) = (own.text("modpack").trim(), own.text("version"));
+                let (name, all) = self.packs(wanted).await?;
+                let found = all.into_iter().find(|own| version.is_empty() || own.version == version);
+                let pack = found.ok_or_else(|| self.no_version(&name, version))?;
+                self.install(pack.choice).await
+            }
+            "remove-modpack" => {
+                let own = self.server()?;
+                match own.choice.pack {
+                    Some(_) => self.install(Software { software: own.choice.software, version: own.choice.version, pack: None }).await,
+                    None => Ok(Value::Null),
+                }
+            }
+            _ => unreachable!("{id} isn't one of a server's"),
+        }
+    }
+
+    pub(super) async fn minecraft_read(&self, id: &str, own: &Inputs) -> Went {
+        let names =
+            |is: fn(&Player) -> bool| async move { Ok::<_, String>(self.players().await?.into_iter().filter(is).map(|own| own.who.name).collect::<Value>()) };
+        Ok(match id {
+            "whitelisted-players" => names(|own| own.whitelisted).await?,
+            "operators" => names(|own| own.operator).await?,
+            "banned-players" => names(|own| own.banned.is_some()).await?,
+            "player-by-uuid" => {
+                let uuid = own.text("uuid").trim();
+                let plain = |id: &str| id.replace('-', "").to_lowercase();
+                let found = self.players().await?.into_iter().find(|own| plain(&own.who.id) == plain(uuid) && !own.who.name.is_empty());
+                found.ok_or_else(|| self.say("noUsername", &[("uuid", &uuid)]))?.who.name.into()
+            }
+            "player-statistics" => self.players().await?.iter().filter_map(player_value).collect(),
+            "statistics-of" => {
+                let name = own.text("player");
+                let found = self.players().await?.iter().find(|own| own.who.is(name)).and_then(player_value);
+                found.ok_or_else(|| self.say("noStats", &[("player", &name)]))?
+            }
+            "player-head" => self.head(own.text("player")).await?,
+            "game-rule" => match self.rule(own.text("rule")).await?.value {
+                Value::String(text) => text.into(),
+                other => other.to_string().into(),
+            },
+            "worlds" => {
+                let one = |own: World| {
+                    let has = |part: &str| own.parts.iter().any(|own| own == part);
+                    json!({ "name": own.name, "active": own.active, "generated": own.made, "nether": has("nether"), "end": has("end") })
+                };
+                self.worlds().await?.into_iter().map(one).collect()
+            }
+            "active-world" => self.server()?.facts.world.into(),
+            "server-icon" => {
+                let file = self.listing()?.icon_file;
+                match self.with_files(move |place| Ok(place.list("")?.iter().any(|own| own.path == file).then(|| place.at(file)))).await? {
+                    Some(at) => self.file_at(&at.map_err(|why| why.say(&self.lang))?)?,
+                    None => Value::Null,
+                }
+            }
+            "eula" => {
+                let own = self.game()?.1.agreement().ok_or_else(|| Problem::gone().say(&self.lang))?;
+                json!({ "name": own.name, "holder": own.holder, "address": own.url, "accepted": self.server()?.facts.agreed })
+            }
+            "datapacks" => self.addons().await?.iter().filter(|own| own.kind == DATAPACK).map(datapack_value).collect(),
+            "resource-pack" => {
+                let Seen::Options { all, .. } = self.see(Look::Options { server: self.id.clone() }).await? else { return Ok(Value::Null) };
+                self.game()?.1.addons().and_then(|own| own.link(&all)).map(|own| own.url).into()
+            }
+            "plugins" => {
+                let kinds = self.plugins()?.1;
+                self.addons().await?.iter().filter(|own| kinds.contains(&&*own.kind)).map(plugin_value).collect()
+            }
+            "modpack" => {
+                let own = self.server()?.choice;
+                own.pack.map(|pack: Pack| json!({ "title": pack.name, "version": pack.version, "minecraft": own.version })).into()
+            }
+            _ => unreachable!("{id} isn't one of a server's"),
+        })
+    }
+
+    async fn find(&self, query: Query) -> Went<Answer> {
+        self.ask(|asks| Wish::Find(query, self.lang.clone(), asks)).await
+    }
+
+    fn listing(&self) -> Went<Listing> {
+        self.game()?.1.listing().ok_or_else(|| removed(&self.lang))
+    }
+
+    /// A file on this computer as a value.
+    fn file_at(&self, path: &Path) -> Went {
+        let about = path.metadata().map_err(|error| Problem::from(error).say(&self.lang))?;
+        Ok(json!(BlockFile::of(path, about.len(), &self.here)))
+    }
+
+    fn given(&self, own: &Inputs) -> Went<Given> {
+        own.file("file").map(Given::File).ok_or_else(|| Problem::gone().say(&self.lang))
+    }
+
+    async fn players(&self) -> Went<Vec<Player>> {
+        let Seen::Players { all, .. } = self.see(Look::Players { server: self.id.clone() }).await? else { return Ok(Vec::new()) };
+        Ok(all)
+    }
+
+    /// A picture of a player's face, when they have one of their own.
+    async fn head(&self, name: &str) -> Went {
+        let players = self.game()?.1.players();
+        if !players.is_name(name) {
+            return Err(WORDS.get(&self.lang, "players.badName", &[]));
+        }
+        let trouble = |error: anyhow::Error| explain(&error, &self.lang);
+        let folder = self.with_files(|place| place.at("")).await?;
+        let who = players.find(folder, name.into(), self.endpoints.clone(), self.lang.clone()).await.map_err(trouble)?;
+        let Some(looking) = players.face(&who.id, &self.endpoints) else { return Ok(Value::Null) };
+        let Some(face) = looking.await.map_err(trouble)? else { return Ok(Value::Null) };
+        let to = world_files::folder_of(&self.id).join("heads");
+        let path = to.join(format!("{}.png", who.name));
+        let write = async {
+            tokio::fs::create_dir_all(&to).await?;
+            tokio::fs::write(&path, face).await
+        };
+        write.await.map_err(|error| Problem::from(error).say(&self.lang))?;
+        self.file_at(&path)
+    }
+
+    async fn rules(&self) -> Went<Vec<Rule>> {
+        let Seen::Rules { all, .. } = self.see(Look::Rules { server: self.id.clone() }).await? else { return Ok(Vec::new()) };
+        Ok(all)
+    }
+
+    async fn rule(&self, id: &str) -> Went<Rule> {
+        self.rules().await?.into_iter().find(|own| own.id == id).ok_or_else(|| self.say("notReported", &[("rule", &id)]))
+    }
+
+    async fn worlds(&self) -> Went<Vec<World>> {
+        let Seen::Worlds { mut all, .. } = self.see(Look::Worlds { server: self.id.clone() }).await? else { return Ok(Vec::new()) };
+        all.retain(|own| own.deleted.is_none());
+        Ok(all)
+    }
+
+    /// `missing` is the key of the words for when it isn't there.
+    async fn world(&self, name: &str, missing: &str) -> Went<World> {
+        let all = self.worlds().await?.into_iter();
+        all.into_iter().find(|own| own.name.to_lowercase() == name.trim().to_lowercase()).ok_or_else(|| self.say(missing, &[("world", &name)]))
+    }
+
+    /// One that has files.
+    async fn made_world(&self, name: &str) -> Went<World> {
+        let world = self.world(name, "noWorld").await?;
+        if world.made { Ok(world) } else { Err(self.say("notGenerated", &[("world", &name)])) }
+    }
+
+    /// What its software takes, such as `plugin`, and all that count as such.
+    fn plugins(&self) -> Went<(&'static str, Vec<&'static str>)> {
+        let addons = self.game()?.1.addons().ok_or_else(|| removed(&self.lang))?;
+        let mods = addons.mods();
+        let own = addons.kinds(&self.server()?.choice.software).into_iter().find(|own| mods.contains(own));
+        Ok((own.or(mods.first().copied()).map_or("", |own| own.id), mods.iter().map(|own| own.id).collect()))
+    }
+
+    async fn addons(&self) -> Went<Vec<Addon>> {
+        let Seen::Addons(own) = self.see(Look::Addons { server: self.id.clone(), lang: self.lang.clone() }).await? else { return Ok(Vec::new()) };
+        Ok(own.all)
+    }
+
+    async fn project(&self, kind: &str, project: &str) -> Went<Project> {
+        let look = Look::Project { server: self.id.clone(), kind: kind.into(), project: project.trim().into(), lang: self.lang.clone() };
+        match self.see(look).await? {
+            Seen::Project(own) => own.map(|own| *own),
+            _ => Err(Problem::gone().say(&self.lang)),
+        }
+    }
+
+    fn no_version(&self, what: &str, version: &str) -> String {
+        if version.is_empty() { self.say("noVersion", &[("what", &what)]) } else { self.say("noVersionNumbered", &[("what", &what), ("number", &version)]) }
+    }
+
+    /// The library's ID of this, and the version of it with this number, or the best one without.
+    async fn release(&self, kind: &str, project: &str, version: &str) -> Went<(String, Release)> {
+        let own = self.project(kind, project).await?;
+        let found = own.releases.into_iter().find(|own| version.is_empty() || own.version == version);
+        Ok((own.offer.project, found.ok_or_else(|| self.no_version(&own.offer.name, version))?))
+    }
+
+    /// Installs this, and all it needs. Returns what it is on the server.
+    async fn get(&self, kind: &str, project: &str, version: &str) -> Went<Addon> {
+        let (project, release) = self.release(kind, project, version).await?;
+        let wanted = Wanted { kind: kind.into(), project: project.clone(), release: release.id };
+        let file = self.have(To::Addon(Errand::Get(vec![wanted]))).await?;
+        let is = |own: &Addon| own.kind == kind && (file == own.file || own.known.as_ref().is_some_and(|known| known.offer.project == project));
+        let all = self.addons().await?;
+        let found = all.into_iter().find(is).ok_or_else(|| self.say("noPlugin", &[("file", &file.as_str().unwrap_or(&project))]))?;
+        // As it's called once the library has said which one that file is
+        Ok(Addon { version: release.version, ..found })
+    }
+
+    /// The name of a modpack, and what there is of it for the server's software.
+    async fn packs(&self, project: &str) -> Went<(String, Vec<PackOf>)> {
+        let own = self.server()?;
+        let Answer::Releases(offer, all) = self.find(Query::Releases { game: own.game, project: project.into() }).await? else {
+            return Err(removed(&self.lang));
+        };
+        let fits = all.into_iter().filter(|release| release.choice.software == own.choice.software);
+        let fits = fits.filter_map(|release| Some(PackOf { version: release.choice.pack.as_ref()?.version.clone(), choice: release.choice }));
+        Ok((offer.name, fits.collect()))
+    }
+}
+
+/// A version of a modpack, and what a server has with it.
+struct PackOf {
+    version: String,
+    choice: Software,
+}

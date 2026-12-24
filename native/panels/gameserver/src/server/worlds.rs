@@ -29,6 +29,10 @@ impl Atlas {
     pub fn stale(&mut self) {
         (self.read, self.outdated) = (None, self.reading);
     }
+
+    pub fn is_fresh(&self) -> bool {
+        self.read.is_some() && !self.reading
+    }
 }
 
 /// What came of what took a while.
@@ -94,10 +98,10 @@ impl Server {
                 });
                 return Ok(false);
             }
-            Deed::Add { name, computer, view, what } => {
+            Deed::Add { name, given } => {
                 free()?;
                 self.check_name(worlds, &name)?;
-                self.add_world(worlds, Upload { name, computer, view, what, lang: self.lang.clone() }, panel.fetcher(), ticket);
+                self.add_world(worlds, Upload { name, given, here: panel.own().id.clone(), lang: self.lang.clone() }, panel.fetcher(), ticket);
                 return Ok(false);
             }
             Deed::Pack(name) => {

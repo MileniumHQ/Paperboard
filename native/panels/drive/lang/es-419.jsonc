@@ -488,18 +488,22 @@
             },
             "backed-up-folders": {
                 "name": "Carpetas con copia de seguridad",
+                "text": "Carpetas con copia de seguridad",
                 "description": "Las carpetas de la unidad con copia de seguridad programada"
             },
             "starred-items": {
                 "name": "Elementos destacados",
+                "text": "Elementos destacados",
                 "description": "Los archivos y carpetas destacados de la unidad, el último destacado primero"
             },
             "recent-files": {
                 "name": "Archivos recientes",
+                "text": "Archivos recientes",
                 "description": "Los archivos de la unidad abiertos o incorporados hace poco, el último primero"
             },
             "trash": {
                 "name": "Elementos de la papelera",
+                "text": "Elementos de la papelera",
                 "description": "Lo que hay en la papelera de la unidad, según dónde estaba cada uno, el último eliminado primero"
             },
             "zip": {
@@ -521,6 +525,7 @@
         "event": {
             "disk-plugged-in": {
                 "name": "Cuando se conecta un disco",
+                "text": "Cuando se conecta un disco",
                 "description": "Se dispara cuando se conecta un disco a esta computadora, como una unidad USB o una tarjeta SD",
                 "with": {
                     "name": "Nombre del disco conectado",
@@ -532,6 +537,7 @@
             },
             "disk-unplugged": {
                 "name": "Cuando se desconecta un disco",
+                "text": "Cuando se desconecta un disco",
                 "description": "Se dispara cuando un disco sale de esta computadora, expulsado o retirado",
                 "with": {
                     "name": "Nombre del disco desconectado",

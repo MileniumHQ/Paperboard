@@ -38,6 +38,7 @@ pub enum Query {
     },
 }
 
+#[derive(Clone)]
 pub enum Answer {
     Versions(Vec<Version>),
     Packs(Vec<Offer>),

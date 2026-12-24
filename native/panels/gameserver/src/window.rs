@@ -638,7 +638,7 @@ impl Window {
                 children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message] }]);
             }
             if let Some(why) = &computer.state.unreadable {
-                let title = WORDS.get(&self.lang, "servers.unreadableOn", &[("computer", &computer.info.name)]);
+                let title = WORDS.get(&self.lang, "errors.unreadableOn", &[("computer", &computer.info.name)]);
                 children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
             }
         }

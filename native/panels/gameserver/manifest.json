@@ -5,6 +5,7 @@
     "version": "0.6.0",
     "icon": "icon.png",
     "program": "gameserver",
+    "blocks": true,
     "endpoints": {
         "papermc": { "name": "PaperMC", "url": "https://fill.papermc.io/v3" },
         "fabric": { "name": "Fabric", "url": "https://meta.fabricmc.net/v2" },

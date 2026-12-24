@@ -18,7 +18,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use paper::{FilesOffered, everywhere::offered, files::Fetcher, panel::Panel};
+use paper::{everywhere::offered, files::Fetcher, panel::Panel};
 use tokio::{
     io::AsyncWriteExt,
     task::{JoinSet, spawn_blocking},
@@ -29,7 +29,7 @@ use crate::{
     WORDS,
     games::Worlds,
     list::new_name,
-    words::{Deleted, World},
+    words::{Deleted, Given, World},
 };
 
 pub const FOLDER: &str = ".worlds";
@@ -263,15 +263,14 @@ pub fn pack(worlds: &dyn Worlds, (folder, server): (&Path, &str), name: &str, la
     })
 }
 
-/// What a window offers.
+/// What's on its way here.
 #[derive(Clone)]
 pub struct Upload {
     /// Of the world that's in it.
     pub name: String,
-    /// The computer that the window is on.
-    pub computer: String,
-    pub view: u64,
-    pub what: FilesOffered,
+    pub given: Given,
+    /// This computer's ID.
+    pub here: String,
     pub lang: String,
 }
 
@@ -302,10 +301,12 @@ pub async fn bring(
     let hidden = folder_of(&server).join(new_name());
     fs::create_dir_all(&hidden)?;
     let went = async {
-        let total = own.what.files.iter().map(|file| file.size).sum();
+        let all = own.given.files();
+        let total = all.iter().map(|file| file.size).sum();
         has_room(&hidden, total, &own.lang)?;
         let new = hidden.join("new");
-        let is_zip = matches!(&own.what.files[..], [file] if file.path.to_lowercase().ends_with(".zip"));
+        // A block's is always one, whatever it's called
+        let is_zip = matches!(own.given, Given::File(_)) || matches!(&all[..], [file] if file.path.to_lowercase().ends_with(".zip"));
         if is_zip {
             let zip = hidden.join("upload.zip");
             fetch(&fetcher, &own, vec![(0, zip.clone())], &going).await?;
@@ -313,7 +314,7 @@ pub async fn bring(
             let (new, own) = (new.clone(), own.clone());
             spawn_blocking(move || unpack(worlds, &zip, &new, &own)).await??;
         } else {
-            let names: Vec<String> = own.what.files.iter().map(|file| file.path.clone()).collect();
+            let names: Vec<String> = all.iter().map(|file| file.path.clone()).collect();
             let to = sorted(worlds, &names, &own)?;
             let files = to.into_iter().enumerate().filter_map(|(place, to)| Some((place, new.join(to?)))).collect();
             fetch(&fetcher, &own, files, &going).await?;
@@ -336,15 +337,26 @@ pub async fn bring(
 
 /// Gets these of what's offered, by their place in that.
 pub async fn fetch(fetcher: &Fetcher, own: &Upload, files: Vec<(usize, PathBuf)>, going: &Going) -> Result<()> {
-    let (done, total) = (Arc::new(AtomicU64::new(0)), own.what.files.iter().map(|file| file.size).sum());
+    let given = own.given.files();
+    let (computer, view) = match &own.given {
+        Given::Window { computer, view, .. } => (computer, *view),
+        Given::File(file) => {
+            for (_, to) in files {
+                fs::create_dir_all(to.parent().context("no folder")?)?;
+                file.save(&own.here, fetcher, &to, &own.lang).await.map_err(anyhow::Error::msg)?;
+            }
+            return Ok(());
+        }
+    };
+    let (done, total) = (Arc::new(AtomicU64::new(0)), given.iter().map(|file| file.size).sum());
     let mut all = JoinSet::new();
     for (place, to) in files {
         if all.len() >= AT_ONCE {
             all.join_next().await.transpose()?.transpose()?;
         }
         fs::create_dir_all(to.parent().context("no folder")?)?;
-        let file = &own.what.files[place];
-        let (from, path, size) = (offered(&own.computer, own.view, &file.file), file.path.clone(), file.size);
+        let file = &given[place];
+        let (from, path, size) = (offered(computer, view, &file.file), file.path.clone(), file.size);
         let (fetcher, lang, done, going) = (fetcher.clone(), own.lang.clone(), done.clone(), going.clone());
         all.spawn(async move {
             let of = |why: String| anyhow::anyhow!("{path}: {why}");
@@ -443,7 +455,8 @@ mod tests {
     #[test]
     fn a_zip_leads_nowhere_else() {
         let folder = tempfile::tempdir().unwrap();
-        let own = Upload { name: "new".into(), computer: String::new(), view: 0, what: FilesOffered::default(), lang: "en".into() };
+        let given = Given::Window { computer: String::new(), view: 0, what: Default::default() };
+        let own = Upload { name: "new".into(), given, here: String::new(), lang: "en".into() };
         let unpacked = |names: &[&str]| {
             let at = folder.path().join("one.zip");
             let mut zip = ZipWriter::new(File::create(&at).unwrap());

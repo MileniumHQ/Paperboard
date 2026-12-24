@@ -1,0 +1,346 @@
+//! All that flows and agents can do with servers. What each one does is in `blocks.rs`.
+use paper::blocks::{Choice, Field, Offer, Project, command, event, field, flag, kind, number, own, text, value};
+
+use crate::{
+    WORDS,
+    games::{self, Runs},
+    words::Server,
+};
+
+/// Which blocks one of a server has, besides those of every server and those of its game.
+fn sets(server: &Server) -> Vec<String> {
+    let runs: Option<&dyn Runs> = games::find(&server.game).and_then(|own| own.runs);
+    let software = &server.choice.software;
+    let takes = runs.filter(|_| server.is_set_up).and_then(|own| own.addons()).is_some_and(|own| {
+        let mods = own.mods();
+        own.kinds(software).iter().any(|kind| mods.contains(kind))
+    });
+    let packs = runs.filter(|_| server.is_set_up).and_then(|own| own.packs()).is_some_and(|own| own.fits(software));
+    let more = [(takes, "plugins"), (packs, "modpacks")].into_iter().filter(|(has, _)| *has).map(|(_, set)| set.to_string());
+    ["server".into(), server.game.clone()].into_iter().chain(more).collect()
+}
+
+/// What blocks see of these servers. One that isn't here yet can't be used.
+pub fn projects(servers: &[Server]) -> Vec<Project> {
+    let one = |own: &Server| Project { id: own.id.clone(), name: own.name.clone(), icon: "dns".into(), sets: sets(own), ..Default::default() };
+    servers.iter().filter(|own| !own.arriving).map(one).collect()
+}
+
+/// What there is with these servers, in a language.
+pub fn offer(projects: &[Project], lang: &str) -> Offer {
+    let mut all = Offer { projects: projects.into(), ..Default::default() };
+    types(&mut all);
+    servers(&mut all);
+    server(&mut all);
+    minecraft(&mut all);
+    all.say(lang, &WORDS)
+}
+
+fn types(all: &mut Offer) {
+    all.add(
+        "",
+        "",
+        "",
+        [
+            kind("player", "text").icon("person").with([flag("online").in_project()]).listed(),
+            kind("backup", "object").icon("backup").with([text("id"), text("name").maybe(), field("created", "timestamp"), number("size")]),
+            kind("log-file", "object").icon("description").with([text("name"), number("size"), field("modified", "timestamp")]),
+            kind("automation", "object").icon("autorenew").with([
+                flag("restart-after-crash"),
+                text("daily-restart").maybe(),
+                flag("automatic-updates"),
+                text("time-zone"),
+            ]),
+            kind("routine-backups", "object").icon("event_repeat").with([number("every-hours"), number("keep"), field("next", "timestamp")]),
+            kind("world", "object").icon("public").with([text("name"), flag("active"), flag("generated"), flag("nether").maybe(), flag("end").maybe()]),
+            kind("eula", "object").icon("gavel").with([text("name"), text("holder"), text("address"), flag("accepted")]),
+            kind("plugin", "object").icon("extension").with([text("file"), text("name"), text("version")]),
+            kind("datapack", "object").icon("deployed_code").with([text("name"), text("title"), text("version")]),
+            kind("modpack", "object").icon("package_2").with([text("title"), text("version"), text("minecraft")]),
+            kind("player-statistics", "object").icon("leaderboard").with([
+                own("player"),
+                field("play-time", "duration"),
+                number("deaths"),
+                number("mob-kills"),
+                number("player-kills"),
+                number("jumps"),
+                number("blocks-mined"),
+                number("distance"),
+            ]),
+            kind("server", "text").icon("dns").with([text("name").asked(), text("game").asked(), text("status").asked()]).listed(),
+        ],
+    );
+}
+
+/// The servers themselves.
+fn servers(all: &mut Offer) {
+    let games = games::all().iter().filter(|own| own.runs.is_some()).map(|own| Choice { label: own.name.into(), value: own.id.into() }).collect();
+    all.add(
+        "servers",
+        "storage",
+        "",
+        [
+            command("create-server").icon("add").with([Field { choices: games, ..text("game") }, text("name").longest(100)]).gives("server"),
+            command("create-server-from-backup").icon("settings_backup_restore").with([text("name").longest(100), text("server").asks()]).gives("server"),
+            command("rename-server").icon("edit").with([own("server"), text("name").longest(100)]),
+            command("remove-server").icon("delete").with([own("server")]),
+            command("start-server").icon("power").with([own("server")]),
+            command("stop-server").icon("stop").with([own("server")]),
+            command("restart-server").icon("restart_alt").with([own("server")]),
+            value("servers", "list<server>").icon("dns").changes(),
+            value("server", "server").icon("dns").with([own("server")]),
+            event("server-started").icon("play_arrow").with([own("server").narrows("server")]).tells([own("server")]),
+            event("server-stopped").icon("stop").with([own("server").narrows("server")]).tells([own("server")]),
+            event("server-crashed").icon("error").with([own("server").narrows("server")]).tells([own("server")]),
+        ],
+    );
+}
+
+/// What every server has.
+fn server(all: &mut Offer) {
+    all.add(
+        "server",
+        "dns",
+        "server",
+        [
+            command("start-server").icon("power"),
+            command("stop-server").icon("stop"),
+            command("restart-server").icon("restart_alt"),
+            command("save-world").icon("save"),
+            command("run-command").icon("terminal").with([text("command")]),
+            value("server-status", "text").icon("dns").changes(),
+            event("server-started").icon("play_arrow"),
+            event("server-stopped").icon("stop"),
+            event("server-crashed").icon("error"),
+        ],
+    );
+    all.add(
+        "chat",
+        "chat",
+        "server",
+        [
+            command("say").icon("chat").with([text("message").longest(500)]),
+            event("chat-message")
+                .icon("chat")
+                .with([own("player").narrows("player"), text("message").narrows("message")])
+                .tells([own("player"), text("message")]),
+        ],
+    );
+    all.add(
+        "backups",
+        "backup",
+        "server",
+        [
+            command("back-up").icon("backup").with([text("name").maybe().longest(128)]).gives("backup"),
+            command("restore-backup").icon("settings_backup_restore").with([own("backup")]).gives("backup").dangerous(),
+            command("delete-backup").icon("delete").with([own("backup")]).dangerous(),
+            command("set-routine-backups")
+                .icon("event_repeat")
+                .with([number("hours").one_of([1, 3, 6, 12, 24, 48, 168]), number("keep").whole().within(1., 100.)])
+                .gives("routine-backups"),
+            command("stop-routine-backups").icon("event_busy"),
+            value("backups", "list<backup>").icon("backup"),
+            value("routine-backups", "routine-backups").icon("event_repeat").maybe(),
+            event("backup-finished").icon("backup").tells([own("backup")]),
+            event("backup-failed").icon("error").tells([text("error")]),
+        ],
+    );
+    all.add(
+        "automation",
+        "autorenew",
+        "server",
+        [
+            command("set-restart-after-crash").icon("restart_alt").with([flag("restart").one_of([true, false])]),
+            command("set-daily-restart").icon("schedule").with([text("hour").one_of([
+                "never", "00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00",
+                "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00",
+            ])]),
+            value("automation", "automation").icon("autorenew"),
+        ],
+    );
+    all.add(
+        "options",
+        "tune",
+        "server",
+        [
+            command("set-option").icon("tune").with([text("option").asks(), field("value", "any")]),
+            value("option", "any").icon("tune").with([text("option").asks()]),
+        ],
+    );
+    all.add(
+        "files",
+        "folder",
+        "server",
+        [
+            command("write-file").icon("save").with([text("text"), text("file")]),
+            value("files", "list<text>").icon("folder").with([text("folder").maybe()]),
+            value("file-text", "text").icon("draft").with([text("file")]),
+        ],
+    );
+    all.add(
+        "players",
+        "group",
+        "server",
+        [
+            value("player-count", "number").icon("tag").changes(),
+            value("online-players", "list<player>").icon("group").changes(),
+            event("player-joined").icon("person_add").with([own("player").narrows("player")]).tells([own("player")]),
+            event("player-left").icon("logout").with([own("player").narrows("player")]).tells([own("player")]),
+        ],
+    );
+    all.add(
+        "logs",
+        "receipt_long",
+        "server",
+        [
+            value("log-files", "list<log-file>").icon("description"),
+            value("log", "text").icon("article").with([text("file")]),
+            value("console-output", "text").icon("terminal").with([number("lines").whole().within(1., 1000.).default(50)]),
+        ],
+    );
+}
+
+/// What one of Minecraft has.
+fn minecraft(all: &mut Offer) {
+    let software = games::find("minecraft").and_then(|own| own.runs).into_iter().flat_map(|own| own.software());
+    let software = software.map(|own| Choice { label: own.name.into(), value: own.id.into() }).collect();
+    all.add(
+        "players",
+        "group",
+        "minecraft",
+        [
+            command("kick-player").icon("person_remove").with([own("player"), text("reason").maybe()]),
+            command("ban-player").icon("gavel").with([own("player"), text("reason").maybe()]),
+            command("pardon-player").icon("undo").with([own("player")]),
+            command("kill-player").icon("heart_broken").with([own("player")]),
+            command("op-player").icon("shield").with([own("player")]),
+            command("deop-player").icon("shield_person").with([own("player")]),
+            command("whitelist-player").icon("verified_user").with([own("player")]),
+            command("unwhitelist-player").icon("person_off").with([own("player")]),
+            command("delete-player-data").icon("delete").with([own("player")]),
+            value("whitelisted-players", "list<player>").icon("verified_user"),
+            value("operators", "list<player>").icon("shield"),
+            value("banned-players", "list<player>").icon("gavel"),
+            value("player-by-uuid", "player").icon("badge").with([text("uuid")]),
+            value("player-statistics", "list<player-statistics>").icon("leaderboard"),
+            value("statistics-of", "player-statistics").icon("leaderboard").with([own("player")]),
+            value("player-head", "image").icon("face").with([own("player")]).maybe(),
+        ],
+    );
+    all.add(
+        "game-rules",
+        "rule",
+        "minecraft",
+        [
+            command("set-game-rule").icon("list_alt_check").with([text("rule").asks(), text("value")]),
+            value("game-rule", "text").icon("list_alt_check").with([text("rule").asks()]),
+        ],
+    );
+    all.add(
+        "worlds",
+        "public",
+        "minecraft",
+        [
+            command("switch-world").icon("public").with([text("world")]),
+            command("create-world").icon("add_location_alt").with([text("world"), text("seed").maybe()]),
+            command("delete-world").icon("delete").with([text("world")]),
+            command("reset-world").icon("restart_alt"),
+            command("export-world").icon("download").with([text("world").asks()]).gives("file"),
+            command("import-world").icon("upload").with([own("file"), text("world").longest(64)]),
+            value("worlds", "list<world>").icon("public"),
+            value("active-world", "text").icon("public"),
+        ],
+    );
+    all.add(
+        "server",
+        "dns",
+        "minecraft",
+        [
+            command("install-software")
+                .icon("deployed_code")
+                .with([Field { choices: software, ..text("software") }, text("version").longest(64).follows(&["software"]).any_value()]),
+            command("set-server-icon").icon("image").with([field("icon", "image")]),
+            command("remove-server-icon").icon("hide_image"),
+            command("accept-eula").icon("gavel"),
+            value("server-icon", "image").icon("image").maybe(),
+            value("eula", "eula").icon("gavel"),
+        ],
+    );
+    all.add(
+        "datapacks",
+        "deployed_code",
+        "minecraft",
+        [
+            command("install-datapack").icon("download").with([text("datapack"), text("version").maybe().follows(&["datapack"])]).gives("datapack"),
+            command("remove-datapack").icon("delete").with([text("datapack")]),
+            command("upload-datapack").icon("upload_file").with([own("file")]),
+            value("datapacks", "list<datapack>").icon("deployed_code"),
+        ],
+    );
+    all.add(
+        "resource-pack",
+        "palette",
+        "minecraft",
+        [
+            command("set-resource-pack").icon("palette").with([text("pack"), text("version").maybe().follows(&["pack"])]),
+            command("set-resource-pack-address").icon("link").with([field("address", "url")]),
+            command("remove-resource-pack").icon("delete"),
+            value("resource-pack", "url").icon("palette").maybe(),
+        ],
+    );
+    all.add(
+        "plugins",
+        "extension",
+        "plugins",
+        [
+            command("install-plugin").icon("download").with([text("plugin"), text("version").maybe().follows(&["plugin"])]).gives("plugin"),
+            command("delete-plugin").icon("delete").with([text("file")]),
+            command("uninstall-plugins").icon("delete_sweep").gives("number"),
+            command("upload-plugin").icon("upload_file").with([own("file")]),
+            value("plugins", "list<plugin>").icon("extension"),
+        ],
+    );
+    all.add(
+        "modpack",
+        "package_2",
+        "modpacks",
+        [
+            command("install-modpack").icon("package_2").with([text("modpack"), text("version").maybe().follows(&["modpack"])]),
+            command("remove-modpack").icon("delete"),
+            value("modpack", "modpack").icon("package_2").maybe(),
+        ],
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::games::options::Page;
+
+    #[test]
+    fn every_block_is_whole_in_every_language() {
+        let server = |id: &str, software: &str| {
+            let choice = crate::words::Choice { software: software.into(), ..Default::default() };
+            Server { id: id.into(), name: id.into(), game: "minecraft".into(), is_set_up: true, choice, ..Default::default() }
+        };
+        let all = projects(&[server("a", "paper"), server("b", "vanilla"), server("c", "fabric")]);
+        let sets: Vec<Vec<&str>> = all.iter().map(|own| own.sets[2..].iter().map(String::as_str).collect()).collect();
+        assert_eq!(sets, [vec!["plugins"], vec![], vec!["plugins", "modpacks"]]);
+        for lang in ["en", "es-419", "fr-CA"] {
+            assert_eq!(offer(&all, lang).mistakes(), Vec::<String>::new(), "{lang}");
+        }
+    }
+
+    #[test]
+    fn every_option_that_blocks_set_has_a_name() {
+        for (game, runs) in games::all().iter().filter_map(|own| Some((own.id, own.runs?))) {
+            for field in ["", "1.12.2", "1.21.4", "26.1"]
+                .into_iter()
+                .flat_map(|version| runs.fields(version))
+                .filter(|own| matches!(own.page, Page::Options | Page::Advanced))
+            {
+                assert!(WORDS.find("en", &format!("options.{game}.{}.name", field.id), &[]).is_some(), "{game} {}", field.id);
+            }
+        }
+    }
+}

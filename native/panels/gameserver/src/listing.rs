@@ -26,10 +26,14 @@ pub async fn icon_of(fetcher: Fetcher, file: String, side: u32, lang: String) ->
             return Err(WORDS.get(&lang, "listing.tooLarge", &[("size", &paper::lang::size(&lang, LARGEST as u64))]));
         }
     }
+    icon_in(whole, side, &lang).await
+}
+
+pub async fn icon_in(whole: Vec<u8>, side: u32, lang: &str) -> Result<Vec<u8>, String> {
     let made = tokio::task::spawn_blocking(move || made(&whole, side)).await;
     made.map_err(anyhow::Error::from).flatten().map_err(|error| {
         eprintln!("no icon from a picture: {error:#}");
-        WORDS.get(&lang, "listing.unreadable", &[])
+        WORDS.get(lang, "listing.unreadable", &[])
     })
 }
 

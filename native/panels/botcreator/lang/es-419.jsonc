@@ -1283,7 +1283,7 @@
                     "text": "Cuando un miembro se une a {chat}",
                     "with": {
                         "chat": "Chat",
-                        "user": "User"
+                        "user": "Usuario"
                     }
                 },
                 "member-left": {
@@ -1291,7 +1291,7 @@
                     "text": "Cuando un miembro se va de {chat}",
                     "with": {
                         "chat": "Chat",
-                        "user": "User"
+                        "user": "Usuario"
                     }
                 },
                 "join-requested": {
@@ -1300,7 +1300,7 @@
                     "description": "Para un chat cuyo enlace de invitación necesita aprobación. Responde con Aprobar o Rechazar solicitud de ingreso; el bot debe ser administrador",
                     "with": {
                         "chat": "Chat",
-                        "user": "User"
+                        "user": "Usuario"
                     },
                     "about": {
                         "bio": "Ninguno si no tienen"
@@ -1536,7 +1536,7 @@
                     "name": "Cuando se recibe un mensaje",
                     "text": "Cuando se recibe un mensaje en {channel}",
                     "with": {
-                        "channel": "Channel",
+                        "channel": "Canal",
                         "text": "Texto del mensaje"
                     },
                     "about": {
@@ -1547,7 +1547,7 @@
                     "name": "Cuando se edita un mensaje",
                     "text": "Cuando se edita un mensaje en {channel}",
                     "with": {
-                        "channel": "Channel",
+                        "channel": "Canal",
                         "text": "Texto del mensaje"
                     },
                     "about": {
@@ -1558,14 +1558,14 @@
                     "name": "Cuando se elimina un mensaje",
                     "text": "Cuando se elimina un mensaje en {channel}",
                     "with": {
-                        "channel": "Channel"
+                        "channel": "Canal"
                     }
                 },
                 "bot-mentioned": {
                     "name": "Cuando se menciona al bot",
                     "text": "Cuando se menciona al bot en {channel}",
                     "with": {
-                        "channel": "Channel",
+                        "channel": "Canal",
                         "text": "Texto del mensaje"
                     },
                     "about": {
@@ -1596,14 +1596,14 @@
                     "name": "Cuando un miembro se une a un canal",
                     "text": "Cuando un miembro se une a {channel}",
                     "with": {
-                        "channel": "Channel"
+                        "channel": "Canal"
                     }
                 },
                 "member-left": {
                     "name": "Cuando un miembro sale de un canal",
                     "text": "Cuando un miembro sale de {channel}",
                     "with": {
-                        "channel": "Channel"
+                        "channel": "Canal"
                     }
                 },
                 "channel-created": {
@@ -1903,9 +1903,9 @@
                 "false": "no mencionable"
             },
             "status": {
-                "online": "Online",
-                "idle": "Idle",
-                "dnd": "Do Not Disturb",
+                "online": "En línea",
+                "idle": "Ausente",
+                "dnd": "No molestar",
                 "invisible": "Invisible"
             },
             "style": {

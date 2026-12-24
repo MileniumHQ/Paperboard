@@ -27,7 +27,6 @@
         },
         "subtitle": "{game} · {software}",
         "back": "Todos los servidores",
-        "unreadableOn": "No se pudieron leer los servidores de {computer}",
         "notYet": "Esta versión de Paperboard aún no puede ejecutar servidores de {game}",
         "emptyDescription": "Elige un juego, configura un servidor e invita a tus amigos.",
         "new": "Nuevo servidor"
@@ -251,6 +250,9 @@
         "note": "Sus archivos y ajustes vuelven. Las contraseñas no se incluyen en las copias, así que vuelve a definirlas."
     },
     "errors": {
+        "routineBackUp": "No se pudo hacer la copia de seguridad de {name}",
+        "unreadableOn": "No se pudieron leer los servidores de {computer}",
+        "notTextFile": "{path} no es un archivo de texto",
         "change": "No se pudo cambiar de versión",
         "unsettled": "No se pudo completar ni deshacer el último cambio del software del servidor",
         "start": "No se pudo iniciar el servidor",
@@ -784,6 +786,9 @@
         "unreadable": "No se pudieron cargar las opciones",
         "wholeNumber": "{label} debe ser un número entero de {min} a {max}",
         "minecraft": {
+            "motd": {
+                "name": "Mensaje de la lista de servidores"
+            },
             "level-seed": {
                 "name": "Semilla",
                 "about": "Semilla usada para generar el mundo. Vacío = aleatoria."
@@ -963,5 +968,768 @@
         "loadFailedTitle": "No se pudieron cargar las versiones",
         "tryAgain": "Intentar de nuevo",
         "snapshot": "snapshot"
+    },
+    "blocks": {
+        "errors": {
+            "stoppedBeforeOnline": "{server} se detuvo antes de estar en línea. En Registros está lo que imprimió.",
+            "notOnlineRestart": "El servidor no está en línea, así que no puede reiniciarse",
+            "giveBackup": "Indica una copia de seguridad de este servidor",
+            "noBackups": "No se puede acceder a ninguna copia de este servidor",
+            "serverRemoved": "Este servidor se quitó o se está quitando",
+            "notAccepted": "{server} no puede iniciar hasta que se acepte {agreement}: ejecuta primero su bloque “{block}”",
+            "calledOff": "Alguien detuvo esto en Servidor de juego",
+            "noOption": "{game} no tiene una opción “{option}” que los bloques puedan cambiar",
+            "noValue": "{option} aún no tiene valor",
+            "badValue": "{option} no puede ser {value}",
+            "notReported": "El servidor aún no ha informado {rule}; inícialo primero",
+            "badRule": "{rule} no puede ser {value}",
+            "noWorld": "Este servidor no tiene un mundo llamado “{world}”",
+            "noWorldCreate": "Este servidor no tiene ningún mundo llamado “{world}”; Crear mundo crea uno",
+            "notGenerated": "El mundo “{world}” se crea en el próximo inicio del servidor, así que aún no tiene archivo",
+            "noPlugin": "Este servidor no tiene ningún archivo llamado {file} entre sus plugins y mods",
+            "noDatapack": "El mundo activo no tiene ningún paquete de datos llamado {datapack}",
+            "noStats": "El mundo activo no tiene estadísticas de {player}",
+            "noUsername": "No hay un nombre de usuario guardado para el UUID {uuid}",
+            "noVersion": "{what} no tiene ninguna versión para este servidor",
+            "noVersionNumbered": "{what} no tiene la versión {number} para este servidor",
+            "notPng": "El ícono de un servidor se crea a partir de un PNG, y {name} es {type}"
+        },
+        "categories": {
+            "servers": "Servidores",
+            "server": "Servidor",
+            "players": "Jugadores",
+            "chat": "Chat",
+            "worlds": "Mundos",
+            "options": "Opciones",
+            "files": "Archivos",
+            "backups": "Copias de seguridad",
+            "automation": "Automatización",
+            "logs": "Registros",
+            "game-rules": "Reglas del juego",
+            "plugins": "Plugins",
+            "datapacks": "Paquetes de datos",
+            "modpack": "Modpack",
+            "resource-pack": "Paquete de recursos"
+        },
+        "names": {
+            "accepted": "Está aceptado",
+            "active": "Está activo",
+            "address": "Dirección",
+            "automatic-updates": "Actualizar automáticamente",
+            "backup": "Copia de seguridad",
+            "blocks-mined": "Bloques minados",
+            "command": "Comando",
+            "created": "Creada",
+            "daily-restart": "Reinicio diario",
+            "datapack": "Proyecto de Modrinth",
+            "deaths": "Muertes",
+            "distance": "Distancia (bloques)",
+            "end": "Tiene el End",
+            "error": "Error de la copia",
+            "every-hours": "Horas entre copias",
+            "file": "Ruta del archivo",
+            "folder": "Carpeta",
+            "game": "Juego",
+            "generated": "Está generado",
+            "holder": "Titular",
+            "hour": "Reinicio diario",
+            "hours": "Horas",
+            "icon": "Ícono",
+            "id": "ID",
+            "jumps": "Saltos",
+            "keep": "Copias conservadas",
+            "lines": "Líneas",
+            "message": "Mensaje",
+            "minecraft": "Versión de Minecraft",
+            "mob-kills": "Criaturas eliminadas",
+            "modified": "Modificado",
+            "modpack": "Proyecto de Modrinth",
+            "name": "Nombre",
+            "nether": "Tiene el Nether",
+            "next": "Próxima copia",
+            "online": "Está en línea",
+            "option": "Opción",
+            "pack": "Proyecto de Modrinth",
+            "play-time": "Tiempo de juego",
+            "player": "Jugador",
+            "player-kills": "Jugadores eliminados",
+            "plugin": "Proyecto de Modrinth",
+            "reason": "Motivo",
+            "restart": "Reiniciar tras una falla",
+            "restart-after-crash": "Reiniciar tras una falla",
+            "rule": "Regla del juego",
+            "seed": "Semilla",
+            "server": "Servidor",
+            "size": "Tamaño (bytes)",
+            "software": "Software",
+            "status": "Estado",
+            "text": "Texto",
+            "time-zone": "Zona horaria",
+            "title": "Título",
+            "uuid": "UUID",
+            "value": "Valor",
+            "version": "Versión",
+            "world": "Mundo"
+        },
+        "choices": {
+            "restart": {
+                "true": "reiniciar",
+                "false": "quedar sin conexión"
+            },
+            "hour": {
+                "never": "nunca",
+                "00:00": "a las 00:00",
+                "01:00": "a las 01:00",
+                "02:00": "a las 02:00",
+                "03:00": "a las 03:00",
+                "04:00": "a las 04:00",
+                "05:00": "a las 05:00",
+                "06:00": "a las 06:00",
+                "07:00": "a las 07:00",
+                "08:00": "a las 08:00",
+                "09:00": "a las 09:00",
+                "10:00": "a las 10:00",
+                "11:00": "a las 11:00",
+                "12:00": "a las 12:00",
+                "13:00": "a las 13:00",
+                "14:00": "a las 14:00",
+                "15:00": "a las 15:00",
+                "16:00": "a las 16:00",
+                "17:00": "a las 17:00",
+                "18:00": "a las 18:00",
+                "19:00": "a las 19:00",
+                "20:00": "a las 20:00",
+                "21:00": "a las 21:00",
+                "22:00": "a las 22:00",
+                "23:00": "a las 23:00"
+            },
+            "software": {
+                "vanilla": "Vanilla",
+                "paper": "Paper",
+                "fabric": "Fabric",
+                "neoforge": "NeoForge",
+                "forge": "Forge"
+            }
+        },
+        "type": {
+            "player": {
+                "name": "Jugador",
+                "about": {
+                    "online": "En este servidor, ahora mismo"
+                }
+            },
+            "backup": {
+                "name": "Copia de seguridad",
+                "about": {
+                    "name": "Una copia que nadie nombró no tiene"
+                }
+            },
+            "log-file": {
+                "name": "Archivo de registro"
+            },
+            "automation": {
+                "name": "Automatización",
+                "description": "Lo que un servidor hace por sí solo",
+                "about": {
+                    "daily-restart": "La hora a la que se reinicia cada día, como 04:00; ninguna si no se reinicia",
+                    "automatic-updates": "Siempre desactivado en un juego que no puede actualizarse solo",
+                    "time-zone": "La de la computadora, en la que se cuenta la hora del reinicio diario"
+                }
+            },
+            "routine-backups": {
+                "name": "Copias de seguridad periódicas",
+                "description": "Las copias que un servidor hace por sí solo, cada cierto número de horas",
+                "about": {
+                    "next": "Cuándo toca la siguiente"
+                }
+            },
+            "world": {
+                "name": "Mundo",
+                "about": {
+                    "active": "El mundo con el que inicia el servidor",
+                    "generated": "Falso hasta que el servidor inicia por primera vez con él",
+                    "nether": "Solo lo tiene un mundo de Minecraft",
+                    "end": "Solo lo tiene un mundo de Minecraft"
+                }
+            },
+            "eula": {
+                "name": "EULA",
+                "description": "El acuerdo que exige el creador de un juego antes de que se ejecute su servidor",
+                "about": {
+                    "holder": "Con quién es",
+                    "address": "Dónde está su texto"
+                }
+            },
+            "plugin": {
+                "name": "Plugin",
+                "with": {
+                    "file": "Nombre del archivo",
+                    "name": "Nombre",
+                    "version": "Versión"
+                }
+            },
+            "datapack": {
+                "name": "Paquete de datos",
+                "with": {
+                    "name": "Nombre del archivo",
+                    "version": "Versión"
+                },
+                "about": {
+                    "name": "Su archivo o carpeta en la carpeta de paquetes de datos del mundo",
+                    "title": "Vacío si Paperboard no instaló el paquete de datos",
+                    "version": "Vacío si Paperboard no instaló el paquete de datos"
+                }
+            },
+            "modpack": {
+                "name": "Modpack",
+                "with": {
+                    "version": "Versión"
+                }
+            },
+            "player-statistics": {
+                "name": "Estadísticas del jugador",
+                "with": {
+                    "player": "Jugador"
+                }
+            },
+            "server": {
+                "name": "Servidor",
+                "description": "Uno de los servidores de juego del panel",
+                "about": {
+                    "game": "El juego que ejecuta, como Minecraft",
+                    "status": "sin conexión, iniciando, en línea, deteniendo o reiniciando"
+                }
+            }
+        },
+        "command": {
+            "create-server": {
+                "name": "Crear servidor",
+                "text": "Crear un servidor de {game} llamado {name}",
+                "description": "Agrega un servidor del juego. Se configura, con su software y versión, en el panel o con sus propios bloques",
+                "with": {
+                    "name": "Nombre del servidor"
+                }
+            },
+            "create-server-from-backup": {
+                "name": "Crear servidor desde una copia",
+                "text": "Crear un servidor llamado {name} desde la copia más reciente de {server}",
+                "description": "Agrega un servidor con los archivos y ajustes de la copia más reciente de un servidor, que pudo estar en otra computadora",
+                "with": {
+                    "name": "Nombre del servidor",
+                    "server": "Servidor respaldado"
+                }
+            },
+            "rename-server": {
+                "name": "Renombrar servidor",
+                "text": "Renombrar el servidor {server} a {name}",
+                "with": {
+                    "name": "Nombre nuevo"
+                }
+            },
+            "remove-server": {
+                "name": "Quitar servidor",
+                "text": "Quitar el servidor {server}",
+                "description": "Detiene el servidor y lo quita del panel. Sus archivos y copias de seguridad se conservan. Se rechaza mientras algo siga ejecutándose en él"
+            },
+            "start-server": {
+                "name": "Iniciar servidor",
+                "text": "Iniciar el servidor {server}",
+                "description": "Inicia el servidor; termina cuando está en línea, y falla si se detiene antes"
+            },
+            "stop-server": {
+                "name": "Detener servidor",
+                "text": "Detener el servidor {server}",
+                "description": "Guarda y detiene el servidor; termina cuando está sin conexión"
+            },
+            "restart-server": {
+                "name": "Reiniciar servidor",
+                "text": "Reiniciar el servidor {server}",
+                "description": "Detiene el servidor en ejecución y lo vuelve a iniciar"
+            }
+        },
+        "value": {
+            "servers": {
+                "name": "Servidores",
+                "description": "Todos los servidores del panel, en el orden en que los lista el panel"
+            },
+            "server": {
+                "name": "Servidor",
+                "text": "Servidor {server}"
+            }
+        },
+        "event": {
+            "server-started": {
+                "name": "Cuando un servidor inicia",
+                "text": "Cuando el servidor {server} inicia",
+                "description": "Se ejecuta cuando un servidor termina de iniciar",
+                "with": {
+                    "server": "Servidor iniciado"
+                }
+            },
+            "server-stopped": {
+                "name": "Cuando un servidor se detiene",
+                "text": "Cuando el servidor {server} se detiene",
+                "description": "Se ejecuta cuando termina el proceso de un servidor, sin importar cómo",
+                "with": {
+                    "server": "Servidor detenido"
+                }
+            },
+            "server-crashed": {
+                "name": "Cuando un servidor falla",
+                "text": "Cuando el servidor {server} falla",
+                "description": "Se ejecuta cuando un servidor se detiene sin que se le pida",
+                "with": {
+                    "server": "Servidor que falló"
+                }
+            }
+        },
+        "server": {
+            "command": {
+                "start-server": {
+                    "name": "Iniciar el servidor",
+                    "description": "Inicia el servidor; termina cuando está en línea, y falla si se detiene antes"
+                },
+                "stop-server": {
+                    "name": "Detener el servidor",
+                    "description": "Guarda y detiene el servidor; termina cuando está sin conexión"
+                },
+                "restart-server": {
+                    "name": "Reiniciar el servidor",
+                    "description": "Detiene el servidor en ejecución y lo vuelve a iniciar"
+                },
+                "save-world": {
+                    "name": "Guardar el mundo",
+                    "description": "Escribe en el disco el mundo en ejecución, cuando el servidor lo confirma"
+                },
+                "run-command": {
+                    "name": "Ejecutar comando de consola",
+                    "text": "Ejecutar el comando de consola {command}",
+                    "description": "Ejecuta un comando de consola en el servidor"
+                },
+                "say": {
+                    "name": "Decir en el chat",
+                    "text": "Decir {message} en el chat",
+                    "description": "Dice un mensaje a todos en el juego"
+                },
+                "back-up": {
+                    "name": "Hacer copia del servidor",
+                    "text": "Hacer copia del servidor como {name}",
+                    "description": "Hace una copia de seguridad del servidor donde van sus copias",
+                    "with": {
+                        "name": "Nombre de la copia"
+                    }
+                },
+                "restore-backup": {
+                    "name": "Restaurar copia de seguridad",
+                    "text": "Restaurar la copia {backup}",
+                    "description": "Devuelve los archivos y ajustes del servidor a como estaban en una de sus copias de seguridad. Un servidor en ejecución se detiene para ello"
+                },
+                "delete-backup": {
+                    "name": "Eliminar copia de seguridad",
+                    "text": "Eliminar la copia {backup}",
+                    "description": "Elimina una de las copias de seguridad del servidor de donde se guardan. No se puede recuperar"
+                },
+                "set-restart-after-crash": {
+                    "name": "Definir reinicio tras una falla",
+                    "text": "{restart} tras una falla",
+                    "description": "Si el servidor vuelve a iniciar por sí solo después de una falla"
+                },
+                "set-daily-restart": {
+                    "name": "Definir reinicio diario",
+                    "text": "Reiniciar el servidor a diario {hour}",
+                    "description": "La hora a la que se reinicia cada día un servidor en ejecución, según el reloj de la computadora. Se avisa a los jugadores antes"
+                },
+                "set-routine-backups": {
+                    "name": "Definir copias periódicas",
+                    "text": "Hacer copia del servidor cada {hours} horas, conservando las {keep} más recientes",
+                    "description": "Hace una copia de seguridad del servidor cada cierto número de horas y conserva las más recientes; las copias que hace alguien nunca se eliminan. Antes, sus copias necesitan un lugar donde guardarse",
+                    "with": {
+                        "keep": "Copias que conservar"
+                    }
+                },
+                "stop-routine-backups": {
+                    "name": "Detener copias periódicas",
+                    "description": "Detiene las copias periódicas del servidor. Las que ya hizo se conservan"
+                },
+                "set-option": {
+                    "name": "Definir opción",
+                    "text": "Definir la opción {option} como {value}",
+                    "description": "Cambia una de las opciones del servidor, como hace la pestaña Opciones; algunas se aplican de inmediato y el resto cuando el servidor vuelve a iniciar"
+                },
+                "write-file": {
+                    "name": "Escribir archivo",
+                    "text": "Escribir {text} en el archivo {file}",
+                    "description": "Reemplaza el texto de uno de los archivos de texto del servidor; el archivo ya debe existir"
+                }
+            },
+            "value": {
+                "server-status": {
+                    "name": "Estado del servidor",
+                    "description": "sin conexión, iniciando, en línea, deteniendo o reiniciando"
+                },
+                "player-count": {
+                    "name": "Cantidad de jugadores"
+                },
+                "online-players": {
+                    "name": "Jugadores en línea"
+                },
+                "backups": {
+                    "name": "Copias de seguridad",
+                    "description": "Las copias de seguridad del servidor, la más reciente primero"
+                },
+                "log-files": {
+                    "name": "Archivos de registro",
+                    "description": "Los archivos de registro del servidor, el más reciente primero"
+                },
+                "log": {
+                    "name": "Texto del archivo de registro",
+                    "text": "Texto del archivo de registro {file}",
+                    "description": "Lo que dice un archivo de registro: el final de uno largo, todo uno archivado",
+                    "with": {
+                        "file": "Archivo de registro"
+                    }
+                },
+                "console-output": {
+                    "name": "Salida de la consola",
+                    "text": "Últimas {lines} líneas de la consola",
+                    "description": "Las últimas líneas que mostró la consola del servidor, la más antigua primero"
+                },
+                "automation": {
+                    "name": "Automatización",
+                    "description": "Si el servidor se reinicia tras una falla, la hora a la que se reinicia cada día y si se actualiza solo"
+                },
+                "routine-backups": {
+                    "name": "Copias de seguridad periódicas",
+                    "description": "Cada cuánto se hace copia el servidor por sí solo, cuántas conserva y cuándo toca la próxima; ninguna mientras no lo hace"
+                },
+                "option": {
+                    "name": "Valor de la opción",
+                    "text": "Valor de la opción {option}",
+                    "description": "Lo que tiene definida una de las opciones del servidor, tal como la muestra la pestaña Opciones"
+                },
+                "files": {
+                    "name": "Archivos de la carpeta",
+                    "text": "Archivos de la carpeta {folder}",
+                    "description": "Las rutas de los archivos y carpetas de una carpeta del servidor, primero las carpetas; un nombre de carpeta vacío es la carpeta del servidor"
+                },
+                "file-text": {
+                    "name": "Texto del archivo",
+                    "text": "Texto del archivo {file}",
+                    "description": "El texto de uno de los archivos del servidor, como server.properties; como máximo 2 MB"
+                }
+            },
+            "event": {
+                "server-started": {
+                    "name": "Cuando el servidor inicia",
+                    "description": "Se ejecuta cuando el servidor termina de iniciar"
+                },
+                "server-stopped": {
+                    "name": "Cuando el servidor se detiene",
+                    "description": "Se ejecuta cuando termina el proceso del servidor, sin importar cómo"
+                },
+                "server-crashed": {
+                    "name": "Cuando el servidor falla",
+                    "description": "Se ejecuta cuando el servidor se detiene sin que se le pida"
+                },
+                "backup-finished": {
+                    "name": "Cuando termina una copia de seguridad",
+                    "description": "Se ejecuta cuando una copia del servidor queda guardada donde van sus copias: una hecha con Hacer copia ahora, Hacer copia del servidor o la programación periódica",
+                    "with": {
+                        "backup": "Copia terminada"
+                    }
+                },
+                "backup-failed": {
+                    "name": "Cuando falla una copia de seguridad",
+                    "description": "Se ejecuta cuando no se pudo hacer una copia del servidor con Hacer copia ahora, Hacer copia del servidor o la programación periódica"
+                },
+                "player-joined": {
+                    "name": "Cuando un jugador entra",
+                    "text": "Cuando el jugador {player} entra",
+                    "with": {
+                        "player": "Jugador que entró"
+                    }
+                },
+                "player-left": {
+                    "name": "Cuando un jugador sale",
+                    "text": "Cuando el jugador {player} sale",
+                    "with": {
+                        "player": "Jugador que salió"
+                    }
+                },
+                "chat-message": {
+                    "name": "Cuando un jugador escribe en el chat",
+                    "text": "Cuando el jugador {player} dice {message}",
+                    "with": {
+                        "player": "Jugador que escribió",
+                        "message": "Mensaje del chat"
+                    }
+                }
+            }
+        },
+        "minecraft": {
+            "command": {
+                "kick-player": {
+                    "name": "Expulsar jugador",
+                    "text": "Expulsar al jugador {player} porque {reason}",
+                    "description": "Desconecta a un jugador del servidor, con un motivo que él ve"
+                },
+                "ban-player": {
+                    "name": "Vetar jugador",
+                    "text": "Vetar al jugador {player} porque {reason}",
+                    "description": "Veta a un jugador del servidor, con un motivo que él ve"
+                },
+                "pardon-player": {
+                    "name": "Perdonar jugador",
+                    "text": "Perdonar al jugador {player}"
+                },
+                "kill-player": {
+                    "name": "Matar jugador",
+                    "text": "Matar al jugador {player}"
+                },
+                "op-player": {
+                    "name": "Hacer operador",
+                    "text": "Hacer operador a {player}"
+                },
+                "deop-player": {
+                    "name": "Quitar operador",
+                    "text": "Quitar a {player} como operador"
+                },
+                "whitelist-player": {
+                    "name": "Agregar a la lista blanca",
+                    "text": "Agregar a {player} a la lista blanca"
+                },
+                "unwhitelist-player": {
+                    "name": "Quitar de la lista blanca",
+                    "text": "Quitar a {player} de la lista blanca"
+                },
+                "delete-player-data": {
+                    "name": "Eliminar datos del jugador",
+                    "text": "Eliminar los datos del jugador de {player}",
+                    "description": "Mueve el inventario, la posición, los logros y las estadísticas de un jugador a la papelera; empieza de cero la próxima vez que entre"
+                },
+                "set-game-rule": {
+                    "name": "Definir regla del juego",
+                    "text": "Definir la regla del juego {rule} como {value}",
+                    "description": "Define una regla del juego ahora, o para el próximo inicio si el servidor está sin conexión"
+                },
+                "switch-world": {
+                    "name": "Cambiar de mundo",
+                    "text": "Cambiar al mundo {world}",
+                    "description": "Hace que un mundo de este servidor sea con el que inicia; el servidor debe estar detenido"
+                },
+                "create-world": {
+                    "name": "Crear mundo",
+                    "text": "Crear el mundo {world} con la semilla {seed}",
+                    "description": "Hace que un mundo nuevo sea con el que inicia el servidor; se genera en el próximo inicio"
+                },
+                "delete-world": {
+                    "name": "Eliminar mundo",
+                    "text": "Eliminar el mundo {world}",
+                    "description": "Mueve un mundo, con su Nether y su End, a la papelera; el servidor debe estar detenido"
+                },
+                "reset-world": {
+                    "name": "Reiniciar el mundo",
+                    "description": "Mueve el mundo activo a la papelera, para que el próximo inicio lo genere desde cero"
+                },
+                "install-software": {
+                    "name": "Instalar software del servidor",
+                    "text": "Instalar {software} {version}",
+                    "description": "Instala un software de servidor para una versión de Minecraft sobre el actual; el servidor debe estar detenido"
+                },
+                "install-datapack": {
+                    "name": "Instalar paquete de datos",
+                    "text": "Instalar el paquete de datos {datapack} versión {version}",
+                    "description": "Instala en el mundo activo una versión de un paquete de datos de Modrinth para la versión de Minecraft de este servidor, la más reciente si no eliges una",
+                    "about": {
+                        "datapack": "Su id o el nombre en su dirección de Modrinth, como terralith",
+                        "version": "Una versión que Modrinth lista para este servidor; la más reciente si se omite"
+                    }
+                },
+                "remove-datapack": {
+                    "name": "Quitar paquete de datos",
+                    "text": "Quitar el paquete de datos {datapack}",
+                    "description": "Mueve un paquete de datos del mundo activo a la papelera",
+                    "with": {
+                        "datapack": "Paquete de datos"
+                    },
+                    "about": {
+                        "datapack": "Su nombre, tal como aparece en Paquetes de datos"
+                    }
+                },
+                "set-resource-pack": {
+                    "name": "Definir paquete de recursos",
+                    "text": "Definir el paquete de recursos como {pack} versión {version}",
+                    "description": "Ofrece a los jugadores, cuando entran, una versión de un paquete de recursos de Modrinth para la versión de Minecraft de este servidor, la más reciente si no eliges una, en lugar del que ofrecía",
+                    "about": {
+                        "pack": "Su id o el nombre en su dirección de Modrinth",
+                        "version": "Una versión que Modrinth lista para este servidor; la más reciente si se omite"
+                    }
+                },
+                "set-resource-pack-address": {
+                    "name": "Definir dirección del paquete de recursos",
+                    "text": "Definir el paquete de recursos como el de {address}",
+                    "description": "Ofrece a los jugadores, cuando entran, el paquete de recursos de una dirección, en lugar del que ofrecía"
+                },
+                "remove-resource-pack": {
+                    "name": "Quitar paquete de recursos",
+                    "description": "Deja de ofrecer un paquete de recursos a los jugadores cuando entran"
+                },
+                "set-server-icon": {
+                    "name": "Definir ícono del servidor",
+                    "text": "Definir el ícono del servidor como {icon}",
+                    "description": "Define la imagen que los jugadores ven junto al servidor en su lista de servidores a partir de un PNG, ajustado a 64 por 64 como lo muestra el juego"
+                },
+                "remove-server-icon": {
+                    "name": "Quitar ícono del servidor",
+                    "description": "Quita el ícono del servidor, para que los jugadores vean el del propio juego"
+                },
+                "export-world": {
+                    "name": "Exportar mundo",
+                    "text": "Exportar el mundo {world}",
+                    "description": "Comprime en un zip un mundo con su Nether y su End, como hace Descargar en Mundos, para pasarlo a otro bloque",
+                    "gives": "Zip del mundo"
+                },
+                "import-world": {
+                    "name": "Importar mundo",
+                    "text": "Importar el mundo {file} como {world}",
+                    "description": "Agrega un mundo desde un zip, como hace Subir en Mundos; se juega cuando Cambiar de mundo lo elige",
+                    "with": {
+                        "file": "Zip del mundo"
+                    }
+                },
+                "upload-datapack": {
+                    "name": "Subir paquete de datos",
+                    "text": "Subir el paquete de datos {file}",
+                    "description": "Agrega un paquete de datos desde su archivo zip al mundo activo, como hace Subir en la pestaña Paquetes de datos",
+                    "with": {
+                        "file": "Archivo zip"
+                    }
+                },
+                "accept-eula": {
+                    "name": "Aceptar el EULA",
+                    "description": "Acepta Minecraft End User License Agreement (https://aka.ms/MinecraftEULA) para este servidor. Ejecutarlo es aceptar los términos de Mojang"
+                }
+            },
+            "value": {
+                "game-rule": {
+                    "name": "Regla del juego",
+                    "text": "Regla del juego {rule}",
+                    "description": "El valor de una regla del juego, según lo informó por última vez el servidor en ejecución"
+                },
+                "datapacks": {
+                    "name": "Paquetes de datos",
+                    "description": "Los paquetes de datos del mundo activo"
+                },
+                "resource-pack": {
+                    "name": "Dirección del paquete de recursos",
+                    "description": "La dirección del paquete de recursos que se ofrece a los jugadores cuando entran; ninguna si no se ofrece ninguno"
+                },
+                "whitelisted-players": {
+                    "name": "Jugadores en la lista blanca"
+                },
+                "operators": {
+                    "name": "Operadores"
+                },
+                "banned-players": {
+                    "name": "Jugadores vetados"
+                },
+                "player-by-uuid": {
+                    "name": "Jugador por UUID",
+                    "text": "Jugador con UUID {uuid}",
+                    "description": "El jugador al que pertenece un UUID, según los archivos de jugadores del servidor"
+                },
+                "player-statistics": {
+                    "name": "Estadísticas de todos los jugadores",
+                    "description": "Las estadísticas de cada jugador en el mundo activo, según su último guardado"
+                },
+                "statistics-of": {
+                    "name": "Estadísticas de un jugador",
+                    "text": "Estadísticas de {player}",
+                    "description": "Las estadísticas de un jugador en el mundo activo, según su último guardado"
+                },
+                "worlds": {
+                    "name": "Mundos"
+                },
+                "active-world": {
+                    "name": "Mundo activo",
+                    "description": "El nombre del mundo con el que inicia el servidor"
+                },
+                "server-icon": {
+                    "name": "Ícono del servidor",
+                    "description": "La imagen que los jugadores ven junto al servidor en su lista de servidores; ninguna si no tiene"
+                },
+                "player-head": {
+                    "name": "Cabeza del jugador",
+                    "text": "Cabeza del jugador {player}",
+                    "description": "Una imagen de la cabeza de un jugador, tomada de su skin; ninguna si no se encuentra su skin"
+                },
+                "eula": {
+                    "name": "EULA",
+                    "description": "Minecraft End User License Agreement y si está aceptado; el servidor solo inicia cuando lo está"
+                }
+            }
+        },
+        "plugins": {
+            "command": {
+                "install-plugin": {
+                    "name": "Instalar plugin",
+                    "text": "Instalar el plugin {plugin} versión {version}",
+                    "description": "Instala una versión de un plugin o mod de Modrinth para el software y la versión de Minecraft de este servidor, la más reciente si no eliges una; se carga en el próximo inicio del servidor",
+                    "about": {
+                        "plugin": "Su id o el nombre en su dirección de Modrinth, como essentialsx",
+                        "version": "Una versión que Modrinth lista para este servidor; la más reciente si se omite"
+                    }
+                },
+                "delete-plugin": {
+                    "name": "Eliminar plugin",
+                    "text": "Eliminar el plugin {file}",
+                    "description": "Mueve el archivo de un plugin a la papelera",
+                    "with": {
+                        "file": "Nombre del archivo"
+                    }
+                },
+                "uninstall-plugins": {
+                    "name": "Desinstalar todos los plugins",
+                    "description": "Mueve todos los plugins y mods a la papelera, e indica cuántos se quitaron",
+                    "gives": "Plugins quitados"
+                },
+                "upload-plugin": {
+                    "name": "Subir plugin",
+                    "text": "Subir el plugin {file}",
+                    "description": "Agrega un plugin o mod desde su archivo jar, como hace Subir en la pestaña Plugins; se carga en el próximo inicio del servidor",
+                    "with": {
+                        "file": "Archivo jar"
+                    }
+                }
+            },
+            "value": {
+                "plugins": {
+                    "name": "Plugins"
+                }
+            }
+        },
+        "modpacks": {
+            "command": {
+                "install-modpack": {
+                    "name": "Instalar modpack",
+                    "text": "Instalar el modpack {modpack} versión {version}",
+                    "description": "Instala un modpack de Modrinth en lugar de los mods del servidor, con el servidor detenido; sin versión, la más reciente",
+                    "about": {
+                        "modpack": "Su id o el nombre en su dirección de Modrinth",
+                        "version": "Una versión que Modrinth lista para este servidor; la más reciente si se omite"
+                    }
+                },
+                "remove-modpack": {
+                    "name": "Quitar modpack",
+                    "description": "Mueve los archivos del modpack a la papelera y conserva el software del servidor, con el servidor detenido"
+                }
+            },
+            "value": {
+                "modpack": {
+                    "name": "Modpack",
+                    "description": "El modpack que ejecuta el servidor; ninguno si no ejecuta ninguno"
+                }
+            }
+        }
     }
 }

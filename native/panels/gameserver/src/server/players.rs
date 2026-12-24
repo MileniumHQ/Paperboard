@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     games::{Players, Vital},
-    words::{Look, Order, Player, Seen, Vitals, Who},
+    words::{Order, Player, Seen, Vitals, Who},
 };
 
 /// How often they're read again, which finds what nothing said, and how often it's asked how one is.
@@ -43,6 +43,12 @@ struct Waiting {
     left: bool,
     /// What finds it in the server's files, or gives up. It ends when this goes.
     _watch: JoinSet<()>,
+}
+
+impl Known {
+    pub fn is_fresh(&self) -> bool {
+        self.read.is_some() && !self.reading && !self.stale
+    }
 }
 
 impl Server {
@@ -280,7 +286,7 @@ impl Server {
     /// It doesn't run anymore, so nothing it was told to do gets done.
     pub(super) fn give_up(&mut self) {
         let why = self.word("players.stopped", &[]);
-        let tickets = self.known.waiting.drain(..).map(|own| own.ticket).chain(self.book.over());
+        let tickets = self.known.waiting.drain(..).map(|own| own.ticket).chain(self.book.over()).chain(self.savers.drain(..));
         self.answers.extend(tickets.map(|ticket| (ticket, Err(why.clone()))));
         self.known.stale = true;
     }

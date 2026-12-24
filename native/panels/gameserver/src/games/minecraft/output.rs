@@ -29,6 +29,9 @@ pub fn name(text: &str) -> Option<String> {
 
 pub fn read(line: &str) -> Said {
     let message = message(line);
+    if let Some(said) = chat(message) {
+        return said;
+    }
     if message.starts_with("Done (") || message.starts_with("Done in") || message.contains("For help, type \"help\"") {
         return Said::Ready;
     }
@@ -58,6 +61,13 @@ pub fn read(line: &str) -> Said {
     // What a player does with a command of their own is in brackets with their name
     let lists = ["whitelist", " server operator", "Opped ", "De-opped ", "anned "].iter().any(|word| message.contains(word));
     if lists { Said::Lists } else { Said::Nothing }
+}
+
+/// "<Ash> hello", and with "[Not Secure]" before it when nobody can tell whether that's what they wrote.
+fn chat(message: &str) -> Option<Said> {
+    let own = message.strip_prefix("[Not Secure] ").unwrap_or(message);
+    let (who, words) = own.strip_prefix('<')?.split_once("> ")?;
+    Some(Said::Chat { who: name(who)?, words: words.into() })
 }
 
 /// "Health on Ash after scale factor of 100.00 is 1950".
@@ -118,15 +128,12 @@ mod tests {
             let vital = Said::Vital { whose: "[Mod] Ash".into(), what: Vital::Health, value: 19.5 };
             assert_eq!(read("Health on [Mod] Ash after scale factor of 100.00 is 1950"), vital);
             assert_eq!((read("Added Ash to the whitelist"), read("[Ash: Banned Mallory: no]")), (Said::Lists, Said::Lists));
-            for faked in [
-                "<Mallory> Ash joined the game",
-                "[Mallory] Ash left the game",
-                "<Mallory> Stopping server",
-                "<M> There are 0 of a max of 1 players online:",
-                "<M> Done (1s)!",
-            ] {
-                assert_eq!(read(faked), Said::Nothing, "{faked}");
+            for faked in ["Ash joined the game", "Stopping server", "There are 0 of a max of 1 players online:", "Done (1s)!", "Saved the game", "> <Ash> hi"] {
+                for before in ["", "[Not Secure] "] {
+                    assert_eq!(read(&format!("{before}<Mallory> {faked}")), Said::Chat { who: "Mallory".into(), words: faked.into() });
+                }
             }
+            assert_eq!(read("[Mallory] Ash left the game"), Said::Nothing);
         }
         assert_eq!(kind("[10:11:02 WARN]: Can't keep up!"), ConsoleLineType::Warn);
         assert_eq!(kind("[10:11:02] [Server thread/ERROR]: no"), ConsoleLineType::Error);

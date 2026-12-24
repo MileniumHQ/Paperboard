@@ -423,6 +423,7 @@
             },
             "empty-trash": {
                 "name": "Vider la corbeille",
+                "text": "Vider la corbeille",
                 "description": "Supprime définitivement tout ce qui se trouve dans la corbeille du lecteur"
             },
             "protect-folder": {
@@ -487,18 +488,22 @@
             },
             "backed-up-folders": {
                 "name": "Dossiers sauvegardés",
+                "text": "Dossiers sauvegardés",
                 "description": "Les dossiers du lecteur sauvegardés selon un horaire"
             },
             "starred-items": {
                 "name": "Éléments favoris",
+                "text": "Éléments favoris",
                 "description": "Les fichiers et les dossiers favoris du lecteur, le dernier ajouté d’abord"
             },
             "recent-files": {
                 "name": "Fichiers récents",
+                "text": "Fichiers récents",
                 "description": "Les fichiers du lecteur ouverts ou ajoutés récemment, le dernier d’abord"
             },
             "trash": {
                 "name": "Éléments de la corbeille",
+                "text": "Éléments de la corbeille",
                 "description": "Ce qui se trouve dans la corbeille du lecteur, selon l’endroit où chacun était, le dernier supprimé d’abord"
             },
             "zip": {
@@ -520,6 +525,7 @@
         "event": {
             "disk-plugged-in": {
                 "name": "Quand un disque est branché",
+                "text": "Quand un disque est branché",
                 "description": "Se déclenche quand un disque est branché à cet ordinateur, comme une clé USB ou une carte SD",
                 "with": {
                     "name": "Nom du disque branché",
@@ -531,6 +537,7 @@
             },
             "disk-unplugged": {
                 "name": "Quand un disque est débranché",
+                "text": "Quand un disque est débranché",
                 "description": "Se déclenche quand un disque quitte cet ordinateur, éjecté ou retiré",
                 "with": {
                     "name": "Nom du disque débranché",

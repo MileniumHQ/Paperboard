@@ -196,6 +196,7 @@
         "event": {
             "tab-opened": {
                 "name": "Quand un onglet s’ouvre",
+                "text": "Quand un onglet s’ouvre",
                 "description": "Se déclenche quand un onglet de terminal est ouvert, depuis le panneau ou un bloc",
                 "with": {
                     "tab": "Onglet ouvert",

@@ -72,8 +72,8 @@ pub fn failed(filing: &Filing) -> &'static str {
         Filing::Make { .. } => "errors.files.make",
         Filing::Rename { .. } => "errors.files.rename",
         Filing::Delete(_) => "errors.files.delete",
-        // Why is said beside the text
-        Filing::Save { .. } => "",
+        // Why is said beside the text, or to the flow
+        Filing::Save { .. } | Filing::Write { .. } => "",
         Filing::Bring { .. } => "errors.files.upload",
     }
 }

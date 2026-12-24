@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail, ensure};
 use folders::{listing, split, zip};
 use jiff::{SignedDuration, Timestamp};
 use paper::{
-    BackupAt, BackupPlace,
+    BackupAt, BackupPlace, as_is,
     backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
     files::{Source, Why},
     keep::{Ask, Found, Kept},
@@ -92,6 +92,17 @@ impl Own {
     }
 
     async fn read(&mut self, panel: &mut Panel) {
+        self.read_all(panel).await;
+        match &self.unreadable {
+            Some(why) => {
+                let title = Problem::new(&WORDS, "unreadableOn").with("computer", &panel.own().name);
+                panel.reports().wrong("servers", &title, as_is(why));
+            }
+            None => panel.reports().fixed("servers"),
+        }
+    }
+
+    async fn read_all(&mut self, panel: &mut Panel) {
         match List::load(&Panel::settings(), &self.lang) {
             Ok(list) => (self.list, self.unreadable) = (list, None),
             Err(error) => return self.unreadable = Some(format!("{error:#}")),
@@ -103,7 +114,7 @@ impl Own {
         for saved in &self.list.servers {
             let mut server = Server::new(saved.clone(), &self.list.servers_directory, self.news.clone(), self.backups.clone(), &self.lang);
             if let Err(error) = server.go_on().await {
-                eprintln!("{} can't go on: {error:#}", saved.id);
+                panel.reports().wrong(&format!("runs/{}", saved.id), as_is(&saved.name), as_is(&format!("{error:#}")));
             } else if server.runs().is_some()
                 && server.is_offline()
                 && let Err(error) = server.settle()
@@ -143,6 +154,18 @@ impl Own {
             if server.is_offline() {
                 server.look(panel);
             }
+        }
+    }
+
+    /// Someone does something with one of them, in this language.
+    pub async fn heed(&mut self, panel: &mut Panel, lang: &str, id: &str) {
+        if self.unreadable.is_some() {
+            return self.refresh(panel, lang).await;
+        }
+        self.lang = lang.into();
+        self.servers.iter_mut().for_each(|server| server.lang = lang.into());
+        if let Some(server) = self.find(id).filter(|own| own.is_offline()) {
+            server.look(panel);
         }
     }
 
@@ -205,7 +228,7 @@ impl Own {
             }
         }
         if let Some((_, index, own)) = due.into_iter().min_by_key(|own| own.0).filter(|_| is_free)
-            && let Err(error) = self.servers[index].back_up(Some(own), None, None)
+            && let Err(error) = self.servers[index].back_up(Some(own), None, None, None)
         {
             eprintln!("{} isn't backed up: {error:#}", self.servers[index].saved.id);
         }
@@ -257,6 +280,16 @@ impl Own {
 
     fn backed_up(&mut self, panel: &Panel, id: &str, Ended { routine, went }: Ended) {
         let (now, at) = (Timestamp::now(), kept_at(panel, id).cloned());
+        let key = format!("backup/{id}");
+        match &went {
+            Ok(()) => panel.reports().fixed(&key),
+            // Whoever made it by hand hears why
+            Err(no) if routine && !no.away => {
+                let name = self.find(id).map(|own| own.saved.name.clone()).unwrap_or_default();
+                panel.reports().wrong(&key, &Problem::new(&WORDS, "routineBackUp").of(name), as_is(&no.why));
+            }
+            Err(_) => {}
+        }
         let saved = self.schedule(id, |own| {
             // Also one that failed, which can have got there all the same
             if let Some(at) = at.iter().find(|at| !own.backed_up_to.contains(at)) {
@@ -323,7 +356,11 @@ impl Own {
         Ok(())
     }
 
-    fn find(&mut self, id: &str) -> Option<&mut Server> {
+    pub fn find_all(&mut self) -> impl Iterator<Item = &mut Server> {
+        self.servers.iter_mut()
+    }
+
+    pub fn find(&mut self, id: &str) -> Option<&mut Server> {
         self.servers.iter_mut().find(|server| server.saved.id == id)
     }
 
@@ -428,6 +465,7 @@ impl Own {
                         own.backup_schedule = Some(Schedule { every_hours, keep, next, last, waiting, lang: lang.clone() });
                     })?;
                 } else {
+                    panel.reports().fixed(&format!("backup/{id}"));
                     self.schedule(&id, |own| own.backup_schedule = None)?;
                 }
                 let Some(place) = place else { return Ok(true) };
@@ -448,8 +486,8 @@ impl Own {
             | To::Routine { .. }
             | To::RestartAfterCrash(_)
             | To::DailyRestart(_) => {}
-            To::BackUp { place } => {
-                server.back_up(None, place, Some(ticket))?;
+            To::BackUp { place, label } => {
+                server.back_up(None, place, label, Some(ticket))?;
                 return Ok(false);
             }
             To::StopBackup => server.stop_backup()?,
@@ -473,7 +511,11 @@ impl Own {
             To::Change(choice) => server.change(panel, choice)?,
             To::Stop => server.stop(false),
             To::Restart => server.stop(true),
-            To::Save => server.save()?,
+            To::Save => {
+                server.save(ticket)?;
+                return Ok(false);
+            }
+            To::Agree => server.agree(panel)?,
             To::Command(typed) => server.command(&typed)?,
             To::Order(order) => return server.order(panel, order, ticket),
             To::Set { option, value } => {
@@ -521,6 +563,7 @@ impl Own {
                 server.arriving = false;
                 self.list.change(&Panel::settings(), |list| list.servers.retain(|own| own.id != id))?;
                 self.find(&id).with_context(missing)?.stop(false);
+                ["runs", "backup"].iter().for_each(|what| panel.reports().fixed(&format!("{what}/{id}")));
                 self.forget();
             }
         }
@@ -577,6 +620,9 @@ impl Own {
     fn start(&mut self, panel: &mut Panel, id: &str, agree: bool) -> Result<()> {
         let taken: HashSet<u16> = self.servers.iter().filter(|server| server.saved.id != id).flat_map(Server::ports).collect();
         let went = self.find(id).with_context(|| format!("no server {id}"))?.start(panel, agree, &taken);
+        if went.is_ok() {
+            panel.reports().fixed(&format!("runs/{id}"));
+        }
         self.keep(id);
         went
     }

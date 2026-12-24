@@ -21,6 +21,8 @@ pub struct Book {
     trouble: Option<String>,
     read: Option<Instant>,
     reading: bool,
+    /// Something changed since that began.
+    outdated: bool,
     /// What it said of them in this run.
     heard: BTreeMap<String, Value>,
     /// Whoever set one, by their ticket.
@@ -36,7 +38,11 @@ pub enum Learned {
 
 impl Book {
     pub fn stale(&mut self) {
-        self.read = None;
+        (self.read, self.outdated) = (None, self.reading);
+    }
+
+    pub fn is_fresh(&self) -> bool {
+        self.read.is_some() && !self.reading
     }
 
     /// It has stopped, so all of it is in its files.
@@ -96,7 +102,8 @@ impl Server {
         let book = &mut self.book;
         match learned {
             Learned::Read(went) => {
-                (book.reading, book.read) = (false, Some(Instant::now()));
+                book.reading = false;
+                book.read = (!std::mem::take(&mut book.outdated)).then(Instant::now);
                 let (all, trouble) = match went {
                     Ok(all) => (all, None),
                     Err(error) => (std::mem::take(&mut book.all), Some(format!("{error:#}"))),

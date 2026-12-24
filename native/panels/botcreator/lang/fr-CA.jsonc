@@ -1221,7 +1221,7 @@
                     "name": "Quand un message est reçu",
                     "text": "Quand un message est reçu dans {chat}",
                     "with": {
-                        "chat": "Chat",
+                        "chat": "Clavardage",
                         "text": "Texte du message",
                         "topic": "Sujet du forum"
                     },
@@ -1235,7 +1235,7 @@
                     "name": "Quand un message est modifié",
                     "text": "Quand un message est modifié dans {chat}",
                     "with": {
-                        "chat": "Chat",
+                        "chat": "Clavardage",
                         "text": "Texte du message",
                         "topic": "Sujet du forum"
                     },
@@ -1282,16 +1282,16 @@
                     "name": "Quand un membre arrive",
                     "text": "Quand un membre arrive dans {chat}",
                     "with": {
-                        "chat": "Chat",
-                        "user": "User"
+                        "chat": "Clavardage",
+                        "user": "Utilisateur"
                     }
                 },
                 "member-left": {
                     "name": "Quand un membre part",
                     "text": "Quand un membre part de {chat}",
                     "with": {
-                        "chat": "Chat",
-                        "user": "User"
+                        "chat": "Clavardage",
+                        "user": "Utilisateur"
                     }
                 },
                 "join-requested": {
@@ -1299,8 +1299,8 @@
                     "text": "Quand quelqu’un demande à rejoindre {chat}",
                     "description": "Pour une discussion dont le lien d’invitation exige une approbation. Répondez avec Approuver ou Refuser une demande d’adhésion; le bot doit être administrateur",
                     "with": {
-                        "chat": "Chat",
-                        "user": "User"
+                        "chat": "Clavardage",
+                        "user": "Utilisateur"
                     },
                     "about": {
                         "bio": "Aucun s’ils n’en ont pas"
@@ -1536,7 +1536,7 @@
                     "name": "Quand un message est reçu",
                     "text": "Quand un message est reçu dans {channel}",
                     "with": {
-                        "channel": "Channel",
+                        "channel": "Canal",
                         "text": "Texte du message"
                     },
                     "about": {
@@ -1547,7 +1547,7 @@
                     "name": "Quand un message est modifié",
                     "text": "Quand un message est modifié dans {channel}",
                     "with": {
-                        "channel": "Channel",
+                        "channel": "Canal",
                         "text": "Texte du message"
                     },
                     "about": {
@@ -1558,14 +1558,14 @@
                     "name": "Quand un message est supprimé",
                     "text": "Quand un message est supprimé dans {channel}",
                     "with": {
-                        "channel": "Channel"
+                        "channel": "Canal"
                     }
                 },
                 "bot-mentioned": {
                     "name": "Quand le bot est mentionné",
                     "text": "Quand le bot est mentionné dans {channel}",
                     "with": {
-                        "channel": "Channel",
+                        "channel": "Canal",
                         "text": "Texte du message"
                     },
                     "about": {
@@ -1596,14 +1596,14 @@
                     "name": "Quand un membre rejoint un canal",
                     "text": "Quand un membre rejoint {channel}",
                     "with": {
-                        "channel": "Channel"
+                        "channel": "Canal"
                     }
                 },
                 "member-left": {
                     "name": "Quand un membre quitte un canal",
                     "text": "Quand un membre quitte {channel}",
                     "with": {
-                        "channel": "Channel"
+                        "channel": "Canal"
                     }
                 },
                 "channel-created": {
@@ -1903,9 +1903,9 @@
                 "false": "non mentionnable"
             },
             "status": {
-                "online": "Online",
-                "idle": "Idle",
-                "dnd": "Do Not Disturb",
+                "online": "En ligne",
+                "idle": "Inactif",
+                "dnd": "Ne pas déranger",
                 "invisible": "Invisible"
             },
             "style": {

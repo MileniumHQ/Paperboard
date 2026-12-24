@@ -115,6 +115,7 @@ impl Computer {
             saves: Vec::new(),
             answers: Vec::new(),
             asks: 0,
+            has_line: false,
         };
         window.view = window.hear(|news| if let Control::Welcome { views, .. } = news { Some(*views) } else { None }).await;
         window.own = files::Window::new(window.view, window.sender.clone(), Handle::current());
@@ -171,6 +172,8 @@ pub struct Window {
     /// What came on the line to the panel's blocks: each a `BlockAnswer`.
     pub answers: Vec<Value>,
     asks: u32,
+    /// Whether there's a line to the panel's blocks.
+    has_line: bool,
     own: files::Window,
 }
 
@@ -282,7 +285,7 @@ impl Window {
 
     /// Asks something of the panel's blocks, and returns its number. The first time opens a line to them.
     pub fn want(&mut self, want: Value) -> u32 {
-        if self.asks == 0 {
+        if !std::mem::replace(&mut self.has_line, true) {
             self.control(&Control::OpenView {
                 view: self.view + 1,
                 panel: self.panel.clone(),

@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use paper::{ConsoleLine, ConsoleLineType, FileInfo, files::Source};
+use paper::{ConsoleLine, ConsoleLineType, FileInfo, files::Source, styled::Styled};
 use tokio::{io::AsyncWriteExt, sync::watch};
 
 /// What a console and its lines are fetched by: `console/<server>`.
@@ -21,6 +21,7 @@ struct Held {
     gone: u64,
 }
 
+#[derive(Clone)]
 pub struct Console {
     held: Arc<Mutex<Held>>,
     changed: watch::Sender<()>,
@@ -57,6 +58,13 @@ impl Console {
         held.gone += held.lines.len() as u64 + 1;
         held.lines.clear();
         self.changed.send_replace(());
+    }
+
+    /// The last so many lines, as text.
+    pub fn last(&self, many: usize) -> String {
+        let held = read(&self.held);
+        let lines = held.lines.range(held.lines.len().saturating_sub(many)..);
+        lines.filter_map(|line| Some(Styled::read(&serde_json::from_str::<ConsoleLine>(line).ok()?.content).text)).collect::<Vec<_>>().join("\n")
     }
 
     /// All of it, and what's added for as long as it's here. Whoever falls behind misses the middle of a flood.

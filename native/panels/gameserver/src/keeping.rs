@@ -53,7 +53,7 @@ impl Window {
 
     pub fn back_up_now(&self, computers: &[Computer], server: &str) -> Option<To> {
         let (computer, server) = find(computers, server)?;
-        Some(To::BackUp { place: Self::place_of(computer, server).1 })
+        Some(To::BackUp { place: Self::place_of(computer, server).1, label: None })
     }
 
     /// How a backup goes that's made, or put back.

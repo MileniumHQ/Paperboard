@@ -27,7 +27,6 @@
         },
         "subtitle": "{game} · {software}",
         "back": "All servers",
-        "unreadableOn": "The servers on {computer} couldn't be read",
         "notYet": "This version of Paperboard can't run {game} servers yet",
         "emptyDescription": "Choose a game, set up a server, and invite your friends.",
         "new": "New server"
@@ -255,6 +254,9 @@
         "note": "Its files and settings come back. Passwords aren't in backups, so set those again."
     },
     "errors": {
+        "routineBackUp": "{name} couldn't be backed up",
+        "unreadableOn": "The servers on {computer} couldn't be read",
+        "notTextFile": "{path} is not a text file",
         "change": "Couldn't change the version",
         "unsettled": "The last change of the server's software couldn't be completed or undone",
         "start": "Couldn't start the server",
@@ -785,6 +787,9 @@
         "unreadable": "Couldn't load the options",
         "wholeNumber": "{label} must be a whole number from {min} to {max}",
         "minecraft": {
+            "motd": {
+                "name": "Server list message"
+            },
             "level-seed": {
                 "name": "Seed",
                 "about": "Seed used for world generation. Empty = random."
@@ -964,5 +969,769 @@
         "loadFailedTitle": "Couldn't load the versions",
         "tryAgain": "Try again",
         "snapshot": "snapshot"
+    },
+    // what flows and agents can do here. Each block has a name, what it says with its {gaps}, and names for what goes in those
+    "blocks": {
+        "errors": {
+            "stoppedBeforeOnline": "{server} stopped before it was online. Logs has what it printed.",
+            "notOnlineRestart": "The server is not online, so it can't restart",
+            "giveBackup": "Give a backup of this server",
+            "noBackups": "No backup of this server can be reached",
+            "serverRemoved": "This server was removed or is being removed",
+            "notAccepted": "{server} can't start until the {agreement} is accepted: run its \"{block}\" block first",
+            "calledOff": "Someone stopped this in Game Server",
+            "noOption": "{game} has no option \"{option}\" that blocks can change",
+            "noValue": "{option} has no value yet",
+            "badValue": "{option} can't be {value}",
+            "notReported": "The server has not reported {rule} yet; start it first",
+            "badRule": "{rule} can't be {value}",
+            "noWorld": "This server has no world named \"{world}\"",
+            "noWorldCreate": "This server has no world named \"{world}\"; Create World makes one",
+            "notGenerated": "World \"{world}\" is made on the server's next start, so it has no file yet",
+            "noPlugin": "This server has no file named {file} among its plugins and mods",
+            "noDatapack": "The active world has no datapack named {datapack}",
+            "noStats": "The active world has no statistics for {player}",
+            "noUsername": "No username on file for UUID {uuid}",
+            "noVersion": "{what} has no version for this server",
+            "noVersionNumbered": "{what} has no version {number} for this server",
+            "notPng": "A server icon is made from a PNG, and {name} is {type}"
+        },
+        "categories": {
+            "servers": "Servers",
+            "server": "Server",
+            "players": "Players",
+            "chat": "Chat",
+            "worlds": "Worlds",
+            "options": "Options",
+            "files": "Files",
+            "backups": "Backups",
+            "automation": "Automation",
+            "logs": "Logs",
+            "game-rules": "Game Rules",
+            "plugins": "Plugins",
+            "datapacks": "Datapacks",
+            "modpack": "Modpack",
+            "resource-pack": "Resource Pack"
+        },
+        "names": {
+            "accepted": "Is Accepted",
+            "active": "Is Active",
+            "address": "Address",
+            "automatic-updates": "Update Automatically",
+            "backup": "Backup",
+            "blocks-mined": "Blocks Mined",
+            "command": "Command",
+            "created": "Created",
+            "daily-restart": "Daily Restart",
+            "datapack": "Modrinth Project",
+            "deaths": "Deaths",
+            "distance": "Distance (blocks)",
+            "end": "Has the End",
+            "error": "Backup Error",
+            "every-hours": "Hours Between Backups",
+            "file": "File Path",
+            "folder": "Folder",
+            "game": "Game",
+            "generated": "Is Generated",
+            "holder": "Holder",
+            "hour": "Daily Restart",
+            "hours": "Hours",
+            "icon": "Icon",
+            "id": "ID",
+            "jumps": "Jumps",
+            "keep": "Backups Kept",
+            "lines": "Lines",
+            "message": "Message",
+            "minecraft": "Minecraft Version",
+            "mob-kills": "Mob Kills",
+            "modified": "Modified",
+            "modpack": "Modrinth Project",
+            "name": "Name",
+            "nether": "Has the Nether",
+            "next": "Next Backup",
+            "online": "Is Online",
+            "option": "Option",
+            "pack": "Modrinth Project",
+            "play-time": "Play Time",
+            "player": "Player",
+            "player-kills": "Player Kills",
+            "plugin": "Modrinth Project",
+            "reason": "Reason",
+            "restart": "Restart After a Crash",
+            "restart-after-crash": "Restart After a Crash",
+            "rule": "Game Rule",
+            "seed": "Seed",
+            "server": "Server",
+            "size": "Size (bytes)",
+            "software": "Software",
+            "status": "Status",
+            "text": "Text",
+            "time-zone": "Time Zone",
+            "title": "Title",
+            "uuid": "UUID",
+            "value": "Value",
+            "version": "Version",
+            "world": "World"
+        },
+        "choices": {
+            "restart": {
+                "true": "restart",
+                "false": "stay offline"
+            },
+            "hour": {
+                "never": "never",
+                "00:00": "at 00:00",
+                "01:00": "at 01:00",
+                "02:00": "at 02:00",
+                "03:00": "at 03:00",
+                "04:00": "at 04:00",
+                "05:00": "at 05:00",
+                "06:00": "at 06:00",
+                "07:00": "at 07:00",
+                "08:00": "at 08:00",
+                "09:00": "at 09:00",
+                "10:00": "at 10:00",
+                "11:00": "at 11:00",
+                "12:00": "at 12:00",
+                "13:00": "at 13:00",
+                "14:00": "at 14:00",
+                "15:00": "at 15:00",
+                "16:00": "at 16:00",
+                "17:00": "at 17:00",
+                "18:00": "at 18:00",
+                "19:00": "at 19:00",
+                "20:00": "at 20:00",
+                "21:00": "at 21:00",
+                "22:00": "at 22:00",
+                "23:00": "at 23:00"
+            },
+            "software": {
+                "vanilla": "Vanilla",
+                "paper": "Paper",
+                "fabric": "Fabric",
+                "neoforge": "NeoForge",
+                "forge": "Forge"
+            }
+        },
+        "type": {
+            "player": {
+                "name": "Player",
+                "about": {
+                    "online": "On this server, right now"
+                }
+            },
+            "backup": {
+                "name": "Backup",
+                "about": {
+                    "name": "A backup nobody named has none"
+                }
+            },
+            "log-file": {
+                "name": "Log File"
+            },
+            "automation": {
+                "name": "Automation",
+                "description": "What a server does on its own",
+                "about": {
+                    "daily-restart": "The hour it restarts each day, as 04:00; none when it doesn't",
+                    "automatic-updates": "Always off for a game that can't update itself",
+                    "time-zone": "The computer's, which the daily restart hour is on"
+                }
+            },
+            "routine-backups": {
+                "name": "Routine Backups",
+                "description": "The backups a server makes on its own, every so many hours",
+                "about": {
+                    "next": "When the next one is due"
+                }
+            },
+            "world": {
+                "name": "World",
+                "about": {
+                    "active": "The world the server starts with",
+                    "generated": "False until the server first starts with it",
+                    "nether": "Only a Minecraft world has one",
+                    "end": "Only a Minecraft world has one"
+                }
+            },
+            "eula": {
+                "name": "EULA",
+                "description": "The agreement a game's maker requires before its server runs",
+                "about": {
+                    "holder": "Who it is with",
+                    "address": "Where its text is"
+                }
+            },
+            "plugin": {
+                "name": "Plugin",
+                "with": {
+                    "file": "File Name",
+                    "name": "Name",
+                    "version": "Version"
+                }
+            },
+            "datapack": {
+                "name": "Datapack",
+                "with": {
+                    "name": "File Name",
+                    "version": "Version"
+                },
+                "about": {
+                    "name": "Its file or folder in the world's datapacks folder",
+                    "title": "Empty for a datapack Paperboard did not install",
+                    "version": "Empty for a datapack Paperboard did not install"
+                }
+            },
+            "modpack": {
+                "name": "Modpack",
+                "with": {
+                    "version": "Version"
+                }
+            },
+            "player-statistics": {
+                "name": "Player Statistics",
+                "with": {
+                    "player": "Player"
+                }
+            },
+            "server": {
+                "name": "Server",
+                "description": "One of the panel's game servers",
+                "about": {
+                    "game": "The game it runs, as Minecraft",
+                    "status": "offline, starting, online, stopping or restarting"
+                }
+            }
+        },
+        "command": {
+            "create-server": {
+                "name": "Create Server",
+                "text": "Create a {game} server named {name}",
+                "description": "Adds a server for the game. It's set up, with its software and version, in the panel or with its own blocks",
+                "with": {
+                    "name": "Server Name"
+                }
+            },
+            "create-server-from-backup": {
+                "name": "Create Server from Backup",
+                "text": "Create a server named {name} from the newest backup of {server}",
+                "description": "Adds a server with the files and settings of the newest backup of a server, which may have been on another computer",
+                "with": {
+                    "name": "Server Name",
+                    "server": "Backed-Up Server"
+                }
+            },
+            "rename-server": {
+                "name": "Rename Server",
+                "text": "Rename server {server} to {name}",
+                "with": {
+                    "name": "New Name"
+                }
+            },
+            "remove-server": {
+                "name": "Remove Server",
+                "text": "Remove server {server}",
+                "description": "Stops the server and removes it from the panel. Its files and backups are kept. Refused while something is still running on it"
+            },
+            "start-server": {
+                "name": "Start Server",
+                "text": "Start server {server}",
+                "description": "Launches the server; done once it is online, and fails when it stops before that"
+            },
+            "stop-server": {
+                "name": "Stop Server",
+                "text": "Stop server {server}",
+                "description": "Saves and stops the server; done once it is offline"
+            },
+            "restart-server": {
+                "name": "Restart Server",
+                "text": "Restart server {server}",
+                "description": "Stops the running server and starts it again"
+            }
+        },
+        "value": {
+            "servers": {
+                "name": "Servers",
+                "description": "Every server in the panel, in the order the panel lists them"
+            },
+            "server": {
+                "name": "Server",
+                "text": "Server {server}"
+            }
+        },
+        "event": {
+            "server-started": {
+                "name": "When a Server Starts",
+                "text": "When server {server} starts",
+                "description": "Runs once a server has finished starting",
+                "with": {
+                    "server": "Started Server"
+                }
+            },
+            "server-stopped": {
+                "name": "When a Server Stops",
+                "text": "When server {server} stops",
+                "description": "Runs when a server's process ends, however it ended",
+                "with": {
+                    "server": "Stopped Server"
+                }
+            },
+            "server-crashed": {
+                "name": "When a Server Crashes",
+                "text": "When server {server} crashes",
+                "description": "Runs when a server stops without being asked to",
+                "with": {
+                    "server": "Crashed Server"
+                }
+            }
+        },
+        "server": {
+            "command": {
+                "start-server": {
+                    "name": "Start the Server",
+                    "description": "Launches the server; done once it is online, and fails when it stops before that"
+                },
+                "stop-server": {
+                    "name": "Stop the Server",
+                    "description": "Saves and stops the server; done once it is offline"
+                },
+                "restart-server": {
+                    "name": "Restart the Server",
+                    "description": "Stops the running server and starts it again"
+                },
+                "save-world": {
+                    "name": "Save the World",
+                    "description": "Writes the running world to disk, once the server confirms it"
+                },
+                "run-command": {
+                    "name": "Run Console Command",
+                    "text": "Run console command {command}",
+                    "description": "Runs a console command on the server"
+                },
+                "say": {
+                    "name": "Say in Chat",
+                    "text": "Say {message} in chat",
+                    "description": "Says a message to everyone in the game"
+                },
+                "back-up": {
+                    "name": "Back Up the Server",
+                    "text": "Back up the server as {name}",
+                    "description": "Backs the server up to where its backups go",
+                    "with": {
+                        "name": "Backup Name"
+                    }
+                },
+                "restore-backup": {
+                    "name": "Restore Backup",
+                    "text": "Restore backup {backup}",
+                    "description": "Puts the server's files and settings back as they were in one of its backups. A running server is stopped for it"
+                },
+                "delete-backup": {
+                    "name": "Delete Backup",
+                    "text": "Delete backup {backup}",
+                    "description": "Deletes one of the server's backups from where its backups go. It can't be brought back"
+                },
+                "set-restart-after-crash": {
+                    "name": "Set Restart After a Crash",
+                    "text": "{restart} after a crash",
+                    "description": "Whether the server starts again on its own after it crashes"
+                },
+                "set-daily-restart": {
+                    "name": "Set Daily Restart",
+                    "text": "Restart the server daily {hour}",
+                    "description": "The hour a running server restarts each day, on the computer's clock. Players are warned before it does"
+                },
+                "set-routine-backups": {
+                    "name": "Set Routine Backups",
+                    "text": "Back up the server every {hours} hours, keeping the newest {keep}",
+                    "description": "Backs the server up every so many hours, keeping the newest few of those; the backups someone makes are never deleted. Its backups need somewhere to go first",
+                    "with": {
+                        "keep": "Backups to Keep"
+                    }
+                },
+                "stop-routine-backups": {
+                    "name": "Stop Routine Backups",
+                    "description": "Stops the server's routine backups. The ones it made are kept"
+                },
+                "set-option": {
+                    "name": "Set Option",
+                    "text": "Set option {option} to {value}",
+                    "description": "Changes one of the server's options, as the Options tab does; some apply at once, the rest when the server next starts"
+                },
+                "write-file": {
+                    "name": "Write File",
+                    "text": "Write {text} to file {file}",
+                    "description": "Replaces the text of one of the server's text files; the file must already be there"
+                }
+            },
+            "value": {
+                "server-status": {
+                    "name": "Server Status",
+                    "description": "offline, starting, online, stopping or restarting"
+                },
+                "player-count": {
+                    "name": "Player Count"
+                },
+                "online-players": {
+                    "name": "Online Players"
+                },
+                "backups": {
+                    "name": "Backups",
+                    "description": "The server's backups, newest first"
+                },
+                "log-files": {
+                    "name": "Log Files",
+                    "description": "The server's log files, newest first"
+                },
+                "log": {
+                    "name": "Log File Text",
+                    "text": "Text of log file {file}",
+                    "description": "What a log file says: the end of a long one, all of an archived one",
+                    "with": {
+                        "file": "Log File"
+                    }
+                },
+                "console-output": {
+                    "name": "Console Output",
+                    "text": "Last {lines} lines of the console",
+                    "description": "The last lines the server's console showed, oldest first"
+                },
+                "automation": {
+                    "name": "Automation",
+                    "description": "Whether the server restarts after a crash, the hour it restarts each day, and whether it updates itself"
+                },
+                "routine-backups": {
+                    "name": "Routine Backups",
+                    "description": "How often the server backs itself up, how many of those it keeps, and when the next is due; none while it doesn't"
+                },
+                "option": {
+                    "name": "Option Value",
+                    "text": "Value of option {option}",
+                    "description": "What one of the server's options is set to, as the Options tab shows it"
+                },
+                "files": {
+                    "name": "Files in Folder",
+                    "text": "Files in folder {folder}",
+                    "description": "The paths of the files and folders in a folder of the server, folders first; an empty folder name is the server folder"
+                },
+                "file-text": {
+                    "name": "File Text",
+                    "text": "Text of file {file}",
+                    "description": "The text of one of the server's files, such as server.properties; at most 2 MB"
+                }
+            },
+            "event": {
+                "server-started": {
+                    "name": "When the Server Starts",
+                    "description": "Runs once the server has finished starting"
+                },
+                "server-stopped": {
+                    "name": "When the Server Stops",
+                    "description": "Runs when the server's process ends, however it ended"
+                },
+                "server-crashed": {
+                    "name": "When the Server Crashes",
+                    "description": "Runs when the server stops without being asked to"
+                },
+                "backup-finished": {
+                    "name": "When a Backup Finishes",
+                    "description": "Runs once a backup of the server is saved where its backups go: one made with Back Up Now, Back Up the Server or the routine schedule",
+                    "with": {
+                        "backup": "Finished Backup"
+                    }
+                },
+                "backup-failed": {
+                    "name": "When a Backup Fails",
+                    "description": "Runs when a backup of the server made with Back Up Now, Back Up the Server or the routine schedule could not be made"
+                },
+                "player-joined": {
+                    "name": "When a Player Joins",
+                    "text": "When player {player} joins",
+                    "with": {
+                        "player": "Player Who Joined"
+                    }
+                },
+                "player-left": {
+                    "name": "When a Player Leaves",
+                    "text": "When player {player} leaves",
+                    "with": {
+                        "player": "Player Who Left"
+                    }
+                },
+                "chat-message": {
+                    "name": "When a Player Chats",
+                    "text": "When player {player} says {message}",
+                    "with": {
+                        "player": "Player Who Chatted",
+                        "message": "Chat Message"
+                    }
+                }
+            }
+        },
+        "minecraft": {
+            "command": {
+                "kick-player": {
+                    "name": "Kick Player",
+                    "text": "Kick player {player} because {reason}",
+                    "description": "Disconnects a player from the server, with a reason they see"
+                },
+                "ban-player": {
+                    "name": "Ban Player",
+                    "text": "Ban player {player} because {reason}",
+                    "description": "Bans a player from the server, with a reason they see"
+                },
+                "pardon-player": {
+                    "name": "Pardon Player",
+                    "text": "Pardon player {player}"
+                },
+                "kill-player": {
+                    "name": "Kill Player",
+                    "text": "Kill player {player}"
+                },
+                "op-player": {
+                    "name": "Make Operator",
+                    "text": "Make {player} an operator"
+                },
+                "deop-player": {
+                    "name": "Remove Operator",
+                    "text": "Remove {player} as an operator"
+                },
+                "whitelist-player": {
+                    "name": "Add to Whitelist",
+                    "text": "Add {player} to the whitelist"
+                },
+                "unwhitelist-player": {
+                    "name": "Remove from Whitelist",
+                    "text": "Remove {player} from the whitelist"
+                },
+                "delete-player-data": {
+                    "name": "Delete Player Data",
+                    "text": "Delete the player data of {player}",
+                    "description": "Moves a player's inventory, position, advancements and statistics to the trash; they start over on their next join"
+                },
+                "set-game-rule": {
+                    "name": "Set Game Rule",
+                    "text": "Set game rule {rule} to {value}",
+                    "description": "Sets a game rule now, or for the next start when the server is offline"
+                },
+                "switch-world": {
+                    "name": "Switch World",
+                    "text": "Switch to world {world}",
+                    "description": "Makes a world on this server the one it starts with; the server must be stopped"
+                },
+                "create-world": {
+                    "name": "Create World",
+                    "text": "Create world {world} from seed {seed}",
+                    "description": "Makes a new world the one the server starts with; it generates on the next start"
+                },
+                "delete-world": {
+                    "name": "Delete World",
+                    "text": "Delete world {world}",
+                    "description": "Moves a world, with its Nether and End, to the trash; the server must be stopped"
+                },
+                "reset-world": {
+                    "name": "Reset the World",
+                    "description": "Moves the active world to the trash, so the next start generates it fresh"
+                },
+                "install-software": {
+                    "name": "Install Server Software",
+                    "text": "Install {software} {version}",
+                    "description": "Installs a server software for a Minecraft version over this one; the server must be stopped"
+                },
+                "install-datapack": {
+                    "name": "Install Datapack",
+                    "text": "Install datapack {datapack} version {version}",
+                    "description": "Installs a build of a Modrinth datapack for this server's Minecraft version into the active world, the newest unless one is picked",
+                    "about": {
+                        "datapack": "Its id or the name in its Modrinth address, such as terralith",
+                        "version": "A version Modrinth lists for it on this server; the newest when left out"
+                    }
+                },
+                "remove-datapack": {
+                    "name": "Remove Datapack",
+                    "text": "Remove datapack {datapack}",
+                    "description": "Moves a datapack out of the active world into the trash",
+                    "with": {
+                        "datapack": "Datapack"
+                    },
+                    "about": {
+                        "datapack": "Its name, as Datapacks lists it"
+                    }
+                },
+                "set-resource-pack": {
+                    "name": "Set Resource Pack",
+                    "text": "Set the resource pack to {pack} version {version}",
+                    "description": "Offers players a build of a Modrinth resource pack for this server's Minecraft version when they join, the newest unless one is picked, in place of the one it offered",
+                    "about": {
+                        "pack": "Its id or the name in its Modrinth address",
+                        "version": "A version Modrinth lists for it on this server; the newest when left out"
+                    }
+                },
+                "set-resource-pack-address": {
+                    "name": "Set Resource Pack Address",
+                    "text": "Set the resource pack to the one at {address}",
+                    "description": "Offers players the resource pack at an address when they join, in place of the one it offered"
+                },
+                "remove-resource-pack": {
+                    "name": "Remove Resource Pack",
+                    "description": "Stops offering players a resource pack when they join"
+                },
+                "set-server-icon": {
+                    "name": "Set Server Icon",
+                    "text": "Set the server icon to {icon}",
+                    "description": "Sets the picture players see beside the server in their server list from a PNG, made 64 by 64 as the game shows it"
+                },
+                "remove-server-icon": {
+                    "name": "Remove Server Icon",
+                    "description": "Takes the server's icon away, so players see the game's own"
+                },
+                "export-world": {
+                    "name": "Export World",
+                    "text": "Export world {world}",
+                    "description": "Zips a world with its Nether and End, as Worlds' Download does, to hand to another block",
+                    "gives": "World Zip"
+                },
+                "import-world": {
+                    "name": "Import World",
+                    "text": "Import world {file} as {world}",
+                    "description": "Adds a world from a zip, as Worlds' Upload does; it's played once Switch World picks it",
+                    "with": {
+                        "file": "World Zip"
+                    }
+                },
+                "upload-datapack": {
+                    "name": "Upload Datapack",
+                    "text": "Upload datapack {file}",
+                    "description": "Adds a datapack from its zip file to the active world, as the Datapacks tab's Upload does",
+                    "with": {
+                        "file": "Zip File"
+                    }
+                },
+                "accept-eula": {
+                    "name": "Accept the EULA",
+                    "description": "Agrees to the Minecraft End User License Agreement (https://aka.ms/MinecraftEULA) for this server. Running it is agreeing to Mojang's terms"
+                }
+            },
+            "value": {
+                "game-rule": {
+                    "name": "Game Rule",
+                    "text": "Game rule {rule}",
+                    "description": "A game rule's value, as the running server last reported it"
+                },
+                "datapacks": {
+                    "name": "Datapacks",
+                    "description": "The datapacks in the active world"
+                },
+                "resource-pack": {
+                    "name": "Resource Pack Address",
+                    "description": "The address of the resource pack players are offered when they join; none when it offers none"
+                },
+                "whitelisted-players": {
+                    "name": "Whitelisted Players"
+                },
+                "operators": {
+                    "name": "Operators"
+                },
+                "banned-players": {
+                    "name": "Banned Players"
+                },
+                "player-by-uuid": {
+                    "name": "Player by UUID",
+                    "text": "Player with UUID {uuid}",
+                    "description": "The player a UUID belongs to, from the server's player files"
+                },
+                "player-statistics": {
+                    "name": "All Players' Statistics",
+                    "description": "Every player's statistics in the active world, as of its last save"
+                },
+                "statistics-of": {
+                    "name": "Statistics of Player",
+                    "text": "Statistics of {player}",
+                    "description": "A player's statistics in the active world, as of its last save"
+                },
+                "worlds": {
+                    "name": "Worlds"
+                },
+                "active-world": {
+                    "name": "Active World",
+                    "description": "The name of the world the server starts with"
+                },
+                "server-icon": {
+                    "name": "Server Icon",
+                    "description": "The picture players see beside the server in their server list; none when it has none"
+                },
+                "player-head": {
+                    "name": "Player Head",
+                    "text": "Head of player {player}",
+                    "description": "A picture of a player's head, from their skin; none when their skin can't be found"
+                },
+                "eula": {
+                    "name": "EULA",
+                    "description": "The Minecraft End User License Agreement, and whether it is accepted; the server starts only once it is"
+                }
+            }
+        },
+        "plugins": {
+            "command": {
+                "install-plugin": {
+                    "name": "Install Plugin",
+                    "text": "Install plugin {plugin} version {version}",
+                    "description": "Installs a build of a Modrinth plugin or mod for this server's software and Minecraft version, the newest unless one is picked; it loads when the server next starts",
+                    "about": {
+                        "plugin": "Its id or the name in its Modrinth address, such as essentialsx",
+                        "version": "A version Modrinth lists for it on this server; the newest when left out"
+                    }
+                },
+                "delete-plugin": {
+                    "name": "Delete Plugin",
+                    "text": "Delete plugin {file}",
+                    "description": "Moves a plugin's file to the trash",
+                    "with": {
+                        "file": "File Name"
+                    }
+                },
+                "uninstall-plugins": {
+                    "name": "Uninstall Every Plugin",
+                    "description": "Moves every plugin and mod to the trash, and gives how many went",
+                    "gives": "Plugins Removed"
+                },
+                "upload-plugin": {
+                    "name": "Upload Plugin",
+                    "text": "Upload plugin {file}",
+                    "description": "Adds a plugin or mod from its jar file, as the Plugins tab's Upload does; it loads when the server next starts",
+                    "with": {
+                        "file": "Jar File"
+                    }
+                }
+            },
+            "value": {
+                "plugins": {
+                    "name": "Plugins"
+                }
+            }
+        },
+        "modpacks": {
+            "command": {
+                "install-modpack": {
+                    "name": "Install Modpack",
+                    "text": "Install modpack {modpack} version {version}",
+                    "description": "Installs a Modrinth modpack in place of the server's mods, while the server is stopped; with no version, its newest",
+                    "about": {
+                        "modpack": "Its id or the name in its Modrinth address",
+                        "version": "A version Modrinth lists for it on this server; the newest when left out"
+                    }
+                },
+                "remove-modpack": {
+                    "name": "Remove Modpack",
+                    "description": "Moves the modpack's files to the trash, keeping the server software, while the server is stopped"
+                }
+            },
+            "value": {
+                "modpack": {
+                    "name": "Modpack",
+                    "description": "The modpack the server runs; none when it runs none"
+                }
+            }
+        }
     }
 }

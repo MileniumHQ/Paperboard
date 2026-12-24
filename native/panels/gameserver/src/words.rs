@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 
 use folders::Taken;
-use paper::{BackupAt, BackupPlace, FilesOffered, backups::Versions, everywhere};
+use paper::{BackupAt, BackupPlace, FileOffered, FilesOffered, backups::Versions, blocks::BlockFile, everywhere};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -280,6 +280,7 @@ pub struct Record {
     pub mined: u64,
     /// In meters.
     pub distance: u64,
+    pub jumps: u64,
 }
 
 /// How someone who's playing is.
@@ -436,6 +437,7 @@ pub struct Log {
     pub name: String,
     /// When something was written in it last.
     pub modified: u64,
+    pub size: u64,
 }
 
 /// The lines of one that have these words.
@@ -607,13 +609,30 @@ pub enum Errand {
         kind: String,
         url: String,
     },
-    /// Files that a window offers, on this computer. Answers with what they're called.
+    /// Answers with what these files are called.
     Add {
         kind: String,
-        computer: String,
-        view: u64,
-        what: FilesOffered,
+        given: Given,
     },
+}
+
+/// Files that are to be a server's.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Given {
+    /// What a window offers, on this computer.
+    Window { computer: String, view: u64, what: FilesOffered },
+    /// What a block was given.
+    File(BlockFile),
+}
+
+impl Given {
+    pub fn files(&self) -> Vec<FileOffered> {
+        match self {
+            Self::Window { what, .. } => what.files.clone(),
+            Self::File(own) => vec![FileOffered { path: own.name.clone(), size: own.size, ..Default::default() }],
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -664,12 +683,10 @@ pub enum Deed {
         trash: String,
         name: String,
     },
-    /// Out of what a window offers, on this computer.
+    /// Out of these files.
     Add {
         name: String,
-        computer: String,
-        view: u64,
-        what: FilesOffered,
+        given: Given,
     },
     /// Makes a zip of it, to be fetched as `world/<server>/<name>`.
     Pack(String),
@@ -708,6 +725,8 @@ pub enum To {
     Start {
         agree: bool,
     },
+    /// Accepts the agreement, and leaves it at that.
+    Agree,
     /// Or stops getting what it needs.
     Stop,
     Restart,
@@ -734,6 +753,8 @@ pub enum To {
     /// Makes a backup now.
     BackUp {
         place: Place,
+        /// What it's called, when it's called anything.
+        label: Option<String>,
     },
     /// It's not made after all, or not put back.
     StopBackup,
@@ -800,6 +821,11 @@ pub enum Filing {
         computer: String,
         view: u64,
         what: FilesOffered,
+    },
+    /// Puts this in a file that has other text in it.
+    Write {
+        path: String,
+        text: String,
     },
 }
 
