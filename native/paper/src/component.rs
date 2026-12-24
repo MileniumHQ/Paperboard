@@ -700,10 +700,13 @@ pub struct FileNamed {
     pub name: String,
 }
 
-/// Files that a window has, for `everywhere::offered`. They can be fetched until it closes.
+/// Files that a window has, for `everywhere::offered`. It keeps them, and stays open for them when it's left,
+/// until it's told `ViewMessage::Taken`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct FilesOffered {
+    /// The window's own name for all of these.
+    pub offer: String,
     pub files: Vec<FileOffered>,
     /// The paths of the folders they came in, each after the one it's in.
     pub folders: Vec<String>,

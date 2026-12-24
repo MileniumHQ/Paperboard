@@ -199,10 +199,15 @@ impl Window {
     /// Has these files as if they were dropped on it, by these paths.
     pub fn offer(&mut self, files: &[(&str, &Path)], folders: &[&str]) -> FilesOffered {
         let files = files.iter().map(|(path, from)| {
-            let file = self.own.offer(Offered::Path(from.to_path_buf()));
-            FileOffered { file, path: path.to_string(), size: fs::metadata(from).unwrap().len(), modified: 1_700_000_000_000 }
+            let own = FileOffered { path: path.to_string(), size: fs::metadata(from).unwrap().len(), modified: 1_700_000_000_000, ..Default::default() };
+            (Offered::Path(from.to_path_buf()), own)
         });
-        FilesOffered { files: files.collect(), folders: folders.iter().map(|folder| folder.to_string()).collect() }
+        self.own.offer(files.collect(), folders.iter().map(|folder| folder.to_string()).collect())
+    }
+
+    /// The panel may still want some of what was offered.
+    pub fn has_offers(&self) -> bool {
+        self.own.has_offers()
     }
 
     pub fn control(&self, message: &Control) {
@@ -242,14 +247,13 @@ impl Window {
                         ViewMessage::File { stream, info } => self.files.insert(stream, Fetched { info: Some(info), ..Default::default() }).map_or((), drop),
                         ViewMessage::NoFile { stream, why } => self.files.entry(stream).or_default().ended = Some(Err(why)),
                         ViewMessage::Save { file } => self.saves.push(file),
-                        message @ (ViewMessage::Fetch { .. } | ViewMessage::Drawn { .. } | ViewMessage::Unwatch { .. }) => {
+                        ViewMessage::Toast { title, message, .. } => self.toasts.push(format!("{title}: {message}")),
+                        message => {
                             if let ViewMessage::Fetch { stream, .. } = message {
                                 assert!(stream & OPENED != 0, "the panel numbers what it wants as whoever was opened to");
                             }
                             self.own.hear(&message);
                         }
-                        ViewMessage::Toast { title, message, .. } => self.toasts.push(format!("{title}: {message}")),
-                        _ => {}
                     },
                 }
             }

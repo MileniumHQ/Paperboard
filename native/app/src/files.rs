@@ -8,7 +8,7 @@ use std::{
 
 use gpui::{Context, PathPromptOptions};
 use paper::{
-    Action, FileInfo, FileKind, FileOffered, FilesOffered, FilesPut, ToastVariant, ViewMessage,
+    Action, FileInfo, FileKind, FileOffered, FilesPut, ToastVariant, ViewMessage,
     files::{Incoming, Offered},
     lang::size,
 };
@@ -39,7 +39,7 @@ fn find(paths: Vec<PathBuf>) -> Result<Found, String> {
             folders.push(name);
         } else if about.is_file() {
             let modified = about.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map_or(0, |time| time.as_millis() as u64);
-            files.push((path, FileOffered { file: String::new(), path: name, size: about.len(), modified }));
+            files.push((path, FileOffered { path: name, size: about.len(), modified, ..Default::default() }));
         }
     }
     Ok((files, folders))
@@ -60,7 +60,7 @@ impl Shell {
             Handed::Paths(paths) => return self.offer_paths(view, on, put, paths, cx),
             Handed::Bytes(name, bytes) => {
                 let info = FileInfo { size: Some(bytes.len() as u64), name: name.clone(), ..Default::default() };
-                let own = FileOffered { file: String::new(), path: name, size: bytes.len() as u64, modified: 0 };
+                let own = FileOffered { path: name, size: bytes.len() as u64, ..Default::default() };
                 return self.say_offered(view, &on, put, vec![(Offered::Bytes(info, Arc::from(bytes)), own)], Vec::new());
             }
         };
@@ -96,8 +96,7 @@ impl Shell {
 
     fn say_offered(&mut self, view: u64, on: &Action, put: Option<String>, files: Vec<(Offered, FileOffered)>, folders: Vec<String>) {
         let Some(open) = self.view_mut(view) else { return };
-        let files = files.into_iter().map(|(file, own)| FileOffered { file: open.files.offer(file), ..own }).collect();
-        let offered = FilesOffered { files, folders };
+        let offered = open.files.offer(files, folders);
         let value = match put {
             Some(folder) => json!(FilesPut { folder, offered: Some(offered), copy: true, ..Default::default() }),
             None => json!(offered),

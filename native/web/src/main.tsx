@@ -49,6 +49,8 @@ function Shell() {
     const [lost, setLost] = createSignal<Loss>();
     const [refused, setRefused] = createSignal<Extract<Control, { is: "refused" }>>();
     const [version, setVersion] = createSignal("");
+    /** Those that were closed while something is being saved or fetched by them. */
+    const leaving = new Map<number, View>();
     let base = 0;
     let views = 0;
 
@@ -59,7 +61,8 @@ function Shell() {
             setVersion(message.version.replace(".0-", "-"));
             const back = message.views === base;
             base = message.views;
-            if (back) return open()?.view.reconnected();
+            if (back) return [open()?.view, ...leaving.values()].forEach((view) => view?.reconnected());
+            for (const id of leaving.keys()) end(id);
             views = base;
             const was = open();
             if (was) show(was.panel);
@@ -70,6 +73,7 @@ function Shell() {
             const icon = panels().find((panel) => panel.id === message.panel)?.icon;
             if (icon) setIcons(icon, `data:image/png;base64,${message.data}`);
         } else if (message.is === "viewLost") {
+            end(message.view);
             if (message.view !== open()?.id) return;
             setLost(message.why);
         } else if (message.is === "refused") {
@@ -79,16 +83,16 @@ function Shell() {
     }
 
     function onFrame(frame: Frame) {
-        const now = open();
-        if (frame.view !== now?.id) return;
-        if (frame.kind === STREAM) return now.view.stream(...streamOf(frame));
+        const view = leaving.get(frame.view) ?? (frame.view === open()?.id ? open()?.view : undefined);
+        if (!view) return;
+        if (frame.kind === STREAM) return view.stream(...streamOf(frame));
         const message = jsonOf(frame);
-        if (now.view.files.hear(message)) return;
-        if (message.is === "show") setShown("root", reconcile(tidy(message.root), { key: "id" }));
-        else if (message.is === "screen") now.view.screen(message.stream).size(message.cols, message.rows, message.past);
+        if (view.files.hear(message)) return letGo();
+        if (message.is === "show") leaving.has(frame.view) || setShown("root", reconcile(tidy(message.root), { key: "id" }));
+        else if (message.is === "screen") view.screen(message.stream).size(message.cols, message.rows, message.past);
         else if (message.is === "toast") showToast({ title: message.title, message: message.message || undefined, variant: message.variant });
-        else if (message.is === "picture") now.view.pictured(message.name, message.data);
-        else if (message.is === "save") void now.view.save(message.file);
+        else if (message.is === "picture") view.pictured(message.name, message.data);
+        else if (message.is === "save") void view.save(message.file).then(letGo);
         else if (message.is === "copy") copyText(message.text);
     }
 
@@ -105,24 +109,47 @@ function Shell() {
         link.send(pack(CONTROL, 0, bytesOf(JSON.stringify({ is: "openView", view: id, panel: panel.id, lang }))));
     }
 
-    function tellClosed() {
+    /** Leaves what's open. It goes on behind until its files are where they should be. */
+    function leave() {
         const now = open();
-        if (now && !lost()) link.say({ is: "closeView", view: now.id });
+        if (!now) return;
+        leaving.set(now.id, now.view);
+        if (lost()) end(now.id);
+        else letGo();
+    }
+
+    function letGo() {
+        for (const [id, view] of leaving) {
+            if (view.files.busy) continue;
+            link.say({ is: "closeView", view: id });
+            end(id);
+        }
+    }
+
+    function end(id: number) {
+        leaving.get(id)?.dispose();
+        leaving.delete(id);
     }
 
     function close() {
-        const now = open();
-        if (!now) return;
-        tellClosed();
-        now.view.dispose();
+        leave();
         setOpen();
         setShown("root", undefined);
     }
 
     // A closed page isn't waited for; one the browser only put aside comes back
-    const leave = (event: PageTransitionEvent) => event.persisted || tellClosed();
-    addEventListener("pagehide", leave);
-    onCleanup(() => removeEventListener("pagehide", leave));
+    const gone = (event: PageTransitionEvent) => {
+        if (event.persisted) return;
+        for (const id of [lost() ? undefined : open()?.id, ...leaving.keys()]) if (id !== undefined) link.say({ is: "closeView", view: id });
+    };
+    // What's on its way ends with the page, so the browser asks first
+    const ask = (event: BeforeUnloadEvent) => [open()?.view, ...leaving.values()].some((view) => view?.files.busy) && event.preventDefault();
+    addEventListener("pagehide", gone);
+    addEventListener("beforeunload", ask);
+    onCleanup(() => {
+        removeEventListener("pagehide", gone);
+        removeEventListener("beforeunload", ask);
+    });
 
     const nameOf = (panel: PanelInfo) => (panel.id === SETTINGS ? say("app", "settings") : panel.name);
     const icon = (panel: PanelInfo) => panel.id === SETTINGS ? <PaperIcon symbol="settings" /> : <Show when={icons[panel.icon]}>{(picture) => <img src={picture()} alt="" />}</Show>;

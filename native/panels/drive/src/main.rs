@@ -123,7 +123,9 @@ impl Drive {
 
     /// Something may be different, so everyone who shows it hears so.
     fn settle(&mut self) {
-        self.all.undone();
+        for (view, then) in self.all.undone() {
+            self.undone(view, then);
+        }
         self.all.own_is(&self.panel, self.own.state());
         for (view, window) in &mut self.windows {
             let root = window.draw(self.all.computers());
@@ -290,8 +292,9 @@ impl Drive {
     fn upload(&mut self, view: u64, place: &str, folder: String, offered: FilesOffered) {
         let own = self.all.computers()[0].info.id.clone();
         let (computer, id) = place_of(place);
+        let then = Then::Uploaded { offer: offered.offer.clone() };
         let what = What::Offered { computer: own, view, offered };
-        self.change(view, computer, "failed.upload", To::Bring { place: id.into(), folder, what, taken: None }, Then::Nothing);
+        self.change(view, computer, "failed.upload", To::Bring { place: id.into(), folder, what, taken: None }, then);
     }
 
     /// Copies or moves files of one place into a folder of another, or of the same.
@@ -310,7 +313,7 @@ impl Drive {
 
     /// Has something done on one of the computers.
     fn change(&mut self, view: u64, computer: &str, title: &'static str, to: To, then: Then) {
-        let Some(place) = self.all.place_of(computer) else { return };
+        let Some(place) = self.all.place_of(computer) else { return self.undone(view, then) };
         let lang = self.windows.get(&view).map(|window| window.lang.clone()).unwrap_or_default();
         if let Some((asker, change)) = self.all.ask(&self.panel, place, Change { lang, to }, Asked { view, title, then }) {
             self.carry_out(asker, change);
@@ -323,10 +326,17 @@ impl Drive {
         self.own.apply(change, &self.all.computers()[0].info.id, self.last_ticket);
     }
 
+    fn undone(&self, view: u64, then: Then) {
+        if let Then::Uploaded { offer } = then {
+            self.panel.say(view, &ViewMessage::Taken { offer });
+        }
+    }
+
     fn done(&mut self, view: u64, then: Then, said: Value) {
         let Some(window) = self.windows.get_mut(&view) else { return };
         match then {
             Then::Nothing => {}
+            Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer }),
             Then::Made { place } => {
                 let path: String = read(said);
                 let (computer, id) = place_of(&place);

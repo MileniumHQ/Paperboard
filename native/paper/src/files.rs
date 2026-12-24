@@ -27,7 +27,7 @@ use tokio::{
     time::timeout,
 };
 
-use crate::{FileInfo, Frame, FrameKind, ViewMessage, link::Sender, message::WORDS};
+use crate::{FileInfo, FileOffered, FilesOffered, Frame, FrameKind, ViewMessage, link::Sender, message::WORDS};
 
 /// One end of a stream: a view or line, and its number there.
 pub type At = (u64, u32);
@@ -490,18 +490,27 @@ pub struct Window {
     /// Where it's done, as a window has no such place of its own.
     runtime: Handle,
     files: Files,
-    offered: Vec<Offered>,
+    offers: HashMap<String, Vec<Offered>>,
+    last: u32,
 }
 
 impl Window {
     pub fn new(view: u64, sender: Sender, runtime: Handle) -> Self {
-        Self { view, sender, runtime, files: Files::default(), offered: Vec::new() }
+        Self { view, sender, runtime, files: Files::default(), offers: HashMap::new(), last: 0 }
     }
 
-    /// Lets the panel fetch this. Returns its name.
-    pub fn offer(&mut self, file: Offered) -> String {
-        self.offered.push(file);
-        (self.offered.len() - 1).to_string()
+    /// Lets the panel fetch these, until it says that they're `Taken`.
+    pub fn offer(&mut self, files: Vec<(Offered, FileOffered)>, folders: Vec<String>) -> FilesOffered {
+        self.last += 1;
+        let offer = self.last.to_string();
+        let (own, files) = files.into_iter().enumerate().map(|(place, (own, file))| (own, FileOffered { file: format!("{offer}/{place}"), ..file })).unzip();
+        self.offers.insert(offer.clone(), own);
+        FilesOffered { offer, files, folders }
+    }
+
+    /// The panel may still want some of what was offered.
+    pub fn has_offers(&self) -> bool {
+        !self.offers.is_empty()
     }
 
     /// Asks the panel for a file.
@@ -514,8 +523,15 @@ impl Window {
 
     /// False when it isn't about a file.
     pub fn hear(&mut self, message: &ViewMessage) -> bool {
-        let ViewMessage::Fetch { stream, file, from, upto, .. } = message else { return self.files.hear(&self.sender, self.view, message) };
-        let own = file.parse::<usize>().ok().and_then(|place| self.offered.get(place)).cloned();
+        let (stream, file, from, upto) = match message {
+            ViewMessage::Fetch { stream, file, from, upto, .. } => (stream, file, from, upto),
+            ViewMessage::Taken { offer } => {
+                self.offers.remove(offer);
+                return true;
+            }
+            _ => return self.files.hear(&self.sender, self.view, message),
+        };
+        let own = file.split_once('/').and_then(|(offer, place)| self.offers.get(offer)?.get(place.parse::<usize>().ok()?)).cloned();
         let (from, upto) = (*from, *upto);
         let _entered = self.runtime.enter();
         // Only a panel that made the name up gets to see that

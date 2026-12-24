@@ -46,7 +46,8 @@ interface Going {
 export class Files {
     private readonly coming = new Map<number, Coming>();
     private readonly going = new Map<number, Going>();
-    private readonly offered = new Map<string, File>();
+    private readonly offers = new Map<string, File[]>();
+    private saving = 0;
     private last = 0;
 
     constructor(
@@ -67,21 +68,39 @@ export class Files {
         this.wire.message({ is: "fetch", stream, file, from: got, lang: this.lang });
     }
 
-    /** Files of this window, for a panel to fetch. */
+    /** Lets the panel fetch files of this window, until it says that they're `Taken`. */
     offer({ files, folders }: PaperFileViewFiles) {
+        const offer = String(++this.last);
+        this.offers.set(
+            offer,
+            files.map(({ file }) => file),
+        );
         return {
+            offer,
             folders,
-            files: files.map(({ file, path }) => {
-                const name = String(++this.last);
-                this.offered.set(name, file);
-                return { file: name, path, size: file.size, modified: file.lastModified };
-            }),
+            files: files.map(({ file, path }, place) => ({ file: `${offer}/${place}`, path, size: file.size, modified: file.lastModified })),
         };
+    }
+
+    /** Something is being saved, or the panel may still want some of what was offered. */
+    get busy(): boolean {
+        return this.saving > 0 || this.offers.size > 0;
+    }
+
+    /** Has the person save a file. */
+    async save(file: string) {
+        this.saving++;
+        try {
+            await save(this, file);
+        } finally {
+            this.saving--;
+        }
     }
 
     /** True for a message that's about a file. */
     hear(message: any): boolean {
         const { is, stream } = message;
+        if (is === "taken") return this.offers.delete(message.offer) || true;
         if (!isFile(stream)) return false;
         const coming = this.coming.get(stream);
         if (is === "file") {
@@ -118,7 +137,8 @@ export class Files {
     }
 
     private async send({ stream, file, from, upto }: { stream: number; file: string; from: number; upto: number | null }) {
-        const source = this.offered.get(file);
+        const [offer, place] = file.split("/");
+        const source = this.offers.get(offer)?.[Number(place)];
         const failed = (why: string) => this.wire.message({ is: "noFile", stream, why });
         if (!source) return failed("no such file");
         const going: Going = { there: 0, stopped: false };
@@ -185,7 +205,7 @@ export class Files {
 const HEARTBEAT = 10_000;
 
 /** Saves a file with the browser's own downloads. Rejects when it breaks off. */
-export async function save(files: Files, file: string): Promise<void> {
+async function save(files: Files, file: string): Promise<void> {
     if (!navigator.serviceWorker) throw new Error("this browser has no service workers");
     await navigator.serviceWorker.register("/save.js");
     const { active: worker } = await navigator.serviceWorker.ready;

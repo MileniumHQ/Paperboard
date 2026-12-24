@@ -76,7 +76,7 @@ pub struct Shell {
     /// By the name the daemon has for each.
     icons: HashMap<String, Picture>,
     open: Option<Open>,
-    /// Those that were closed while something of theirs is being saved.
+    /// Those that were closed while something is being saved or fetched by them.
     leaving: Vec<Open>,
     /// What stands where Home or a panel would, when neither can be shown.
     notice: Entity<PaperView>,
@@ -222,7 +222,7 @@ impl Shell {
             _ => false,
         };
         if is_shown || open.files.hear(&message) {
-            return;
+            return self.let_go();
         }
         match message {
             ViewMessage::Show { root } => {
@@ -281,6 +281,7 @@ impl Shell {
                 }
             }
             Control::ViewLost { view, why } => {
+                self.leaving.retain(|open| open.view != view);
                 if let Some(open) = self.open.as_mut().filter(|open| open.view == view) {
                     open.lost = true;
                     let (key, detail) = match why {
@@ -360,10 +361,9 @@ impl Shell {
 
     fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(open) = self.open.take() {
-            if open.saving > 0 {
+            if !open.lost {
                 self.leaving.push(open);
-            } else if !open.lost {
-                self.control(&Control::CloseView { view: open.view });
+                self.let_go();
             }
             window.focus(&self.focus, cx);
             cx.notify();
@@ -374,8 +374,13 @@ impl Shell {
     pub fn saved(&mut self, view: u64) {
         let Some(open) = self.view_mut(view) else { return };
         open.saving -= 1;
-        if open.saving == 0 && self.leaving.iter().any(|open| open.view == view) {
-            self.leaving.retain(|open| open.view != view);
+        self.let_go();
+    }
+
+    /// Closes those that were left and have nothing more to do.
+    fn let_go(&mut self) {
+        let closed: Vec<Open> = self.leaving.extract_if(.., |open| open.saving == 0 && !open.files.has_offers()).collect();
+        for Open { view, .. } in closed {
             self.control(&Control::CloseView { view });
         }
     }

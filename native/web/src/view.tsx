@@ -51,7 +51,7 @@ import {
 import { createContext, createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
-import { Files, isFile, save } from "./files";
+import { Files, isFile } from "./files";
 import { Crumbs, dropTarget, FileView, shortcut } from "./fileview";
 import { Lines } from "./lines";
 import { Screen, type Wire } from "./screen";
@@ -91,7 +91,7 @@ export class View {
     /** Has the person save a file. */
     async save(file: string) {
         try {
-            await save(this.files, file);
+            await this.files.save(file);
         } catch (error) {
             showError(say("paperui", "files.saveFailed"), error);
         }

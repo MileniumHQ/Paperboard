@@ -450,6 +450,8 @@ pub enum ViewMessage {
     File { stream: u32, info: FileInfo },
     /// There isn't one, or it broke off.
     NoFile { stream: u32, why: String },
+    /// Panel to window: these `FilesOffered` aren't needed anymore, whether they were fetched or not.
+    Taken { offer: String },
     /// Panel to window: has the person save this file.
     Save { file: String },
 }

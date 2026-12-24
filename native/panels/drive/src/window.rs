@@ -78,6 +78,10 @@ pub enum Dialog {
 /// What to do in a window once something is done.
 pub enum Then {
     Nothing,
+    /// What a window offered is here.
+    Uploaded {
+        offer: String,
+    },
     /// A folder was made in this place, and the answer says where. It's chosen, and named next.
     Made {
         place: String,

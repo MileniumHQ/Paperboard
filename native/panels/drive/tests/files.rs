@@ -118,6 +118,13 @@ async fn files_go_between_windows_and_computers() {
     assert!(content(root(&b).join("large")) == large);
     assert_eq!(content(root(&b).join("Folder/In it/other")), b"o");
     assert!(root(&b).join("Folder/Nothing").is_dir());
+    at_a.until(|own| !own.has_offers()).await;
+    // Nor does the window keep what couldn't be brought
+    let offered = at_a.offer(&[("large", &from)], &[]);
+    fs::remove_file(&from).unwrap();
+    act(&at_a, "onPut", FilesPut { offered: Some(offered), ..Default::default() });
+    shows(&mut at_a, "Couldn't upload").await;
+    at_a.until(|own| !own.has_offers()).await;
 
     // And back to the window, which has its computer start again meanwhile
     let id = list(&at_a).split('/').next().unwrap().to_string();

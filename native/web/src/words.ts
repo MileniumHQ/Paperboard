@@ -6,7 +6,7 @@ type Tree = { [key: string]: string | Tree };
 const base = (tag: string) => tag.split("-")[0].toLowerCase();
 const read = (crate: string, tag: string): Tree | undefined => {
     const text = files[`../../${crate}/lang/${tag}.jsonc`];
-    return text === undefined ? undefined : JSON.parse(text);
+    return text === undefined ? undefined : JSON.parse(text.replace(/^\s*\/\/.*$/gm, ""));
 };
 
 export const lang = navigator.language || "en";
