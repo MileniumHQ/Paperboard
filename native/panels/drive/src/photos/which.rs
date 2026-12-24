@@ -24,7 +24,8 @@ const PARTS: f64 = 5.;
 #[serde(rename_all = "camelCase")]
 pub enum Which {
     All,
-    City(City),
+    /// Taken in or near one of these.
+    Cities(Vec<City>),
     Kind(Special),
     Camera(String),
     /// The last ones that came in, by when they did.
@@ -137,7 +138,7 @@ impl Which {
         };
         match self {
             Self::All => vec![true; all.len()],
-            Self::City(city) => each(&|own| own.photo.at.is_some_and(|at| at.city == Some(*city))),
+            Self::Cities(some) => each(&|own| own.photo.at.and_then(|at| at.city).is_some_and(|city| some.contains(&city))),
             Self::Kind(kind) => each(&|own| own.photo.kinds.contains(kind)),
             Self::Camera(camera) => each(&|own| own.photo.camera.as_ref() == Some(camera)),
             Self::Added => {

@@ -3,6 +3,7 @@
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap},
+    ops::RangeInclusive,
 };
 
 use jiff::{Timestamp, tz::TimeZone};
@@ -13,6 +14,7 @@ use paper::{
 use pictures::Special;
 
 use super::{
+    asked::Known,
     cities::{City, Named},
     sum::{AlbumInfo, Group, Sum, TILES},
     which::{Area, DAY, Trip, Which, day_of},
@@ -117,7 +119,7 @@ pub fn made(sums: &Sums, lang: &str) -> Vec<Collection> {
         let Some(own) = cities.get(&city) else { continue };
         let region = if own.region == own.name { "" } else { &own.region };
         let note = [region, &own.country].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ");
-        all.push(Collection { name: own.name.clone(), note, ..of_groups(Which::City(city), Section::Places, "location_on", &some) });
+        all.push(Collection { name: own.name.clone(), note, ..of_groups(Which::Cities(vec![city]), Section::Places, "location_on", &some) });
     }
 
     let of_some = |which: Which, section: Section, words: &str, icon: &'static str| {
@@ -138,6 +140,38 @@ pub fn made(sums: &Sums, lang: &str) -> Vec<Collection> {
         .flatten(),
     );
     all
+}
+
+/// All that photos can be searched by, besides when they were taken.
+pub fn known(all: &[Collection], sums: &Sums) -> Vec<Known> {
+    let named = [Section::Albums, Section::Kinds, Section::More];
+    let named =
+        all.iter().filter(|own| named.contains(&own.section)).map(|own| Known { icon: own.icon, which: own.which.clone(), names: vec![own.name.clone()] });
+    let in_cities = |some: Vec<City>, names: Vec<String>| Known { icon: "location_on", which: Which::Cities(some), names };
+    let (mut cities, mut wider) = (BTreeMap::new(), BTreeMap::new());
+    for (city, own) in sums.iter().flat_map(|(_, sum)| &sum.cities) {
+        cities.entry(*city).or_insert_with(|| in_cities(vec![*city], [&own.name].into_iter().chain(&own.also).cloned().collect()));
+        // Two countries can have a region of the same name
+        for (region, names) in [("", vec![&own.country, &own.country_also]), (&own.region, vec![&own.region])] {
+            let all = wider.entry((&own.country_also, region)).or_insert_with(|| in_cities(Vec::new(), names.into_iter().cloned().collect()));
+            if let Which::Cities(some) = &mut all.which
+                && !some.contains(city)
+            {
+                some.push(*city);
+            }
+        }
+    }
+    let cameras: BTreeSet<&str> =
+        sums.iter().flat_map(|(_, sum)| &sum.some).filter_map(|own| if let Which::Camera(name) = &own.0 { Some(name.as_str()) } else { None }).collect();
+    let cameras = cameras.into_iter().map(|name| Known { icon: "photo_camera", which: Which::Camera(name.into()), names: vec![name.into()] });
+    named.chain(cities.into_values()).chain(wider.into_values()).chain(cameras).collect()
+}
+
+/// The years that there are photos of.
+pub fn years(sums: &Sums) -> RangeInclusive<i32> {
+    let days = || sums.iter().flat_map(|(_, sum)| &sum.groups).map(|own| own.day);
+    let year = |day: Option<i32>| (month_of(day.unwrap_or_default()) - 1) / 12;
+    year(days().min())..=year(days().max())
 }
 
 /// The albums there are.
@@ -306,7 +340,7 @@ mod tests {
         assert_eq!(of(Section::Days).iter().map(|own| own.count).collect::<Vec<_>>(), [2, 3]);
         let [place] = of(Section::Places)[..] else { panic!("one city") };
         assert_eq!((place.name.as_str(), place.note.as_str(), place.count), ("Montreal", "Quebec, Canada", 5));
-        assert_eq!(place.covers, [format!("two/cover/{}/0/{{\"city\":1}}", sums[1].1.groups[0].last)]);
+        assert_eq!(place.covers, [format!("two/cover/{}/0/{{\"cities\":[1]}}", sums[1].1.groups[0].last)]);
         let [album] = of(Section::Albums)[..] else { panic!("one album") };
         assert_eq!((album.name.as_str(), album.count), ("New", 4));
         let covers = ["two/cover/9/0/", "one/cover/7/0/", "two/cover/5/1/", "one/cover/3/1/"];

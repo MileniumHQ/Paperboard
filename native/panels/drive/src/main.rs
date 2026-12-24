@@ -324,9 +324,10 @@ impl Drive {
             Act::SortDown(down) => window.sort_by(FileSort { down, ..window.sort() }),
             Act::Find => window.finding = Some(Finding { words: String::new(), everywhere: true }),
             Act::StopFinding => window.finding = None,
-            Act::Words | Act::Everywhere(_) => {
+            Act::Words | Act::Idea(_) | Act::Everywhere(_) => {
                 let Some(finding) = &mut window.finding else { return };
                 match act {
+                    Act::Idea(words) => finding.words = words + " ",
                     Act::Everywhere(everywhere) => finding.everywhere = everywhere,
                     _ => finding.words = read(value),
                 }
@@ -336,7 +337,10 @@ impl Drive {
             Act::Counted => window.photos.counted(read(value)),
             Act::Collections(on) => window.photos.show(on),
             Act::Section(section) => window.photos.show_section(section),
-            Act::Photos(which) => window.photos.open(which),
+            Act::Photos(which) => {
+                window.finding = None;
+                window.photos.open(which);
+            }
             Act::PhotosUp => window.photos.up(),
             Act::PhotosGo => window.photos.go_to(&read::<String>(value)),
             Act::AskAlbum => {

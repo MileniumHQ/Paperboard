@@ -66,6 +66,8 @@ pub enum Act {
     Find,
     /// The words are the value.
     Words,
+    /// Goes on with these, which more can be added to.
+    Idea(String),
     /// Whether to search everywhere, and not only in the folder that's open.
     Everywhere(bool),
     StopFinding,
@@ -764,21 +766,7 @@ impl Window {
         let modes = nodes![mode(FileViewMode::Icons, "icons", "grid_view", "files.icons"), mode(FileViewMode::List, "list", "view_list", "files.list")];
         let sort = self.tool("sort", "swap_vert", "files.sortBy", Act::Menu(Menu::Sort));
         let first = match &self.finding {
-            Some(finding) => nodes![
-                PaperInput {
-                    key: "search".into(),
-                    icon: "search".into(),
-                    placeholder: self.say("search.title"),
-                    value: finding.words.clone(),
-                    size: ControlSize::Small,
-                    full_width: true,
-                    auto_focus: true,
-                    on_input: Action::new(Act::Words),
-                    on_escape: Action::new(Act::StopFinding),
-                    ..Default::default()
-                },
-                self.tool("stop finding", "close", "search.close", Act::StopFinding)
-            ],
+            Some(finding) => self.find_field(finding, "search.title"),
             None => nodes![way],
         };
         let mut children = nodes![PaperFlex { grow: true, ..row(PaperSpacing::Half, first) }, row(PaperSpacing::None, modes), sort];
@@ -789,6 +777,25 @@ impl Window {
             children.extend(tools);
         }
         PaperFlex { key: "bar".into(), padding: PaperSpacing::Half, ..row(PaperSpacing::Half, children) }.into()
+    }
+
+    /// Where words are typed to search for.
+    pub fn find_field(&self, finding: &Finding, hint: &str) -> Vec<Node> {
+        nodes![
+            PaperInput {
+                key: "search".into(),
+                icon: "search".into(),
+                placeholder: self.say(hint),
+                value: finding.words.clone(),
+                size: ControlSize::Small,
+                full_width: true,
+                auto_focus: true,
+                on_input: Action::new(Act::Words),
+                on_escape: Action::new(Act::StopFinding),
+                ..Default::default()
+            },
+            self.tool("stop finding", "close", "search.close", Act::StopFinding)
+        ]
     }
 
     pub fn item(&self, symbol: &str, words: &str, keybind: &str, act: Act) -> PaperContextMenuItem {
@@ -834,7 +841,7 @@ impl Window {
         items
     }
 
-    fn find_item(&self) -> PaperContextMenuItem {
+    pub fn find_item(&self) -> PaperContextMenuItem {
         self.item("search", "search.title", "Mod+F", Act::Find)
     }
 

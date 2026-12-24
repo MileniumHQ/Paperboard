@@ -40,6 +40,21 @@ async fn photos_of_every_computer_are_together() {
     assert_eq!(facts, [is("Taken", paper::lang::clock(1_721_462_400_000)), is("Dimensions", "640 × 480".into())]);
     assert_eq!(pictures::image::load_from_memory(&at_a.files[&square].bytes).unwrap().width(), 400);
 
+    // Times and words find them on every computer
+    press(&at_a, "PaperButton", "find", Value::Null);
+    shows(&mut at_a, "Dates, places, albums…").await;
+    let type_it = |window: &Window, words: &str| window.act("PaperInput", |own| own["key"] == json!("search"), "onInput", json!(words));
+    type_it(&at_a, "photos from july 20 2024");
+    at_a.until(|own| list(own).contains("dates")).await;
+    finds(&mut at_a, "photos search", [&[], &on_b[1..]]).await;
+    type_it(&at_a, "trip 2024");
+    at_a.until(|own| list(own).contains(r#""words":"trip""#)).await;
+    finds(&mut at_a, "photos search", [&["drive/Trip/20240719_180455.png"], &[]]).await;
+    type_it(&at_a, "last sum");
+    shows(&mut at_a, "last summer").await;
+    press(&at_a, "PaperButton", "stop finding", Value::Null);
+    at_a.until(|own| view(own)["key"] == json!("photos")).await;
+
     // The window says how many are chosen, and which they are once something's done with them
     act(&at_a, "onCount", 1);
     shows(&mut at_a, "1 selected").await;

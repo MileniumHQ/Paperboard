@@ -115,6 +115,12 @@
             "other": "{count} selected"
         },
         "looking": "Looking for photos",
+        "search": "Search photos",
+        "searchHint": "Dates, places, albums…",
+        // a search to try, in words that are read as a date
+        "lastSummer": "last summer",
+        "none": "No photos like that",
+        "noneNote": "Try other words.",
         "empty": "No photos yet",
         "emptyNote": "Photos in Drive, on your disks and in the folders you link show here.",
         // what a photo says of itself

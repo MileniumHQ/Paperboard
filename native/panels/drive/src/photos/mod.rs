@@ -2,8 +2,10 @@
 //! while someone looks at photos, and a photo is read only when it's new or different, so a second look is
 //! quick. What was found is kept the way v0.5 keeps it. It can always be found again.
 mod albums;
+mod asked;
 mod cities;
 mod collected;
+mod dates;
 mod made;
 mod names;
 mod shown;
@@ -489,7 +491,7 @@ mod tests {
         let saved = r#"{"version":1,"places":[{"id":"drive","seen":1735000000000,"files":[["a.jpg",{"size":5,"modified":1721412295123.4567,"photo":{"taken":1721412295000,"width":4000,"height":3000,"orientation":6,"camera":"iPhone 15","kinds":["selfie"],"at":{"latitude":45.5,"longitude":-73.5,"city":6077243},"added":1721412295123.4567}}],["b.png",{"size":6,"modified":1,"photo":null}]]}]}"#;
         fs::write(dir.path().join("photos.json"), saved).unwrap();
         let own = photos(dir.path(), &["drive"]);
-        let rows = own.list(&Which::City(6_077_243), &Marked::default());
+        let rows = own.list(&Which::Cities(vec![6_077_243]), &Marked::default());
         assert_eq!((rows.len(), rows[0].when, rows[0].modified), (1, Some(1_721_412_295_000), Some(1_721_412_295_123)));
         assert!(own.is_known());
     }
