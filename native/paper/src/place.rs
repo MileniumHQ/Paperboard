@@ -9,6 +9,9 @@ use std::{
 pub const SOCKET_VAR: &str = "PAPERBOARD_SOCKET";
 pub const TOKEN_VAR: &str = "PAPERBOARD_TOKEN";
 pub const DATA_VAR: &str = "PAPERBOARD_PANEL_DATA";
+/// The file its settings are in, and the folder of what several panels run, such as Java.
+pub const SETTINGS_VAR: &str = "PAPERBOARD_PANEL_SETTINGS";
+pub const PACKAGES_VAR: &str = "PAPERBOARD_PACKAGES";
 /// And for programs that outlive it (`keep`): the program that keeps them, the folder theirs are
 /// in, and whether they end with the app.
 pub const KEEPER_VAR: &str = "PAPERBOARD_KEEPER";

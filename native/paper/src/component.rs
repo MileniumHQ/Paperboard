@@ -46,7 +46,23 @@ components! {
     PaperFlex, PaperCard, PaperSeparator, PaperText, PaperIcon, PaperBadge, PaperLoader,
     PaperEmptyState, PaperButton, PaperToggle, PaperInput, PaperList, PaperListItem,
     PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuHeader,
-    PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader,
+    PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader, PaperPageHeader, PaperGrid,
+    PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole,
+}
+
+impl Node {
+    /// This one, and those in it, except for what's in a menu or dialog.
+    pub fn each<'a>(&'a self, see: &mut impl FnMut(&'a Self)) {
+        see(self);
+        let children = match self {
+            Self::PaperFlex(own) => &own.children,
+            Self::PaperCard(own) => &own.children,
+            Self::PaperPage(own) => &own.children,
+            Self::PaperGrid(own) => &own.children,
+            _ => return,
+        };
+        children.iter().for_each(|child| child.each(see));
+    }
 }
 
 impl From<&str> for Node {
@@ -96,6 +112,9 @@ choices! {
     TextFamily { Body, Code }
     InputType { Text, Password, Search }
     ListVariant { Separated, Menu }
+    PageWidth { Normal, Wide }
+    AvatarSize { Medium, Small, Large, Xlarge }
+    AvatarShape { Circle, Square }
 }
 
 props! {
@@ -110,6 +129,8 @@ props! {
         padding_x: Option<PaperSpacing>,
         padding_y: Option<PaperSpacing>,
         width: Option<PaperSize>,
+        /// Children that don't fit beside each other go under each other.
+        wrap: bool,
         /// Takes the room its siblings leave.
         grow: bool,
         scrollable: bool,
@@ -118,6 +139,24 @@ props! {
     /// What a view holds that's read from top to bottom: a column in its middle, which scrolls.
     PaperPage {
         key: String,
+        width: PageWidth,
+        children: Vec<Node>,
+    }
+    /// The name of a page. Its children stand at its end.
+    PaperPageHeader {
+        icon: String,
+        title: String,
+        subtitle: String,
+        children: Vec<Node>,
+    }
+    /// Columns of one width: as many as fit, or `columns`.
+    PaperGrid {
+        key: String,
+        /// The narrowest a column may be.
+        min: Option<PaperSize>,
+        columns: Option<u8>,
+        /// Fewer children than columns share the whole row.
+        fit: bool,
         children: Vec<Node>,
     }
     /// Over a list or a card. Its children stand at its end.
@@ -132,8 +171,47 @@ props! {
         padding: Option<PaperSpacing>,
         gap: PaperSpacing,
         accent: Option<PaperRole>,
+        /// Takes the room its siblings leave, but no less than `min_height`.
+        flex: bool,
+        min_height: Option<PaperSize>,
         on_click: Action,
         children: Vec<Node>,
+    }
+    /// A card with a picture along its top.
+    PaperMediaCard {
+        key: String,
+        /// A picture, by its name (`ViewMessage::AskPicture`).
+        banner: String,
+        /// What the banner shows.
+        banner_alt: String,
+        icon: Vec<Node>,
+        /// A short line over the title.
+        overline: String,
+        overline_icon: String,
+        title: String,
+        subtitle: String,
+        description: String,
+        badge: Vec<Node>,
+        footer_left: Vec<Node>,
+        footer_right: Vec<Node>,
+        disabled: bool,
+        on_click: Action,
+    }
+    PaperAvatar {
+        /// A picture, by its name.
+        src: String,
+        alt: String,
+        size: AvatarSize,
+        shape: AvatarShape,
+        /// Shown without a picture, and until it's there.
+        fallback_icon: String,
+    }
+    /// One thing worth knowing at a glance.
+    PaperStatTile {
+        icon: String,
+        label: String,
+        value: String,
+        tone: Option<PaperRole>,
     }
     PaperSeparator {
         direction: SeparatorDirection,
@@ -197,6 +275,11 @@ props! {
         title: String,
         on_click: Action,
         children: Vec<Node>,
+    }
+    /// Puts `text` on the clipboard, which the window does by itself.
+    PaperCopyButton {
+        text: String,
+        title: String,
     }
     PaperToggle {
         key: String,
@@ -304,6 +387,49 @@ props! {
         /// What its menu has besides its own copy, paste and find.
         menu: Vec<Node>,
     }
+    /// What a program says, a line at a time, and a field to answer it. The lines come on `stream`,
+    /// each as JSON that ends in a line break: a `ConsoleLine`. In v0.5 they were a prop.
+    PaperConsole {
+        key: String,
+        stream: u32,
+        show_input: bool,
+        placeholder: String,
+        /// The icon before what's typed.
+        prompt: String,
+        /// Sent with what was typed, at Enter.
+        on_command: Action,
+        /// Shown while there are no lines.
+        empty: Vec<Node>,
+    }
+}
+
+/// How many lines a console holds. The oldest go first.
+pub const CONSOLE_LINES: usize = 1000;
+
+/// One line for a `PaperConsole`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ConsoleLine {
+    pub r#type: ConsoleLineType,
+    pub content: String,
+}
+
+impl Default for ConsoleLine {
+    fn default() -> Self {
+        Self { r#type: ConsoleLineType::Output, content: String::new() }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConsoleLineType {
+    Output,
+    Command,
+    Info,
+    Warn,
+    Error,
+    /// Takes away all the lines before it, and isn't one itself.
+    Clear,
 }
 
 choices! {

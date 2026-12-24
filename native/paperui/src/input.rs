@@ -139,6 +139,12 @@ impl Input {
         }
     }
 
+    pub fn set(&mut self, text: String, cx: &mut Context<Self>) {
+        (self.from, self.caret, self.marked) = (text.len(), text.len(), None);
+        self.text = text;
+        cx.notify();
+    }
+
     pub fn select_all(&mut self) {
         (self.from, self.caret) = (0, self.text.len());
     }

@@ -6,6 +6,9 @@
         "find": "Rechercher…",
         "cancel": "Annuler"
     },
+    "console": {
+        "selectAll": "Tout sélectionner"
+    },
     "shortcut": "Ctrl+Shift+{key}",
     "find": {
         "placeholder": "Rechercher",

@@ -1,33 +1,42 @@
 // Draws what a panel sent with PaperUI.
 import {
+    PaperAvatar,
     PaperBadge,
     PaperButton,
     PaperCard,
     PaperCode,
+    PaperConsole,
     PaperContextMenu,
     PaperContextMenuHeader,
     PaperContextMenuItem,
+    PaperCopyButton,
     PaperEmptyState,
     PaperFlex,
+    PaperGrid,
     PaperIcon,
     PaperInput,
     PaperList,
     PaperListItem,
     PaperListLabel,
     PaperLoader,
+    PaperMediaCard,
     PaperModal,
     PaperPage,
+    PaperPageHeader,
     PaperQuote,
     PaperSectionHeader,
     PaperSeparator,
+    PaperStatTile,
     PaperText,
     PaperToggle,
     getVarCss,
     pasteText,
     showError,
 } from "@mileniumhq/paperui";
-import { createContext, createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, useContext, type JSX } from "solid-js";
+import { createContext, createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
+import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
+import { Lines } from "./lines";
 import { Screen, type Wire } from "./screen";
 import type { Node } from "./tree";
 import { say } from "./words";
@@ -35,6 +44,10 @@ import { say } from "./words";
 /** What the components of one view share. */
 export class View {
     readonly screens = new Map<number, Screen>();
+    /** The consoles in view. */
+    readonly lines = new Map<number, Lines>();
+    /** By name. Empty for one that was asked for and hasn't come. */
+    private readonly pictures = createStore<Record<string, string>>({});
     /** The terminal in use. */
     front?: Screen;
     /** Where a menu with no target opens. */
@@ -53,7 +66,8 @@ export class View {
     }
 
     stream(stream: number, bytes: Uint8Array) {
-        if (bytes.length) return this.screen(stream).print(bytes);
+        // What was on its way to one that has left is nobody's
+        if (bytes.length) return (this.lines.get(stream) ?? this.screens.get(stream))?.print(bytes);
         this.screens.get(stream)?.dispose();
         this.screens.delete(stream);
     }
@@ -61,6 +75,27 @@ export class View {
     /** On a new connection, the panel has to be told what's in view again. */
     reconnected() {
         for (const screen of this.screens.values()) screen.ask(true);
+        for (const lines of this.lines.values()) lines.watch();
+        for (const [name, file] of Object.entries(this.pictures[0])) if (!file) this.wire.message({ is: "askPicture", name });
+    }
+
+    /** A picture's address, once it's here. */
+    picture(name: string): string | undefined {
+        if (!name) return;
+        const [pictures, set] = this.pictures;
+        if (pictures[name] === undefined) {
+            queueMicrotask(() => {
+                if (untrack(() => pictures[name]) !== undefined) return;
+                set(name, "");
+                this.wire.message({ is: "askPicture", name });
+            });
+        }
+        return pictures[name] || undefined;
+    }
+
+    pictured(name: string, data: string) {
+        // Browsers go by what's in a picture, not by what it's said to be
+        this.pictures[1](name, `data:image/png;base64,${data}`);
     }
 
     dispose() {
@@ -131,6 +166,7 @@ const PARTS: Record<string, Part> = {
             flex={props.node.grow || undefined}
             minWidth={0}
             minHeight={0}
+            wrap={props.node.wrap}
             scrollable={props.node.scrollable}
             data-key={some(props.node.key)}
         >
@@ -145,6 +181,8 @@ const PARTS: Record<string, Part> = {
                 padding={some(props.node.padding)}
                 gap={props.node.gap}
                 accent={some(props.node.accent)}
+                flex={props.node.flex || undefined}
+                minHeight={some(props.node.minHeight)}
                 onClick={props.node.onClick === null ? undefined : () => view.act(props.node.onClick)}
                 data-key={some(props.node.key)}
             >
@@ -189,10 +227,83 @@ const PARTS: Record<string, Part> = {
     ),
     PaperPage: (props) => (
         <PaperFlex flex minHeight={0} scrollable>
-            <PaperPage>
+            <PaperPage width={props.node.width === "wide" ? "wide" : "standard"}>
                 <Children of={props.node.children} />
             </PaperPage>
         </PaperFlex>
+    ),
+    PaperPageHeader: (props) => (
+        <PaperPageHeader icon={some(props.node.icon)} title={props.node.title} subtitle={some(props.node.subtitle)}>
+            <Children of={props.node.children} />
+        </PaperPageHeader>
+    ),
+    PaperGrid: (props) => (
+        <PaperGrid min={some(props.node.min)} columns={props.node.columns ?? undefined} fit={props.node.fit} data-key={some(props.node.key)}>
+            <Children of={props.node.children} />
+        </PaperGrid>
+    ),
+    PaperMediaCard: (props) => {
+        const view = useView();
+        // An empty list would still be something to show
+        const held = (name: string) => (props.node[name].length ? <Children of={props.node[name]} /> : undefined);
+        return (
+            <PaperMediaCard
+                effect={false}
+                banner={view.picture(props.node.banner)}
+                bannerAlt={props.node.bannerAlt}
+                icon={held("icon")}
+                overline={some(props.node.overline)}
+                overlineIcon={some(props.node.overlineIcon)}
+                title={props.node.title}
+                subtitle={some(props.node.subtitle)}
+                description={some(props.node.description)}
+                badge={held("badge")}
+                footerLeft={held("footerLeft")}
+                footerRight={held("footerRight")}
+                disabled={props.node.disabled}
+                onClick={props.node.onClick === null ? undefined : () => view.act(props.node.onClick)}
+                data-key={some(props.node.key)}
+            />
+        );
+    },
+    PaperAvatar: (props) => {
+        const view = useView();
+        return (
+            <PaperAvatar
+                src={view.picture(props.node.src)}
+                alt={props.node.alt}
+                size={props.node.size}
+                shape={props.node.shape}
+                fallbackIcon={some(props.node.fallbackIcon)}
+            />
+        );
+    },
+    PaperStatTile: (props) => (
+        <PaperStatTile icon={some(props.node.icon)} label={props.node.label} value={props.node.value} tone={some(props.node.tone)} />
+    ),
+    PaperCopyButton: (props) => <PaperCopyButton text={props.node.text} title={some(props.node.title)} />,
+    PaperConsole: (props) => (
+        <Show when={props.node.stream} keyed>
+            {(stream) => {
+                const view = useView();
+                const lines = new Lines(stream, view.wire);
+                view.lines.set(stream, lines);
+                onCleanup(() => {
+                    view.lines.delete(stream);
+                    lines.dispose();
+                });
+                return (
+                    <PaperConsole
+                        entries={lines.entries()}
+                        showInput={props.node.showInput}
+                        placeholder={some(props.node.placeholder)}
+                        prompt={props.node.prompt ? <PaperIcon symbol={props.node.prompt} /> : undefined}
+                        onCommand={(command) => view.act(props.node.onCommand, command)}
+                        empty={<Children of={props.node.empty} />}
+                    />
+                );
+            }}
+        </Show>
     ),
     PaperSectionHeader: (props) => (
         <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title} style={{ "flex-wrap": "wrap" }}>

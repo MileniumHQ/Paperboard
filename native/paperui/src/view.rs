@@ -3,6 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
+    sync::Arc,
     time::Duration,
 };
 
@@ -10,7 +11,7 @@ use gpui::{prelude::FluentBuilder, *};
 use paper::{Action, Node, ViewMessage};
 use serde_json::Value;
 
-use crate::{FONT, FocusNext, FocusPrevious, Theme, WORDS, input::Input, terminal::Terminal};
+use crate::{FONT, FocusNext, FocusPrevious, Theme, WORDS, console::Console, input::Input, terminal::Terminal};
 
 /// What a view says to whoever described it.
 #[expect(clippy::large_enum_variant, reason = "it's handed over once and never kept")]
@@ -30,6 +31,9 @@ pub struct PaperView {
     pub(crate) scrolls: HashMap<ElementId, ScrollHandle>,
     pub(crate) inputs: HashMap<ElementId, Entity<Input>>,
     pub(crate) terminals: HashMap<u32, Entity<Terminal>>,
+    consoles: HashMap<u32, Entity<Console>>,
+    /// By name. `None` for one that was asked for and hasn't come.
+    pictures: HashMap<String, Option<Arc<Image>>>,
     /// Where each component with a key is, for the menus that open under one.
     pub(crate) places: Rc<std::cell::RefCell<HashMap<String, Bounds<Pixels>>>>,
     /// Where the last context menu was asked for.
@@ -53,6 +57,8 @@ impl PaperView {
             scrolls: HashMap::new(),
             inputs: HashMap::new(),
             terminals: HashMap::new(),
+            consoles: HashMap::new(),
+            pictures: HashMap::new(),
             places: Rc::default(),
             pointer: Point::default(),
             before: None,
@@ -67,6 +73,22 @@ impl PaperView {
     }
 
     pub fn show(&mut self, root: Node, cx: &mut Context<Self>) {
+        // What comes next can be lines for a console that's drawn only then
+        let mut streams = HashSet::new();
+        root.each(&mut |node| {
+            if let Node::PaperConsole(own) = node {
+                streams.insert(own.stream);
+            }
+        });
+        let send = self.send.clone();
+        self.consoles.retain(|stream, _| {
+            let (stays, send, stream) = (streams.contains(stream), send.clone(), *stream);
+            if !stays {
+                cx.defer(move |cx| send(Out::Say(ViewMessage::Unwatch { stream }), cx));
+            }
+            stays
+        });
+        streams.into_iter().for_each(|stream| drop(self.console(stream, cx)));
         self.root = Some(root);
         cx.notify();
     }
@@ -80,13 +102,20 @@ impl PaperView {
         self.terminal(stream, cx).update(cx, |terminal, cx| terminal.screen(cols, rows, past, cx));
     }
 
-    /// Bytes for a terminal. None at all means it has ended.
+    /// Bytes for a console or terminal. None at all means it has ended.
     pub fn stream(&mut self, stream: u32, bytes: &[u8], cx: &mut Context<Self>) {
         if bytes.is_empty() {
             self.terminals.remove(&stream);
             return;
         }
-        self.terminal(stream, cx).update(cx, |terminal, cx| terminal.print(bytes, cx));
+        match self.consoles.get(&stream) {
+            Some(console) => console.update(cx, |console, cx| console.print(bytes, cx)),
+            None => match self.terminals.get(&stream) {
+                Some(terminal) => terminal.update(cx, |terminal, cx| terminal.print(bytes, cx)),
+                // It was on its way to a console that has left
+                None => return,
+            },
+        }
         if !std::mem::replace(&mut self.telling, true) {
             // Once a frame, so that a flood is sent no faster than it's shown
             cx.spawn(async move |view, cx| {
@@ -100,12 +129,49 @@ impl PaperView {
 
     fn tell_drawn(&mut self, cx: &mut Context<Self>) {
         self.telling = false;
-        for (stream, terminal) in &self.terminals {
-            let bytes = terminal.update(cx, |terminal, _| std::mem::take(&mut terminal.undrawn));
-            if bytes > 0 {
-                (self.send)(Out::Say(ViewMessage::Drawn { stream: *stream, bytes }), cx);
-            }
+        let terminals = self.terminals.iter().map(|(stream, own)| (*stream, own.update(cx, |own, _| std::mem::take(&mut own.undrawn))));
+        let mut drawn: Vec<_> = terminals.collect();
+        drawn.extend(self.consoles.iter().map(|(stream, own)| (*stream, own.update(cx, |own, _| std::mem::take(&mut own.undrawn)))));
+        for (stream, bytes) in drawn.into_iter().filter(|(_, bytes)| *bytes > 0) {
+            (self.send)(Out::Say(ViewMessage::Drawn { stream, bytes }), cx);
         }
+    }
+
+    pub(crate) fn console(&mut self, stream: u32, cx: &mut Context<Self>) -> Entity<Console> {
+        let (send, lang) = (self.send.clone(), self.lang.clone());
+        let new = || {
+            let watch = send.clone();
+            cx.defer(move |cx| watch(Out::Say(ViewMessage::Watch { stream }), cx));
+            cx.new(|cx| Console::new(lang, send, cx))
+        };
+        self.consoles.entry(stream).or_insert_with(new).clone()
+    }
+
+    /// What was asked for with `ViewMessage::AskPicture`.
+    pub fn picture(&mut self, name: String, file: Vec<u8>, cx: &mut Context<Self>) {
+        let format = match file.as_slice() {
+            [0x89, b'P', b'N', b'G', ..] => ImageFormat::Png,
+            [0xff, 0xd8, ..] => ImageFormat::Jpeg,
+            [b'G', b'I', b'F', ..] => ImageFormat::Gif,
+            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => ImageFormat::Webp,
+            _ => return eprintln!("paperboard: {name} isn't a picture"),
+        };
+        self.pictures.insert(name, Some(Arc::new(Image::from_bytes(format, file))));
+        cx.notify();
+    }
+
+    /// A picture by its name, once it's here.
+    pub(crate) fn picture_of(&mut self, name: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        if name.is_empty() {
+            return None;
+        }
+        if let Some(known) = self.pictures.get(name) {
+            return known.clone();
+        }
+        self.pictures.insert(name.into(), None);
+        let (send, name) = (self.send.clone(), name.to_string());
+        cx.defer(move |cx| send(Out::Say(ViewMessage::AskPicture { name }), cx));
+        None
     }
 
     pub(crate) fn terminal(&mut self, stream: u32, cx: &mut Context<Self>) -> Entity<Terminal> {
@@ -144,7 +210,7 @@ impl PaperView {
 
 /// Sends what was done with a component.
 #[derive(Clone)]
-pub(crate) struct Act(Send);
+pub(crate) struct Act(pub Send);
 
 impl Act {
     pub fn send(&self, on: &Action, value: impl Into<Value>, cx: &mut App) {

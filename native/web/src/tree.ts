@@ -10,7 +10,7 @@ export interface Node {
     [prop: string]: any;
 }
 
-const HOLDERS = ["children", "footer", "actions", "menu"];
+const HOLDERS = ["children", "footer", "actions", "menu", "icon", "badge", "footerLeft", "footerRight", "empty"];
 
 export function tidy(sent: Sent, place: number | string = 0): Node {
     const [is, props] = Object.entries(sent)[0];

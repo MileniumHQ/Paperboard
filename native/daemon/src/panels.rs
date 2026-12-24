@@ -88,6 +88,8 @@ pub fn start(panel: &Panel, home: &Path, keeper: &Path, with_app: bool, token: &
         .env(place::SOCKET_VAR, place::socket(home))
         .env(place::TOKEN_VAR, token)
         .env(place::DATA_VAR, data)
+        .env(place::SETTINGS_VAR, home.join("configs").join(format!("{}.json", panel.info.id)))
+        .env(place::PACKAGES_VAR, home.join("packages"))
         .env(place::KEEPER_VAR, keeper)
         .env(place::KEEP_VAR, home.join("keep").join(&panel.info.id))
         .stdin(Stdio::null())

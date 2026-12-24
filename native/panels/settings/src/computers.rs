@@ -262,7 +262,7 @@ impl Computers {
         let own = row(window, panel.own(), true);
         let rows = [own].into_iter().chain(panel.others().iter().map(|other| row(window, other, false)));
         let list = PaperList { key: "computers".into(), standalone: true, full_width: true, children: rows.collect(), ..Default::default() };
-        let page = PaperPage { key: "page".into(), children: nodes![header, list] };
+        let page = PaperPage { key: "page".into(), children: nodes![header, list], ..Default::default() };
         let children = [page.into()].into_iter().chain(self.dialog(panel, window)).collect();
         PaperFlex { grow: true, children, ..Default::default() }.into()
     }

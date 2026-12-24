@@ -1,11 +1,15 @@
 //! A panel's side of its connection to the daemon.
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
-    env, io,
+    env,
+    hash::{DefaultHasher, Hash, Hasher},
+    io,
     path::PathBuf,
     process,
 };
 
+use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -70,6 +74,8 @@ pub struct Panel {
     frames: mpsc::Receiver<Frame>,
     /// What each window shows now.
     shown: HashMap<u64, Node>,
+    /// By the name windows ask for them with.
+    pictures: HashMap<String, Cow<'static, [u8]>>,
     own: ComputerInfo,
     others: Vec<ComputerInfo>,
     shared: BTreeMap<String, Value>,
@@ -105,6 +111,7 @@ impl Panel {
             sender,
             frames,
             shown: HashMap::new(),
+            pictures: HashMap::new(),
             own: ComputerInfo::default(),
             others: Vec::new(),
             shared: BTreeMap::new(),
@@ -122,13 +129,17 @@ impl Panel {
 
     /// The folder this panel keeps its data in.
     pub fn data() -> PathBuf {
-        match env::var_os(place::DATA_VAR) {
-            Some(folder) => folder.into(),
-            None => {
-                eprintln!("{} isn't set: Paperboard starts this program", place::DATA_VAR);
-                process::exit(1)
-            }
-        }
+        given(place::DATA_VAR)
+    }
+
+    /// The JSON file with its settings, which isn't there until something is saved in it.
+    pub fn settings() -> PathBuf {
+        given(place::SETTINGS_VAR)
+    }
+
+    /// The folder with a folder for each package, such as `java-21`.
+    pub fn packages() -> PathBuf {
+        given(place::PACKAGES_VAR)
     }
 
     /// What happens next, or `None` when it's time to end.
@@ -152,7 +163,16 @@ impl Panel {
                 None => return Ok(None),
             },
             FrameKind::View if self.lines.contains(&view) => Event::Heard { line: view, message: frame.read_json()? },
-            FrameKind::View => Event::Said { view, message: Box::new(frame.read_json()?) },
+            FrameKind::View => match frame.read_json()? {
+                ViewMessage::AskPicture { name } => {
+                    match self.pictures.get(&name) {
+                        Some(picture) => self.say(view, &ViewMessage::Picture { name, data: BASE64.encode(picture) }),
+                        None => eprintln!("a window asks for {name}, which isn't a picture here"),
+                    }
+                    return Ok(None);
+                }
+                message => Event::Said { view, message: Box::new(message) },
+            },
             FrameKind::Control => match frame.read_json()? {
                 Control::OpenView { view, computer, .. } if !computer.is_empty() => {
                     self.lines.insert(view);
@@ -197,6 +217,16 @@ impl Panel {
 
     pub fn say(&self, view: u64, message: &ViewMessage) {
         self.tell(view, message);
+    }
+
+    /// The name to show a picture by. Windows ask for it once.
+    pub fn picture(&mut self, file: impl Into<Cow<'static, [u8]>>) -> String {
+        let file = file.into();
+        let mut hash = DefaultHasher::new();
+        file.hash(&mut hash);
+        let name = format!("{:016x}", hash.finish());
+        self.pictures.insert(name.clone(), file);
+        name
     }
 
     pub fn stream(&self, view: u64, stream: u32, bytes: &[u8]) {
@@ -261,5 +291,15 @@ impl Panel {
 
     pub fn control(&self, message: &Control) {
         self.sender.send(Frame::json(FrameKind::Control, 0, message));
+    }
+}
+
+fn given(name: &str) -> PathBuf {
+    match env::var_os(name) {
+        Some(path) => path.into(),
+        None => {
+            eprintln!("{name} isn't set: Paperboard starts this program");
+            process::exit(1)
+        }
     }
 }

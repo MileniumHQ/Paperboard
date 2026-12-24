@@ -1,4 +1,5 @@
 //! Draws PaperUI's components with GPUI. What each looks like is `packages/paperui`'s to say.
+mod console;
 mod draw;
 mod input;
 mod keys;

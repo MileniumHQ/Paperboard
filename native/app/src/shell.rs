@@ -187,6 +187,10 @@ impl Shell {
                         }
                     }
                     Ok(ViewMessage::Screen { stream, cols, rows, past }) => open.paper.update(cx, |paper, cx| paper.screen(stream, cols, rows, past, cx)),
+                    Ok(ViewMessage::Picture { name, data }) => match BASE64.decode(data) {
+                        Ok(file) => open.paper.update(cx, |paper, cx| paper.picture(name, file, cx)),
+                        Err(error) => eprintln!("paperboard: {name} isn't a picture: {error}"),
+                    },
                     Ok(ViewMessage::Copy { text }) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                     Ok(ViewMessage::Toast { title, message, variant }) => self.toast(title, message, variant, cx),
                     Ok(_) => {}

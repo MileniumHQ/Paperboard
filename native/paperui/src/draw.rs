@@ -52,8 +52,8 @@ impl Place {
 impl PaperView {
     pub(crate) fn draw(&mut self, root: &Node, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let (theme, act) = (Theme::now(cx), self.act());
-        let modal = holds(root, &|node| matches!(node, Node::PaperModal(_)));
-        let menu = holds(root, &|node| matches!(node, Node::PaperContextMenu(_)));
+        let modal = holds(root, |node| matches!(node, Node::PaperModal(_)));
+        let menu = holds(root, |node| matches!(node, Node::PaperContextMenu(_)));
         self.lend_keyboard(modal || menu, window, cx);
         let mut pen = Pen { view: self, window, cx, theme, act, tabs: !modal, hints: !menu && !modal, menu, seen: HashSet::new(), streams: HashSet::new() };
         let drawn = pen.node(root, Place(0));
@@ -63,15 +63,10 @@ impl PaperView {
     }
 }
 
-/// Whether there's such a component among those that hold others.
-fn holds(node: &Node, wanted: &impl Fn(&Node) -> bool) -> bool {
-    let children = match node {
-        Node::PaperFlex(own) => &own.children,
-        Node::PaperCard(own) => &own.children,
-        Node::PaperPage(own) => &own.children,
-        _ => return wanted(node),
-    };
-    children.iter().any(|child| holds(child, wanted))
+fn holds(root: &Node, wanted: impl Fn(&Node) -> bool) -> bool {
+    let mut found = false;
+    root.each(&mut |node| found |= wanted(node));
+    found
 }
 
 fn space(step: PaperSpacing) -> Pixels {
@@ -255,6 +250,13 @@ impl Pen<'_, '_> {
             Node::PaperContextMenuItem(item) => self.menu_item(item, false, at),
             Node::PaperContextMenuHeader(header) => self.menu_header(header),
             Node::PaperTerminal(terminal) => self.terminal(terminal),
+            Node::PaperPageHeader(header) => self.page_header(header, at),
+            Node::PaperGrid(grid) => self.grid(grid, at),
+            Node::PaperMediaCard(card) => self.media_card(card, at),
+            Node::PaperAvatar(avatar) => self.avatar(avatar, None),
+            Node::PaperStatTile(tile) => self.stat_tile(tile),
+            Node::PaperCopyButton(button) => self.copy_button(button, at),
+            Node::PaperConsole(console) => self.console(console, at),
         }
     }
 
@@ -294,6 +296,7 @@ impl Pen<'_, '_> {
             .py(space(flex.padding_y.unwrap_or(flex.padding)))
             .when_some(background, |own, color| own.bg(color))
             .when_some(flex.width, |own, width| own.w(length(width)).flex_none())
+            .when(flex.wrap, |own| own.flex_wrap())
             .when(flex.grow, |own| own.flex_1().min_w_0().min_h_0())
             .when_some(scroll, |own, scroll| own.track_scroll(&scroll).overflow_y_scroll())
             .children(children)
@@ -303,7 +306,8 @@ impl Pen<'_, '_> {
     fn page(&mut self, page: &PaperPage, at: Place) -> AnyElement {
         let children = self.nodes(&page.children, at);
         let scroll = self.scroll(at);
-        let column = div().flex().flex_col().flex_none().w_full().max_w(px(t::PAGE_WIDTH)).p(px(t::UIGAP_DOUBLE)).gap(px(t::UIGAP)).children(children);
+        let width = if page.width == PageWidth::Wide { t::PAGE_WIDTH_WIDE } else { t::PAGE_WIDTH };
+        let column = div().flex().flex_col().flex_none().w_full().max_w(px(width)).p(px(t::UIGAP_DOUBLE)).gap(px(t::UIGAP)).children(children);
         div().id(at.id()).flex().flex_col().items_center().flex_1().min_h_0().track_scroll(&scroll).overflow_y_scroll().child(column).into_any_element()
     }
 
@@ -328,6 +332,238 @@ impl Pen<'_, '_> {
             .into_any_element()
     }
 
+    fn page_header(&mut self, header: &PaperPageHeader, at: Place) -> AnyElement {
+        let actions = self.nodes(&header.children, at);
+        let theme = self.theme;
+        let (size, weight) = preset(PaperTextPreset::Title);
+        let title = div().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight)).child(SharedString::from(&header.title));
+        let subtitle =
+            (!header.subtitle.is_empty()).then(|| div().text_size(px(t::TEXT_SIZE_3)).text_color(theme.text_subtle).child(SharedString::from(&header.subtitle)));
+        let words = div().flex().flex_col().min_w_0().gap(px(t::UIGAP_ONEFOURTH)).child(title).children(subtitle);
+        div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(px(t::UIGAP))
+            .w_full()
+            .p(px(t::UIGAP))
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface_raised)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(t::UIGAP_THREEFOURTHS))
+                    .min_w_0()
+                    .flex_grow(1.)
+                    .flex_basis(px(t::SIZE_FIELD))
+                    .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_HUGE).text_color(theme.primary_ink)))
+                    .child(words),
+            )
+            .when(!actions.is_empty(), |own| own.child(div().flex().flex_wrap().items_center().gap(px(t::UIGAP_HALF)).children(actions)))
+            .into_any_element()
+    }
+
+    fn grid(&mut self, grid: &PaperGrid, at: Place) -> AnyElement {
+        let children = self.nodes(&grid.children, at);
+        let gap = px(t::UIGAP);
+        let own = div().id(at.id()).w_full().flex_none();
+        if let Some(columns) = grid.columns {
+            return own.grid().grid_cols(columns.into()).gap(gap).children(children).into_any_element();
+        }
+        // GPUI has no columns as many as fit, so this is a row that wraps. What fills its last line
+        // up is empty, and has no height that would give it a line of its own.
+        let column = || div().flex_grow(1.).flex_basis(grid.min.map_or(px(t::GRID_MIN), length)).max_w_full().min_w_0();
+        let fill = if grid.fit { 0 } else { children.len().min(16) };
+        own.flex()
+            .flex_wrap()
+            .gap_x(gap)
+            .mb(-gap)
+            .children(children.into_iter().map(|child| column().mb(gap).flex().flex_col().child(child)))
+            .children((0..fill).map(|_| column()))
+            .into_any_element()
+    }
+
+    fn media_card(&mut self, card: &PaperMediaCard, at: Place) -> AnyElement {
+        const BANNER: f32 = t::UIGAP * 8.;
+        const ICON: f32 = t::CONTROL_SIZE_LARGE;
+        let theme = self.theme;
+        let corner = px(t::BORDER_RADIUS - t::BORDER_WIDTH);
+        let banner = self.view.picture_of(&card.banner, self.cx);
+        let icon_in = ICON - t::THICK_BORDER_WIDTH * 2.;
+        let icon_of: Vec<AnyElement> = card
+            .icon
+            .iter()
+            .map(|node| match node {
+                Node::PaperAvatar(avatar) => self.avatar(avatar, Some((icon_in, t::BORDER_RADIUS - t::THICK_BORDER_WIDTH))),
+                node => self.node(node, at.child("icon")),
+            })
+            .collect();
+        let badge = self.nodes(&card.badge, at.child("badge"));
+        let (left, right) = (self.nodes(&card.footer_left, at.child("left")), self.nodes(&card.footer_right, at.child("right")));
+        let overline = (!card.overline.is_empty()).then(|| {
+            let words = div().min_w_0().truncate().child(SharedString::from(card.overline.to_uppercase()));
+            let line = div().flex().items_center().gap(px(t::UIGAP_ONEFOURTH)).text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::BOLD);
+            let line = line.text_color(theme.text_subtle);
+            line.when(!card.overline_icon.is_empty(), |own| own.child(icon(card.overline_icon.clone(), t::ICON_SIZE_SMALL))).child(words)
+        });
+        let title = div().text_size(px(t::TEXT_SIZE_4)).font_weight(FontWeight::BOLD).line_height(relative(1.25)).child(SharedString::from(&card.title));
+        let subtitle = div().text_size(px(t::TEXT_SIZE_1)).text_color(theme.text_subtle).child(SharedString::from(&card.subtitle));
+        let words = div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).children(overline).child(title);
+        let words = words.when(!card.subtitle.is_empty(), |own| own.child(subtitle));
+        let description = div().text_size(px(t::TEXT_SIZE_2)).line_height(relative(1.45)).line_clamp(3).text_color(theme.text_subtle);
+        let footer = div().flex().flex_wrap().items_center().justify_between().gap(px(t::UIGAP_HALF)).mt_auto().pt(px(t::UIGAP_HALF));
+        let side = || div().flex().flex_wrap().items_center().gap(px(t::UIGAP_ONEFOURTH)).min_w_0();
+        let body = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .gap(px(t::UIGAP_HALF))
+            .p(px(t::UIGAP))
+            .when(!icon_of.is_empty(), |own| own.pt(px(t::UIGAP + ICON / 2.)))
+            .child(div().flex().items_start().justify_between().gap(px(t::UIGAP_HALF)).child(words).children(badge))
+            .when(!card.description.is_empty(), |own| own.child(description.child(SharedString::from(&card.description))))
+            .when(!left.is_empty() || !right.is_empty(), |own| {
+                own.child(footer.border_t_1().border_color(theme.border).child(side().children(left)).child(side().children(right)))
+            });
+        let picture = div().flex_none().w_full().h(px(BANNER)).rounded_t(corner).bg(theme.surface_sunken).border_b_1().border_color(theme.border);
+        let picture = picture.children(banner.map(|file| img(file).size_full().object_fit(ObjectFit::Cover).rounded_t(corner)));
+        let badge_of = div()
+            .absolute()
+            .left(px(t::UIGAP))
+            .top(px(BANNER - ICON / 2.))
+            .size(px(ICON))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(t::BORDER_RADIUS))
+            .bg(theme.surface_raised)
+            .shadow(vec![shadow(0., 0., t::BORDER_WIDTH, theme.border)]);
+        let (act, on, tabs) = (self.act.clone(), card.on_click.clone(), self.tabs);
+        div()
+            .id(at.id())
+            .role(Role::Button)
+            .aria_label(card.title.clone())
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_grow(1.)
+            .w_full()
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface_raised)
+            .child(picture)
+            .child(body)
+            .when(!icon_of.is_empty(), |own| own.child(badge_of.children(icon_of)))
+            .when(card.disabled, |own| own.opacity(t::OPACITY_DISABLED))
+            .when(!card.disabled && !on.is_none(), |own| {
+                own.cursor_pointer()
+                    .tab_stop(tabs)
+                    .focus_visible(ring(theme))
+                    .hover(move |style| style.border_color(theme.primary))
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    .on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
+            })
+            .into_any_element()
+    }
+
+    /// `fit` is a size and corners other than its own.
+    fn avatar(&mut self, avatar: &PaperAvatar, fit: Option<(f32, f32)>) -> AnyElement {
+        let theme = self.theme;
+        let size = match avatar.size {
+            AvatarSize::Small => t::AVATAR_SIZE_SMALL,
+            AvatarSize::Medium => t::AVATAR_SIZE_MEDIUM,
+            AvatarSize::Large => t::AVATAR_SIZE_LARGE,
+            AvatarSize::Xlarge => t::AVATAR_SIZE_XLARGE,
+        };
+        let round = if avatar.shape == AvatarShape::Square { t::BORDER_RADIUS_HALF } else { size / 2. };
+        let (size, round) = fit.unwrap_or((size, round));
+        let own = div().flex_none().size(px(size)).rounded(px(round)).flex().items_center().justify_center();
+        match self.view.picture_of(&avatar.src, self.cx) {
+            Some(file) => own.child(img(file).size_full().object_fit(ObjectFit::Cover).rounded(px(round))),
+            None => own.bg(theme.surface_element).text_color(theme.text_faint).child(icon(
+                avatar.fallback_icon.clone(),
+                match avatar.size {
+                    AvatarSize::Small => t::ICON_SIZE_SMALL,
+                    AvatarSize::Medium => t::ICON_SIZE_MEDIUM,
+                    AvatarSize::Large | AvatarSize::Xlarge => t::ICON_SIZE_LARGE,
+                },
+            )),
+        }
+        .into_any_element()
+    }
+
+    fn stat_tile(&self, tile: &PaperStatTile) -> AnyElement {
+        let theme = self.theme;
+        let ink = tile.tone.map_or(theme.text_subtle.into(), |tone| mix(theme.role(tone), 0.7, theme.contrast));
+        let value = div().text_size(px(t::TEXT_SIZE_5)).line_height(relative(1.15)).font_weight(FontWeight::BOLD).child(SharedString::from(&tile.value));
+        let label = div().text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::MEDIUM).text_color(theme.text_subtle).child(SharedString::from(&tile.label));
+        let front = div().flex_none().size(px(t::CONTROL_SIZE_MEDIUM)).flex().items_center().justify_center().text_color(ink);
+        div()
+            .flex()
+            .flex_grow(1.)
+            .items_center()
+            .min_w_0()
+            .gap(px(t::UIGAP_THREEFOURTHS))
+            .p(px(t::UIGAP))
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface_raised)
+            .when(!tile.icon.is_empty(), |own| own.child(front.child(icon(tile.icon.clone(), t::ICON_SIZE_MEDIUM))))
+            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).child(value).child(label))
+            .into_any_element()
+    }
+
+    fn copy_button(&mut self, own: &PaperCopyButton, at: Place) -> AnyElement {
+        let copied = self.window.use_keyed_state(at.child("copied").id(), self.cx, |_, _| 0_u32);
+        let symbol = if *copied.read(self.cx) > 0 { "check" } else { "content_copy" };
+        let button = PaperButton {
+            size: ControlSize::Tiny,
+            icon: true,
+            title: own.title.clone(),
+            children: nodes![PaperIcon { symbol: symbol.into(), ..Default::default() }],
+            ..Default::default()
+        };
+        let text = own.text.clone();
+        self.button_that(&button, at, move |_, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+            copied.update(cx, |copied, cx| {
+                *copied += 1;
+                cx.notify();
+            });
+            let copied = copied.downgrade();
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(Duration::from_secs(2)).await;
+                // quiet: it isn't in view anymore
+                let _ = copied.update(cx, |copied, cx| {
+                    *copied -= 1;
+                    cx.notify();
+                });
+            })
+            .detach();
+        })
+    }
+
+    fn console(&mut self, own: &PaperConsole, at: Place) -> AnyElement {
+        let console = self.view.console(own.stream, self.cx);
+        console.update(self.cx, |console, cx| console.describe(own, cx));
+        let lines = div().relative().flex_1().min_h_0().w_full();
+        let lines = match console.read(self.cx).is_empty() {
+            true => lines.flex().items_center().justify_center().children(self.nodes(&own.empty, at.child("empty"))),
+            false => lines.child(console.clone()),
+        };
+        let input = console.read(self.cx).input.clone();
+        let input = div().flex_none().w_full().pt(px(t::UIGAP_ONEFOURTH)).child(input);
+        let input = input.on_key_down(move |event, _, cx| console.update(cx, |console, cx| console.recall(event, cx)));
+        div().flex().flex_col().flex_1().min_h_0().w_full().child(lines).when(own.show_input, |own| own.child(input)).into_any_element()
+    }
+
     fn card(&mut self, card: &PaperCard, at: Place) -> AnyElement {
         let children = self.nodes(&card.children, at);
         let theme = self.theme;
@@ -344,7 +580,7 @@ impl Pen<'_, '_> {
             .id(at.id())
             .flex()
             .flex_col()
-            .flex_none()
+            .map(|own| if card.flex { own.flex_1().min_h(card.min_height.map_or(px(0.), length)) } else { own.flex_none() })
             .w_full()
             .overflow_hidden()
             .rounded(px(t::BORDER_RADIUS))
@@ -495,6 +731,12 @@ impl Pen<'_, '_> {
     }
 
     fn button(&mut self, button: &PaperButton, at: Place) -> AnyElement {
+        let (act, on) = (self.act.clone(), button.on_click.clone());
+        self.button_that(button, at, move |_, cx| act.send(&on, Value::Null, cx))
+    }
+
+    /// A button that does something else than telling the panel.
+    fn button_that(&mut self, button: &PaperButton, at: Place, press: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
         let theme = self.theme;
         let (height, padding, text, glyph) = match button.size {
             ControlSize::Tiny => (t::CONTROL_SIZE_TINY, t::UIGAP_THREEFOURTHS, t::TEXT_SIZE_2, t::ICON_SIZE_SMALL),
@@ -520,7 +762,7 @@ impl Pen<'_, '_> {
             }
         }
         let tabs = self.tabs;
-        let (act, on, able) = (self.act.clone(), button.on_click.clone(), !button.disabled && !button.busy);
+        let able = !button.disabled && !button.busy;
         let words: String = button.children.iter().filter_map(|node| if let Node::Text(text) = node { Some(text.as_str()) } else { None }).collect();
         let places = (!button.key.is_empty()).then(|| (self.view.places.clone(), button.key.clone()));
         div()
@@ -555,9 +797,9 @@ impl Pen<'_, '_> {
                         None => own.hover(move |style| style.bg(tint(theme.contrast, 0.08))).active(move |style| style.bg(tint(theme.contrast, 0.14))),
                     })
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |_, window, cx| {
                         cx.stop_propagation();
-                        act.send(&on, Value::Null, cx);
+                        press(window, cx);
                     })
             })
             .when(self.hints && !button.title.is_empty(), |own| own.tooltip(hint(&button.title)))
