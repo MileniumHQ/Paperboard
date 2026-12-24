@@ -916,7 +916,7 @@ impl Render for Shell {
             .size_full()
             .font_family(ui::FONT)
             .text_size(px(ui::TEXT_SIZE_3))
-            .line_height(relative(1.364))
+            .line_height(relative(paperui::LEADING))
             .text_color(theme.text)
             .bg(theme.surface_app)
             .child(shown)

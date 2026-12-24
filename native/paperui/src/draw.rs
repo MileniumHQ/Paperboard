@@ -281,6 +281,83 @@ pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
     }
 }
 
+/// Its words are a share of the size of what's around it, which is known as it's laid out.
+#[derive(IntoElement)]
+struct Badge {
+    words: SharedString,
+    icon: String,
+    /// What it's on, what it says and its edge.
+    colors: [Hsla; 3],
+}
+
+impl Badge {
+    const SHARE: f32 = 0.88;
+
+    fn of(own: &PaperBadge, theme: Theme) -> AnyElement {
+        let role = match own.variant {
+            PaperBadgeVariant::Monochrome => None,
+            PaperBadgeVariant::Primary => Some(theme.primary),
+            PaperBadgeVariant::Brand => Some(theme.brand),
+            PaperBadgeVariant::Success => Some(theme.success),
+            PaperBadgeVariant::Danger => Some(theme.danger),
+            PaperBadgeVariant::Warning => Some(theme.warning),
+            PaperBadgeVariant::Attention => Some(theme.attention),
+            PaperBadgeVariant::Extra1 => Some(theme.extra_1),
+            PaperBadgeVariant::Extra2 => Some(theme.extra_2),
+            PaperBadgeVariant::Extra3 => Some(theme.extra_3),
+        };
+        let colors = match role {
+            None => [theme.surface_sunken.into(), theme.text_subtle.into(), theme.border.into()],
+            Some(role) => [tint(role, 0.12), mix(role, 0.7, theme.contrast), tint(role, 0.3)],
+        };
+        Badge { words: own.children.to_uppercase().into(), icon: own.icon.clone(), colors }.into_any_element()
+    }
+}
+
+/// How far what something's words stand on is over its lower edge. GPUI's layout doesn't know.
+fn under_words(node: &Node) -> f32 {
+    /// What's over the middle of a line's height, for its size.
+    const RISE: f32 = 0.329;
+    match node {
+        Node::PaperText(own) => {
+            let size = TEXT_SIZES[usize::from(own.size.unwrap_or(preset(own.preset).0)).min(TEXT_SIZES.len() - 1)];
+            (size * crate::LEADING).round() / 2. - size * RISE
+        }
+        Node::PaperBadge(_) => {
+            let size = t::TEXT_SIZE_3 * Badge::SHARE;
+            size * 1.2 / 2. + t::UIGAP_ONEFOURTH + t::BORDER_WIDTH - size * RISE
+        }
+        _ => 0.,
+    }
+}
+
+impl RenderOnce for Badge {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let around = window.text_style().font_size.to_pixels(window.rem_size());
+        let [on, ink, edge] = self.colors;
+        let words = div()
+            .flex()
+            .flex_none()
+            .mx(px(t::UIGAP_ONEFOURTH))
+            .items_center()
+            .gap(px(t::UIGAP_ONEFOURTH))
+            .px(px(t::UIGAP_HALF))
+            .py(px(t::UIGAP_ONEFOURTH))
+            .rounded(px(t::BORDER_RADIUS_HALF))
+            .border_1()
+            .border_color(edge)
+            .bg(on)
+            .text_color(ink)
+            .text_size(around * Self::SHARE)
+            .line_height(relative(1.2))
+            .font_weight(FontWeight::BOLD)
+            .when(!self.icon.is_empty(), |own| own.child(icon(self.icon, t::ICON_SIZE_TINY)))
+            .child(self.words);
+        // As wide as its words in a column too, and still in the middle of a row
+        div().flex().flex_none().items_center().child(words)
+    }
+}
+
 /// A panel's icon at the size of an app's: `PaperLayeredIcon`. Its picture is a tile on another, 75
 /// of its 875 further along, and the one in front moves with what's of `group`: under the pointer
 /// it lifts a third of that, and a press takes it all the way down.
@@ -406,7 +483,7 @@ impl Pen<'_, '_> {
             Node::PaperSwatch(swatch) => self.dot(swatch),
             Node::PaperText(text) => self.text(text),
             Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_MEDIUM, at),
-            Node::PaperBadge(badge) => self.badge(badge),
+            Node::PaperBadge(badge) => Badge::of(badge, self.theme),
             Node::PaperLoader(own) => self.loader(own, at),
             Node::PaperLoaderGroup(own) => {
                 let children = self.nodes(&own.children, at);
@@ -493,8 +570,13 @@ impl Pen<'_, '_> {
         if flex.inert {
             (self.tabs, self.hints) = (false, false);
         }
-        let children = self.within(scroll.as_ref(), |own| own.nodes(&flex.children, at));
+        let mut children = self.within(scroll.as_ref(), |own| own.nodes(&flex.children, at));
         (self.tabs, self.hints) = before;
+        if flex.align == Align::Baseline {
+            let under: Vec<f32> = flex.children.iter().map(under_words).collect();
+            let most = under.iter().copied().fold(0., f32::max);
+            children = children.into_iter().zip(under).map(|(child, own)| div().min_w_0().mb(px(most - own)).child(child).into_any_element()).collect();
+        }
         let background = flex.background.map(|surface| match surface {
             PaperBackgroundSurface::SurfaceRaised => self.theme.surface_raised,
             PaperBackgroundSurface::Surface => self.theme.surface,
@@ -512,7 +594,8 @@ impl Pen<'_, '_> {
                 Align::Start => own.items_start(),
                 Align::Center => own.items_center(),
                 Align::End => own.items_end(),
-                Align::Baseline => own.items_baseline(),
+                // Each has the room under it that brings its words to one line
+                Align::Baseline => own.items_end(),
             })
             .map(|own| match flex.justify {
                 Justify::Start => own.justify_start(),
@@ -590,9 +673,13 @@ impl Pen<'_, '_> {
             .pl(px(t::UIGAP))
             .text_color(theme.text_subtle)
             .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_MEDIUM)))
-            .child(div().flex_1().min_w_0().flex().items_center().gap(px(t::UIGAP_HALF)).child(title.child(SharedString::from(&header.title))).children(
-                header.count.map(|count| self.badge(&PaperBadge { variant: PaperBadgeVariant::Monochrome, children: count.to_string(), ..Default::default() })),
-            ))
+            .child(
+                div().flex_1().min_w_0().flex().items_center().gap(px(t::UIGAP_HALF)).child(title.child(SharedString::from(&header.title))).children(
+                    header.count.map(|count| {
+                        Badge::of(&PaperBadge { variant: PaperBadgeVariant::Monochrome, children: count.to_string(), ..Default::default() }, theme)
+                    }),
+                ),
+            )
             .children(actions)
             .into_any_element()
     }
@@ -666,7 +753,10 @@ impl Pen<'_, '_> {
         let rows = children.len().div_ceil(columns.into()) as u16;
         own.grid_cols(columns)
             .when(grid.even, |own| own.grid_rows_min_content(rows))
-            .children(children.into_iter().map(|child| div().min_w_0().flex().flex_col().child(child)))
+            .children(children.into_iter().zip(&grid.children).map(|(child, node)| {
+                // Cards beside each other are as tall as the tallest
+                div().min_w_0().flex().when(!matches!(node, Node::PaperCard(_)), |own| own.flex_col()).child(child)
+            }))
             .into_any_element()
     }
 
@@ -789,7 +879,7 @@ impl Pen<'_, '_> {
             .gap(px(t::UIGAP_HALF))
             .p(px(t::UIGAP))
             .when(!over.is_empty(), |own| own.pt(px(t::UIGAP + ICON / 2.)))
-            .when(!first.is_empty(), |own| own.child(div().flex().children(first)))
+            .when(!first.is_empty(), |own| own.child(div().flex().mb(px(t::UIGAP_HALF)).children(first)))
             .child(div().flex().items_start().justify_between().gap(px(t::UIGAP_HALF)).child(words).children(badge))
             .when(!card.description.is_empty(), |own| own.child(description.text_ellipsis().child(flowing(&card.description))))
             .when(!left.is_empty() || !right.is_empty(), |own| {
@@ -824,7 +914,7 @@ impl Pen<'_, '_> {
             .when(has_banner, |own| own.child(picture))
             .child(body)
             .when(!over.is_empty(), |own| own.child(badge_of.children(over)))
-            .when(card.disabled, |own| own.opacity(t::OPACITY_DISABLED))
+            .when(card.disabled, |own| own.opacity(0.5))
             .when(!card.disabled && !on.is_none(), |own| {
                 own.cursor_pointer().map(|own| stop.on(own)).focus_visible(ring(theme)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
             })
@@ -971,17 +1061,16 @@ impl Pen<'_, '_> {
         let name = if self.theme.dark && !own.dark.is_empty() { &own.dark } else { &own.src };
         let Some(picture) = self.view.picture_of(name, self.cx) else { return div().into_any_element() };
         let (whole, line) = (picture.size() / f32::from(own.scale.unwrap_or(1).max(1)), px(t::BORDER_WIDTH));
-        let mut shown = div()
-            .id(at.id())
-            .role(Role::Image)
-            .aria_label(own.alt.clone())
-            .flex_none()
-            .w(whole.width + line * 2.)
-            .max_w_full()
+        let frame = div()
+            .absolute()
+            .inset(-line)
             .rounded(px(t::BORDER_RADIUS))
             .border(line)
             .border_color(self.theme.border)
             .child(picture.cover(Corners::all(px(t::BORDER_RADIUS) - line)));
+        // Its line is around what there's room for
+        let mut shown =
+            div().id(at.id()).role(Role::Image).aria_label(own.alt.clone()).relative().flex_none().my(line).w(whole.width).max_w_full().child(frame);
         shown.style().aspect_ratio = Some(whole.width / whole.height);
         shown.into_any_element()
     }
@@ -1234,46 +1323,6 @@ impl Pen<'_, '_> {
         icon(own.symbol.clone(), size).when_some(own.color, |icon, color| icon.text_color(self.theme.color(color))).into_any_element()
     }
 
-    fn badge(&self, badge: &PaperBadge) -> AnyElement {
-        let theme = &self.theme;
-        let role = match badge.variant {
-            PaperBadgeVariant::Monochrome => None,
-            PaperBadgeVariant::Primary => Some(theme.primary),
-            PaperBadgeVariant::Brand => Some(theme.brand),
-            PaperBadgeVariant::Success => Some(theme.success),
-            PaperBadgeVariant::Danger => Some(theme.danger),
-            PaperBadgeVariant::Warning => Some(theme.warning),
-            PaperBadgeVariant::Attention => Some(theme.attention),
-            PaperBadgeVariant::Extra1 => Some(theme.extra_1),
-            PaperBadgeVariant::Extra2 => Some(theme.extra_2),
-            PaperBadgeVariant::Extra3 => Some(theme.extra_3),
-        };
-        let (background, color, border) = match role {
-            None => (theme.surface_sunken.into(), theme.text_subtle.into(), theme.border.into()),
-            Some(role) => (tint(role, 0.12), mix(role, 0.7, theme.contrast), tint(role, 0.3)),
-        };
-        // As wide as its words in a column too, and still in the middle of a row
-        let words = div()
-            .flex()
-            .flex_none()
-            .mx(px(t::UIGAP_ONEFOURTH))
-            .items_center()
-            .gap(px(t::UIGAP_ONEFOURTH))
-            .px(px(t::UIGAP_HALF))
-            .py(px(t::UIGAP_ONEFOURTH))
-            .rounded(px(t::BORDER_RADIUS_HALF))
-            .border_1()
-            .border_color(border)
-            .bg(background)
-            .text_color(color)
-            .text_size(px(t::TEXT_SIZE_1))
-            .line_height(relative(1.2))
-            .font_weight(FontWeight::BOLD)
-            .when(!badge.icon.is_empty(), |own| own.child(icon(badge.icon.clone(), t::ICON_SIZE_TINY)))
-            .child(SharedString::from(badge.children.to_uppercase()));
-        div().flex().flex_none().items_center().child(words).into_any_element()
-    }
-
     fn loader(&self, own: &PaperLoader, at: Place) -> AnyElement {
         let size = match own.size {
             ControlSize::Tiny | ControlSize::Small => t::ICON_SIZE_SMALL,
@@ -1310,9 +1359,14 @@ impl Pen<'_, '_> {
             .map(|own| if quote.title.is_empty() { own.items_center() } else { own.items_start() })
             .gap(px(t::UIGAP))
             .p(px(t::UIGAP_SIXFOURTHS))
+            .pl(px(t::UIGAP_SIXFOURTHS - t::THICKEST_BORDER_WIDTH))
             .rounded_r(px(t::BORDER_RADIUS))
             .bg(background)
-            .when(!quote.icon.is_empty(), |own| own.child(icon(quote.icon.clone(), t::ICON_SIZE_LARGE).text_color(accent)))
+            .when(!quote.icon.is_empty(), |own| {
+                // An icon is a letter in the browser, on a line of its own height
+                let lower = if quote.title.is_empty() { 0. } else { t::BORDER_WIDTH + t::ICON_SIZE_LARGE * 0.1 };
+                own.child(icon(quote.icon.clone(), t::ICON_SIZE_LARGE).mt(px(lower)).text_color(accent))
+            })
             .child(words.child(div().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::MEDIUM).children(children)));
         // The accent is what's left of the shape that the background doesn't cover
         div().flex_none().rounded(px(t::BORDER_RADIUS)).bg(accent).child(div().ml(px(t::THICKEST_BORDER_WIDTH)).child(inside)).into_any_element()
@@ -1483,7 +1537,7 @@ impl Pen<'_, '_> {
                 (None, PaperButtonVariant::Outline) => own.border_1().border_color(theme.border).text_color(theme.text_subtle),
                 (None, _) => own.text_color(if tiny { theme.text_subtle } else { theme.text }),
             })
-            .when(!able, |own| own.opacity(0.45).cursor_not_allowed())
+            .when(!able, |own| own.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
             .when(able, |own| {
                 own.cursor_pointer()
                     .map(|own| stop.on(own))
@@ -1650,9 +1704,7 @@ impl Pen<'_, '_> {
                 Node::PaperListItem(item) => own.list_item(item, list, false, at.child(&item.value)),
                 Node::PaperListAction(action) => own.list_action(action, list, at.child(&action.key)),
                 // A line is between it and what's under it too
-                Node::PaperListLabel(label) if !menu && !across => {
-                    div().border_b_1().border_color(theme.border).child(own.list_label(label)).into_any_element()
-                }
+                Node::PaperListLabel(label) if !menu && !across => own.list_label(label).into_any_element(),
                 Node::PaperListLabel(label) if menu => own.list_label(label).pb(px(t::UIGAP_ONEFOURTH)).into_any_element(),
                 node => own.node(node, at.child(place)),
             };
@@ -1795,10 +1847,17 @@ impl Pen<'_, '_> {
                     .rounded(px(t::BORDER_RADIUS))
                     .when(selected, |own| own.bg(tint(theme.primary, 0.1)).text_color(theme.primary_ink))
                     .when(!selected, |own| own.text_color(theme.text_subtle)),
-                false => own
-                    .bg(theme.surface_raised)
-                    .border_color(theme.border)
-                    .map(|own| if across { own.border_r_1() } else { own.when(!(list.standalone && last), |own| own.border_b_1()) }),
+                false if across => {
+                    let outline = BoxShadow::new(px(0.), px(0.), theme.border.into()).spread_radius(px(t::BORDER_WIDTH));
+                    own.bg(theme.surface_raised).shadow(vec![outline])
+                }
+                // The lines lie over the rows next to it, and take no room of their own
+                false => {
+                    let line = || div().absolute().left_0().right_0().h(px(t::BORDER_WIDTH)).bg(theme.border);
+                    own.bg(theme.surface_raised)
+                        .when(!first, |own| own.child(line().top(px(-t::BORDER_WIDTH))))
+                        .when(!(list.standalone && last), |own| own.child(line().bottom(px(-t::BORDER_WIDTH))))
+                }
             })
             .when(list.standalone && first, |own| own.rounded_t(corner))
             .when(list.standalone && last, |own| own.rounded_b(corner))
@@ -1940,6 +1999,7 @@ impl Pen<'_, '_> {
         let rim = rim(window.width);
         let within = window.height - self.view.top - rim * 2.;
         let before = (self.slim, self.photos_edge);
+        let width = width + t::BORDER_WIDTH * 2.;
         self.has_room(px(width).min(window.width - rim * 2.));
         self.opens = opens;
         let children = self.within((!modal.fill).then_some(&scroll), |own| own.nodes(&modal.children, at));

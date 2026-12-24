@@ -5,22 +5,28 @@ use super::*;
 pub(super) struct Stop {
     pub focus: FocusHandle,
     tabs: bool,
+    view: WeakEntity<PaperView>,
     /// Brings it into view, when Tab has just got to it.
     follow: Option<AnyElement>,
 }
 
 impl Stop {
-    /// A press doesn't get to it, so whatever is typed in keeps the keyboard.
+    /// A press leaves the field that's typed in, which is when that checks what it has. A shell or a text keeps the keyboard.
     pub fn on(self, own: Stateful<Div>) -> Stateful<Div> {
-        let focus = self.focus.tab_stop(self.tabs);
-        own.track_focus(&focus).children(self.follow).on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+        let (focus, view) = (self.focus.tab_stop(self.tabs), self.view);
+        own.track_focus(&focus).children(self.follow).on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            window.prevent_default();
+            if view.upgrade().is_some_and(|view| view.read(cx).is_in_field(window, cx)) {
+                window.focus(&focus, cx);
+            }
+        })
     }
 }
 
 impl Pen<'_, '_> {
     pub(super) fn stop(&mut self, at: Place) -> Stop {
         let focus = self.window.use_keyed_state(at.child("focus").id(), self.cx, |_, cx| cx.focus_handle()).read(self.cx).clone();
-        Stop { follow: self.follow(&focus), focus, tabs: self.tabs }
+        Stop { follow: self.follow(&focus), focus, tabs: self.tabs, view: self.cx.weak_entity() }
     }
 
     /// Draws what's scrolled by this.

@@ -269,6 +269,11 @@ impl Input {
         }
     }
 
+    /// It has one line, and says what's wrong with it once it's left.
+    pub fn is_field(&self) -> bool {
+        self.looks.is_none() && self.code.is_none()
+    }
+
     /// What's told to the panel now.
     pub fn tell(&mut self) -> String {
         let written = self.written();

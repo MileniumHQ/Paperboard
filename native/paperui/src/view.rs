@@ -350,6 +350,11 @@ impl PaperView {
         }
     }
 
+    /// A field of one line has the keyboard.
+    pub(crate) fn is_in_field(&self, window: &Window, cx: &App) -> bool {
+        self.inputs.values().map(|own| own.read(cx)).any(|own| own.is_field() && own.focus_handle(cx).is_focused(window))
+    }
+
     /// Something else has the keyboard now, so what had it before doesn't get it back.
     pub(crate) fn forget_keyboard(&mut self) {
         self.before = None;
@@ -477,7 +482,7 @@ impl Render for PaperView {
             .flex_col()
             .font_family(FONT)
             .text_size(px(16.))
-            .line_height(relative(1.364))
+            .line_height(relative(crate::LEADING))
             .text_color(theme.text)
             .when(!over, |own| own.size_full())
             .children(drawn)

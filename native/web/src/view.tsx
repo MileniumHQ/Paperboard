@@ -849,7 +849,7 @@ const PARTS: Record<string, Part> = {
                 aria-label={some(props.node.title)}
                 data-key={some(props.node.key)}
                 // The keyboard stays with the shell or text that has it. A field is left, which is when it checks what was typed
-                onMouseDown={(event) => document.activeElement?.matches("input") || event.preventDefault()}
+                onMouseDown={(event) => document.activeElement?.matches("textarea, [contenteditable=true]") && event.preventDefault()}
                 aria-pressed={props.node.pressed ?? undefined}
                 autofocus={props.node.autoFocus || undefined}
                 href={props.node.href.startsWith("https:") ? props.node.href : undefined}

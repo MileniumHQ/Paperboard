@@ -28,6 +28,8 @@ pub(crate) static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"
 actions!(paper, [FocusNext, FocusPrevious]);
 
 pub const FONT: &str = "Nunito Sans";
+/// How tall its lines are for their size, as a browser has them: what's over and under a line, each a whole number.
+pub const LEADING: f32 = 1.35;
 pub const FONT_ROUNDED: &str = "Nunito";
 pub const FONT_CODE: &str = "SUSE Mono";
 pub const FONT_ICONS: &str = "Material Symbols Rounded";

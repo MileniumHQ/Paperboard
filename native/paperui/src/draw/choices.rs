@@ -301,7 +301,7 @@ impl Pen<'_, '_> {
             .font_weight(FontWeight::MEDIUM)
             .track_focus(&focus.tab_stop(self.tabs && !own.disabled))
             .child(div().flex_1().min_w_0().flex().items_center().gap(px(t::UIGAP_HALF)).children(front).child(shown.min_w_0().truncate()))
-            .child(icon(if open { "expand_less" } else { "expand_more" }, t::ICON_SIZE_MEDIUM).text_color(theme.text_faint))
+            .child(icon(if open { "expand_less" } else { "expand_more" }, t::TEXT_SIZE_3).mx(px(-t::UIGAP_ONEFOURTH)).text_color(theme.text_faint))
             .child(place.absolute().inset_0())
             .map(|button| match own.disabled {
                 true => button.opacity(0.45).cursor_not_allowed(),
