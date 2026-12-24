@@ -33,7 +33,7 @@ impl Window {
         }
         if let Some(section) = page.section {
             let children = page.all(section).map(|own| self.card(own)).collect();
-            let grid = PaperGrid { key: "all".into(), min: Some(PaperSize::FieldWide), children, ..Default::default() };
+            let grid = PaperGrid { key: "all".into(), min: Some(PaperSize::FieldWide), even: true, children, ..Default::default() };
             return PaperPage { key: format!("{section:?}"), width: PageWidth::Wide, children: nodes![grid], ..Default::default() }.into();
         }
         let mut children: Vec<Node> = page.troubles().into_iter().map(|why| self.trouble(why)).collect();

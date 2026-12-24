@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use crate::{
     WORDS,
     games::options::{Field, Kind, Page, text},
-    window::{Act, Computer, Tab, Then, Window, find, row},
+    window::{Act, Computer, Tab, Then, Window, find},
     words::{Look, Rule, Seen, Server, Status, To},
 };
 
@@ -34,6 +34,8 @@ pub struct Row {
     value: Value,
     /// How a slider says its value.
     format: String,
+    /// What's to be typed, where nothing is yet.
+    placeholder: String,
     /// What there is to pick, by name.
     picks: Vec<(&'static str, String)>,
     act: Act,
@@ -69,6 +71,11 @@ impl Window {
         };
         let values: [(&str, &dyn std::fmt::Display); 3] = [("min", &limits.0), ("max", &limits.1), ("step", &limits.2)];
         WORDS.find(&self.lang, &format!("options.{}.{id}.{part}", server.game), &values)
+    }
+
+    /// Whether someone can set it by hand.
+    pub fn is_named(&self, server: &Server, id: &str) -> bool {
+        self.of_option(server, id, "name").is_some()
     }
 
     fn name_of(&self, server: &Server, field: &Field) -> String {
@@ -110,6 +117,7 @@ impl Window {
                     kind: kind(rule),
                     value: rule.value.clone(),
                     format: String::new(),
+                    placeholder: String::new(),
                     picks: Vec::new(),
                     act: Act::SetRule(id.into(), rule.id.clone()),
                 };
@@ -135,12 +143,8 @@ impl Window {
     /// Whose words those of the rules are.
     fn credit(&self, online: bool) -> Node {
         let credit = self.say("rules.credit");
-        let (before, after) = credit.split_once("{link}").unwrap_or((&credit, ""));
         let live = if online { self.say("rules.live") + " " } else { String::new() };
-        let text = |words: String| PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: words, ..Default::default() };
-        let link = PaperLink { href: "https://minecraft.wiki/w/Game_rule".into(), children: "Minecraft Wiki".into() };
-        let before = (live + before).trim_end().to_string() + "\u{a0}";
-        PaperFlex { wrap: true, ..row(PaperSpacing::None, nodes![text(before), link, text(after.into())]) }.into()
+        Self::linking(&(live + &credit), "{link}", "Minecraft Wiki", "https://minecraft.wiki/w/Game_rule")
     }
 
     pub fn options_page(&self, id: &str, computer: &Computer, server: &Server) -> Node {
@@ -210,6 +214,7 @@ impl Window {
             kind: field.kind,
             value,
             format: self.of_option(server, field.id, "format").unwrap_or_else(|| "{value}".into()),
+            placeholder: self.of_option(server, field.id, "placeholder").unwrap_or_default(),
             picks: if let Kind::Pick { of, .. } = field.kind { of.iter().map(named).collect() } else { Vec::new() },
             act,
         }
@@ -245,7 +250,7 @@ impl Window {
     }
 
     fn control(&self, computer: &Computer, own: Row) -> Node {
-        let Row { id: key, title, kind, format, picks, act, .. } = own;
+        let Row { id: key, title, kind, format, placeholder, picks, act, .. } = own;
         let value = self.choosing.sent.get(&key).map_or(&own.value, |(_, sent)| sent);
         let (disabled, on_change) = (computer.away.is_some(), Action::new(act));
         let draft = self.choosing.drafts.get(&key);
@@ -270,7 +275,7 @@ impl Window {
                 on_change,
             }
             .into(),
-            Kind::Text { .. } => PaperInput { key, value: typed, disabled, on_change, ..Default::default() }.into(),
+            Kind::Text { .. } => PaperInput { key, value: typed, placeholder, disabled, on_change, ..Default::default() }.into(),
             // Never among them
             Kind::Message => Node::Text(String::new()),
             Kind::Pick { .. } => {

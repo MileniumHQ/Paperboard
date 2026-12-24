@@ -124,6 +124,22 @@
     padding-right: var(--paper-uigap);
 }
 
+/* A panel's dialog covers the panel, and the bar over it stays in reach */
+:root:has(.view) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
+    top: var(--paper-control-size-large);
+}
+
+:root:has(.bar) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
+    top: 38px;
+}
+
+/* and is as tall as its share of the panel, not of the window (`PaperModal`) */
+@media (min-width: 600.02px) {
+    :root:has(.bar) body > [data-paperui-theme] > * > [role="dialog"][tabindex="-1"] {
+        max-height: calc((100vh - 38px) * 0.85);
+    }
+}
+
 .rounded img {
     border-radius: var(--paper-border-radius-half);
 }
@@ -170,6 +186,27 @@
     display: flex;
     flex-direction: column;
     height: min(var(--paper-size-panel-height-wide), 60dvh);
+}
+
+/* One step of a wizard, and the way on from it: PaperUI's own, without what goes from step to step */
+.step {
+    flex: 1;
+    min-height: 0;
+}
+
+.fills {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.way-on {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    padding: var(--paper-uigap);
+    border-top: var(--paper-border-width) solid var(--paper-border);
 }
 
 /* A file view, and the way to its folder */

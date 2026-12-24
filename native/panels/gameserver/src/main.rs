@@ -1,6 +1,7 @@
 //! The Game Server panel: every computer's servers, the same in every window.
 mod addons;
 mod automation;
+mod catalog;
 mod choosing;
 mod console;
 mod files;
@@ -10,6 +11,7 @@ mod keeping;
 mod list;
 mod listing;
 mod logs;
+mod modpacks;
 mod own;
 mod restore;
 mod roster;
@@ -35,15 +37,16 @@ use serde_json::Value;
 use tokio::{sync::mpsc, time::sleep};
 
 use crate::{
-    addons::Library,
+    addons::{Browsing, Doing},
+    catalog::{Catalog, Found},
     choosing::Choosing,
     images::Images,
     listing::{icon_of, without_codes},
     own::{OfBackups, Own},
     server::CALLED_OFF,
-    setup::{Catalog, Draft, Found},
+    setup::{At, Draft},
     window::{Act, Art, Dialog, Notice, Page, Tab, Then, Window},
-    words::{Change, Deed, Errand, NewIcon, Order, State, To, Who},
+    words::{Change, Deed, Errand, NewIcon, Order, Setup, State, To, Updated, Who},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -180,8 +183,20 @@ impl GameServer {
         for (view, then) in self.all.undone() {
             match (then, self.windows.get_mut(&view)) {
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
-                (Then::CloseDialog | Then::Player(_), Some(window)) => window.waits = false,
-                (Then::Added { offer, .. } | Then::Taken(offer), _) => self.let_go(view, Some(offer), true),
+                (Then::CloseDialog | Then::Player(_) | Then::Show(_) | Then::Adopted | Then::StrandedGone(_), Some(window)) => window.waits = false,
+                (Then::SetUp, Some(window)) => window.draft.at = At::Version,
+                (Then::Switching, Some(window)) => {
+                    drop(window.dialog.take_if(|own| matches!(own, Dialog::Switching { .. })));
+                    if let Some(Dialog::Pack(own)) = &mut window.dialog {
+                        (own.asked, window.waits) = (None, false);
+                    }
+                }
+                (Then::AddonsUpdated { .. } | Then::Linked | Then::Say(Notice::Reloading(_)), Some(window)) => window.browsing.doing = None,
+                (Then::AddonsAdded { offer, .. }, window) => {
+                    window.into_iter().for_each(|window| window.browsing.doing = None);
+                    self.let_go(view, Some(offer), true);
+                }
+                (Then::Added { offer, .. }, _) => self.let_go(view, Some(offer), true),
                 (Then::Files(after), _) => self.let_go(view, after.offer(), true),
                 _ => {}
             }
@@ -201,12 +216,11 @@ impl GameServer {
             }
         }
         self.own.told();
-        let choosing = self.windows.values_mut().filter(|window| window.chooses(self.all.computers()));
-        self.catalog.want(&self.panel, choosing.map(|window| (&mut window.draft, window.lang.as_str())));
+        let queries = self.windows.values().flat_map(|window| window.queries(self.all.computers()).into_iter().map(|own| (own, window.lang.clone())));
+        self.catalog.want(&self.panel, queries);
         self.catalog.icons().for_each(|own| self.own.images.want(own, || Some(server::icon(own.into()))));
         self.art.web = self.catalog.icons().map(|own| (own.into(), self.own.images.of(own))).collect();
         for (view, window) in &mut self.windows {
-            window.choose_last_backup(self.all.computers());
             let root = window.draw(self.all.computers(), &self.art, &self.catalog);
             self.panel.show(*view, root);
         }
@@ -228,29 +242,43 @@ impl GameServer {
                 window.open(self.all.computers(), server);
             }
             Act::Back => window.page = Page::All,
-            Act::New => {
-                self.catalog.forget_failures();
-                window.draft = Draft::new(self.all.computers(), &window.lang);
-                window.page = Page::New;
-            }
+            Act::New => window.dialog = Some(Dialog::NewGame),
+            Act::Game(game) => (window.draft, window.dialog) = (Draft::new(self.all.computers(), game), Some(Dialog::NewServer)),
             Act::Name => window.draft.name = text(),
-            Act::Computer => window.draft.computer = text(),
-            Act::Software => window.draft.software = text(),
+            Act::Computer => (window.draft.computer, window.draft.of) = (text(), String::new()),
+            Act::Software => (window.draft.software, window.draft.version) = (text(), String::new()),
             Act::Version => window.draft.version = text(),
             Act::Early => window.draft.early = value == true,
-            Act::SeekPack => window.draft.typed = text(),
-            Act::MorePacks => window.draft.more(),
-            Act::Pack(project) => window.draft.take(project),
+            Act::SeekVersion => window.draft.typed = text(),
+            Act::Releases => window.draft.releases = value == true,
             Act::Again => self.catalog.forget_failures(),
             Act::Create => {
-                let Some(choice) = window.draft.chosen(&self.catalog) else { return };
-                if let Page::Server(server) = &window.page {
-                    let server = server.clone();
-                    return self.change(view, &server, "errors.setUp", To::SetUp(choice), Then::Nothing);
-                }
                 let (server, name, game) = (window.draft.key(), window.draft.name.clone(), window.draft.game.clone());
-                self.change(view, &server, "errors.create", To::Create { name, game, choice }, Then::Show(server.clone()));
+                self.change(view, &server, "errors.create", To::Create { name, game }, Then::Show(server.clone()));
             }
+            Act::Next => {
+                let Page::Server(server) = &window.page else { return };
+                match window.draft.at {
+                    At::Software => window.draft.at = At::Version,
+                    At::Version => {
+                        let Some(choice) = window.draft.chosen(&self.catalog) else { return };
+                        window.draft.at = At::Install;
+                        let server = server.clone();
+                        self.change(view, &server, "errors.setUp", To::SetUp(choice), Then::SetUp);
+                    }
+                    At::Install => {
+                        let server = server.clone();
+                        window.open(self.all.computers(), server);
+                    }
+                }
+            }
+            Act::SetUp(server, choice) => self.change(view, &server, "errors.setUp", To::SetUp(choice), Then::Nothing),
+            Act::OtherSetup => window.draft.at = At::Software,
+            Act::Switch(server, choice) => {
+                let Some(to) = window.switch(self.all.computers(), server.clone(), choice) else { return };
+                self.change(view, &server, "errors.change", to, Then::Switching);
+            }
+            Act::UninstallAll(server) => self.change(view, &server, "errors.addon.remove", To::Addon(Errand::RemoveAll), Then::CloseDialog),
             Act::Tab => self.go_to(view, Tab::named(&text())),
             Act::GoTo(tab) => self.go_to(view, tab),
             Act::Search => window.roster.search = text(),
@@ -297,44 +325,68 @@ impl GameServer {
                 let then = Then::Save(worlds::file_of(&server, &name));
                 self.change(view, &server, "errors.world.pack", To::World(Deed::Pack(name)), then);
             }
-            Act::UploadAddons(server) => {
+            Act::UploadAddons(server, kind) => {
                 let Ok(what) = serde_json::from_value::<FilesOffered>(value) else { return };
-                let (then, computer) = (Then::Taken(what.offer.clone()), self.all.computers()[0].info.id.clone());
-                self.change(view, &server, "errors.addon.add", To::Addon(Errand::Add { computer, view, what }), then);
+                let (then, computer) = (Then::AddonsAdded { offer: what.offer.clone(), kind: kind.clone() }, self.all.computers()[0].info.id.clone());
+                (window.browsing.doing, window.notice) = (Some(Doing::Uploading), None);
+                self.change(view, &server, "errors.addon.add", To::Addon(Errand::Add { kind, computer, view, what }), then);
             }
-            Act::Library(kind) => {
-                let typed = window.library.take().map(|own| own.typed).unwrap_or_default();
-                window.library = Some(Library::of(kind, typed));
+            Act::UpdateAddons(server, kind) => {
+                window.dialog = None;
+                if window.tab != Tab::Addons(kind.clone()) {
+                    self.go_to(view, Tab::Addons(kind.clone()));
+                }
+                let Some(window) = self.windows.get_mut(&view) else { return };
+                (window.browsing.doing, window.notice) = (Some(Doing::Updating), None);
+                let then = Then::AddonsUpdated { server: server.clone(), kind: kind.clone() };
+                self.change(view, &server, "errors.addon.update", To::Addon(Errand::Update(kind)), then);
             }
-            Act::LeaveLibrary => window.library = None,
-            Act::Seek => {
-                if let Some(library) = &mut window.library {
-                    library.typed = text();
+            Act::ReloadAddons(server, kind) => {
+                let Some(command) = window.reload_of(self.all.computers(), &server, &kind) else { return };
+                (window.browsing.doing, window.notice) = (Some(Doing::Reloading), None);
+                self.change(view, &server, "errors.addon.reload", To::Command(command.into()), Then::Say(Notice::Reloading(kind)));
+            }
+            Act::Seek => window.browsing.typed = text(),
+            Act::LinkTo => window.browsing.url = text(),
+            Act::Link(server, kind) => {
+                let url = window.browsing.url.trim().to_string();
+                if !url.is_empty() && window.browsing.doing.is_none() {
+                    window.browsing.doing = Some(Doing::Linking);
+                    self.change(view, &server, "errors.addon.get", To::Addon(Errand::Link { kind, url }), Then::Linked);
                 }
             }
-            Act::MoreOffers => {
-                if let Some(library) = &mut window.library {
-                    library.more();
-                }
-            }
+            Act::Release => match &mut window.dialog {
+                Some(Dialog::InstallAddon(own)) => own.release = text(),
+                Some(Dialog::Pack(own)) => own.release = text(),
+                _ => {}
+            },
             Act::AddonToo(project) => {
-                if let Some(Dialog::Addon(shown)) = &mut window.dialog {
-                    shown.too.retain(|own| *own != project);
-                    shown.too.extend((value == true).then_some(project));
+                if let Some(Dialog::InstallAddon(own)) = &mut window.dialog {
+                    own.too.retain(|own| *own != project);
+                    own.too.extend((value == true).then_some(project));
                 }
             }
             Act::GetAddon => {
                 let Some((server, to)) = window.get_addon(self.all.computers()) else { return };
-                window.dialog = None;
-                self.change(view, &server, "errors.addon.get", to, Then::Nothing);
+                self.change(view, &server, "errors.addon.get", to, Then::CloseDialog);
             }
-            Act::Link => {
-                if let Some(Dialog::Link { server, kind, url }) = &window.dialog
-                    && !url.trim().is_empty()
-                {
-                    let (server, errand) = (server.clone(), Errand::Link { kind: kind.clone(), url: url.clone() });
-                    self.change(view, &server, "errors.addon.get", To::Addon(errand), Then::CloseDialog);
+            Act::RemoveAddon => {
+                let Some((server, to)) = window.remove_addon(self.all.computers()) else { return };
+                self.change(view, &server, "errors.addon.remove", to, Then::CloseDialog);
+            }
+            Act::RemoveStranded(file) => {
+                let Some(Dialog::Updates { server, kind, updated }) = &window.dialog else { return };
+                let files: Vec<String> = file.map_or_else(|| updated.stranded.iter().map(|(file, ..)| file.clone()).collect(), |file| vec![file]);
+                let (server, errand) = (server.clone(), Errand::Remove { kind: kind.clone(), files: files.clone() });
+                self.change(view, &server, "errors.addon.remove", To::Addon(errand), Then::StrandedGone(files));
+            }
+            Act::ChangePack => {
+                if window.waits {
+                    return;
                 }
+                let Some((server, to)) = window.change_pack(self.all.computers(), &self.catalog) else { return };
+                window.notice = None;
+                self.change(view, &server, "errors.change", to, Then::Switching);
             }
             Act::Files(act) => self.on_files(view, act, value),
             Act::Allow => {
@@ -358,7 +410,20 @@ impl GameServer {
             Act::Menu(menu) => window.menu = Some(menu),
             Act::CloseMenu => {}
             Act::CloseDialog => {
-                let offer = match window.dialog.take() {
+                let offer = match window.close_dialog() {
+                    Some(Dialog::Pack(own)) if own.begun => {
+                        // Why it failed was read
+                        let failed =
+                            window::find(self.all.computers(), &own.server).is_some_and(|(_, server)| matches!(server.setup, Some(Setup::Failed { .. })));
+                        if failed {
+                            self.change(view, &own.server, "errors.change", To::Stop, Then::Nothing);
+                        }
+                        None
+                    }
+                    Some(Dialog::NewServer) => {
+                        window.dialog = Some(Dialog::NewGame);
+                        None
+                    }
                     Some(Dialog::AddWorld { offered, .. }) => Some(offered.offer),
                     Some(Dialog::TakenFiles { offer, .. }) => offer,
                     _ => None,
@@ -372,7 +437,6 @@ impl GameServer {
                     | Dialog::Allow { name: typed, .. }
                     | Dialog::Send { why: typed, .. }
                     | Dialog::AddWorld { name: typed, .. }
-                    | Dialog::Link { url: typed, .. }
                     | Dialog::NewWorld(worlds::Draft { name: typed, .. }),
                 ) = &mut window.dialog
                 {
@@ -397,10 +461,6 @@ impl GameServer {
                 }
             }
             Act::Do(server, to) => {
-                // Another try at it, or a change after it, begins with what this has it get
-                if let (To::Change(choice), Some(game)) = (&to, games::find(&window.draft.game)) {
-                    window.draft = Draft::of(game, choice);
-                }
                 let title = match to {
                     To::Save => "errors.save",
                     To::Command(_) => "errors.command",
@@ -466,14 +526,14 @@ impl GameServer {
             Act::AfterCrash(server) => self.change(view, &server, "errors.automation", To::RestartAfterCrash(value == true), Then::Nothing),
             Act::Daily(server) => self.change(view, &server, "errors.automation", To::DailyRestart(text().parse().ok()), Then::Nothing),
             Act::FromBackup => {
-                (window.draft.of, window.page) = (String::new(), Page::FromBackup);
+                (window.draft, window.dialog) = (Draft::new(self.all.computers(), String::new()), Some(Dialog::FromBackup));
             }
             Act::Of => window.choose_backed_up(self.all.computers(), text()),
             Act::Which => window.draft.backup = text(),
             Act::Adopt => {
                 let Some(at) = window.chosen_backup(self.all.computers()).map(|own| own.at()) else { return };
                 let (server, name) = (window.draft.key(), window.draft.name.clone());
-                self.change(view, &server, "errors.restore", To::Adopt { name, at }, Then::Show(server.clone()));
+                self.change(view, &server, "errors.restore", To::Adopt { name, at }, Then::Adopted);
             }
             Act::Command(server) => {
                 self.change(view, &server, "errors.command", To::Command(text()), Then::Nothing);
@@ -502,6 +562,7 @@ impl GameServer {
             window.draft = window.draft_of_shown(self.all.computers()).unwrap_or_default();
         }
         (window.tab, window.choosing) = (tab, Choosing::default());
+        (window.browsing, window.notice) = (Browsing::default(), None);
     }
 
     /// Makes the icon here, where the window with the picture is.
@@ -575,19 +636,49 @@ impl GameServer {
                 self.let_go(view, Some(offer), called_off);
             }
             (Then::Files(after), _) => self.filed(view, after, said),
-            (Then::Taken(offer), _) => self.let_go(view, Some(offer), false),
             (Then::Save(_) | Then::Say(_), _) if called_off => {}
             (Then::Save(file), _) => self.panel.say(view, &ViewMessage::Save { file }),
             // Whoever closed it may have opened another by now
-            (Then::CloseDialog, Some(window)) => window.dialog = window.dialog.take().filter(|_| !window.waits),
+            (Then::CloseDialog, Some(window)) if window.waits => drop(window.close_dialog()),
+            (Then::Linked, Some(window)) => window.browsing = Browsing { typed: std::mem::take(&mut window.browsing.typed), ..Default::default() },
+            (Then::AddonsAdded { offer, kind }, window) => {
+                if let Some(window) = window {
+                    window.browsing.doing = None;
+                    window.notice = serde_json::from_value(said.clone()).ok().map(|names| Notice::Added(kind, names));
+                }
+                self.let_go(view, Some(offer), false);
+            }
+            (Then::AddonsUpdated { server, kind }, Some(window)) => {
+                window.browsing.doing = None;
+                let updated = serde_json::from_value::<Updated>(said.clone()).unwrap_or_default();
+                match updated.is_whole() {
+                    true => window.notice = Some(Notice::Updated(kind, updated.all, updated.done)),
+                    // Someone may be about something else by now
+                    false if window.dialog.is_some() => {}
+                    false => window.dialog = Some(Dialog::Updates { server, kind, updated }),
+                }
+            }
+            (Then::StrandedGone(files), Some(window)) => {
+                window.waits = false;
+                if let Some(Dialog::Updates { updated, .. }) = &mut window.dialog {
+                    updated.stranded.retain(|(file, ..)| !files.contains(file));
+                    if updated.is_whole() {
+                        window.dialog = None;
+                    }
+                }
+            }
             (Then::Player(name), Some(window)) => {
                 (window.dialog, window.roster.open, window.roster.covers) = (None, Some(name), true);
                 window.tab = Tab::Players;
             }
             (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
-            (Then::Say(notice), Some(window)) => window.notice = Some(notice),
+            (Then::Say(notice), Some(window)) => {
+                window.browsing.doing = None;
+                window.notice = Some(notice);
+            }
             (Then::Show(server), Some(window)) if window.is_new() => window.open(self.all.computers(), server),
-            (Then::Nothing | Then::Show(_), _) | (_, None) => {}
+            (Then::Adopted, Some(window)) => window.waits = false,
+            (Then::Nothing | Then::CloseDialog | Then::Show(_) | Then::SetUp | Then::Switching, _) | (_, None) => {}
         }
     }
 }

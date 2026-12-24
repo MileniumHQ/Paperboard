@@ -22,7 +22,7 @@ use self::options::Field;
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Known, Moved, Offer, Order, Player, Project, Rule, Setup, Step, Wanted, Who, World},
+    words::{Choice, Facts, Known, Moved, Offer, Order, Plan, Player, Project, Rule, Setup, Step, Wanted, Who, World},
 };
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = Result<T>> + Send>>;
@@ -68,6 +68,8 @@ pub struct Software {
     pub name: &'static str,
     pub icon: Icon,
     pub recommended: bool,
+    /// It comes as a program that makes the server.
+    pub installer: bool,
 }
 
 pub enum Icon {
@@ -112,8 +114,10 @@ pub type Told = Box<dyn Fn(Setup) + Send + Sync>;
 /// Java, once it's here.
 pub async fn get_java(packages: &Packages, name: &str, version: u32, lang: &str, news: &(dyn Fn(Setup) + Send + Sync)) -> Result<PathBuf> {
     let going = |state| {
-        let share = if let PackageState::Getting { bytes, of } = state { share(bytes, of) } else { None };
-        news(Setup::Going { step: Step::Java { version }, share });
+        news(match state {
+            PackageState::Getting { bytes, of } => Setup::Going { step: Step::Java { version, here: false }, share: share(bytes, of), of },
+            _ => Setup::Going { step: Step::Java { version, here: true }, share: None, of: None },
+        });
     };
     packages.get(name, lang, going).await.map_err(|why| anyhow!(WORDS.get(lang, "launch.noJava", &[("version", &version), ("error", &why)])))
 }
@@ -243,8 +247,12 @@ pub struct AddonKind {
     pub symbol: &'static str,
     /// What their files' names end with.
     pub ending: &'static str,
+    /// It can be a folder too.
+    pub folders: bool,
     /// Its page is among those about the world, instead of the software.
     pub of_world: bool,
+    /// The command that has a running server read them again, when it can.
+    pub reload: Option<&'static str>,
     /// Players get it from a link, so the server only says where that leads. It has one at most.
     pub linked: bool,
 }
@@ -281,6 +289,8 @@ pub struct Download {
 pub trait Addons: Sync {
     /// The first is what most are.
     fn kinds(&self, software: &str) -> Vec<&'static AddonKind>;
+    /// Those that only some software takes.
+    fn mods(&self) -> Vec<&'static AddonKind>;
     /// The one that players of a server with these options get.
     fn link(&self, options: &Map<String, Value>) -> Option<Link>;
     /// The options of a server whose players get this, or nothing.
@@ -292,21 +302,27 @@ pub trait Addons: Sync {
     /// Fails for a file that can't be one.
     fn label(&self, kind: &AddonKind, software: &str, path: &Path) -> Result<Label>;
     fn library(&self) -> &'static str;
+    /// Its page of these.
+    fn page(&self, kind: &AddonKind) -> &'static str;
     /// Those of these files that the library has, by their SHA-512, or SHA-1 for what's linked.
     fn known(&self, choice: Choice, files: Vec<(&'static AddonKind, String)>, endpoints: Endpoints) -> Pending<BTreeMap<String, Known>>;
-    /// Those that go by these words, or are used most, and whether there are more than so `many`.
-    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, many: u32, endpoints: Endpoints) -> Pending<(Vec<Offer>, bool)>;
-    /// One, and what else it needs beside what the server has.
-    fn about(&self, choice: Choice, wanted: Wanted, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Project>;
+    /// Those that go by these words, or are used most.
+    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, endpoints: Endpoints) -> Pending<Vec<Offer>>;
+    fn about(&self, choice: Choice, kind: &'static AddonKind, project: String, endpoints: Endpoints, lang: String) -> Pending<Project>;
+    /// What else the first of these needs beside what the server has. The others are wanted with it.
+    fn plan(&self, choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Plan>;
     /// The files of these and of all they need beside what the server has.
     fn get(&self, choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Vec<Download>>;
 }
 
 /// Sets of add-ons that go together, and come with the software they're for.
 pub trait Packs: Sync {
-    fn library(&self) -> &'static str;
-    /// Those that go by these words, or are used most, and whether there are more than so `many`.
-    fn find(&self, typed: String, many: u32, endpoints: Endpoints) -> Pending<(Vec<Offer>, bool)>;
+    /// Whether any are for this software.
+    fn fits(&self, software: &str) -> bool;
+    /// Where they're from, and its page of them.
+    fn library(&self) -> (&'static str, &'static str);
+    /// So `many` for this software that go by these words, or are used most.
+    fn find(&self, software: &str, typed: String, many: u32, endpoints: Endpoints) -> Pending<Vec<Offer>>;
     /// One, and all of it that a server can have, the newest first.
     fn releases(&self, project: String, endpoints: Endpoints, lang: String) -> Pending<(Offer, Vec<PackRelease>)>;
     /// The files that a server has from one.
@@ -316,15 +332,14 @@ pub trait Packs: Sync {
 /// A version of a pack.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PackRelease {
-    /// It isn't quite ready.
-    pub early: bool,
+    /// The versions of the game that it's for.
+    pub games: Vec<String>,
     /// With the software and version that it's for.
     pub choice: Choice,
 }
 
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
-    /// The first is what most people want.
     fn software(&self) -> &'static [Software];
     /// Those that can be installed, the newest first.
     fn versions(&self, software: &str, endpoints: &Endpoints) -> Pending<Vec<Version>>;

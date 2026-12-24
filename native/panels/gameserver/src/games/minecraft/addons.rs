@@ -13,13 +13,14 @@ use zip::ZipArchive;
 use super::{modrinth, options};
 use crate::{
     games::{AddonKind, Addons, Download, Endpoints, Label, Link, Pending},
-    words::{Choice, Known, Offer, Project, Wanted},
+    words::{Choice, Known, Offer, Plan, Project, Wanted},
 };
 
-static PLUGIN: AddonKind = AddonKind { id: "plugin", symbol: "extension", ending: "jar", of_world: false, linked: false };
-static MOD: AddonKind = AddonKind { id: "mod", symbol: "extension", ending: "jar", of_world: false, linked: false };
-static DATAPACK: AddonKind = AddonKind { id: "datapack", symbol: "dataset", ending: "zip", of_world: true, linked: false };
-static RESOURCEPACK: AddonKind = AddonKind { id: "resourcepack", symbol: "texture", ending: "zip", of_world: true, linked: true };
+static PLUGIN: AddonKind = AddonKind { id: "plugin", symbol: "extension", ending: "jar", folders: false, of_world: false, reload: None, linked: false };
+static MOD: AddonKind = AddonKind { id: "mod", ..PLUGIN };
+static DATAPACK: AddonKind =
+    AddonKind { id: "datapack", symbol: "dataset", ending: "zip", folders: true, of_world: true, reload: Some("reload"), linked: false };
+static RESOURCEPACK: AddonKind = AddonKind { id: "resourcepack", symbol: "texture", ending: "zip", folders: false, of_world: true, reload: None, linked: true };
 
 /// The largest resource pack that the game takes.
 const LARGEST_PACK: u64 = 250 << 20;
@@ -80,6 +81,10 @@ impl Addons for Minecraft {
         }
     }
 
+    fn mods(&self) -> Vec<&'static AddonKind> {
+        vec![&PLUGIN, &MOD]
+    }
+
     fn link(&self, options: &Map<String, Value>) -> Option<Link> {
         let text = |id: &str| options.get(id).and_then(Value::as_str).unwrap_or_default().trim().to_string();
         let sum = text(options::PACK_SUM).to_lowercase();
@@ -136,16 +141,28 @@ impl Addons for Minecraft {
         "Modrinth"
     }
 
+    fn page(&self, kind: &AddonKind) -> &'static str {
+        match kind.id {
+            "datapack" => "https://modrinth.com/datapacks",
+            "resourcepack" => "https://modrinth.com/resourcepacks",
+            _ => "https://modrinth.com",
+        }
+    }
+
     fn known(&self, choice: Choice, files: Vec<(&'static AddonKind, String)>, endpoints: Endpoints) -> Pending<BTreeMap<String, Known>> {
         Box::pin(modrinth::known(choice, files, endpoints))
     }
 
-    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, many: u32, endpoints: Endpoints) -> Pending<(Vec<Offer>, bool)> {
-        Box::pin(modrinth::find(choice, kind, typed, many, endpoints))
+    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, endpoints: Endpoints) -> Pending<Vec<Offer>> {
+        Box::pin(modrinth::find(choice, kind, typed, endpoints))
     }
 
-    fn about(&self, choice: Choice, wanted: Wanted, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Project> {
-        Box::pin(modrinth::about(choice, wanted, has, endpoints, lang))
+    fn about(&self, choice: Choice, kind: &'static AddonKind, project: String, endpoints: Endpoints, lang: String) -> Pending<Project> {
+        Box::pin(modrinth::about(choice, kind, project, endpoints, lang))
+    }
+
+    fn plan(&self, choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Plan> {
+        Box::pin(modrinth::plan(choice, wanted, has, endpoints, lang))
     }
 
     fn get(&self, choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Vec<Download>> {

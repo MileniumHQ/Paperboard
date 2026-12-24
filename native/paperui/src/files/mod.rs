@@ -8,6 +8,8 @@ mod preview;
 mod shape;
 mod view;
 
+pub(crate) use preview::document;
+
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
 use gpui::{prelude::FluentBuilder, *};

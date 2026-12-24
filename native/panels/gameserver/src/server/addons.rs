@@ -1,6 +1,11 @@
 //! The add-ons of a server: what's in their folders, and what its library knows of that. Nothing about them is
 //! written down.
-use std::{collections::BTreeMap, fs, io::ErrorKind, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::ErrorKind,
+    path::{Component, Path},
+};
 
 use anyhow::ensure;
 use fetch::Check;
@@ -9,7 +14,7 @@ use super::*;
 use crate::{
     games::{AddonKind, Addons, Download, Label, Link, Packs},
     list::new_name,
-    words::{Addon, Errand, Known as Entry, Look, Offer, Project, Seen, Shelf as Shown},
+    words::{Addon, Errand, Known as Entry, Look, Offer, Plan, Project, Seen, Shelf as Shown, Updated, Wanted},
     world_files::{self, Upload},
 };
 
@@ -22,8 +27,10 @@ const TROUBLE: Duration = Duration::from_secs(60);
 const TYPING: Duration = Duration::from_millis(300);
 /// How long the library may take before they're shown without what it says.
 const WAIT: Duration = Duration::from_millis(1500);
-/// The most that can be asked for at once.
-const MANY: u32 = 100;
+/// The most that one that's a folder can have in it.
+const MOST: usize = 20_000;
+/// The largest picture on a page of the library.
+const LARGEST_PICTURE: usize = 8 << 20;
 
 /// One in its folder, or what's linked.
 #[derive(Clone)]
@@ -36,8 +43,8 @@ pub struct Here {
     changed: Option<SystemTime>,
     /// Its SHA-512, or the SHA-1 of what's linked. Folders have none.
     sum: String,
-    /// `None` when it's damaged.
-    label: Option<Label>,
+    /// Or why it can't be read.
+    label: Result<Label, String>,
     /// It came in a modpack, which says which version it has to be.
     packed: bool,
 }
@@ -50,13 +57,16 @@ struct Finding {
 }
 
 pub enum Hit {
-    Library(Vec<Offer>, bool),
+    Library(Vec<Offer>),
     Project(Box<Project>),
+    Plan(Plan),
 }
 
 #[derive(Default)]
 pub struct Shelf {
     here: Vec<Here>,
+    /// How many files its modpack brought.
+    packed: usize,
     trouble: Option<String>,
     read: Option<Instant>,
     reading: bool,
@@ -69,11 +79,8 @@ pub struct Shelf {
     asked: Option<(Instant, Vec<String>, Choice)>,
     asking: bool,
     finds: HashMap<Look, Finding>,
+    /// These are on their way, by their project.
     going: Vec<String>,
-    /// These are here, but not among the others yet.
-    landing: Vec<String>,
-    /// Some came or went while it ran.
-    changed: bool,
 }
 
 impl Shelf {
@@ -89,11 +96,6 @@ impl Shelf {
         let since = self.read.map(|at| at.elapsed()).unwrap_or_default();
         WAIT.checked_sub(since).filter(|left| !left.is_zero())
     }
-
-    /// It starts, with all that's there.
-    pub fn loaded(&mut self) {
-        self.changed = false;
-    }
 }
 
 /// A file that's to be an add-on, where it is by now.
@@ -107,14 +109,16 @@ pub struct New {
 }
 
 pub enum Arrived {
-    Files(Vec<New>),
+    /// With what there is to say of that.
+    Files(Vec<New>, Value),
     /// Nothing came: it's players who get it.
     Link(Link),
 }
 
 /// What came of what took a while.
 pub enum Shelved {
-    Read(Result<Vec<Here>>),
+    /// What's here, and how many files its modpack brought.
+    Read(Result<(Vec<Here>, usize)>),
     Known(Vec<String>, Choice, Result<BTreeMap<String, Entry>>),
     Found(Look, Result<Hit>),
     /// These are here, in a folder of their own, and were on their way as these projects.
@@ -131,6 +135,39 @@ pub fn icon(url: String) -> Pending<Option<Vec<u8>>> {
     Box::pin(async move { Ok(Some(fetch::bytes(&url).await?)) })
 }
 
+/// A picture on a page of the library, wherever whoever made that has it.
+pub fn picture(url: String) -> Pending<Option<Vec<u8>>> {
+    Box::pin(async move {
+        let file = fetch::public(&url, LARGEST_PICTURE).await?.1;
+        Ok(Some(if is_drawing(&file) { crate::listing::drawn(&file)? } else { file }))
+    })
+}
+
+/// Badges are SVGs, whatever their address ends with.
+fn is_drawing(file: &[u8]) -> bool {
+    let start = String::from_utf8_lossy(&file[..file.len().min(1024)]).trim_start_matches('\u{feff}').trim_start().to_lowercase();
+    start.starts_with('<') && start.contains("<svg")
+}
+
+fn name_of(own: &Here, known: Option<&Entry>) -> String {
+    let named = known.map(|known| known.offer.name.clone()).filter(|name| !name.is_empty());
+    let labelled = own.label.as_ref().ok().map(|label| label.name.clone()).filter(|name| !name.is_empty() && !own.kind.linked);
+    let whole = if own.kind.linked { String::new() } else { own.file.strip_suffix(&format!(".{}", own.kind.ending)).unwrap_or(&own.file).into() };
+    named.or(labelled).unwrap_or(whole)
+}
+
+/// Gets these files into `hidden`.
+async fn download(all: Vec<Download>, hidden: &Path, to: impl Fn(&AddonKind) -> PathBuf) -> Result<Vec<New>> {
+    fs::create_dir_all(hidden)?;
+    let mut files = Vec::new();
+    for own in all {
+        let at = hidden.join(new_name());
+        fetch::file(&own.url, &at, &own.check, |_| {}).await?;
+        files.push(New { to: to(own.kind), kind: own.kind, file: own.file, project: own.project, at });
+    }
+    Ok(files)
+}
+
 fn is_one(kind: &AddonKind, file: &str) -> bool {
     !kind.linked && file.to_lowercase().ends_with(&format!(".{}", kind.ending))
 }
@@ -139,8 +176,8 @@ fn sum_of(path: &Path) -> Result<String> {
     if path.is_dir() { Ok(String::new()) } else { fetch::sha512(path).with_context(|| path.display().to_string()) }
 }
 
-/// All that's in the folders. Those that were read before aren't again.
-fn read(addons: &dyn Addons, packs: Option<&dyn Packs>, saved: &Saved, folder: &Path, world: &str, before: &[Here]) -> Result<Vec<Here>> {
+/// All that's in the folders, and how many files its modpack brought. Those that were read before aren't again.
+fn read(addons: &dyn Addons, packs: Option<&dyn Packs>, saved: &Saved, folder: &Path, world: &str, before: &[Here]) -> Result<(Vec<Here>, usize)> {
     let (mut all, software) = (Vec::new(), saved.text("software"));
     let brought = packs.map(|own| own.brought(saved, folder)).transpose()?.unwrap_or_default();
     for kind in addons.kinds(software).into_iter().filter(|kind| !kind.linked) {
@@ -168,15 +205,15 @@ fn read(addons: &dyn Addons, packs: Option<&dyn Packs>, saved: &Saved, folder: &
                 all.push(Here { packed, ..known.clone() });
                 continue;
             }
-            let label = addons.label(kind, software, &path).ok();
+            let label = addons.label(kind, software, &path).map_err(|error| format!("{error:#}"));
             // Add-ons have folders for their settings here too
-            if about.is_dir() && label.as_ref().is_none_or(|own| own.stranger) {
+            if about.is_dir() && label.as_ref().map_or(true, |own| own.stranger) {
                 continue;
             }
             all.push(Here { kind, sum: sum_of(&path)?, label, file, size, changed, packed });
         }
     }
-    Ok(all)
+    Ok((all, brought.len()))
 }
 
 /// Puts these where they belong, instead of `olds`, or leaves everything as it was. `hidden` takes in what's gone.
@@ -246,20 +283,46 @@ impl Server {
         let to = move |kind: &AddonKind| folder.join(addons.folder(kind, &world));
         let hidden = world_files::folder_of(&self.saved.id).join(new_name());
         match errand {
-            Errand::Remove { kind, file } => {
+            Errand::Again => {
+                if self.shelf.unsure.is_some() {
+                    self.shelf.asked = None;
+                }
+                self.shelf.finds.retain(|_, own| !matches!(own.found, Some(Err(_))));
+                self.changed_addons();
+                Ok(true)
+            }
+            Errand::Remove { kind, files } => {
                 let kind = self.kind(addons, &kind)?;
                 // One that's gone already is gone
                 if kind.linked {
                     self.set_for_next(addons.linked(None))?;
-                } else if self.shelf.here.iter().any(|own| own.kind == kind && own.file == file) {
-                    let path = to(kind).join(&file);
-                    let is_folder = path.symlink_metadata().is_ok_and(|about| about.is_dir());
-                    match if is_folder { fs::remove_dir_all(&path) } else { fs::remove_file(&path) } {
-                        Err(error) if error.kind() != ErrorKind::NotFound => return Err(self.locked(error.into())),
-                        _ => {}
+                } else {
+                    let folder = addons.folder(kind, &self.facts.world);
+                    let of = |own: &&Here| own.kind == kind && files.contains(&own.file);
+                    let paths: Vec<PathBuf> = self.shelf.here.iter().filter(of).map(|own| folder.join(&own.file)).collect();
+                    if !paths.is_empty() {
+                        world_files::throw_away(&self.folder, &paths).map_err(|error| self.locked(error))?;
                     }
-                    self.shelf.here.retain(|own| own.kind != kind || own.file != file);
+                    self.shelf.here.retain(|own| !of(&own));
                 }
+                self.changed_addons();
+                Ok(true)
+            }
+            Errand::RemoveAll => {
+                let mut all = Vec::new();
+                for kind in addons.mods() {
+                    let place = addons.folder(kind, "");
+                    let entries = match fs::read_dir(self.folder.join(&place)) {
+                        Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                        entries => entries.with_context(|| place.display().to_string())?,
+                    };
+                    for entry in entries {
+                        let name = entry?.file_name();
+                        all.extend(name.to_str().filter(|file| is_one(kind, file)).map(|file| place.join(file)));
+                    }
+                }
+                world_files::throw_away(&self.folder, &all).map_err(|error| self.locked(error))?;
+                self.shelf.here.retain(|own| !addons.mods().contains(&own.kind));
                 self.changed_addons();
                 Ok(true)
             }
@@ -281,17 +344,54 @@ impl Server {
                         if let Some(Download { url, check: Check::Sha1(sum), .. }) = all.iter().find(|own| own.kind.linked) {
                             return Ok(Arrived::Link(Link { url: url.clone(), sum: sum.clone() }));
                         }
-                        fs::create_dir_all(&hidden)?;
-                        let mut files = Vec::new();
-                        for own in all {
-                            let at = hidden.join(new_name());
-                            fetch::file(&own.url, &at, &own.check, |_| {}).await?;
-                            files.push(New { to: to(own.kind), kind: own.kind, file: own.file, project: own.project, at });
-                        }
-                        Ok(Arrived::Files(files))
+                        Ok(Arrived::Files(download(all, &hidden, to).await?, Value::Null))
                     };
                     let went = went.await;
                     Shelved::Came { ticket, hidden, going, went }
+                });
+                Ok(false)
+            }
+            Errand::Update(kind) => {
+                let kind = self.kind(addons, &kind)?;
+                let (packs, saved, folder, place) =
+                    (self.runs().and_then(|runs| runs.packs()), self.saved.clone(), self.folder.clone(), self.facts.world.clone());
+                let (fits, before, endpoints) = (self.fits(), self.shelf.here.clone(), panel.endpoints().clone());
+                self.shelves(async move {
+                    let went = async {
+                        let (mut here, _) = spawn_blocking(move || read(addons, packs, &saved, &folder, &place, &before)).await??;
+                        here.retain(|own| own.kind == kind);
+                        here.sort_by_cached_key(|own| own.file.to_lowercase());
+                        let sums = here.iter().map(|own| (own.kind, own.sum.clone())).collect::<Vec<_>>();
+                        let known = if sums.is_empty() { BTreeMap::new() } else { addons.known(fits.clone(), sums, endpoints.clone()).await? };
+                        let mut has: HashSet<String> = here.iter().filter_map(|own| known.get(&own.sum)).map(|own| own.offer.project.clone()).collect();
+                        let (mut said, mut files) = (Updated { all: here.len(), ..Default::default() }, Vec::new());
+                        for own in &here {
+                            let name = name_of(own, known.get(&own.sum));
+                            let Some(known) = known.get(&own.sum) else {
+                                said.unknown.push(name);
+                                continue;
+                            };
+                            if let Some(versions) = &known.stranded {
+                                said.stranded.push((own.file.clone(), name, versions.clone()));
+                            } else if let Some(release) = known.update.clone().filter(|_| !own.packed) {
+                                let wanted = vec![Wanted { kind: kind.id.into(), project: known.offer.project.clone(), release }];
+                                let getting = async {
+                                    download(addons.get(fits.clone(), wanted, has.clone(), endpoints.clone(), lang.clone()).await?, &hidden, &to).await
+                                };
+                                match getting.await {
+                                    Ok(new) => {
+                                        has.extend(new.iter().map(|own| own.project.clone()));
+                                        files.extend(new);
+                                        said.done += 1;
+                                    }
+                                    Err(error) => said.failed.push((name, explain(&error, &lang))),
+                                }
+                            }
+                        }
+                        Ok(Arrived::Files(files, serde_json::to_value(said)?))
+                    };
+                    let went = went.await;
+                    Shelved::Came { ticket, hidden, going: Vec::new(), went }
                 });
                 Ok(false)
             }
@@ -315,14 +415,26 @@ impl Server {
                 });
                 Ok(false)
             }
-            Errand::Add { computer, view, what } => {
-                let kinds = addons.kinds(self.saved.text("software"));
-                let mut files = Vec::new();
-                for own in &what.files {
-                    let file = own.path.rsplit('/').next().unwrap_or_default().to_string();
-                    let is_plain = !file.starts_with('.') && !file.contains(['\\', ':', '\0']);
-                    let kind = kinds.iter().find(|kind| is_plain && is_one(kind, &file)).with_context(|| self.word("addons.noFile", &[("file", &file)]))?;
-                    files.push(New { to: to(kind), kind, file, project: String::new(), at: hidden.join(new_name()) });
+            Errand::Add { kind, computer, view, what } => {
+                let (kind, kinds) = (self.kind(addons, &kind)?, addons.kinds(self.saved.text("software")));
+                ensure!(what.files.len() <= MOST, "too many files");
+                // A folder is one of them, with all that's in it
+                let (mut files, mut places): (Vec<New>, _) = (Vec::new(), Vec::new());
+                for (place, own) in what.files.iter().enumerate() {
+                    let (file, inside) = own.path.split_once('/').map_or((own.path.as_str(), None), |(file, inside)| (file, Some(inside)));
+                    let is_plain = !file.starts_with('.') && !own.path.contains(['\\', ':', '\0']);
+                    let is_inside = |path: &str| Path::new(path).components().all(|part| matches!(part, Component::Normal(_)));
+                    let fits = is_plain && inside.map_or_else(|| is_one(kind, file), |path| kind.folders && is_inside(path));
+                    ensure!(fits, self.word("addons.noFile", &[("file", &own.path)]));
+                    let at = match files.iter().find(|own| own.file == file) {
+                        Some(own) => own.at.clone(),
+                        None => {
+                            let at = hidden.join(new_name());
+                            files.push(New { to: to(kind), kind, file: file.into(), project: String::new(), at: at.clone() });
+                            at
+                        }
+                    };
+                    places.push((place, inside.map_or(at.clone(), |path| at.join(path))));
                 }
                 let offered = Upload { name: String::new(), computer, view, what, lang: lang.clone() };
                 let (fetcher, software) = (panel.fetcher(), self.saved.text("software").to_string());
@@ -330,7 +442,6 @@ impl Server {
                     let went = async {
                         fs::create_dir_all(&hidden)?;
                         world_files::has_room(&hidden, offered.what.files.iter().map(|file| file.size).sum(), &lang)?;
-                        let places = files.iter().map(|own| own.at.clone()).enumerate().collect();
                         world_files::fetch(&fetcher, &offered, places, &(Arc::new(|_, _| {}) as world_files::Going)).await?;
                         spawn_blocking(move || {
                             for own in &files {
@@ -342,7 +453,8 @@ impl Server {
                                 }
                                 ensure!(!label.stranger, say("addons.stranger"));
                             }
-                            Ok(Arrived::Files(files))
+                            let names: Vec<_> = files.iter().map(|own| own.file.clone()).collect();
+                            Ok(Arrived::Files(files, serde_json::to_value(names)?))
                         })
                         .await?
                     };
@@ -362,19 +474,18 @@ impl Server {
 
     fn changed_addons(&mut self) {
         self.shelf.stale();
-        self.shelf.changed |= !self.is_offline();
         self.known.news = true;
     }
 
     /// Whatever it has of the same add-ons goes.
-    fn take_in(&mut self, new: Arrived, hidden: &Path) -> Result<()> {
+    fn take_in(&mut self, new: Arrived, hidden: &Path) -> Result<Value> {
         if self.backing().is_some() || self.is_busy() {
             bail!(self.word("backups.busy", &[]));
         }
         let addons = self.addons()?;
-        let new = &match new {
-            Arrived::Files(new) => new,
-            Arrived::Link(link) => return self.set_for_next(addons.linked(Some(link))),
+        let (new, said) = &match new {
+            Arrived::Files(new, said) => (new, said),
+            Arrived::Link(link) => return self.set_for_next(addons.linked(Some(link))).map(|()| Value::Null),
         };
         let software = self.saved.text("software");
         let mut olds = Vec::new();
@@ -382,13 +493,14 @@ impl Server {
             let id = addons.label(own.kind, software, &own.at).map(|label| label.id).unwrap_or_default();
             let same = |old: &&Here| {
                 let project = self.shelf.known.get(&old.sum).map(|known| &known.offer.project);
-                let named = !id.is_empty() && old.label.as_ref().is_some_and(|label| label.id == id);
+                let named = !id.is_empty() && old.label.as_ref().is_ok_and(|label| label.id == id);
                 old.kind == own.kind && (named || !own.project.is_empty() && project == Some(&own.project))
             };
             let is_there = |path: &PathBuf| path.symlink_metadata().is_ok();
             olds.extend(self.shelf.here.iter().filter(same).map(|old| own.to.join(&old.file)).filter(is_there));
         }
-        put(new, &olds, hidden).map_err(|error| self.locked(error))
+        put(new, &olds, hidden).map_err(|error| self.locked(error))?;
+        Ok(said.clone())
     }
 
     pub(super) fn shelved(&mut self, shelved: Shelved) {
@@ -399,13 +511,12 @@ impl Server {
                 shelf.reading = false;
                 shelf.read = (!std::mem::take(&mut shelf.outdated)).then(Instant::now);
                 match went {
-                    Ok(here) => (shelf.here, shelf.trouble) = (here, None),
+                    Ok((here, packed)) => (shelf.here, shelf.packed, shelf.trouble) = (here, packed, None),
                     Err(error) => shelf.trouble = Some(format!("{error:#}")),
                 }
             }
             Shelved::Known(sums, fits, went) => {
                 (shelf.asking, shelf.asked) = (false, Some((Instant::now(), sums, fits)));
-                shelf.landing.clear();
                 match went {
                     Ok(known) => (shelf.known, shelf.unsure) = (known, None),
                     Err(error) => {
@@ -428,10 +539,9 @@ impl Server {
                     eprintln!("{} is left over: {error}", hidden.display());
                 }
                 if went.is_ok() {
-                    self.shelf.landing.extend(going);
                     self.changed_addons();
                 }
-                self.answers.push((ticket, went.map(|()| Value::Null).map_err(|error| explain(&error, &self.lang))));
+                self.answers.push((ticket, went.map_err(|error| explain(&error, &self.lang))));
             }
         }
     }
@@ -440,7 +550,7 @@ impl Server {
     fn linked(&self, addons: &dyn Addons) -> Result<Option<Here>> {
         let Some(kind) = addons.kinds(self.saved.text("software")).into_iter().find(|kind| kind.linked) else { return Ok(None) };
         let options = self.options(self.runs().context("no such game")?)?;
-        let here = |Link { url, sum }| Here { kind, file: url, size: 0, changed: None, sum, label: Some(Label::default()), packed: false };
+        let here = |Link { url, sum }| Here { kind, file: url, size: 0, changed: None, sum, label: Ok(Label::default()), packed: false };
         Ok(addons.link(&options).map(here))
     }
 
@@ -464,7 +574,7 @@ impl Server {
                 let linked = self.linked(addons);
                 self.shelves(async move {
                     let went = spawn_blocking(move || read(addons, packs, &saved, &folder, &world, &before)).await;
-                    Shelved::Read(went.map_err(Error::from).flatten().and_then(|here| Ok(here.into_iter().chain(linked?).collect())))
+                    Shelved::Read(went.map_err(Error::from).flatten().and_then(|(here, packed)| Ok((here.into_iter().chain(linked?).collect(), packed))))
                 });
                 return None;
             }
@@ -475,10 +585,7 @@ impl Server {
         let (sums, fits): (Vec<String>, _) = (files.iter().map(|(_, sum)| sum.clone()).collect(), self.fits());
         let good = if self.shelf.unsure.is_some() { TROUBLE } else { FRESH };
         let is_known = self.shelf.asked.as_ref().is_some_and(|(at, of, by)| at.elapsed() < good && (of, by) == (&sums, &fits));
-        if is_known && !self.shelf.landing.is_empty() {
-            self.shelf.landing.clear();
-            self.known.news = true;
-        } else if !is_known && !self.shelf.asking {
+        if !is_known && !self.shelf.asking {
             self.shelf.asking = true;
             let asking = addons.known(fits.clone(), files, panel.endpoints().clone());
             self.shelves(async move { Shelved::Known(sums, fits, asking.await) });
@@ -491,21 +598,24 @@ impl Server {
     fn finding(&self, addons: &'static dyn Addons, look: &Look, panel: &Panel) -> Finding {
         let (fits, endpoints) = (self.fits(), panel.endpoints().clone());
         let work: Result<Pending<Hit>> = match look.clone() {
-            Look::Library { kind, typed, many, .. } => self.kind(addons, &kind).map(|kind| -> Pending<Hit> {
+            Look::Library { kind, typed, .. } => self.kind(addons, &kind).map(|kind| -> Pending<Hit> {
                 Box::pin(async move {
                     if !typed.is_empty() {
                         sleep(TYPING).await;
                     }
-                    let (all, more) = addons.find(fits, kind, typed, many.min(MANY), endpoints).await?;
-                    Ok(Hit::Library(all, more && many < MANY))
+                    Ok(Hit::Library(addons.find(fits, kind, typed, endpoints).await?))
                 })
             }),
-            Look::Project { wanted, lang, .. } => {
+            Look::Project { kind, project, lang, .. } => self.kind(addons, &kind).map(|kind| -> Pending<Hit> {
+                let about = addons.about(fits, kind, project, endpoints, lang);
+                Box::pin(async move { Ok(Hit::Project(Box::new(about.await?))) })
+            }),
+            Look::Plan { wanted, lang, .. } => {
                 let mut has = self.projects();
                 // What it needs is needed for a newer one too
-                has.remove(&wanted.project);
-                let about = addons.about(fits, wanted, has, endpoints, lang);
-                Ok(Box::pin(async move { Ok(Hit::Project(Box::new(about.await?))) }))
+                has.retain(|own| wanted.iter().all(|wanted| wanted.project != *own));
+                let plan = addons.plan(fits, wanted, has, endpoints, lang);
+                Ok(Box::pin(async move { Ok(Hit::Plan(plan.await?)) }))
             }
             _ => Err(Error::msg("that isn't in the library")),
         };
@@ -524,10 +634,15 @@ impl Server {
         finding
     }
 
+    fn hits(&self) -> impl Iterator<Item = &Hit> {
+        self.shelf.finds.values().filter_map(|own| own.found.as_ref()?.as_ref().ok())
+    }
+
     fn offers(&self) -> impl Iterator<Item = &Offer> {
-        let found = self.shelf.finds.values().filter_map(|own| own.found.as_ref()?.as_ref().ok()).flat_map(|hit| match hit {
-            Hit::Library(all, _) => all.iter().collect::<Vec<_>>(),
-            Hit::Project(own) => [&own.offer].into_iter().chain(&own.needs).chain(&own.likes).collect(),
+        let found = self.hits().flat_map(|hit| match hit {
+            Hit::Library(all) => &all[..],
+            Hit::Project(own) => std::slice::from_ref(&own.offer),
+            Hit::Plan(_) => &[],
         });
         self.shelf.known.values().map(|own| &own.offer).chain(found)
     }
@@ -535,6 +650,12 @@ impl Server {
     /// Where the pictures are of all that's looked at.
     pub fn icons(&self) -> impl Iterator<Item = &str> {
         self.offers().map(|own| own.icon.as_str()).filter(|own| !own.is_empty())
+    }
+
+    /// Those on the pages of the library that are looked at.
+    pub fn pictures(&self) -> impl Iterator<Item = &str> {
+        let projects = self.hits().filter_map(|hit| if let Hit::Project(own) = hit { Some(own) } else { None });
+        projects.flat_map(|own| own.pictures.keys().map(String::as_str))
     }
 
     pub(super) fn seen_addons(&self, look: &Look, picture: impl Fn(&str) -> String) -> Option<Seen> {
@@ -545,35 +666,39 @@ impl Server {
                 return None;
             }
             let addon = |own: &Here| {
-                let label = own.label.clone().unwrap_or_default();
-                let known = shelf.known.get(&own.sum).map(|known| Entry {
-                    offer: drawn(&known.offer),
-                    update: known.update.clone().filter(|_| !own.packed),
-                    ..known.clone()
-                });
-                let file = if own.kind.linked { fetch::name_in(&own.file) } else { own.file.clone() };
-                let stem = file.rsplit_once('.').map_or(file.as_str(), |(stem, _)| stem);
-                let named = known.as_ref().map(|known| known.offer.name.clone()).filter(|name| !name.is_empty());
-                let name = named.unwrap_or(if label.name.is_empty() { stem.into() } else { label.name });
-                let version = known.as_ref().map_or(label.version, |known| known.version.clone());
-                Addon { kind: own.kind.id.into(), file: own.file.clone(), name, version, damaged: own.label.is_none(), packed: own.packed, known }
+                let known = shelf.known.get(&own.sum).map(|known| Entry { offer: drawn(&known.offer), ..known.clone() });
+                let labelled = own.label.as_ref().map(|label| label.version.clone()).unwrap_or_default();
+                Addon {
+                    kind: own.kind.id.into(),
+                    file: own.file.clone(),
+                    name: name_of(own, known.as_ref()),
+                    version: known.as_ref().map_or(labelled, |known| known.version.clone()),
+                    folder: !own.kind.linked && own.sum.is_empty(),
+                    damaged: own.label.as_ref().err().cloned(),
+                    sure: !own.sum.is_empty(),
+                    known,
+                }
             };
             let mut all: Vec<Addon> = shelf.here.iter().map(addon).collect();
             all.sort_by_cached_key(|own| own.name.to_lowercase());
             let unsure = shelf.unsure.as_ref().map(|error| explain(error, lang));
-            let going = shelf.going.iter().chain(&shelf.landing).cloned().collect();
-            let restart = shelf.changed && !self.is_offline();
-            return Some(Seen::Addons(Shown { all, trouble: shelf.trouble.clone(), unsure, going, restart }));
+            let worlds = self.runs().and_then(|runs| runs.worlds());
+            let made = worlds.is_some_and(|own| own.names(&self.folder).is_ok_and(|all| all.contains(&self.facts.world)));
+            return Some(Seen::Addons(Shown { all, trouble: shelf.trouble.clone(), unsure, made, packed: shelf.packed }));
         }
-        let (Look::Library { lang, .. } | Look::Project { lang, .. }) = look else { return None };
+        let (Look::Library { lang, .. } | Look::Project { lang, .. } | Look::Plan { lang, .. }) = look else { return None };
         Some(match shelf.finds.get(look)?.found.as_ref()? {
-            Ok(Hit::Library(all, more)) => Seen::Library { all: all.iter().map(drawn).collect(), more: *more, trouble: None },
+            Ok(Hit::Library(all)) => Seen::Library { all: all.iter().map(drawn).collect(), trouble: None },
             Ok(Hit::Project(own)) => {
-                let all = |own: &[Offer]| own.iter().map(drawn).collect();
-                Seen::Project(Ok(Box::new(Project { offer: drawn(&own.offer), needs: all(&own.needs), likes: all(&own.likes), ..(**own).clone() })))
+                let pictures = own.pictures.keys().map(|address| (address.clone(), picture(address))).collect();
+                Seen::Project(Ok(Box::new(Project { offer: drawn(&own.offer), pictures, ..(**own).clone() })))
             }
-            Err(error) if matches!(look, Look::Library { .. }) => Seen::Library { all: Vec::new(), more: false, trouble: Some(explain(error, lang)) },
-            Err(error) => Seen::Project(Err(explain(error, lang))),
+            Ok(Hit::Plan(own)) => Seen::Plan(Ok(own.clone())),
+            Err(error) => match look {
+                Look::Library { .. } => Seen::Library { all: Vec::new(), trouble: Some(explain(error, lang)) },
+                Look::Plan { .. } => Seen::Plan(Err(explain(error, lang))),
+                _ => Seen::Project(Err(explain(error, lang))),
+            },
         })
     }
 }

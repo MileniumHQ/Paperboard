@@ -80,17 +80,22 @@ impl Pen<'_, '_> {
 
     /// Whether it has less room than this, and what finds that out.
     pub(super) fn is_narrow(&mut self, least: f32, at: At) -> (bool, Div) {
+        self.by_room(at, move |width| width < px(least))
+    }
+
+    /// What follows from how much room it has, and what finds that out.
+    pub(super) fn by_room<T: Copy + PartialEq + 'static>(&mut self, at: At, follows: impl Fn(Pixels) -> T + 'static) -> (T, Div) {
         // Until it's known, it's as wide as the window
         let width = self.window.viewport_size().width;
-        let state = self.window.use_keyed_state(at.child("narrow").id(), self.cx, |_, _| width < px(least));
-        let narrow = *state.read(self.cx);
+        let state = self.window.use_keyed_state(at.child("room").id(), self.cx, |_, _| follows(width));
+        let before = *state.read(self.cx);
         let measure = canvas(
             move |bounds, _, cx| {
-                let now = bounds.size.width < px(least);
-                if now != narrow {
+                let now = follows(bounds.size.width);
+                if now != before {
                     cx.defer(move |cx| {
-                        state.update(cx, |narrow, cx| {
-                            *narrow = now;
+                        state.update(cx, |own, cx| {
+                            *own = now;
                             cx.notify();
                         })
                     });
@@ -98,7 +103,7 @@ impl Pen<'_, '_> {
             },
             |_, _, _, _| {},
         );
-        (narrow, div().absolute().inset_0().child(measure.size_full()))
+        (before, div().absolute().inset_0().child(measure.size_full()))
     }
 
     /// A page, with what covers it if something in it does.
@@ -107,6 +112,23 @@ impl Pen<'_, '_> {
         // It's still laid out, as that tells whether there's room for both by now
         let page = page.absolute().inset_0().invisible();
         column().relative().child(page).child(over)
+    }
+
+    /// Whether a dialog is a page of its own, as on a phone.
+    pub(super) fn covers(&self) -> impl Fn(&PaperModal) -> bool + use<> {
+        let narrow = self.window.viewport_size().width < px(PANEL);
+        move |own| narrow && !own.page.is_empty()
+    }
+
+    pub(super) fn covering(&mut self, own: &PaperModal, at: At) -> AnyElement {
+        let (act, on) = (self.act.clone(), own.on_close.clone());
+        let back: Back = Rc::new(move |_: &mut Window, cx: &mut App| act.send(&on, Value::Null, cx));
+        self.stands.push(Place { title: own.page.clone().into(), back: Some(back) });
+        let scroll = self.scroll(at);
+        let children = self.within(Some(&scroll), |pen| pen.nodes(&own.children, at));
+        let inside = div().flex().flex_col().flex_none().p(px(t::UIGAP)).children(children);
+        let page = div().id(at.id()).absolute().inset_0().occlude().flex().flex_col().bg(self.theme.surface);
+        page.track_scroll(&scroll).overflow_y_scroll().child(inside).into_any_element()
     }
 
     pub(super) fn places(&mut self, own: &PaperPlaces, at: At) -> AnyElement {

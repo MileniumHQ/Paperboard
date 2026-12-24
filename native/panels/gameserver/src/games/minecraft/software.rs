@@ -20,11 +20,11 @@ macro_rules! logo {
 
 /// v0.5 has the same IDs in a server's settings.
 pub static ALL: [Software; 5] = [
-    Software { id: "paper", name: "Paper", icon: Icon::Picture(logo!("paper")), recommended: true },
-    Software { id: "vanilla", name: "Vanilla", icon: Icon::Symbol("deployed_code"), recommended: false },
-    Software { id: "fabric", name: "Fabric", icon: Icon::Picture(logo!("fabric")), recommended: false },
-    Software { id: "neoforge", name: "NeoForge", icon: Icon::Picture(logo!("neoforge")), recommended: false },
-    Software { id: "forge", name: "Forge", icon: Icon::Shape(logo!("forge")), recommended: false },
+    Software { id: "vanilla", name: "Vanilla", icon: Icon::Symbol("deployed_code"), recommended: false, installer: false },
+    Software { id: "paper", name: "Paper", icon: Icon::Picture(logo!("paper")), recommended: true, installer: false },
+    Software { id: "fabric", name: "Fabric", icon: Icon::Picture(logo!("fabric")), recommended: false, installer: false },
+    Software { id: "neoforge", name: "NeoForge", icon: Icon::Picture(logo!("neoforge")), recommended: false, installer: true },
+    Software { id: "forge", name: "Forge", icon: Icon::Shape(logo!("forge")), recommended: false, installer: true },
 ];
 
 /// Fabric's own installer, which its server's jar is made with.

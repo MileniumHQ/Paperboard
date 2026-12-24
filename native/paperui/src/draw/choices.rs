@@ -7,6 +7,8 @@ use super::{
 /// The tallest a menu's list gets.
 const TALLEST: f32 = t::SIZE_PANEL_HEIGHT_SMALL * 0.75;
 const ROW: f32 = t::CONTROL_SIZE_MEDIUM;
+/// With a line under what it's called.
+const TALL_ROW: f32 = ROW + t::UIGAP;
 
 /// What only the window knows of a menu to choose from.
 struct Select {
@@ -15,8 +17,8 @@ struct Select {
     search: Option<Entity<Input>>,
     /// Which of those in view the arrow keys are on.
     picked: usize,
-    /// Those in view, by their `value`.
-    values: Vec<String>,
+    /// Those in view, by their `value`. None for one that can't be chosen.
+    values: Vec<Option<String>>,
     on: Action,
     act: view::Act,
     /// The button's, and the open menu's.
@@ -66,7 +68,7 @@ impl Select {
     }
 
     fn choose(&mut self, place: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(value) = self.values.get(place) {
+        if let Some(Some(value)) = self.values.get(place) {
             self.act.send(&self.on, value.clone(), cx);
             self.close(window, cx);
         }
@@ -213,7 +215,7 @@ impl Pen<'_, '_> {
                     .flex_1()
                     .when(!across, |own| own.min_w_0())
                     .child(title.child(SharedString::from(&item.children)))
-                    .when(!item.description.is_empty(), |own| own.child(words.child(SharedString::from(&item.description)))),
+                    .when(!item.description.is_empty(), |own| own.child(words.child(styled(&item.description, &theme)))),
             )
             .map(|own| match item.disabled {
                 true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
@@ -322,13 +324,17 @@ impl Pen<'_, '_> {
         let field = state.read(self.cx).search.clone();
         let typed = field.as_ref().map(|field| field.read(self.cx).text.to_lowercase()).unwrap_or_default();
         let fits = |item: &PaperSelectMenuItem| {
-            let own = format!("{} {}", item.children, item.value).to_lowercase();
+            let own = format!("{} {} {}", item.children, item.value, item.description).to_lowercase();
             typed.split_whitespace().all(|word| own.contains(word))
         };
-        let (values, items): (Vec<String>, Vec<_>) = items
+        let row = if items.iter().any(|item| !item.description.is_empty()) { TALL_ROW } else { ROW };
+        let (values, items): (Vec<_>, Vec<_>) = items
             .iter()
             .filter(|item| fits(item))
-            .map(|item| (item.value.clone(), (SharedString::from(&item.children), SharedString::from(&item.icon), item.value == own.value)))
+            .map(|item| {
+                let words = [&item.children, &item.icon, &item.description].map(SharedString::from);
+                ((!item.disabled).then(|| item.value.clone()), (words, item.disabled, item.value == own.value))
+            })
             .unzip();
         let (picked, scroll, menu, bounds) = state.update(self.cx, |state, _| {
             (state.values, state.on) = (values, own.on_value_change.clone());
@@ -339,12 +345,13 @@ impl Pen<'_, '_> {
             words.child(self.view.say("select.noMatches"))
         });
         let over = mix(theme.contrast, 0.06, theme.surface_raised);
-        let height = (items.len() as f32 * ROW).min(TALLEST);
+        let height = (items.len() as f32 * row).min(TALLEST);
+        let subtle = theme.text_subtle;
         let rows = {
             let state = state.clone();
             uniform_list(at.child("rows").id(), items.len(), move |range, _, _| {
-                let row = |place: usize| {
-                    let (words, symbol, chosen) = items[place].clone();
+                let option = |place: usize| {
+                    let ([words, symbol, about], disabled, chosen) = items[place].clone();
                     let state = state.clone();
                     div()
                         .id(place)
@@ -355,18 +362,25 @@ impl Pen<'_, '_> {
                         .items_center()
                         .gap(px(t::UIGAP_THREEFOURTHS))
                         .w_full()
-                        .h(px(ROW))
+                        .h(px(row))
                         .px(px(t::UIGAP_THREEFOURTHS))
                         .rounded(px(t::BORDER_RADIUS_HALF))
-                        .cursor_pointer()
-                        .when(place == picked, |own| own.bg(over))
-                        .hover(move |style| style.bg(over))
+                        .map(|own| match disabled {
+                            true => own.opacity(0.45).cursor_not_allowed(),
+                            false => own.cursor_pointer().when(place == picked, |own| own.bg(over)).hover(move |style| style.bg(over)),
+                        })
                         .when(!symbol.is_empty(), |own| own.child(icon(symbol, t::ICON_SIZE_MEDIUM).text_color(theme.primary_ink)))
-                        .child(div().flex_1().min_w_0().truncate().child(words))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(div().truncate().child(words))
+                                .when(!about.is_empty(), |own| own.child(div().truncate().text_size(px(t::TEXT_SIZE_1)).text_color(subtle).child(about))),
+                        )
                         .when(chosen, |own| own.child(icon("check", t::ICON_SIZE_SMALL).text_color(theme.primary)))
                         .on_click(move |_, window, cx| state.update(cx, |state, cx| state.choose(place, window, cx)))
                 };
-                range.map(row).collect::<Vec<_>>()
+                range.map(option).collect::<Vec<_>>()
             })
         };
         let keys = state.clone();

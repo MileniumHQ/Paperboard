@@ -17,7 +17,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::is_device;
-use crate::list::new_name;
+use crate::world_files;
 
 const FOLDER: &str = ".install-";
 const TRASH: &str = ".trash-";
@@ -224,8 +224,7 @@ fn clear(own: &Path) -> Result<()> {
 }
 
 fn finish(folder: &Path, own: &Path, journal: &Journal) -> Result<()> {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
-    let trash = folder.join(format!("{TRASH}{now}-{}", new_name()));
+    let trash = world_files::new_trash(folder);
     for name in &journal.displaced {
         let old = own.join(OLD).join(name);
         if !journal.replaced.contains(name) && is_there(&old)? {

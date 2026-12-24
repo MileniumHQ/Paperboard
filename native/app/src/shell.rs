@@ -565,7 +565,7 @@ impl Shell {
             .flex_none()
             .items_center()
             .gap(px(ui::UIGAP_HALF))
-            .h(px(if narrow { ui::CONTROL_SIZE_LARGE } else { BAR }))
+            .h(bar(window))
             .pl(px(ui::UIGAP_HALF))
             .pr(px(if narrow { ui::UIGAP_HALF } else { ui::UIGAP }))
             .bg(theme.surface_sunken)
@@ -679,6 +679,11 @@ impl Shell {
     }
 }
 
+/// How tall the bar over a panel is.
+fn bar(window: &Window) -> Pixels {
+    px(if window.viewport_size().width < px(NARROW) { ui::CONTROL_SIZE_LARGE } else { BAR })
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::now(cx);
@@ -694,6 +699,7 @@ impl Render for Shell {
                     false if open.paper.read(cx).is_empty() => waiting(open.since),
                     false => div().size_full().child(open.paper.clone()),
                 };
+                open.paper.update(cx, |paper, _| paper.top = bar(window));
                 div().size_full().flex().flex_col().child(self.draw_bar(open, window, cx)).child(div().flex_1().min_h_0().child(inside))
             }
             None if self.views.is_none() => waiting(self.since),

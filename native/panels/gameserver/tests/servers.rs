@@ -113,6 +113,48 @@ async fn press_soon(window: &mut Window, words: &str) {
     press(window, words);
 }
 
+/// Whether there's a button with this key that can be pressed.
+fn is_ready(window: &Window, key: &str) -> bool {
+    window.all("PaperButton").iter().any(|own| own["key"] == key && own["disabled"] == false)
+}
+
+/// Presses the button with this key once it can be.
+async fn press_ready(window: &mut Window, key: &str) {
+    window.until(|own| is_ready(own, key)).await;
+    window.act("PaperButton", |own| own["key"] == key, "onClick", Value::Null);
+}
+
+/// Names a server that's to run on the other computer, up to where its software is chosen.
+async fn begin(window: &mut Window, name: &str) {
+    press_soon(window, "New server").await;
+    show_soon(window, "Minecraft").await;
+    let others =
+        |own: &Window| own.all("PaperSelectMenu").into_iter().find(|own| own["key"] == "computer").map(|own| own["children"][1]["PaperSelectMenuItem"].clone());
+    // The other can be chosen once it answers
+    window.until(|own| others(own).is_some_and(|own| own["disabled"] == false)).await;
+    let there = others(window).unwrap()["value"].clone();
+    window.act("PaperSelectMenu", |own| own["key"] == "computer", "onValueChange", there);
+    window.act("PaperInput", |own| own["key"] == "name", "onInput", name.into());
+    press_ready(window, "sure").await;
+    window.until(|own| own.all("PaperSelector").iter().any(|own| own["key"] == "software")).await;
+}
+
+/// The version that's chosen in the list of them.
+fn version(window: &Window) -> Option<Value> {
+    window.all("PaperList").into_iter().find(|own| own["key"] == "version").map(|own| own["value"].clone())
+}
+
+/// Chooses this software and version, and gets them.
+async fn software(window: &mut Window, own: &str, number: &str) {
+    window.act("PaperSelector", |own| own["key"] == "software", "onValueChange", own.into());
+    press_ready(window, "next").await;
+    window.until(|own| version(own).is_some()).await;
+    choose(window, "version", number);
+    window.until(|own| version(own) == Some(number.into())).await;
+    press_ready(window, "next").await;
+    window.until(|own| version(own).is_none()).await;
+}
+
 /// Waits for what a window doesn't show.
 async fn soon(done: impl Fn() -> bool) {
     for _ in 0..500 {
@@ -346,22 +388,16 @@ async fn a_new_server_is_made_on_another_computer_once_all_it_needs_is_there() {
     pair(&mut at_a, &mut at_b, &b).await;
     at_a.open();
     at_a.until(|own| has(own, "No servers yet")).await;
-    press(&at_a, "New server");
+    begin(&mut at_a, " Island ").await;
+    press_ready(&mut at_a, "next").await;
     // The newest that's ready is chosen, and those that aren't come when asked for
-    let version = |own: &Window| own.all("PaperSelectMenu").first().map(|menu| menu["value"].clone());
     at_a.until(|own| version(own) == Some("1.21.4".into())).await;
     assert!(!has(&at_a, "1.21.9-rc1"));
-    at_a.act("PaperToggle", |_| true, "onChange", true.into());
+    at_a.act("PaperCheckbox", |own| own["key"] == "early", "onChange", true.into());
     at_a.until(|own| has(own, "1.21.9-rc1")).await;
-    assert_eq!(version(&at_a), Some("1.21.4".into()));
-    at_a.act("PaperInput", |input| input["value"] == "Minecraft server", "onInput", " Island ".into());
-    // Its own comes first. The other can be chosen once it answers
-    at_a.until(|own| own.all("PaperSelector")[0]["children"][1]["PaperSelectorItem"]["disabled"] == false).await;
-    let there = at_a.all("PaperSelector")[0]["children"][1]["PaperSelectorItem"]["value"].clone();
-    at_a.act("PaperSelector", |own| own["key"] == "computer", "onValueChange", there.clone());
-    // Pressed twice, it's still one
-    press(&at_a, "Create server");
-    press(&at_a, "Create server");
+    choose(&at_a, "version", "1.21.4");
+    at_a.until(|own| version(own) == Some("1.21.4".into())).await;
+    press_ready(&mut at_a, "next").await;
 
     // There's no Java for it, and the registry has none
     at_a.until(|own| has(own, "Couldn't get Java 21")).await;
@@ -371,7 +407,8 @@ async fn a_new_server_is_made_on_another_computer_once_all_it_needs_is_there() {
     let folder = files.join(saved["servers"][0]["directory"].as_str().unwrap());
     assert!(saved["servers"].as_array().unwrap().len() == 1 && saved["servers"][0]["name"] == "Island" && !folder.exists(), "{saved:#}");
     put_java(b.dir.path());
-    press(&at_a, "Set up server");
+    at_a.act("PaperError", |own| own["action"] != "", "onAction", Value::Null);
+    press_ready(&mut at_a, "next").await;
     at_a.until(|own| has(own, "\"Start\"")).await;
     let left: Vec<_> = fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().file_name()).collect();
     assert_eq!((left, fs::read_to_string(folder.join("server.jar")).unwrap()), (vec!["server.jar".into()], "a server".into()));
@@ -399,26 +436,22 @@ async fn a_new_server_is_made_on_another_computer_once_all_it_needs_is_there() {
     };
     let before = names();
     choose(&at_a, "pages", "versions");
-    at_a.until(|own| has(own, "Installed: Paper 1.21.4, build 232") && has(own, "\"Reinstall Paper 1.21.4\"")).await;
-    at_a.act("PaperSelectMenu", |menu| menu["key"] == "version", "onValueChange", "1.21.3".into());
+    at_a.until(|own| has(own, "Installed: Paper 1.21.4") && version(own) == Some("1.21.4".into())).await;
+    assert!(!is_ready(&at_a, "change"), "it has that already");
+    choose(&at_a, "version", "1.21.3");
     press_soon(&mut at_a, "Switch to Paper 1.21.3").await;
-    at_a.until(|own| has(own, "1.21.3 is older than 1.21.4")).await;
-    press(&at_a, "Switch");
-    at_a.until(|own| has(own, "Couldn't change the version")).await;
+    at_a.until(|own| has(own, "Switch version?")).await;
+    press(&at_a, "Switch anyway");
+    at_a.until(|own| has(own, "Couldn't switch versions")).await;
     assert_eq!((names(), &settings()["servers"][0]["settings"]["version"]), (before.clone(), &"1.21.4".into()));
-    fs::write(folder.join("server.jar"), "broken").unwrap();
-    at_a.act("PaperSelectMenu", |menu| menu["key"] == "version", "onValueChange", "1.21.4".into());
-    press_soon(&mut at_a, "Reinstall Paper 1.21.4").await;
-    press_soon(&mut at_a, "Reinstall").await;
-    soon(|| fs::read_to_string(folder.join("server.jar")).is_ok_and(|own| own == "a server") && names() == before).await;
+    press(&at_a, "Dismiss");
+    at_a.until(|own| own.all("PaperModal").is_empty()).await;
 
     // The next has a port of its own
     leave(&at_a);
-    at_a.until(|own| has(own, "New server")).await;
-    press(&at_a, "New server");
-    at_a.until(|own| version(own) == Some("1.21.4".into())).await;
-    at_a.act("PaperSelector", |own| own["key"] == "computer", "onValueChange", there);
-    press(&at_a, "Create server");
+    begin(&mut at_a, "Cabin").await;
+    software(&mut at_a, "paper", "1.21.4").await;
+    press_ready(&mut at_a, "next").await;
     at_a.until(|own| has(own, "\"Start\"")).await;
     let folder = files.join(settings()["servers"][1]["directory"].as_str().unwrap());
     assert_eq!(fs::read_to_string(folder.join("server.properties")).unwrap(), "server-port=25566\n");
@@ -721,9 +754,8 @@ async fn a_server_is_backed_up_while_it_runs_and_comes_back_here_or_elsewhere() 
     leave(&at_a);
     press_soon(&mut at_a, "New server").await;
     press_soon(&mut at_a, "From a Backup").await;
-    at_a.until(|own| own.all("PaperSelector").iter().any(|own| own["key"] == "server")).await;
-    let of = |own: &Value| own["key"] == "server";
-    at_a.act("PaperSelector", of, "onValueChange", "one".into());
+    at_a.until(|own| own.all("PaperList").iter().any(|own| own["key"] == "server")).await;
+    choose(&at_a, "server", "one");
     at_a.until(|own| own.all("PaperInput").iter().any(|own| own["value"] == "Server b")).await;
     let first = at_a.all("PaperSelectMenu").into_iter().find(|own| own["key"] == "backup").unwrap()["children"][1]["PaperSelectMenuItem"]["value"].clone();
     at_a.act("PaperSelectMenu", |own| own["key"] == "backup", "onValueChange", first);
@@ -1085,8 +1117,10 @@ async fn add_ons_of_another_computer_come_with_what_they_need_and_only_as_they_w
         all.sort();
         all
     };
-    let row = |window: &Window, name: &str| window.all("PaperListItem").into_iter().find(|own| own["children"] == *name);
-    let sure = |window: &Window| window.act("PaperButton", |button| button["key"] == "sure", "onClick", Value::Null);
+    // Those it has say which file they are
+    let card = |window: &Window, name: &str| {
+        window.all("PaperMediaCard").into_iter().find(|own| own["title"] == *name && own["subtitle"].to_string().contains(".jar"))
+    };
 
     let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
     pair(&mut at_a, &mut at_b, &b.computer).await;
@@ -1096,28 +1130,32 @@ async fn add_ons_of_another_computer_come_with_what_they_need_and_only_as_they_w
     choose(&at_a, "pages", "plugin");
 
     // The newer one is there instead of the old one, with what it needs by now
-    press_soon(&mut at_a, "Update").await;
-    at_a.until(|own| row(own, "Base").is_some() && row(own, "Travel").is_some_and(|own| own["description"] == "2.0")).await;
+    at_a.until(|own| card(own, "Travel").is_some_and(|own| own["subtitle"].as_str().unwrap().contains("my travel.jar · v1"))).await;
+    press_soon(&mut at_a, "Update plugins").await;
+    at_a.until(|own| card(own, "Base").is_some() && card(own, "Travel").is_some_and(|own| own["subtitle"].as_str().unwrap().contains("travel-2.jar · v2")))
+        .await;
     assert_eq!(files(), ["Travel", "base-5.jar", "travel-2.jar"]);
     assert_eq!(fs::read(plugins.join("travel-2.jar")).unwrap(), plugin("Travel", "2.0"));
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 
     // One that isn't what it should be is nowhere
-    press(&at_a, "Add");
-    at_a.until(|own| own.all("PaperMediaCard").iter().any(|own| own["title"] == "Broken")).await;
-    show(&at_a, "Broken");
-    at_a.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "sure" && own["disabled"] != true)).await;
-    sure(&at_a);
+    show_soon(&mut at_a, "Broken").await;
+    press_ready(&mut at_a, "install").await;
+    press_ready(&mut at_a, "sure").await;
     at_a.until(|own| !own.toasts.is_empty()).await;
     assert_eq!(files().len(), 3);
     at_a.toasts.clear();
-    press(&at_a, "Add-ons");
+    while !at_a.all("PaperModal").is_empty() {
+        let open = at_a.all("PaperModal").len();
+        at_a.say(&ViewMessage::Act { on: Action::new(&at_a.all("PaperModal")[open - 1]["onClose"]), value: Value::Null });
+        at_a.until(|own| own.all("PaperModal").len() < open).await;
+    }
 
     // Files from here, but none if one of them isn't for this
     let upload = async |window: &mut Window, all: &[(&str, &Path)]| {
-        window.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "upload addons")).await;
+        window.until(|own| is_ready(own, "upload")).await;
         let offered = serde_json::to_value(window.offer(all, &[])).unwrap();
-        window.act("PaperButton", |own| own["key"] == "upload addons", "onClick", offered);
+        window.act("PaperButton", |own| own["key"] == "upload", "onClick", offered);
     };
     fs::write(mine.join("mod.jar"), packed("fabric.mod.json", "{}")).unwrap();
     fs::write(mine.join("own.jar"), plugin("Own", "1")).unwrap();
@@ -1126,14 +1164,13 @@ async fn add_ons_of_another_computer_come_with_what_they_need_and_only_as_they_w
     assert_eq!(files().len(), 3);
     at_a.toasts.clear();
     upload(&mut at_a, &[("own.jar", &mine.join("own.jar"))]).await;
-    at_a.until(|own| row(own, "Own").is_some() && !own.has_offers()).await;
+    at_a.until(|own| card(own, "Own").is_some() && !own.has_offers()).await;
 
-    let own = row(&at_a, "Travel").unwrap();
-    at_a.act("PaperListItem", |other| *other == own, "onClick", Value::Null);
-    press_soon(&mut at_a, "Remove").await;
-    at_a.until(|own| has(own, "Remove Travel?")).await;
-    sure(&at_a);
-    at_a.until(|own| row(own, "Travel").is_none()).await;
+    show(&at_a, "Travel");
+    press_ready(&mut at_a, "uninstall").await;
+    at_a.until(|own| has(own, "Uninstall travel-2.jar")).await;
+    press_ready(&mut at_a, "sure").await;
+    at_a.until(|own| card(own, "Travel").is_none()).await;
     // What it keeps for itself stays
     assert_eq!(files(), ["Travel", "base-5.jar", "own.jar"]);
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
@@ -1208,72 +1245,69 @@ async fn a_modpack_is_a_server_s_software_and_goes_without_what_someone_added() 
     pair(&mut at_a, &mut at_b, &b).await;
     at_a.open();
     at_a.until(|own| has(own, "No servers yet")).await;
-    press(&at_a, "New server");
-    at_a.until(|own| own.all("PaperSelector").first().is_some_and(|own| own["children"][1]["PaperSelectorItem"]["disabled"] == false)).await;
-    let there = at_a.all("PaperSelector")[0]["children"][1]["PaperSelectorItem"]["value"].clone();
-    at_a.act("PaperSelector", |own| own["key"] == "computer", "onValueChange", there);
-    let software = |window: &Window, own: &str| window.act("PaperSelector", |own| own["key"] == "software", "onValueChange", own.into());
-    let version = async |window: &mut Window, own: &str| {
-        window.until(|own| own.all("PaperSelectMenu").iter().any(|own| own["key"] == "version" && own["value"] != "")).await;
-        window.act("PaperSelectMenu", |own| own["key"] == "version", "onValueChange", own.into());
-        window.until(|now| now.all("PaperSelectMenu").iter().any(|menu| menu["key"] == "version" && menu["value"] == own)).await;
-    };
-    software(&at_a, "modpack");
-    show_soon(&mut at_a, "Island Pack").await;
-    version(&mut at_a, "release1").await;
-    press(&at_a, "Create server");
+    begin(&mut at_a, "Island").await;
+    software(&mut at_a, "fabric", "1.21.4").await;
+    press_ready(&mut at_a, "next").await;
     at_a.until(|own| has(own, "\"Start\"")).await;
+    choose(&at_a, "pages", "modpacks");
+    let release = async |window: &mut Window, own: &str| {
+        let is = |menu: &Value| menu["key"] == "release";
+        window.until(|now| now.all("PaperSelectMenu").iter().any(is)).await;
+        window.act("PaperSelectMenu", is, "onValueChange", own.into());
+        window.until(|now| now.all("PaperSelectMenu").iter().any(|menu| is(menu) && menu["value"] == own)).await;
+    };
 
     let settings = || store::load::<Value>(&b.dir.path().join("configs").join(format!("{ID}.json"))).unwrap().unwrap()["servers"][0].clone();
     let folder = b.dir.path().join("files").join(ID).join(settings()["directory"].as_str().unwrap());
     let read = |file: &str| fs::read_to_string(folder.join(file)).unwrap_or_default();
     let is_there = |file: &str| folder.join(file).exists();
+    fs::create_dir_all(folder.join("mods")).unwrap();
+    fs::write(folder.join("mods/older.jar"), packed("fabric.mod.json", "{}")).unwrap();
+    fs::write(folder.join("server.properties"), "difficulty=easy\n").unwrap();
+    show_soon(&mut at_a, "Island Pack").await;
+    release(&mut at_a, "release1").await;
+    at_a.until(|own| has(own, "This replaces the server's mods")).await;
+    press_ready(&mut at_a, "sure").await;
+    at_a.until(|own| has(own, "Island Pack v1 installed")).await;
     let mods = || {
         let mut all: Vec<_> = fs::read_dir(folder.join("mods")).unwrap().map(|own| own.unwrap().file_name().into_string().unwrap()).collect();
         all.sort();
         all
     };
-    assert_eq!((settings()["name"].clone(), settings()["settings"]["modpack"]["versionId"].clone()), (json!("Island Pack"), json!("release1")));
+    assert_eq!((settings()["name"].clone(), settings()["settings"]["modpack"]["versionId"].clone()), (json!("Island"), json!("release1")));
     assert_eq!((mods(), read("config/a.txt"), read("server.jar")), (vec!["first.jar".into(), "lib-x-2.jar".into()], "1".into(), "0.16.9".into()));
+    let trashed = |file: &str| fs::read_dir(&folder).unwrap().map(|own| own.unwrap().path()).any(|own| own.join(file).exists() && own != folder.join("mods"));
+    assert!(trashed("mods/older.jar"));
     assert!(!is_there("options.txt") && !is_there("ops.json") && !read("server.properties").contains("white-list"));
-    assert!(read("server.properties").contains("difficulty=hard"));
+    assert!(read("server.properties").contains("difficulty=easy"), "a server keeps its own settings");
 
     // What someone did since stays when the pack is updated, and what it doesn't have anymore goes
     fs::write(folder.join("mods/mine.jar"), packed("fabric.mod.json", "{}")).unwrap();
-    fs::write(folder.join("server.properties"), read("server.properties").replace("hard", "easy")).unwrap();
-    let sure = |window: &Window| window.act("PaperButton", |button| button["key"] == "sure", "onClick", Value::Null);
-    let is_asked = |own: &Window| !own.all("PaperModal").is_empty();
-    choose(&at_a, "pages", "versions");
-    at_a.until(|own| has(own, "Island Pack 2 is available")).await;
-    press(&at_a, "Update");
-    at_a.until(is_asked).await;
-    sure(&at_a);
-    at_a.until(|own| has(own, "Installed: Island Pack 2")).await;
     let second = || assert_eq!((mods(), read("config/a.txt")), (vec!["mine.jar".into(), "second.jar".into()], "2".into()));
-    at_a.until(|own| has(own, "Reinstall Island Pack 2")).await;
+    press_ready(&mut at_a, "packs.changeVersion").await;
+    release(&mut at_a, "release2").await;
+    at_a.until(|own| has(own, "Mods you added yourself stay.")).await;
+    press_ready(&mut at_a, "sure").await;
+    at_a.until(|own| has(own, "Island Pack v2 installed")).await;
     second();
     assert!(!is_there("config/only 1.txt") && is_there("config/only 2.txt") && read("server.properties").contains("difficulty=easy"));
 
     // One that isn't what it should be changes nothing
-    at_a.act("PaperToggle", |own| own["key"] == "early", "onChange", true.into());
-    at_a.until(|own| own.all("PaperSelectMenu").iter().any(|own| own.to_string().contains("release3"))).await;
-    version(&mut at_a, "release3").await;
-    press(&at_a, "Switch to Island Pack 3");
-    at_a.until(is_asked).await;
-    sure(&at_a);
+    press_ready(&mut at_a, "packs.changeVersion").await;
+    release(&mut at_a, "release3").await;
+    press_ready(&mut at_a, "sure").await;
     at_a.until(|own| has(own, "isn't the file it should be")).await;
     second();
     assert_eq!(settings()["settings"]["modpack"]["versionId"], "release2");
+    press_ready(&mut at_a, "cancel").await;
+    at_a.until(|own| own.all("PaperModal").is_empty()).await;
 
-    // Other software goes without the pack, not without what someone added
-    at_a.until(|own| own.all("PaperSelector").iter().any(|own| own["key"] == "software")).await;
-    software(&at_a, "fabric");
-    version(&mut at_a, "1.21.4").await;
-    press_soon(&mut at_a, "Switch to Fabric 1.21.4").await;
-    at_a.until(|own| has(own, "Island Pack and its mods are removed")).await;
-    sure(&at_a);
-    at_a.until(|own| has(own, "Installed: Fabric 1.21.4")).await;
-    assert_eq!((mods(), read("server.jar")), (vec!["mine.jar".into()], "0.17.0".into()));
+    // It goes without what someone added, and what it ran on stays
+    press_ready(&mut at_a, "common.remove").await;
+    at_a.until(|own| has(own, "Remove modpack")).await;
+    press_ready(&mut at_a, "sure").await;
+    at_a.until(|own| !has(own, "Installed Modpack")).await;
+    assert_eq!((mods(), read("server.jar")), (vec!["mine.jar".into()], "0.16.9".into()));
     assert!(settings()["settings"]["modpack"].is_null() && !is_there("config/only 2.txt") && !is_there(".modpack"));
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
@@ -1320,9 +1354,9 @@ async fn players_get_a_resource_pack_from_a_link_or_the_library_once_the_server_
         let all = fs::read_to_string(b.server.join("server.properties")).unwrap();
         all.lines().find_map(|line| line.strip_prefix(&format!("{id}=")).map(String::from))
     };
-    let row = |window: &Window, name: &str| window.all("PaperListItem").into_iter().find(|own| own["children"] == *name);
-    let sure = |window: &Window| window.act("PaperButton", |button| button["key"] == "sure", "onClick", Value::Null);
-
+    // The card of the one it has is the only one with a button on it
+    let current = |window: &Window| window.all("PaperMediaCard").into_iter().find(|own| !own["footerRight"].as_array().unwrap().is_empty());
+    let is_named = |window: &Window, name: &str| current(window).is_some_and(|own| own["title"] == name);
     let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
     pair(&mut at_a, &mut at_b, &b.computer).await;
     at_a.open();
@@ -1330,26 +1364,19 @@ async fn players_get_a_resource_pack_from_a_link_or_the_library_once_the_server_
     press_soon(&mut at_a, "Start").await;
     press_soon(&mut at_a, "Accept & Start").await;
     at_a.until(|own| has(own, "0 / 20")).await;
-    choose(&at_a, "pages", "plugin");
+    choose(&at_a, "pages", "resourcepack");
     let link = async |window: &mut Window, url: &str| {
+        window.until(|own| own.all("PaperInput").iter().any(|own| own["key"] == "url")).await;
         window.act("PaperInput", |own| own["key"] == "url", "onInput", url.into());
-        window.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "sure" && own["disabled"] != true)).await;
-        sure(window);
+        press_ready(window, "link").await;
     };
-    press_soon(&mut at_a, "Add").await;
-    at_a.until(|own| !own.all("PaperChip").is_empty()).await;
-    at_a.act("PaperChip", |own| own["children"].to_string().contains("Resource Pack"), "onClick", Value::Null);
-    press_soon(&mut at_a, "Use a Link").await;
-    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["key"] == "url")).await;
     link(&mut at_a, &format!("{library}/other.zip")).await;
     at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("There's no resource pack"))).await;
     at_a.toasts.clear();
     link(&mut at_a, &format!("{library}/My%20Own.zip")).await;
-    at_a.until(|own| own.all("PaperModal").is_empty()).await;
-    press(&at_a, "Add-ons");
 
     // It writes this file while it runs, so that's done once it has stopped
-    at_a.until(|own| row(own, "My Own").is_some() && has(own, "Your changes take effect when the server restarts")).await;
+    at_a.until(|own| is_named(own, "Custom resource pack")).await;
     assert_eq!(set("resource-pack"), None);
     choose(&at_a, "pages", "overview");
     press_soon(&mut at_a, "Stop").await;
@@ -1357,28 +1384,26 @@ async fn players_get_a_resource_pack_from_a_link_or_the_library_once_the_server_
     assert_eq!(set("resource-pack-sha1"), Some(own_sum));
 
     // There's only one, and nothing else comes with it
-    choose(&at_a, "pages", "plugin");
-    press_soon(&mut at_a, "Add").await;
-    at_a.until(|own| !own.all("PaperChip").is_empty()).await;
-    at_a.act("PaperChip", |own| own["children"].to_string().contains("Resource Pack"), "onClick", Value::Null);
+    choose(&at_a, "pages", "resourcepack");
     show_soon(&mut at_a, "Clear Sky").await;
-    at_a.until(|own| has(own, "Replaces My Own") && own.all("PaperButton").iter().any(|own| own["key"] == "sure" && own["disabled"] != true)).await;
-    sure(&at_a);
+    press_ready(&mut at_a, "sure").await;
     soon(|| set("resource-pack") == Some(format!("{library}/files/sky.zip"))).await;
     assert_eq!(set("resource-pack-sha1"), Some(sky_sum));
-    press(&at_a, "Add-ons");
-    at_a.until(|own| row(own, "Clear Sky").is_some_and(|own| own["description"] == "1.0") && row(own, "My Own").is_none()).await;
+    at_a.until(|own| is_named(own, "Clear Sky") && current(own).unwrap()["subtitle"].as_str().unwrap().contains("v1.0")).await;
 
     // One in a file can't be had by players
+    choose(&at_a, "pages", "datapack");
+    at_a.until(|own| is_ready(own, "upload")).await;
     let offered = serde_json::to_value(at_a.offer(&[("sky.zip", &mine.join("sky.zip"))], &[])).unwrap();
-    at_a.act("PaperButton", |own| own["key"] == "upload addons", "onClick", offered);
+    at_a.act("PaperButton", |own| own["key"] == "upload", "onClick", offered);
     at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("sky.zip is a resource pack"))).await;
 
-    let own = row(&at_a, "Clear Sky").unwrap();
-    at_a.act("PaperListItem", |other| *other == own, "onClick", Value::Null);
-    press_soon(&mut at_a, "Remove").await;
-    at_a.until(|own| has(own, "Remove Clear Sky?")).await;
-    sure(&at_a);
-    at_a.until(|own| row(own, "Clear Sky").is_none()).await;
+    choose(&at_a, "pages", "resourcepack");
+    at_a.until(|own| is_named(own, "Clear Sky")).await;
+    let remove = current(&at_a).unwrap()["footerRight"][0]["PaperButton"]["key"].as_str().unwrap().to_string();
+    press_ready(&mut at_a, &remove).await;
+    at_a.until(|own| has(own, "Stop offering Clear Sky to players?")).await;
+    press_ready(&mut at_a, "sure").await;
+    at_a.until(|own| current(own).is_none()).await;
     assert_eq!((set("resource-pack"), set("resource-pack-sha1")), (Some(String::new()), Some(String::new())));
 }

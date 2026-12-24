@@ -12,7 +12,7 @@ use crate::{
     WORDS,
     list::Schedule,
     server::ROUTINE,
-    window::{Act, Computer, Dialog, Notice, Page, Window, find, icon, row},
+    window::{Act, Computer, Dialog, Notice, Window, find, icon, row},
     words::{Backing, BackingStep, Look, Place, Seen, Server, To},
 };
 
@@ -95,7 +95,7 @@ impl Window {
         Some(percent.map_or_else(|| format!("{step}…"), |percent| format!("{step} {percent}%")))
     }
 
-    fn done(&self, notice: &Notice, versions: Option<&Versions>) -> PaperQuote {
+    fn done(&self, notice: &Notice, versions: Option<&Versions>) -> Option<PaperQuote> {
         let (title, message) = match notice {
             Notice::BackedUp => {
                 let last = versions.and_then(|own| own.all.first()).map(|own| self.how_big(&own.info)).unwrap_or_default();
@@ -106,10 +106,11 @@ impl Window {
             Notice::KeptAt(place, again) => {
                 let words = if *again { "backups.locationChanged" } else { "backups.locationChosen" };
                 let message = WORDS.get(&self.lang, &format!("{words}.message"), &[("location", place)]);
-                return self.success(self.say(&format!("{words}.title")), message);
+                return Some(self.success(self.say(&format!("{words}.title")), message));
             }
+            _ => return None,
         };
-        self.success(self.say(title), message)
+        Some(self.success(self.say(title), message))
     }
 
     fn success(&self, title: String, message: String) -> PaperQuote {
@@ -170,7 +171,7 @@ impl Window {
             Some(Seen::Backups(versions)) => Some(versions),
             _ => None,
         };
-        children.extend(self.notice.iter().map(|own| self.done(own, versions).into()));
+        children.extend(self.notice.iter().filter_map(|own| self.done(own, versions)).map(Node::from));
         let schedule = server.schedule.as_ref();
         let (every_hours, keep) = schedule.map_or(OFTEN, |own| (own.every_hours, own.keep));
         let own = Routine { places: &computer.state.keeps, at: &at, every_hours, keep };
@@ -298,97 +299,108 @@ impl Window {
         all.iter().find(|own| key(&own.place, &own.info.id) == self.draft.backup).or(all.first()).copied()
     }
 
-    /// The server that was backed up last is the one it's to be like, until someone chooses.
-    pub fn choose_last_backup(&mut self, computers: &[Computer]) {
-        if self.page != Page::FromBackup || self.chosen_backup(computers).is_some() {
-            return;
-        }
-        let Some((_, versions)) = self.found(computers) else { return };
-        let last = servers(&versions.all).into_iter().max_by_key(|(_, all)| all[0].info.made);
-        if let Some(of) = last.map(|(of, _)| of.to_string()) {
-            self.choose_backed_up(computers, of);
-        }
-    }
-
     /// Chooses the server that a new one is to be like.
     pub fn choose_backed_up(&mut self, computers: &[Computer], of: String) {
         (self.draft.of, self.draft.backup) = (of, String::new());
         self.draft.name = self.chosen_backup(computers).and_then(|own| own.info.name.clone()).unwrap_or_default();
     }
 
-    pub fn adopting(&self, computers: &[Computer]) -> Node {
-        let title = PaperText { preset: PaperTextPreset::Title, children: self.say("fromBackup.title"), ..Default::default() };
-        let mut children = nodes![row(PaperSpacing::Half, nodes![self.back(), title])];
-        children.extend(self.computers(computers));
+    /// The one that the dialog makes is shown once it's there, or can't be.
+    pub fn adopted(&mut self, computers: &[Computer]) {
+        let id = self.draft.key();
+        if self.dialog == Some(Dialog::FromBackup) && find(computers, &id).is_some_and(|(_, server)| server.is_set_up || server.setup.is_some()) {
+            self.open(computers, id);
+        }
+    }
+
+    /// Makes a new server from a backup.
+    pub fn backup_dialog(&self, computers: &[Computer]) -> Node {
+        let new = find(computers, &self.draft.key()).map(|(_, server)| server);
+        let restoring = self.waits || new.is_some();
+        let mut children: Vec<Node> = self.computers(computers, restoring).into_iter().collect();
         let away = computers.iter().find(|own| own.info.id == self.draft.computer).and_then(|own| self.away(own));
         let is_away = away.is_some();
         children.extend(away);
-        let Some((computer, versions)) = self.found(computers) else {
-            let looking = PaperLoader { loader_status: LoaderStatus::Indeterminate, label: self.say("backups.looking"), ..Default::default() };
-            children.extend((!is_away).then(|| looking.into()));
-            return PaperPage { key: "from backup".into(), children, ..Default::default() }.into();
+        match self.found(computers) {
+            Some((computer, versions)) => children.extend(self.to_restore(computers, computer, versions, restoring)),
+            None if is_away => {}
+            None => {
+                let words = self.say("fromBackup.looking");
+                children.extend(nodes![PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: words, ..Default::default() }]);
+            }
+        }
+        let words = match new.and_then(|server| self.doing(server)) {
+            Some(words) => words,
+            None if restoring => self.say("fromBackup.restoring"),
+            None => self.say("backups.restore"),
         };
-        children.extend(self.unread(computer, versions));
+        let cancel = PaperButton {
+            variant: PaperButtonVariant::Text,
+            on_click: Action::new(Act::CloseDialog),
+            children: nodes![self.say(if restoring { "common.close" } else { "common.cancel" })],
+            ..Default::default()
+        };
+        let sure = PaperButton {
+            key: "sure".into(),
+            disabled: restoring || is_away || self.chosen_backup(computers).is_none() || self.draft.name.trim().is_empty(),
+            on_click: Action::new(Act::Adopt),
+            children: nodes![words],
+            ..Default::default()
+        };
+        let children = nodes![PaperFlex { gap: PaperSpacing::Full, children, ..Default::default() }];
+        Self::modal(self.say("fromBackup.title"), ModalSize::Medium, children, nodes![cancel, sure])
+    }
+
+    /// The servers that there are backups of, and which one of those it's to be.
+    fn to_restore(&self, computers: &[Computer], computer: &Computer, versions: &Versions, restoring: bool) -> Vec<Node> {
+        let mut children = self.unread(computer, versions);
         let all = servers(&versions.all);
         if all.is_empty() {
-            children.extend(nodes![PaperEmptyState {
-                icon: "backup".into(),
-                title: self.say("fromBackup.none"),
-                description: self.say("fromBackup.aboutNone"),
-                ..Default::default()
-            }]);
-            return PaperPage { key: "from backup".into(), children, ..Default::default() }.into();
+            if children.is_empty() {
+                children.extend(nodes![PaperEmptyState {
+                    icon: "backup".into(),
+                    title: self.say("fromBackup.none"),
+                    description: self.say("fromBackup.aboutNone"),
+                    ..Default::default()
+                }]);
+            }
+            return children;
         }
         let mut servers: Vec<_> = all.iter().collect();
         servers.sort_by_key(|(_, all)| std::cmp::Reverse(all[0].info.made));
-        let items = servers.into_iter().map(|(target, all)| {
+        let rows = servers.into_iter().map(|(target, all)| {
             let info = &all[0].info;
-            let computer = info.computer.clone().filter(|_| computers.len() > 1 || info.computer.as_ref() != Some(&computer.info.name));
-            PaperSelectorItem {
-                value: target.to_string(),
-                icon: nodes![icon("dns")],
-                description: [computer, Some(when(info.made))].into_iter().flatten().collect::<Vec<_>>().join(" · "),
-                children: info.name.clone().unwrap_or_else(|| target.to_string()),
-                ..Default::default()
-            }
-            .into()
+            let description = [info.computer.clone(), Some(when(info.made))].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            let name = info.name.clone().unwrap_or_else(|| target.to_string());
+            PaperListItem { value: target.to_string(), icon: "dns".into(), description, disabled: restoring, children: name, ..Default::default() }.into()
         });
-        let of = PaperSelector {
+        children.extend(nodes![PaperList {
             key: "server".into(),
-            direction: Direction::Vertical,
+            standalone: true,
             value: self.draft.of.clone(),
             on_value_change: Action::new(Act::Of),
-            children: items.collect(),
+            children: rows.collect(),
+            ..Default::default()
+        }]);
+        let (Some(chosen), Some(all)) = (self.chosen_backup(computers), all.get(self.draft.of.as_str())) else { return children };
+        let place = |id: &str| computer.state.keeps.iter().find(|own| own.id == id).map(|own| own.name.clone()).unwrap_or_default();
+        let item = |own: &&Version| {
+            let description = [size(&self.lang, own.info.size), place(&own.place)].join(" · ");
+            PaperSelectMenuItem { value: key(&own.place, &own.info.id), description, children: when(own.info.made), ..Default::default() }.into()
         };
-        children.extend(nodes![self.field("fromBackup.server", of)]);
-        let chosen = self.chosen_backup(computers);
-        if let (Some(chosen), Some(all)) = (chosen, all.get(self.draft.of.as_str())) {
-            let name = |place: &str| computer.state.keeps.iter().find(|own| own.id == place).map(|own| own.name.clone()).unwrap_or_default();
-            let item = |own: &&Version| {
-                let words = [when(own.info.made), size(&self.lang, own.info.size), name(&own.place)].join(" · ");
-                PaperSelectMenuItem { value: key(&own.place, &own.info.id), children: words, ..Default::default() }.into()
-            };
-            children.extend(nodes![
-                PaperSelectMenu {
-                    key: "backup".into(),
-                    label: self.say("fromBackup.backup"),
-                    value: key(&chosen.place, &chosen.info.id),
-                    full_width: true,
-                    on_value_change: Action::new(Act::Which),
-                    children: all.iter().map(item).collect(),
-                    ..Default::default()
-                },
-                self.name_input()
-            ]);
-        }
-        let button = PaperButton {
-            key: "adopt".into(),
-            disabled: is_away || chosen.is_none() || self.draft.name.trim().is_empty(),
-            on_click: Action::new(Act::Adopt),
-            children: nodes![self.say("backups.restore")],
+        let backup = PaperSelectMenu {
+            key: "backup".into(),
+            label: self.say("fromBackup.backup"),
+            value: key(&chosen.place, &chosen.info.id),
+            disabled: restoring,
+            full_width: true,
+            on_value_change: Action::new(Act::Which),
+            children: all.iter().map(item).collect(),
             ..Default::default()
         };
-        children.extend(nodes![PaperFlex { justify: Justify::End, ..row(PaperSpacing::Half, nodes![button]) }]);
-        PaperPage { key: "from backup".into(), children, ..Default::default() }.into()
+        let note = self.say("fromBackup.note");
+        let note = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: note, ..Default::default() };
+        children.extend(nodes![backup, PaperInput { on_submit: Action::new(Act::Adopt), ..self.name_input(restoring) }, note]);
+        children
     }
 }

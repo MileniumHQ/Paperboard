@@ -2362,6 +2362,7 @@ dependencies = [
  "paper",
  "pictures",
  "serde",
+ "pulldown-cmark",
  "serde_json",
  "sysinfo",
  "tempfile",

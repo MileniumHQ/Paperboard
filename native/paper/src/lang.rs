@@ -70,6 +70,11 @@ pub fn date(time: u64) -> String {
     format!("{WHEN}!{time}{WHEN_ENDS}")
 }
 
+/// Only the day of that, such as "Dec 11, 2026".
+pub fn date_only(time: u64) -> String {
+    format!("{WHEN}%{time}{WHEN_ENDS}")
+}
+
 /// The same the way logs have it, such as "Dec 11, 2026 · 16:05".
 pub fn stamp(time: u64) -> String {
     format!("{WHEN}#{time}{WHEN_ENDS}")
@@ -115,20 +120,56 @@ pub fn grouped(lang: &str, number: u64) -> String {
     out
 }
 
+/// A number that needn't be exact, such as "12.3K", as browsers write it.
+pub fn compact(lang: &str, number: u64) -> String {
+    let (mut own, mut unit) = (number as f64, 0);
+    // One that would be written as 1000 is one of the next
+    while own >= if unit == 0 { 1000. } else { 999.95 } && unit < 3 {
+        (own, unit) = (own / 1000., unit + 1);
+    }
+    // Spanish has no word for thousands of millions
+    if unit == 3 && lang.starts_with("es") {
+        (own, unit) = (own * 1000., 2);
+    }
+    let units = match lang.split(['-', '_']).next() {
+        Some("es") => ["", if number < 9950 { "\u{a0}K" } else { "\u{a0}k" }, "\u{a0}M", ""],
+        Some("fr") => ["", "\u{a0}k", "\u{a0}M", "\u{a0}G"],
+        _ => ["", "K", "M", "B"],
+    };
+    // A half goes up, even if it isn't quite one to a computer
+    let own = format!("{:.1}", own + 1e-9);
+    decimal(lang, own.strip_suffix(".0").unwrap_or(&own)) + units[unit]
+}
+
+const UNITS: [&str; 4] = ["kb", "mb", "gb", "tb"];
+
+/// So much of a unit, with what comes after its point only when it's small.
+fn amount(lang: &str, own: f64) -> String {
+    let own = if own < 9.95 { format!("{own:.1}") } else { format!("{own:.0}") };
+    decimal(lang, own.strip_suffix(".0").unwrap_or(&own))
+}
+
+/// How much of a download is here, such as "5.6 / 6 GB".
+pub fn progress(lang: &str, bytes: u64, of: u64) -> String {
+    let (mut unit, mut by) = (0, 1024.);
+    while unit < UNITS.len() - 1 && of as f64 >= by * 1024. {
+        (unit, by) = (unit + 1, by * 1024.);
+    }
+    let [bytes, of] = [bytes.min(of), of].map(|own| amount(lang, own as f64 / by));
+    WORDS.get(lang, &format!("sizes.{}", UNITS[unit]), &[("amount", &format!("{bytes} / {of}"))])
+}
+
 /// A number of bytes, such as "4.2 MB".
 pub fn size(lang: &str, bytes: u64) -> String {
-    let units = ["kb", "mb", "gb", "tb"];
-    let (mut amount, mut unit) = (bytes as f64 / 1024., 0);
+    let (mut own, mut unit) = (bytes as f64 / 1024., 0);
     // One that would be written as 1024 is one of the next
-    while amount >= 1023.5 && unit < units.len() - 1 {
-        (amount, unit) = (amount / 1024., unit + 1);
+    while own >= 1023.5 && unit < UNITS.len() - 1 {
+        (own, unit) = (own / 1024., unit + 1);
     }
     if bytes < 1024 {
         return WORDS.get(lang, "sizes.bytes", &[("count", &bytes)]);
     }
-    let amount = if amount < 9.95 { format!("{amount:.1}") } else { format!("{amount:.0}") };
-    let amount = decimal(lang, amount.strip_suffix(".0").unwrap_or(&amount));
-    WORDS.get(lang, &format!("sizes.{}", units[unit]), &[("amount", &amount)])
+    WORDS.get(lang, &format!("sizes.{}", UNITS[unit]), &[("amount", &amount(lang, own))])
 }
 
 fn without_comments(text: &str) -> String {
@@ -157,6 +198,15 @@ mod tests {
         assert_eq!(sizes, ["0 bytes", "1 byte", "1023 bytes", "1 KB", "1.5 KB", "10 MB", "1 MB"]);
         assert_eq!(size("fr-CA", 1536), "1,5\u{a0}Ko");
         assert_eq!([999, 1000, 1234567].map(|number| grouped("en", number)), ["999", "1,000", "1,234,567"]);
+    }
+
+    #[test]
+    fn large_numbers_are_short() {
+        let all = [999, 1000, 1240, 9950, 12_345, 123_456, 999_950, 2_147_483_648].map(|own| ["en", "es-419", "fr-CA"].map(|lang| compact(lang, own)));
+        assert_eq!(all.each_ref().map(|own| own[0].as_str()), ["999", "1K", "1.2K", "10K", "12.3K", "123.5K", "1M", "2.1B"]);
+        let of = |place: usize| all.each_ref().map(|own| own[place].replace('\u{a0}', " "));
+        assert_eq!(of(1), ["999", "1 K", "1.2 K", "10 k", "12.3 k", "123.5 k", "1 M", "2147.5 M"]);
+        assert_eq!(of(2), ["999", "1 k", "1,2 k", "10 k", "12,3 k", "123,5 k", "1 M", "2,1 G"]);
     }
 
     #[test]

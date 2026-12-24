@@ -147,10 +147,14 @@ pub enum Setup {
         step: Step,
         /// Out of 100, when that's known.
         share: Option<u8>,
+        /// How many bytes all of a download has.
+        of: Option<u64>,
     },
     Failed {
         /// Or else it couldn't start.
         installing: bool,
+        /// How far it got.
+        step: Step,
         /// In the language of whoever wanted it.
         why: String,
     },
@@ -166,6 +170,8 @@ pub enum Step {
     Software,
     Java {
         version: u32,
+        /// All of it is, and it's being unpacked.
+        here: bool,
     },
     /// The software's own installer runs.
     Installing,
@@ -316,7 +322,7 @@ pub enum Look {
     Logs {
         server: String,
     },
-    /// The add-ons it has. What's wrong is said in `lang`, here and for the next two.
+    /// The add-ons it has. What's wrong is said in `lang`, here and for the next three.
     Addons {
         server: String,
         lang: String,
@@ -326,13 +332,19 @@ pub enum Look {
         server: String,
         kind: String,
         typed: String,
-        many: u32,
         lang: String,
     },
     /// One of the library's.
     Project {
         server: String,
-        wanted: Wanted,
+        kind: String,
+        project: String,
+        lang: String,
+    },
+    /// What comes along with the first of these. The others are wanted beside it.
+    Plan {
+        server: String,
+        wanted: Vec<Wanted>,
         lang: String,
     },
     /// Its backups. What's wrong with a place is said in `lang`.
@@ -367,6 +379,7 @@ impl Look {
             | Self::Addons { server, .. }
             | Self::Library { server, .. }
             | Self::Project { server, .. }
+            | Self::Plan { server, .. }
             | Self::Backups { server, .. } => server,
             Self::AllBackups { .. } => "",
         }
@@ -408,10 +421,10 @@ pub enum Seen {
     Addons(Shelf),
     Library {
         all: Vec<Offer>,
-        more: bool,
         trouble: Option<String>,
     },
     Project(Result<Box<Project>, String>),
+    Plan(Result<Plan, String>),
     Backups(Versions),
 }
 
@@ -441,10 +454,10 @@ pub struct Shelf {
     pub trouble: Option<String>,
     /// Why the library doesn't say more about them.
     pub unsure: Option<String>,
-    /// These are on their way, by their project.
-    pub going: Vec<String>,
-    /// It has to start again for some that changed.
-    pub restart: bool,
+    /// The world that some are in is there. Or else the server makes it at its next start.
+    pub made: bool,
+    /// How many files came in its modpack.
+    pub packed: usize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -455,10 +468,12 @@ pub struct Addon {
     pub file: String,
     pub name: String,
     pub version: String,
-    /// It's no file that can be one.
-    pub damaged: bool,
-    /// It came in the server's modpack.
-    pub packed: bool,
+    /// It's a folder instead of a file.
+    pub folder: bool,
+    /// Why it's no file that can be one.
+    pub damaged: Option<String>,
+    /// What the file has to be is known, so that it can be checked.
+    pub sure: bool,
     /// What the library knows of it, if it has it.
     pub known: Option<Known>,
 }
@@ -469,10 +484,10 @@ pub struct Addon {
 pub struct Known {
     pub offer: Offer,
     pub version: String,
-    /// The versions of the game it's for, when the server's isn't one of them.
-    pub only_for: Vec<String>,
-    /// A newer one that fits: its ID and what it's called.
-    pub update: Option<(String, String)>,
+    /// The ID of one that fits better.
+    pub update: Option<String>,
+    /// None fits the server. These are the versions of the game that the newest is for.
+    pub stranded: Option<Vec<String>>,
 }
 
 /// Something that a library has.
@@ -483,7 +498,6 @@ pub struct Offer {
     pub project: String,
     pub name: String,
     pub about: String,
-    pub by: String,
     /// Where it is, or once a window hears of it, the picture's name.
     pub icon: String,
     pub downloads: u64,
@@ -493,27 +507,74 @@ pub struct Offer {
 #[serde(default, rename_all = "camelCase")]
 pub struct Project {
     pub offer: Offer,
+    /// All that its page says, as Markdown, and the names of the pictures in it, by where they are.
+    pub body: String,
+    pub pictures: BTreeMap<String, String>,
     pub license: String,
     /// Its page there.
     pub link: String,
-    /// The one that fits the server, unless there's none.
-    pub release: Option<Release>,
-    /// What comes with it.
-    pub needs: Vec<Offer>,
-    /// What it works with, that fits too.
-    pub likes: Vec<Offer>,
-    /// What the server has that it doesn't work with, by name.
-    pub clashes: Vec<String>,
-    /// Why it can't be had.
-    pub trouble: Option<String>,
+    pub follows: u64,
+    /// In milliseconds since 1970.
+    pub updated: i64,
+    /// The software it's for.
+    pub loaders: Vec<String>,
+    /// Those that fit the server, the best first.
+    pub releases: Vec<Release>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Release {
     pub id: String,
     pub version: String,
-    /// In milliseconds since 1970.
-    pub made: i64,
+}
+
+/// What installing something comes down to.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Plan {
+    /// What it can't do without, and doesn't have yet.
+    pub needs: Vec<Part>,
+    /// What it works with.
+    pub likes: Vec<Part>,
+    /// What those need, by name.
+    pub brings: Vec<String>,
+    /// What it doesn't work with, by name.
+    pub clashes: Vec<String>,
+    /// Why it can't be had.
+    pub trouble: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Part {
+    pub project: String,
+    pub name: String,
+    /// The one that fits, unless there's none.
+    pub version: Option<String>,
+    /// Those of the game that this is for.
+    pub games: Vec<String>,
+}
+
+/// How updating all of a kind went.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Updated {
+    /// How many were looked at, and how many of them are other ones now.
+    pub all: usize,
+    pub done: usize,
+    /// None fits these: the file, its name, and the versions of the game that the newest is for.
+    pub stranded: Vec<(String, String, Vec<String>)>,
+    /// Why not, by name.
+    pub failed: Vec<(String, String)>,
+    /// The library doesn't know these, by name.
+    pub unknown: Vec<String>,
+}
+
+impl Updated {
+    /// There's no more to say of any of them.
+    pub fn is_whole(&self) -> bool {
+        self.stranded.is_empty() && self.failed.is_empty() && self.unknown.is_empty()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -529,19 +590,26 @@ pub struct Wanted {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Errand {
+    /// Reads them again, and asks the library again about what it didn't answer.
+    Again,
     /// Out of the library, with all they need. Each takes the place of the one that's there.
     Get(Vec<Wanted>),
     Remove {
         kind: String,
-        file: String,
+        files: Vec<String>,
     },
+    /// Every plugin and mod, whichever software they're for.
+    RemoveAll,
+    /// Gets the best ones there are of all of this kind. Answers with `Updated`.
+    Update(String),
     /// Something that players get from there.
     Link {
         kind: String,
         url: String,
     },
-    /// Files that a window offers, on this computer.
+    /// Files that a window offers, on this computer. Answers with what they're called.
     Add {
+        kind: String,
         computer: String,
         view: u64,
         what: FilesOffered,
@@ -630,11 +698,10 @@ pub struct Change {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum To {
-    /// Makes this server, which is on no computer yet, and sets it up.
+    /// Makes this server, which is on no computer yet.
     Create {
         name: String,
         game: String,
-        choice: Choice,
     },
     /// Sets up one that isn't, or tries again.
     SetUp(Choice),

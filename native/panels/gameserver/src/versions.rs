@@ -3,128 +3,169 @@ use paper::*;
 
 use crate::{
     WORDS,
-    setup::{Catalog, called},
-    window::{Act, Art, Computer, Dialog, Window, icon, row},
+    catalog::Catalog,
+    setup::{called, software_of},
+    window::{Act, Computer, Dialog, Window, find, icon, row},
     words::{Choice, Server, Setup, Status, To},
 };
 
-/// What a dialog has: its title, what it says, and the button that does it.
-type Asks = (String, Vec<Node>, &'static str, PaperButtonVariant, Act);
+/// Whether both come down to the same version of the same software.
+fn is_same(own: &Choice, other: &Choice) -> bool {
+    (&own.software, &own.version) == (&other.software, &other.version)
+}
 
 impl Window {
-    pub fn versions_page(&self, id: &str, computer: &Computer, server: &Server, art: &Art, catalog: &Catalog) -> Node {
-        let facts = &server.facts;
-        let words = match &server.choice.pack {
-            Some(_) => "packs.installed",
-            None if facts.build.is_empty() => "versions.installed",
-            None => "versions.installedBuild",
-        };
-        let (pack, release) = called(server, &server.choice);
-        let subtitle = WORDS.get(
-            &self.lang,
-            words,
-            &[("software", &facts.software), ("version", &facts.version), ("build", &facts.build), ("name", &pack), ("release", &release)],
-        );
-        let mut children = nodes![PaperPageHeader { icon: "deployed_code".into(), title: self.say("versions.title"), subtitle, ..Default::default() }];
-        let away = computer.away.is_some();
+    pub fn versions_page(&self, computer: &Computer, server: &Server, catalog: &Catalog) -> Node {
+        let mut children = nodes![PaperPageHeader { icon: "deployed_code".into(), title: self.say("versions.title"), ..Default::default() }];
         children.extend(self.away(computer));
-        children.extend(self.setup(id, server, away));
-        if !matches!(server.setup, Some(Setup::Going { .. })) {
-            let stopped = server.live.status == Status::Offline;
-            if !stopped && !away {
-                children.extend(nodes![self.stop_first(id, server)]);
-            }
-            children.extend(self.newer(id, server, catalog, stopped && !away));
-            children.extend(self.form(art, catalog));
-            children.extend(nodes![self.change_button(server, catalog, stopped && !away)]);
+        if let Some(title) = server.trouble.clone() {
+            children.extend(nodes![PaperError { title, ..Default::default() }]);
         }
+        let title = |words: &str| PaperText { size: Some(3), weight: Some(700), children: self.say(words), ..Default::default() };
+        let all = Self::game(server).and_then(|game| game.runs).map(|runs| runs.software()).unwrap_or_default();
+        let software = PaperSelector {
+            key: "software".into(),
+            direction: Direction::Horizontal,
+            value: self.draft.software.clone(),
+            on_value_change: Action::new(Act::Software),
+            children: all.iter().map(|own| PaperSelectorItem { value: own.id.into(), children: own.name.into(), ..Default::default() }.into()).collect(),
+        };
+        let installed = WORDS.get(&self.lang, "versions.installedValue", &[("software", &server.facts.software), ("version", &server.facts.version)]);
+        let installed = WORDS.get(&self.lang, "versions.installedLabel", &[("value", &installed)]);
+        let installed = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: installed, ..Default::default() };
+        let top =
+            PaperFlex { justify: Justify::SpaceBetween, wrap: true, ..row(PaperSpacing::Onefourth, nodes![title("versions.minecraftVersion"), installed]) };
+        let card = |key: &str, children: Vec<Node>| PaperCard {
+            key: key.into(),
+            padding: Some(PaperSpacing::Full),
+            gap: PaperSpacing::Half,
+            children,
+            ..Default::default()
+        };
+        children.extend(nodes![
+            card("software card", nodes![title("versions.serverSoftware"), software]),
+            card("version card", nodes![top, self.picker(catalog, false)]),
+            PaperFlex { justify: Justify::End, ..row(PaperSpacing::Half, nodes![self.switch_button(computer, server, catalog)]) }
+        ]);
         PaperPage { key: "versions".into(), children, ..Default::default() }.into()
     }
 
-    /// That there's a newer version of the modpack it has.
-    fn newer(&self, id: &str, server: &Server, catalog: &Catalog, ready: bool) -> Option<Node> {
-        let choice = catalog.newer(&self.draft, &server.choice)?;
-        let (name, version) = called(server, choice);
-        let button = PaperButton {
-            key: "update".into(),
-            size: ControlSize::Small,
-            disabled: !ready,
-            on_click: Action::new(Act::Ask(Dialog::Change { server: id.into(), choice: choice.clone() })),
-            children: nodes![icon("upgrade"), self.say("addons.update")],
-            ..Default::default()
+    fn switch_button(&self, computer: &Computer, server: &Server, catalog: &Catalog) -> PaperButton {
+        let chosen = self.draft.chosen(catalog);
+        let switching = matches!(server.setup, Some(Setup::Going { .. }));
+        let is_here = chosen.as_ref().is_none_or(|own| is_same(own, &server.choice));
+        let words = match &chosen {
+            _ if switching => self.say("versions.switching"),
+            Some(choice) if !is_here => {
+                let (software, version) = called(server, choice);
+                WORDS.get(&self.lang, "versions.switchTo", &[("software", &software), ("version", &version)])
+            }
+            Some(_) => self.say("versions.installed"),
+            None => {
+                let software = software_of(server, &self.draft.software).map_or("", |own| own.name);
+                WORDS.get(&self.lang, "versions.switchTo", &[("software", &software), ("version", &"")])
+            }
         };
-        let words = WORDS.get(&self.lang, "packs.newer", &[("name", &name), ("version", &version)]);
-        let row = PaperFlex { justify: Justify::SpaceBetween, wrap: true, ..row(PaperSpacing::Half, nodes![words, button]) };
-        Some(PaperCard { key: "newer".into(), children: nodes![row], ..Default::default() }.into())
-    }
-
-    fn stop_first(&self, id: &str, server: &Server) -> PaperQuote {
-        let button = PaperButton {
-            key: "stop".into(),
-            size: ControlSize::Small,
-            variant: PaperButtonVariant::Danger,
-            busy: server.live.status == Status::Stopping,
-            on_click: self.stop(id, server),
-            children: nodes![icon("stop"), self.say("common.stop")],
-            ..Default::default()
-        };
-        PaperQuote {
-            icon: "info".into(),
-            title: self.say("versions.stopFirst"),
-            children: nodes![PaperFlex { padding_y: Some(PaperSpacing::Onefourth), ..row(PaperSpacing::Half, nodes![button]) }],
+        let ready = computer.away.is_none() && server.live.status == Status::Offline && !switching && server.backing.is_none();
+        PaperButton {
+            key: "change".into(),
+            variant: PaperButtonVariant::Success,
+            disabled: !ready || is_here,
+            on_click: Action::new(Act::Change),
+            children: nodes![icon(if chosen.is_some() && is_here && !switching { "check" } else { "swap_vert" }), words],
             ..Default::default()
         }
-    }
-
-    fn change_button(&self, server: &Server, catalog: &Catalog, ready: bool) -> PaperFlex {
-        let chosen = self.draft.chosen(catalog);
-        let (symbol, words) =
-            if chosen.as_ref().is_some_and(|own| own.is(&server.choice)) { ("refresh", "versions.again") } else { ("swap_vert", "versions.switchTo") };
-        let words = match &chosen {
-            Some(choice) => {
-                let (software, version) = called(server, choice);
-                WORDS.get(&self.lang, words, &[("software", &software), ("version", &version)])
-            }
-            None => self.say("versions.switchSure"),
-        };
-        let button = PaperButton {
-            key: "change".into(),
-            disabled: !ready || chosen.is_none(),
-            on_click: Action::new(Act::Change),
-            children: nodes![icon(symbol), words],
-            ..Default::default()
-        };
-        PaperFlex { justify: Justify::End, ..row(PaperSpacing::Half, nodes![button]) }
     }
 
     /// Whether to give it this.
-    pub fn change_dialog(&self, id: &str, server: &Server, choice: &Choice) -> Option<Asks> {
-        let runs = Self::game(server)?.runs?;
-        let say = |words: &str| {
-            let ((software, version), (pack, _)) = (called(server, choice), called(server, &server.choice));
-            let values: [(&str, &dyn std::fmt::Display); 5] =
-                [("software", &software), ("version", &version), ("game", &choice.version), ("from", &server.facts.version), ("pack", &pack)];
-            WORDS.get(&self.lang, words, &values)
-        };
+    pub fn change_dialog(&self, id: &str, server: &Server, choice: &Choice) -> Node {
+        let ((software, version), (pack, _)) = (called(server, choice), called(server, &server.choice));
+        let say = |words: &str| WORDS.get(&self.lang, words, &[("software", &software), ("version", &version), ("pack", &pack)]);
         let text = |words: &str| Node::from(PaperText { preset: PaperTextPreset::Body, children: say(words), ..Default::default() });
-        let act = Act::Do(id.into(), To::Change(choice.clone()));
-        if choice.is(&server.choice) {
-            let body = if choice.pack.is_some() { "packs.againBody" } else { "versions.againBody" };
-            return Some((say("versions.againTitle"), vec![text(body)], "versions.againSure", PaperButtonVariant::Primary, act));
+        let mut children = vec![text("versions.confirmBody")];
+        if server.choice.pack.is_some() {
+            children.push(text("versions.leavesPack"));
         }
-        let (title, warning) = match runs.is_older(&choice.version, &server.facts.version) {
-            true => ("versions.olderTitle", "versions.olderBody"),
-            false => ("versions.backUpTitle", "versions.backUpBody"),
+        children.extend(nodes![PaperQuote {
+            variant: Some(PaperRole::Warning),
+            icon: "warning".into(),
+            title: say("versions.backUpTitle"),
+            children: nodes![say("versions.backUpBody")]
+        }]);
+        let cancel = PaperButton { on_click: Action::new(Act::CloseDialog), children: nodes![self.say("common.cancel")], ..Default::default() };
+        let sure = PaperButton {
+            key: "sure".into(),
+            variant: PaperButtonVariant::Danger,
+            on_click: Action::new(Act::Switch(id.into(), choice.clone())),
+            children: nodes![say("versions.switchAnyway")],
+            ..Default::default()
         };
-        let quote = PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title: say(title), children: nodes![say(warning)] };
-        let has = |choice: &Choice| choice.pack.as_ref().map(|own| own.project.clone());
-        let mods = match (has(&server.choice), has(choice)) {
-            (None, None) => None,
-            (was, to) if was == to => Some("packs.updates"),
-            (_, Some(_)) => Some("packs.replaces"),
-            (Some(_), None) => Some("packs.leaves"),
-        };
-        let body = [text("versions.switchBody")].into_iter().chain(mods.map(text)).chain(nodes![quote]).collect();
-        Some((say("versions.switchTitle"), body, "versions.switchSure", PaperButtonVariant::Danger, act))
+        let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
+        Self::modal(say("versions.confirmTitle"), ModalSize::Small, children, nodes![cancel, sure])
+    }
+
+    /// How that goes. Only its failure lets one out of this.
+    pub fn switching_dialog(&self, id: &str, server: &Server, choice: &Choice) -> Node {
+        let mut children: Vec<Node> = self.steps(server, choice, false).into_iter().collect();
+        let mut footer = Vec::new();
+        if let Some(Setup::Failed { installing: true, why, .. }) = &server.setup {
+            children.extend(nodes![PaperError { title: self.say("versions.switchFailedTitle"), error: why.clone(), ..Default::default() }]);
+            footer.extend(nodes![PaperButton {
+                key: "dismiss".into(),
+                on_click: Action::new(Act::Do(id.into(), To::Stop)),
+                children: nodes![self.say("versions.dismiss")],
+                ..Default::default()
+            }]);
+        }
+        let rows = PaperFlex { gap: PaperSpacing::Half, width: Some(PaperSize::PanelSmall), children, ..Default::default() };
+        let children = nodes![PaperFlex { align: Align::Center, children: nodes![rows], ..Default::default() }];
+        PaperModal { key: "switching".into(), size: ModalSize::Medium, children, footer, ..Default::default() }.into()
+    }
+
+    /// It has this now. What it had before may be of no use to it.
+    pub fn switched_dialog(&self, id: &str, server: &Server, choice: &Choice, had: usize) -> Node {
+        let (software, version) = called(server, choice);
+        let kind = Self::mods_of(server);
+        let words = if kind.is_some() { "versions.installedBody" } else { "versions.noAddonSystem" };
+        let body = WORDS.get(&self.lang, words, &[("software", &software), ("version", &version)]);
+        let mut children = nodes![PaperText { preset: PaperTextPreset::Body, children: body, ..Default::default() }];
+        let mut footer = Vec::new();
+        if let Some(kind) = kind {
+            footer.extend(nodes![PaperButton {
+                key: "update".into(),
+                on_click: Action::new(Act::UpdateAddons(id.into(), kind.id.into())),
+                children: nodes![self.say(&format!("versions.updates.{}", kind.id))],
+                ..Default::default()
+            }]);
+        }
+        if had > 0 {
+            let title = self.say("versions.existingJarsTitle");
+            let about = WORDS.get(&self.lang, "versions.existingJars", &[("count", &had)]);
+            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title, children: nodes![about] }]);
+            footer.extend(nodes![PaperButton {
+                key: "uninstall".into(),
+                variant: PaperButtonVariant::Danger,
+                disabled: self.waits,
+                on_click: Action::new(Act::UninstallAll(id.into())),
+                children: nodes![self.say(if self.waits { "versions.removing" } else { "versions.uninstallAll" })],
+                ..Default::default()
+            }]);
+        }
+        footer.extend(nodes![PaperButton {
+            key: "done".into(),
+            on_click: Action::new(Act::CloseDialog),
+            children: nodes![self.say("versions.done")],
+            ..Default::default()
+        }]);
+        let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
+        Self::modal(self.say("versions.switchedTitle"), ModalSize::Small, children, footer)
+    }
+
+    /// What someone says to that begins with this.
+    pub fn switch(&mut self, computers: &[Computer], server: String, choice: Choice) -> Option<To> {
+        let (computer, own) = find(computers, &server)?;
+        let had = self.mods_there(computer, own);
+        self.dialog = Some(Dialog::Switching { server, choice: choice.clone(), had, begun: false });
+        Some(To::Change(choice))
     }
 }

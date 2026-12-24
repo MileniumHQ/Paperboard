@@ -13,14 +13,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WORDS,
-    addons::{self, Library},
+    addons::{self, Chosen, Shown},
+    catalog::{Catalog, Query},
     choosing::Choosing,
     console,
     files::{After, Browsing, FilesAct},
     games::{self, Game, Icon},
+    modpacks::{self, Packing},
     roster::{Filter, Roster},
-    setup::{Catalog, Draft},
-    words::{Choice, Deed, Errand, Filing, Look, NewIcon, Order, Server, Setup, Shut, State, Status, To, WantedLog, Who},
+    setup::{At, Draft},
+    words::{Choice, Deed, Filing, Look, NewIcon, Order, Server, Setup, Shut, State, Status, To, Updated, WantedLog, Who},
     worlds,
 };
 
@@ -32,21 +34,26 @@ pub enum Act {
     Show(String),
     Back,
     New,
+    /// A new server of this game.
+    Game(String),
     /// These have what was chosen for the new server as the value.
     Name,
     Computer,
     Software,
     Version,
+    /// Which versions are listed.
+    SeekVersion,
+    Releases,
     Early,
-    /// What to look for among the modpacks is the value.
-    SeekPack,
-    MorePacks,
-    /// This one, or none anymore.
-    Pack(String),
     /// Tries to look up its versions again.
     Again,
-    /// Makes it, or sets up the one that's shown.
+    /// Makes it.
     Create,
+    /// On to the next step of setting up the server that's shown.
+    Next,
+    SetUp(String, Choice),
+    /// Back to its first step.
+    OtherSetup,
     /// The one that's chosen in the menu of a server's pages is the value.
     Tab,
     GoTo(Tab),
@@ -76,18 +83,26 @@ pub enum Act {
     NewWorldIs(String),
     /// Of this server, by its name.
     DownloadWorld(String, String),
+    // These are about a server's add-ons of a kind
     /// What was picked is the value.
-    UploadAddons(String),
-    /// Looks at what there is of this kind of add-on.
-    Library(String),
-    LeaveLibrary,
-    /// What to look for is the value.
+    UploadAddons(String, String),
+    UpdateAddons(String, String),
+    ReloadAddons(String, String),
+    /// What to look for in the library is the value.
     Seek,
-    MoreOffers,
-    /// Has this one come along with what the dialog is about.
+    /// The link that players are to get something from is.
+    LinkTo,
+    Link(String, String),
+    /// Which version of what the dialog is about is.
+    Release,
+    /// Has this one come along with it, or not.
     AddonToo(String),
+    /// Does what the dialog is about.
     GetAddon,
-    Link,
+    RemoveAddon,
+    /// One of those that nothing fits, or all of them.
+    RemoveStranded(Option<String>),
+    ChangePack,
     /// In the files of the server that's shown.
     Files(FilesAct),
     /// The log that's the value.
@@ -99,6 +114,8 @@ pub enum Act {
     Send,
     /// Asks whether to give the server that's shown the software that's chosen.
     Change,
+    Switch(String, Choice),
+    UninstallAll(String),
     Menu(Menu),
     CloseMenu,
     Ask(Dialog),
@@ -141,6 +158,12 @@ pub enum Menu {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Dialog {
+    /// Which game a new server is to be of.
+    NewGame,
+    /// What it's to be called.
+    NewServer,
+    /// Or which backup it's to be made from.
+    FromBackup,
     Agree(String),
     /// There are players on it.
     Stop(String),
@@ -157,6 +180,18 @@ pub enum Dialog {
     Change {
         server: String,
         choice: Choice,
+    },
+    /// It's getting this. `begun` says that was seen, and `had` how many plugins and mods it had before.
+    Switching {
+        server: String,
+        choice: Choice,
+        had: usize,
+        begun: bool,
+    },
+    Switched {
+        server: String,
+        choice: Choice,
+        had: usize,
     },
     /// Someone new on the whitelist.
     Allow {
@@ -195,21 +230,20 @@ pub enum Dialog {
         trash: String,
         name: String,
     },
-    Addon(addons::Shown),
+    Addon(Shown),
+    InstallAddon(Chosen),
     RemoveAddon {
+        shown: Shown,
+        /// The page of it is under the dialog.
+        over: bool,
+    },
+    /// What of this kind couldn't be updated.
+    Updates {
         server: String,
         kind: String,
-        file: String,
-        name: String,
-        /// It can be had from the library again.
-        again: bool,
+        updated: Updated,
     },
-    /// Something that players get from a link.
-    Link {
-        server: String,
-        kind: String,
-        url: String,
-    },
+    Pack(Packing),
     /// For good.
     DeleteFiles {
         server: String,
@@ -247,6 +281,7 @@ pub enum Tab {
     Worlds,
     GameRules,
     Versions,
+    Modpacks,
     /// Those of this kind.
     Addons(String),
     Backups,
@@ -279,6 +314,20 @@ pub enum Notice {
     Deleted,
     /// It's kept at this place from now on, by its name. Whether there was another one.
     KeptAt(String, bool),
+    /// These add-ons of a kind are new, by name.
+    Added(String, Vec<String>),
+    /// How many there are of a kind, and how many of them are other ones now.
+    Updated(String, usize, usize),
+    /// The server reads those of this kind again.
+    Reloading(String),
+    Pack {
+        name: String,
+        version: String,
+        /// The server runs another version of the game now.
+        switched: bool,
+        /// What it had before is in its trash.
+        trashed: bool,
+    },
 }
 
 /// What to do in a window once something is done.
@@ -287,6 +336,11 @@ pub enum Then {
     CloseDialog,
     /// The new server.
     Show(String),
+    /// It's being made from a backup, and shown once it's there.
+    Adopted,
+    /// It was to be set up, or to get something else.
+    SetUp,
+    Switching,
     /// Whoever was added, by name.
     Player(String),
     /// An option isn't on its way anymore, by its ID and the number of what was chosen.
@@ -297,19 +351,30 @@ pub enum Then {
         server: String,
         name: String,
     },
-    /// What was offered with this isn't needed anymore.
-    Taken(String),
     /// This file is ready to be saved.
     Save(String),
     /// Says that it worked.
     Say(Notice),
     Files(After),
+    /// What was offered with this is among the add-ons of this kind.
+    AddonsAdded {
+        offer: String,
+        kind: String,
+    },
+    /// Says what came of that, for this kind of a server's.
+    AddonsUpdated {
+        server: String,
+        kind: String,
+    },
+    Linked,
+    /// These files of what the dialog has are gone.
+    StrandedGone(Vec<String>),
 }
 
 impl Then {
     /// The dialog stays until it's done.
     pub fn closes(&self) -> bool {
-        matches!(self, Self::CloseDialog | Self::Player(_))
+        matches!(self, Self::CloseDialog | Self::Player(_) | Self::Show(_) | Self::Adopted | Self::StrandedGone(_))
     }
 }
 
@@ -317,8 +382,6 @@ impl Then {
 pub enum Page {
     #[default]
     All,
-    New,
-    FromBackup,
     Server(String),
 }
 
@@ -340,7 +403,7 @@ impl Art {
                 let picture = match software.icon {
                     Icon::Symbol(symbol) => icon(symbol),
                     Icon::Picture(file) => PaperIcon { src: panel.picture(file), ..Default::default() },
-                    Icon::Shape(file) => PaperIcon { src: panel.picture(file), color: Some(PaperColor::Text), ..Default::default() },
+                    Icon::Shape(file) => PaperIcon { src: panel.picture(file), color: Some(PaperColor::Primary), ..Default::default() },
                 };
                 own.software.insert(software.id, picture);
             }
@@ -356,17 +419,17 @@ impl Art {
         self.web.get(address).cloned().unwrap_or_default()
     }
 
-    fn banner(&self, game: &str) -> String {
+    pub fn banner(&self, game: &str) -> String {
         self.games.get(game).map(|(banner, _)| banner.clone()).unwrap_or_default()
     }
 
     /// A server's own icon, or else its game's.
     pub fn icon(&self, server: &Server) -> String {
-        if server.facts.icon.is_empty() { self.of_game(server) } else { server.facts.icon.clone() }
+        if server.facts.icon.is_empty() { self.icon_of(&server.game) } else { server.facts.icon.clone() }
     }
 
-    pub fn of_game(&self, server: &Server) -> String {
-        self.games.get(server.game.as_str()).map(|(_, icon)| icon.clone()).unwrap_or_default()
+    pub fn icon_of(&self, game: &str) -> String {
+        self.games.get(game).map(|(_, icon)| icon.clone()).unwrap_or_default()
     }
 }
 
@@ -387,14 +450,13 @@ pub struct Window {
     pub dialog: Option<Dialog>,
     /// The dialog waits for what it wants, and closes once that's done.
     pub waits: bool,
-    /// While someone looks through it.
-    pub library: Option<Library>,
+    pub browsing: addons::Browsing,
     pub files: Browsing,
     /// No name is the last there is.
     pub log: WantedLog,
     /// How often it was asked to read it again.
     pub log_reads: u32,
-    /// What was just done with the backups of the server that's shown.
+    /// What was just done on the page that's shown.
     pub notice: Option<Notice>,
 }
 
@@ -430,7 +492,7 @@ impl Window {
     }
 
     pub fn is_new(&self) -> bool {
-        matches!(self.page, Page::New | Page::FromBackup)
+        matches!(self.dialog, Some(Dialog::NewGame | Dialog::NewServer | Dialog::FromBackup))
     }
 
     /// The server that's shown.
@@ -440,40 +502,48 @@ impl Window {
 
     /// Shows a server from its first page.
     pub fn open(&mut self, computers: &[Computer], server: String) {
-        (self.page, self.tab) = (Page::Server(server), Tab::default());
+        (self.page, self.tab, self.dialog) = (Page::Server(server), Tab::default(), None);
         (self.roster, self.choosing) = (Roster::default(), Choosing::default());
-        (self.library, self.files, self.log) = (None, Browsing::default(), WantedLog::default());
+        (self.browsing, self.notice) = (addons::Browsing::default(), None);
+        (self.files, self.log) = (Browsing::default(), WantedLog::default());
         self.draft = self.draft_of_shown(computers).unwrap_or_default();
     }
 
     /// What it has, or is to have, to choose something else from there.
     pub fn draft_of_shown(&self, computers: &[Computer]) -> Option<Draft> {
         let (_, server) = self.shown(computers)?;
-        Some(Draft::of(Self::game(server)?, &server.choice))
+        Some(Draft::of(Self::game(server)?, server))
     }
 
     /// What this looks at more closely, and on which computer.
     pub fn looks(&self, computers: &[Computer]) -> Vec<(String, Look)> {
-        if self.page == Page::FromBackup {
+        if self.dialog == Some(Dialog::FromBackup) {
             return vec![self.looks_for_servers()];
         }
         let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
         let looks = match &self.tab {
-            Tab::Overview | Tab::Versions | Tab::Automation | Tab::Files => Vec::new(),
+            Tab::Overview | Tab::Automation | Tab::Files => Vec::new(),
+            Tab::Versions => vec![self.look_at_addons(server)],
             Tab::Logs => vec![Self::looks_at_logs(server)],
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Backups => vec![self.looks_at_backups(server)],
             Tab::Worlds => vec![Look::Worlds { server: server.id.clone() }],
             Tab::GameRules => vec![self.looks_at_rules(server)],
-            Tab::Addons(_) => self.looks_at_addons(computer, server),
+            Tab::Addons(kind) => self.looks_at_addons(computer, server, kind),
+            Tab::Modpacks => vec![self.look_at_addons(server)],
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
         };
         looks.into_iter().map(|look| (computer.info.id.clone(), look)).collect()
     }
 
-    /// Whether there's something to choose for a server.
-    pub fn chooses(&self, computers: &[Computer]) -> bool {
-        self.page == Page::New || self.shown(computers).is_some_and(|(_, server)| !server.is_set_up && !server.arriving || self.tab == Tab::Versions)
+    /// What has to be looked up for someone to choose from.
+    pub fn queries(&self, computers: &[Computer]) -> Vec<Query> {
+        let Some((_, server)) = self.shown(computers) else { return Vec::new() };
+        let chooses = !server.is_set_up && !server.arriving || self.tab == Tab::Versions;
+        if self.tab == Tab::Modpacks && Self::packs_of(server).is_some() {
+            return self.looks_for_packs(server);
+        }
+        chooses.then(|| self.draft.query()).into_iter().collect()
     }
 
     pub fn next_tick(&self, computers: &[Computer]) -> Option<Duration> {
@@ -488,28 +558,30 @@ impl Window {
         if matches!(self.page, Page::Server(_)) && self.shown(computers).is_none() {
             self.page = Page::All;
         }
-        self.notice.take_if(|_| self.tab != Tab::Backups);
         if self.tab != Tab::Worlds || self.dialog.is_some() {
             self.added = None;
         } else if let Some((server, name)) = self.added.take_if(|(server, name)| Self::world_of(computers, server, name).is_some()) {
             self.dialog = Some(Dialog::World { server, name });
         }
-        if let Tab::Addons(kind) = &self.tab
-            && !self.shown(computers).and_then(|(_, server)| Self::addons_of(server)).is_some_and(|(_, kinds)| kinds.iter().any(|own| own.id == kind))
-        {
-            // The server's software is another one now
+        // The server's software can be another one now
+        let has_tab = self.shown(computers).is_none_or(|(_, server)| match &self.tab {
+            Tab::Addons(kind) => Self::addons_of(server).is_some_and(|(_, kinds)| kinds.iter().any(|own| own.id == kind)),
+            Tab::Modpacks => Self::packs_of(server).is_some(),
+            _ => true,
+        });
+        if !has_tab {
             self.tab = Tab::default();
         }
-        if !matches!(self.tab, Tab::Addons(_)) {
-            self.library = None;
-        }
-        self.remember_offers(computers);
-        if matches!(&self.dialog, Some(Dialog::Addon(shown)) if !self.is_there(computers, shown)) {
+        if matches!(&self.dialog, Some(Dialog::Addon(shown) | Dialog::RemoveAddon { shown, .. }) if !self.is_there(computers, shown)) {
             self.dialog = None;
         }
+        self.follow(computers);
+        self.follow_pack(computers);
+        self.adopted(computers);
         self.dialog.take_if(|dialog| {
             let is = |server: &str, status: Status| find(computers, server).is_some_and(|(_, server)| server.live.status == status);
             match dialog {
+                Dialog::NewGame | Dialog::NewServer | Dialog::FromBackup => false,
                 Dialog::Agree(server) | Dialog::Change { server, .. } => !is(server, Status::Offline),
                 Dialog::World { server, name } => Self::world_of(computers, server, name).is_none(),
                 Dialog::DeleteWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Offline),
@@ -517,6 +589,8 @@ impl Window {
                 Dialog::Rename { server, .. }
                 | Dialog::Remove(server)
                 | Dialog::Message { server, .. }
+                | Dialog::Switching { server, .. }
+                | Dialog::Switched { server, .. }
                 | Dialog::Allow { server, .. }
                 | Dialog::Send { server, .. }
                 | Dialog::Backup { server, .. }
@@ -524,27 +598,32 @@ impl Window {
                 | Dialog::NewWorld(worlds::Draft { server, .. })
                 | Dialog::AddWorld { server, .. }
                 | Dialog::RemoveWorld { server, .. }
-                | Dialog::Addon(addons::Shown { server, .. })
-                | Dialog::RemoveAddon { server, .. }
-                | Dialog::Link { server, .. }
+                | Dialog::Addon(Shown { server, .. })
+                | Dialog::InstallAddon(Chosen { shown: Shown { server, .. }, .. })
+                | Dialog::RemoveAddon { shown: Shown { server, .. }, .. }
+                | Dialog::Updates { server, .. }
+                | Dialog::Pack(Packing { server, .. })
                 | Dialog::DeleteFiles { server, .. }
                 | Dialog::TakenFiles { server, .. }
                 | Dialog::Forget { server, .. } => find(computers, server).is_none(),
             }
         });
         self.waits &= self.dialog.is_some();
-        let page = match (self.shown(computers), &self.page) {
-            (Some((computer, server)), _) if server.is_set_up => self.server(computer, server, art, catalog),
-            (Some((computer, server)), _) => self.unready(computers, computer, server, art, catalog),
-            (None, Page::FromBackup) => self.adopting(computers),
-            (None, Page::New) => self.new_server(computers, art, catalog),
-            (None, _) => self.servers(computers, art),
+        let mut step = None;
+        let page = match self.shown(computers) {
+            Some((computer, server)) if server.arriving => self.arriving(computer, server),
+            Some((computer, server)) if server.is_set_up && self.draft.at == At::Software => self.server(computer, server, art, catalog),
+            Some((computer, server)) => {
+                step = Some(Place { title: self.step_title(), ..Default::default() });
+                self.wizard(&key(&computer.info.id, &server.id), computer, server, art, catalog)
+            }
+            None => self.servers(computers, art),
         };
         let mut children = vec![page];
         children.extend(self.menu(computers));
-        children.extend(self.dialog(computers));
+        children.extend(self.dialogs(computers, art, catalog));
         let places = self.shown(computers).map(|(_, server)| Place { title: server.name.clone(), on_back: Action::new(Act::Back) });
-        PaperPlaces { key: "view".into(), places: places.into_iter().collect(), children }.into()
+        PaperPlaces { key: "view".into(), places: places.into_iter().chain(step).collect(), children }.into()
     }
 
     fn servers(&self, computers: &[Computer], art: &Art) -> Node {
@@ -577,7 +656,7 @@ impl Window {
             .map(|(computer, server)| self.card(computers, computer, server, art))
             .collect();
         if !cards.is_empty() {
-            children.extend(nodes![PaperGrid { key: "servers".into(), min: Some(PaperSize::CardMin), children: cards, ..Default::default() }]);
+            children.extend(nodes![PaperGrid { key: "servers".into(), min: Some(PaperSize::CardMin), even: true, children: cards, ..Default::default() }]);
         } else if empty {
             children.extend(nodes![PaperEmptyState {
                 icon: "dns".into(),
@@ -696,11 +775,12 @@ impl Window {
         let id = key(&computer.info.id, &server.id);
         let kinds = Self::addons_of(server).map(|(_, kinds)| kinds).unwrap_or_default();
         let kinds = |of_world: bool| kinds.iter().filter(move |kind| kind.of_world == of_world).map(|kind| (Tab::Addons(kind.id.into()), kind.symbol));
+        let packs = Self::packs_of(server).map(|_| (Tab::Modpacks, modpacks::SYMBOL));
         let groups = [
             ("", vec![(Tab::Overview, "dashboard")]),
             ("play", vec![(Tab::Players, "group")]),
             ("world", [(Tab::Worlds, "public"), (Tab::GameRules, "list_alt_check")].into_iter().chain(kinds(true)).collect()),
-            ("software", [(Tab::Versions, "deployed_code")].into_iter().chain(kinds(false)).collect()),
+            ("software", [(Tab::Versions, "deployed_code")].into_iter().chain(kinds(false)).chain(packs).collect()),
             (
                 "server",
                 vec![
@@ -741,8 +821,9 @@ impl Window {
             Tab::Players => self.players_page(&id, computer, server),
             Tab::Worlds => self.worlds_page(&id, computer, server),
             Tab::GameRules => self.rules_page(&id, computer, server),
-            Tab::Addons(_) => self.addons_page(&id, computer, server),
-            Tab::Versions => self.versions_page(&id, computer, server, art, catalog),
+            Tab::Addons(kind) => self.addons_page(&id, computer, server, kind),
+            Tab::Modpacks => self.packs_page(&id, computer, server, art, catalog),
+            Tab::Versions => self.versions_page(computer, server, catalog),
             Tab::Backups => self.backups_page(&id, computer, server),
             Tab::Automation => self.automation_page(&id, computer, server),
             Tab::Options | Tab::Advanced => self.options_page(&id, computer, server),
@@ -813,51 +894,20 @@ impl Window {
         Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "lock".into(), title: self.say("shut.title"), children }.into())
     }
 
-    pub fn back(&self) -> PaperButton {
-        PaperButton {
-            size: ControlSize::Small,
-            variant: PaperButtonVariant::Text,
-            icon: true,
-            title: self.say("servers.back"),
-            on_click: Action::new(Act::Back),
-            children: nodes![icon("arrow_back")],
-            ..Default::default()
-        }
-    }
-
-    /// Which one it is, and the way back.
-    fn top(&self, computers: &[Computer], computer: &Computer, server: &Server) -> PaperFlex {
-        let mut top = nodes![self.back(), PaperText { preset: PaperTextPreset::Title, truncate: true, children: server.name.clone(), ..Default::default() }];
-        if computers.len() > 1 {
-            top.extend(nodes![PaperBadge { icon: computer.info.icon.clone(), children: computer.info.name.clone(), ..Default::default() }]);
-        }
-        row(PaperSpacing::Half, top)
-    }
-
     pub fn away(&self, computer: &Computer) -> Option<Node> {
         let (title, message) = computer.why_not(&self.lang, "Game Server")?;
         Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message] }.into())
     }
 
-    /// One that isn't set up.
-    fn unready(&self, computers: &[Computer], computer: &Computer, server: &Server, art: &Art, catalog: &Catalog) -> Node {
-        let away = computer.away.is_some();
-        let mut children = nodes![self.top(computers, computer, server)];
-        children.extend(self.away(computer));
-        if server.arriving {
-            children.extend(self.arriving(&key(&computer.info.id, &server.id), server, away));
-            return PaperPage { key: "arriving".into(), children, ..Default::default() }.into();
-        }
-        children.extend(self.setup(&key(&computer.info.id, &server.id), server, away));
-        if !matches!(server.setup, Some(Setup::Going { .. })) {
-            children.extend(self.form(art, catalog));
-            children.extend(nodes![self.create("setup.setUp", catalog, away)]);
-        }
-        PaperPage { key: "unready".into(), children, ..Default::default() }.into()
+    /// One that's made from a backup, or couldn't be.
+    fn arriving(&self, computer: &Computer, server: &Server) -> Node {
+        let (id, away) = (key(&computer.info.id, &server.id), computer.away.is_some());
+        let mut children: Vec<Node> = self.away(computer).into_iter().collect();
+        children.extend(self.arrival(&id, server, away));
+        PaperPage { key: "arriving".into(), children, ..Default::default() }.into()
     }
 
-    /// One that's made from a backup.
-    fn arriving(&self, id: &str, server: &Server, away: bool) -> Vec<Node> {
+    fn arrival(&self, id: &str, server: &Server, away: bool) -> Vec<Node> {
         if server.backing.is_some() {
             return self.backing(id, server, away).into_iter().collect();
         }
@@ -1026,13 +1076,45 @@ impl Window {
         Some(PaperContextMenu { key: format!("menu {id}"), target: format!("more {id}"), placement: MenuPlacement::BelowRight, on_close, children }.into())
     }
 
-    fn dialog(&self, computers: &[Computer]) -> Option<Node> {
+    /// The dialog that's open, over the one that it's from.
+    fn dialogs(&self, computers: &[Computer], art: &Art, catalog: &Catalog) -> Vec<Node> {
+        let under = match &self.dialog {
+            Some(Dialog::NewGame) => return vec![self.games_dialog(art)],
+            Some(Dialog::NewServer) => return [self.games_dialog(art)].into_iter().chain(self.new_server_dialog(computers)).collect(),
+            Some(own) => Self::under(own).and_then(|shown| self.addon_dialog(computers, &shown)),
+            None => None,
+        };
+        under.into_iter().chain(self.dialog(computers, catalog)).collect()
+    }
+
+    /// The page of an add-on that a dialog was opened from.
+    fn under(dialog: &Dialog) -> Option<Shown> {
+        match dialog {
+            Dialog::InstallAddon(Chosen { shown, over: true, .. }) | Dialog::RemoveAddon { shown, over: true } => Some(shown.clone()),
+            _ => None,
+        }
+    }
+
+    /// Closes the dialog that's open, and goes back to the one that it's from.
+    pub fn close_dialog(&mut self) -> Option<Dialog> {
+        let own = self.dialog.take();
+        self.dialog = own.as_ref().and_then(Self::under).map(Dialog::Addon);
+        self.waits = false;
+        own
+    }
+
+    fn dialog(&self, computers: &[Computer], catalog: &Catalog) -> Option<Node> {
         let text = |words: String| Node::from(PaperText { preset: PaperTextPreset::Body, children: words, ..Default::default() });
         let named = |server: &str, words: &str| {
             let (_, server) = find(computers, server)?;
             Some((server, WORDS.get(&self.lang, words, &[("name", &server.name)])))
         };
         let (title, children, words, variant, act) = match self.dialog.as_ref()? {
+            Dialog::NewGame | Dialog::NewServer => return None,
+            Dialog::FromBackup => return Some(self.backup_dialog(computers)),
+            Dialog::Change { server, choice } => return Some(self.change_dialog(server, find(computers, server)?.1, choice)),
+            Dialog::Switching { server, choice, .. } => return Some(self.switching_dialog(server, find(computers, server)?.1, choice)),
+            Dialog::Switched { server, choice, had } => return Some(self.switched_dialog(server, find(computers, server)?.1, choice, *had)),
             Dialog::World { server, name } => return self.world_dialog(computers, server, name),
             Dialog::NewWorld(draft) => return self.new_world_dialog(computers, draft),
             Dialog::AddWorld { server, name, .. } => return self.upload_dialog(computers, server, name),
@@ -1060,39 +1142,16 @@ impl Window {
                 (title, vec![text(self.say("worlds.removeBody"))], "worlds.remove", PaperButtonVariant::Danger, act)
             }
             Dialog::Addon(shown) => return self.addon_dialog(computers, shown),
-            Dialog::RemoveAddon { server, kind, file, name, again } => {
-                let act = Act::Do(server.clone(), To::Addon(Errand::Remove { kind: kind.clone(), file: file.clone() }));
-                let (_, kinds) = Self::addons_of(find(computers, server)?.1)?;
-                let body = match again {
-                    _ if kinds.iter().any(|own| own.linked && own.id == kind) => "addons.removeLinked",
-                    true => "addons.removeBody",
-                    false => "addons.removeForGood",
-                };
-                let body = self.say(body);
-                (WORDS.get(&self.lang, "addons.removeTitle", &[("name", name)]), vec![text(body)], "common.remove", PaperButtonVariant::Danger, act)
-            }
-            Dialog::Link { kind, url, .. } => {
-                let input = PaperInput {
-                    key: "url".into(),
-                    icon: "link".into(),
-                    label: self.say("addons.linkTo"),
-                    value: url.clone(),
-                    full_width: true,
-                    auto_focus: true,
-                    on_input: Action::new(Act::Typed),
-                    on_submit: Action::new(Act::Link),
-                    ..Default::default()
-                };
-                let about = self.say(&format!("addons.aboutLink.{kind}"));
-                let about = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: about, ..Default::default() };
-                (self.say("addons.link"), nodes![input, about], "addons.install", PaperButtonVariant::Primary, Act::Link)
-            }
+            Dialog::InstallAddon(own) => return self.install_dialog(computers, own),
+            Dialog::RemoveAddon { shown, .. } => return self.remove_dialog(computers, shown),
+            Dialog::Updates { server, kind, updated } => return self.updates_dialog(computers, server, kind, updated),
+            Dialog::Pack(own) => return self.pack_dialog(computers, own, catalog),
             Dialog::Agree(id) => {
                 let (_, server) = find(computers, id)?;
                 let agreement = Self::game(server)?.runs?.agreement()?;
                 let children = nodes![
                     text(WORDS.get(&self.lang, "dialogs.agreementRequired", &[("holder", &agreement.holder)])),
-                    PaperLink { href: agreement.url.into(), children: self.say("dialogs.readAgreement") }
+                    PaperLink { href: agreement.url.into(), children: self.say("dialogs.readAgreement"), ..Default::default() }
                 ];
                 (agreement.name.into(), children, "dialogs.acceptAndStart", PaperButtonVariant::Primary, Act::Do(id.clone(), To::Start { agree: true }))
             }
@@ -1148,10 +1207,6 @@ impl Window {
                 let act = Act::Order(server.clone(), Order::Forget(who.clone()));
                 (title, vec![text(self.say("players.forgetBody"))], "players.forgetSure", PaperButtonVariant::Danger, act)
             }
-            Dialog::Change { server: id, choice } => {
-                let (_, server) = find(computers, id)?;
-                self.change_dialog(id, server, choice)?
-            }
             Dialog::KeepAt { server, at, .. } => return self.places_dialog(computers, server, at),
             Dialog::Backup { server, at, made, restore } => {
                 let place = find(computers, server)?.0.state.keeps.iter().find(|own| own.id == at.place).map(|own| own.name.clone()).unwrap_or_default();
@@ -1180,7 +1235,7 @@ impl Window {
         let close = Action::new(Act::CloseDialog);
         let cancel =
             PaperButton { variant: PaperButtonVariant::Text, on_click: close.clone(), children: nodes![self.say("common.cancel")], ..Default::default() };
-        let lacks = matches!(&self.dialog, Some(Dialog::Rename { name: typed, .. } | Dialog::Allow { name: typed, .. } | Dialog::Link { url: typed, .. }) if typed.trim().is_empty());
+        let lacks = matches!(&self.dialog, Some(Dialog::Rename { name: typed, .. } | Dialog::Allow { name: typed, .. }) if typed.trim().is_empty());
         let sure = PaperButton {
             key: "sure".into(),
             variant,

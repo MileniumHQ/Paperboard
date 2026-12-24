@@ -11,7 +11,8 @@
         "open": "Open",
         "delete": "Delete",
         "download": "Download",
-        "on": "On"
+        "on": "On",
+        "close": "Close"
     },
     "servers": {
         "title": "Servers",
@@ -112,20 +113,8 @@
         "saveName": "Save name"
     },
     "setup": {
-        "title": "New server",
-        "nameOf": "{game} server",
         "runsOn": "Runs on",
-        "software": "Server software",
         "recommended": "Recommended.",
-        "version": "Version",
-        "looking": "Looking for versions…",
-        "none": "No versions",
-        "search": "Search versions",
-        "early": "Show pre-releases",
-        "noVersions": "Couldn't look up the versions",
-        "again": "Try again",
-        "create": "Create server",
-        "setUp": "Set up server",
         "noBuild": "{software} has nothing to install for Minecraft {version}.",
         "unchecked": "{software} {version} has no published checksum, so it can't be checked and wasn't installed.",
         "installerFailed": "{software} {version}'s installer didn't finish.",
@@ -143,6 +132,34 @@
             "fabric": "Lightweight mod loader. Limited traditional plugin support, and does not improve performance out of the box.",
             "neoforge": "Mod loader for large content mods and most modern modpacks.",
             "forge": "The original mod loader. Needed for older modpacks and mods that never moved to NeoForge."
+        },
+        "chooseGame": "Choose a game",
+        "fromBackup": "From a Backup",
+        "newOf": "New {game} server",
+        "continue": "Continue to setup",
+        "taglines": {
+            "minecraft": "Create! Explore! Survive!"
+        },
+        "softwareTitle": "Server Software",
+        "softwareBody": "Pick a server software depending on your needs. You can change this later.",
+        "chooseVersion": "Choose Version",
+        "versionBody": "Select a Minecraft version for your {software} server.",
+        "stepInstall": "Install",
+        "changeSoftware": "Change software or version",
+        "finish": "Finish Setup",
+        "failed": "Couldn't set up the server",
+        "retry": "Retry setup",
+        "next": "Next",
+        "steps": {
+            "downloadingJava": "Downloading Java",
+            "downloadedJava": "Downloaded Java",
+            "installingJava": "Installing Java",
+            "installedJava": "Installed Java",
+            "downloading": "Downloading {name}",
+            "downloaded": "Downloaded {name}",
+            "installing": "Installing {name}",
+            "installed": "Installed {name}",
+            "running": "{label}..."
         }
     },
     "automation": {
@@ -230,12 +247,13 @@
         }
     },
     "fromBackup": {
-        "button": "From a Backup",
         "title": "New server from a backup",
         "none": "No backups yet",
-        "aboutNone": "Back up a server on its Backups page. It can be restored here, even if its computer is gone.",
-        "server": "Server",
-        "backup": "Backup"
+        "aboutNone": "Back up a server from its Backups tab. It can then be restored here, even if its computer is gone.",
+        "backup": "Backup",
+        "looking": "Looking for backups…",
+        "restoring": "Restoring...",
+        "note": "Its files and settings come back. Passwords aren't in backups, so set those again."
     },
     "errors": {
         "change": "Couldn't change the version",
@@ -272,7 +290,9 @@
         "addon": {
             "get": "Couldn't install the add-on",
             "remove": "Couldn't remove the add-on",
-            "add": "Couldn't upload the add-on"
+            "add": "Couldn't upload the add-on",
+            "reload": "Couldn't reload the datapacks",
+            "update": "Couldn't update the add-ons"
         },
         "files": {
             "make": "Couldn't make the folder",
@@ -400,115 +420,264 @@
         "noneDescription": "Players who join show up here."
     },
     "packs": {
-        "title": "Modpack",
-        "about": "Mods that were picked to go together, with the software they need. Players need the same pack.",
-        "none": "No modpacks found",
-        "unfound": "Couldn't look up modpacks",
-        "other": "Choose Another",
-        "installed": "Installed: {name} {release}, on {software} {version}",
-        "newer": "{name} {version} is available.",
-        // {kind} is "Mods" or "Datapacks in “world”"
-        "of": "{kind} from {name}",
-        "againBody": "This downloads {software} {version} again and puts back all of its files. The server's worlds, players and options are kept.",
-        "updates": "Mods you added yourself stay. Settings of the pack's mods are replaced.",
-        "replaces": "The mods the server has now are removed.",
-        "leaves": "{pack} and its mods are removed.",
         "gone": "This modpack isn't there anymore.",
         "damaged": "This modpack is damaged.",
         "otherSoftware": "This modpack needs {name}, which isn't available here.",
-        "elsewhere": "This modpack gets {name} from a website that modpacks aren't allowed to use."
+        "elsewhere": "This modpack gets {name} from a website that modpacks aren't allowed to use.",
+        "title": "Modpacks",
+        "noun": "modpack",
+        "scope": "{loader} modpacks that run on a server",
+        "emptySearch": "No {loader} modpacks matched your search.",
+        "installed": "Installed Modpack",
+        "subtitle": "Minecraft {mcVersion} · {loader} {loaderVersion}",
+        "footer": {
+            "one": "{version} · {count} file",
+            "other": "{version} · {count} files"
+        },
+        "versionLabel": "{version} · Minecraft {gameVersions}",
+        "changeVersion": "Change version",
+        "noVersionTitle": "No compatible version",
+        "noVersion": "This modpack has no {loader} version.",
+        "removeTitle": "Remove modpack",
+        "removeBody": {
+            "one": "Move the {count} file {title} placed into the server folder's trash? {loader} {loaderVersion} stays installed, and so do mods and configs you added.",
+            "other": "Move the {count} files {title} placed into the server folder's trash? {loader} {loaderVersion} stays installed, and so do mods and configs you added."
+        },
+        "installFailed": "Couldn't install {title}",
+        "removeFailed": "Couldn't remove {title}",
+        "stage": {
+            "preparing": "Reading the modpack…",
+            "downloading": "Downloading mods…",
+            "installingServer": "Installing the pack's loader…",
+            "placing": "Placing files…"
+        },
+        "progress": "{done} of {total}",
+        "replacesTitle": "This replaces the server's mods",
+        "switchesVersion": "The server switches to Minecraft {versions}; a world opened by a newer version cannot go back.",
+        "runningTitle": "The server is running",
+        "runningBody": "Stop the server to install, update or remove a modpack.",
+        "installedTitle": "{title} {version} installed",
+        "switchedServer": "The server now runs {loader} {loaderVersion} for Minecraft {mcVersion}.",
+        "replacesBody": "Every jar in mods/ moves to the server folder's trash, and configs the pack ships replace yours (the old ones go to the trash too). Worlds and server.properties are kept.",
+        "replacedInTrash": "The replaced mods and configs are in the server folder's trash.",
+        "keepsYours": "Mods you added yourself stay. Settings of the pack's mods are replaced.",
+        "updatesTitle": "This replaces the pack's mods"
     },
     "versions": {
         "title": "Versions",
-        "group": "Software",
-        "installed": "Installed: {software} {version}",
-        "installedBuild": "Installed: {software} {version}, build {build}",
-        "stopFirst": "Stop the server to change its software or version.",
+        "installed": "Installed",
+        "stopFirst": "Stop the server before switching versions.",
         "switchTo": "Switch to {software} {version}",
-        "again": "Reinstall {software} {version}",
-        "switchTitle": "Switch to {software} {version}?",
-        "switchBody": "This replaces the server's program files. Its worlds, players and options are kept. If the install fails, the server stays as it was.",
-        "switchSure": "Switch",
-        "againTitle": "Reinstall {software} {version}?",
-        "againBody": "This downloads the newest build of {software} {version} and replaces the server's program files. Its worlds, players and options are kept.",
-        "againSure": "Reinstall",
         "backUpTitle": "Back up first",
-        "backUpBody": "Worlds, plugins and mods don't survive every change of version or software, and there's no undo.",
-        "olderTitle": "{game} is older than {from}",
-        "olderBody": "Minecraft doesn't support opening a world in an older version. Parts of it can be lost, or it may not open at all. Back up first."
+        "backUpBody": "Worlds and plugins may not survive every update. Success varies by version, and there is no undo. Back up your world first.",
+        "leavesPack": "{pack} and its mods are removed.",
+        "serverSoftware": "Server software",
+        "minecraftVersion": "Minecraft version",
+        "installedLabel": "Installed: {value}",
+        "installedValue": "{software} {version}",
+        "switching": "Switching…",
+        "confirmTitle": "Switch version?",
+        "switchAnyway": "Switch anyway",
+        "confirmBody": "This replaces the installed server software with {software} {version}. If the install fails, the current server is kept as it was.",
+        "switchedTitle": "Version switched",
+        "removing": "Removing…",
+        "uninstallAll": "Uninstall all",
+        "done": "Done",
+        "installedBody": "{software} {version} is installed.",
+        "noAddonSystem": "{software} has no plugin or mod system. Existing plugins and mods stay on disk unused.",
+        "existingJarsTitle": "Existing jars",
+        "existingJars": {
+            "one": "{count} plugin/mod jar from the previous software won't load here. Uninstall them?",
+            "other": "{count} plugin/mod jars from the previous software won't load here. Uninstall them?"
+        },
+        "switchFailedTitle": "Couldn't switch versions",
+        "updates": {
+            "mod": "Update mods",
+            "plugin": "Update plugins"
+        },
+        "dismiss": "Dismiss"
     },
     "addons": {
-        "title": "Add-ons",
-        "add": "Add",
-        "addTitle": "Get add-ons",
-        "upload": "Upload",
-        "link": "Use a Link",
-        "linkTo": "Link",
-        "aboutLink": {
-            "resourcepack": "The direct link to its zip file. Players download it from there."
-        },
         "needsLink": {
             "resourcepack": "{file} is a resource pack. Players can only get those from a link."
         },
         "badLink": {
             "resourcepack": "There's no resource pack of up to 250 MB at that link."
         },
-        "replaces": "Replaces {name}",
         "kinds": {
             "plugin": "Plugins",
             "mod": "Mods",
             "datapack": "Datapacks",
             "resourcepack": "Resource Pack"
         },
-        "ofWorld": "{kind} in “{world}”",
-        "about": {
-            "plugin": "Plugins and datapacks change how the game plays. Players don't have to install anything.",
-            "mod": "Mods and datapacks change how the game plays. Players may need the same mods.",
-            "datapack": "Datapacks change how the game plays. Players don't have to install anything."
-        },
-        "emptyTitle": "No add-ons yet",
-        "unreadable": "Couldn't load the add-ons",
-        "unsure": "Couldn't check for updates",
-        "restart": "Your changes take effect when the server restarts.",
-        "updates": {
-            "one": "{count} update available",
-            "other": "{count} updates available"
-        },
-        "update": "Update",
-        "updateAll": "Update All",
-        "updateTo": "Update to {version}",
-        "damaged": "Damaged file",
-        "onlyFor": "Made for {version}",
-        "onlyFrom": "Made for {version} to {last}",
-        // {library} is Modrinth
-        "search": "Search {library}",
-        "unfound": "Couldn't reach {library}",
-        "none": "Nothing found for {software} {version}",
-        "more": "Show More",
-        "downloads": "{count} downloads",
-        "install": "Install",
-        "installed": "Installed",
-        "going": "Installing…",
-        "version": "Version",
-        "newVersion": "New version",
-        "file": "File",
-        "license": "License",
-        "downloaded": "Downloads",
-        "view": "View on {library}",
-        "needs": "Also installs",
-        "likes": "Works with",
-        "clashes": "Doesn't work with {names}",
-        "cant": "Can't be installed on this server",
         "noFit": "{name} has no version for {software} {version}.",
         "elsewhere": "It needs {name}, which isn't on Modrinth. Install that first, then upload this one.",
         "gone": "This add-on isn't there anymore.",
-        "removeTitle": "Remove {name}?",
-        "removeBody": "Its settings are kept, and you can install it again later.",
-        "removeForGood": "This deletes its file and can't be undone. Its settings are kept.",
-        "removeLinked": "Players don't get it anymore when they join.",
         "noFile": "{file} isn't an add-on for this server.",
         "damagedFile": "{file} is damaged.",
-        "stranger": "{file} is for other server software."
+        "stranger": "{file} is for other server software.",
+        "tryAgain": "Try again",
+        "cards": {
+            "provided": "{scope} provided by {source}.",
+            "searchFailedTitle": "Couldn't search {source}"
+        },
+        "downloads": "{count} downloads",
+        "openPage": "Open at Modrinth.com",
+        "install": "Install",
+        "uninstall": "Uninstall",
+        "close": "Close",
+        "unknown": "Unknown",
+        "installed": "Installed",
+        "added": "Added",
+        "installTitle": "Install {title}",
+        "installing": "Installing…",
+        "removing": "Removing…",
+        "uninstalling": "Uninstalling…",
+        "noCompatibleBuild": "No compatible build",
+        "andMore": "{names} and {count} more",
+        "folder": "Folder",
+        "verified": "Verified",
+        "noSum": "No sha1",
+        "inUse": "In use",
+        "useTitle": "Use {title}",
+        "use": "Use pack",
+        "setting": "Setting…",
+        "unreadable": "Couldn't read this jar: {error}",
+        "recommended": "v{version} · Recommended",
+        "restartTitle": "Applies after a restart",
+        "restartBody": "Players get the pack when they join. A change here reaches them the next time the server starts.",
+        "link": {
+            "title": "Direct URL",
+            "placeholder": "URL",
+            "hint": "The link must be a direct download of a .zip.",
+            "going": "Downloading…",
+            "use": "Use this URL"
+        },
+        "reload": "Reload datapacks",
+        "reloadingTitle": "Reloading",
+        "reloadingBody": "Reload sent. The console shows whether every datapack loaded.",
+        "world": {
+            "title": "World: {world}",
+            "notCreated": "This world has not been created yet. Datapacks installed now load when the server creates it.",
+            "created": "New datapacks load after a reload or restart. Packs that change world generation only affect chunks generated after they load."
+        },
+        "detail": {
+            "about": "About",
+            "outsideNote": "This file was added outside Paperboard. {source} has no record of it, so there are no details or updates to show.",
+            "loading": "Loading details from {source}...",
+            "noDescription": "No description provided.",
+            "loadFailedTitle": "Couldn't load the details",
+            "information": "Information",
+            "downloads": "Downloads",
+            "follows": "Follows",
+            "lastUpdated": "Last Updated",
+            "license": "License",
+            "loaders": "Loaders",
+            "installedVersion": "Installed Version",
+            "unknownVersion": "Unknown (installed outside Paperboard)",
+            "notInstalled": "Not installed"
+        },
+        "modals": {
+            "versionsFailedTitle": "Couldn't load the versions of {title}",
+            "loadingVersions": "Loading versions from {source}...",
+            "version": "Version"
+        },
+        "plan": {
+            "versionWithGames": "v{version} · {games}",
+            "unresolved": "Could not resolve",
+            "resolving": "Resolving dependencies...",
+            "failed": "Couldn't resolve its dependencies",
+            "cantInstallTitle": "Can't install this version",
+            "alsoInstalls": "Also installs (required)",
+            "optional": "Optional",
+            "alsoPullsIn": "Also pulls in: {names}",
+            "incompatibleTitle": "Incompatible with this version",
+            "incompatibleBody": "Do not install alongside: {names}"
+        },
+        "updates": {
+            "button": "Update {units}",
+            "nothingTitle": "Nothing to update",
+            "nothingBody": "No {units} are installed.",
+            "upToDateTitle": "Up to date",
+            "upToDateBody": "Every {unit} is on its latest build.",
+            "updatedTitle": "Updated",
+            "updatedBody": {
+                "one": "{count} {unit} updated.",
+                "other": "{count} {units} updated."
+            },
+            "failedTitle": "Couldn't update every {unit}",
+            "notChecked": {
+                "one": "{count} {unit} wasn't checked",
+                "other": "{count} {units} weren't checked"
+            },
+            "uninstallIncompatible": "Uninstall incompatible",
+            "noBuildBody": "These {units} have no build for your server's software and Minecraft version. They may crash the server on startup. Uninstall the ones you no longer need.",
+            "latestTargets": "Latest targets {versions}",
+            "anotherVersion": "another version",
+            "notUpdatedTitle": "Not updated",
+            "notCheckedTitle": "Not checked",
+            "notCheckedBody": "Paperboard looks for updates on Modrinth, and these {units} weren't installed from there, so it can't tell if a newer build exists. They stay as they are."
+        },
+        "plugin": {
+            "noun": "plugin",
+            "nouns": "plugins",
+            "scope": "Projects",
+            "emptySearch": "No plugins matched your search.",
+            "installed": "Installed Plugins",
+            "listFailed": "Couldn't read {dir}/",
+            "upload": "Upload plugins",
+            "added": "{names} will load the next time the server starts.",
+            "noBuild": "This plugin has no build for Minecraft {version}.",
+            "noVersion": "Unknown version",
+            "removeTitle": "Uninstall {name}",
+            "removeBody": "This moves the jar out of the server's {dir}/ folder into a .trash folder inside the server folder, where it can be restored. The change takes effect after a restart."
+        },
+        "mod": {
+            "noun": "mod",
+            "nouns": "mods",
+            "scope": "Projects",
+            "emptySearch": "No mods matched your search.",
+            "installed": "Installed Mods",
+            "listFailed": "Couldn't read {dir}/",
+            "upload": "Upload mods",
+            "added": "{names} will load the next time the server starts.",
+            "noBuild": "This mod has no build for Minecraft {version}.",
+            "noVersion": "Unknown version",
+            "removeTitle": "Uninstall {name}",
+            "removeBody": "This moves the jar out of the server's {dir}/ folder into a .trash folder inside the server folder, where it can be restored. The change takes effect after a restart."
+        },
+        "datapack": {
+            "noun": "datapack",
+            "nouns": "datapacks",
+            "scope": "Datapacks for Minecraft {version}",
+            "emptySearch": "No datapacks for Minecraft {version} matched your search.",
+            "installed": "Installed Datapacks",
+            "listFailed": "Couldn't read the datapacks folder",
+            "upload": "Upload zips",
+            "uploadFolder": "Upload folder",
+            "added": "{names} loads after a reload or restart.",
+            "noBuild": "This datapack has no build for Minecraft {version}.",
+            "noVersion": "Added by hand",
+            "removeTitle": "Remove datapack",
+            "removeBody": "Move {title} out of {world}/datapacks/ into the server folder's trash?",
+            "removeOnline": "Move {title} out of {world}/datapacks/ into the server folder's trash? It stays loaded until the next reload or restart.",
+            "installNote": "Installs into {world}/datapacks/."
+        },
+        "resourcepack": {
+            "noun": "resource pack",
+            "nouns": "resource packs",
+            "scope": "Resource packs for Minecraft {version}",
+            "emptySearch": "No resource packs for Minecraft {version} matched your search.",
+            "installed": "Current Resource Pack",
+            "listFailed": "Couldn't read the resource pack settings",
+            "unnamed": "Custom resource pack",
+            "noBuild": "This resource pack has no build for Minecraft {version}.",
+            "noVersion": "Direct URL",
+            "setOutside": "Set outside Paperboard",
+            "removeTitle": "Remove resource pack",
+            "removeBody": "Stop offering {title} to players? server.properties no longer points at it. Players get the change the next time the server starts.",
+            "installNote": "Players download it from Modrinth when they join."
+        }
     },
     "worlds": {
         "title": "Worlds",
@@ -676,7 +845,8 @@
             },
             "resource-pack-prompt": {
                 "name": "Prompt",
-                "about": "The message players see when asked to accept the pack. Leave empty for the default."
+                "about": "The message players see when asked to accept the pack. Leave empty for the default.",
+                "placeholder": "Text"
             },
             "ramGB": {
                 "name": "Memory Allocation",
@@ -750,7 +920,8 @@
             },
             "resource-pack-id": {
                 "name": "Pack ID",
-                "about": "A UUID clients use to tell this pack from others. Leave empty to let the game choose."
+                "about": "A UUID clients use to tell this pack from others. Leave empty to let the game choose.",
+                "placeholder": "UUID"
             }
         },
         "when": "When changes apply",
@@ -767,12 +938,25 @@
         "logs": "Logs",
         "backups": "Backups",
         "automation": "Automation",
-        "advanced": "Advanced"
+        "advanced": "Advanced",
+        "modpacks": "Modpacks"
     },
     "tabGroups": {
         "play": "Play",
         "world": "World",
         "software": "Software",
         "server": "Server"
+    },
+    "versionPicker": {
+        "compatibilityTitle": "Compatibility",
+        "compatibilityBody": "Paperboard works best on the latest Minecraft version. Full feature support for older versions may vary.",
+        "search": "Version",
+        "releases": "Releases",
+        "snapshots": "Snapshots",
+        "loading": "Loading versions...",
+        "noMatches": "No versions matching your filters.",
+        "loadFailedTitle": "Couldn't load the versions",
+        "tryAgain": "Try again",
+        "snapshot": "snapshot"
     }
 }

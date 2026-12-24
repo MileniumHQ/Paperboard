@@ -4,6 +4,7 @@ import {
     PaperBadge,
     PaperButton,
     PaperCard,
+    PaperCenteredInterface,
     PaperCheckbox,
     PaperChip,
     PaperCode,
@@ -27,7 +28,10 @@ import {
     PaperListAction,
     PaperListLabel,
     PaperLoader,
+    PaperLoaderGroup,
+    PaperMarkdown,
     PaperMediaCard,
+    PaperMediaCardGroup,
     PaperModal,
     PaperPage,
     PaperPageHeader,
@@ -42,10 +46,12 @@ import {
     PaperSelectorItem,
     PaperSeparator,
     PaperSettingItem,
+    PaperSlidePage,
     PaperSettingList,
     PaperSplit,
     PaperStyledInput,
     PaperStatTile,
+    PaperTable,
     PaperText,
     PaperToggle,
     ansiStyle,
@@ -57,6 +63,7 @@ import {
     readAnsi,
     showError,
     usePaperPanel,
+    type MarkdownImage,
 } from "@mileniumhq/paperui";
 import { createContext, createEffect, createMemo, createSignal, createUniqueId, For, Index, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
@@ -217,6 +224,22 @@ function Step(props: { place: { title: string; onBack: unknown } }) {
     return null;
 }
 
+/** A dialog that's a page on a phone. */
+function Covering(props: { node: Node }) {
+    const view = useView();
+    const [open, setOpen] = createSignal(false);
+    // It slides in
+    onMount(() => setOpen(true));
+    view.place({ open: () => true, title: () => props.node.page, canBack: () => true });
+    return (
+        <PaperSlidePage enabled open={open()} title={props.node.page} onBack={() => view.act(props.node.onClose)}>
+            <PaperFlex direction="column" padding="full" scrollable="y" fullHeight>
+                <Children of={props.node.children} />
+            </PaperFlex>
+        </PaperSlidePage>
+    );
+}
+
 /** What's chosen in a `PaperPanel`, which PaperUI has as a place of its own. */
 function ChosenStep(props: { value: string }) {
     const panel = usePaperPanel()!;
@@ -324,6 +347,15 @@ function Tile(props: { name: string }) {
     return <div ref={(own) => seen.observe(own)}><Show when={address()}>{(own) => <img src={own()} alt="" draggable={false} />}</Show></div>;
 }
 
+/** Words that may have looks of their own. */
+function Styled(props: { text: string; colors?: Node["colors"] }) {
+    return (
+        <Show when={props.text.includes("\x1b")} fallback={props.text}>
+            <Index each={readAnsi(props.text)}>{(part) => <span class="shaded" style={{ ...ansiStyle(part().look, props.colors), "font-weight": part().look.bold ? "bolder" : undefined }}>{part().look.hidden ? part().text.replace(/\S/gu, "▒") : part().text}</span>}</Index>
+        </Show>
+    );
+}
+
 const PARTS: Record<string, Part> = {
     Text: (props) => <>{props.node.text}</>,
     PaperFlex: (props) => (
@@ -337,10 +369,12 @@ const PARTS: Record<string, Part> = {
             paddingX={some(props.node.paddingX)}
             paddingY={some(props.node.paddingY)}
             width={some(props.node.width)}
+            height={some(props.node.height)}
             flex={props.node.grow || undefined}
             grow={props.node.share ?? undefined}
             minWidth={props.node.minWidth ?? 0}
-            minHeight={0}
+            // What fills a page gives way to the page; the rest is as tall as what's in it
+            minHeight={props.node.grow || props.node.share !== null || props.node.scrollable ? 0 : undefined}
             wrap={props.node.wrap}
             scrollable={props.node.scrollable}
             class={props.node.scrollable ? "scrolls" : undefined}
@@ -358,7 +392,8 @@ const PARTS: Record<string, Part> = {
                 gap={props.node.gap}
                 accent={some(props.node.accent)}
                 flex={props.node.flex || undefined}
-                minHeight={some(props.node.minHeight)}
+                shrink={props.node.shrink || undefined}
+                minHeight={props.node.shrink ? 0 : some(props.node.minHeight)}
                 onClick={props.node.onClick === null ? undefined : () => view.act(props.node.onClick)}
                 data-key={some(props.node.key)}
             >
@@ -379,9 +414,7 @@ const PARTS: Record<string, Part> = {
             align={props.node.align === "stretch" ? undefined : props.node.align}
             class={props.node.children.includes("\x1b") ? "styled" : undefined}
         >
-            <Show when={props.node.children.includes("\x1b")} fallback={props.node.children}>
-                <Index each={readAnsi(props.node.children)}>{(part) => <span class="shaded" style={ansiStyle(part().look, props.node.colors)}>{part().look.hidden ? part().text.replace(/\S/gu, "▒") : part().text}</span>}</Index>
-            </Show>
+            <Styled text={props.node.children} colors={props.node.colors} />
         </PaperText>
     ),
     PaperIcon: (props) => {
@@ -406,8 +439,56 @@ const PARTS: Record<string, Part> = {
             size={props.node.size}
             percent={props.node.percent ?? undefined}
             label={some(props.node.label)}
+            subtitle={some(props.node.subtitle)}
             centered={props.node.centered}
         />
+    ),
+    PaperLoaderGroup: (props) => (
+        <PaperLoaderGroup>
+            <Children of={props.node.children} />
+        </PaperLoaderGroup>
+    ),
+    PaperMarkdown: (props) => {
+        const view = useView();
+        const picture = (image: MarkdownImage) => (
+            <Show when={view.picture(props.node.pictures[image.src] ?? "")} fallback={<PaperText as="span" color="text-subtle">{image.alt}</PaperText>}>
+                {(own) => <img src={own()} alt={image.alt} title={image.title ?? undefined} />}
+            </Show>
+        );
+        return <PaperMarkdown text={props.node.text} allowHtml renderImage={picture} />;
+    },
+    PaperTable: (props) => (
+        <PaperTable>
+            <tbody>
+                <Index each={props.node.rows as [string, string][]}>
+                    {(row) => (
+                        <tr>
+                            <th>{row()[0]}</th>
+                            <td>{row()[1]}</td>
+                        </tr>
+                    )}
+                </Index>
+            </tbody>
+        </PaperTable>
+    ),
+    PaperWizardStep: (props) => (
+        // PaperUI's wizard goes from step to step by itself. Here the panel does that, so this only looks like it
+        <div class="view">
+            <div class="step">
+                <PaperCenteredInterface width={getVarCss(`size-${props.node.width as "panel"}`)} height={props.node.fill ? "100%" : "auto"}>
+                    <Show when={props.node.fill} fallback={<Children of={props.node.children} />}>
+                        <div class="fills">
+                            <Children of={props.node.children} />
+                        </div>
+                    </Show>
+                </PaperCenteredInterface>
+            </div>
+            <Show when={props.node.footer.length}>
+                <div class="way-on">
+                    <Children of={props.node.footer} />
+                </div>
+            </Show>
+        </div>
     ),
     PaperQuote: (props) => (
         <PaperQuote variant={props.node.variant ?? undefined} icon={some(props.node.icon)} title={some(props.node.title)} role="status">
@@ -502,15 +583,24 @@ const PARTS: Record<string, Part> = {
         </PaperPageHeader>
     ),
     PaperGrid: (props) => (
-        <PaperGrid
-            min={some(props.node.min)}
-            columns={props.node.columns ?? undefined}
-            fit={props.node.fit}
-            across={props.node.across}
-            data-key={some(props.node.key)}
+        <Show
+            when={props.node.even}
+            fallback={
+                <PaperGrid
+                    min={some(props.node.min)}
+                    columns={props.node.columns ?? undefined}
+                    fit={props.node.fit}
+                    across={props.node.across}
+                    data-key={some(props.node.key)}
+                >
+                    <Children of={props.node.children} />
+                </PaperGrid>
+            }
         >
-            <Children of={props.node.children} />
-        </PaperGrid>
+            <PaperMediaCardGroup minCardWidth={some(props.node.min)} data-key={some(props.node.key)}>
+                <Children of={props.node.children} />
+            </PaperMediaCardGroup>
+        </Show>
     ),
     PaperMediaCard: (props) => {
         const view = useView();
@@ -628,7 +718,10 @@ const PARTS: Record<string, Part> = {
             </Show>
         );
     },
-    PaperLink: (props) => <PaperLink href={props.node.href.startsWith("https:") ? props.node.href : undefined}>{props.node.children}</PaperLink>,
+    PaperLink: (props) => {
+        const link = <PaperLink href={props.node.href.startsWith("https:") ? props.node.href : undefined}>{props.node.children}</PaperLink>;
+        return props.node.size === null ? link : <PaperText size={props.node.size}>{link}</PaperText>;
+    },
     PaperSelector: (props) => {
         const view = useView();
         return (
@@ -646,7 +739,7 @@ const PARTS: Record<string, Part> = {
         <PaperSelectorItem
             value={props.node.value}
             icon={props.node.icon.length ? <Children of={props.node.icon} /> : undefined}
-            description={some(props.node.description)}
+            description={props.node.description ? <Styled text={props.node.description} /> : undefined}
             disabled={props.node.disabled}
         >
             {props.node.children}
@@ -671,7 +764,7 @@ const PARTS: Record<string, Part> = {
         );
     },
     PaperSelectMenuItem: (props) => (
-        <PaperSelectMenuItem value={props.node.value} icon={some(props.node.icon)}>
+        <PaperSelectMenuItem value={props.node.value} icon={some(props.node.icon)} description={some(props.node.description)} disabled={props.node.disabled}>
             {props.node.children}
         </PaperSelectMenuItem>
     ),
@@ -910,10 +1003,14 @@ const PARTS: Record<string, Part> = {
     PaperModal: (props) => {
         const view = useView();
         lendKeyboard(view);
-        return (
+        const phone = createPaperCompact();
+        const modal = () => (
             <PaperModal
                 open
-                title={props.node.title}
+                title={some(props.node.title)}
+                noHeader={!props.node.title}
+                closeOnBackdropClick={props.node.onClose !== null}
+                closeOnEsc={props.node.onClose !== null}
                 icon={props.node.icon ? <PaperIcon symbol={props.node.icon} /> : undefined}
                 size={props.node.size}
                 noPadding={props.node.fill}
@@ -926,6 +1023,11 @@ const PARTS: Record<string, Part> = {
                     </div>
                 </Show>
             </PaperModal>
+        );
+        return (
+            <Show when={phone() && props.node.page} fallback={modal()}>
+                <Covering node={props.node} />
+            </Show>
         );
     },
     PaperContextMenu: (props) => {

@@ -366,7 +366,7 @@ fn with(all: &[u32], own: u32) -> Vec<u32> {
 }
 
 fn option(value: &str, icon: &str, words: String) -> Node {
-    PaperSelectMenuItem { value: value.into(), icon: icon.into(), children: words }.into()
+    PaperSelectMenuItem { value: value.into(), icon: icon.into(), children: words, ..Default::default() }.into()
 }
 
 fn setting(lang: &str, words: &str, note: &str, value: String, on_choose: Action, children: Vec<Node>) -> Node {

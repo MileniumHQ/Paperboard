@@ -42,8 +42,8 @@ use crate::{
     restore::{Journal, Restoring},
     words::{self, Choice, Facts, Live, Moved, Order, Player, Setup, Status, Step, Who},
 };
-pub use addons::icon;
 use addons::{Shelf, Shelved};
+pub use addons::{icon, picture};
 use backups::{Backed, Under};
 pub use backups::{CALLED_OFF, Ended, ROUTINE, Routine};
 use daily::Daily;
@@ -345,7 +345,7 @@ impl Server {
     /// Gets what it can't start without. Then it starts.
     fn need(&mut self, panel: &Panel, Lacks { package, java }: Lacks) {
         let (packages, lang) = (panel.packages(), self.lang.clone());
-        let step = Step::Java { version: java };
+        let step = Step::Java { version: java, here: false };
         self.begin(step, |news| {
             Box::pin(async move {
                 games::get_java(&packages, &package, java, &lang, &*news).await?;
@@ -356,7 +356,7 @@ impl Server {
 
     fn begin(&mut self, step: Step, job: impl FnOnce(Told) -> Pending<Map<String, Value>>) {
         self.run += 1;
-        let first = Setup::Going { step, share: None };
+        let first = Setup::Going { step, share: None, of: None };
         self.setup = Some(first.clone());
         // Only how it is now matters, not every step on the way
         let (now, mut later) = watch::channel(first);
@@ -385,7 +385,8 @@ impl Server {
     }
 
     pub fn fail(&mut self, installing: bool, why: String) {
-        self.setup = Some(Setup::Failed { installing, why });
+        let step = if let Some(Setup::Going { step, .. }) = self.setup { step } else { Step::Looking };
+        self.setup = Some(Setup::Failed { installing, step, why });
     }
 
     /// `taken` are the ports of others that may not have opened them yet.
@@ -395,7 +396,7 @@ impl Server {
         }
         if self.is_held() {
             self.starts = Some(agree);
-            self.setup = Some(Setup::Going { step: Step::BackedUp, share: None });
+            self.setup = Some(Setup::Going { step: Step::BackedUp, share: None, of: None });
             return Ok(());
         }
         self.setup = None;
@@ -448,7 +449,6 @@ impl Server {
         }
         self.live = Live { status: Status::Starting, moved, ..Default::default() };
         self.crashed = false;
-        self.shelf.loaded();
         self.known.news = true;
         Ok(())
     }

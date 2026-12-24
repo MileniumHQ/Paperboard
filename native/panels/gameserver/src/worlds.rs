@@ -95,7 +95,7 @@ impl Window {
                 }
                 let (deleted, here): (Vec<_>, Vec<_>) = all.iter().partition(|own| own.deleted.is_some());
                 let cards = here.into_iter().map(|own| self.world_card(id, own)).collect();
-                children.extend(nodes![PaperGrid { key: "worlds".into(), min: Some(PaperSize::CardMin), children: cards, ..Default::default() }]);
+                children.extend(nodes![PaperGrid { key: "worlds".into(), min: Some(PaperSize::CardMin), even: true, children: cards, ..Default::default() }]);
                 if !deleted.is_empty() {
                     children.extend(self.deleted_worlds(id, server, away, &deleted));
                 }

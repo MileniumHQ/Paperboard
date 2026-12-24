@@ -164,7 +164,8 @@ fn read(zip: PathBuf, record: Value, has: Option<&str>, files: &str, lang: &str)
             let name = file.name()?.replace('\\', "/");
             let Some(path) = name.strip_prefix(layer).filter(|_| file.is_file()) else { continue };
             if path == PROPERTIES {
-                proper = Some(own);
+                // Those of a server that was set up stay as they are
+                proper = has.is_none().then_some(own);
             } else if let Some(path) = place(path, has, &not_safe)? {
                 size = size.saturating_add(file.size());
                 inside.insert(path.to_lowercase(), (own, path));
@@ -199,7 +200,7 @@ impl Pack {
         let Some(wanted) = &job.choice.pack else { return Ok(None) };
         let own = modrinth::pack(wanted, &job.endpoints, &job.lang).await?;
         let zip = making.beside().join("pack.mrpack");
-        let going = |now: fetch::Progress| (job.news)(Setup::Going { step: Step::Pack, share: share(now.bytes, now.of) });
+        let going = |now: fetch::Progress| (job.news)(Setup::Going { step: Step::Pack, share: share(now.bytes, now.of), of: now.of });
         fetch::file(&own.url, &zip, &own.check, going).await?;
         // A server that was set up has its own world, and is as someone wants it
         let has = job.was.is_set_up().then(|| Properties::load(&job.folder.join(PROPERTIES))).transpose()?;
@@ -215,7 +216,7 @@ impl Pack {
     pub async fn lay(self, job: &Job, files: &Path) -> Result<()> {
         world_files::has_room(files, self.size, &job.lang)?;
         let total = self.away.iter().map(|(own, _)| own.file_size).sum::<u64>();
-        let news = |done| (job.news)(Setup::Going { step: Step::Addons, share: share(done, Some(total)) });
+        let news = |done| (job.news)(Setup::Going { step: Step::Addons, share: share(done, Some(total)), of: Some(total) });
         let mut paths: Vec<String> = self.inside.iter().map(|(_, path)| path.clone()).chain(self.away.iter().map(|(own, _)| own.path.clone())).collect();
         get(self.away, files, news).await?;
         let (zip, inside, to) = (self.zip.clone(), self.inside, files.to_path_buf());
@@ -308,19 +309,20 @@ fn old(was: &Saved, folder: &Path) -> Result<(Option<String>, Vec<String>)> {
     Ok((Some(pack["projectId"].as_str().unwrap_or_default().into()), files))
 }
 
-/// What goes when a server gets this pack, or none. Mods that aren't from the last version of the same pack don't go
-/// with others.
+/// What goes when a server gets this pack, or none. The mods of the last version of the same pack aren't kept in the
+/// trash, and mods that aren't from a pack only go when another one comes.
 pub fn olds(was: &Saved, folder: &Path, new: Option<&str>, software: Vec<String>) -> Result<Olds> {
     let (had, files) = old(was, folder)?;
-    let (mods, mut gone): (Vec<_>, Vec<_>) = files.into_iter().partition(|path| path.starts_with("mods/"));
-    if new.is_some_and(|new| had.as_deref() != Some(new)) {
+    let updates = new.is_some() && had.as_deref() == new;
+    let (mods, mut gone): (Vec<_>, Vec<_>) = files.into_iter().partition(|path| updates && path.starts_with("mods/"));
+    if new.is_some() && !updates {
         let own = match fs::read_dir(folder.join("mods")) {
             Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
             entries => entries?.collect::<Result<Vec<_>, _>>()?,
         };
         let names = own.iter().filter_map(|own| own.file_name().into_string().ok());
         let jars = names.filter(|name| name.to_lowercase().ends_with(".jar")).map(|name| format!("mods/{name}"));
-        gone.extend(jars.filter(|path| !mods.contains(path)));
+        gone.extend(jars.filter(|path| !gone.contains(path)).collect::<Vec<_>>());
     }
     let list = had.map(|_| LIST.to_string());
     Ok(Olds { replaced: software.into_iter().chain(mods).chain(list).collect(), gone })
@@ -333,12 +335,16 @@ pub fn record(was: &Saved, new: Option<Value>) -> Map<String, Value> {
 }
 
 impl Packs for Minecraft {
-    fn library(&self) -> &'static str {
-        "Modrinth"
+    fn fits(&self, software: &str) -> bool {
+        modrinth::PACKED.contains(&software)
     }
 
-    fn find(&self, typed: String, many: u32, endpoints: Endpoints) -> Pending<(Vec<Offer>, bool)> {
-        Box::pin(modrinth::find_packs(typed, many, endpoints))
+    fn library(&self) -> (&'static str, &'static str) {
+        ("Modrinth", "https://modrinth.com/modpacks")
+    }
+
+    fn find(&self, software: &str, typed: String, many: u32, endpoints: Endpoints) -> Pending<Vec<Offer>> {
+        Box::pin(modrinth::find_packs(software.into(), typed, many, endpoints))
     }
 
     fn releases(&self, project: String, endpoints: Endpoints, lang: String) -> Pending<(Offer, Vec<PackRelease>)> {

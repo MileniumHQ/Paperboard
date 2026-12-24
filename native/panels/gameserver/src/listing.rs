@@ -45,6 +45,18 @@ fn made(file: &[u8], side: u32) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 
+/// The PNG of an SVG, at its own size unless that's more than anyone could look at.
+pub fn drawn(file: &[u8]) -> Result<Vec<u8>> {
+    const LARGEST: f32 = 4096.;
+    let whole = |error| anyhow::anyhow!("{error}");
+    let drawing = pictures::Drawing::read(file).map_err(whole)?;
+    let (width, height) = drawing.size();
+    let drawn = drawing.draw((LARGEST / width.max(height)).min(1.)).map_err(whole)?;
+    let mut out = Cursor::new(Vec::new());
+    drawn.write_to(&mut out, ImageFormat::Png)?;
+    Ok(out.into_inner())
+}
+
 impl NewIcon {
     pub fn put(png: &[u8]) -> Self {
         Self::Put(BASE64_STANDARD.encode(png))

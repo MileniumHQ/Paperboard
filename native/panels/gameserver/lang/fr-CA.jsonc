@@ -11,7 +11,8 @@
         "open": "Ouvrir",
         "delete": "Supprimer",
         "download": "Télécharger",
-        "on": "Activé"
+        "on": "Activé",
+        "close": "Fermer"
     },
     "servers": {
         "title": "Serveurs",
@@ -112,20 +113,8 @@
         "saveName": "Enregistrer le nom"
     },
     "setup": {
-        "title": "Nouveau serveur",
-        "nameOf": "Serveur {game}",
         "runsOn": "S’exécute sur",
-        "software": "Logiciel du serveur",
         "recommended": "Recommandé.",
-        "version": "Version",
-        "looking": "Recherche des versions…",
-        "none": "Aucune version",
-        "search": "Rechercher des versions",
-        "early": "Afficher les préversions",
-        "noVersions": "Impossible de chercher les versions",
-        "again": "Réessayer",
-        "create": "Créer le serveur",
-        "setUp": "Configurer le serveur",
         "noBuild": "{software} n’a rien à installer pour Minecraft {version}.",
         "unchecked": "{software} {version} n’a pas de somme de contrôle publiée; il ne peut donc pas être vérifié et n’a pas été installé.",
         "installerFailed": "Le programme d’installation de {software} {version} n’a pas terminé.",
@@ -143,6 +132,34 @@
             "fabric": "Chargeur de mods léger. Prise en charge limitée des plugins traditionnels, et n’améliore pas les performances à lui seul.",
             "neoforge": "Chargeur de mods pour les gros mods de contenu et la plupart des modpacks modernes.",
             "forge": "Le chargeur de mods d’origine. Nécessaire pour les anciens modpacks et les mods qui ne sont jamais passés à NeoForge."
+        },
+        "chooseGame": "Choisir un jeu",
+        "fromBackup": "À partir d’une sauvegarde",
+        "newOf": "Nouveau serveur {game}",
+        "continue": "Passer à la configuration",
+        "taglines": {
+            "minecraft": "Créez! Explorez! Survivez!"
+        },
+        "softwareTitle": "Logiciel du serveur",
+        "softwareBody": "Choisissez un logiciel de serveur selon vos besoins. Vous pourrez le changer plus tard.",
+        "chooseVersion": "Choisir la version",
+        "versionBody": "Sélectionnez une version de Minecraft pour votre serveur {software}.",
+        "stepInstall": "Installer",
+        "changeSoftware": "Changer de logiciel ou de version",
+        "finish": "Terminer la configuration",
+        "failed": "Impossible de configurer le serveur",
+        "retry": "Réessayer la configuration",
+        "next": "Suivant",
+        "steps": {
+            "downloadingJava": "Téléchargement de Java",
+            "downloadedJava": "Java téléchargé",
+            "installingJava": "Installation de Java",
+            "installedJava": "Java installé",
+            "downloading": "Téléchargement de {name}",
+            "downloaded": "{name} téléchargé",
+            "installing": "Installation de {name}",
+            "installed": "{name} installé",
+            "running": "{label}..."
         }
     },
     "automation": {
@@ -226,12 +243,13 @@
         }
     },
     "fromBackup": {
-        "button": "À partir d’une sauvegarde",
         "title": "Nouveau serveur à partir d’une sauvegarde",
         "none": "Aucune sauvegarde pour l’instant",
-        "aboutNone": "Sauvegardez un serveur depuis sa page Sauvegardes. Il pourra être restauré ici, même si son ordinateur n’est plus là.",
-        "server": "Serveur",
-        "backup": "Sauvegarde"
+        "aboutNone": "Sauvegardez un serveur depuis son onglet Sauvegardes. Il pourra ensuite être restauré ici, même si son ordinateur n’est plus là.",
+        "backup": "Sauvegarde",
+        "looking": "Recherche de sauvegardes…",
+        "restoring": "Restauration...",
+        "note": "Ses fichiers et ses paramètres reviennent. Les mots de passe ne sont pas inclus dans les sauvegardes : définissez-les de nouveau."
     },
     "errors": {
         "change": "Impossible de changer de version",
@@ -268,7 +286,9 @@
         "addon": {
             "get": "Impossible d’installer l’extension",
             "remove": "Impossible de retirer l’extension",
-            "add": "Impossible de téléverser l’extension"
+            "add": "Impossible de téléverser l’extension",
+            "reload": "Impossible de recharger les paquets de données",
+            "update": "Impossible de mettre à jour les extensions"
         },
         "files": {
             "make": "Impossible de créer le dossier",
@@ -396,115 +416,269 @@
         "noneDescription": "Les joueurs qui se joignent apparaissent ici."
     },
     "packs": {
-        "title": "Modpack",
-        "about": "Des mods choisis pour aller ensemble, avec le logiciel qu’il leur faut. Les joueurs ont besoin du même modpack.",
-        "none": "Aucun modpack trouvé",
-        "unfound": "Impossible de chercher les modpacks",
-        "other": "En choisir un autre",
-        "installed": "Installé : {name} {release}, sur {software} {version}",
-        "newer": "{name} {version} est disponible.",
-        "of": "{kind} de {name}",
-        "againBody": "Cela télécharge de nouveau {software} {version} et remet tous ses fichiers en place. Les mondes, les joueurs et les options du serveur sont conservés.",
-        "updates": "Les mods que vous avez ajoutés restent. Les réglages des mods du modpack sont remplacés.",
-        "replaces": "Les mods que le serveur a maintenant sont retirés.",
-        "leaves": "{pack} et ses mods sont retirés.",
         "gone": "Ce modpack n’existe plus.",
         "damaged": "Ce modpack est endommagé.",
         "otherSoftware": "Ce modpack a besoin de {name}, qui n’est pas offert ici.",
-        "elsewhere": "Ce modpack prend {name} sur un site Web que les modpacks n’ont pas le droit d’utiliser."
+        "elsewhere": "Ce modpack prend {name} sur un site Web que les modpacks n’ont pas le droit d’utiliser.",
+        "title": "Modpacks",
+        "noun": "modpack",
+        "scope": "Modpacks {loader} qui s’exécutent sur un serveur",
+        "emptySearch": "Aucun modpack {loader} ne correspond à votre recherche.",
+        "installed": "Modpack installé",
+        "subtitle": "Minecraft {mcVersion} · {loader} {loaderVersion}",
+        "footer": {
+            "one": "{version} · {count} fichier",
+            "other": "{version} · {count} fichiers",
+            "many": "{version} · {count} de fichiers"
+        },
+        "versionLabel": "{version} · Minecraft {gameVersions}",
+        "changeVersion": "Changer de version",
+        "noVersionTitle": "Aucune version compatible",
+        "noVersion": "Ce modpack n’a aucune version pour {loader}.",
+        "removeTitle": "Retirer le modpack",
+        "removeBody": {
+            "one": "Déplacer dans la corbeille du dossier du serveur le {count} fichier placé par {title}? {loader} {loaderVersion} reste installé, tout comme les mods et configurations que vous avez ajoutés.",
+            "other": "Déplacer dans la corbeille du dossier du serveur les {count} fichiers placés par {title}? {loader} {loaderVersion} reste installé, tout comme les mods et configurations que vous avez ajoutés.",
+            "many": "Déplacer dans la corbeille du dossier du serveur les {count} de fichiers placés par {title}? {loader} {loaderVersion} reste installé, tout comme les mods et configurations que vous avez ajoutés."
+        },
+        "installFailed": "Impossible d’installer {title}",
+        "removeFailed": "Impossible de retirer {title}",
+        "stage": {
+            "preparing": "Lecture du modpack…",
+            "downloading": "Téléchargement des mods…",
+            "installingServer": "Installation du chargeur du pack…",
+            "placing": "Mise en place des fichiers…"
+        },
+        "progress": "{done} sur {total}",
+        "replacesTitle": "Cela remplace les mods du serveur",
+        "switchesVersion": "Le serveur passe à Minecraft {versions}; un monde ouvert par une version plus récente ne peut pas revenir en arrière.",
+        "runningTitle": "Le serveur est en cours d’exécution",
+        "runningBody": "Arrêtez le serveur pour installer, mettre à jour ou retirer un modpack.",
+        "installedTitle": "{title} {version} installé",
+        "switchedServer": "Le serveur exécute maintenant {loader} {loaderVersion} pour Minecraft {mcVersion}.",
+        "replacesBody": "Chaque jar de mods/ passe dans la corbeille du dossier du serveur, et les configurations fournies par le pack remplacent les vôtres (les anciennes vont aussi dans la corbeille). Les mondes et server.properties sont conservés.",
+        "replacedInTrash": "Les mods et configurations remplacés sont dans la corbeille du dossier du serveur.",
+        "keepsYours": "Les mods que vous avez ajoutés restent. Les réglages des mods du modpack sont remplacés.",
+        "updatesTitle": "Ceci remplace les mods du modpack"
     },
     "versions": {
         "title": "Versions",
-        "group": "Logiciel",
-        "installed": "Installé : {software} {version}",
-        "installedBuild": "Installé : {software} {version}, build {build}",
-        "stopFirst": "Arrêtez le serveur pour changer son logiciel ou sa version.",
+        "installed": "Installé",
+        "stopFirst": "Arrêtez le serveur avant de changer de version.",
         "switchTo": "Passer à {software} {version}",
-        "again": "Réinstaller {software} {version}",
-        "switchTitle": "Passer à {software} {version}?",
-        "switchBody": "Cela remplace les fichiers du programme du serveur. Ses mondes, ses joueurs et ses options sont conservés. Si l’installation échoue, le serveur reste tel quel.",
-        "switchSure": "Changer",
-        "againTitle": "Réinstaller {software} {version}?",
-        "againBody": "Cela télécharge le build le plus récent de {software} {version} et remplace les fichiers du programme du serveur. Ses mondes, ses joueurs et ses options sont conservés.",
-        "againSure": "Réinstaller",
         "backUpTitle": "Sauvegardez d’abord",
-        "backUpBody": "Les mondes, les plugins et les mods ne survivent pas à tous les changements de version ou de logiciel, et il n’y a pas d’annulation possible.",
-        "olderTitle": "{game} est antérieure à {from}",
-        "olderBody": "Minecraft ne permet pas d’ouvrir un monde dans une version antérieure. Des parties peuvent être perdues, ou il pourrait ne pas s’ouvrir du tout. Sauvegardez d’abord."
+        "backUpBody": "Les mondes et les plugins pourraient ne pas survivre à toutes les mises à jour. Le résultat varie selon la version et il n’y a pas d’annulation possible. Sauvegardez d’abord votre monde.",
+        "leavesPack": "{pack} et ses mods sont retirés.",
+        "serverSoftware": "Logiciel du serveur",
+        "minecraftVersion": "Version de Minecraft",
+        "installedLabel": "Installé : {value}",
+        "installedValue": "{software} {version}",
+        "switching": "Changement…",
+        "confirmTitle": "Changer de version?",
+        "switchAnyway": "Changer quand même",
+        "confirmBody": "Cela remplace le logiciel du serveur installé par {software} {version}. Si l’installation échoue, le serveur actuel est conservé tel quel.",
+        "switchedTitle": "Version changée",
+        "removing": "Retrait…",
+        "uninstallAll": "Tout désinstaller",
+        "done": "Terminé",
+        "installedBody": "{software} {version} est installé.",
+        "noAddonSystem": "{software} n’a pas de système de plugins ni de mods. Les plugins et mods existants restent sur le disque sans être utilisés.",
+        "existingJarsTitle": "Jars existants",
+        "existingJars": {
+            "one": "{count} jar de plugin ou de mod du logiciel précédent ne se chargera pas ici. Le désinstaller?",
+            "other": "{count} jars de plugins ou de mods du logiciel précédent ne se chargeront pas ici. Les désinstaller?",
+            "many": "{count} de jars de plugins ou de mods du logiciel précédent ne se chargeront pas ici. Les désinstaller?"
+        },
+        "switchFailedTitle": "Impossible de changer de version",
+        "updates": {
+            "mod": "Mettre à jour les mods",
+            "plugin": "Mettre à jour les plugins"
+        },
+        "dismiss": "Ignorer"
     },
     "addons": {
-        "title": "Extensions",
-        "add": "Ajouter",
-        "addTitle": "Ajouter des extensions",
-        "upload": "Téléverser",
-        "link": "Utiliser un lien",
-        "linkTo": "Lien",
-        "aboutLink": {
-            "resourcepack": "Le lien direct vers son fichier zip. Les joueurs le téléchargent à cet endroit."
-        },
         "needsLink": {
             "resourcepack": "{file} est un paquet de ressources. Les joueurs ne peuvent en recevoir qu’à partir d’un lien."
         },
         "badLink": {
             "resourcepack": "Il n’y a pas de paquet de ressources d’au plus 250 Mo à ce lien."
         },
-        "replaces": "Remplace {name}",
         "kinds": {
             "plugin": "Plugins",
             "mod": "Mods",
             "datapack": "Paquets de données",
             "resourcepack": "Pack de ressources"
         },
-        "ofWorld": "{kind} dans « {world} »",
-        "about": {
-            "plugin": "Les plugins et les paquets de données changent la façon de jouer. Les joueurs n’ont rien à installer.",
-            "mod": "Les mods et les paquets de données changent la façon de jouer. Les joueurs pourraient avoir besoin des mêmes mods.",
-            "datapack": "Les paquets de données changent la façon de jouer. Les joueurs n’ont rien à installer."
-        },
-        "emptyTitle": "Aucune extension pour l’instant",
-        "unreadable": "Impossible de charger les extensions",
-        "unsure": "Impossible de vérifier les mises à jour",
-        "restart": "Vos changements prennent effet au redémarrage du serveur.",
-        "updates": {
-            "one": "{count} mise à jour offerte",
-            "many": "{count} de mises à jour offertes",
-            "other": "{count} mises à jour offertes"
-        },
-        "update": "Mettre à jour",
-        "updateAll": "Tout mettre à jour",
-        "updateTo": "Mettre à jour vers {version}",
-        "damaged": "Fichier endommagé",
-        "onlyFor": "Conçu pour {version}",
-        "onlyFrom": "Conçu pour {version} à {last}",
-        // {library} is Modrinth
-        "search": "Rechercher sur {library}",
-        "unfound": "Impossible de joindre {library}",
-        "none": "Aucun résultat pour {software} {version}",
-        "more": "Afficher plus",
-        "downloads": "{count} téléchargements",
-        "install": "Installer",
-        "installed": "Installée",
-        "going": "Installation…",
-        "version": "Version",
-        "newVersion": "Nouvelle version",
-        "file": "Fichier",
-        "license": "Licence",
-        "downloaded": "Téléchargements",
-        "view": "Voir sur {library}",
-        "needs": "Installe aussi",
-        "likes": "Fonctionne avec",
-        "clashes": "Ne fonctionne pas avec {names}",
-        "cant": "Installation impossible sur ce serveur",
         "noFit": "{name} n’a pas de version pour {software} {version}.",
         "elsewhere": "Il lui faut {name}, qui n’est pas sur Modrinth. Installez-le d’abord, puis téléversez cette extension.",
         "gone": "Cette extension n’est plus là.",
-        "removeTitle": "Retirer {name}?",
-        "removeBody": "Ses paramètres sont conservés et vous pourrez la réinstaller plus tard.",
-        "removeForGood": "Cela supprime son fichier et est irréversible. Ses paramètres sont conservés.",
-        "removeLinked": "Les joueurs ne le reçoivent plus quand ils se connectent.",
         "noFile": "{file} n’est pas une extension pour ce serveur.",
         "damagedFile": "{file} est endommagé.",
-        "stranger": "{file} est pour un autre logiciel de serveur."
+        "stranger": "{file} est pour un autre logiciel de serveur.",
+        "tryAgain": "Réessayer",
+        "cards": {
+            "provided": "{scope} fournis par {source}.",
+            "searchFailedTitle": "Impossible de faire une recherche dans {source}"
+        },
+        "downloads": "{count} téléchargements",
+        "openPage": "Ouvrir sur Modrinth.com",
+        "install": "Installer",
+        "uninstall": "Désinstaller",
+        "close": "Fermer",
+        "unknown": "Inconnu",
+        "installed": "Installé",
+        "added": "Ajouté",
+        "installTitle": "Installer {title}",
+        "installing": "Installation…",
+        "removing": "Retrait…",
+        "uninstalling": "Désinstallation…",
+        "noCompatibleBuild": "Aucune version compatible",
+        "andMore": "{names} et {count} de plus",
+        "folder": "Dossier",
+        "verified": "Vérifié",
+        "noSum": "Sans sha1",
+        "inUse": "Utilisé",
+        "useTitle": "Utiliser {title}",
+        "use": "Utiliser le pack",
+        "setting": "Application…",
+        "unreadable": "Impossible de lire ce jar : {error}",
+        "recommended": "v{version} · Recommandée",
+        "restartTitle": "S’applique après un redémarrage",
+        "restartBody": "Les joueurs reçoivent le pack quand ils se joignent. Un changement ici les atteint au prochain démarrage du serveur.",
+        "link": {
+            "title": "URL directe",
+            "placeholder": "URL",
+            "hint": "Le lien doit être un téléchargement direct d’un .zip.",
+            "going": "Téléchargement…",
+            "use": "Utiliser cette URL"
+        },
+        "reload": "Recharger les paquets de données",
+        "reloadingTitle": "Rechargement",
+        "reloadingBody": "Rechargement envoyé. La console indique si tous les paquets de données ont été chargés.",
+        "world": {
+            "title": "Monde : {world}",
+            "notCreated": "Ce monde n’a pas encore été créé. Les paquets de données installés maintenant se chargent quand le serveur le crée.",
+            "created": "Les nouveaux paquets de données se chargent après un rechargement ou un redémarrage. Les paquets qui modifient la génération du monde n’affectent que les chunks générés après leur chargement."
+        },
+        "detail": {
+            "about": "À propos",
+            "outsideNote": "Ce fichier a été ajouté en dehors de Paperboard. {source} n’en a aucune trace; il n’y a donc ni détails ni mises à jour à afficher.",
+            "loading": "Chargement des détails depuis {source}...",
+            "noDescription": "Aucune description fournie.",
+            "loadFailedTitle": "Impossible de charger les détails",
+            "information": "Information",
+            "downloads": "Téléchargements",
+            "follows": "Suivis",
+            "lastUpdated": "Dernière mise à jour",
+            "license": "Licence",
+            "loaders": "Chargeurs",
+            "installedVersion": "Version installée",
+            "unknownVersion": "Inconnue (installée en dehors de Paperboard)",
+            "notInstalled": "Non installé"
+        },
+        "modals": {
+            "versionsFailedTitle": "Impossible de charger les versions de {title}",
+            "loadingVersions": "Chargement des versions depuis {source}...",
+            "version": "Version"
+        },
+        "plan": {
+            "versionWithGames": "v{version} · {games}",
+            "unresolved": "Résolution impossible",
+            "resolving": "Résolution des dépendances...",
+            "failed": "Impossible de résoudre ses dépendances",
+            "cantInstallTitle": "Impossible d’installer cette version",
+            "alsoInstalls": "Installe aussi (obligatoire)",
+            "optional": "Facultatif",
+            "alsoPullsIn": "Inclut aussi : {names}",
+            "incompatibleTitle": "Incompatible avec cette version",
+            "incompatibleBody": "Ne pas installer avec : {names}"
+        },
+        "updates": {
+            "button": "Mettre à jour les {units}",
+            "nothingTitle": "Rien à mettre à jour",
+            "nothingBody": "Pas de {units} installés.",
+            "upToDateTitle": "À jour",
+            "upToDateBody": "Chaque {unit} est à sa version la plus récente.",
+            "updatedTitle": "Mis à jour",
+            "updatedBody": {
+                "one": "{count} {unit} mis à jour.",
+                "other": "{count} {units} mis à jour.",
+                "many": "{count} de {units} mis à jour."
+            },
+            "failedTitle": "Impossible de mettre à jour chaque {unit}",
+            "notChecked": {
+                "one": "{count} {unit} n’a pas été vérifié",
+                "other": "{count} {units} n’ont pas été vérifiés",
+                "many": "{count} de {units} n’ont pas été vérifiés"
+            },
+            "uninstallIncompatible": "Désinstaller les incompatibles",
+            "noBuildBody": "Ces {units} n’ont pas de version compilée pour le logiciel de votre serveur et sa version de Minecraft. Ils pourraient faire planter le serveur au démarrage. Désinstallez ceux dont vous n’avez plus besoin.",
+            "latestTargets": "La plus récente cible {versions}",
+            "anotherVersion": "une autre version",
+            "notUpdatedTitle": "Non mis à jour",
+            "notCheckedTitle": "Non vérifié",
+            "notCheckedBody": "Paperboard cherche les mises à jour sur Modrinth, et ces {units} n’ont pas été installés à partir de là; il ne peut donc pas savoir s’il existe une version plus récente. Ils restent tels quels."
+        },
+        "plugin": {
+            "noun": "plugin",
+            "nouns": "plugins",
+            "scope": "Projets",
+            "emptySearch": "Aucun plugin ne correspond à votre recherche.",
+            "installed": "Plugins installés",
+            "listFailed": "Impossible de lire {dir}/",
+            "upload": "Téléverser des plugins",
+            "added": "Chargés au prochain démarrage du serveur : {names}.",
+            "noBuild": "Ce plugin n’a pas de version pour Minecraft {version}.",
+            "noVersion": "Version inconnue",
+            "removeTitle": "Désinstaller {name}",
+            "removeBody": "Cela déplace le jar hors du dossier {dir}/ du serveur vers un dossier .trash à l’intérieur du dossier du serveur, où il peut être restauré. Le changement prend effet après un redémarrage."
+        },
+        "mod": {
+            "noun": "mod",
+            "nouns": "mods",
+            "scope": "Projets",
+            "emptySearch": "Aucun mod ne correspond à votre recherche.",
+            "installed": "Mods installés",
+            "listFailed": "Impossible de lire {dir}/",
+            "upload": "Téléverser des mods",
+            "added": "Chargés au prochain démarrage du serveur : {names}.",
+            "noBuild": "Ce mod n’a pas de version pour Minecraft {version}.",
+            "noVersion": "Version inconnue",
+            "removeTitle": "Désinstaller {name}",
+            "removeBody": "Cela déplace le jar hors du dossier {dir}/ du serveur vers un dossier .trash à l’intérieur du dossier du serveur, où il peut être restauré. Le changement prend effet après un redémarrage."
+        },
+        "datapack": {
+            "noun": "paquet de données",
+            "nouns": "paquets de données",
+            "scope": "Paquets de données pour Minecraft {version}",
+            "emptySearch": "Aucun paquet de données pour Minecraft {version} ne correspond à votre recherche.",
+            "installed": "Paquets de données installés",
+            "listFailed": "Impossible de lire le dossier des paquets de données",
+            "upload": "Téléverser des zips",
+            "uploadFolder": "Téléverser un dossier",
+            "added": "Chargés après un rechargement ou un redémarrage : {names}.",
+            "noBuild": "Ce paquet de données n’a pas de version pour Minecraft {version}.",
+            "noVersion": "Ajouté manuellement",
+            "removeTitle": "Retirer le paquet de données",
+            "removeBody": "Déplacer {title} de {world}/datapacks/ vers la corbeille du dossier du serveur?",
+            "removeOnline": "Déplacer {title} de {world}/datapacks/ vers la corbeille du dossier du serveur? Il reste chargé jusqu’au prochain rechargement ou redémarrage.",
+            "installNote": "S’installe dans {world}/datapacks/."
+        },
+        "resourcepack": {
+            "noun": "pack de ressources",
+            "nouns": "packs de ressources",
+            "scope": "Packs de ressources pour Minecraft {version}",
+            "emptySearch": "Aucun pack de ressources pour Minecraft {version} ne correspond à votre recherche.",
+            "installed": "Pack de ressources actuel",
+            "listFailed": "Impossible de lire les paramètres du pack de ressources",
+            "unnamed": "Pack de ressources personnalisé",
+            "noBuild": "Ce pack de ressources n’a pas de version pour Minecraft {version}.",
+            "noVersion": "URL directe",
+            "setOutside": "Défini en dehors de Paperboard",
+            "removeTitle": "Retirer le pack de ressources",
+            "removeBody": "Cesser d’offrir {title} aux joueurs? server.properties n’y fera plus référence. Les joueurs recevront le changement au prochain démarrage du serveur.",
+            "installNote": "Les joueurs le téléchargent depuis Modrinth quand ils se joignent."
+        }
     },
     "worlds": {
         "title": "Mondes",
@@ -670,7 +844,8 @@
             },
             "resource-pack-prompt": {
                 "name": "Message",
-                "about": "Le message que voient les joueurs quand on leur demande d’accepter le pack. Laissez vide pour le message par défaut."
+                "about": "Le message que voient les joueurs quand on leur demande d’accepter le pack. Laissez vide pour le message par défaut.",
+                "placeholder": "Texte"
             },
             "ramGB": {
                 "name": "Allocation de mémoire",
@@ -744,7 +919,8 @@
             },
             "resource-pack-id": {
                 "name": "ID du pack",
-                "about": "Un UUID que les clients utilisent pour distinguer ce pack des autres. Laissez vide pour laisser le jeu choisir."
+                "about": "Un UUID que les clients utilisent pour distinguer ce pack des autres. Laissez vide pour laisser le jeu choisir.",
+                "placeholder": "UUID"
             }
         },
         "when": "Quand les changements s’appliquent",
@@ -761,12 +937,25 @@
         "logs": "Journaux",
         "backups": "Sauvegardes",
         "automation": "Automatisation",
-        "advanced": "Avancé"
+        "advanced": "Avancé",
+        "modpacks": "Modpacks"
     },
     "tabGroups": {
         "play": "Jouer",
         "world": "Monde",
         "software": "Logiciel",
         "server": "Serveur"
+    },
+    "versionPicker": {
+        "compatibilityTitle": "Compatibilité",
+        "compatibilityBody": "Paperboard fonctionne mieux avec la dernière version de Minecraft. La prise en charge complète des versions plus anciennes peut varier.",
+        "search": "Version",
+        "releases": "Versions stables",
+        "snapshots": "Snapshots",
+        "loading": "Chargement des versions...",
+        "noMatches": "Aucune version ne correspond à vos filtres.",
+        "loadFailedTitle": "Impossible de charger les versions",
+        "tryAgain": "Réessayer",
+        "snapshot": "snapshot"
     }
 }

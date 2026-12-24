@@ -3,6 +3,8 @@
 //!
 //! On the wire a component is `{"PaperButton":{..props}}`, with any prop left out having PaperUI's
 //! default, and `{"Text":"Close"}` is the text between two tags.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -51,7 +53,8 @@ components! {
     PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperBreadcrumbs, PaperFileView,
-    PaperPlaces, PaperCheckbox, PaperError,
+    PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
+    PaperMarkdown, PaperTable,
 }
 
 impl Node {
@@ -66,6 +69,7 @@ impl Node {
             Self::PaperPanel(own) => &own.children,
             Self::PaperSplit(own) => &own.children,
             Self::PaperPlaces(own) => &own.children,
+            Self::PaperWizardStep(own) => &own.children,
             _ => return,
         };
         children.iter().for_each(|child| child.each(see));
@@ -142,6 +146,7 @@ props! {
         padding_x: Option<PaperSpacing>,
         padding_y: Option<PaperSpacing>,
         width: Option<PaperSize>,
+        height: Option<PaperSize>,
         /// Children that don't fit beside each other go under each other.
         wrap: bool,
         /// Takes the room its siblings leave.
@@ -204,6 +209,8 @@ props! {
         columns: Option<u8>,
         /// Fewer children than columns share the whole row.
         fit: bool,
+        /// Every row is as tall as the tallest, as for a sheet of `PaperMediaCard`s.
+        even: bool,
         /// One row, each `min` wide. It's scrolled across, on past the edges of the page it's in.
         across: bool,
         children: Vec<Node>,
@@ -225,6 +232,8 @@ props! {
         accent: Option<PaperRole>,
         /// Takes the room its siblings leave, but no less than `min_height`.
         flex: bool,
+        /// It's as tall as what's in it, but no taller than the room there is. Then that scrolls by itself.
+        shrink: bool,
         min_height: Option<PaperSize>,
         on_click: Action,
         children: Vec<Node>,
@@ -318,7 +327,32 @@ props! {
         size: ControlSize,
         percent: Option<f32>,
         label: String,
+        /// A short line under the label, such as how much of a download is here.
+        subtitle: String,
         centered: bool,
+    }
+    /// What someone wrote for a page on the web, as Markdown with HTML in it.
+    PaperMarkdown {
+        text: String,
+        /// The names of the pictures in it, by their address. The others aren't shown.
+        pictures: BTreeMap<String, String>,
+    }
+    /// What there is to know of something: what each line is about, and what that is.
+    PaperTable {
+        rows: Vec<[String; 2]>,
+    }
+    /// `PaperLoader`s for the steps of something, one under the other.
+    PaperLoaderGroup {
+        children: Vec<Node>,
+    }
+    /// One step on the way to something, in the middle of the view, and the way on from it in a bar under that.
+    PaperWizardStep {
+        key: String,
+        width: PaperSize,
+        /// What's in it is just as tall as the view, and scrolls by itself.
+        fill: bool,
+        children: Vec<Node>,
+        footer: Vec<Node>,
     }
     /// A notice among what it's about.
     PaperQuote {
@@ -377,6 +411,8 @@ props! {
     /// Opens a page in the browser. Only `https:` ones.
     PaperLink {
         href: String,
+        /// A step of `text-size-*`, for one among smaller words.
+        size: Option<u8>,
         children: String,
     }
     PaperToggle {
@@ -490,6 +526,7 @@ props! {
     PaperSelectorItem {
         value: String,
         icon: Vec<Node>,
+        /// May have looks of its own (`styled`).
         description: String,
         disabled: bool,
         children: String,
@@ -514,6 +551,9 @@ props! {
     PaperSelectMenuItem {
         value: String,
         icon: String,
+        /// A line under it.
+        description: String,
+        disabled: bool,
         children: String,
     }
     /// How much of something is done.
@@ -660,6 +700,8 @@ props! {
         /// Shown while there's nothing in it.
         empty: Vec<Node>,
     }
+    /// Without a title it has no bar at its top, and without `on_close` only what's in it closes it. One that comes
+    /// after another is over that.
     PaperModal {
         key: String,
         title: String,
@@ -667,6 +709,8 @@ props! {
         size: ModalSize,
         /// What's in it reaches its edges, and scrolls by itself.
         fill: bool,
+        /// On a phone it's a page of its own that covers the panel, with this name.
+        page: String,
         on_close: Action,
         children: Vec<Node>,
         footer: Vec<Node>,

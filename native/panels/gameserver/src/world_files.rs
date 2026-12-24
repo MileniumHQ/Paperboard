@@ -160,9 +160,28 @@ fn move_world(worlds: &dyn Worlds, name: &str, from: &Path, to: &Path) -> Result
     Ok(())
 }
 
-pub fn delete(worlds: &dyn Worlds, folder: &Path, name: &str) -> Result<()> {
+/// A folder in a server's own that isn't there yet, for what's gone from it.
+pub fn new_trash(folder: &Path) -> PathBuf {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-    let trash = folder.join(format!("{TRASH}{now}-{}", new_name()));
+    folder.join(format!("{TRASH}{now}-{}", new_name()))
+}
+
+/// Moves these, by their paths in the server's folder, to where they can be had back. One that's gone already is gone.
+pub fn throw_away(folder: &Path, paths: &[PathBuf]) -> Result<()> {
+    let trash = new_trash(folder);
+    for path in paths {
+        let to = trash.join(path);
+        fs::create_dir_all(to.parent().context("no folder")?)?;
+        match fs::rename(folder.join(path), &to) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error).with_context(|| path.display().to_string()),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+pub fn delete(worlds: &dyn Worlds, folder: &Path, name: &str) -> Result<()> {
+    let trash = new_trash(folder);
     fs::create_dir(&trash)?;
     let went = move_world(worlds, name, folder, &trash);
     leave(&trash);

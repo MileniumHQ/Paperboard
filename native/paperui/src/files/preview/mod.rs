@@ -1,6 +1,6 @@
 //! A file over the page: what's in it when that can be drawn here, or else what it is and a way to open
 //! it with whatever the computer has for that.
-mod document;
+pub mod document;
 mod pages;
 mod photo;
 mod sheet;

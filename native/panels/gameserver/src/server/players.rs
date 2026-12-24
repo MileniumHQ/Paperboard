@@ -270,7 +270,7 @@ impl Server {
             Look::Worlds { .. } => self.seen_worlds(),
             Look::Logs { .. } => self.seen_logs(),
             Look::Rules { .. } => self.seen_rules(),
-            Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } => self.seen_addons(look, face),
+            Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } | Look::Plan { .. } => self.seen_addons(look, face),
             // `Own` looks these up, as they aren't only of servers that are here
             Look::Backups { .. } | Look::AllBackups { .. } => None,
             Look::Player { name, .. } => Some(Seen::Player(self.known.vitals.get(&name.to_lowercase()).map(|(_, own)| *own).unwrap_or_default())),

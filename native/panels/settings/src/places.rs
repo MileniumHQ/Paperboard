@@ -365,7 +365,7 @@ impl Places {
                     PaperLoader { loader_status: LoaderStatus::Indeterminate, label: window.say("places.waiting"), ..Default::default() },
                 ];
                 if !address.is_empty() {
-                    children.extend(nodes![PaperLink { href: address.clone(), children: window.say("places.openAgain") }]);
+                    children.extend(nodes![PaperLink { href: address.clone(), children: window.say("places.openAgain"), ..Default::default() }]);
                 }
                 (window.say_with("places.signInTo", &[("name", name)]), children, vec![cancel()])
             }

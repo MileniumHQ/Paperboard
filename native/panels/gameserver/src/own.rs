@@ -22,7 +22,7 @@ use crate::{
     list::{Last, List, NAME_MAX, PACK, Saved, Schedule, settings_of},
     restore::{self, Journal, Restoring},
     server::{self, Ended, LOG, News, Next, Routine, Server},
-    words::{Change, Choice, Look, Seen, State, To},
+    words::{Change, Look, Seen, State, To},
     world_files, worlds,
 };
 
@@ -335,8 +335,11 @@ impl Own {
             let options = if own.iter().any(|look| matches!(look, Look::Options { .. })) { server.watch_options() } else { None };
             let rules = if own.iter().any(|look| matches!(look, Look::Rules { .. })) { server.watch_rules() } else { None };
             let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
-            let shelf: Vec<&Look> =
-                own.iter().copied().filter(|look| matches!(look, Look::Addons { .. } | Look::Library { .. } | Look::Project { .. })).collect();
+            let shelf: Vec<&Look> = own
+                .iter()
+                .copied()
+                .filter(|look| matches!(look, Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } | Look::Plan { .. }))
+                .collect();
             let logs = if own.iter().any(|look| matches!(look, Look::Logs { .. })) { server.watch_logs() } else { None };
             let addons = server.watch_addons(panel, &shelf);
             let players: Vec<&Look> = own.iter().copied().filter(|look| matches!(look, Look::Players { .. } | Look::Player { .. })).collect();
@@ -345,6 +348,7 @@ impl Own {
                 let endpoints = panel.endpoints();
                 server.first(FACES).for_each(|id| self.images.want(id, || runs.players().face(id, endpoints)));
                 server.icons().for_each(|own| self.images.want(own, || Some(server::icon(own.into()))));
+                server.pictures().for_each(|own| self.images.want(own, || Some(server::picture(own.into()))));
             }
         }
         let of_backups = looks.iter().filter_map(Look::of_backups).collect();
@@ -369,7 +373,13 @@ impl Own {
 
     pub fn on_image<'a>(&mut self, panel: &mut Panel, found: images::Found, used: impl Iterator<Item = &'a str>) {
         self.images.hear(panel, found);
-        let used = self.servers.iter().flat_map(|own| own.first(FACES).chain(own.icons())).map(String::from).chain(used.map(String::from)).collect();
+        let used = self
+            .servers
+            .iter()
+            .flat_map(|own| own.first(FACES).chain(own.icons()).chain(own.pictures()))
+            .map(String::from)
+            .chain(used.map(String::from))
+            .collect();
         self.images.tidy(panel, &used);
         self.servers.iter_mut().for_each(|server| server.known.news = true);
     }
@@ -425,7 +435,7 @@ impl Own {
                 self.with_backups(ticket, |backups| async move { backups.keep_at(Some(id), place, &lang).await });
                 return Ok(false);
             }
-            To::Create { name, game, choice } => return self.create(panel, &id, &name, &game, choice).map(|()| true),
+            To::Create { name, game } => return self.create(&id, &name, &game).map(|()| true),
             _ => {}
         }
         let server = self.find(&id).with_context(missing)?;
@@ -526,7 +536,7 @@ impl Own {
         Ok(name.into())
     }
 
-    fn create(&mut self, panel: &mut Panel, id: &str, name: &str, game: &str, choice: Choice) -> Result<()> {
+    fn create(&mut self, id: &str, name: &str, game: &str) -> Result<()> {
         if let Some(why) = &self.unreadable {
             bail!(why.clone());
         }
@@ -536,11 +546,9 @@ impl Own {
         }
         let name = self.name(name)?;
         games::find(game).and_then(|own| own.runs).with_context(|| format!("no game {game}"))?;
-        let saved = self.list.make(&Panel::settings(), (id, &name, game), settings_of(choice))?;
+        let saved = self.list.make(&Panel::settings(), (id, &name, game), Map::new())?;
         self.list.put(&Panel::settings(), &saved)?;
-        let mut server = Server::new(saved, &self.list.servers_directory, self.news.clone(), self.backups.clone(), &self.lang);
-        server.set_up(panel)?;
-        self.servers.push(server);
+        self.servers.push(Server::new(saved, &self.list.servers_directory, self.news.clone(), self.backups.clone(), &self.lang));
         Ok(())
     }
 

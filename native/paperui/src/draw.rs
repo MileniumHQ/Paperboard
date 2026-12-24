@@ -8,7 +8,7 @@ mod stops;
 mod styled;
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     f32::consts::{FRAC_PI_2, TAU},
     hash::{DefaultHasher, Hash, Hasher},
     time::Duration,
@@ -19,6 +19,7 @@ use paper::{Action, FlexDirection, *};
 use serde_json::Value;
 
 use crate::{
+    files::document,
     input::{Input, Typed},
     tokens::{self as t, Theme},
     *,
@@ -37,6 +38,8 @@ pub(crate) struct Pen<'a, 'b> {
     hints: bool,
     /// A menu is open, which is over everything.
     menu: bool,
+    /// The dialog that's drawn now has another one under it, and over it.
+    dialogs: (bool, bool),
     seen: HashSet<ElementId>,
     streams: HashSet<u32>,
     /// Whether what's chosen in the menu that's drawn now covers it.
@@ -88,6 +91,7 @@ impl PaperView {
             tabs: !modal,
             hints: !menu && !modal,
             menu,
+            dialogs: (false, false),
             seen: HashSet::new(),
             streams: HashSet::new(),
             pages: None,
@@ -120,6 +124,12 @@ fn holds(root: &Node, wanted: impl Fn(&Node) -> bool) -> bool {
 /// Words in a row, as the web has them wherever a text isn't laid out by its own line breaks.
 fn flowing(text: &str) -> SharedString {
     if text.contains('\n') { text.split_whitespace().collect::<Vec<_>>().join(" ").into() } else { text.to_string().into() }
+}
+
+/// Words that may have looks of their own.
+fn styled(text: &str, theme: &Theme) -> AnyElement {
+    let (words, looks) = crate::styled::shown(text, &[], theme);
+    if looks.is_empty() { words.into_any_element() } else { StyledText::new(words).with_highlights(looks).into_any_element() }
 }
 
 fn space(step: PaperSpacing) -> Pixels {
@@ -300,7 +310,8 @@ pub fn loader(id: ElementId, status: LoaderStatus, size: f32, percent: Option<f3
     match (status, percent) {
         (LoaderStatus::Success, _) => mark("check", theme.success),
         (LoaderStatus::Error, _) => mark("close", theme.danger),
-        (LoaderStatus::Loading, Some(percent)) => arc(0., (percent / 100.).clamp(0., 1.)).into_any_element(),
+        (LoaderStatus::Waiting, _) => arc(0., 0.).opacity(0.5).into_any_element(),
+        (LoaderStatus::Loading, percent) => arc(0., (percent.unwrap_or_default() / 100.).clamp(0., 1.)).into_any_element(),
         _ => {
             let turning = Animation::new(Duration::from_secs(1)).repeat_synced().with_max_fps(30.);
             div().size(px(size)).flex_none().with_animation(id, turning, move |ring, turn| ring.child(arc(turn, 0.35))).into_any_element()
@@ -324,6 +335,13 @@ impl Pen<'_, '_> {
             Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_MEDIUM, at),
             Node::PaperBadge(badge) => self.badge(badge),
             Node::PaperLoader(own) => self.loader(own, at),
+            Node::PaperLoaderGroup(own) => {
+                let children = self.nodes(&own.children, at);
+                div().flex().flex_col().flex_none().gap(px(t::UIGAP)).w(px(t::SIZE_LOADER)).max_w_full().children(children).into_any_element()
+            }
+            Node::PaperWizardStep(own) => self.wizard_step(own, at),
+            Node::PaperMarkdown(own) => self.markdown(own, at),
+            Node::PaperTable(own) => self.table(own),
             Node::PaperQuote(quote) => self.quote(quote, at),
             Node::PaperError(own) => self.error(own, at),
             Node::PaperPage(page) => self.page(page, at),
@@ -369,7 +387,15 @@ impl Pen<'_, '_> {
     }
 
     fn nodes(&mut self, nodes: &[Node], at: Place) -> Vec<AnyElement> {
-        nodes.iter().enumerate().map(|(place, node)| self.node(node, key_of(node).map_or(at.child(place), |key| at.child(key)))).collect()
+        let covers = self.covers();
+        let is_dialog = |node: &Node| matches!(node, Node::PaperModal(own) if !covers(own));
+        let draw = |(place, node)| {
+            if is_dialog(node) {
+                self.dialogs = (nodes[..place].iter().any(is_dialog), nodes[place + 1..].iter().any(is_dialog));
+            }
+            self.node(node, key_of(node).map_or(at.child(place), |key| at.child(key)))
+        };
+        nodes.iter().enumerate().map(draw).collect()
     }
 
     fn flex(&mut self, flex: &PaperFlex, at: Place) -> AnyElement {
@@ -404,6 +430,7 @@ impl Pen<'_, '_> {
             .py(space(flex.padding_y.unwrap_or(flex.padding)))
             .when_some(background, |own, color| own.bg(color))
             .when_some(flex.width, |own, width| own.w(length(width)).flex_none())
+            .when_some(flex.height, |own, height| own.h(length(height)).flex_none())
             .when(flex.wrap, |own| own.flex_wrap())
             .when(flex.grow, |own| own.flex_1().min_w_0().min_h_0())
             .when_some(flex.share, |own, share| own.flex_grow(f32::from(share)).flex_shrink(1.).min_w_0())
@@ -509,21 +536,20 @@ impl Pen<'_, '_> {
             return self.row_across(grid, at);
         }
         let children = self.nodes(&grid.children, at);
-        let gap = px(t::UIGAP);
-        let own = div().id(at.id()).w_full().flex_none();
-        if let Some(columns) = grid.columns {
-            return own.grid().grid_cols(columns.into()).gap(gap).children(children).into_any_element();
-        }
-        // GPUI has no columns as many as fit, so this is a row that wraps. What fills its last line
-        // up is empty, and has no height that would give it a line of its own.
-        let column = || div().flex_grow(1.).flex_basis(grid.min.map_or(px(t::GRID_MIN), length)).max_w_full().min_w_0();
-        let fill = if grid.fit { 0 } else { children.len().min(16) };
-        own.flex()
-            .flex_wrap()
-            .gap_x(gap)
-            .mb(-gap)
-            .children(children.into_iter().map(|child| column().mb(gap).flex().flex_col().child(child)))
-            .children((0..fill).map(|_| column()))
+        let gap = t::UIGAP;
+        let own = div().id(at.id()).relative().w_full().flex_none().grid().gap(px(gap));
+        let (columns, own) = match grid.columns {
+            Some(columns) => (columns.into(), own),
+            None => {
+                let least = grid.min.map_or(t::GRID_MIN, |size| f32::from(length(size)));
+                let (fit, measure) = self.by_room(at, move |width| (((f32::from(width) + gap) / (least + gap)) as u16).max(1));
+                (if grid.fit { fit.min(children.len() as u16).max(1) } else { fit }, own.child(measure))
+            }
+        };
+        let rows = children.len().div_ceil(columns.into()) as u16;
+        own.grid_cols(columns)
+            .when(grid.even, |own| own.grid_rows_min_content(rows))
+            .children(children.into_iter().map(|child| div().min_w_0().flex().flex_col().child(child)))
             .into_any_element()
     }
 
@@ -791,6 +817,39 @@ impl Pen<'_, '_> {
         })
     }
 
+    fn markdown(&mut self, own: &PaperMarkdown, at: Place) -> AnyElement {
+        // Read once for each text
+        let read = self.window.use_keyed_state(at.child(&own.text).id(), self.cx, |_, _| document::page(&own.text));
+        let mut pictures = HashMap::new();
+        let mut names = Vec::new();
+        document::pictures(read.read(self.cx), &mut |shown| names.extend(own.pictures.get(&shown.address).map(|name| (shown.address.clone(), name.clone()))));
+        for (address, name) in names {
+            pictures.extend(self.view.picture_of(&name, self.cx).map(|picture| (address, picture)));
+        }
+        let look = document::Look { theme: self.theme, page: true, pictures: &pictures };
+        let at = format!("{}", at.0);
+        let own = document::stack(read.read(self.cx), &at, &look, self.window);
+        own.text_size(px(t::TEXT_SIZE_3)).line_height(relative(1.45)).into_any_element()
+    }
+
+    fn table(&self, own: &PaperTable) -> AnyElement {
+        let theme = self.theme;
+        // What each line is about is as wide as the widest of them
+        let last = own.rows.len().saturating_sub(1);
+        let cell = |place: usize, words: &String| {
+            let own = div().px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF)).when(place < last, |own| own.border_b_1().border_color(theme.border));
+            own.child(SharedString::from(words))
+        };
+        let names = own.rows.iter().enumerate().map(|(place, [name, _])| {
+            cell(place, name).font_weight(FontWeight(t::WEIGHT_BOLD)).text_color(theme.text_muted).bg(theme.surface).whitespace_nowrap()
+        });
+        let values = own.rows.iter().enumerate().map(|(place, [_, value])| cell(place, value).truncate());
+        let names = div().flex().flex_col().flex_none().children(names.collect::<Vec<_>>());
+        let values = div().flex().flex_col().flex_1().min_w_0().children(values.collect::<Vec<_>>());
+        let own = div().flex().w_full().rounded(px(t::BORDER_RADIUS)).border_1().border_color(theme.border).bg(theme.surface_raised).overflow_hidden();
+        own.text_size(px(t::TEXT_SIZE_2)).child(names).child(values).into_any_element()
+    }
+
     fn link(&mut self, own: &PaperLink, at: Place) -> AnyElement {
         let stop = self.stop(at);
         let theme = self.theme;
@@ -806,6 +865,7 @@ impl Pen<'_, '_> {
             .self_start()
             .gap(px(t::UIGAP_ONEFOURTH))
             .rounded(px(t::BORDER_RADIUS_HALF))
+            .when_some(own.size, |link, step| link.text_size(px(TEXT_SIZES[usize::from(step).min(TEXT_SIZES.len() - 1)])))
             .font_weight(FontWeight(t::WEIGHT_SEMIBOLD))
             .text_color(theme.primary)
             .cursor_pointer()
@@ -839,6 +899,30 @@ impl Pen<'_, '_> {
         div().flex().flex_col().flex_1().min_h_0().w_full().child(lines).when(own.show_input, |own| own.child(input)).into_any_element()
     }
 
+    /// One step of a wizard, and the bar with the way on.
+    fn wizard_step(&mut self, step: &PaperWizardStep, at: Place) -> AnyElement {
+        let scroll = self.scroll(at);
+        let children = self.within((!step.fill).then_some(&scroll), |own| own.nodes(&step.children, at));
+        let footer = self.nodes(&step.footer, at.child("footer"));
+        let middle = div().id(at.child("middle").id()).flex().flex_col().w_full().max_w(length(step.width)).max_h_full().p(px(t::UIGAP));
+        let middle = match step.fill {
+            true => middle.h_full(),
+            false => middle.track_scroll(&scroll).overflow_y_scroll(),
+        };
+        div()
+            .id(at.id())
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(div().flex().flex_1().min_h_0().items_center().justify_center().child(middle.children(children)))
+            .when(!footer.is_empty(), |own| {
+                let bar = div().flex().flex_none().items_center().justify_end().gap(px(t::UIGAP_HALF)).p(px(t::UIGAP));
+                own.child(bar.border_t_1().border_color(self.theme.border).children(footer))
+            })
+            .into_any_element()
+    }
+
     fn card(&mut self, card: &PaperCard, at: Place) -> AnyElement {
         let children = self.nodes(&card.children, at);
         let theme = self.theme;
@@ -855,7 +939,11 @@ impl Pen<'_, '_> {
             .id(at.id())
             .flex()
             .flex_col()
-            .map(|own| if card.flex { own.flex_1().min_h(card.min_height.map_or(px(0.), length)) } else { own.flex_none() })
+            .map(|own| match (card.flex, card.shrink) {
+                (true, _) => own.flex_1().min_h(card.min_height.map_or(px(0.), length)),
+                (_, true) => own.flex_initial().min_h_0(),
+                _ => own.flex_none(),
+            })
             .w_full()
             .overflow_hidden()
             .rounded(px(t::BORDER_RADIUS))
@@ -974,9 +1062,16 @@ impl Pen<'_, '_> {
             .flex()
             .items_center()
             .gap(px(t::UIGAP))
-            .when(own.centered, |own| own.size_full().justify_center())
+            .when(own.centered, |own| own.size_full().flex_col().justify_center().p(px(t::UIGAP_DOUBLE)).text_center())
             .child(loader(at.id(), own.loader_status, size, own.percent, self.theme))
-            .when(!own.label.is_empty(), |line| line.child(SharedString::from(&own.label)))
+            .when(!own.label.is_empty() || !own.subtitle.is_empty(), |line| {
+                let small = matches!(own.size, ControlSize::Tiny | ControlSize::Small);
+                let label = PaperText { size: Some(if small { 2 } else { 4 }), children: own.label.clone(), ..Default::default() };
+                let subtitle = PaperText { preset: PaperTextPreset::Section, children: own.subtitle.clone(), ..Default::default() };
+                let words = [label, subtitle].into_iter().filter(|own| !own.children.is_empty());
+                let waits = own.loader_status == LoaderStatus::Waiting;
+                line.child(div().flex().flex_col().min_w_0().when(waits, |own| own.opacity(0.5)).children(words.map(|own| self.text(&own))))
+            })
             .into_any_element()
     }
 
@@ -1561,6 +1656,9 @@ impl Pen<'_, '_> {
     }
 
     fn modal(&mut self, modal: &PaperModal, at: Place) -> AnyElement {
+        if self.covers()(modal) {
+            return self.covering(modal, at);
+        }
         let theme = self.theme;
         let handle = self.window.use_keyed_state(at.child("focus").id(), self.cx, |window, cx| {
             let handle = cx.focus_handle();
@@ -1568,8 +1666,13 @@ impl Pen<'_, '_> {
             handle
         });
         let handle = handle.read(self.cx).clone();
-        self.tabs = true;
-        self.hints = !self.menu;
+        let (over, covered) = self.dialogs;
+        let was_covered = self.window.use_keyed_state(at.child("covered").id(), self.cx, |_, _| covered);
+        if was_covered.update(self.cx, |was, _| std::mem::replace(was, covered)) && !covered {
+            self.window.focus(&handle, self.cx);
+        }
+        self.tabs = !covered;
+        self.hints = !self.menu && !covered;
         let scroll = self.scroll(at);
         let children = self.within((!modal.fill).then_some(&scroll), |own| own.nodes(&modal.children, at));
         let footer = self.nodes(&modal.footer, at.child("footer"));
@@ -1582,6 +1685,9 @@ impl Pen<'_, '_> {
             children: nodes![PaperIcon { symbol: "close".into(), ..Default::default() }],
             ..Default::default()
         };
+        let close = (!modal.on_close.is_none()).then(|| self.button(&close, at.child("close")));
+        let bare = modal.title.is_empty();
+        let (floating, close) = if bare { (close, None) } else { (None, close) };
         let header = div()
             .flex()
             .flex_none()
@@ -1595,7 +1701,7 @@ impl Pen<'_, '_> {
             .border_color(theme.border)
             .when(!modal.icon.is_empty(), |own| own.child(icon(modal.icon.clone(), t::ICON_SIZE_SMALL)))
             .child(div().flex_1().min_w_0().truncate().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::BOLD).child(SharedString::from(&modal.title)))
-            .child(self.button(&close, at.child("close")));
+            .children(close);
         self.tabs = false;
         let body = div().id("body").flex().flex_col().flex_1().min_h_0().children(children);
         let body = match modal.fill {
@@ -1632,21 +1738,32 @@ impl Pen<'_, '_> {
             .border_color(theme.border)
             .bg(theme.surface_raised)
             .shadow(vec![shadow(2., 4., 0., rgba(0x0000000d))])
-            .child(header)
+            .when(!bare, |own| own.child(header))
             .child(body)
             .when(!footer.is_empty(), |own| {
                 let line = div().flex().flex_wrap().flex_none().items_center().justify_end().gap(px(t::UIGAP_HALF)).p(px(t::UIGAP));
                 own.child(line.rounded_b(px(t::BORDER_RADIUS - 1.)).bg(theme.surface).border_t_1().border_color(theme.border).children(footer))
-            });
-        let scrim = self.over(at, "scrim", modal.on_close.clone()).bg(theme.scrim).flex().items_center().justify_center().p(px(t::UIGAP_DOUBLE)).child(dialog);
-        deferred(anchored().position(point(px(0.), px(0.))).child(scrim)).with_priority(1).into_any_element()
+            })
+            .children(floating.map(|own| div().absolute().top(px(t::UIGAP)).right(px(t::UIGAP)).child(own)))
+            // It steps back for the one that's asked from it
+            .when(covered, |own| own.child(div().absolute().inset_0().rounded(px(t::BORDER_RADIUS)).bg(theme.scrim)));
+        let top = self.view.top;
+        let scrim = self
+            .over(at, "scrim", top, modal.on_close.clone())
+            .when(!over, |own| own.bg(theme.scrim))
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(t::UIGAP_DOUBLE))
+            .child(dialog);
+        deferred(anchored().position(point(px(0.), top)).child(scrim)).with_priority(1).into_any_element()
     }
 
     /// Covers the window, so that pressing anywhere else closes what's over it.
-    fn over(&self, at: Place, name: &str, on_close: Action) -> Stateful<Div> {
+    fn over(&self, at: Place, name: &str, top: Pixels, on_close: Action) -> Stateful<Div> {
         let act = self.act.clone();
         let size = self.window.viewport_size();
-        div().id(at.child(name).id()).w(size.width).h(size.height).occlude().on_any_mouse_down(move |_, _, cx| {
+        div().id(at.child(name).id()).w(size.width).h(size.height - top).occlude().on_any_mouse_down(move |_, _, cx| {
             cx.stop_propagation();
             act.send(&on_close, Value::Null, cx);
         })
@@ -1730,7 +1847,7 @@ impl Pen<'_, '_> {
             .bg(theme.surface_raised)
             .shadow(vec![shadow(2., 6., 1., rgba(0x00000033))])
             .children(children);
-        let cover = self.over(at, "cover", menu.on_close.clone());
+        let cover = self.over(at, "cover", px(0.), menu.on_close.clone());
         div()
             .child(deferred(anchored().position(point(px(0.), px(0.))).child(cover)).with_priority(2))
             .child(deferred(anchored().anchor(corner).position(position).snap_to_window_with_margin(px(t::UIGAP)).child(list)).with_priority(3))
@@ -1850,6 +1967,7 @@ impl Render for Dragged {
 fn key_of(node: &Node) -> Option<&str> {
     let key = match node {
         Node::PaperFlex(own) => &own.key,
+        Node::PaperWizardStep(own) => &own.key,
         Node::PaperCard(own) => &own.key,
         Node::PaperButton(own) => &own.key,
         Node::PaperToggle(own) => &own.key,

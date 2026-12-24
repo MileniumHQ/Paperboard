@@ -41,13 +41,14 @@ function dateOf(time: number): string {
     return words("dateAt", { date: words(at.getFullYear() === now.getFullYear() ? "date" : "dateOfYear", values), time: clock });
 }
 
-/** Its whole date: "Dec 11, 2026, 4:05 PM", or the way logs have it: "Dec 11, 2026 · 16:05". */
-function wholeOf(time: number, stamped: boolean): string {
+/** Its whole date: "Dec 11, 2026, 4:05 PM", the way logs have it: "Dec 11, 2026 · 16:05", or only the day. */
+function wholeOf(time: number, how: string): string {
     const at = new Date(time);
     const month = say("paperui", `files.months.${at.getMonth() + 1}`);
     const date = say("paperui", "files.dateOfYear", { month, day: at.getDate(), year: at.getFullYear() });
     const two = (part: number) => String(part).padStart(2, "0");
-    if (stamped) return say("paperui", "files.dateAndClock", { date, time: `${two(at.getHours())}:${two(at.getMinutes())}` });
+    if (how === "%") return date;
+    if (how === "#") return say("paperui", "files.dateAndClock", { date, time: `${two(at.getHours())}:${two(at.getMinutes())}` });
     return say("paperui", "files.dateAndTime", { date, time: timeOf(at.getHours(), at.getMinutes()) });
 }
 
@@ -94,8 +95,8 @@ export function readPanel(text: string): any {
     if (!/\uE000|\\ue000/i.test(text)) return JSON.parse(text);
     const said = (_: string, clock: string, from: string | undefined, time: string, place: number) => {
         const day = () => (from === "~" ? dayOf(Number(time)) : daysOf(Number(from!.slice(0, -1)), Number(time)));
-        const date = clock === "@" ? timeOf(Number(time), 0) : clock === "!" || clock === "#" ? wholeOf(Number(time), clock === "#") : clock ? clockOf(Number(time), "moment") : from ? day() : dateOf(Number(time));
+        const date = clock === "@" ? timeOf(Number(time), 0) : "!#%".includes(clock || " ") ? wholeOf(Number(time), clock) : clock ? clockOf(Number(time), "moment") : from ? day() : dateOf(Number(time));
         return place === 0 ? capital(date) : date;
     };
-    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000([=@!#]?)((?:-?\d+)?~)?(-?\d+)\uE001/g, said) : value));
+    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000([=@!#%]?)((?:-?\d+)?~)?(-?\d+)\uE001/g, said) : value));
 }
