@@ -829,7 +829,7 @@ impl Pen<'_, '_> {
         };
         let (words, looks) = match text.preset {
             PaperTextPreset::Section => (text.children.to_uppercase().into(), Vec::new()),
-            _ => crate::styled::shown(&text.children, &self.theme),
+            _ => crate::styled::shown(&text.children, &text.colors, &self.theme),
         };
         div()
             .text_size(px(TEXT_SIZES[usize::from(text.size.unwrap_or(size)).min(TEXT_SIZES.len() - 1)]))

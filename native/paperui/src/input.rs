@@ -4,7 +4,7 @@ use std::{collections::VecDeque, ops::Range, rc::Rc};
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
     Action, ControlSize, InputType, PaperInput, PaperStyledInput,
-    styled::{Look, Styled as Words},
+    styled::{Ink, Look, Styled as Words},
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -839,6 +839,36 @@ impl Input {
             .child(Line(cx.entity()))
     }
 
+    fn draw_styled(&self, label: &str, focused: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        div()
+            .id("field")
+            .role(Role::MultilineTextInput)
+            .aria_label(if self.name.is_empty() { label.to_string() } else { self.name.clone() })
+            .key_context("Input lines styled")
+            .track_focus(&self.focus)
+            .w_full()
+            .px(px(t::UIGAP_HALF))
+            .py(px(t::UIGAP_ONEFOURTH))
+            .border_1()
+            .border_color(theme.border)
+            .rounded(px(t::BORDER_RADIUS_HALF))
+            .when(focused, |field| {
+                field.shadow(vec![BoxShadow {
+                    color: theme.primary.into(),
+                    offset: point(px(0.), px(0.)),
+                    blur_radius: px(0.),
+                    spread_radius: px(t::THICK_BORDER_WIDTH),
+                    inset: false,
+                }])
+            })
+            .bg(theme.surface_raised)
+            .font_family(FONT_CODE)
+            .text_size(px(t::TEXT_SIZE_3))
+            .line_height(relative(1.5))
+            .cursor(CursorStyle::IBeam)
+            .child(Line(cx.entity()))
+    }
+
     fn draw(&self, focused: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let own = &self.own;
         let (height, size) = match own.size {
@@ -847,19 +877,21 @@ impl Input {
             ControlSize::Large => (t::FIELD_SIZE_LARGE, t::TEXT_SIZE_4),
         };
         let is_small = size == t::TEXT_SIZE_2;
-        let label = self.looks.as_ref().map(|looks| &looks.own.label);
+        if let Some(looks) = &self.looks {
+            return self.draw_styled(&looks.own.label, focused, theme, cx);
+        }
         div()
             .id("field")
             .role(if own.r#type == InputType::Password { Role::PasswordInput } else { Role::TextInput })
-            .aria_label([&self.name, label.unwrap_or(&own.label), &own.placeholder].into_iter().find(|name| !name.is_empty()).cloned().unwrap_or_default())
-            .key_context(if self.looks.is_some() { "Input lines styled" } else { "Input" })
+            .aria_label([&self.name, &own.label, &own.placeholder].into_iter().find(|name| !name.is_empty()).cloned().unwrap_or_default())
+            .key_context("Input")
             .track_focus(&self.focus)
             .relative()
             .flex()
             .items_center()
             .gap(px(t::UIGAP_ONEFOURTH))
             .w_full()
-            .map(|field| if self.looks.is_some() { field.py(px(t::UIGAP_HALF)) } else { field.h(px(height)) })
+            .h(px(height))
             .px(px(t::UIGAP))
             .when(!own.icon.is_empty(), |field| field.pl(px(if is_small { t::UIGAP_HALF } else { t::UIGAP_THREEFOURTHS })))
             .rounded(px(t::BORDER_RADIUS))
@@ -999,6 +1031,7 @@ impl Said {
         }
         let text = input.shown();
         let marked = input.marked.clone().map_or(0..0, |range| input.to_shown(range.start)..input.to_shown(range.end));
+        let (shades, plain) = input.looks.as_ref().map(|looks| (looks.own.colors.as_slice(), Ink::from_hex(&looks.own.default_color))).unwrap_or_default();
         let look = |at: usize| (input.looks.as_ref().map(|looks| looks.of[at]).unwrap_or_default(), marked.contains(&at));
         let mut runs: Vec<TextRun> = Vec::new();
         let mut last = None;
@@ -1007,7 +1040,7 @@ impl Said {
             match runs.last_mut().filter(|_| last == Some(own)) {
                 Some(run) => run.len += c.len_utf8(),
                 None => {
-                    let mut style = style.clone().highlight(highlight(own.0, &theme));
+                    let mut style = style.clone().highlight(highlight(Look { ink: own.0.ink.or(plain), ..own.0 }, shades, &theme));
                     if own.0.hidden {
                         style.color.fade_out(0.6);
                     }

@@ -824,9 +824,7 @@ impl Window {
             ],
         );
         let mut words = nodes![place];
-        for line in styled::Styled::read(&server.facts.message).lines() {
-            words.extend(nodes![PaperText { color: Some(PaperColor::TextSubtle), children: line, ..Default::default() }]);
-        }
+        words.extend(self.message(server).map(Node::from));
         let avatar =
             PaperAvatar { src: art.icon(server), size: AvatarSize::Xlarge, shape: AvatarShape::Square, fallback_icon: "image".into(), ..Default::default() };
         let words = PaperFlex { gap: PaperSpacing::Onefourth, children: words, ..Default::default() };

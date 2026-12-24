@@ -51,12 +51,10 @@ impl Pen<'_, '_> {
             tools.push(self.tool(&entity, symbol, words, Some(on), at, move |look| *which(look) = !on));
         }
         tools.push(self.tool(&entity, "format_clear", "styled.clear", None, at, |look| *look = Look::default()));
-        let mut swatches = Vec::new();
         for color in &own.colors {
             let Some(ink) = Ink::from_hex(&color.color) else { continue };
-            swatches.push(self.swatch(&entity, color, ink, look.ink == Some(ink), at));
+            tools.push(self.swatch(&entity, color, crate::styled::ink(ink, &own.colors, &self.theme), ink, look.ink == Some(ink), at));
         }
-        let row = |own: Vec<AnyElement>| div().flex().flex_wrap().gap(px(t::UIGAP_ONEFOURTH)).children(own);
         let focus = entity.focus_handle(self.cx);
         let follow = self.follow(&focus);
         div()
@@ -64,8 +62,7 @@ impl Pen<'_, '_> {
             .flex_col()
             .w_full()
             .gap(px(t::UIGAP_HALF))
-            .child(row(tools))
-            .when(!swatches.is_empty(), |own| own.child(row(swatches).w(px(8. * t::CONTROL_SIZE_TINY + 7. * t::UIGAP_ONEFOURTH))))
+            .child(div().flex().flex_wrap().items_center().gap(px(t::UIGAP_ONEFOURTH)).children(tools))
             .child(entity)
             .children(follow)
             .into_any_element()
@@ -85,9 +82,9 @@ impl Pen<'_, '_> {
     }
 
     /// Shows the color as the words will have it.
-    fn swatch(&mut self, of: &Entity<Input>, color: &StyledColor, ink: Ink, on: bool, at: Place) -> AnyElement {
+    fn swatch(&mut self, of: &Entity<Input>, color: &StyledColor, shade: Rgba, ink: Ink, on: bool, at: Place) -> AnyElement {
         let (theme, at, input) = (self.theme, at.child(&color.color), of.clone());
-        let dot = div().size(px(t::SWATCH_SIZE_MEDIUM)).rounded_full().bg(crate::styled::ink(ink, &theme));
+        let dot = div().size(px(t::SWATCH_SIZE_MEDIUM)).rounded_full().bg(shade);
         let stop = self.stop(at);
         let own = div()
             .id(at.id())

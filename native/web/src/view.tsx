@@ -45,10 +45,11 @@ import {
     PaperStatTile,
     PaperText,
     PaperToggle,
+    ansiStyle,
     getVarCss,
     paperFileViewPicked,
-    parseAnsiToSegments,
     pasteText,
+    readAnsi,
     showError,
 } from "@mileniumhq/paperui";
 import { createContext, createEffect, createMemo, createSignal, createUniqueId, For, Index, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
@@ -327,7 +328,7 @@ const PARTS: Record<string, Part> = {
             align={props.node.align === "stretch" ? undefined : props.node.align}
         >
             <Show when={props.node.children.includes("\x1b")} fallback={props.node.children}>
-                <Index each={parseAnsiToSegments(props.node.children)}>{(part) => <span style={part().style}>{part().text}</span>}</Index>
+                <Index each={readAnsi(props.node.children)}>{(part) => <span class="shaded" style={ansiStyle(part().look, props.node.colors)}>{part().look.hidden ? part().text.replace(/\S/gu, "▒") : part().text}</span>}</Index>
             </Show>
         </PaperText>
     ),
@@ -614,6 +615,7 @@ const PARTS: Record<string, Part> = {
                 lines={some(props.node.lines)}
                 maxLength={some(props.node.maxLength)}
                 colors={props.node.colors}
+                defaultColor={some(props.node.defaultColor)}
                 hides={props.node.hides}
                 autofocus={props.node.autoFocus}
                 onInput={(value) => view.act(props.node.onInput, told.tell(value))}

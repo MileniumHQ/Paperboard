@@ -2,25 +2,29 @@
 //! takes away every look before it.
 use paper::styled::{Ink, Look, Styled};
 
-/// Each with what it's called among the words, and what it looks like in the game.
-pub const COLORS: [(char, &str, &str); 16] = [
-    ('0', "black", "#000000"),
-    ('1', "darkBlue", "#0000aa"),
-    ('2', "darkGreen", "#00aa00"),
-    ('3', "darkAqua", "#00aaaa"),
-    ('4', "darkRed", "#aa0000"),
-    ('5', "darkPurple", "#aa00aa"),
-    ('6', "gold", "#ffaa00"),
-    ('7', "gray", "#aaaaaa"),
-    ('8', "darkGray", "#555555"),
-    ('9', "blue", "#5555ff"),
-    ('a', "green", "#55ff55"),
-    ('b', "aqua", "#55ffff"),
-    ('c', "red", "#ff5555"),
-    ('d', "lightPurple", "#ff55ff"),
-    ('e', "yellow", "#ffff55"),
-    ('f', "white", "#ffffff"),
+/// Each with what it's called among the words, what it looks like in the game, and how it's drawn here so that
+/// it can be read, on the light theme and on the dark one.
+pub const COLORS: [(char, &str, &str, [&str; 2]); 16] = [
+    ('0', "black", "#000000", ["#161616", "#8c8c8c"]),
+    ('1', "darkBlue", "#0000aa", ["#123eb2", "#5f8df3"]),
+    ('2', "darkGreen", "#00aa00", ["#176710", "#51b148"]),
+    ('3', "darkAqua", "#00aaaa", ["#006465", "#21adad"]),
+    ('4', "darkRed", "#aa0000", ["#9e1618", "#ef5f55"]),
+    ('5', "darkPurple", "#aa00aa", ["#7c117d", "#d163cf"]),
+    ('6', "gold", "#ffaa00", ["#a45f00", "#fea92f"]),
+    ('7', "gray", "#aaaaaa", ["#5d5d5d", "#cacaca"]),
+    ('8', "darkGray", "#555555", ["#3d3d3d", "#ababab"]),
+    ('9', "blue", "#5555ff", ["#484dd2", "#90a1ff"]),
+    ('a', "green", "#55ff55", ["#1a8210", "#7bf170"]),
+    ('b', "aqua", "#55ffff", ["#007d7e", "#5de9e9"]),
+    ('c', "red", "#ff5555", ["#c51d28", "#ff7a73"]),
+    ('d', "lightPurple", "#ff55ff", ["#a61ea7", "#f08dee"]),
+    ('e', "yellow", "#ffff55", ["#7b7100", "#f6ea4d"]),
+    ('f', "white", "#ffffff", ["#7a7a7a", "#ffffff"]),
 ];
+
+/// The gray that the game writes words without a color in.
+pub const DEFAULT: &str = COLORS[7].2;
 
 fn formats(look: &mut Look) -> [(char, &mut bool); 5] {
     [('l', &mut look.bold), ('o', &mut look.italic), ('n', &mut look.underline), ('m', &mut look.strikethrough), ('k', &mut look.hidden)]
@@ -36,7 +40,7 @@ pub fn read(message: &str) -> Styled {
         }
         // One that the game doesn't know is left out there too
         let Some(code) = rest.next().map(|code| code.to_ascii_lowercase()) else { break };
-        if let Some((.., color)) = COLORS.iter().find(|own| own.0 == code) {
+        if let Some((_, _, color, _)) = COLORS.iter().find(|own| own.0 == code) {
             look = Look { ink: Ink::from_hex(color), ..Default::default() };
         } else if code == 'r' {
             look = Look::default();

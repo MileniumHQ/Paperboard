@@ -18,7 +18,7 @@ mod worlds;
 use std::{collections::HashSet, fs, io::ErrorKind, path::Path};
 
 use anyhow::{Context, Result};
-use paper::{ConsoleLineType, styled::Styled};
+use paper::{ConsoleLineType, StyledColor, styled::Styled};
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
@@ -113,8 +113,14 @@ impl Runs for Minecraft {
     }
 
     fn listing(&self) -> Option<Listing> {
-        let colors = message::COLORS.iter().map(|(_, name, color)| (*name, *color)).collect();
-        Some(Listing { option: options::MESSAGE, lines: 2, longest: 256, colors, icon: 64 })
+        let shade = |(_, name, color, [light, dark]): &(char, &str, &str, [&str; 2])| StyledColor {
+            name: (*name).into(),
+            color: (*color).into(),
+            light: (*light).into(),
+            dark: (*dark).into(),
+        };
+        let colors = message::COLORS.iter().map(shade).collect();
+        Some(Listing { option: options::MESSAGE, lines: 2, longest: 256, colors, default_color: message::DEFAULT.into(), icon: 64 })
     }
 
     fn read_message(&self, own: &str) -> Styled {

@@ -6,10 +6,10 @@ use std::{
     ops::Range,
 };
 
-/// A color. The window makes sure it can be read, whatever it's on.
+/// A color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ink {
-    /// One of the terminal's 16, which are the theme's.
+    /// One of the terminal's 16.
     Named(u8),
     Rgb(u8, u8, u8),
 }

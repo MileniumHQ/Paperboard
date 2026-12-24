@@ -267,6 +267,8 @@ props! {
         align: Align,
         /// May have looks of its own (`styled`).
         children: String,
+        /// How the colors of those looks are drawn.
+        colors: Vec<StyledColor>,
     }
     PaperIcon {
         /// A Material Symbol's name.
@@ -376,6 +378,8 @@ props! {
         /// The most characters, without what ends a line.
         max_length: Option<u32>,
         colors: Vec<StyledColor>,
+        /// The color of words without one, as one of `colors`.
+        default_color: String,
         /// Words can be hidden, so that there's something to see but not to read.
         hides: bool,
         auto_focus: bool,
@@ -849,8 +853,11 @@ pub const CONSOLE_LINES: usize = 10_000;
 #[serde(default, rename_all = "camelCase")]
 pub struct StyledColor {
     pub name: String,
-    /// `#55ff55`.
+    /// `#55ff55`, as the words have it.
     pub color: String,
+    /// What it's drawn as on the light theme and on the dark one. Without them it's drawn as it is.
+    pub light: String,
+    pub dark: String,
 }
 
 /// One line for a `PaperConsole`.

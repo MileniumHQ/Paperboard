@@ -96,6 +96,18 @@ impl Window {
         })
     }
 
+    /// The message as the game's list has it.
+    pub fn message(&self, server: &Server) -> Option<PaperFlex> {
+        let listing = Self::game(server)?.runs?.listing()?;
+        let own = styled::Styled::read(&server.facts.message);
+        let mut shown = styled::Styled::default();
+        for (range, look) in own.runs() {
+            shown.push(&own.text[range], styled::Look { ink: look.ink.or(styled::Ink::from_hex(&listing.default_color)), ..look });
+        }
+        let line = |children| PaperText { family: TextFamily::Code, truncate: true, children, colors: listing.colors.clone(), ..Default::default() };
+        Some(PaperFlex { children: shown.lines().into_iter().map(|own| line(own).into()).collect(), ..Default::default() })
+    }
+
     pub fn listing_dialog(&self, server: &Server, art: &Art, draft: &Draft) -> Option<Vec<Node>> {
         let listing = Self::game(server)?.runs?.listing()?;
         let has_icon = match draft.icon {
@@ -126,7 +138,7 @@ impl Window {
         if has_icon {
             row.children.extend(nodes![PaperButton { variant: PaperButtonVariant::Text, ..button("remove icon", "listing.removeIcon", Act::NoIcon) }]);
         }
-        let color = |(name, color): (&str, &str)| StyledColor { name: self.say(&format!("colors.{name}")), color: color.into() };
+        let color = |own: StyledColor| StyledColor { name: self.say(&format!("colors.{}", own.name)), ..own };
         let message = PaperStyledInput {
             key: "message".into(),
             value: draft.message.clone().unwrap_or_else(|| server.facts.message.clone()),
@@ -134,6 +146,7 @@ impl Window {
             lines: Some(listing.lines),
             max_length: Some(listing.longest),
             colors: listing.colors.into_iter().map(color).collect(),
+            default_color: listing.default_color,
             hides: true,
             auto_focus: true,
             on_input: Action::new(Act::Typed),

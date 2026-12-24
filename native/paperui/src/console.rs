@@ -205,7 +205,7 @@ impl Console {
                 self.clear();
                 continue;
             }
-            let (text, looks) = styled::shown(&line.content, &Theme::now(cx));
+            let (text, looks) = styled::shown(&line.content, &[], &Theme::now(cx));
             self.lines.push(Line { kind: line.r#type, text, written: (!looks.is_empty()).then_some(line.content) });
             self.list.splice(self.lines.len() - 1..self.lines.len() - 1, 1);
         }
@@ -371,7 +371,7 @@ impl Console {
         let theme = Theme::now(cx);
         let Line { kind, text, written } = &self.lines[line];
         let (kind, text) = (*kind, text.clone());
-        let looks = written.as_ref().map(|written| styled::shown(written, &theme).1).unwrap_or_default();
+        let looks = written.as_ref().map(|written| styled::shown(written, &[], &theme).1).unwrap_or_default();
         let marked = self.selected_in(line).filter(|range| !range.is_empty() && text.is_char_boundary(range.start) && text.is_char_boundary(range.end));
         let mark = HighlightStyle { background_color: Some(theme.selection.into()), ..Default::default() };
         let words = StyledText::new(text).with_highlights(combine_highlights(looks, marked.map(|range| (range, mark))));
@@ -382,8 +382,8 @@ impl Console {
         }
         let (symbol, ink, bar) = match kind {
             ConsoleLineType::Command => (Some("chevron_right"), theme.text, None),
-            ConsoleLineType::Info => (Some("info"), theme.primary_ink, None),
-            ConsoleLineType::Warn => (Some("warning"), theme.warning_ink, Some(theme.warning)),
+            ConsoleLineType::Info => (Some("info"), theme.primary, None),
+            ConsoleLineType::Warn => (Some("warning"), theme.warning, Some(theme.warning)),
             ConsoleLineType::Error => (Some("cancel"), theme.danger_ink, Some(theme.danger)),
             ConsoleLineType::Output | ConsoleLineType::Clear => (None, theme.text, None),
         };

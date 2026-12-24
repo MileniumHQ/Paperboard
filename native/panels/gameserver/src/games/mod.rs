@@ -13,7 +13,7 @@ use std::{
 
 use anyhow::{Result, anyhow};
 use fetch::Check;
-use paper::{ConsoleLineType, PackageState, panel::Packages, styled::Styled};
+use paper::{ConsoleLineType, PackageState, StyledColor, panel::Packages, styled::Styled};
 use serde_json::{Map, Value};
 
 #[cfg(test)]
@@ -54,8 +54,10 @@ pub struct Listing {
     /// How much that can be.
     pub lines: u32,
     pub longest: u32,
-    /// Each with what it's called among the words, `colors.<name>`.
-    pub colors: Vec<(&'static str, &'static str)>,
+    /// Named as among the words, `colors.<name>`.
+    pub colors: Vec<StyledColor>,
+    /// The color of words without one.
+    pub default_color: String,
     /// How wide and high its icon is, in pixels.
     pub icon: u32,
 }

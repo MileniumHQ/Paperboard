@@ -153,6 +153,15 @@
     border-radius: var(--paper-border-radius);
 }
 
+/* Colors with a shade for each theme */
+.shaded {
+    color-scheme: light;
+}
+
+[data-theme="dark"] .shaded {
+    color-scheme: dark;
+}
+
 /* What fills a dialog */
 .fill {
     display: flex;
