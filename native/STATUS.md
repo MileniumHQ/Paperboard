@@ -64,6 +64,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Search, Recents and Starred in Drive**: each is one list of the files of every computer. A search looks in
   the names of everything, or in one folder, and shows what it finds as it goes. A star stays with its file when
   that's renamed, moved, or deleted and put back. v0.5's stars and recent files are used as they are.
+- **Backups in Drive**: any folder of any computer can be backed up by itself, every hour to every week, to a USB drive or
+  the same computer. The window shows a folder as it was at each backup, marks what was deleted or changed since,
+  and puts back a file or everything. Backups go on without a window. v0.5's are read and gone on with, and it can read these. Tried
+  with folders mounted as disks, also with one gone when a backup was due, not with a real drive.
 - **Looking at files**: photos, drawings, PDFs, Markdown, tables, text and code open over the page, with arrows
   to the next, zoom and details, and folders show small pictures of them. The browser also plays video and audio.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
@@ -84,7 +88,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Looking at files in the app**: no colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
   HEIC photos have no small pictures.
-- **Drive**: missing are disks on macOS and Windows, earlier versions and backups, Photos, widgets
+- **Drive**: missing are disks on macOS and Windows, backups to other computers and online, Photos, widgets
   and Blocks bindings. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Those can't be got yet, nor can any
@@ -105,7 +109,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
 - Settings' other pages, themes, the library, installing and updating panels, widgets on Home
 - A page to choose other addresses for online services. The ones chosen in v0.5 are used
-- Backups, secrets, the CLI's other commands, running as a service
+- Backups of other panels, and rolling back a restore that v0.5 left halfway
+- Secrets, the CLI's other commands, running as a service
 - Windows: the daemon only has Unix sockets
 - Packages, updates and CI
 

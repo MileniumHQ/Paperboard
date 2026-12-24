@@ -351,6 +351,7 @@ What each part is for, what it costs, and the smallest thing that does the same 
 ### Backups
 - **Could go:** Dropbox, OneDrive and Google Drive as three hand-written clients (523 lines and their sign-in code). Choosing archives to lean on by how much of them is used, sections inside archives, and parts are each sound, but together they are why making a backup lists the location three times.
 - **Smallest design:** store each file once, under its SHA-256, compressed; a backup is one list of names and hashes. Unchanged files cost nothing, one file comes back alone, nothing leans on anything, and cleaning up is "delete hashes no list names". Two kinds of place: a folder (this computer, a drive, a paired computer) and S3. Large files need splitting, and many tiny files are slow in a bucket, so pack small ones together.
+- **The rewrite** keeps format 3 all the same, and is 1,721 lines with its tests plus 645 in the daemon. A new format would split everyone's backups in two, and neither version could go on with the other's.
 - **Keep:** reading formats 2 and 3, the restore journal, and the cloud drives until Pxl decides, because people use them now.
 
 ### Paperboard Cloud client

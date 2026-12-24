@@ -268,6 +268,31 @@ they're still exactly what was copied (it's asked with a digest of their names, 
 in between, both stay. The panel on the computer where someone asked for it sees to that, also when its window is closed
 meanwhile. Taking it back is a move the other way.
 
+## Backups
+
+The daemon makes them for every panel, so a panel only says which folder, and later which backup
+(`daemon/src/backups.rs`, and `backups/` for the format). A panel asks through `Panel::backups()`.
+
+- **The format is v0.5's** (its third; its second is only read), so either version goes on with the other's
+  backups, on the same disk and at the same time. Each holds what changed since the one before.
+- **Two computers can share a place without a lock.** Whoever makes a backup puts its list there first and
+  then looks which there are. Whoever removes one removes its record first and then looks for lists. One
+  of the two always sees the other.
+- **A place** is this computer or a disk. A disk is known by an ID that's written on it with its first backup, so it's the
+  same one wherever it's plugged in, and another disk in the same folder isn't.
+- **One that's damaged is a row that says so**, and doesn't stop the others.
+- **When** is up to the panel. Drive has a list of folders (`protected.json`, v0.5's own) and makes one backup at a time. One whose
+  disk isn't here waits, and goes on when it's back. An empty folder isn't backed up: it can be a disk that isn't
+  there, and backups of nothing would push out the good ones.
+- **Looking back** is Drive as it was: the same view of files, whose list and files come from a backup. What's put
+  back goes the same way as what's copied, with the same questions and the same undo.
+
+**A panel that has something to do without a window** says so (`KeepRunning`). The daemon then starts it with itself, and
+again ten seconds after it ended by itself. Other panels run while they're open.
+
+**A time** goes into a text as a mark (`paper::lang::when`), and the window writes it out: "today at 9:41 AM", on
+the clock and in the words of whoever reads it.
+
 ## The data folder
 
 v0.5's folder is read where it is. A panel gets `files/<panel id>`, the folder it has now, so a
