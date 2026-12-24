@@ -73,6 +73,8 @@
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
+    /* a value on two lines still ends at the row's edge */
+    text-align: end;
 }
 
 .disabled {
@@ -105,7 +107,8 @@
     .PaperSettingItem {
         padding: var(--paper-uigap);
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
+        /* a value too long to fit wraps, and the title keeps its longest word */
+        grid-template-columns: minmax(min-content, 1fr) auto;
         grid-template-areas:
             "title control"
             "description description";
