@@ -311,6 +311,8 @@ fn run(dir: &Path, name: &str) -> Child {
         .env("PAPERBOARD_DIR", dir)
         .env("PAPERBOARD_PANELS", dir.join("panels"))
         .env("HOME", dir.join(name))
+        // None of those of whoever runs the tests
+        .env("PAPERBOARD_DISKS", dir.join("disks"))
         .env("SHELL", "/bin/bash")
         .spawn()
         .unwrap()

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "daemon", "fetch", "paper", "paperui", "pictures", "testkit", "panels/*"]
+members = ["app", "daemon", "disks", "fetch", "paper", "paperui", "pictures", "testkit", "panels/*"]
 
 [workspace.package]
 version = "0.6.0-exp"
@@ -8,6 +8,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+disks = { path = "disks" }
 fetch = { path = "fetch" }
 paper = { path = "paper" }
 paperui = { path = "paperui" }
@@ -19,6 +20,7 @@ getrandom = "0.4"
 gpui = "0.3.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
 tokio = { version = "1", features = ["io-util", "net", "process", "rt", "signal", "sync", "time", "macros", "fs"] }
 
 [profile.release]

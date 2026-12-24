@@ -1567,6 +1567,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "disks"
+version = "0.6.0-exp"
+dependencies = [
+ "sha2 0.11.3",
+ "tokio",
+]
+
+[[package]]
 name = "dispatch2"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1616,6 +1624,8 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 name = "drive"
 version = "0.6.0-exp"
 dependencies = [
+ "dirs",
+ "disks",
  "fs4",
  "getrandom 0.4.4",
  "jiff",

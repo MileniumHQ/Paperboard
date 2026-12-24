@@ -35,7 +35,7 @@ p256 = { version = "0.14", features = ["ecdh", "ecdsa", "pem", "pkcs8"] }
 rand = { version = "0.8", default-features = false, features = ["getrandom"] }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }
 rustls-pki-types = "1"
-sha2 = "0.11"
+sha2.workspace = true
 # The version opaque-ke is made with
 sha2-opaque = { package = "sha2", version = "0.10" }
 tar = { version = "0.4", default-features = false }
