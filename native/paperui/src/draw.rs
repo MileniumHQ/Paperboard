@@ -567,15 +567,18 @@ impl Pen<'_, '_> {
             Some(own) => Some(own.cover(Corners { top_left: corner, top_right: corner, ..Default::default() }).into_any_element()),
             None => (!card.tiles.is_empty()).then(|| self.tiles(&card.tiles, corner)),
         };
+        // Its icon lies over the edge of that, or comes first without one
+        let has_banner = !card.banner.is_empty() || !card.tiles.is_empty();
         let icon_in = ICON - t::THICK_BORDER_WIDTH * 2.;
         let icon_of: Vec<AnyElement> = card
             .icon
             .iter()
             .map(|node| match node {
-                Node::PaperAvatar(avatar) => self.avatar(avatar, Some((icon_in, t::BORDER_RADIUS - t::THICK_BORDER_WIDTH))),
+                Node::PaperAvatar(avatar) if has_banner => self.avatar(avatar, Some((icon_in, t::BORDER_RADIUS - t::THICK_BORDER_WIDTH))),
                 node => self.node(node, at.child("icon")),
             })
             .collect();
+        let (over, first) = if has_banner { (icon_of, Vec::new()) } else { (Vec::new(), icon_of) };
         let badge = self.nodes(&card.badge, at.child("badge"));
         let (left, right) = (self.nodes(&card.footer_left, at.child("left")), self.nodes(&card.footer_right, at.child("right")));
         let overline = (!card.overline.is_empty()).then(|| {
@@ -597,7 +600,8 @@ impl Pen<'_, '_> {
             .flex_col()
             .gap(px(t::UIGAP_HALF))
             .p(px(t::UIGAP))
-            .when(!icon_of.is_empty(), |own| own.pt(px(t::UIGAP + ICON / 2.)))
+            .when(!over.is_empty(), |own| own.pt(px(t::UIGAP + ICON / 2.)))
+            .when(!first.is_empty(), |own| own.child(div().flex().children(first)))
             .child(div().flex().items_start().justify_between().gap(px(t::UIGAP_HALF)).child(words).children(badge))
             .when(!card.description.is_empty(), |own| own.child(description.child(SharedString::from(&card.description))))
             .when(!left.is_empty() || !right.is_empty(), |own| {
@@ -630,9 +634,9 @@ impl Pen<'_, '_> {
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface_raised)
-            .child(picture)
+            .when(has_banner, |own| own.child(picture))
             .child(body)
-            .when(!icon_of.is_empty(), |own| own.child(badge_of.children(icon_of)))
+            .when(!over.is_empty(), |own| own.child(badge_of.children(over)))
             .when(card.disabled, |own| own.opacity(t::OPACITY_DISABLED))
             .when(!card.disabled && !on.is_none(), |own| {
                 own.cursor_pointer()
@@ -1494,7 +1498,7 @@ impl Pen<'_, '_> {
             .child(header)
             .child(body)
             .when(!footer.is_empty(), |own| {
-                let line = div().flex().flex_none().items_center().justify_end().gap(px(t::UIGAP_HALF)).p(px(t::UIGAP));
+                let line = div().flex().flex_wrap().flex_none().items_center().justify_end().gap(px(t::UIGAP_HALF)).p(px(t::UIGAP));
                 own.child(line.rounded_b(px(t::BORDER_RADIUS - 1.)).bg(theme.surface).border_t_1().border_color(theme.border).children(footer))
             });
         let scrim = self.over(at, "scrim", modal.on_close.clone()).bg(theme.scrim).flex().items_center().justify_center().p(px(t::UIGAP_DOUBLE)).child(dialog);

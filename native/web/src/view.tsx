@@ -641,6 +641,10 @@ const PARTS: Record<string, Part> = {
             if (text() !== said) tell(props.node.onChange, (said = text()));
         };
         let field: HTMLInputElement | undefined;
+        // Most of what's pressed leaves the keyboard here, and is to know what was typed
+        const pressed = (event: PointerEvent) => event.target !== field && done();
+        document.addEventListener("pointerdown", pressed, true);
+        onCleanup(() => document.removeEventListener("pointerdown", pressed, true));
         onMount(() => {
             if (!props.node.autoFocus) return;
             const before = document.activeElement;
