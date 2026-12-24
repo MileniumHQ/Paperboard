@@ -35,7 +35,7 @@ fn errors(window: &Window) -> Vec<bool> {
 
 #[tokio::test]
 async fn computers_are_added_named_and_removed() {
-    let (a, mut b) = (Computer::start("a", "settings", PROGRAM), Computer::start("b", "settings", PROGRAM));
+    let (a, mut b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
     let (mut at_a, mut at_b) = (a.window().await, b.window().await);
     for window in [&mut at_a, &mut at_b] {
         window.open();
@@ -102,7 +102,7 @@ async fn computers_are_added_named_and_removed() {
 /// It's for whoever sees it, so it ends when nobody does.
 #[tokio::test]
 async fn a_code_ends_with_its_window() {
-    let a = Computer::start("a", "settings", PROGRAM);
+    let a = Computer::start("a", PROGRAM);
     let mut window = a.window().await;
     let shows = |window: &Window| window.news.iter().rev().find_map(|news| if let Control::Pairing { code, .. } = news { Some(code.is_some()) } else { None });
     window.open();

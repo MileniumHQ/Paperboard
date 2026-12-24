@@ -4,7 +4,6 @@ use paper::{Adding, Control, Frame, ViewMessage};
 use serde_json::{Value, json};
 use testkit::{Computer, Window};
 
-const ID: &str = "dev.paperboard.terminal";
 const PROGRAM: &str = env!("CARGO_BIN_EXE_terminal");
 
 fn tabs(window: &Window) -> Vec<String> {
@@ -25,7 +24,7 @@ async fn run(window: &mut Window, line: &str, printed: &str) {
 
 #[tokio::test]
 async fn one_bar_holds_the_tabs_of_every_computer() {
-    let (a, mut b) = (Computer::start("a", ID, PROGRAM), Computer::start("b", ID, PROGRAM));
+    let (a, mut b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
     let (mut at_a, mut at_b) = (a.window().await, b.window().await);
     at_b.control(&Control::ShowCode);
     let code = at_b.hear(|news| if let Control::Pairing { code: Some(code), .. } = news { Some(code.digits.clone()) } else { None }).await;

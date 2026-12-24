@@ -18,7 +18,11 @@ use paper::{
 };
 use serde_json::Value;
 use tempfile::TempDir;
-use tokio::time::{sleep, timeout};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpListener,
+    time::{sleep, timeout},
+};
 
 /// Its folder is also the home of whoever uses it, under its own name.
 pub struct Computer {
@@ -42,15 +46,20 @@ impl Drop for Computer {
 }
 
 impl Computer {
-    /// `program` is the panel's: `env!("CARGO_BIN_EXE_<name>")`.
-    pub fn start(name: &str, panel: &str, program: &str) -> Self {
+    /// `program` is that of the panel that's tested: `env!("CARGO_BIN_EXE_<name>")`.
+    pub fn start(name: &str, program: &str) -> Self {
         // It's another package's, so testing a panel alone wouldn't build it
         assert!(Command::new(env!("CARGO")).args(["build", "-q", "-p", "daemon"]).status().unwrap().success());
         let dir = tempfile::tempdir().unwrap();
+        // Tests run in the panel's own folder
+        let manifest: Value = serde_json::from_slice(&fs::read("manifest.json").unwrap()).unwrap();
+        let panel = manifest["id"].as_str().unwrap();
         let folder = dir.path().join("panels").join(panel);
         fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("manifest.json"), format!(r#"{{"id":"{panel}","name":"Panel","version":"1.0.0","program":"run"}}"#)).unwrap();
-        fs::copy(program, folder.join("run")).unwrap();
+        for file in ["manifest.json", manifest["icon"].as_str().unwrap_or_default()].into_iter().filter(|file| !file.is_empty()) {
+            fs::copy(file, folder.join(file)).unwrap();
+        }
+        fs::copy(program, folder.join(manifest["program"].as_str().unwrap())).unwrap();
         fs::create_dir_all(dir.path().join("local")).unwrap();
         fs::write(dir.path().join("local/network.json"), r#"{"port":0,"nearby":false}"#).unwrap();
         fs::create_dir(dir.path().join(name)).unwrap();
@@ -92,6 +101,29 @@ impl Computer {
         window.view = window.hear(|news| if let Control::Welcome { views, .. } = news { Some(*views) } else { None }).await;
         window
     }
+}
+
+/// An online service, which answers a path with this text, or that there's nothing. The answer can
+/// have the service's own address in it, which comes first.
+pub async fn service(answer: impl Fn(&str, &str) -> Option<String> + Send + 'static) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let own = address.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut caller, _) = listener.accept().await.unwrap();
+            let mut asked = Vec::new();
+            while !asked.ends_with(b"\r\n\r\n") {
+                asked.push(caller.read_u8().await.unwrap());
+            }
+            let asked = String::from_utf8(asked).unwrap();
+            let (status, body) = answer(&own, asked.split(' ').nth(1).unwrap()).map_or(("404 Not Found", String::new()), |body| ("200 OK", body));
+            let answer = format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+            // quiet: whoever asked may have gone
+            let _ = caller.write_all(answer.as_bytes()).await;
+        }
+    });
+    address
 }
 
 /// An app with one window.
