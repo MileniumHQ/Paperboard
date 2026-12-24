@@ -654,11 +654,13 @@ props! {
         /// What its menu has besides its own copy, paste and find.
         menu: Vec<Node>,
     }
-    /// What a program says, a line at a time, and a field to answer it. The lines come on `stream`,
-    /// each as JSON that ends in a line break: a `ConsoleLine`. In v0.5 they were a prop.
+    /// What a program says, a line at a time, and a field to answer it. The lines are in `file`, a
+    /// `live` one if there may be more: each is a `ConsoleLine` as JSON, and ends in a line break. In
+    /// v0.5 they were a prop.
     PaperConsole {
+        /// With the same key, another file's lines take the place of these once they're there.
         key: String,
-        stream: u32,
+        file: String,
         show_input: bool,
         placeholder: String,
         /// The icon before what's typed.
@@ -840,7 +842,7 @@ pub struct FilesPut {
 }
 
 /// How many lines a console holds. The oldest go first.
-pub const CONSOLE_LINES: usize = 1000;
+pub const CONSOLE_LINES: usize = 10_000;
 
 /// One that words may have.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

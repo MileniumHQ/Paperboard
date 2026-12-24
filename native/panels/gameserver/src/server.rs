@@ -3,6 +3,7 @@ mod addons;
 mod backups;
 mod daily;
 mod files;
+mod logs;
 mod options;
 mod players;
 mod rules;
@@ -46,6 +47,8 @@ use addons::{Shelf, Shelved};
 use backups::{Backed, Under};
 pub use backups::{CALLED_OFF, Ended, ROUTINE, Routine};
 use daily::Daily;
+pub use logs::FILE as LOG;
+use logs::Logs;
 pub use options::HELD;
 use options::Options;
 use players::Known;
@@ -165,6 +168,7 @@ pub struct Server {
     book: Book,
     atlas: Atlas,
     shelf: Shelf,
+    logs: Logs,
     /// How orders went, by their ticket.
     pub answers: Vec<(u64, Result<Value, String>)>,
     news: mpsc::Sender<News>,
@@ -206,6 +210,7 @@ impl Server {
             book: Book::default(),
             atlas: Atlas::default(),
             shelf: Shelf::default(),
+            logs: Logs::default(),
             answers: Vec::new(),
             news,
             lang: lang.into(),
@@ -407,7 +412,6 @@ impl Server {
         if let Err(error) = &went {
             self.say(ConsoleLineType::Error, "console.failed", &[("error", &format!("{error:#}"))]);
         }
-        self.console.send(panel);
         went
     }
 
@@ -600,7 +604,6 @@ impl Server {
             What::Again => Next::Nothing,
         };
         self.look_again(panel);
-        self.console.send(panel);
         next
     }
 
@@ -709,7 +712,7 @@ impl Server {
     }
 
     /// Stops it, and starts it again when `again`. Or it doesn't get ready anymore.
-    pub fn stop(&mut self, panel: &Panel, again: bool) {
+    pub fn stop(&mut self, again: bool) {
         (self.setup, self.wanted, self.starts, self.job) = (None, None, None, JoinSet::new());
         match self.live.status {
             Status::Offline => self.run += 1,
@@ -733,7 +736,6 @@ impl Server {
                 self.later(STOPPING, What::Overdue);
             }
         }
-        self.console.send(panel);
     }
 
     fn end(&self) {
@@ -753,12 +755,11 @@ impl Server {
         Ok(())
     }
 
-    pub fn command(&mut self, panel: &Panel, typed: &str) -> Result<()> {
+    pub fn command(&mut self, typed: &str) -> Result<()> {
         // A second line would be a second command
         let typed = typed.trim().replace(['\n', '\r'], " ");
         if typed == "clear" {
             self.console.clear();
-            self.console.send(panel);
             return Ok(());
         }
         if typed.is_empty() {
@@ -769,7 +770,6 @@ impl Server {
         }
         self.console.add(ConsoleLineType::Command, &typed);
         self.write(typed.strip_prefix('/').unwrap_or(&typed));
-        self.console.send(panel);
         Ok(())
     }
 
@@ -835,8 +835,8 @@ impl Server {
         });
     }
 
-    pub fn console(&mut self) -> &mut Console {
-        &mut self.console
+    pub fn console(&self) -> &Console {
+        &self.console
     }
 }
 

@@ -4,7 +4,7 @@ v0.6-exp, unreleased. Last checked 2026-12-24, on Linux only. How it's built is 
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
-a browser. Game Server sets up and runs Minecraft servers, and Drive has the files of every computer. Blocks, Bot
+a browser. Game Server sets up and runs Minecraft servers with most of v0.5's pages, and Drive has the files of every computer. Blocks, Bot
 Creator and Cloud aren't started.
 
 ## Try it
@@ -73,6 +73,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   software it needs, is updated with one button, and goes away again when something else is chosen. Mods someone added stay when
   it's updated. Tried for real: Vanilla Perfected and Prominence II (460 MB, 370 mods) on Fabric, and Cobblemon on NeoForge, updated
   from 1.8.3 to 1.8.4. All three started.
+- **Its files and logs**: files are browsed, edited, moved, uploaded and downloaded as in Drive. Saving says when someone else, or
+  the server, changed the file meanwhile. Every session's log is read and searched, and the current one goes on as it's written.
+  Tried on Paper 1.21.10, in both windows.
 - **Its software and version**: the Versions page. The new software is made beside the server's files and
   swapped in at once, so a failed or interrupted change leaves the server as it was. Tried for real: one
   world went from Fabric to NeoForge to Paper 1.21.10, and the panel was killed in the middle of an install.
@@ -95,7 +98,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Backups online**: Settings adds an S3 bucket, Google Drive or Dropbox for all computers, and shows how much is at
   every place. Tried with stand-ins for all three, never with the real services.
 - **Looking at files**: photos, drawings, PDFs, Markdown, tables, text and code open over the page, with arrows
-  to the next, zoom and details, and folders show small pictures of them. The browser also plays video and audio.
+  to the next, zoom and details, and folders show small pictures of them. Text can be edited in a game server's files, not yet in Drive. The browser also plays video and audio.
 - **Photos in Drive**: the photos and videos of every computer as one timeline by day, with what's in a month, albums, trips,
   places, cameras, screenshots and copies as collections. An album can hold photos of several computers, and a photo stays
   in it when it's moved or renamed. A search reads dates, places, kinds and names in all three languages ("Paris last
@@ -110,12 +113,12 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
 - **Game Server**: missing are every game but Minecraft (they're listed, and say so), modpacks from
-  a file or CurseForge, resource packs from a file, and the pages for files, the map and the chat. A change of software
+  a file or CurseForge, resource packs from a file, choosing a loader's build, crossplay, and the pages for the map and the chat. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from
   Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.
-- **Looking at files in the app**: no colors in code, no selecting text in PDFs and Markdown, and video, audio,
+- **Looking at files in the app**: text that's being edited is lost when the window closes, and has no search. No colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
 - **Drive**: missing are finding people, pets and things in photos, disks on macOS and Windows, widgets
   and Blocks bindings. Emptying the trash is offered when it's empty too. Closing the app during a transfer

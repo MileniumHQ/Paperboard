@@ -311,6 +311,10 @@ pub enum Look {
     Worlds {
         server: String,
     },
+    /// What it wrote down of its runs.
+    Logs {
+        server: String,
+    },
     /// The add-ons it has. What's wrong is said in `lang`, here and for the next two.
     Addons {
         server: String,
@@ -357,6 +361,7 @@ impl Look {
             | Self::Player { server, .. }
             | Self::Options { server }
             | Self::Worlds { server }
+            | Self::Logs { server }
             | Self::Rules { server, .. }
             | Self::Addons { server, .. }
             | Self::Library { server, .. }
@@ -396,6 +401,12 @@ pub enum Seen {
         /// Why they couldn't be read.
         trouble: Option<String>,
     },
+    Logs {
+        /// The newest first.
+        all: Vec<Log>,
+        /// Why they couldn't be read.
+        trouble: Option<String>,
+    },
     Addons(Shelf),
     Library {
         all: Vec<Offer>,
@@ -404,6 +415,23 @@ pub enum Seen {
     },
     Project(Result<Box<Project>, String>),
     Backups(Versions),
+}
+
+/// What a server wrote down of one of its runs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Log {
+    /// Its file's.
+    pub name: String,
+    /// When something was written in it last.
+    pub modified: u64,
+}
+
+/// The lines of one that have these words.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct WantedLog {
+    pub name: String,
+    pub find: String,
 }
 
 /// The add-ons of a server.
@@ -776,6 +804,6 @@ impl everywhere::State for State {
     type Seen = Seen;
 
     fn streams(&self) -> impl Iterator<Item = &str> {
-        self.servers.iter().map(|server| server.id.as_str())
+        std::iter::empty()
     }
 }

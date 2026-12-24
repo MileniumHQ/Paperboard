@@ -182,6 +182,8 @@ pub enum PaperColor {
     SuccessInk,
     #[serde(rename = "danger-ink")]
     DangerInk,
+    #[serde(rename = "warning-ink")]
+    WarningInk,
     #[serde(rename = "contrast")]
     Contrast,
     #[serde(rename = "on-color")]

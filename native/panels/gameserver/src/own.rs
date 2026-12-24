@@ -5,9 +5,8 @@ use anyhow::{Context, Result, bail, ensure};
 use folders::{listing, split, zip};
 use jiff::{SignedDuration, Timestamp};
 use paper::{
-    BackupAt, BackupPlace, ViewMessage,
+    BackupAt, BackupPlace,
     backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
-    everywhere::Watcher,
     files::{Source, Why},
     keep::{Ask, Found, Kept},
     panel::Panel,
@@ -18,11 +17,11 @@ use serde_json::{Map, Value};
 use tokio::sync::{mpsc, watch};
 
 use crate::{
-    WORDS, files, games,
+    WORDS, console, files, games,
     images::{self, Images},
     list::{Last, List, NAME_MAX, PACK, Saved, Schedule, settings_of},
     restore::{self, Journal, Restoring},
-    server::{self, Ended, News, Next, Routine, Server},
+    server::{self, Ended, LOG, News, Next, Routine, Server},
     words::{Change, Choice, Look, Seen, State, To},
     world_files, worlds,
 };
@@ -211,8 +210,8 @@ impl Own {
         }
         let mut starts = Vec::new();
         for server in &mut self.servers {
-            server.advance(panel);
-            next = next.into_iter().chain(server.restart_daily(panel)).min();
+            server.advance();
+            next = next.into_iter().chain(server.restart_daily()).min();
             if !server.is_held() {
                 starts.extend(server.starts.take().map(|agree| (server.saved.id.clone(), agree)));
             }
@@ -339,9 +338,10 @@ impl Own {
             let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
             let shelf: Vec<&Look> =
                 own.iter().copied().filter(|look| matches!(look, Look::Addons { .. } | Look::Library { .. } | Look::Project { .. })).collect();
+            let logs = if own.iter().any(|look| matches!(look, Look::Logs { .. })) { server.watch_logs() } else { None };
             let addons = server.watch_addons(panel, &shelf);
             let players: Vec<&Look> = own.iter().copied().filter(|look| matches!(look, Look::Players { .. } | Look::Player { .. })).collect();
-            next = next.into_iter().chain(options).chain(rules).chain(worlds).chain(addons).chain(server.watch(&players)).min();
+            next = next.into_iter().chain(options).chain(rules).chain(worlds).chain(logs).chain(addons).chain(server.watch(&players)).min();
             if let Some(runs) = server.runs().filter(|_| server.known.news && !own.is_empty()) {
                 let endpoints = panel.endpoints();
                 server.first(FACES).for_each(|id| self.images.want(id, || runs.players().face(id, endpoints)));
@@ -462,10 +462,10 @@ impl Own {
                 server.set_up(panel)?;
             }
             To::Change(choice) => server.change(panel, choice)?,
-            To::Stop => server.stop(panel, false),
-            To::Restart => server.stop(panel, true),
+            To::Stop => server.stop(false),
+            To::Restart => server.stop(true),
             To::Save => server.save()?,
-            To::Command(typed) => server.command(panel, &typed)?,
+            To::Command(typed) => server.command(&typed)?,
             To::Order(order) => return server.order(panel, order, ticket),
             To::Set { option, value } => {
                 let done = server.set(panel, &option, &value, ticket)?;
@@ -474,7 +474,7 @@ impl Own {
                 return Ok(done);
             }
             To::Rule { id: rule, value } => {
-                let done = server.set_rule(panel, &rule, &value, ticket)?;
+                let done = server.set_rule(&rule, &value, ticket)?;
                 self.keep(&id);
                 return Ok(done);
             }
@@ -511,7 +511,7 @@ impl Own {
                 server.stop_backup()?;
                 server.arriving = false;
                 self.list.change(&Panel::settings(), |list| list.servers.retain(|own| own.id != id))?;
-                self.find(&id).with_context(missing)?.stop(panel, false);
+                self.find(&id).with_context(missing)?.stop(false);
                 self.forget();
             }
         }
@@ -605,25 +605,25 @@ impl Own {
         self.keep(&id);
     }
 
-    pub fn hear(&mut self, panel: &Panel, id: &str, by: Watcher, message: &ViewMessage) {
-        let Some(server) = self.find(id) else { return };
-        match message {
-            ViewMessage::Watch { .. } => server.console().watch(panel, by),
-            ViewMessage::Drawn { bytes, .. } => server.console().drawn(panel, by, *bytes),
-            _ => {}
-        }
-    }
-
-    /// What someone fetches: a world that was packed, as `world/<server>/<name>`, or something of its files:
-    /// `<what>/<server>/<path>`.
+    /// What someone fetches: a world that was packed, as `world/<server>/<name>`, something of its files,
+    /// its console, or a log: `<what>/<server>/<path>`.
     pub fn source(&self, file: &str, from: u64, upto: Option<u64>, lang: String) -> impl Future<Output = Result<Source, Why>> + Send + use<> {
         let mut parts = file.splitn(3, '/').map(String::from);
         let (what, server, path) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
-        let place = self.servers.iter().find(|own| own.saved.id == server).map_or(Err(Problem::gone()), Server::files);
+        let own = self.servers.iter().find(|own| own.saved.id == server);
+        let printed = match what.as_str() {
+            console::FILE => Some(own.map(|own| own.console().source()).ok_or_else(Problem::gone)),
+            LOG => Some(own.ok_or_else(Problem::gone).and_then(|own| own.log(&path))),
+            _ => None,
+        };
+        let place = own.map_or(Err(Problem::gone()), Server::files);
         // Its folder says when it's different
         let changed = self.changed.subscribe();
         async move {
             let say = |why: Problem| why.say(&lang);
+            if let Some(printed) = printed {
+                return printed.map_err(say);
+            }
             let place = place.map_err(say)?;
             match what.as_str() {
                 worlds::FILE if !path.contains(['/', '\\']) => {
@@ -644,10 +644,6 @@ impl Own {
                 _ => Err(say(Problem::gone())),
             }
         }
-    }
-
-    pub fn unwatch(&mut self, gone: impl Fn(Watcher) -> bool) {
-        self.servers.iter_mut().for_each(|server| server.console().unwatch(&gone));
     }
 }
 

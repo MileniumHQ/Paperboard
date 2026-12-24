@@ -766,10 +766,12 @@ impl Pen<'_, '_> {
     }
 
     fn console(&mut self, own: &PaperConsole, at: Place) -> AnyElement {
-        let console = self.view.console(own.stream, self.cx);
+        let console = self.view.console(&own.key, self.cx);
         console.update(self.cx, |console, cx| console.describe(own, cx));
         let lines = div().relative().flex_1().min_h_0().w_full();
         let lines = match console.read(self.cx).is_empty() {
+            // Until it's known, nothing is said about it
+            true if !console.read(self.cx).is_known => lines,
             true => lines.flex().items_center().justify_center().children(self.nodes(&own.empty, at.child("empty"))),
             false => lines.child(console.clone()),
         };

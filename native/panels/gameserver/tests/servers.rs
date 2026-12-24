@@ -9,7 +9,7 @@ use std::{
     process::Command,
 };
 
-use paper::{ViewMessage, store};
+use paper::store;
 use serde_json::{Value, json};
 use testkit::{Computer, Window, pair, service};
 
@@ -121,17 +121,19 @@ async fn soon(done: impl Fn() -> bool) {
 
 async fn console(window: &mut Window) -> u32 {
     window.until(|own| !own.all("PaperConsole").is_empty()).await;
-    let stream = window.all("PaperConsole")[0]["stream"].as_u64().unwrap() as u32;
-    window.say(&ViewMessage::Watch { stream });
-    stream
+    window.fetch(window.all("PaperConsole")[0]["file"].clone().as_str().unwrap())
 }
 
 fn type_in(window: &Window, line: &str) {
     window.act("PaperConsole", |_| true, "onCommand", line.into());
 }
 
+fn printed(window: &Window, stream: u32) -> String {
+    String::from_utf8_lossy(&window.files[&stream].bytes).into_owned()
+}
+
 async fn prints(window: &mut Window, stream: u32, words: &str) {
-    window.until(|own| own.printed.get(&stream).is_some_and(|text| text.contains(words))).await;
+    window.until(|own| printed(own, stream).contains(words)).await;
 }
 
 #[tokio::test]
@@ -161,7 +163,7 @@ async fn a_server_runs_goes_on_without_its_panel_and_keeps_its_port() {
     window.until(|own| has(own, "1 / 20")).await;
     prints(&mut window, stream, "Ash joined the game").await;
     // What the panel asks by itself isn't in anyone's way
-    assert!(!window.printed[&stream].contains("There are"));
+    assert!(!printed(&window, stream).contains("There are"));
 
     // The panel and the daemon end. The server doesn't
     a.computer.stop();
@@ -890,6 +892,50 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
     at_a.until(|own| card(own, "Mine").is_some() && !has(own, "Recently Deleted")).await;
     assert!(b.server.join("Mine/region/r.0.0.mca").exists() && b.server.join("Mine_nether/level.dat").exists());
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
+#[tokio::test]
+async fn the_logs_of_another_computer_s_server_are_read_and_searched() {
+    let (a, b) = (host("a"), host("b"));
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    let logs = b.server.join("logs");
+    fs::create_dir(&logs).unwrap();
+    let mut old = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    old.write_all(b"[12:00:00 INFO]: Old start\n[12:00:01 ERROR]: Something broke\n\tat its.place\n").unwrap();
+    fs::write(logs.join("2026-01-02-1.log.gz"), old.finish().unwrap()).unwrap();
+    fs::File::open(logs.join("2026-01-02-1.log.gz")).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+    let latest = logs.join("latest.log");
+    fs::write(&latest, "[12:00:00 INFO]: One\nhal").unwrap();
+    fs::write(logs.join("notes.txt"), "").unwrap();
+
+    at_a.open();
+    show_soon(&mut at_a, "Server b").await;
+    at_a.until(|own| own.all("PaperList").iter().any(|own| own["key"] == "pages")).await;
+    choose(&at_a, "pages", "logs");
+    at_a.until(|own| own.all("PaperSelectMenuItem").len() == 2).await;
+    let now = console(&mut at_a).await;
+    prints(&mut at_a, now, "One").await;
+    assert!(!printed(&at_a, now).contains("hal"));
+    // What it goes on to write is there too, and then what it writes when it starts again
+    fs::write(&latest, "[12:00:00 INFO]: One\nhalf\n").unwrap();
+    prints(&mut at_a, now, "half").await;
+    fs::write(&latest, "New\n").unwrap();
+    prints(&mut at_a, now, "New").await;
+    assert_eq!(printed(&at_a, now).matches("clear").count(), 2);
+
+    let names: Vec<_> = at_a.all("PaperSelectMenuItem").iter().map(|own| own["value"].clone()).collect();
+    assert_eq!(names, ["latest.log", "2026-01-02-1.log.gz"]);
+    at_a.act("PaperSelectMenu", |own| own["key"] == "which", "onValueChange", names[1].clone());
+    at_a.until(|own| own.all("PaperConsole")[0]["file"].to_string().contains("2026")).await;
+    let old = console(&mut at_a).await;
+    at_a.until(|own| own.files[&old].ended.is_some()).await;
+    assert!(printed(&at_a, old).contains("Old start") && printed(&at_a, old).contains(r#"{"type":"error","content":"[12:00:01 ERROR]: Something broke"}"#));
+    at_a.act("PaperInput", |own| own["key"] == "find", "onInput", "BROKE".into());
+    at_a.until(|own| own.all("PaperConsole")[0]["file"].to_string().contains("BROKE")).await;
+    let found = console(&mut at_a).await;
+    at_a.until(|own| own.files[&found].ended.is_some()).await;
+    assert_eq!(printed(&at_a, found).lines().count(), 2, "{}", printed(&at_a, found));
 }
 
 #[tokio::test]

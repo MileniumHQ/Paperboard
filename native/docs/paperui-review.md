@@ -211,6 +211,9 @@ Leave filtering and submission with the caller.
 - **Main** · `components/PaperModal` let the buttons at the bottom wrap only on a phone, so three of them ran off a small dialog on a desktop. Fixed on this branch.
 - **Main** · `templates/PaperSettingList/index.module.css` let a long value lie over the title beside it on a phone, such as a license's name. Fixed on this branch.
 - **Main** · `components/PaperLoader/index.module.css` made a centered loader as tall as the whole page, also beside other things, so a title above it was squeezed under the search field on a phone. Fixed on this branch.
+- **Main** · `components/PaperPreview/PaperPreviewModal.module.css` keeps a file's name and its buttons in one row on a phone, which leaves a letter of the name. Fixed on this branch.
+- **Main** · `components/PaperConsole/index.module.css` wrote warnings in plain yellow on a yellow tint, which can't be read on the light theme. Yellow had no ink like the other roles; `--paper-warning-ink` is on this branch.
+- **Rewrite** · `packages/paperapi/src/strings.ts` has one language for the whole page, set by a call that nothing misses when a host forgets it: PaperUI then stays English, without a word. Take it from the document's `lang`.
 
 ## Limits
 

@@ -69,7 +69,6 @@ const SMALLS = 500;
 export class View {
     readonly screens = new Map<number, Screen>();
     /** The consoles in view. */
-    readonly lines = new Map<number, Lines>();
     /** By name. Empty for one that was asked for and hasn't come. */
     private readonly pictures = createStore<Record<string, string>>({});
     /** The terminal in use. */
@@ -126,7 +125,7 @@ export class View {
     stream(stream: number, bytes: Uint8Array) {
         if (isFile(stream)) return this.files.bytes(stream, bytes);
         // What was on its way to one that has left is nobody's
-        if (bytes.length) return (this.lines.get(stream) ?? this.screens.get(stream))?.print(bytes);
+        if (bytes.length) return this.screens.get(stream)?.print(bytes);
         this.screens.get(stream)?.dispose();
         this.screens.delete(stream);
     }
@@ -134,7 +133,6 @@ export class View {
     /** On a new connection, the panel has to be told what's in view again. */
     reconnected() {
         for (const screen of this.screens.values()) screen.ask(true);
-        for (const lines of this.lines.values()) lines.watch();
         this.files.reconnected();
         for (const [name, file] of Object.entries(this.pictures[0])) if (!file) this.wire.message({ is: "askPicture", name });
     }
@@ -488,29 +486,22 @@ const PARTS: Record<string, Part> = {
         />
     ),
     PaperCopyButton: (props) => <PaperCopyButton text={props.node.text} title={some(props.node.title)} />,
-    PaperConsole: (props) => (
-        <Show when={props.node.stream} keyed>
-            {(stream) => {
-                const view = useView();
-                const lines = new Lines(stream, view.wire);
-                view.lines.set(stream, lines);
-                onCleanup(() => {
-                    view.lines.delete(stream);
-                    lines.dispose();
-                });
-                return (
-                    <PaperConsole
-                        entries={lines.entries()}
-                        showInput={props.node.showInput}
-                        placeholder={some(props.node.placeholder)}
-                        prompt={props.node.prompt ? <PaperIcon symbol={props.node.prompt} /> : undefined}
-                        onCommand={(command) => view.act(props.node.onCommand, command)}
-                        empty={<Children of={props.node.empty} />}
-                    />
-                );
-            }}
-        </Show>
-    ),
+    PaperConsole: (props) => {
+        const view = useView();
+        const lines = new Lines(view.files);
+        createEffect(on(() => props.node.file, (file) => lines.show(file)));
+        onCleanup(() => lines.dispose());
+        return (
+            <PaperConsole
+                entries={lines.entries()}
+                showInput={props.node.showInput}
+                placeholder={some(props.node.placeholder)}
+                prompt={props.node.prompt ? <PaperIcon symbol={props.node.prompt} /> : undefined}
+                onCommand={(command) => view.act(props.node.onCommand, command)}
+                empty={lines.isKnown() ? <Children of={props.node.empty} /> : undefined}
+            />
+        );
+    },
     PaperSectionHeader: (props) => (
         <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title} style={{ "flex-wrap": "wrap" }}>
             <Children of={props.node.children} />

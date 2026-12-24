@@ -290,12 +290,12 @@ impl Preview {
 
     fn arrive(&mut self, made: Made, is_cut: bool, cx: &mut Context<Self>) {
         let note = if is_cut { self.say_of("cut", &[("size", &(TEXT / 1024 / 1024))]) } else { String::new() };
-        let lang = self.lang.clone();
+        let (lang, fetches) = (self.lang.clone(), self.fetches.clone());
         self.shown = match made {
             Made::Photo(own) => Shown::Photo(cx.new(|_| Photo::new(own, lang))),
             Made::Pages(own) => Shown::Pages(cx.new(|_| Pages::new(own, lang))),
             Made::Text(text) => {
-                let console = cx.new(|cx| Console::new(lang, Rc::new(|_, _| {}), cx));
+                let console = cx.new(|cx| Console::new(lang, Rc::new(|_, _| {}), fetches, cx));
                 let lines = console.update(cx, |own, _| {
                     own.fill(&text);
                     own.count()

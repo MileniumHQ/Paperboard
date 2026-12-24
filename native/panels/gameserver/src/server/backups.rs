@@ -188,7 +188,7 @@ impl Server {
     }
 
     /// Goes on with what's under way, as far as the server is ready for it.
-    pub fn advance(&mut self, panel: &mut Panel) {
+    pub fn advance(&mut self) {
         let (status, busy) = (self.live.status, self.is_busy() && self.starts.is_none());
         let Some(under) = &mut self.under else { return };
         match (under.step, &mut under.what) {
@@ -196,7 +196,7 @@ impl Server {
             (BackingStep::Pausing, _) | (BackingStep::Copying, Doing::Make { runs: true, .. }) if status != Status::Online => {
                 (under.job, under.step, under.percent) = (JoinSet::new(), BackingStep::Waiting, None);
                 self.live.paused = false;
-                self.advance(panel);
+                self.advance();
             }
             (BackingStep::Waiting, Doing::Make { .. }) if status == Status::Offline && !busy => self.copy(false),
             (BackingStep::Waiting, Doing::Make { quiet, .. }) if status == Status::Online && !self.saving => {
@@ -223,7 +223,7 @@ impl Server {
             }
             (BackingStep::Stopping, _) if status != Status::Offline && status != Status::Stopping => {
                 under.starts = true;
-                self.stop(panel, false);
+                self.stop(false);
             }
             _ => {}
         }

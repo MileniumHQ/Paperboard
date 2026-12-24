@@ -86,7 +86,7 @@ impl Server {
             // It has nothing of them in mind that it could write again
             (Order::Forget(who), Status::Online) if !is_on(who) => {}
             (_, Status::Online) => {
-                self.tell(panel, players, order, ticket);
+                self.tell(players, order, ticket);
                 return Ok(false);
             }
             _ => {}
@@ -97,10 +97,9 @@ impl Server {
         Ok(true)
     }
 
-    fn tell(&mut self, panel: &Panel, players: &'static dyn Players, order: Order, ticket: u64) {
+    fn tell(&mut self, players: &'static dyn Players, order: Order, ticket: u64) {
         let command = players.command(&order);
         self.console.add(ConsoleLineType::Command, &command);
-        self.console.send(panel);
         self.write(&command);
         // A plugin may say it in words of its own, so its files count too
         let (folder, asked) = (self.folder.clone(), order.clone());
@@ -269,6 +268,7 @@ impl Server {
             }
             Look::Options { .. } => self.seen_options(),
             Look::Worlds { .. } => self.seen_worlds(),
+            Look::Logs { .. } => self.seen_logs(),
             Look::Rules { lang, .. } => self.seen_rules(lang),
             Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } => self.seen_addons(look, face),
             // `Own` looks these up, as they aren't only of servers that are here

@@ -2,12 +2,15 @@
 use std::{collections::HashMap, ops::Range};
 
 use gpui::{prelude::FluentBuilder, *};
-use paper::{Action, CONSOLE_LINES, ConsoleLine, ConsoleLineType, ControlSize, PaperConsole, PaperContextMenu, PaperContextMenuItem, PaperInput, nodes};
+use paper::{
+    Action, CONSOLE_LINES, ConsoleLine, ConsoleLineType, ControlSize, PaperConsole, PaperContextMenu, PaperContextMenuItem, PaperInput, ViewMessage, nodes,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     FONT, FONT_CODE, Out, PaperView, WORDS,
     draw::icon,
+    files::Fetches,
     input::{Input, Typed},
     styled, tint,
     tokens::{self as t, Theme},
@@ -46,8 +49,10 @@ pub struct Console {
     list: ListState,
     /// The start of a line whose end hasn't come yet.
     rest: Vec<u8>,
-    /// How much came since the panel was told.
-    pub undrawn: u64,
+    /// What the lines come on, until all of them have, and whether any did.
+    stream: Option<u32>,
+    pub is_known: bool,
+    fetches: Fetches,
     focus: FocusHandle,
     pub input: Entity<Input>,
     /// What was typed, the one that's shown again, and what stood there before.
@@ -63,7 +68,7 @@ pub struct Console {
 }
 
 impl Console {
-    pub fn new(lang: SharedString, send: Send, cx: &mut Context<Self>) -> Self {
+    pub fn new(lang: SharedString, send: Send, fetches: Fetches, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| Input::new(&PaperInput::default(), cx));
         cx.subscribe(&input, move |own, _, typed, cx| {
             if matches!(typed, Typed::Submitted) {
@@ -73,7 +78,7 @@ impl Console {
         .detach();
         let console = cx.weak_entity();
         let act = move |out, cx: &mut App| {
-            if let Out::Say(paper::ViewMessage::Act { on, .. }) = out {
+            if let Out::Say(ViewMessage::Act { on, .. }) = out {
                 let console = console.clone();
                 // It's drawn by the console, which is still at it
                 cx.defer(move |cx| drop(console.update(cx, |own, cx| own.act(on, cx))));
@@ -89,7 +94,9 @@ impl Console {
             is_text: false,
             list,
             rest: Vec::new(),
-            undrawn: 0,
+            stream: None,
+            is_known: false,
+            fetches,
             focus: cx.focus_handle(),
             input,
             typed: Vec::new(),
@@ -106,9 +113,62 @@ impl Console {
         if self.own == *own {
             return;
         }
+        let is_other = own.file != self.own.file;
         self.own.clone_from(own);
+        if is_other {
+            self.let_go(cx);
+            let stream = self.fetches.number();
+            self.stream = Some(stream);
+            self.fetches.say(ViewMessage::Fetch { stream, file: own.file.clone(), from: 0, upto: None, lang: self.lang.to_string() }, cx);
+        }
         let field = PaperInput { placeholder: own.placeholder.clone(), icon: own.prompt.clone(), size: ControlSize::Medium, ..Default::default() };
         self.input.update(cx, |input, _| input.own = field);
+    }
+
+    pub fn let_go(&mut self, cx: &mut App) {
+        if let Some(stream) = self.stream.take() {
+            self.fetches.say(ViewMessage::Unwatch { stream }, cx);
+        }
+        self.rest.clear();
+    }
+
+    /// The file begins, at first or anew. False when it isn't this one's.
+    pub fn begin(&mut self, stream: u32) -> bool {
+        let is_own = self.stream == Some(stream);
+        if is_own {
+            self.rest.clear();
+            // What was there stays until something comes
+            self.is_known = false;
+        }
+        is_own
+    }
+
+    pub fn fail(&mut self, stream: u32, why: &str, cx: &mut Context<Self>) -> bool {
+        let is_own = self.stream == Some(stream);
+        if is_own {
+            self.stream = None;
+            self.hear(vec![ConsoleLine { r#type: ConsoleLineType::Error, content: why.into() }], cx);
+        }
+        is_own
+    }
+
+    /// Bytes of the file, and none at its end.
+    pub fn read(&mut self, stream: u32, bytes: &[u8], cx: &mut Context<Self>) -> bool {
+        if self.stream != Some(stream) {
+            return false;
+        }
+        if bytes.is_empty() {
+            self.stream = None;
+        }
+        self.rest.extend(bytes);
+        let end = self.rest.iter().rposition(|byte| *byte == b'\n').map_or(0, |end| end + 1);
+        let whole: Vec<u8> = self.rest.drain(..end).collect();
+        let read = |line: &[u8]| serde_json::from_slice(line).inspect_err(|error| eprintln!("paperboard: not a line for a console: {error}")).ok();
+        let lines: Vec<ConsoleLine> = whole.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()).filter_map(read).collect();
+        if bytes.is_empty() || !lines.is_empty() {
+            self.hear(lines, cx);
+        }
+        true
     }
 
     /// Has it hold this text, from the top.
@@ -136,26 +196,18 @@ impl Console {
         self.lines.is_empty()
     }
 
-    pub fn print(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
-        self.undrawn += bytes.len() as u64;
-        self.rest.extend(bytes);
-        let Some(end) = self.rest.iter().rposition(|byte| *byte == b'\n') else { return };
-        let whole: Vec<u8> = self.rest.drain(..=end).collect();
-        for line in whole.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
-            match serde_json::from_slice::<ConsoleLine>(line) {
-                Ok(ConsoleLine { r#type: ConsoleLineType::Clear, .. }) => {
-                    self.list.splice(0..self.lines.len(), 0);
-                    self.lines.clear();
-                    self.selected = None;
-                    self.list.set_follow_mode(FollowMode::Tail);
-                }
-                Ok(line) => {
-                    let (text, looks) = styled::shown(&line.content, &Theme::now(cx));
-                    self.lines.push(Line { kind: line.r#type, text, written: (!looks.is_empty()).then_some(line.content) });
-                    self.list.splice(self.lines.len() - 1..self.lines.len() - 1, 1);
-                }
-                Err(error) => eprintln!("paperboard: not a line for a console: {error}"),
+    fn hear(&mut self, lines: Vec<ConsoleLine>, cx: &mut Context<Self>) {
+        if !std::mem::replace(&mut self.is_known, true) {
+            self.clear();
+        }
+        for line in lines {
+            if line.r#type == ConsoleLineType::Clear {
+                self.clear();
+                continue;
             }
+            let (text, looks) = styled::shown(&line.content, &Theme::now(cx));
+            self.lines.push(Line { kind: line.r#type, text, written: (!looks.is_empty()).then_some(line.content) });
+            self.list.splice(self.lines.len() - 1..self.lines.len() - 1, 1);
         }
         let over = self.lines.len().saturating_sub(CONSOLE_LINES);
         if over > 0 {
@@ -164,6 +216,13 @@ impl Console {
             self.selected = self.selected.and_then(|(from, to)| Some(((from.0.checked_sub(over)?, from.1), (to.0.checked_sub(over)?, to.1))));
         }
         cx.notify();
+    }
+
+    fn clear(&mut self) {
+        self.list.splice(0..self.lines.len(), 0);
+        self.lines.clear();
+        self.selected = None;
+        self.list.set_follow_mode(FollowMode::Tail);
     }
 
     fn submit(&mut self, send: &Send, cx: &mut Context<Self>) {
@@ -323,8 +382,8 @@ impl Console {
         }
         let (symbol, ink, bar) = match kind {
             ConsoleLineType::Command => (Some("chevron_right"), theme.text, None),
-            ConsoleLineType::Info => (Some("info"), theme.primary, None),
-            ConsoleLineType::Warn => (Some("warning"), theme.warning, Some(theme.warning)),
+            ConsoleLineType::Info => (Some("info"), theme.primary_ink, None),
+            ConsoleLineType::Warn => (Some("warning"), theme.warning_ink, Some(theme.warning)),
             ConsoleLineType::Error => (Some("cancel"), theme.danger_ink, Some(theme.danger)),
             ConsoleLineType::Output | ConsoleLineType::Clear => (None, theme.text, None),
         };

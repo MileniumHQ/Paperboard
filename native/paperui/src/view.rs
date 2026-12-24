@@ -65,7 +65,8 @@ pub struct PaperView {
     pub(crate) scrolls: HashMap<ElementId, ScrollHandle>,
     pub(crate) inputs: HashMap<ElementId, Entity<Input>>,
     pub(crate) terminals: HashMap<u32, Entity<Terminal>>,
-    consoles: HashMap<u32, Entity<Console>>,
+    /// By their key.
+    consoles: HashMap<String, Entity<Console>>,
     pub(crate) files: HashMap<ElementId, Entity<FileView>>,
     pub(crate) fetches: Fetches,
     /// By name. `None` for one that was asked for and hasn't come.
@@ -121,22 +122,19 @@ impl PaperView {
     }
 
     pub fn show(&mut self, root: Node, cx: &mut Context<Self>) {
-        // What comes next can be lines for a console that's drawn only then
-        let mut streams = HashSet::new();
+        let mut stay = HashSet::new();
         root.each(&mut |node| {
             if let Node::PaperConsole(own) = node {
-                streams.insert(own.stream);
+                stay.insert(own.key.as_str());
             }
         });
-        let send = self.send.clone();
-        self.consoles.retain(|stream, _| {
-            let (stays, send, stream) = (streams.contains(stream), send.clone(), *stream);
+        self.consoles.retain(|key, own| {
+            let stays = stay.contains(key.as_str());
             if !stays {
-                cx.defer(move |cx| send(Out::Say(ViewMessage::Unwatch { stream }), cx));
+                own.update(cx, |own, cx| own.let_go(cx));
             }
             stays
         });
-        streams.into_iter().for_each(|stream| drop(self.console(stream, cx)));
         self.root = Some(root);
         cx.notify();
     }
@@ -153,17 +151,22 @@ impl PaperView {
     /// What a file is that something here asked for. False when nothing did.
     pub fn file(&mut self, stream: u32, info: &FileInfo, cx: &mut Context<Self>) -> bool {
         // It's told apart by its stream, and there's nothing else to know of it
-        self.fetches.has(stream) || info.live && self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.begin(stream), cx)))
+        self.fetches.has(stream)
+            || self.consoles.values().any(|own| own.update(cx, |own, _| own.begin(stream)))
+            || info.live && self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.begin(stream), cx)))
     }
 
     /// Why there isn't one.
     pub fn no_file(&mut self, stream: u32, why: &str, cx: &mut Context<Self>) -> bool {
-        self.fetches.fail(stream, why) || self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.fail(stream, why.into()), cx)))
+        self.fetches.fail(stream, why)
+            || self.consoles.values().any(|own| own.update(cx, |own, cx| own.fail(stream, why, cx)))
+            || self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.fail(stream, why.into()), cx)))
     }
 
     /// Bytes of one. False when nothing here asked for it.
     pub fn file_bytes(&mut self, stream: u32, bytes: &[u8], cx: &mut Context<Self>) -> bool {
         let read = self.fetches.read(stream, bytes, cx)
+            || self.consoles.values().any(|own| own.update(cx, |own, cx| own.read(stream, bytes, cx)))
             || self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.read(stream, bytes), cx)));
         if read && !bytes.is_empty() {
             (self.send)(Out::Say(ViewMessage::Drawn { stream, bytes: bytes.len() as u64 }), cx);
@@ -171,20 +174,15 @@ impl PaperView {
         read
     }
 
-    /// Bytes for a console or terminal. None at all means it has ended.
+    /// Bytes for a terminal. None at all means it has ended.
     pub fn stream(&mut self, stream: u32, bytes: &[u8], cx: &mut Context<Self>) {
         if bytes.is_empty() {
             self.terminals.remove(&stream);
             return;
         }
-        match self.consoles.get(&stream) {
-            Some(console) => console.update(cx, |console, cx| console.print(bytes, cx)),
-            None => match self.terminals.get(&stream) {
-                Some(terminal) => terminal.update(cx, |terminal, cx| terminal.print(bytes, cx)),
-                // It was on its way to a console that has left
-                None => return,
-            },
-        }
+        // It was on its way to one that has left
+        let Some(terminal) = self.terminals.get(&stream) else { return };
+        terminal.update(cx, |terminal, cx| terminal.print(bytes, cx));
         if !std::mem::replace(&mut self.telling, true) {
             // Once a frame, so that a flood is sent no faster than it's shown
             cx.spawn(async move |view, cx| {
@@ -199,21 +197,15 @@ impl PaperView {
     fn tell_drawn(&mut self, cx: &mut Context<Self>) {
         self.telling = false;
         let terminals = self.terminals.iter().map(|(stream, own)| (*stream, own.update(cx, |own, _| std::mem::take(&mut own.undrawn))));
-        let mut drawn: Vec<_> = terminals.collect();
-        drawn.extend(self.consoles.iter().map(|(stream, own)| (*stream, own.update(cx, |own, _| std::mem::take(&mut own.undrawn)))));
+        let drawn: Vec<_> = terminals.collect();
         for (stream, bytes) in drawn.into_iter().filter(|(_, bytes)| *bytes > 0) {
             (self.send)(Out::Say(ViewMessage::Drawn { stream, bytes }), cx);
         }
     }
 
-    pub(crate) fn console(&mut self, stream: u32, cx: &mut Context<Self>) -> Entity<Console> {
-        let (send, lang) = (self.send.clone(), self.lang.clone());
-        let new = || {
-            let watch = send.clone();
-            cx.defer(move |cx| watch(Out::Say(ViewMessage::Watch { stream }), cx));
-            cx.new(|cx| Console::new(lang, send, cx))
-        };
-        self.consoles.entry(stream).or_insert_with(new).clone()
+    pub(crate) fn console(&mut self, key: &str, cx: &mut Context<Self>) -> Entity<Console> {
+        let (send, lang, fetches) = (self.send.clone(), self.lang.clone(), self.fetches.clone());
+        self.consoles.entry(key.into()).or_insert_with(|| cx.new(|cx| Console::new(lang, send, fetches, cx))).clone()
     }
 
     /// What was asked for with `ViewMessage::AskPicture`.

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use jiff::{SignedDuration, ToSpan, Zoned};
-use paper::{ConsoleLineType, panel::Panel};
+use paper::ConsoleLineType;
 
 use super::Server;
 use crate::words::Status;
@@ -67,7 +67,7 @@ impl Daily {
 
 impl Server {
     /// Returns when to look again.
-    pub fn restart_daily(&mut self, panel: &Panel) -> Option<Duration> {
+    pub fn restart_daily(&mut self) -> Option<Duration> {
         let Some(hour) = self.saved.automation().daily_restart else {
             self.daily = Daily::default();
             return None;
@@ -94,7 +94,7 @@ impl Server {
         if self.daily.waits && self.under.is_none() {
             self.daily.waits = false;
             self.say(ConsoleLineType::Info, "console.dailyRestart", &[]);
-            self.stop(panel, true);
+            self.stop(true);
         }
         Some(wait)
     }

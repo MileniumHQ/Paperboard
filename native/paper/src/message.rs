@@ -683,8 +683,6 @@ pub enum ViewMessage {
     },
     /// Window to panel: a terminal is in view, with room for this much.
     Resize { stream: u32, cols: u16, rows: u16 },
-    /// Window to panel: a console is in view and has no lines, so all there are should come.
-    Watch { stream: u32 },
     /// Window to panel: and now it isn't anymore. Also from whoever fetches a file, to stop.
     Unwatch { stream: u32 },
     /// Whoever gets a stream has drawn or saved this much more of it, so more can be sent.

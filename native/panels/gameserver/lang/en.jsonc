@@ -554,6 +554,17 @@
         "tooLong": "This text is too long to be saved here.",
         "notAll": "Not all of it got here. Save it again."
     },
+    "logs": {
+        "title": "Logs",
+        "which": "Log",
+        "latest": "Latest session",
+        "find": "Search",
+        "none": "No logs yet",
+        "noneNote": "The server writes one each time it runs.",
+        "unreadable": "Couldn't read the logs",
+        "empty": "This log is empty",
+        "notFound": "No lines with “{words}”"
+    },
     "rules": {
         "title": "Game Rules",
         "search": "Search game rules",

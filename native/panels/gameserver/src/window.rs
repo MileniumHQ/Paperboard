@@ -15,12 +15,13 @@ use crate::{
     WORDS,
     addons::{self, Library},
     choosing::Choosing,
+    console,
     files::{After, Browsing, FilesAct},
     games::{self, Game, Icon},
     listing,
     roster::{Filter, Roster},
     setup::{Catalog, Draft},
-    words::{Choice, Deed, Errand, Filing, Look, Order, Server, Setup, Shut, State, Status, To, Who},
+    words::{Choice, Deed, Errand, Filing, Look, Order, Server, Setup, Shut, State, Status, To, WantedLog, Who},
     worlds,
 };
 
@@ -89,6 +90,9 @@ pub enum Act {
     Link,
     /// In the files of the server that's shown.
     Files(FilesAct),
+    /// The log that's the value.
+    Log,
+    FindInLog,
     /// What the dialog that's open is about.
     Allow,
     Send,
@@ -232,6 +236,7 @@ pub enum Tab {
     Automation,
     Options,
     Files,
+    Logs,
     Advanced,
 }
 
@@ -344,6 +349,8 @@ pub struct Window {
     /// While someone looks through it.
     pub library: Option<Library>,
     pub files: Browsing,
+    /// No name is the last there is.
+    pub log: WantedLog,
 }
 
 pub fn icon(symbol: &str) -> PaperIcon {
@@ -390,7 +397,7 @@ impl Window {
     pub fn open(&mut self, computers: &[Computer], server: String) {
         (self.page, self.tab) = (Page::Server(server), Tab::default());
         (self.roster, self.choosing) = (Roster::default(), Choosing::default());
-        (self.library, self.files) = (None, Browsing::default());
+        (self.library, self.files, self.log) = (None, Browsing::default(), WantedLog::default());
         self.draft = self.draft_of_shown(computers).unwrap_or_default();
     }
 
@@ -408,6 +415,7 @@ impl Window {
         let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
         let looks = match self.tab {
             Tab::Overview | Tab::Versions | Tab::Automation | Tab::Files => Vec::new(),
+            Tab::Logs => vec![Self::looks_at_logs(server)],
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Backups => vec![self.looks_at_backups(server)],
             Tab::Worlds => vec![Look::Worlds { server: server.id.clone() }],
@@ -648,6 +656,7 @@ impl Window {
                 PaperListLabel { children: self.say("options.server") }.into(),
                 item("options", "tune", "options.title"),
                 item("files", "folder", "files.title"),
+                item("logs", "article", "logs.title"),
                 item("backups", "backup", "backups.title"),
                 item("automation", "schedule", "automation.title"),
                 item("advanced", "settings", "options.advanced"),
@@ -665,6 +674,7 @@ impl Window {
             Tab::Automation => self.automation_page(&id, computer, server),
             Tab::Options | Tab::Advanced => self.options_page(&id, computer, server),
             Tab::Files => self.files_page(&id, computer, server),
+            Tab::Logs => self.logs_page(&id, computer, server),
         };
         PaperPanel { key: format!("server {id}"), menu: nodes![menu], children: vec![page] }.into()
     }
@@ -703,7 +713,7 @@ impl Window {
         };
         let console = PaperConsole {
             key: format!("console {id}"),
-            stream: computer.stream(&server.id),
+            file: key(&computer.info.id, &format!("{}/{}", console::FILE, server.id)),
             show_input: true,
             placeholder: self.say("server.command"),
             prompt: "chevron_right".into(),

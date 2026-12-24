@@ -62,7 +62,7 @@ impl Server {
     }
 
     /// Returns whether that's done by now. If it isn't, `answers` has this ticket once it is.
-    pub fn set_rule(&mut self, panel: &Panel, id: &str, value: &Value, ticket: u64) -> Result<bool> {
+    pub fn set_rule(&mut self, id: &str, value: &Value, ticket: u64) -> Result<bool> {
         let rules = self.rules().context("this game has no rules")?;
         if !self.book.all.iter().any(|(own, _)| own == id) || text(value).contains(char::is_control) {
             bail!("no rule {id} that's {value}");
@@ -75,7 +75,6 @@ impl Server {
         self.book.waiting.push((ticket, id.into()));
         self.tell_rule(rules, id, value);
         self.later(ANSWER, What::Rules(Learned::Overdue(ticket)));
-        self.console.send(panel);
         Ok(false)
     }
 

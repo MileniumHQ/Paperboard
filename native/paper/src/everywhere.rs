@@ -201,8 +201,8 @@ struct Relay {
     /// The number for it on the line.
     there: u32,
     lang: String,
-    /// A terminal's, which it starts with.
-    size: Option<(u16, u16)>,
+    /// How large the terminal is there.
+    size: (u16, u16),
 }
 
 pub struct Everywhere<S: State, C, A> {
@@ -768,19 +768,21 @@ impl<S: State, A> Computer<S, A> {
             }
             return;
         }
-        let place = known.unwrap_or_else(|| {
+        let Some(place) = known else {
+            // Nothing is said of one before how large it is
+            let ViewMessage::Resize { cols, rows, .. } = message else { return };
             self.last += 1;
-            self.relays.push(Relay { by, name, there: self.last, lang: lang.into(), size: None });
-            self.relays.len() - 1
-        });
+            let relay = Relay { by, name, there: self.last, lang: lang.into(), size: (cols, rows) };
+            if let Some(line) = line {
+                relay.begin::<S, C>(panel, line);
+            }
+            return self.relays.push(relay);
+        };
         let relay = &mut self.relays[place];
         if let ViewMessage::Resize { cols, rows, .. } = message {
-            relay.size = Some((cols, rows));
+            relay.size = (cols, rows);
         }
         let Some(line) = line else { return };
-        if known.is_none() {
-            return relay.begin::<S, C>(panel, line);
-        }
         let stream = relay.there;
         panel.say(
             line,
@@ -788,7 +790,6 @@ impl<S: State, A> Computer<S, A> {
                 ViewMessage::Resize { cols, rows, .. } => ViewMessage::Resize { stream, cols, rows },
                 ViewMessage::Drawn { bytes, .. } => ViewMessage::Drawn { stream, bytes },
                 ViewMessage::Answer { text, .. } => ViewMessage::Answer { stream, text },
-                ViewMessage::Watch { .. } => ViewMessage::Watch { stream },
                 _ => return,
             },
         );
@@ -829,13 +830,8 @@ impl Relay {
     fn begin<S: State, C: Serialize>(&self, panel: &Panel, line: u64) {
         let stream = self.there;
         panel.tell(line, &Say::<S, C>::Show { stream, name: self.name.clone(), lang: self.lang.clone() });
-        panel.say(
-            line,
-            &match self.size {
-                Some((cols, rows)) => ViewMessage::Resize { stream, cols, rows },
-                None => ViewMessage::Watch { stream },
-            },
-        );
+        let (cols, rows) = self.size;
+        panel.say(line, &ViewMessage::Resize { stream, cols, rows });
     }
 }
 
@@ -846,7 +842,6 @@ fn stream_of(message: &ViewMessage) -> Option<u32> {
         | ViewMessage::Drawn { stream, .. }
         | ViewMessage::Answer { stream, .. }
         | ViewMessage::Screen { stream, .. }
-        | ViewMessage::Watch { stream }
         | ViewMessage::Unwatch { stream } => Some(*stream),
         _ => None,
     }

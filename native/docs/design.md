@@ -97,8 +97,8 @@ read and write them. A color that can't be read on the theme is drawn as light o
 
 **What stays in the window** because it needs every frame: scrolling, text editing, animation, and
 terminals. A field says what's typed with each change, and doesn't take back what a panel sends about an
-earlier letter, or a slow line would undo what's typed since. A panel sends a terminal's bytes as a stream, and the window emulates and draws it. A
-console is a stream too, of a line of JSON each, and only goes to windows that show it.
+earlier letter, or a slow line would undo what's typed since. A panel sends a terminal's bytes as a stream, and the window
+emulates and draws it. A console reads its lines from a file, a line of JSON each, which goes on for as long as it's shown.
 Custom drawing (the Blocks canvas) sends shapes, and drags are answered in the window.
 
 ## Why GPUI
@@ -236,6 +236,8 @@ and what's in a folder. The code is in `paper/src/files.rs` and, for browsers, `
 - **A folder's list is a file that goes on**: lines of what's new and what's gone, for as long as someone
   looks. `PaperFileView` holds the names of its lists, and the window sorts them, keeps what's chosen and
   opens folders by itself. Several lists can be shown as one, as the trash of all computers is.
+- **A console and a log are files that go on as well**, so one of another computer's needs nothing of its own. What's searched
+  for is in the file's name, and the computer that has the log looks for it.
 - **A window that's left stays open behind** until what it saves or offers is where it should be.
 - **What arrives is only there once it's whole.** It's written in a hidden place beside where it goes and
   gets its name at the end.
@@ -251,6 +253,14 @@ same way, by the parts that the player asks for.
 files of a list are had (`PaperFileView.sources`) and which of its buttons stand beside one (`file_tools`).
 The window has the arrows, zoom, pages and details. What it can't show, the app opens with whatever the
 computer has for it, on a copy that can't be written to and is gone when the app next starts.
+
+**Text can be edited** where it's shown, if the panel asks for what's saved (`on_save`). The window sends the new text along
+with what it had read, and the panel refuses when the file isn't that anymore, so nobody writes over someone else's work.
+A panel that can take a change back says so with `Taken`.
+
+**A panel with a folder** has all of this from the `folders` crate: the list that goes on, new folders, names, moves, copies,
+what's brought from elsewhere, and the question about names that are taken. Drive's places and a game server's files are both a
+`Folder`; a panel only says which.
 
 **Small pictures are made by the computer that has the files** and fetched when they come into view
 (`FileRow.picture`), so a folder of photos far away isn't sent for its icons. The `pictures` crate reads photos,

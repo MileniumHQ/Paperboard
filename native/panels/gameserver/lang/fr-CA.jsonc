@@ -547,6 +547,17 @@
         "tooLong": "Ce texte est trop long pour être enregistré ici.",
         "notAll": "Il n’est pas arrivé en entier. Enregistrez-le de nouveau."
     },
+    "logs": {
+        "title": "Journaux",
+        "which": "Journal",
+        "latest": "Dernière session",
+        "find": "Rechercher",
+        "none": "Aucun journal pour l’instant",
+        "noneNote": "Le serveur en écrit un chaque fois qu’il s’exécute.",
+        "unreadable": "Impossible de lire les journaux",
+        "empty": "Ce journal est vide",
+        "notFound": "Aucune ligne avec « {words} »"
+    },
     "rules": {
         "title": "Règles du jeu",
         "search": "Rechercher des règles du jeu",

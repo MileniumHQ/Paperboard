@@ -69,7 +69,7 @@ impl Server {
                     None if worlds.about(&self.folder, &name)?.is_none() => bail!(self.word("worlds.gone", &[])),
                     None => {}
                 }
-                self.choose_world(panel, worlds, name, new)?;
+                self.choose_world(worlds, name, new)?;
             }
             Deed::Delete(name) => {
                 stopped()?;
@@ -114,7 +114,7 @@ impl Server {
     }
 
     /// It runs this one from now on. If it's running, it starts again for that.
-    fn choose_world(&mut self, panel: &Panel, worlds: &dyn Worlds, name: String, new: Option<Map<String, Value>>) -> Result<()> {
+    fn choose_world(&mut self, worlds: &dyn Worlds, name: String, new: Option<Map<String, Value>>) -> Result<()> {
         let runs = self.runs().context("no such game")?;
         let mut all = Map::from_iter([(worlds.option().into(), name.clone().into())]);
         if let Some(new) = new {
@@ -144,7 +144,7 @@ impl Server {
         self.book.stale();
         self.options.stale();
         if matches!(self.live.status, Status::Starting | Status::Online) {
-            self.stop(panel, true);
+            self.stop(true);
         }
         Ok(())
     }

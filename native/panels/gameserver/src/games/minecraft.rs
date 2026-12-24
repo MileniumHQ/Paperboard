@@ -168,6 +168,10 @@ impl Runs for Minecraft {
         "list"
     }
 
+    fn logs(&self) -> Option<(&'static str, &'static str)> {
+        Some(("logs", "latest.log"))
+    }
+
     fn tell(&self, words: &str) -> String {
         format!("say {words}")
     }

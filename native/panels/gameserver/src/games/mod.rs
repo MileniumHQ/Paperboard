@@ -368,6 +368,8 @@ pub trait Runs: Sync {
     /// copied. It says `Paused` and `Saved`.
     fn pause(&self) -> &'static [&'static str];
     fn unpause(&self) -> &'static str;
+    /// The folder that it writes down its runs in, and the file of the one that's on, or was last.
+    fn logs(&self) -> Option<(&'static str, &'static str)>;
     /// The names of files that aren't put into backups.
     fn not_backed_up(&self) -> &'static [&'static str];
     fn players(&self) -> &'static dyn Players;

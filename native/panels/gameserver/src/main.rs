@@ -9,6 +9,7 @@ mod images;
 mod keeping;
 mod list;
 mod listing;
+mod logs;
 mod own;
 mod restore;
 mod roster;
@@ -147,20 +148,16 @@ fn order_failed(order: &Order) -> &'static str {
 impl GameServer {
     async fn on_event(&mut self, event: Event) {
         match self.all.hear(&mut self.panel, event) {
-            News::Nothing | News::Changed | News::State { .. } | News::Typed { .. } => {}
+            News::Nothing | News::Changed | News::State { .. } | News::Typed { .. } | News::Said { .. } | News::Unwatched { .. } => {}
             News::Do { asker, change } => self.carry_out(asker, change),
             News::Done { view, then, said } => self.done(view, then, &said),
-            News::Said { name, by, message } => self.own.hear(&self.panel, &name, by, &message),
-            News::Unwatched { view, stream } => self.own.unwatch(|by| by.0 == view && stream.is_none_or(|stream| by.1 == stream)),
             News::Event(Event::Opened { view, lang }) => {
-                self.own.unwatch(|by| by.0 == view);
                 self.own.refresh(&mut self.panel, &lang).await;
                 // One that was here before is as it was
                 self.windows.entry(view).or_insert_with(|| Window { lang, ..Default::default() });
             }
             News::Event(Event::Closed { view }) => {
                 self.windows.remove(&view);
-                self.own.unwatch(|by| by.0 == view);
             }
             News::Event(Event::Said { view, message }) => {
                 if let ViewMessage::Act { on, value } = *message {
@@ -274,6 +271,8 @@ impl GameServer {
                 window.dialog = None;
                 self.change(view, &server, order_failed(&order), To::Order(order), Then::Nothing);
             }
+            Act::Log => window.log.name = text(),
+            Act::FindInLog => window.log.find = text(),
             Act::Find => window.choosing.search = text(),
             Act::Set(server, id) => {
                 if let Some((to, then)) = window.set(self.all.computers(), &server, id, value) {

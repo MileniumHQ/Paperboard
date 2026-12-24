@@ -1,82 +1,82 @@
 //! What a server printed last, for everyone who shows it.
-use std::collections::{HashMap, VecDeque};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
 
-use paper::{CONSOLE_LINES, ConsoleLine, ConsoleLineType, everywhere::Watcher, panel::Panel};
+use paper::{ConsoleLine, ConsoleLineType, FileInfo, files::Source};
+use tokio::{io::AsyncWriteExt, sync::watch};
 
-/// How much a window may have waiting. One that falls behind misses the middle of a flood.
-const UNDRAWN: u64 = 256 * 1024;
+/// What a console and its lines are fetched by: `console/<server>`.
+pub const FILE: &str = "console";
+/// How many lines are kept for whoever looks later.
+const KEPT: usize = 1000;
 /// The longest line, in characters.
-const LONGEST: usize = 8000;
+pub const LONGEST: usize = 8000;
 
-/// One of those who show it.
-struct Watch {
-    /// The line it gets next, counted from the first there ever was.
-    next: u64,
-    undrawn: u64,
-}
-
-pub struct Console {
+struct Held {
     /// As they are sent.
     lines: VecDeque<String>,
     /// How many are gone. Never none, so that whoever has nothing yet has missed some.
     gone: u64,
-    watching: HashMap<Watcher, Watch>,
 }
 
-fn sent(r#type: ConsoleLineType, content: String) -> String {
+pub struct Console {
+    held: Arc<Mutex<Held>>,
+    changed: watch::Sender<()>,
+}
+
+pub fn sent(r#type: ConsoleLineType, content: &str) -> String {
+    let content = content.char_indices().nth(LONGEST).map_or(content, |(end, _)| &content[..end]).into();
     serde_json::to_string(&ConsoleLine { r#type, content }).expect("a line is always JSON") + "\n"
+}
+
+fn read(held: &Mutex<Held>) -> MutexGuard<'_, Held> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Default for Console {
     fn default() -> Self {
-        Self { lines: VecDeque::new(), gone: 1, watching: HashMap::new() }
+        Self { held: Arc::new(Mutex::new(Held { lines: VecDeque::new(), gone: 1 })), changed: watch::Sender::default() }
     }
 }
 
 impl Console {
-    /// `send` tells those who show it.
-    pub fn add(&mut self, kind: ConsoleLineType, text: &str) {
-        self.lines.push_back(sent(kind, text.chars().take(LONGEST).collect()));
-        if self.lines.len() > CONSOLE_LINES {
-            self.lines.pop_front();
-            self.gone += 1;
+    pub fn add(&self, kind: ConsoleLineType, text: &str) {
+        let mut held = read(&self.held);
+        held.lines.push_back(sent(kind, text));
+        if held.lines.len() > KEPT {
+            held.lines.pop_front();
+            held.gone += 1;
         }
+        self.changed.send_replace(());
     }
 
-    pub fn clear(&mut self) {
-        self.gone += self.lines.len() as u64 + 1;
-        self.lines.clear();
+    pub fn clear(&self) {
+        let mut held = read(&self.held);
+        held.gone += held.lines.len() as u64 + 1;
+        held.lines.clear();
+        self.changed.send_replace(());
     }
 
-    pub fn send(&mut self, panel: &Panel) {
-        let end = self.gone + self.lines.len() as u64;
-        for ((view, stream), watch) in self.watching.iter_mut().filter(|(_, watch)| watch.undrawn < UNDRAWN && watch.next < end) {
-            let mut text = String::new();
-            if watch.next < self.gone {
-                text = sent(ConsoleLineType::Clear, String::new());
-                watch.next = self.gone;
+    /// All of it, and what's added for as long as it's here. Whoever falls behind misses the middle of a flood.
+    pub fn source(&self) -> Source {
+        let (held, mut changed) = (self.held.clone(), self.changed.subscribe());
+        Source::made(FileInfo { live: true, ..Default::default() }, move |mut out| async move {
+            let mut next = 0;
+            loop {
+                changed.mark_unchanged();
+                let text = {
+                    let held = read(&held);
+                    let mut text = if next < held.gone { sent(ConsoleLineType::Clear, "") } else { String::new() };
+                    text.extend(held.lines.range(next.saturating_sub(held.gone) as usize..).map(String::as_str));
+                    next = held.gone + held.lines.len() as u64;
+                    text
+                };
+                if out.write_all(text.as_bytes()).await.is_err() || changed.changed().await.is_err() {
+                    return Ok(());
+                }
             }
-            text.extend(self.lines.range((watch.next - self.gone) as usize..).map(String::as_str));
-            watch.next = end;
-            watch.undrawn += text.len() as u64;
-            panel.stream(*view, *stream, text.as_bytes());
-        }
-    }
-
-    /// It has none of the lines yet.
-    pub fn watch(&mut self, panel: &Panel, by: Watcher) {
-        self.watching.insert(by, Watch { next: 0, undrawn: 0 });
-        self.send(panel);
-    }
-
-    pub fn unwatch(&mut self, gone: impl Fn(Watcher) -> bool) {
-        self.watching.retain(|watcher, _| !gone(*watcher));
-    }
-
-    pub fn drawn(&mut self, panel: &Panel, by: Watcher, bytes: u64) {
-        if let Some(watch) = self.watching.get_mut(&by) {
-            watch.undrawn = watch.undrawn.saturating_sub(bytes);
-            self.send(panel);
-        }
+        })
     }
 }

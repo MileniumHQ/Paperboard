@@ -547,6 +547,17 @@
         "tooLong": "Este texto es demasiado largo para guardarlo aquí.",
         "notAll": "No llegó completo. Guárdalo de nuevo."
     },
+    "logs": {
+        "title": "Registros",
+        "which": "Registro",
+        "latest": "Última sesión",
+        "find": "Buscar",
+        "none": "Aún no hay registros",
+        "noneNote": "El servidor escribe uno cada vez que se ejecuta.",
+        "unreadable": "No se pudieron leer los registros",
+        "empty": "Este registro está vacío",
+        "notFound": "No hay líneas con “{words}”"
+    },
     "rules": {
         "title": "Reglas del juego",
         "search": "Buscar reglas del juego",

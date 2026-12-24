@@ -58,7 +58,6 @@ impl Server {
         let commands = runs.commands(id, &self.options(runs)?);
         if self.live.status == Status::Online {
             commands.iter().for_each(|command| self.say_to_it(command));
-            self.console.send(panel);
         } else if !commands.is_empty() {
             self.hold(UNTOLD, id, value);
         }
