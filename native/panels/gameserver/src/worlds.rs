@@ -393,10 +393,13 @@ impl Window {
     }
 }
 
-/// What a world that was packed is fetched by, from anywhere.
+/// What worlds that were packed are fetched by: `world/<server>/<name>`.
+pub const FILE: &str = "world";
+
+/// The same for this one, from anywhere.
 pub fn file_of(server: &str, name: &str) -> String {
     let (computer, id) = everywhere::place_of(server);
-    key(computer, &format!("world/{id}/{name}"))
+    key(computer, &format!("{FILE}/{id}/{name}"))
 }
 
 /// The key of the words for when this can't be done.

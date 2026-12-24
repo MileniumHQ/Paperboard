@@ -2,6 +2,7 @@
 mod addons;
 mod backups;
 mod daily;
+mod files;
 mod options;
 mod players;
 mod rules;
@@ -90,6 +91,8 @@ enum What {
     Rules(Learned),
     Worlds(Charted),
     Addons(Shelved),
+    /// How something that was done about its files went, by its ticket.
+    Files(u64, Result<Value, String>),
     /// Whom an order is about.
     Found {
         ticket: u64,
@@ -236,12 +239,17 @@ impl Server {
     /// It's something else now, and so may be all of its files.
     pub fn become_other(&mut self, panel: &mut Panel, saved: Saved) {
         (self.game, self.saved, self.arriving) = (games::find(&saved.game), saved, false);
-        self.known.stale = true;
+        self.changed();
+        self.look(panel);
+    }
+
+    /// Any of its files can be different by now.
+    fn changed(&mut self) {
+        (self.known.stale, self.unread) = (true, true);
         self.options.stale();
         self.book.stale();
         self.atlas.stale();
         self.shelf.stale();
-        self.look(panel);
     }
 
     pub fn is_offline(&self) -> bool {
@@ -526,6 +534,12 @@ impl Server {
                 self.shelved(shelved);
                 return Next::Nothing;
             }
+            What::Files(ticket, went) => {
+                self.answers.push((ticket, went));
+                self.changed();
+                self.look_again(panel);
+                return Next::Nothing;
+            }
             What::Found { ticket, order, who } => {
                 self.found(panel, ticket, order, who);
                 return Next::Nothing;
@@ -581,16 +595,20 @@ impl Server {
                 self.did(ticket, went);
                 Next::Nothing
             }
-            What::Read(_) | What::Rules(_) | What::Worlds(_) | What::Addons(_) | What::Found { .. } => Next::Nothing,
+            What::Read(_) | What::Rules(_) | What::Worlds(_) | What::Addons(_) | What::Files(..) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
         };
+        self.look_again(panel);
+        self.console.send(panel);
+        next
+    }
+
+    fn look_again(&mut self, panel: &mut Panel) {
         if std::mem::take(&mut self.unread) {
             self.options.stale();
             self.look(panel);
         }
-        self.console.send(panel);
-        next
     }
 
     /// `past` is what was printed while nobody listened, or even before.

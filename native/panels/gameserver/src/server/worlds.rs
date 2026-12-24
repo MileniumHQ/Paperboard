@@ -160,7 +160,7 @@ impl Server {
             let unpacks = || _ = tell.send(Backed::Step(BackingStep::Unpacking));
             let went = world_files::bring(worlds, folder, server, own, fetcher, going, unpacks).await;
             // quiet: the same
-            let _ = tell.send(Backed::Passed(went.map_err(|error| explain(&error, &lang))));
+            let _ = tell.send(Backed::Passed(went.map(|()| Value::Null).map_err(|error| explain(&error, &lang))));
         });
     }
 
@@ -181,7 +181,7 @@ impl Server {
                 });
             }
             // quiet: the same
-            let _ = tell.send(Backed::Passed(went.map_err(Error::from).flatten().map_err(|error| format!("{error:#}"))));
+            let _ = tell.send(Backed::Passed(went.map_err(Error::from).flatten().map(|()| Value::Null).map_err(|error| format!("{error:#}"))));
         });
     }
 

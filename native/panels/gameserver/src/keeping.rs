@@ -60,6 +60,7 @@ impl Window {
     pub fn backing(&self, id: &str, server: &Server, away: bool) -> Option<Node> {
         let Backing { step, percent, world } = server.backing.as_ref()?;
         let words = match step {
+            BackingStep::Uploading if world.is_empty() => "files.going",
             BackingStep::Uploading => "worlds.going.uploading",
             BackingStep::Unpacking => "worlds.going.unpacking",
             _ if !world.is_empty() => "worlds.going.packing",

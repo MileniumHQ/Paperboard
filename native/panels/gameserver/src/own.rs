@@ -1,27 +1,30 @@
 //! The servers of this computer.
-use std::{collections::HashSet, path::PathBuf, time::Duration};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};
+use folders::{listing, split, zip};
 use jiff::{SignedDuration, Timestamp};
 use paper::{
     BackupAt, BackupPlace, ViewMessage,
     backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
     everywhere::Watcher,
+    files::{Source, Why},
     keep::{Ask, Found, Kept},
     panel::Panel,
+    problem::Problem,
     styled::Styled,
 };
 use serde_json::{Map, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use crate::{
-    WORDS, games,
+    WORDS, files, games,
     images::{self, Images},
     list::{Last, List, NAME_MAX, PACK, Saved, Schedule, settings_of},
     restore::{self, Journal, Restoring},
     server::{self, Ended, News, Next, Routine, Server},
     words::{Change, Choice, Look, Seen, State, To},
-    world_files,
+    world_files, worlds,
 };
 
 /// How many players' faces are looked up for a server.
@@ -46,6 +49,8 @@ pub struct Own {
     /// How what was done with backups went, by the ticket.
     done: Vec<(u64, Result<Value, String>)>,
     places: Vec<BackupPlace>,
+    /// Those who list files hear of it when this changes.
+    changed: watch::Sender<()>,
     pub lang: String,
 }
 
@@ -69,6 +74,7 @@ impl Own {
             heard,
             done: Vec::new(),
             places: Vec::new(),
+            changed: watch::Sender::new(()),
             lang: "en".into(),
         };
         own.read(panel).await;
@@ -478,6 +484,10 @@ impl Own {
                 return done;
             }
             To::Addon(errand) => return server.shelve(panel, errand, ticket),
+            To::Files(filing) => {
+                server.file(panel, filing, ticket)?;
+                return Ok(false);
+            }
             To::List { message, icon } => {
                 let runs = server.runs().context("no such game")?;
                 let listing = runs.listing().context("this game has no list")?;
@@ -604,11 +614,36 @@ impl Own {
         }
     }
 
-    /// The file with this name: a world that was packed, `world/<server>/<name>`.
-    pub fn file(&self, file: &str) -> Option<PathBuf> {
-        let (server, name) = file.strip_prefix("world/")?.split_once('/')?;
-        let server = self.servers.iter().find(|own| own.saved.id == server)?;
-        (!name.contains(['/', '\\'])).then(|| world_files::packed(&server.saved.id, name))
+    /// What someone fetches: a world that was packed, as `world/<server>/<name>`, or something of its files:
+    /// `<what>/<server>/<path>`.
+    pub fn source(&self, file: &str, from: u64, upto: Option<u64>, lang: String) -> impl Future<Output = Result<Source, Why>> + Send + use<> {
+        let mut parts = file.splitn(3, '/').map(String::from);
+        let (what, server, path) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+        let place = self.servers.iter().find(|own| own.saved.id == server).map_or(Err(Problem::gone()), Server::files);
+        // Its folder says when it's different
+        let changed = self.changed.subscribe();
+        async move {
+            let say = |why: Problem| why.say(&lang);
+            let place = place.map_err(say)?;
+            match what.as_str() {
+                worlds::FILE if !path.contains(['/', '\\']) => {
+                    Source::open(&world_files::packed(&server, &path), from, upto).await.map_err(|error| say(error.into()))
+                }
+                files::LIST => {
+                    let full = place.at(&path).map_err(say)?;
+                    Ok(listing(Some(full), changed, lang.clone(), Arc::new(move || place.list(&path))))
+                }
+                files::FILE => {
+                    let full = place.at(&path).map_err(say)?;
+                    Source::open(&full, from, upto).await.map_err(|error| say(Problem::from(error).of(split(&path).1)))
+                }
+                files::ZIP => {
+                    let paths = serde_json::from_str(&path).map_err(|_| say(Problem::gone()))?;
+                    Ok(zip(place, paths, lang.clone()))
+                }
+                _ => Err(say(Problem::gone())),
+            }
+        }
     }
 
     pub fn unwatch(&mut self, gone: impl Fn(Watcher) -> bool) {

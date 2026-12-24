@@ -248,6 +248,15 @@
             "remove": "Couldn't remove the add-on",
             "add": "Couldn't upload the add-on"
         },
+        "files": {
+            "make": "Couldn't make the folder",
+            "rename": "Couldn't rename it",
+            "delete": "Couldn't delete it",
+            "save": "Couldn't save the file",
+            "upload": "Couldn't upload",
+            "copy": "Couldn't copy",
+            "move": "Couldn't move"
+        },
         "world": {
             "choose": "Couldn't switch the world",
             "create": "Couldn't create the world",
@@ -522,6 +531,28 @@
             "uploading": "Uploading “{name}”",
             "unpacking": "Unpacking “{name}”"
         }
+    },
+    "files": {
+        "title": "Files",
+        "path": "Folder path",
+        "going": "Bringing files",
+        // also the name it gets on disk
+        "newFolder": "New folder",
+        "upload": "Upload",
+        "uploadFiles": "Upload files…",
+        "uploadFolder": "Upload folder…",
+        "downloadZip": "Download as Zip",
+        "delete": "Delete…",
+        "empty": "This folder is empty",
+        "emptyNote": "Drop files here, or press Upload.",
+        // {what} is a name in quotes, or how many they are
+        "deleteTitle": "Delete {what} for good?",
+        "deleteBody": "It's deleted right away, with everything in it. This can't be undone.",
+        "deleteRunning": "The server is running and may be using it.",
+        "saved": "Saved",
+        "savedRunning": "The server may have to restart to use the change.",
+        "tooLong": "This text is too long to be saved here.",
+        "notAll": "Not all of it got here. Save it again."
     },
     "rules": {
         "title": "Game Rules",

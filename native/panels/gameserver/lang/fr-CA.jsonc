@@ -243,6 +243,15 @@
             "remove": "Impossible de retirer l’extension",
             "add": "Impossible de téléverser l’extension"
         },
+        "files": {
+            "make": "Impossible de créer le dossier",
+            "rename": "Impossible de renommer",
+            "delete": "Impossible de supprimer",
+            "save": "Impossible d’enregistrer le fichier",
+            "upload": "Impossible de téléverser",
+            "copy": "Impossible de copier",
+            "move": "Impossible de déplacer"
+        },
         "world": {
             "choose": "Impossible de changer de monde",
             "create": "Impossible de créer le monde",
@@ -517,6 +526,26 @@
             "uploading": "Téléversement de « {name} »",
             "unpacking": "Décompression de « {name} »"
         }
+    },
+    "files": {
+        "title": "Fichiers",
+        "path": "Chemin du dossier",
+        "going": "Arrivée des fichiers",
+        "newFolder": "Nouveau dossier",
+        "upload": "Téléverser",
+        "uploadFiles": "Téléverser des fichiers…",
+        "uploadFolder": "Téléverser un dossier…",
+        "downloadZip": "Télécharger en zip",
+        "delete": "Supprimer…",
+        "empty": "Ce dossier est vide",
+        "emptyNote": "Déposez des fichiers ici, ou appuyez sur Téléverser.",
+        "deleteTitle": "Supprimer {what} définitivement?",
+        "deleteBody": "La suppression est immédiate, avec tout son contenu. Cette action est irréversible.",
+        "deleteRunning": "Le serveur est en marche et l’utilise peut-être.",
+        "saved": "Enregistré",
+        "savedRunning": "Le serveur devra peut-être redémarrer pour utiliser la modification.",
+        "tooLong": "Ce texte est trop long pour être enregistré ici.",
+        "notAll": "Il n’est pas arrivé en entier. Enregistrez-le de nouveau."
     },
     "rules": {
         "title": "Règles du jeu",

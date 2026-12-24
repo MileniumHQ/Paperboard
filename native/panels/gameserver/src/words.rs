@@ -1,6 +1,7 @@
 //! What the Game Servers of all computers know of each other's, and ask of each other.
 use std::collections::BTreeMap;
 
+use folders::Taken;
 use paper::{BackupAt, BackupPlace, FilesOffered, backups::Versions, everywhere};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -74,7 +75,7 @@ pub struct Backing {
     pub step: BackingStep,
     /// Of this step, when that's known.
     pub percent: Option<u8>,
-    /// It's only about this one. Empty for a backup.
+    /// It's only about this one. Empty for a backup, and for files.
     pub world: String,
 }
 
@@ -92,7 +93,7 @@ pub enum BackingStep {
     /// It has to stop first.
     Stopping,
     Replacing,
-    /// A world comes from a window.
+    /// A world, or what goes into a folder, is on its way.
     Uploading,
     Unpacking,
 }
@@ -633,6 +634,7 @@ pub enum To {
     },
     World(Deed),
     Addon(Errand),
+    Files(Filing),
     Rename(String),
     /// How it looks in the game's list of servers. Without a message that stays.
     List {
@@ -678,6 +680,46 @@ pub enum NewIcon {
 
 /// Where backups are kept from now on, when nobody has chosen that yet. It's what the window shows.
 pub type Place = Option<String>;
+
+/// What's done about a server's files. Paths are from its folder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Filing {
+    /// A folder.
+    Make {
+        folder: String,
+        name: String,
+    },
+    Rename {
+        path: String,
+        name: String,
+    },
+    /// For good.
+    Delete(Vec<String>),
+    /// Answers with `Brought`.
+    Bring {
+        folder: String,
+        what: Stuff,
+        taken: Option<Taken>,
+    },
+    /// `what` is a `FileSaved`'s, on this computer.
+    Save {
+        path: String,
+        computer: String,
+        view: u64,
+        what: FilesOffered,
+    },
+}
+
+/// What goes into a folder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Stuff {
+    /// Of the same server.
+    Own { paths: Vec<String>, keep: bool },
+    /// Files that a window has, on this computer.
+    Offered { computer: String, view: u64, what: FilesOffered },
+}
 
 /// What's done about players.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

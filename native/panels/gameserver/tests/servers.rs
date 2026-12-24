@@ -892,6 +892,76 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 
+#[tokio::test]
+async fn the_files_of_another_computer_s_server_are_changed_by_hand() {
+    let (a, b) = (host("a"), host("b"));
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    let is = |file: &str, text: &str| fs::read_to_string(b.server.join(file)).is_ok_and(|own| own == text);
+    fs::create_dir(b.server.join("plugins")).unwrap();
+    fs::write(b.server.join("plugins/own.yml"), "own").unwrap();
+
+    at_a.open();
+    show_soon(&mut at_a, "Server b").await;
+    at_a.until(|own| own.all("PaperList").iter().any(|own| own["key"] == "pages")).await;
+    choose(&at_a, "pages", "files");
+    at_a.until(|own| !own.all("PaperFileView").is_empty()).await;
+    let view = |window: &Window| window.all("PaperFileView").remove(0);
+    let does = |window: &Window, what: &str, value: Value| window.act("PaperFileView", |_| true, what, value);
+    let file = |path: &str, kind: &str| json!({"path": path, "kind": kind});
+    let list = at_a.fetch(view(&at_a)["lists"][0].as_str().unwrap());
+    let there = |window: &Window, path: &str| window.files[&list].rows().is_some_and(|rows| rows.iter().any(|row| row.path == path));
+    at_a.until(|own| there(own, "server.jar") && there(own, "plugins")).await;
+
+    // What's made is renamed at once
+    press(&at_a, "New folder");
+    at_a.until(|own| view(own)["renaming"] == true && view(own)["chosen"][0] == "New folder").await;
+    does(&at_a, "onRename", json!({"file": file("New folder", "folder"), "name": "notes"}));
+    at_a.until(|own| view(own)["chosen"][0] == "notes").await;
+    assert!(b.server.join("notes").is_dir());
+
+    // Something from here goes where one of that name is, once it's said what to do about it
+    let from = a.computer.dir.path().join("mine.yml");
+    fs::write(&from, "mine").unwrap();
+    does(&at_a, "onOpen", json!(file("plugins", "folder")));
+    at_a.until(|own| view(own)["folder"] == "plugins").await;
+    for (answer, now) in [("cancel", "own"), ("keepBoth", "own"), ("replace", "mine")] {
+        let offered = serde_json::to_value(at_a.offer(&[("own.yml", &from)], &[])).unwrap();
+        at_a.act("PaperButton", |own| own["key"] == "upload", "onClick", offered);
+        at_a.until(|own| !own.all("PaperModal").is_empty()).await;
+        at_a.act("PaperButton", |own| own["key"] == answer, "onClick", Value::Null);
+        at_a.until(|own| own.all("PaperModal").is_empty() && !own.has_offers()).await;
+        assert!(is("plugins/own.yml", now), "{answer}");
+        assert_eq!(b.server.join("plugins/own 2.yml").exists(), answer != "cancel");
+    }
+
+    // What someone writes doesn't undo what the server wrote since they read it
+    let write = |window: &mut Window, now: &str, was: &str| {
+        let own = [("now", now), ("was", was)].map(|(name, text)| {
+            let path = a.computer.dir.path().join(name);
+            fs::write(&path, text).unwrap();
+            path
+        });
+        let offered = window.offer(&[("own.yml", &own[0]), ("own.yml", &own[1])], &[]);
+        does(window, "onSave", json!({"file": file("plugins/own.yml", "file"), "offered": offered}));
+    };
+    write(&mut at_a, "written", "mine");
+    at_a.until(|own| !own.has_offers()).await;
+    assert!(is("plugins/own.yml", "written") && at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+    write(&mut at_a, "written again", "mine");
+    at_a.until(|own| !own.has_offers() && !own.toasts.is_empty()).await;
+    assert!(is("plugins/own.yml", "written"));
+    at_a.toasts.clear();
+
+    // Nothing of it goes to the trash, so it's asked first
+    does(&at_a, "onDelete", json!([file("plugins/own 2.yml", "file")]));
+    at_a.until(|own| !own.all("PaperModal").is_empty()).await;
+    at_a.act("PaperButton", |own| own["key"] == "sure", "onClick", Value::Null);
+    at_a.until(|own| own.all("PaperModal").is_empty()).await;
+    soon(|| !b.server.join("plugins/own 2.yml").exists()).await;
+    assert!(b.server.join("plugins/own.yml").exists() && at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
 fn zipped(files: &[(&str, &str)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, text) in files {

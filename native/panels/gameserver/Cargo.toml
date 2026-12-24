@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 fetch.workspace = true
+folders.workspace = true
 paper.workspace = true
 pictures.workspace = true
 anyhow.workspace = true

@@ -15,11 +15,12 @@ use crate::{
     WORDS,
     addons::{self, Library},
     choosing::Choosing,
+    files::{After, Browsing, FilesAct},
     games::{self, Game, Icon},
     listing,
     roster::{Filter, Roster},
     setup::{Catalog, Draft},
-    words::{Choice, Deed, Errand, Look, Order, Server, Setup, Shut, State, Status, To, Who},
+    words::{Choice, Deed, Errand, Filing, Look, Order, Server, Setup, Shut, State, Status, To, Who},
     worlds,
 };
 
@@ -86,6 +87,8 @@ pub enum Act {
     AddonToo(String),
     GetAddon,
     Link,
+    /// In the files of the server that's shown.
+    Files(FilesAct),
     /// What the dialog that's open is about.
     Allow,
     Send,
@@ -193,6 +196,18 @@ pub enum Dialog {
         kind: String,
         url: String,
     },
+    /// For good.
+    DeleteFiles {
+        server: String,
+        paths: Vec<String>,
+    },
+    /// These names are taken where files go.
+    TakenFiles {
+        server: String,
+        filing: Filing,
+        names: Vec<String>,
+        offer: Option<String>,
+    },
     /// Puts one back, or removes it.
     Backup {
         server: String,
@@ -216,6 +231,7 @@ pub enum Tab {
     Backups,
     Automation,
     Options,
+    Files,
     Advanced,
 }
 
@@ -241,6 +257,7 @@ pub enum Then {
     Save(String),
     /// Says that it worked, in these words.
     Tell(&'static str),
+    Files(After),
 }
 
 impl Then {
@@ -326,6 +343,7 @@ pub struct Window {
     pub waits: bool,
     /// While someone looks through it.
     pub library: Option<Library>,
+    pub files: Browsing,
 }
 
 pub fn icon(symbol: &str) -> PaperIcon {
@@ -372,7 +390,7 @@ impl Window {
     pub fn open(&mut self, computers: &[Computer], server: String) {
         (self.page, self.tab) = (Page::Server(server), Tab::default());
         (self.roster, self.choosing) = (Roster::default(), Choosing::default());
-        self.library = None;
+        (self.library, self.files) = (None, Browsing::default());
         self.draft = self.draft_of_shown(computers).unwrap_or_default();
     }
 
@@ -389,7 +407,7 @@ impl Window {
         }
         let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
         let looks = match self.tab {
-            Tab::Overview | Tab::Versions | Tab::Automation => Vec::new(),
+            Tab::Overview | Tab::Versions | Tab::Automation | Tab::Files => Vec::new(),
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Backups => vec![self.looks_at_backups(server)],
             Tab::Worlds => vec![Look::Worlds { server: server.id.clone() }],
@@ -448,6 +466,8 @@ impl Window {
                 | Dialog::Addon(addons::Shown { server, .. })
                 | Dialog::RemoveAddon { server, .. }
                 | Dialog::Link { server, .. }
+                | Dialog::DeleteFiles { server, .. }
+                | Dialog::TakenFiles { server, .. }
                 | Dialog::Forget { server, .. } => find(computers, server).is_none(),
             }
         });
@@ -626,9 +646,10 @@ impl Window {
                 item("versions", "deployed_code", "versions.title"),
                 item("addons", "extension", "addons.title"),
                 PaperListLabel { children: self.say("options.server") }.into(),
+                item("options", "tune", "options.title"),
+                item("files", "folder", "files.title"),
                 item("backups", "backup", "backups.title"),
                 item("automation", "schedule", "automation.title"),
-                item("options", "tune", "options.title"),
                 item("advanced", "settings", "options.advanced"),
             ],
             ..Default::default()
@@ -643,6 +664,7 @@ impl Window {
             Tab::Backups => self.backups_page(&id, computer, server),
             Tab::Automation => self.automation_page(&id, computer, server),
             Tab::Options | Tab::Advanced => self.options_page(&id, computer, server),
+            Tab::Files => self.files_page(&id, computer, server),
         };
         PaperPanel { key: format!("server {id}"), menu: nodes![menu], children: vec![page] }.into()
     }
@@ -930,6 +952,16 @@ impl Window {
                 }
                 let act = Act::Do(server.clone(), To::World(Deed::Delete(name.clone())));
                 (WORDS.get(&self.lang, "worlds.deleteTitle", &[("name", name)]), body, "common.delete", PaperButtonVariant::Danger, act)
+            }
+            Dialog::TakenFiles { names, .. } => {
+                let answer = |own| Action::new(Act::Files(FilesAct::Answer(own)));
+                return Some(folders::taken_dialog(&self.lang, names, Action::new(Act::CloseDialog), answer));
+            }
+            Dialog::DeleteFiles { server: id, paths } => {
+                let (_, server) = find(computers, id)?;
+                let (title, body) = self.delete_files_dialog(server, paths);
+                let act = Act::Do(id.clone(), To::Files(Filing::Delete(paths.clone())));
+                (title, body.into_iter().map(text).collect(), "common.delete", PaperButtonVariant::Danger, act)
             }
             Dialog::RemoveWorld { server, trash, name } => {
                 let act = Act::Do(server.clone(), To::World(Deed::Remove { trash: trash.clone(), name: name.clone() }));

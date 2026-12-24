@@ -53,6 +53,8 @@ enum Doing {
     },
     /// This world is on its way here.
     Add(String),
+    /// Files are.
+    Bring,
 }
 
 /// What a server's files are copied for.
@@ -82,8 +84,8 @@ pub enum Backed {
     /// How many files couldn't be read.
     Made(Result<usize, NoBackup>),
     Brought(Result<Box<Brought>, String>),
-    /// A world came, or is ready to go.
-    Passed(Result<(), String>),
+    /// A world came or is ready to go, or files came.
+    Passed(Result<Value, String>),
     Put(Result<Box<(Restoring, Journal)>, String>),
 }
 
@@ -157,6 +159,10 @@ impl Server {
 
     pub(super) fn begin_adding(&mut self, name: String, ticket: u64) {
         self.begin_under(BackingStep::Uploading, Doing::Add(name), Some(ticket));
+    }
+
+    pub(super) fn begin_bringing(&mut self, ticket: u64) {
+        self.begin_under(BackingStep::Uploading, Doing::Bring, Some(ticket));
     }
 
     /// Puts a backup back. It goes on until its files are here.
@@ -319,8 +325,8 @@ impl Server {
             Backed::Share(percent) => under.percent = percent,
             Backed::Step(step) => (under.step, under.percent) = (step, None),
             Backed::Passed(went) => {
-                self.atlas.stale();
-                self.end_under(went.map(|()| Value::Null));
+                self.changed();
+                self.end_under(went);
             }
             Backed::Copied => {
                 (under.step, under.percent) = (BackingStep::Saving, None);

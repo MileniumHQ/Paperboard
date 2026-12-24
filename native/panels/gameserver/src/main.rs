@@ -3,6 +3,7 @@ mod addons;
 mod automation;
 mod choosing;
 mod console;
+mod files;
 mod games;
 mod images;
 mod keeping;
@@ -25,7 +26,6 @@ use anyhow::Result;
 use paper::{
     FilesOffered, ToastVariant, ViewMessage,
     everywhere::{self, Asked, Asker, Everywhere, News, place_of},
-    files::Source,
     lang::Strings,
     panel::{Event, Panel},
     strings,
@@ -170,12 +170,8 @@ impl GameServer {
                     }
                 }
             }
-            News::Fetch { by, file, from, upto, .. } => {
-                let path = self.own.file(&file);
-                let source = async move {
-                    let path = path.ok_or("no such file")?;
-                    Source::open(&path, from, upto).await.map_err(|error| error.to_string())
-                };
+            News::Fetch { by, file, from, upto, lang } => {
+                let source = self.own.source(&file, from, upto, lang);
                 self.all.serve(&self.panel, by, source);
             }
             News::Event(_) => {}
@@ -188,7 +184,8 @@ impl GameServer {
             match (then, self.windows.get_mut(&view)) {
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
                 (Then::CloseDialog | Then::Player(_), Some(window)) => window.waits = false,
-                (Then::Added { offer, .. } | Then::Taken(offer), _) => self.panel.say(view, &ViewMessage::Taken { offer }),
+                (Then::Added { offer, .. } | Then::Taken(offer), _) => self.let_go(view, Some(offer), true),
+                (Then::Files(after), _) => self.let_go(view, after.offer(), true),
                 _ => {}
             }
         }
@@ -348,6 +345,7 @@ impl GameServer {
                     self.change(view, &server, "errors.addon.get", To::Addon(errand), Then::CloseDialog);
                 }
             }
+            Act::Files(act) => self.on_files(view, act, value),
             Act::Allow => {
                 if let Some(Dialog::Allow { server, name }) = &window.dialog {
                     let (server, who) = (server.clone(), Who { id: String::new(), name: name.trim().into() });
@@ -369,9 +367,12 @@ impl GameServer {
             Act::Menu(server) => window.menu = Some(server),
             Act::CloseMenu => {}
             Act::CloseDialog => {
-                if let Some(Dialog::AddWorld { offered, .. }) = window.dialog.take() {
-                    self.panel.say(view, &ViewMessage::Taken { offer: offered.offer });
-                }
+                let offer = match window.dialog.take() {
+                    Some(Dialog::AddWorld { offered, .. }) => Some(offered.offer),
+                    Some(Dialog::TakenFiles { offer, .. }) => offer,
+                    _ => None,
+                };
+                self.let_go(view, offer, true);
             }
             Act::Ask(dialog) => window.dialog = Some(dialog),
             Act::Typed => {
@@ -428,6 +429,7 @@ impl GameServer {
                     To::Set { .. } => "errors.option",
                     To::World(ref deed) => worlds::failed(deed),
                     To::Addon(ref errand) => addons::failed(errand),
+                    To::Files(ref filing) => files::failed(filing),
                     To::Rule { .. } => "errors.rule",
                     To::Restore(_) | To::Adopt { .. } => "errors.restore",
                     To::RemoveBackup(_) => "errors.removeBackup",
@@ -489,7 +491,7 @@ impl GameServer {
     }
 
     fn on_icon(&mut self, (view, offer, went): Icon) {
-        self.panel.say(view, &ViewMessage::Taken { offer });
+        self.let_go(view, Some(offer), false);
         let Some(window) = self.windows.get_mut(&view) else { return };
         let title = window.say("errors.icon");
         let Some(Dialog::Listing { draft, .. }) = &mut window.dialog else { return };
@@ -538,12 +540,13 @@ impl GameServer {
         let called_off = *said == CALLED_OFF;
         match (then, self.windows.get_mut(&view)) {
             (Then::Added { offer, server, name }, window) => {
-                self.panel.say(view, &ViewMessage::Taken { offer });
                 if let Some(window) = window.filter(|_| !called_off) {
                     window.added = Some((server, name));
                 }
+                self.let_go(view, Some(offer), called_off);
             }
-            (Then::Taken(offer), _) => self.panel.say(view, &ViewMessage::Taken { offer }),
+            (Then::Files(after), _) => self.filed(view, after, said),
+            (Then::Taken(offer), _) => self.let_go(view, Some(offer), false),
             (Then::Save(_) | Then::Tell(_), _) if called_off => {}
             (Then::Save(file), _) => self.panel.say(view, &ViewMessage::Save { file }),
             // Whoever closed it may have opened another by now
