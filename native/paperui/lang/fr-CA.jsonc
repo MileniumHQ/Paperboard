@@ -90,6 +90,14 @@
         "Shift": "Maj"
     },
     "shortcut": "Ctrl+Shift+{key}",
+    "styled": {
+        "bold": "Gras",
+        "italic": "Italique",
+        "underline": "Souligné",
+        "strikethrough": "Barré",
+        "hidden": "Brouillé",
+        "clear": "Effacer la mise en forme"
+    },
     "find": {
         "placeholder": "Rechercher",
         "noMatches": "Aucun résultat",

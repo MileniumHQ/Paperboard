@@ -105,6 +105,15 @@
         "Shift": "Shift"
     },
     "shortcut": "Ctrl+Shift+{key}",
+    "styled": {
+        "bold": "Bold",
+        "italic": "Italic",
+        "underline": "Underline",
+        "strikethrough": "Strikethrough",
+        // there's something to see there, but not to read
+        "hidden": "Obfuscated",
+        "clear": "Clear formatting"
+    },
     "find": {
         "placeholder": "Find",
         "noMatches": "No matches",

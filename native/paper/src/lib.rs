@@ -16,6 +16,7 @@ pub mod panel;
 pub mod place;
 pub mod problem;
 pub mod store;
+pub mod styled;
 
 pub use component::*;
 pub use frame::*;

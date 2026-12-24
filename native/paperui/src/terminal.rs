@@ -913,7 +913,7 @@ fn rgb_of(r: u8, g: u8, b: u8) -> Rgba {
 }
 
 /// The 256 colors: the theme's 16, a cube and a ramp of greys; then what text and cursor have.
-fn theme_color(index: usize, theme: &Theme) -> Hsla {
+pub fn theme_color(index: usize, theme: &Theme) -> Hsla {
     match index {
         0 => theme.surface_sunken,
         1 | 9 => theme.danger,

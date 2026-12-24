@@ -91,8 +91,13 @@ What keeps the two together:
 
 A component gets here when something in the app needs it.
 
+**Words with looks** are one string with a terminal's own color codes, which every language can write:
+`PaperText`, a console's lines and `PaperStyledInput` take them. `paper/src/styled.rs` and PaperUI's `utils/ansi.ts`
+read and write them. A color that can't be read on the theme is drawn as light or dark as it has to be.
+
 **What stays in the window** because it needs every frame: scrolling, text editing, animation, and
-terminals. A panel sends a terminal's bytes as a stream, and the window emulates and draws it. A
+terminals. A field says what's typed with each change, and doesn't take back what a panel sends about an
+earlier letter, or a slow line would undo what's typed since. A panel sends a terminal's bytes as a stream, and the window emulates and draws it. A
 console is a stream too, of a line of JSON each, and only goes to windows that show it.
 Custom drawing (the Blocks canvas) sends shapes, and drags are answered in the window.
 

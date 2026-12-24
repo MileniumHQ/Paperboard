@@ -9,7 +9,7 @@ use crate::{
     FONT, FONT_CODE, Out, PaperView, WORDS,
     draw::icon,
     input::{Input, Typed},
-    tint,
+    styled, tint,
     tokens::{self as t, Theme},
     view::{Act, Send},
 };
@@ -30,10 +30,17 @@ enum Own {
     Close,
 }
 
+struct Line {
+    kind: ConsoleLineType,
+    text: SharedString,
+    /// The same with its looks, when it has any.
+    written: Option<String>,
+}
+
 pub struct Console {
     own: PaperConsole,
     lang: SharedString,
-    lines: Vec<(ConsoleLineType, SharedString)>,
+    lines: Vec<Line>,
     /// It's a text, whose lines are only that.
     is_text: bool,
     list: ListState,
@@ -107,7 +114,7 @@ impl Console {
     /// Has it hold this text, from the top.
     pub fn fill(&mut self, text: &str) {
         // As wide as four spaces, which is what a tab is to most
-        self.lines = text.lines().map(|line| (ConsoleLineType::Output, line.replace('\t', "    ").into())).collect();
+        self.lines = text.lines().map(|line| Line { kind: ConsoleLineType::Output, text: line.replace('\t', "    ").into(), written: None }).collect();
         self.list = ListState::new(self.lines.len(), ListAlignment::Top, px(200.));
         self.is_text = true;
     }
@@ -122,7 +129,7 @@ impl Console {
     }
 
     pub fn whole(&self) -> String {
-        self.lines.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>().join("\n")
+        self.lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
     }
 
     pub fn is_empty(&self) -> bool {
@@ -143,7 +150,8 @@ impl Console {
                     self.list.set_follow_mode(FollowMode::Tail);
                 }
                 Ok(line) => {
-                    self.lines.push((line.r#type, line.content.into()));
+                    let (text, looks) = styled::shown(&line.content, &Theme::now(cx));
+                    self.lines.push(Line { kind: line.r#type, text, written: (!looks.is_empty()).then_some(line.content) });
                     self.list.splice(self.lines.len() - 1..self.lines.len() - 1, 1);
                 }
                 Err(error) => eprintln!("paperboard: not a line for a console: {error}"),
@@ -229,22 +237,22 @@ impl Console {
     }
 
     fn select_all(&mut self) {
-        if let Some((_, last)) = self.lines.last() {
-            self.selected = Some(((0, 0), (self.lines.len() - 1, last.len())));
+        if let Some(last) = self.lines.last() {
+            self.selected = Some(((0, 0), (self.lines.len() - 1, last.text.len())));
         }
     }
 
     /// What's selected of one line.
     fn selected_in(&self, line: usize) -> Option<Range<usize>> {
         let Range { start, end } = self.selection()?;
-        let length = self.lines[line].1.len();
+        let length = self.lines[line].text.len();
         let part = if line == start.0 { start.1 } else { 0 }..if line == end.0 { end.1 } else { length };
         (start.0..=end.0).contains(&line).then_some(part)
     }
 
     fn copy(&self, cx: &mut App) {
         let Some(selection) = self.selection() else { return };
-        let lines = (selection.start.0..=selection.end.0).filter_map(|line| self.lines[line].1.get(self.selected_in(line)?));
+        let lines = (selection.start.0..=selection.end.0).filter_map(|line| self.lines[line].text.get(self.selected_in(line)?));
         cx.write_to_clipboard(ClipboardItem::new_string(lines.collect::<Vec<_>>().join("\n")));
     }
 
@@ -253,8 +261,8 @@ impl Console {
         let position = point(position.x, position.y.clamp(view.top(), (view.bottom() - px(1.)).max(view.top())));
         let is_there = |line: &usize| self.list.bounds_for_item(*line).is_some_and(|own| (own.top()..own.bottom()).contains(&position.y));
         match self.drawn.iter().find(|(line, _)| is_there(line)) {
-            Some((line, text)) => Some((*line, text.index_for_position(position).unwrap_or_else(|near| near).min(self.lines.get(*line)?.1.len()))),
-            None => self.lines.last().map(|(_, last)| (self.lines.len() - 1, last.len())),
+            Some((line, text)) => Some((*line, text.index_for_position(position).unwrap_or_else(|near| near).min(self.lines.get(*line)?.text.len()))),
+            None => self.lines.last().map(|last| (self.lines.len() - 1, last.text.len())),
         }
     }
 
@@ -270,7 +278,7 @@ impl Console {
             self.selected = Some(match event.click_count {
                 1 if event.modifiers.shift => (self.selected.map_or(at, |(from, _)| from), at),
                 1 => (at, at),
-                _ => ((at.0, 0), (at.0, self.lines[at.0].1.len())),
+                _ => ((at.0, 0), (at.0, self.lines[at.0].text.len())),
             });
         }
         cx.notify();
@@ -302,10 +310,12 @@ impl Console {
 
     fn row(&mut self, line: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = Theme::now(cx);
-        let (kind, text) = self.lines[line].clone();
+        let Line { kind, text, written } = &self.lines[line];
+        let (kind, text) = (*kind, text.clone());
+        let looks = written.as_ref().map(|written| styled::shown(written, &theme).1).unwrap_or_default();
         let marked = self.selected_in(line).filter(|range| !range.is_empty() && text.is_char_boundary(range.start) && text.is_char_boundary(range.end));
         let mark = HighlightStyle { background_color: Some(theme.selection.into()), ..Default::default() };
-        let words = StyledText::new(text).with_highlights(marked.map(|range| (range, mark)));
+        let words = StyledText::new(text).with_highlights(combine_highlights(looks, marked.map(|range| (range, mark))));
         self.drawn.insert(line, words.layout().clone());
         if self.is_text {
             // One without anything in it is as high

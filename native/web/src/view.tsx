@@ -41,15 +41,17 @@ import {
     PaperSettingItem,
     PaperSettingList,
     PaperSplit,
+    PaperStyledInput,
     PaperStatTile,
     PaperText,
     PaperToggle,
     getVarCss,
     paperFileViewPicked,
+    parseAnsiToSegments,
     pasteText,
     showError,
 } from "@mileniumhq/paperui";
-import { createContext, createEffect, createMemo, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
+import { createContext, createEffect, createMemo, createSignal, createUniqueId, For, Index, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
 import { Files, isFile, whole } from "./files";
@@ -198,6 +200,22 @@ const Setting = createContext<() => string>(() => "");
 /** The files that a menu is about. */
 const About = createContext<() => unknown>(() => null);
 
+/** What a panel was told of what's typed. When it says one of these, it has only heard so far. */
+class Told {
+    private told: string[] = [];
+
+    tell(value: string): string {
+        if (this.told[this.told.length - 1] !== value) this.told = [...this.told, value].slice(-200);
+        return value;
+    }
+
+    hears(value: string): boolean {
+        const place = this.told.indexOf(value);
+        this.told.splice(0, place + 1);
+        return place >= 0;
+    }
+}
+
 /** Has a person choose files, or a folder with all that's in it, and sends them as `FilesOffered`. */
 function pick(view: View, kind: "file" | "folder", on: unknown) {
     const field = document.createElement("input");
@@ -310,7 +328,9 @@ const PARTS: Record<string, Part> = {
             inset={props.node.inset}
             align={props.node.align === "stretch" ? undefined : props.node.align}
         >
-            {props.node.children}
+            <Show when={props.node.children.includes("\x1b")} fallback={props.node.children}>
+                <Index each={parseAnsiToSegments(props.node.children)}>{(part) => <span style={part().style}>{part().text}</span>}</Index>
+            </Show>
         </PaperText>
     ),
     PaperIcon: (props) => {
@@ -589,15 +609,36 @@ const PARTS: Record<string, Part> = {
             />
         );
     },
+    PaperStyledInput: (props) => {
+        const view = useView();
+        const setting = useContext(Setting);
+        const told = new Told();
+        // What it shows is its own until the panel says something else
+        const value = createMemo<string>((before) => (told.hears(props.node.value) ? before! : props.node.value));
+        return (
+            <PaperStyledInput
+                value={value()}
+                label={setting() || some(props.node.label)}
+                lines={some(props.node.lines)}
+                maxLength={some(props.node.maxLength)}
+                colors={props.node.colors}
+                hides={props.node.hides}
+                autofocus={props.node.autoFocus}
+                onInput={(value) => view.act(props.node.onInput, told.tell(value))}
+            />
+        );
+    },
     PaperInput: (props) => {
         const view = useView();
         const setting = useContext(Setting);
         // What's typed is the window's: the panel's value counts when it changes
         const [text, setText] = createSignal(props.node.value);
         let said = props.node.value;
-        createEffect(on(() => props.node.value, (value) => setText((said = value)), { defer: true }));
+        const told = new Told();
+        createEffect(on(() => props.node.value, (value) => told.hears(value) || setText((said = value)), { defer: true }));
+        const tell = (action: unknown, value: string) => action !== null && view.act(action, told.tell(value));
         const done = () => {
-            if (text() !== said) view.act(props.node.onChange, (said = text()));
+            if (text() !== said) tell(props.node.onChange, (said = text()));
         };
         let field: HTMLInputElement | undefined;
         onMount(() => {
@@ -623,7 +664,7 @@ const PARTS: Record<string, Part> = {
                 error={some(props.node.error)}
                 onInput={(event) => {
                     setText(event.currentTarget.value);
-                    view.act(props.node.onInput, event.currentTarget.value);
+                    tell(props.node.onInput, event.currentTarget.value);
                 }}
                 onKeyDown={(event) => {
                     if (event.isComposing) return;
@@ -633,7 +674,7 @@ const PARTS: Record<string, Part> = {
                         return view.act(props.node.onEscape);
                     }
                     if (event.key !== "Enter") return;
-                    view.act(props.node.onSubmit, text());
+                    tell(props.node.onSubmit, text());
                     done();
                 }}
                 onBlur={done}

@@ -1,8 +1,11 @@
-//! A line of text being typed.
-use std::ops::Range;
+//! Text being typed: a line of it, or a few whose words have looks.
+use std::{collections::VecDeque, ops::Range, rc::Rc};
 
 use gpui::{prelude::FluentBuilder, *};
-use paper::{ControlSize, InputType, PaperInput};
+use paper::{
+    Action, ControlSize, InputType, PaperInput, PaperStyledInput,
+    styled::{Look, Styled as Words},
+};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
@@ -11,6 +14,7 @@ use crate::{
         icon,
         name::{Edge, name},
     },
+    styled::highlight,
     tokens::{self as t, Theme},
 };
 
@@ -37,7 +41,17 @@ actions!(
         Copy,
         Cut,
         Paste,
+        Undo,
+        Redo,
         Submit,
+        Up,
+        Down,
+        SelectUp,
+        SelectDown,
+        NewLine,
+        Bold,
+        Italic,
+        Underline,
     ]
 );
 
@@ -79,8 +93,23 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(main!("c"), Copy, on),
         KeyBinding::new(main!("x"), Cut, on),
         KeyBinding::new(main!("v"), Paste, on),
+        KeyBinding::new(main!("z"), Undo, on),
+        KeyBinding::new(main!("shift-z"), Redo, on),
         KeyBinding::new("enter", Submit, on),
     ]);
+    let on = Some("Input && styled");
+    cx.bind_keys([
+        KeyBinding::new("up", Up, on),
+        KeyBinding::new("down", Down, on),
+        KeyBinding::new("shift-up", SelectUp, on),
+        KeyBinding::new("shift-down", SelectDown, on),
+        KeyBinding::new("enter", NewLine, on),
+        KeyBinding::new("shift-enter", NewLine, on),
+        KeyBinding::new(main!("b"), Bold, on),
+        KeyBinding::new(main!("i"), Italic, on),
+        KeyBinding::new(main!("u"), Underline, on),
+    ]);
+    let on = Some("Input");
     if cfg!(target_os = "macos") {
         cx.bind_keys([
             KeyBinding::new("cmd-left", Home, on),
@@ -88,8 +117,17 @@ pub fn bind_keys(cx: &mut App) {
             KeyBinding::new("cmd-shift-left", SelectHome, on),
             KeyBinding::new("cmd-shift-right", SelectEnd, on),
         ]);
+    } else {
+        cx.bind_keys([KeyBinding::new("ctrl-y", Redo, on)]);
     }
 }
+
+/// How many changes can be undone.
+const UNDONE: usize = 100;
+/// How many letters the panel can be behind.
+const UNHEARD: usize = 200;
+/// The width of the caret.
+const CARET: Pixels = px(2.);
 
 pub enum Typed {
     Changed,
@@ -98,20 +136,45 @@ pub enum Typed {
     Done,
 }
 
+/// The words of a `PaperStyledInput`.
+struct Looks {
+    own: PaperStyledInput,
+    /// Of each byte.
+    of: Vec<Look>,
+    /// What's typed next has this one, while the caret stays.
+    next: Option<Look>,
+}
+
+/// How it was before a change.
+struct Before {
+    text: String,
+    looks: Vec<Look>,
+    from: usize,
+    caret: usize,
+}
+
 pub struct Input {
     pub own: PaperInput,
+    looks: Option<Looks>,
     /// What it's for, as far as something around it says so.
     pub name: String,
     pub text: String,
     /// What it was when that was last said.
     said: String,
+    /// What the panel was told. When it says one of these, it has only heard so far.
+    told: VecDeque<String>,
     /// Where the selection was started, and where it is now: the caret.
     from: usize,
     caret: usize,
     /// Being composed by an input method, and not yet typed.
     marked: Option<Range<usize>>,
     focus: FocusHandle,
-    line: Option<ShapedLine>,
+    undo: Vec<Before>,
+    redo: Vec<Before>,
+    /// Where the word ends that's being typed. All of it is undone at once.
+    typing: Option<usize>,
+    lines: Rc<Vec<WrappedLine>>,
+    line_height: Pixels,
     bounds: Bounds<Pixels>,
     /// How far a line too long for the field has moved.
     scroll: Pixels,
@@ -127,14 +190,20 @@ impl Input {
         let text = own.value.clone();
         Self {
             own: own.clone(),
+            looks: None,
             name: String::new(),
             said: text.clone(),
+            told: VecDeque::new(),
             from: 0,
             caret: text.len(),
             text,
             marked: None,
             focus: cx.focus_handle().tab_stop(true),
-            line: None,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            typing: None,
+            lines: Rc::default(),
+            line_height: px(0.),
             bounds: Bounds::default(),
             scroll: px(0.),
             selecting: false,
@@ -142,13 +211,36 @@ impl Input {
         }
     }
 
+    /// What's told to the panel now.
+    pub fn tell(&mut self) -> String {
+        let written = self.written();
+        if self.told.back() != Some(&written) {
+            self.told.push_back(written.clone());
+            if self.told.len() > UNHEARD {
+                self.told.pop_front();
+            }
+        }
+        written
+    }
+
+    fn is_echo(&mut self, value: &str) -> bool {
+        let place = self.told.iter().position(|told| told == value);
+        self.told.drain(..place.map_or(0, |place| place + 1));
+        place.is_some()
+    }
+
+    pub fn styled(own: &PaperStyledInput, cx: &mut Context<Self>) -> Self {
+        let mut input = Self::new(&PaperInput::default(), cx);
+        input.looks = Some(Looks { own: own.clone(), of: Vec::new(), next: None });
+        input.write(&own.value);
+        input
+    }
+
     pub fn describe(&mut self, own: &PaperInput) {
-        if own.value != self.own.value {
+        if own.value != self.own.value && !self.is_echo(&own.value) {
             self.said.clone_from(&own.value);
             if own.value != self.text {
-                self.text.clone_from(&own.value);
-                self.marked = None;
-                (self.from, self.caret) = (self.text.len(), self.text.len());
+                self.put(own.value.clone(), Vec::new());
             }
         }
         if own != &self.own {
@@ -156,9 +248,125 @@ impl Input {
         }
     }
 
+    pub fn describe_styled(&mut self, own: &PaperStyledInput) {
+        let news = self.looks.as_ref().is_some_and(|looks| looks.own.value != own.value);
+        let news = news && !self.is_echo(&own.value) && self.written() != own.value;
+        if let Some(looks) = self.looks.as_mut().filter(|looks| looks.own != *own) {
+            looks.own.clone_from(own);
+        }
+        if news {
+            self.write(&own.value);
+        }
+    }
+
     pub fn set(&mut self, text: String, cx: &mut Context<Self>) {
-        (self.from, self.caret, self.marked) = (text.len(), text.len(), None);
+        self.put(text, Vec::new());
+        cx.notify();
+    }
+
+    /// Text that nobody typed, so there's nothing to undo.
+    fn put(&mut self, text: String, looks: Vec<Look>) {
+        (self.from, self.caret, self.marked, self.typing) = (text.len(), text.len(), None, None);
         self.text = text;
+        self.undo.clear();
+        self.redo.clear();
+        if let Some(own) = &mut self.looks {
+            (own.of, own.next) = (looks, None);
+        }
+    }
+
+    fn write(&mut self, written: &str) {
+        let styled = Words::read(written);
+        let looks = styled.runs().flat_map(|(range, look)| std::iter::repeat_n(look, range.len())).collect();
+        self.put(styled.text, looks);
+    }
+
+    /// The text with its looks, as they are said to a panel.
+    pub fn written(&self) -> String {
+        let Some(looks) = &self.looks else { return self.text.clone() };
+        let mut styled = Words::default();
+        for (at, c) in self.text.char_indices() {
+            styled.push(&self.text[at..at + c.len_utf8()], looks.of[at]);
+        }
+        styled.to_string()
+    }
+
+    pub fn on_styled(&self) -> Option<Action> {
+        self.looks.as_ref().map(|looks| looks.own.on_input.clone())
+    }
+
+    /// The look of what would be typed now, or that all of what's selected has.
+    pub fn look(&self) -> Look {
+        let Some(looks) = &self.looks else { return Look::default() };
+        let words: Vec<Look> = self.selection().filter(|at| self.text.as_bytes()[*at] != b'\n').map(|at| looks.of[at]).collect();
+        let Some(first) = words.first() else {
+            let near = |at: Option<usize>| at.filter(|at| self.text.as_bytes().get(*at).is_some_and(|byte| *byte != b'\n')).map(|at| looks.of[at]);
+            return looks.next.or_else(|| near(self.caret.checked_sub(1))).or_else(|| near(Some(self.caret))).unwrap_or_default();
+        };
+        words.iter().fold(*first, |all, own| Look {
+            bold: all.bold && own.bold,
+            italic: all.italic && own.italic,
+            underline: all.underline && own.underline,
+            strikethrough: all.strikethrough && own.strikethrough,
+            hidden: all.hidden && own.hidden,
+            ink: all.ink.filter(|_| all.ink == own.ink),
+            paper: all.paper.filter(|_| all.paper == own.paper),
+        })
+    }
+
+    /// Changes how what's selected looks, or what's typed next.
+    pub fn turn(&mut self, change: impl Fn(&mut Look), window: &Window, cx: &mut Context<Self>) {
+        let (range, mut look) = (self.selection(), self.look());
+        if range.is_empty() {
+            change(&mut look);
+            if let Some(looks) = &mut self.looks {
+                looks.next = Some(look);
+            }
+            cx.notify();
+            return;
+        }
+        self.remember();
+        if let Some(looks) = &mut self.looks {
+            looks.of[range].iter_mut().for_each(&change);
+        }
+        self.changed(window, cx);
+    }
+
+    fn turn_on(&mut self, which: impl Fn(&mut Look) -> &mut bool, window: &Window, cx: &mut Context<Self>) {
+        let on = !*which(&mut self.look());
+        self.turn(|look| *which(look) = on, window, cx);
+    }
+
+    fn before_now(&self) -> Before {
+        let looks = self.looks.as_ref().map(|own| own.of.clone()).unwrap_or_default();
+        Before { text: self.text.clone(), looks, from: self.from, caret: self.caret }
+    }
+
+    /// So that what's about to change can be undone.
+    fn remember(&mut self) {
+        self.typing = None;
+        self.redo.clear();
+        self.undo.push(self.before_now());
+        if self.undo.len() > UNDONE {
+            self.undo.remove(0);
+        }
+    }
+
+    fn undo(&mut self, back: bool, window: &Window, cx: &mut Context<Self>) {
+        let now = self.before_now();
+        let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
+        let Some(before) = from.pop() else { return };
+        to.push(now);
+        (self.text, self.from, self.caret, self.marked, self.typing) = (before.text, before.from, before.caret, None, None);
+        if let Some(own) = &mut self.looks {
+            (own.of, own.next) = (before.looks, None);
+        }
+        self.changed(window, cx);
+    }
+
+    fn changed(&mut self, window: &Window, cx: &mut Context<Self>) {
+        window.notify_text_input_changed(&self.focus);
+        cx.emit(Typed::Changed);
         cx.notify();
     }
 
@@ -186,17 +394,49 @@ impl Input {
         if !selecting {
             self.from = to;
         }
+        if let Some(looks) = &mut self.looks {
+            looks.next = None;
+        }
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
 
     fn replace(&mut self, range: Range<usize>, with: &str, window: &Window, cx: &mut Context<Self>) {
-        self.text.replace_range(range.clone(), with);
+        let look = if range.is_empty() { self.look() } else { self.looks.as_ref().map(|own| own.of[range.start]).unwrap_or_default() };
+        let with = self.fitting(range.clone(), with);
+        let typed = range.is_empty() && self.typing == Some(range.start) && !with.ends_with(char::is_whitespace);
+        if !typed && self.marked.is_none() {
+            self.remember();
+        }
+        self.text.replace_range(range.clone(), &with);
+        if let Some(looks) = &mut self.looks {
+            looks.of.splice(range.clone(), std::iter::repeat_n(look, with.len()));
+            looks.next = None;
+        }
         self.caret = range.start + with.len();
         self.from = self.caret;
-        window.notify_text_input_changed(&self.focus);
-        cx.emit(Typed::Changed);
-        cx.notify();
+        self.marked = None;
+        self.typing = (!with.is_empty()).then_some(self.caret);
+        self.changed(window, cx);
+    }
+
+    /// As much of it as may take the place of what's there.
+    fn fitting(&self, range: Range<usize>, with: &str) -> String {
+        let with = with.replace("\r\n", "\n").replace('\r', "\n");
+        let Some(looks) = &self.looks else { return with.replace('\n', " ") };
+        let (stays, breaks) = (self.text.chars().count() - self.text[range.clone()].chars().count(), self.text.matches('\n').count());
+        let gone = self.text[range].matches('\n').count();
+        let mut lines = looks.own.lines.map_or(usize::MAX, |most| most.max(1) as usize - 1).saturating_sub(breaks - gone);
+        let mut room = looks.own.max_length.map_or(usize::MAX, |most| most as usize).saturating_sub(stays - (breaks - gone));
+        let fits = |c: char| {
+            if c == '\n' && lines > 0 {
+                lines -= 1;
+                return Some(c);
+            }
+            room = room.checked_sub(1)?;
+            Some(if c == '\n' { ' ' } else { c })
+        };
+        with.chars().filter_map(fits).collect()
     }
 
     /// Deletes what's selected, or up to `to` when nothing is.
@@ -237,8 +477,55 @@ impl Input {
     }
 
     fn at(&self, position: Point<Pixels>) -> usize {
-        let shown = self.line.as_ref().map_or(0, |line| line.closest_index_for_x(position.x - self.bounds.left() + self.scroll));
-        self.of_shown(shown)
+        self.near(position - self.bounds.origin + point(self.scroll, px(0.)))
+    }
+
+    /// What's nearest to a place in the text.
+    fn near(&self, place: Point<Pixels>) -> usize {
+        let (mut start, mut top) = (0, px(0.));
+        for (number, line) in self.lines.iter().enumerate() {
+            let bottom = top + line.size(self.line_height).height;
+            if place.y < bottom || number + 1 == self.lines.len() {
+                let last = bottom - self.line_height / 2.;
+                let within = point(place.x, (place.y - top).max(px(0.)).min(last - top));
+                return self.of_shown(start + line.closest_index_for_position(within, self.line_height).unwrap_or_else(|near| near));
+            }
+            (start, top) = (start + line.len() + 1, bottom);
+        }
+        0
+    }
+
+    /// Where something is in the text.
+    fn place(&self, at: usize) -> Point<Pixels> {
+        let at = if self.text.is_empty() { 0 } else { self.to_shown(at) };
+        let (mut start, mut top) = (0, px(0.));
+        for line in self.lines.iter() {
+            if at <= start + line.len() {
+                let within = line.position_for_index(at - start, self.line_height).unwrap_or_default();
+                return point(within.x, top + within.y);
+            }
+            (start, top) = (start + line.len() + 1, top + line.size(self.line_height).height);
+        }
+        Point::default()
+    }
+
+    /// As many lines further down.
+    fn by_lines(&self, lines: f32) -> usize {
+        let place = self.place(self.caret);
+        let to = place.y + self.line_height * (lines + 0.5);
+        let all: Pixels = self.lines.iter().map(|line| line.size(self.line_height).height).sum();
+        if to < px(0.) {
+            return 0;
+        }
+        if to > all { self.text.len() } else { self.near(point(place.x, to)) }
+    }
+
+    fn up(&self) -> usize {
+        self.by_lines(-1.)
+    }
+
+    fn down(&self) -> usize {
+        self.by_lines(1.)
     }
 
     /// What's drawn: a password is dots, of three bytes for each of its characters.
@@ -344,8 +631,8 @@ impl EntityInputHandler for Input {
     }
 
     fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let range = range.map(|range| self.from_utf16(&range)).or(self.marked.take()).unwrap_or(self.selection());
-        self.replace(range, &text.replace(['\n', '\r'], " "), window, cx);
+        let range = range.map(|range| self.from_utf16(&range)).or_else(|| self.marked.clone()).unwrap_or(self.selection());
+        self.replace(range, text, window, cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -356,10 +643,10 @@ impl EntityInputHandler for Input {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let range = range.map(|range| self.from_utf16(&range)).or(self.marked.take()).unwrap_or(self.selection());
+        let range = range.map(|range| self.from_utf16(&range)).or_else(|| self.marked.clone()).unwrap_or(self.selection());
         let start = range.start;
         self.replace(range, text, window, cx);
-        self.marked = (!text.is_empty()).then(|| start..start + text.len());
+        self.marked = (self.caret > start).then_some(start..self.caret);
         if let Some(selected) = selected {
             let base = self.to_utf16(0..start).end;
             let selected = self.from_utf16(&(base + selected.start..base + selected.end));
@@ -368,9 +655,9 @@ impl EntityInputHandler for Input {
     }
 
     fn bounds_for_range(&mut self, range: Range<usize>, _: Bounds<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<Bounds<Pixels>> {
-        let (range, line) = (self.from_utf16(&range), self.line.as_ref()?);
-        let x = |at: usize| self.bounds.left() + line.x_for_index(self.to_shown(at)) - self.scroll;
-        Some(Bounds::from_corners(point(x(range.start), self.bounds.top()), point(x(range.end), self.bounds.bottom())))
+        let range = self.from_utf16(&range);
+        let place = |at: usize| self.bounds.origin + self.place(at) - point(self.scroll, px(0.));
+        Some(Bounds::from_corners(place(range.start), place(range.end) + point(px(0.), self.line_height)))
     }
 
     fn character_index_for_point(&mut self, point: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
@@ -396,12 +683,13 @@ macro_rules! moves {
 }
 
 impl Input {
+    /// Of the line.
     fn start(&self) -> usize {
-        0
+        self.text[..self.caret].rfind('\n').map_or(0, |end| end + 1)
     }
 
     fn end(&self) -> usize {
-        self.text.len()
+        self.text[self.caret..].find('\n').map_or(self.text.len(), |length| self.caret + length)
     }
 
     /// One to the left, or the start of what's selected.
@@ -428,18 +716,19 @@ impl Render for Input {
             ControlSize::Large => (t::FIELD_SIZE_LARGE, t::TEXT_SIZE_4),
         };
         let is_small = size == t::TEXT_SIZE_2;
+        let label = self.looks.as_ref().map(|looks| &looks.own.label);
         let field = div()
             .id("field")
             .role(if own.r#type == InputType::Password { Role::PasswordInput } else { Role::TextInput })
-            .aria_label([&self.name, &own.label, &own.placeholder].into_iter().find(|name| !name.is_empty()).cloned().unwrap_or_default())
-            .key_context("Input")
+            .aria_label([&self.name, label.unwrap_or(&own.label), &own.placeholder].into_iter().find(|name| !name.is_empty()).cloned().unwrap_or_default())
+            .key_context(if self.looks.is_some() { "Input styled" } else { "Input" })
             .track_focus(&self.focus)
             .relative()
             .flex()
             .items_center()
             .gap(px(t::UIGAP_ONEFOURTH))
             .w_full()
-            .h(px(height))
+            .map(|field| if self.looks.is_some() { field.py(px(t::UIGAP_HALF)) } else { field.h(px(height)) })
             .px(px(t::UIGAP))
             .when(!own.icon.is_empty(), |field| field.pl(px(if is_small { t::UIGAP_HALF } else { t::UIGAP_THREEFOURTHS })))
             .rounded(px(t::BORDER_RADIUS))
@@ -473,7 +762,7 @@ impl Render for Input {
         let field = moves!(field, cx,
             Left: left false, Right: right false, WordLeft: word_before false, WordRight: word_after false, Home: start false, End: end false,
             SelectLeft: before true, SelectRight: after true, SelectWordLeft: word_before true, SelectWordRight: word_after true,
-            SelectHome: start true, SelectEnd: end true,
+            SelectHome: start true, SelectEnd: end true, Up: up false, Down: down false, SelectUp: up true, SelectDown: down true,
         );
         field
             .on_action(cx.listener(|own, _: &Backspace, window, cx| own.delete(own.before(), window, cx)))
@@ -496,6 +785,16 @@ impl Render for Input {
                     own.replace_text_in_range(None, text.trim_end_matches(['\r', '\n']), window, cx);
                 }
             }))
+            .on_action(cx.listener(|own, _: &Undo, window, cx| own.undo(true, window, cx)))
+            .on_action(cx.listener(|own, _: &Redo, window, cx| own.undo(false, window, cx)))
+            .on_action(cx.listener(|own, _: &Bold, window, cx| own.turn_on(|look| &mut look.bold, window, cx)))
+            .on_action(cx.listener(|own, _: &Italic, window, cx| own.turn_on(|look| &mut look.italic, window, cx)))
+            .on_action(cx.listener(|own, _: &Underline, window, cx| own.turn_on(|look| &mut look.underline, window, cx)))
+            .on_action(cx.listener(|own, _: &NewLine, window, cx| {
+                if own.fitting(own.selection(), "\n") == "\n" {
+                    own.replace(own.selection(), "\n", window, cx);
+                }
+            }))
             .on_action(cx.listener(|own, _: &Submit, _, cx| {
                 cx.emit(Typed::Submitted);
                 own.done(cx);
@@ -516,9 +815,62 @@ impl Render for Input {
 /// The text itself, with its caret and selection.
 struct Line(Entity<Input>);
 
+/// What's to be laid out.
+#[derive(Clone)]
+struct Said {
+    text: SharedString,
+    runs: Vec<TextRun>,
+    size: Pixels,
+    line_height: Pixels,
+}
+
+impl Said {
+    fn new(input: &Input, window: &Window, cx: &App) -> Self {
+        let (theme, style) = (Theme::now(cx), window.text_style());
+        let (size, line_height) = (style.font_size.to_pixels(window.rem_size()), window.line_height());
+        if input.text.is_empty() {
+            let text = SharedString::from(&input.own.placeholder);
+            let style = TextStyle { color: theme.text_faint.into(), font_family: FONT_ROUNDED.into(), font_weight: FontWeight::BOLD, ..style };
+            return Self { runs: vec![style.to_run(text.len())], text, size, line_height };
+        }
+        let text = input.shown();
+        let marked = input.marked.clone().map_or(0..0, |range| input.to_shown(range.start)..input.to_shown(range.end));
+        let look = |at: usize| (input.looks.as_ref().map(|looks| looks.of[at]).unwrap_or_default(), marked.contains(&at));
+        let mut runs: Vec<TextRun> = Vec::new();
+        let mut last = None;
+        for (at, c) in text.char_indices() {
+            let own = look(at);
+            match runs.last_mut().filter(|_| last == Some(own)) {
+                Some(run) => run.len += c.len_utf8(),
+                None => {
+                    let mut style = style.clone().highlight(highlight(own.0, &theme));
+                    if own.0.hidden {
+                        style.color.fade_out(0.6);
+                    }
+                    if own.1 {
+                        style.underline = Some(UnderlineStyle { color: None, thickness: px(1.), wavy: false });
+                    }
+                    runs.push(style.to_run(c.len_utf8()));
+                }
+            }
+            last = Some(own);
+        }
+        Self { text, runs, size, line_height }
+    }
+
+    fn lay_out(&self, width: Option<Pixels>, window: &Window) -> Vec<WrappedLine> {
+        let width = width.map(|width| (width - CARET).max(self.size));
+        let lines = window.text_system().shape_text(self.text.clone(), self.size, &self.runs, width, None);
+        lines.map(|lines| lines.into_vec()).unwrap_or_else(|error| {
+            eprintln!("text wasn't laid out: {error:#}");
+            Vec::new()
+        })
+    }
+}
+
 impl Element for Line {
-    type RequestLayoutState = ();
-    type PrepaintState = ShapedLine;
+    type RequestLayoutState = Said;
+    type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -528,9 +880,22 @@ impl Element for Line {
         None
     }
 
-    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
-        let style = Style { size: size(relative(1.).into(), window.line_height().into()), ..Default::default() };
-        (window.request_layout(style, [], cx), ())
+    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, Said) {
+        let input = self.0.read(cx);
+        let said = Said::new(input, window, cx);
+        let Some(looks) = &input.looks else {
+            let style = Style { size: size(relative(1.).into(), said.line_height.into()), ..Default::default() };
+            return (window.request_layout(style, [], cx), said);
+        };
+        let (own, least) = (said.clone(), said.line_height * looks.own.lines.unwrap_or(3) as f32);
+        let style = Style { size: size(relative(1.).into(), Length::Auto), ..Default::default() };
+        let id = window.request_measured_layout(style, move |known, room, window, _| {
+            let width = known.width.or(if let AvailableSpace::Definite(width) = room.width { Some(width) } else { None });
+            let lines = own.lay_out(width, window);
+            let height: Pixels = lines.iter().map(|line| line.size(own.line_height).height).sum();
+            size(width.unwrap_or_default(), height.max(least))
+        });
+        (id, said)
     }
 
     fn prepaint(
@@ -538,34 +903,19 @@ impl Element for Line {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        _: &mut (),
+        said: &mut Said,
         window: &mut Window,
         cx: &mut App,
-    ) -> ShapedLine {
-        let input = self.0.read(cx);
-        let style = window.text_style();
-        let mut run = TextRun { len: 0, font: style.font(), color: style.color, background_color: None, underline: None, strikethrough: None };
-        let (text, marked) = match input.text.is_empty() {
-            true => {
-                run.color = Theme::now(cx).text_faint.into();
-                run.font.family = FONT_ROUNDED.into();
-                run.font.weight = FontWeight::BOLD;
-                (SharedString::from(&input.own.placeholder), 0..0)
-            }
-            false => (input.shown(), input.marked.clone().map_or(0..0, |range| input.to_shown(range.start)..input.to_shown(range.end))),
-        };
-        let part = |range: Range<usize>, underline| TextRun { len: range.len(), underline, ..run.clone() };
-        let line = Some(UnderlineStyle { color: Some(run.color), thickness: px(1.), wavy: false });
-        let runs: Vec<_> =
-            [part(0..marked.start, None), part(marked.clone(), line), part(marked.end..text.len(), None)].into_iter().filter(|run| run.len > 0).collect();
-        let shaped = window.text_system().shape_line(text, style.font_size.to_pixels(window.rem_size()), &runs, None);
-        let caret = shaped.x_for_index(input.to_shown(input.caret));
-        let (typed, held) = (!input.text.is_empty(), input.scroll);
-        // Keeps the caret in view, and no room free at the end while there's text out of view
-        let most = if typed { (shaped.width() + px(2.) - bounds.size.width).max(px(0.)) } else { px(0.) };
-        let scroll = held.max(caret + px(2.) - bounds.size.width).min(caret).min(most).max(px(0.));
-        self.0.update(cx, |input, _| (input.scroll, input.bounds) = (scroll, bounds));
-        shaped
+    ) {
+        self.0.update(cx, |input, _| {
+            let wraps = input.looks.is_some();
+            input.lines = Rc::new(said.lay_out(wraps.then_some(bounds.size.width), window));
+            (input.line_height, input.bounds) = (said.line_height, bounds);
+            // Keeps the caret in view, and no room free at the end while there's text out of view
+            let (caret, width) = (input.place(input.caret).x, input.lines.first().map_or(px(0.), |line| line.width()));
+            let most = if wraps || input.text.is_empty() { px(0.) } else { (width + CARET - bounds.size.width).max(px(0.)) };
+            input.scroll = input.scroll.max(caret + CARET - bounds.size.width).min(caret).min(most).max(px(0.));
+        });
     }
 
     fn paint(
@@ -573,31 +923,41 @@ impl Element for Line {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
+        _: &mut Said,
         _: &mut (),
-        line: &mut ShapedLine,
         window: &mut Window,
         cx: &mut App,
     ) {
         let input = self.0.read(cx);
-        let (focus, scroll, theme) = (input.focus.clone(), input.scroll, Theme::now(cx));
-        let (selection, caret, empty) = (input.selection(), input.to_shown(input.caret), input.text.is_empty());
-        let selection = input.to_shown(selection.start)..input.to_shown(selection.end);
+        let (focus, lines, height, theme) = (input.focus.clone(), input.lines.clone(), input.line_height, Theme::now(cx));
+        let origin = bounds.origin - point(input.scroll, px(0.));
+        let (selection, caret) = (input.selection(), input.place(input.caret));
+        let (from, to) = (input.place(selection.start), input.place(selection.end));
         let focused = focus.is_focused(window);
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.0.clone()), cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            let x = |at: usize| bounds.left() - scroll + if empty { px(0.) } else { line.x_for_index(at) };
             if focused && !selection.is_empty() {
-                let marked = Bounds::from_corners(point(x(selection.start), bounds.top()), point(x(selection.end), bounds.bottom()));
-                window.paint_quad(fill(marked, theme.selection));
+                let mut y = from.y;
+                while y <= to.y {
+                    let left = if y == from.y { from.x } else { px(0.) };
+                    let right = if y == to.y { to.x } else { bounds.size.width };
+                    window.paint_quad(fill(Bounds::from_corners(origin + point(left, y), origin + point(right, y + height)), theme.selection));
+                    y += height;
+                }
             }
-            if let Err(error) = line.paint(bounds.origin - point(scroll, px(0.)), window.line_height(), TextAlign::Left, None, window, cx) {
-                eprintln!("text wasn't drawn: {error:#}");
+            let mut top = origin;
+            for line in lines.iter() {
+                let drawn = line
+                    .paint_background(top, height, TextAlign::Left, None, window, cx)
+                    .and_then(|()| line.paint(top, height, TextAlign::Left, None, window, cx));
+                if let Err(error) = drawn {
+                    eprintln!("text wasn't drawn: {error:#}");
+                }
+                top.y += line.size(height).height;
             }
             if focused && selection.is_empty() {
-                window.paint_quad(fill(Bounds::new(point(x(caret), bounds.top()), size(px(2.), bounds.size.height)), theme.primary));
+                window.paint_quad(fill(Bounds::new(origin + caret, size(CARET, height)), theme.primary));
             }
         });
-        let line = line.clone();
-        self.0.update(cx, |input, _| input.line = Some(line));
     }
 }

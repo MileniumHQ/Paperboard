@@ -5,6 +5,7 @@ mod files;
 pub(crate) mod name;
 mod settings;
 mod stops;
+mod styled;
 
 use std::{
     collections::HashSet,
@@ -292,6 +293,7 @@ impl Pen<'_, '_> {
             Node::PaperEmptyState(state) => self.empty_state(state, at),
             Node::PaperButton(button) => self.button(button, at),
             Node::PaperToggle(toggle) => self.toggle(toggle, at),
+            Node::PaperStyledInput(own) => self.styled_input(own, at),
             Node::PaperInput(input) => self.input(input, at),
             Node::PaperList(list) => self.list(list, at),
             Node::PaperListItem(item) => self.list_item(item, &PaperList::default(), false, at),
@@ -814,7 +816,10 @@ impl Pen<'_, '_> {
             PaperTextPreset::Error => self.theme.danger_ink,
             _ => self.theme.text,
         };
-        let words = if text.preset == PaperTextPreset::Section { text.children.to_uppercase() } else { text.children.clone() };
+        let (words, looks) = match text.preset {
+            PaperTextPreset::Section => (text.children.to_uppercase().into(), Vec::new()),
+            _ => crate::styled::shown(&text.children, &self.theme),
+        };
         div()
             .text_size(px(TEXT_SIZES[usize::from(text.size.unwrap_or(size)).min(TEXT_SIZES.len() - 1)]))
             .font_weight(FontWeight(text.weight.map_or(weight, f32::from)))
@@ -828,7 +833,7 @@ impl Pen<'_, '_> {
                 Align::End => own.text_right(),
                 Align::Start | Align::Stretch => own,
             })
-            .child(SharedString::from(words))
+            .map(|own| if looks.is_empty() { own.child(words) } else { own.child(StyledText::new(words).with_highlights(looks)) })
             .into_any_element()
     }
 
@@ -974,7 +979,9 @@ impl Pen<'_, '_> {
             ControlSize::Large => (t::FIELD_SIZE_LARGE, t::UIGAP_DOUBLE, t::TEXT_SIZE_4, t::ICON_SIZE_LARGE),
         };
         let tiny = button.size == ControlSize::Tiny;
-        let fill = role(&theme, button.variant).filter(|_| !tiny);
+        let fill = role(&theme, button.variant);
+        // A tiny one is only filled while it's on
+        let fill = if tiny { button.pressed.filter(|on| *on).map(|_| fill.unwrap_or(theme.primary)) } else { fill };
         let marked = button.busy || button.done;
         let mut children = Vec::new();
         if marked {
@@ -1110,13 +1117,16 @@ impl Pen<'_, '_> {
                 let act = self.act.clone();
                 self.cx
                     .subscribe(&entity, move |_, input, typed, cx| {
-                        let input = input.read(cx);
+                        let own = &input.read(cx).own;
                         let on = match typed {
-                            Typed::Changed => &input.own.on_input,
-                            Typed::Submitted => &input.own.on_submit,
-                            Typed::Done => &input.own.on_change,
+                            Typed::Changed => &own.on_input,
+                            Typed::Submitted => &own.on_submit,
+                            Typed::Done => &own.on_change,
                         };
-                        act.send(&on.clone(), input.text.clone(), cx);
+                        if !on.is_none() {
+                            let (on, text) = (on.clone(), input.update(cx, |input, _| input.tell()));
+                            act.send(&on, text, cx);
+                        }
                     })
                     .detach();
                 if own.auto_focus {
@@ -1698,6 +1708,7 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperButton(own) => &own.key,
         Node::PaperToggle(own) => &own.key,
         Node::PaperInput(own) => &own.key,
+        Node::PaperStyledInput(own) => &own.key,
         Node::PaperList(own) => &own.key,
         Node::PaperModal(own) => &own.key,
         Node::PaperContextMenu(own) => &own.key,

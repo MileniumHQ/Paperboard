@@ -90,6 +90,14 @@
         "Shift": "Mayús"
     },
     "shortcut": "Ctrl+Shift+{key}",
+    "styled": {
+        "bold": "Negrita",
+        "italic": "Cursiva",
+        "underline": "Subrayado",
+        "strikethrough": "Tachado",
+        "hidden": "Ofuscado",
+        "clear": "Borrar formato"
+    },
     "find": {
         "placeholder": "Buscar",
         "noMatches": "Sin resultados",

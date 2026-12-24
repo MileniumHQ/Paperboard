@@ -45,7 +45,7 @@ macro_rules! components {
 
 components! {
     PaperFlex, PaperCard, PaperSeparator, PaperText, PaperIcon, PaperBadge, PaperLoader,
-    PaperEmptyState, PaperButton, PaperToggle, PaperInput, PaperList, PaperListItem,
+    PaperEmptyState, PaperButton, PaperToggle, PaperInput, PaperStyledInput, PaperList, PaperListItem,
     PaperListAction, PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuHeader,
     PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader, PaperPageHeader, PaperGrid,
     PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
@@ -265,6 +265,7 @@ props! {
         truncate: bool,
         inset: bool,
         align: Align,
+        /// May have looks of its own (`styled`).
         children: String,
     }
     PaperIcon {
@@ -362,6 +363,24 @@ props! {
         on_escape: Action,
         /// Sent with the text, at Enter or when it's left, if that's something else than before.
         on_change: Action,
+    }
+    /// Words that look different in parts, with what gives them their looks above.
+    PaperStyledInput {
+        key: String,
+        /// What's written, with its looks (`styled`).
+        value: String,
+        /// What it's for, when nothing beside it says so.
+        label: String,
+        /// The most lines there can be, or none for any number.
+        lines: Option<u32>,
+        /// The most characters, without what ends a line.
+        max_length: Option<u32>,
+        colors: Vec<StyledColor>,
+        /// Words can be hidden, so that there's something to see but not to read.
+        hides: bool,
+        auto_focus: bool,
+        /// Sent with what's written, at each change.
+        on_input: Action,
     }
     /// Things to set, one under the other.
     PaperSettingList {
@@ -807,11 +826,21 @@ pub struct FilesPut {
 /// How many lines a console holds. The oldest go first.
 pub const CONSOLE_LINES: usize = 1000;
 
+/// One that words may have.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StyledColor {
+    pub name: String,
+    /// `#55ff55`.
+    pub color: String,
+}
+
 /// One line for a `PaperConsole`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ConsoleLine {
     pub r#type: ConsoleLineType,
+    /// May have looks of its own (`styled`).
     pub content: String,
 }
 

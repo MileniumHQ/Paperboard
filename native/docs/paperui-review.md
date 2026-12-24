@@ -205,6 +205,8 @@ Leave filtering and submission with the caller.
 - **Rewrite** · `components/PaperSectionHeader` pads its title by 12px and inset `PaperText` by 19px, so a title and the words under it never line up. Take both from one value.
 - **Main** · `components/PaperChip` always says `aria-pressed`, so a chip that does something once is read as a switch that's off. Say it only for a chip that can stay chosen. Its icon is also as small as its text, which no other button's is.
 - **Rewrite** · PaperUI had no row that scrolls across, so Drive's photos bring their own CSS for one. `PaperGrid` has `across` on this branch.
+- **Main** · `utils/ansi.ts` drew a program's colors as they came, picked for a black screen, so a console's yellow couldn't be read on the light theme. Fixed on this branch.
+- **Rewrite** · PaperUI had no field for words with looks, so Game Server built its own editor for a server's message. `PaperStyledInput` is on this branch.
 
 ## Limits
 
