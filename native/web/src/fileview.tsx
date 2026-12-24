@@ -28,7 +28,7 @@ const mod = (event: KeyboardEvent) => (mac ? event.metaKey : event.ctrlKey);
 const elsewhere = (target: EventTarget | null) =>
     target instanceof Element && !!target.closest("input:not([type=radio], [type=checkbox]), textarea, [contenteditable], [role=dialog], [role=menu]");
 
-/** A file larger than this is a card, unless it's played, which doesn't take all of it at once. */
+/** A file larger than this is a card, as is an empty one, unless it's played, which doesn't take all of it at once. */
 const SHOWN = 500 * 1024 * 1024;
 
 /** A file over the page. */
@@ -45,6 +45,7 @@ function Look(props: {
     const [src, setSrc] = createSignal<string>();
     const [error, setError] = createSignal<string>();
     const kind = (entry: PaperFileViewEntry) => {
+        if (entry.size === 0) return null;
         const own = previewKind(entry.name);
         return own === "video" || own === "audio" || (entry.size ?? 0) <= SHOWN ? own : null;
     };

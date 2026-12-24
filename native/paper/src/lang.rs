@@ -57,6 +57,19 @@ pub fn decimal(lang: &str, number: impl Display) -> String {
     if lang.starts_with("fr") { text.replace('.', ",") } else { text }
 }
 
+/// A whole number with its thousands apart, such as "12,000".
+pub fn grouped(lang: &str, number: u64) -> String {
+    let (text, gap) = (number.to_string(), if lang.starts_with("fr") { '\u{a0}' } else { ',' });
+    let mut out = String::new();
+    for (place, digit) in text.chars().enumerate() {
+        if place > 0 && (text.len() - place).is_multiple_of(3) {
+            out.push(gap);
+        }
+        out.push(digit);
+    }
+    out
+}
+
 /// A number of bytes, such as "4.2 MB".
 pub fn size(lang: &str, bytes: u64) -> String {
     let units = ["kb", "mb", "gb", "tb"];
@@ -98,6 +111,7 @@ mod tests {
         let sizes = [0, 1, 1023, 1024, 1536, 10 * 1024 * 1024, 1024 * 1024 - 1].map(|bytes| size("en", bytes));
         assert_eq!(sizes, ["0 bytes", "1 byte", "1023 bytes", "1 KB", "1.5 KB", "10 MB", "1 MB"]);
         assert_eq!(size("fr-CA", 1536), "1,5\u{a0}Ko");
+        assert_eq!([999, 1000, 1234567].map(|number| grouped("en", number)), ["999", "1,000", "1,234,567"]);
     }
 
     #[test]

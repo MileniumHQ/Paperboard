@@ -8,7 +8,7 @@ mod sheet;
 use std::rc::Rc;
 
 use gpui::{prelude::FluentBuilder, *};
-use paper::{Action, ControlSize, FileRow, FlexDirection, Node, PaperButton, PaperEmptyState, PaperFlex, PaperIcon, PaperSpacing, nodes};
+use paper::{Action, ControlSize, FileRow, FlexDirection, Node, PaperButton, PaperEmptyState, PaperFlex, PaperIcon, PaperSpacing, lang::grouped, nodes};
 use pictures::Kind;
 use serde::{Deserialize, Serialize};
 
@@ -29,7 +29,7 @@ use pages::Pages;
 use photo::Photo;
 use sheet::Sheet;
 
-/// A larger file than this is a card.
+/// A larger file than this is a card, as is an empty one.
 const LARGEST: u64 = 200 * 1024 * 1024;
 /// How much of a text is shown.
 const TEXT: u64 = 1024 * 1024;
@@ -68,7 +68,7 @@ enum Reads {
 }
 
 fn reads(row: &FileRow) -> Option<Reads> {
-    if row.size.is_some_and(|size| size > LARGEST) {
+    if row.size.is_some_and(|size| size == 0 || size > LARGEST) {
         return None;
     }
     let name = row.name().to_lowercase();
@@ -175,17 +175,22 @@ impl Preview {
         let got = self.fetches.whole(self.file.clone(), upto, cx);
         let is_cut = self.row.size.is_some_and(|size| size > TEXT);
         self.getting = cx.spawn(async move |own, cx| {
-            let made = match got.await {
-                Ok(file) => make(reads, file, is_cut, cx).await.map_err(|error| error.to_string()),
-                Err(why) => Err(why),
+            let (why, button) = match got.await {
+                Ok(file) => match make(reads, file, is_cut, cx).await {
+                    // quiet: it was closed
+                    Ok(made) => return drop(own.update(cx, |own, cx| own.arrive(made, is_cut, cx))),
+                    Err(error) => {
+                        eprintln!("paperboard: a file couldn't be read: {error}");
+                        // Another program may make more of it
+                        (None, ("open", Does::Open))
+                    }
+                },
+                Err(why) => (Some(why), ("again", Does::Again)),
             };
             // quiet: it was closed
-            let _ = own.update(cx, |own, cx| match made {
-                Ok(made) => own.arrive(made, is_cut, cx),
-                Err(why) => {
-                    let title = own.say_of("failed", &[("name", &own.row.name())]);
-                    own.set_card("error", title, why, Some(("again", Does::Again)), cx);
-                }
+            let _ = own.update(cx, |own, cx| {
+                let title = own.say_of("failed", &[("name", &own.row.name())]);
+                own.set_card("error", title, why.unwrap_or_else(|| own.say("damaged")), Some(button), cx);
             });
         });
         cx.notify();
@@ -207,10 +212,11 @@ impl Preview {
             }
             Made::Document(blocks) => Shown::Document(Document::new(blocks, note.into())),
             Made::Sheet(sheet) => {
+                let count = |rows: usize| grouped(&lang, rows as u64);
                 let note = match sheet.more {
-                    _ if is_cut => self.say_of("firstRows", &[("count", &sheet.rows.len())]),
+                    _ if is_cut => self.say_of("firstRows", &[("count", &count(sheet.rows.len()))]),
                     0 => String::new(),
-                    more => self.say_of("someRows", &[("shown", &sheet.rows.len()), ("total", &(sheet.rows.len() + more))]),
+                    more => self.say_of("someRows", &[("shown", &count(sheet.rows.len())), ("total", &count(sheet.rows.len() + more))]),
                 };
                 Shown::Sheet(Sheet::new(sheet, note.into()))
             }

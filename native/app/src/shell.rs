@@ -541,7 +541,7 @@ impl Shell {
             .child(div().text_size(px(ui::TEXT_SIZE_2)).font_weight(FontWeight::BOLD).child(self.name_of(&open.panel)))
     }
 
-    fn draw_toasts(&self, cx: &mut Context<Self>) -> Div {
+    fn draw_toasts(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let theme = Theme::now(cx);
         let toasts = self.toasts.iter().map(|toast| {
             let id = toast.id;
@@ -601,13 +601,14 @@ impl Shell {
                 .child(words)
                 .child(close)
         });
-        let stack = div().absolute().right(px(ui::UIGAP)).bottom(px(ui::UIGAP)).w(px(ui::SIZE_MENU_MAX)).max_w_full();
+        let width = px(ui::SIZE_MENU_MAX).min(window.viewport_size().width - px(ui::UIGAP_DOUBLE));
+        let stack = div().absolute().right(px(ui::UIGAP)).bottom(px(ui::UIGAP)).w(width);
         stack.flex().flex_col().gap(px(ui::UIGAP_HALF)).children(toasts)
     }
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::now(cx);
         let waiting = |since: Instant| {
             let ring = ui::loader("loading".into(), LoaderStatus::Indeterminate, ui::CONTROL_SIZE_LARGE, None, theme);
@@ -638,6 +639,6 @@ impl Render for Shell {
             .text_color(theme.text)
             .bg(theme.surface_app)
             .child(shown)
-            .when(!self.toasts.is_empty(), |own| own.child(deferred(self.draw_toasts(cx)).with_priority(9)))
+            .when(!self.toasts.is_empty(), |own| own.child(deferred(self.draw_toasts(window, cx)).with_priority(9)))
     }
 }

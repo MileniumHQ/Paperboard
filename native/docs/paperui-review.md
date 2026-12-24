@@ -197,6 +197,9 @@ Leave filtering and submission with the caller.
 - **Main** · `components/PaperBreadcrumbs/index.tsx:30` can't take what's dragged, though going up a folder is what its crumbs are for. Give it `PaperFileView`'s drop target, as `native/web` does around it.
 - **Main** · `components/PaperFileView/index.tsx:515` puts a tooltip on every name, which covers names that can be read already. Show it only where one was cut short.
 - **Rewrite** · `components/PaperContextMenu/index.tsx:332` prints a `keybind` that does nothing, so each panel writes its shortcuts twice and they can differ. Let whatever has the menu do them, as `paperui/src/files/view.rs` does.
+- **Main** · `components/PaperMarkdown` shows a task list's `[x]` as text with the words under it, and starts a new line wherever the source has one, which suits a chat but not a document. Draw tick boxes, and join lines in a file. `paperui/src/files/preview/document.rs` does both.
+- **Main** · `components/PaperPreview` shows a file with nothing in it as a bar of a few pixels with a cut button. Say what it is instead, as `native/web` makes it do.
+- **Main** · `components/PaperFileView` has no Home and End, though its arrows work. `paperui/src/files/view.rs` has them.
 
 ## Limits
 

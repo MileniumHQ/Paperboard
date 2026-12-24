@@ -1,6 +1,9 @@
 //! What's said of a file: its symbol and color, what kind of file it is, and when it changed.
 use jiff::{Timestamp, Zoned, tz::TimeZone};
-use paper::{FileKind, FileRow, FileSort, FileSortKey, PaperColor, lang::size};
+use paper::{
+    FileKind, FileRow, FileSort, FileSortKey, PaperColor,
+    lang::{grouped, size},
+};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::WORDS;
@@ -55,7 +58,7 @@ pub fn kind(row: &FileRow, lang: &str) -> String {
 /// What's in a folder, or how large a file is.
 pub fn amount(row: &FileRow, lang: &str) -> String {
     match (row.count, row.size) {
-        (Some(count), _) if row.kind == FileKind::Folder => WORDS.get(lang, "files.items", &[("count", &count)]),
+        (Some(count), _) if row.kind == FileKind::Folder => WORDS.get(lang, "files.items", &[("count", &grouped(lang, count as u64))]),
         (_, Some(bytes)) if row.kind == FileKind::File || bytes > 0 => size(lang, bytes),
         _ => "—".into(),
     }

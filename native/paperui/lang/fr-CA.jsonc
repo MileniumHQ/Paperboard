@@ -40,6 +40,7 @@
         "dateOfYear": "{day} {month} {year}",
         "preview": {
             "failed": "Impossible d’ouvrir {name}",
+            "damaged": "Il est peut-être endommagé.",
             "again": "Réessayer",
             "open": "Ouvrir",
             "details": "Détails",

@@ -435,13 +435,18 @@ impl FileView {
     fn step(&mut self, by: isize, extend: bool, cx: &mut Context<Self>) {
         let last = self.items.len() as isize - 1;
         let from = self.lead.as_ref().and_then(|lead| self.find(lead)).map(|place| place as isize);
-        let mut place = from.map_or(if by > 0 { 0 } else { last }, |from| (from + by).clamp(0, last.max(0)));
+        let place = from.map_or(if by > 0 { 0 } else { last }, |from| (from + by).clamp(0, last.max(0)));
+        self.step_from(place, by.signum(), extend, cx);
+    }
+
+    /// To the first one from there on that can be chosen.
+    fn step_from(&mut self, mut place: isize, by: isize, extend: bool, cx: &mut Context<Self>) {
         while let Some(item) = usize::try_from(place).ok().and_then(|place| self.items.get(place)) {
             if !item.row.disabled {
                 let key = item.key.clone();
                 return if extend { self.choose_upto(key, cx) } else { self.choose(vec![key], cx) };
             }
-            place += by.signum();
+            place += by;
         }
     }
 
@@ -570,8 +575,8 @@ impl FileView {
             "down" => self.step(self.shape().columns as isize, held.shift, cx),
             "up" => self.step(-(self.shape().columns as isize), held.shift, cx),
             key @ ("left" | "right") => self.sideways(key == "right", held.shift, cx),
-            "home" => self.step(-(self.items.len() as isize), held.shift, cx),
-            "end" => self.step(self.items.len() as isize, held.shift, cx),
+            "home" => self.step_from(0, 1, held.shift, cx),
+            "end" => self.step_from(self.items.len() as isize - 1, -1, held.shift, cx),
             _ => match own.key_char.clone().filter(|char| !char.trim().is_empty()) {
                 Some(char) => self.type_in(&char, cx),
                 None => return false,

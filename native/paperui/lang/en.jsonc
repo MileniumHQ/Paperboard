@@ -47,6 +47,7 @@
         "preview": {
             // why comes under it
             "failed": "Couldn't open {name}",
+            "damaged": "It may be damaged.",
             "again": "Try again",
             // with the app that the computer has for it
             "open": "Open",
