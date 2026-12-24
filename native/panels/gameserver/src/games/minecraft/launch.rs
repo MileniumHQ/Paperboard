@@ -1,0 +1,223 @@
+//! How a server is started: the Java its version needs, tuned the way Minecraft's servers are.
+use std::{fs, path::Path, process::Command};
+
+use anyhow::{Context, Result, bail};
+use paper::{ConsoleLineType, panel::Panel};
+use serde::Deserialize;
+use sysinfo::{MemoryRefreshKind, RefreshKind, System};
+
+use crate::{WORDS, games::Launch, list::Saved, words::Facts};
+
+/// The oldest whose console and settings are understood.
+const OLDEST: [u32; 3] = [1, 12, 2];
+const GB: f64 = (1_u64 << 30) as f64;
+/// What Java takes beyond its heap: about 0.7 GB for a Paper server with 2 GB.
+const JAVA_OWN: f64 = 0.75;
+/// What the system needs beside the server.
+const SYSTEM_OWN: f64 = 0.5;
+
+/// What the last install left to start.
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum Entry {
+    Jar {
+        jar: String,
+    },
+    /// NeoForge's and Forge's: a file of arguments for each system.
+    Argfile {
+        unix: String,
+        windows: String,
+    },
+}
+
+impl Entry {
+    /// What has to be in the server's folder.
+    fn file(&self) -> &str {
+        match self {
+            Self::Jar { jar } => jar,
+            Self::Argfile { unix, windows } => {
+                if cfg!(windows) {
+                    windows
+                } else {
+                    unix
+                }
+            }
+        }
+    }
+}
+
+pub fn software(saved: &Saved, lang: &str) -> Result<&'static str> {
+    Ok(match saved.settings.get("software").map_or("paper", |own| own.as_str().unwrap_or_default()) {
+        "vanilla" => "Vanilla",
+        "paper" => "Paper",
+        "fabric" => "Fabric",
+        "forge" => "Forge",
+        "neoforge" => "NeoForge",
+        other => bail!(WORDS.get(lang, "launch.unknownSoftware", &[("software", &other)])),
+    })
+}
+
+pub fn version(saved: &Saved) -> String {
+    saved.settings.get("version").and_then(|own| own.as_str()).unwrap_or_default().into()
+}
+
+pub fn memory(saved: &Saved) -> f64 {
+    saved.settings.get("ramGB").and_then(|own| own.as_f64()).unwrap_or(4.)
+}
+
+/// `1.21.4` as numbers. A pre-release counts as what it leads to.
+fn numbers(version: &str) -> Option<[u32; 3]> {
+    let mut parts = version.split(['-', ' ']).next()?.split('.');
+    let mut next = || parts.next().map_or(Some(0), |part| part.parse().ok());
+    let numbers = [next()?, next()?, next()?];
+    (numbers[0] > 0).then_some(numbers)
+}
+
+/// The Java that runs a version.
+fn java_for(version: [u32; 3]) -> u32 {
+    match version {
+        version if version >= [26, 1, 0] => 25,
+        version if version >= [1, 20, 5] => 21,
+        // Its own 16 is no longer kept up
+        version if version >= [1, 17, 0] => 17,
+        _ => 8,
+    }
+}
+
+fn entry(saved: &Saved) -> Option<Entry> {
+    let Some(install) = saved.settings.get("install").filter(|own| !own.is_null()) else {
+        // Before installs were recorded there was only this
+        return Some(Entry::Jar { jar: "server.jar".into() });
+    };
+    let entry: Entry = serde_json::from_value(install["launch"].clone()).ok()?;
+    let plain = |file: &str| file.split('/').all(|part| !matches!(part, "" | "." | "..") && !part.contains(['\\', ':', '\0']));
+    let safe = match &entry {
+        Entry::Jar { jar } => plain(jar),
+        Entry::Argfile { unix, windows } => plain(unix) && plain(windows),
+    };
+    safe.then_some(entry)
+}
+
+/// A heap as large as the memory can never run. Returns a warning for one that barely fits.
+fn check_memory(heap: f64, total: f64, lang: &str) -> Result<Option<String>> {
+    let gb = |amount: f64| {
+        let text = format!("{amount:.1}");
+        let text = text.strip_suffix(".0").unwrap_or(&text);
+        WORDS.get(lang, "server.gb", &[("amount", &if lang.starts_with("fr") { text.replace('.', ",") } else { text.into() })])
+    };
+    if heap + JAVA_OWN > total {
+        let limit = ((total - JAVA_OWN - SYSTEM_OWN) * 10.).floor() / 10.;
+        let values = [gb(heap), gb(total), gb(JAVA_OWN), gb(limit.max(0.5))];
+        let [heap, total, overhead, limit] = &values;
+        bail!(WORDS.get(lang, "launch.memoryRefused", &[("heap", heap), ("total", total), ("overhead", overhead), ("limit", limit)]));
+    }
+    Ok((heap + JAVA_OWN + SYSTEM_OWN > total).then(|| WORDS.get(lang, "launch.memoryTight", &[("heap", &gb(heap)), ("total", &gb(total))])))
+}
+
+/// Aikar's flags (<https://docs.papermc.io/paper/aikars-flags>): short pauses, for a heap of a fixed
+/// size. On top come huge pages where Linux offers them, and smaller objects where Java has them.
+fn flags(heap: f64, java: u32, huge_pages: bool) -> Vec<String> {
+    let megabytes = (heap * 1024.).round() as u64;
+    let pick = |small: u32, large: u32| if heap > 12. { large } else { small };
+    let mut flags = vec![
+        format!("-Xmx{megabytes}M"),
+        format!("-Xms{megabytes}M"),
+        format!("-XX:G1NewSizePercent={}", pick(30, 40)),
+        format!("-XX:G1MaxNewSizePercent={}", pick(40, 50)),
+        format!("-XX:G1HeapRegionSize={}M", pick(8, 16)),
+        format!("-XX:G1ReservePercent={}", pick(20, 15)),
+        format!("-XX:InitiatingHeapOccupancyPercent={}", pick(15, 20)),
+    ];
+    // This one allows those of the rest that need it
+    flags.insert(2, "-XX:+UnlockExperimentalVMOptions".into());
+    let rest = [
+        "+UseG1GC",
+        "+ParallelRefProcEnabled",
+        "MaxGCPauseMillis=200",
+        "+DisableExplicitGC",
+        "+AlwaysPreTouch",
+        "G1HeapWastePercent=5",
+        "G1MixedGCCountTarget=4",
+        "G1MixedGCLiveThresholdPercent=90",
+        "G1RSetUpdatingPauseTimePercent=5",
+        "SurvivorRatio=32",
+        "+PerfDisableSharedMem",
+        "MaxTenuringThreshold=1",
+    ];
+    flags.extend(rest.iter().map(|flag| format!("-XX:{flag}")));
+    if huge_pages {
+        flags.push("-XX:+UseTransparentHugePages".into());
+    }
+    if java >= 25 {
+        flags.push("-XX:+UseCompactObjectHeaders".into());
+    }
+    flags
+}
+
+pub fn launch(saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, lang: &str) -> Result<Launch> {
+    let say = |key: &str, values: &[(&str, &dyn std::fmt::Display)]| WORDS.get(lang, key, values);
+    let version = numbers(&facts.version).with_context(|| say("launch.noVersion", &[("version", &format!("{:?}", facts.version))]))?;
+    if version < OLDEST {
+        bail!(say("launch.tooOld", &[("version", &facts.version), ("minimum", &OLDEST.map(|part| part.to_string()).join("."))]));
+    }
+    let entry = entry(saved).with_context(|| say("launch.unreadable", &[]))?;
+    if !folder.join(entry.file()).is_file() {
+        bail!(say("launch.entryMissing", &[("entry", &entry.file()), ("software", &facts.software), ("version", &facts.version)]));
+    }
+    let java = java_for(version);
+    let home = Panel::packages().join(format!("java-{java}"));
+    let program = home.join("bin").join(if cfg!(windows) { "java.exe" } else { "java" });
+    let name = format!("Java {java}");
+    if !program.is_file() {
+        bail!(say("launch.noJava", &[("java", &name)]));
+    }
+    let total = System::new_with_specifics(RefreshKind::new().with_memory(MemoryRefreshKind::new().with_ram())).total_memory();
+    let tight = check_memory(facts.memory, total as f64 / GB, lang)?;
+    // "always [madvise] never" has brackets around what's chosen. Only Linux has the file
+    let huge_pages = fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled").is_ok_and(|modes| !modes.contains("[never]"));
+
+    let mut command = Command::new(program);
+    command.current_dir(folder).env("JAVA_HOME", home).args(flags(facts.memory, java, huge_pages));
+    match &entry {
+        Entry::Jar { jar } => command.args(["-jar", jar]),
+        Entry::Argfile { .. } => command.arg(format!("@{}", entry.file())),
+    };
+    command.arg("nogui");
+    if let Some(port) = moved {
+        command.args(["--port", &port.to_string()]);
+    }
+    let starting = say("launch.starting", &[("software", &facts.software), ("version", &facts.version), ("java", &name)]);
+    let says = tight.map(|tight| (ConsoleLineType::Warn, tight)).into_iter().chain([(ConsoleLineType::Info, starting)]).collect();
+    Ok(Launch { command, says })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn each_version_gets_its_java_and_a_record_cannot_lead_outside() {
+        let java = |version| numbers(version).map(java_for);
+        assert_eq!(["1.12.2", "1.17", "1.20.4", "1.20.5-rc1", "1.21.11", "26.1"].map(java), [Some(8), Some(17), Some(17), Some(21), Some(21), Some(25)]);
+        assert_eq!(["", "latest", "24w14a"].map(java), [None; 3]);
+
+        let with = |launch| {
+            let server = json!({"id": "a", "name": "A", "game": "minecraft", "directory": "", "settings": {"install": {"launch": launch}}});
+            entry(&serde_json::from_value(server).unwrap())
+        };
+        assert_eq!(with(json!({"type": "jar", "jar": "paper.jar"})), Some(Entry::Jar { jar: "paper.jar".into() }));
+        assert!(with(json!({"type": "argfile", "unix": "libraries/x/unix_args.txt", "windows": "libraries/x/win_args.txt"})).is_some());
+        for bad in ["../a.jar", "/a.jar", "a//b.jar", "C:\\a.jar", ""] {
+            assert_eq!(with(json!({"type": "jar", "jar": bad})), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_heap_that_cannot_fit_is_refused() {
+        assert!(check_memory(8., 8., "en").is_err());
+        assert!(check_memory(7., 8., "en").unwrap().is_some());
+        assert_eq!(check_memory(4., 8., "en").unwrap(), None);
+    }
+}

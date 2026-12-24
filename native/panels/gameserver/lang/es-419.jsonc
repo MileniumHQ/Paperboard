@@ -1,0 +1,117 @@
+{
+    "common": {
+        "cancel": "Cancelar",
+        "start": "Iniciar",
+        "stop": "Detener",
+        "restart": "Reiniciar",
+        "save": "Guardar",
+        "remove": "Quitar",
+        "rename": "Renombrar",
+        "more": "Más",
+        "open": "Abrir"
+    },
+    "servers": {
+        "title": "Servidores",
+        "emptyTitle": "Aún no hay servidores",
+        "bannerAlt": "Imagen de {game}",
+        "finishSetup": "Terminar configuración",
+        "port": "Puerto {port}",
+        "portOnline": "Puerto {port} · {players}",
+        "playersOfMax": "{count}/{max} jugadores",
+        "players": {
+            "one": "{count} jugador",
+            "other": "{count} jugadores"
+        },
+        "subtitle": "{game} · {software}",
+        "back": "Todos los servidores",
+        "unreadableOn": "No se pudieron leer los servidores de {computer}",
+        "notYet": "Esta versión de Paperboard aún no puede ejecutar servidores de {game}"
+    },
+    "status": {
+        "offline": "sin conexión",
+        "starting": "iniciando",
+        "online": "en línea",
+        "stopping": "deteniendo",
+        "restarting": "reiniciando",
+        "unreachable": "Inaccesible",
+        "connecting": "Conectando",
+        "error": "Error"
+    },
+    "server": {
+        "copyAddress": "Copiar dirección",
+        "stopping": "Deteniendo",
+        "players": "Jugadores",
+        "world": "Mundo",
+        "memory": "Límite de memoria",
+        "uptime": "Tiempo activo",
+        "gb": "{amount} GB",
+        "command": "Comando",
+        "stoppedTitle": "El servidor está detenido",
+        "stoppedDescription": "Inícialo y lo que imprima aparecerá aquí.",
+        "emptyTitle": "Aún no se ha impreso nada",
+        "emptyDescription": "Lo que imprima el servidor aparecerá aquí.",
+        "portMoved": "El puerto {from} estaba ocupado, así que esta ejecución usa {to}",
+        "playersJoinOn": "Los jugadores entran por {port} hasta que el servidor se detenga.",
+        "nextStart": "El próximo inicio vuelve a pedir {span}."
+    },
+    "uptime": {
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "hours": "{hours} h {minutes} min",
+        "days": "{days} d {hours} h"
+    },
+    "dialogs": {
+        "stopTitle": "¿Detener {name}?",
+        "playersOnline": {
+            "one": "Hay {count} jugador en línea. Al detener el servidor se desconectará.",
+            "other": "Hay {count} jugadores en línea. Al detener el servidor se desconectarán."
+        },
+        "renameTitle": "Renombrar servidor",
+        "name": "Nombre del servidor",
+        "removeTitle": "¿Quitar {name}?",
+        "remove": "Quitar servidor",
+        "agreementRequired": "{holder} requiere aceptar su acuerdo antes de que el servidor pueda ejecutarse.",
+        "readAgreement": "Leer el acuerdo",
+        "acceptAndStart": "Aceptar e iniciar",
+        "removeBody": "El servidor se detendrá y saldrá de esta lista. Sus archivos y copias de seguridad se conservarán."
+    },
+    "errors": {
+        "start": "No se pudo iniciar el servidor",
+        "command": "No se pudo ejecutar el comando",
+        "save": "No se pudo guardar el mundo",
+        "rename": "No se pudo renombrar el servidor",
+        "remove": "No se pudo quitar el servidor",
+        "nameLength": "Dale al servidor un nombre de 1 a {max} caracteres",
+        "damaged": "Los servidores guardados están dañados",
+        "tooNew": "Los servidores guardados usan una versión no compatible; actualiza el Servidor de juego antes de abrirlos",
+        "tooOld": "Los servidores guardados son de una versión del Servidor de juego anterior a la v0.3, que esta versión no puede leer",
+        "commandOffline": "No se puede ejecutar el comando: el servidor está sin conexión."
+    },
+    "launch": {
+        "notSetUp": "{name} aún no está configurado. Termina su configuración en el Servidor de juego, o instala su juego con sus propios bloques, y luego inícialo.",
+        "tooOld": "Minecraft {version} es anterior a la versión mínima compatible con Paperboard ({minimum}).",
+        "noVersion": "No se pudo determinar la versión de Minecraft (se obtuvo {version}). Completa la configuración antes de iniciar el servidor.",
+        "entryMissing": "Falta {entry} en la carpeta del servidor. Reinstala {software} {version} desde Versiones (o ejecuta la configuración) antes de iniciar.",
+        "starting": "[Servidor] Iniciando {software} {version} con {java}...",
+        "memoryRefused": "La asignación de memoria es {heap}, pero la computadora del servidor tiene {total} de memoria y Java necesita unos {overhead} más que eso. Baja la asignación de memoria en Opciones a {limit} o menos.",
+        "memoryTight": "[Servidor] La asignación de memoria es {heap} de los {total} que tiene su computadora. Con la parte propia de Java, queda muy poco para todo lo demás, así que el sistema podría finalizar el servidor cuando se agote la memoria. Baja la asignación de memoria en Opciones si se detiene solo.",
+        "unreadable": "El registro de instalación del servidor es ilegible; reinstala el software del servidor desde Versiones",
+        "unknownSoftware": "La configuración de este servidor indica el software de servidor {software}, que Paperboard no ejecuta",
+        "noJava": "{java} no está en esta computadora, y esta versión de Paperboard aún no puede obtenerlo.",
+        "noPort": "El puerto {port} y los {count} siguientes están ocupados en esta computadora."
+    },
+    "console": {
+        "failed": "[Servidor] No se pudo iniciar: {error}",
+        "stopped": "[Servidor] Proceso detenido.",
+        "forced": "[Servidor] La detención ordenada superó el tiempo de espera; se fuerza el cierre. No se confirmó el guardado del mundo.",
+        "restarting": "[Servidor] Deteniendo para reiniciar...",
+        "crashed": "[Servidor] El servidor falló. En Registros está lo que imprimió.",
+        "crashedCode": "[Servidor] El servidor falló (código de salida {code}). En Registros está lo que imprimió.",
+        "crashedStarting": "[Servidor] El servidor falló al iniciar. En Registros está lo que imprimió.",
+        "crashedStartingCode": "[Servidor] El servidor falló al iniciar (código de salida {code}). En Registros está lo que imprimió.",
+        "crashLimit": "[Servidor] Falló {count} veces en {minutes} minutos, así que no se reinició. Inícialo cuando se corrija la causa.",
+        "restartingIn": "[Servidor] Reiniciando en {seconds} segundos.",
+        "portMoved": "[Servidor] El puerto {from} estaba ocupado, así que esta ejecución usa {to}.",
+        "saveUnconfirmed": "[Servidor] El servidor no confirmó que guardó el mundo."
+    }
+}

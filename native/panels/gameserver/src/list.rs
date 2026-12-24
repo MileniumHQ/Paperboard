@@ -1,0 +1,125 @@
+//! The servers of this computer, as v0.5 keeps them in the panel's settings. What this version
+//! doesn't know there stays as it is.
+use std::{collections::HashSet, path::Path};
+
+use anyhow::{Context, Result, bail};
+use paper::store;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::WORDS;
+
+const VERSION: u64 = 2;
+pub const NAME_MAX: usize = 100;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Saved {
+    pub id: String,
+    pub name: String,
+    pub game: String,
+    /// Under the panel's data. Empty for the one server from when there was only one.
+    pub directory: String,
+    pub settings: Map<String, Value>,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+impl Saved {
+    pub fn is_set_up(&self) -> bool {
+        self.settings.get("configured") == Some(&Value::Bool(true))
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct List {
+    version: u64,
+    servers_directory: String,
+    pub servers: Vec<Saved>,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+impl List {
+    pub fn load(path: &Path, lang: &str) -> Result<Self> {
+        let say = |key: &str| WORDS.get(lang, key, &[]);
+        let Some(found) = store::load::<Value>(path).with_context(|| say("errors.damaged"))? else { return Ok(Self::default()) };
+        if found.get("servers").is_none() {
+            if found.as_object().is_some_and(Map::is_empty) {
+                return Ok(Self::default());
+            }
+            bail!(say("errors.tooOld"));
+        }
+        if found["version"] != VERSION {
+            bail!(say("errors.tooNew"));
+        }
+        let list: Self = serde_json::from_value(found).with_context(|| say("errors.damaged"))?;
+        if !list.is_sound() {
+            bail!(say("errors.damaged"));
+        }
+        Ok(list)
+    }
+
+    /// Its folders are where servers write, so none may lead elsewhere.
+    fn is_sound(&self) -> bool {
+        let own = self.servers_directory.strip_prefix("servers-");
+        let (mut ids, mut folders) = (HashSet::new(), HashSet::new());
+        own.is_some_and(|own| own.len() == 12 && own.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+            && self.servers.iter().all(|server| {
+                let id = server.id.as_bytes();
+                let plain = |byte: &u8| byte.is_ascii_alphanumeric() || b"._-".contains(byte);
+                let named = (1..=64).contains(&id.len()) && id[0].is_ascii_alphanumeric() && id.iter().all(plain);
+                let placed = server.directory.is_empty() || server.directory == format!("{}/{}", self.servers_directory, server.id);
+                named && placed && ids.insert(&server.id) && folders.insert(&server.directory)
+            })
+    }
+
+    /// Changes it here once it's changed in the file.
+    pub fn change(&mut self, path: &Path, change: impl FnOnce(&mut Self)) -> Result<()> {
+        let mut next = self.clone();
+        change(&mut next);
+        if next.rest.get("legacyServer").is_some_and(|id| next.servers.iter().all(|server| id != &server.id)) {
+            next.rest.remove("legacyServer");
+        }
+        store::save(path, &next)?;
+        *self = next;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn servers_from_v0_5_keep_what_is_not_known_and_a_damaged_list_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("servers.json");
+        let server = |id: &str, directory: &str| json!({"id": id, "name": id, "game": "minecraft", "directory": directory, "createdAt": 5, "settings": {"ramGB": 2}, "backupSchedule": {"hours": 6}});
+        let own = "servers-0123456789ab";
+        let good = json!({"version": 2, "serversDirectory": own, "servers": [server("one", ""), server("s-2", &format!("{own}/s-2"))], "legacyServer": "one", "later": true});
+        store::save(&path, &good).unwrap();
+        let mut list = List::load(&path, "en").unwrap();
+        list.change(&path, |list| list.servers[1].name = "Two".into()).unwrap();
+        let mut wanted = good.clone();
+        wanted["servers"][1]["name"] = "Two".into();
+        assert_eq!(store::load::<Value>(&path).unwrap().unwrap(), wanted);
+        list.change(&path, |list| drop(list.servers.remove(0))).unwrap();
+        assert!(store::load::<Value>(&path).unwrap().unwrap().get("legacyServer").is_none());
+
+        assert!(List::load(&folder.path().join("none.json"), "en").unwrap().servers.is_empty());
+        for bad in [
+            json!({"version": 2, "serversDirectory": own, "servers": [server("s-2", "../elsewhere")]}),
+            json!({"version": 2, "serversDirectory": own, "servers": [server("..", &format!("{own}/.."))]}),
+            json!({"version": 2, "serversDirectory": "/etc", "servers": [server("a", "/etc/a")]}),
+            json!({"version": 2, "serversDirectory": own, "servers": [server("a", ""), server("a", &format!("{own}/a"))]}),
+            json!({"version": 3, "serversDirectory": own, "servers": []}),
+            json!({"port": 25565}),
+        ] {
+            store::save(&path, &bad).unwrap();
+            assert!(List::load(&path, "en").is_err(), "{bad}");
+        }
+    }
+}

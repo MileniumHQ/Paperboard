@@ -1,0 +1,18 @@
+[package]
+name = "gameserver"
+description = "The Game Server panel"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+paper.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sysinfo = { version = "0.31", default-features = false, features = ["system"] }
+tokio.workspace = true
+
+[dev-dependencies]
+testkit.workspace = true
+tempfile = "3"

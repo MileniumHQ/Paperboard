@@ -1,0 +1,184 @@
+//! The Game Server panel: every computer's servers, the same in every window.
+mod console;
+mod games;
+mod list;
+mod own;
+mod server;
+mod window;
+mod words;
+
+use std::{collections::HashMap, process::ExitCode, sync::LazyLock, time::Duration};
+
+use anyhow::Result;
+use paper::{
+    ViewMessage,
+    everywhere::{Asked, Asker, Everywhere, News, place_of},
+    lang::Strings,
+    panel::{Event, Panel},
+    strings,
+};
+use serde_json::Value;
+use tokio::{sync::mpsc, time::sleep};
+
+use crate::{
+    own::Own,
+    window::{Act, Art, Dialog, Then, Window},
+    words::{Change, State, To},
+};
+
+static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
+
+struct GameServer {
+    panel: Panel,
+    own: Own,
+    all: Everywhere<State, Change, Then>,
+    windows: HashMap<u64, Window>,
+    art: Art,
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> Result<()> {
+    // As many as this wait here. A server that prints more waits itself
+    let (news, mut heard) = mpsc::channel(64);
+    let mut panel = Panel::connect().await?;
+    let own = Own::load(&mut panel, news).await?;
+    let all = Everywhere::new(&panel, "Game Server", &WORDS);
+    let art = Art::new(&mut panel);
+    let mut own = GameServer { panel, own, all, windows: HashMap::new(), art };
+    loop {
+        let tick = own.next_tick();
+        tokio::select! {
+            event = own.panel.next() => match event {
+                Some(event) => own.on_event(event).await,
+                None => break,
+            },
+            Some(news) = heard.recv() => own.own.on_news(&mut own.panel, news),
+            () = sleep(tick.unwrap_or_default()), if tick.is_some() => {}
+        }
+        own.settle();
+    }
+    // The servers go on, for this panel's next start
+    Ok(())
+}
+
+impl GameServer {
+    async fn on_event(&mut self, event: Event) {
+        match self.all.hear(&mut self.panel, event) {
+            News::Nothing | News::Changed | News::State { .. } | News::Typed { .. } => {}
+            News::Do { asker, change } => self.carry_out(asker, change),
+            News::Done { view, then } => self.done(view, then),
+            News::Said { name, by, message } => self.own.hear(&self.panel, &name, by, &message),
+            News::Unwatched { view, stream } => self.own.unwatch(|by| by.0 == view && stream.is_none_or(|stream| by.1 == stream)),
+            News::Event(Event::Opened { view, lang }) => {
+                self.own.unwatch(|by| by.0 == view);
+                self.own.refresh(&mut self.panel, &lang).await;
+                // One that was here before is as it was
+                self.windows.entry(view).or_insert_with(|| Window { lang, ..Default::default() });
+            }
+            News::Event(Event::Closed { view }) => {
+                self.windows.remove(&view);
+                self.own.unwatch(|by| by.0 == view);
+            }
+            News::Event(Event::Said { view, message }) => {
+                if let ViewMessage::Act { on, value } = *message {
+                    match on.read() {
+                        Ok(act) => self.act(view, act, value),
+                        Err(error) => eprintln!("not something to do here: {error}"),
+                    }
+                }
+            }
+            News::Event(_) => {}
+        }
+    }
+
+    /// Something may be different, so everyone who shows it hears so.
+    fn settle(&mut self) {
+        let state = self.own.state(&self.panel);
+        self.all.own_is(&self.panel, state);
+        for (view, window) in &mut self.windows {
+            let root = window.draw(self.all.computers(), &self.art);
+            self.panel.show(*view, root);
+        }
+    }
+
+    /// When a window's clock says something else.
+    fn next_tick(&self) -> Option<Duration> {
+        self.windows.values().filter_map(|window| window.next_tick(self.all.computers())).min()
+    }
+
+    fn act(&mut self, view: u64, act: Act, value: Value) {
+        let Some(window) = self.windows.get_mut(&view) else { return };
+        // Whatever is chosen in a menu closes it
+        window.menu = None;
+        match act {
+            Act::Show(server) => window.shown = Some(server),
+            Act::Back => window.shown = None,
+            Act::Menu(server) => window.menu = Some(server),
+            Act::CloseMenu => {}
+            Act::CloseDialog => window.dialog = None,
+            Act::Ask(dialog) => window.dialog = Some(dialog),
+            Act::Typed => {
+                if let Some(Dialog::Rename { name, .. }) = &mut window.dialog {
+                    *name = value.as_str().unwrap_or_default().into();
+                }
+            }
+            Act::Rename => {
+                if let Some(Dialog::Rename { server, name }) = &window.dialog {
+                    let (server, name) = (server.clone(), name.clone());
+                    self.change(view, &server, "errors.rename", To::Rename(name), Then::CloseDialog);
+                }
+            }
+            Act::Do(server, to) => {
+                window.dialog = None;
+                let title = match to {
+                    To::Save => "errors.save",
+                    To::Command(_) => "errors.command",
+                    To::Rename(_) => "errors.rename",
+                    To::Remove => "errors.remove",
+                    To::Start { .. } | To::Stop | To::Restart => "errors.start",
+                };
+                self.change(view, &server, title, to, Then::Nothing);
+            }
+            Act::Command(server) => {
+                let typed = value.as_str().unwrap_or_default().into();
+                self.change(view, &server, "errors.command", To::Command(typed), Then::Nothing);
+            }
+        }
+    }
+
+    /// Has something done to a server, on its own computer.
+    fn change(&mut self, view: u64, server: &str, title: &'static str, to: To, then: Then) {
+        let (computer, id) = place_of(server);
+        let Some(place) = self.all.place_of(computer) else { return };
+        let change = Change { server: id.into(), to };
+        if let Some((asker, change)) = self.all.ask(&self.panel, place, change, Asked { view, title, then }) {
+            self.carry_out(asker, change);
+        }
+    }
+
+    fn carry_out(&mut self, asker: Asker<Then>, change: Change) {
+        let went = self.own.apply(&mut self.panel, change);
+        // How it is now is said first
+        self.settle();
+        if let Some((view, then)) = self.all.did(&self.panel, asker, went.err().map(|error| format!("{error:#}"))) {
+            self.done(view, then);
+        }
+    }
+
+    fn done(&mut self, view: u64, then: Then) {
+        match (then, self.windows.get_mut(&view)) {
+            (Then::CloseDialog, Some(window)) => window.dialog = None,
+            (Then::Nothing, _) | (_, None) => {}
+        }
+    }
+}

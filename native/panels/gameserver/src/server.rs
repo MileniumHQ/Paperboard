@@ -1,0 +1,530 @@
+//! One server's life: started, read, stopped, and started again after a crash.
+use std::{
+    collections::HashSet,
+    fmt::Display,
+    net::{Ipv4Addr, Ipv6Addr, TcpListener},
+    path::PathBuf,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use anyhow::{Context, Result, bail};
+use paper::{
+    ConsoleLineType,
+    keep::{Ask, Heard, Hearing, Kept, Tell},
+    panel::Panel,
+};
+use serde_json::Value;
+use tokio::{
+    sync::mpsc,
+    time::{sleep, timeout},
+};
+
+use crate::{
+    WORDS,
+    console::Console,
+    games::{self, Game, Runs, Said},
+    list::Saved,
+    words::{self, Facts, Live, Moved, Status},
+};
+
+/// How long a server may take to write its world before it's made to end.
+const STOPPING: Duration = Duration::from_secs(60);
+/// And after that, or when it has no world to write yet, in seconds.
+const ENDING: u32 = 10;
+const SAVING: Duration = Duration::from_secs(120);
+/// How many ports after its own are tried.
+const PORTS: u16 = 100;
+/// So many crashes within this long, and a person has to look at it.
+const CRASHES: usize = 3;
+const CRASHES_WITHIN: Duration = Duration::from_secs(600);
+const AGAIN: Duration = Duration::from_secs(5);
+/// How long a keeper may take to say what it has.
+const ANSWER: Duration = Duration::from_secs(5);
+/// The longest line that's waited for.
+const LONGEST: usize = 64 * 1024;
+
+/// What happened to a server, by its ID. The number is that of the run it's about.
+pub struct News {
+    pub server: String,
+    run: u32,
+    what: What,
+}
+
+enum What {
+    Heard(Heard),
+    /// It should have stopped by now.
+    Overdue,
+    /// It should have saved by now.
+    Unsaved(u32),
+    /// Time to start it after a crash.
+    Again,
+}
+
+/// What's to be done about it that it can't do itself.
+#[derive(Debug, PartialEq)]
+pub enum Next {
+    Nothing,
+    Start,
+    /// It stopped.
+    Over,
+}
+
+pub struct Server {
+    pub saved: Saved,
+    folder: PathBuf,
+    game: Option<&'static Game>,
+    facts: Facts,
+    trouble: Option<String>,
+    live: Live,
+    /// What its keeper holds.
+    noted: Live,
+    program: Option<Kept>,
+    console: Console,
+    /// The start of a line whose end hasn't come yet.
+    rest: Vec<u8>,
+    run: u32,
+    /// How many times it was asked for its players that nobody has to see.
+    quiet: u32,
+    saving: bool,
+    saves: u32,
+    /// It said that it crashed. Its exit code may still be a good one.
+    crashed: bool,
+    crashes: Vec<Instant>,
+    news: mpsc::Sender<News>,
+    pub lang: String,
+}
+
+impl Server {
+    pub fn new(saved: Saved, folder: PathBuf, news: mpsc::Sender<News>, lang: &str) -> Self {
+        Self {
+            game: games::find(&saved.game),
+            saved,
+            folder,
+            facts: Facts::default(),
+            trouble: None,
+            live: Live::default(),
+            noted: Live::default(),
+            program: None,
+            console: Console::default(),
+            rest: Vec::new(),
+            run: 0,
+            quiet: 0,
+            saving: false,
+            saves: 0,
+            crashed: false,
+            crashes: Vec::new(),
+            news,
+            lang: lang.into(),
+        }
+    }
+
+    fn runs(&self) -> Option<&'static dyn Runs> {
+        self.game.and_then(|game| game.runs)
+    }
+
+    pub fn state(&self) -> words::Server {
+        words::Server {
+            id: self.saved.id.clone(),
+            name: self.saved.name.clone(),
+            game: self.saved.game.clone(),
+            is_set_up: self.saved.is_set_up(),
+            live: self.live.clone(),
+            facts: self.facts.clone(),
+            trouble: self.trouble.clone(),
+            saving: self.saving,
+        }
+    }
+
+    pub fn is_offline(&self) -> bool {
+        self.live.status == Status::Offline
+    }
+
+    /// The port it uses now, or would.
+    pub fn ports(&self) -> impl Iterator<Item = u16> {
+        let moved = self.live.moved.map(|moved| moved.to);
+        [Some(self.facts.port), moved].into_iter().flatten().filter(|_| !self.is_offline())
+    }
+
+    /// Reads its files again.
+    pub fn look(&mut self, panel: &mut Panel) {
+        let Some(runs) = self.runs() else { return };
+        match runs.facts(&self.saved, &self.folder, &self.lang) {
+            Ok((facts, icon)) => {
+                let icon = icon.map(|file| panel.picture(file)).unwrap_or_default();
+                (self.facts, self.trouble) = (Facts { icon, ..facts }, None);
+            }
+            Err(error) => self.trouble = Some(format!("{error:#}")),
+        }
+    }
+
+    fn word(&self, key: &str, values: &[(&str, &dyn Display)]) -> String {
+        WORDS.get(&self.lang, key, values)
+    }
+
+    fn say(&mut self, kind: ConsoleLineType, key: &str, values: &[(&str, &dyn Display)]) {
+        self.console.add(kind, &self.word(key, values));
+    }
+
+    /// `taken` are the ports of others that may not have opened them yet.
+    pub fn start(&mut self, panel: &mut Panel, agree: bool, taken: &HashSet<u16>) -> Result<()> {
+        if !self.is_offline() {
+            return Ok(());
+        }
+        let went = self.try_start(panel, agree, taken);
+        if let Err(error) = &went {
+            self.say(ConsoleLineType::Error, "console.failed", &[("error", &format!("{error:#}"))]);
+        }
+        self.console.send(panel);
+        went
+    }
+
+    fn try_start(&mut self, panel: &mut Panel, agree: bool, taken: &HashSet<u16>) -> Result<()> {
+        let game = self.game.context("no such game")?;
+        let Some(runs) = game.runs else { bail!(self.word("servers.notYet", &[("game", &game.name)])) };
+        if !self.saved.is_set_up() {
+            bail!(self.word("launch.notSetUp", &[("name", &self.saved.name)]));
+        }
+        if agree {
+            runs.agree(&self.folder)?;
+        }
+        self.look(panel);
+        if let Some(trouble) = &self.trouble {
+            bail!(trouble.clone());
+        }
+        if let Some(agreement) = runs.agreement().filter(|_| !self.facts.agreed) {
+            bail!(self.word("dialogs.agreementRequired", &[("holder", &agreement.holder)]));
+        }
+        let from = self.facts.port;
+        let last = from.saturating_add(PORTS);
+        let Some(to) = (from..=last).find(|port| !taken.contains(port) && is_free(*port)) else {
+            bail!(self.word("launch.noPort", &[("port", &from), ("count", &(last - from))]))
+        };
+        let moved = (to != from).then_some(Moved { from, to });
+        let launch = runs.launch(&self.saved, &self.facts, &self.folder, moved.map(|moved| moved.to), &self.lang)?;
+        self.have(Kept::start(&self.saved.id, &launch.command, None)?);
+        launch.says.iter().for_each(|(kind, text)| self.console.add(*kind, text));
+        if let Some(moved) = moved {
+            self.say(ConsoleLineType::Warn, "console.portMoved", &[("from", &moved.from), ("to", &moved.to)]);
+        }
+        self.live = Live { status: Status::Starting, moved, ..Default::default() };
+        self.crashed = false;
+        Ok(())
+    }
+
+    /// Goes on with the program it had when this panel last ran, if that's still there.
+    pub async fn go_on(&mut self) -> Result<()> {
+        let Some((kept, mut hearing)) = Kept::find(&self.saved.id).await? else { return Ok(()) };
+        let mut past = Vec::new();
+        let note = loop {
+            match timeout(ANSWER, hearing.next()).await.context("its keeper doesn't answer")? {
+                Some(Heard::Told(Tell::Now { note, .. })) => break note,
+                Some(Heard::Told(_)) => {}
+                Some(Heard::Printed(bytes)) => past.extend(bytes),
+                Some(Heard::Failed(why)) => bail!(why),
+                None => bail!("its keeper said nothing"),
+            }
+        };
+        // One that this panel couldn't say anything about yet had just been started
+        self.live = serde_json::from_str(&note).unwrap_or(Live { status: Status::Starting, ..Default::default() });
+        self.noted = self.live.clone();
+        // What happened meanwhile is at the end of this, and what's in the note is told again
+        self.printed(&past, true);
+        self.have((kept, hearing));
+        match self.live.status {
+            Status::Online => self.ask_who(),
+            // Whoever waited for that is gone
+            Status::Stopping | Status::Restarting => self.later(STOPPING, What::Overdue),
+            Status::Offline | Status::Starting => {}
+        }
+        Ok(())
+    }
+
+    fn have(&mut self, (kept, mut hearing): (Kept, Hearing)) {
+        self.run += 1;
+        self.program = Some(kept);
+        (self.quiet, self.saving) = (0, false);
+        let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
+        tokio::spawn(async move {
+            while let Some(heard) = hearing.next().await {
+                if news.send(News { server: server.clone(), run, what: What::Heard(heard) }).await.is_err() {
+                    return;
+                }
+            }
+        });
+    }
+
+    pub fn on_news(&mut self, panel: &mut Panel, news: News) -> Next {
+        if news.run != self.run {
+            return Next::Nothing;
+        }
+        let next = match news.what {
+            What::Heard(Heard::Printed(bytes)) => {
+                self.printed(&bytes, false);
+                Next::Nothing
+            }
+            What::Heard(Heard::Told(Tell::Ended { code })) => self.over(panel, Some(code)),
+            What::Heard(Heard::Told(_)) => Next::Nothing,
+            What::Heard(Heard::Failed(why)) => {
+                self.say(ConsoleLineType::Error, "console.failed", &[("error", &why)]);
+                // Nothing would be different the next time
+                self.live.status = Status::Stopping;
+                self.over(panel, None)
+            }
+            What::Overdue => {
+                self.say(ConsoleLineType::Error, "console.forced", &[]);
+                self.end();
+                Next::Nothing
+            }
+            What::Unsaved(saves) => {
+                if self.saving && saves == self.saves {
+                    self.saving = false;
+                    self.say(ConsoleLineType::Error, "console.saveUnconfirmed", &[]);
+                }
+                Next::Nothing
+            }
+            What::Again if self.is_offline() => Next::Start,
+            What::Again => Next::Nothing,
+        };
+        self.console.send(panel);
+        next
+    }
+
+    /// `past` is what was printed while nobody listened, or even before.
+    fn printed(&mut self, bytes: &[u8], past: bool) {
+        self.rest.extend(bytes);
+        while let Some(end) = self.rest.iter().position(|byte| *byte == b'\n') {
+            let line: Vec<u8> = self.rest.drain(..=end).collect();
+            self.line(&String::from_utf8_lossy(&line), past);
+        }
+        if self.rest.len() > LONGEST {
+            let line = std::mem::take(&mut self.rest);
+            self.line(&String::from_utf8_lossy(&line), past);
+        }
+    }
+
+    fn line(&mut self, line: &str, past: bool) {
+        let Some(runs) = self.runs() else { return };
+        let line = plain(line);
+        if line.trim().is_empty() {
+            return;
+        }
+        let live = &mut self.live;
+        match runs.read(&line) {
+            Said::Ready if live.status == Status::Starting => {
+                live.status = Status::Online;
+                live.since = SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|since| since.as_millis() as u64);
+                if !past {
+                    self.ask_who();
+                }
+            }
+            // Someone typed it in the console or in the game
+            Said::Stopping if live.status == Status::Online => live.status = Status::Stopping,
+            Said::Joined(name) => {
+                live.players.retain(|own| !own.eq_ignore_ascii_case(&name));
+                live.players.push(name);
+            }
+            Said::Left(name) => live.players.retain(|own| !own.eq_ignore_ascii_case(&name)),
+            Said::Players { most, names } => {
+                live.max_players = Some(most);
+                if let Some(names) = names {
+                    live.players = names;
+                }
+                if past || self.quiet > 0 {
+                    self.quiet = self.quiet.saturating_sub(1);
+                    return;
+                }
+            }
+            Said::Saved => self.saving = false,
+            Said::Crashed => self.crashed = true,
+            Said::Ready | Said::Stopping | Said::Nothing => {}
+        }
+        self.console.add(runs.kind(&line), &line);
+    }
+
+    fn write(&self, line: &str) {
+        if let Some(program) = &self.program {
+            program.write(format!("{line}\n").as_bytes());
+        }
+    }
+
+    fn ask_who(&mut self) {
+        if let Some(runs) = self.runs() {
+            self.quiet += 1;
+            self.write(runs.who());
+        }
+    }
+
+    /// Its keeper holds how it's going, for this panel's next start.
+    pub fn note(&mut self) {
+        if let Some(program) = self.program.as_ref().filter(|_| self.live != self.noted) {
+            program.ask(&Ask::Note { text: serde_json::to_string(&self.live).expect("it's always JSON") });
+            self.noted.clone_from(&self.live);
+        }
+    }
+
+    /// Stops it, and starts it again when `again`.
+    pub fn stop(&mut self, panel: &Panel, again: bool) {
+        match self.live.status {
+            Status::Offline => self.run += 1,
+            Status::Stopping => {}
+            // It's on its way, but not back again
+            Status::Restarting => self.live.status = if again { Status::Restarting } else { Status::Stopping },
+            // It reads no commands yet, and has nothing to save
+            Status::Starting => {
+                self.live.status = if again { Status::Restarting } else { Status::Stopping };
+                self.end();
+            }
+            Status::Online => {
+                self.live.status = if again { Status::Restarting } else { Status::Stopping };
+                if let Some(runs) = self.runs() {
+                    self.console.add(ConsoleLineType::Command, runs.stop());
+                    self.write(runs.stop());
+                }
+                if again {
+                    self.say(ConsoleLineType::Info, "console.restarting", &[]);
+                }
+                self.later(STOPPING, What::Overdue);
+            }
+        }
+        self.console.send(panel);
+    }
+
+    fn end(&self) {
+        if let Some(program) = &self.program {
+            program.ask(&Ask::End { within: ENDING });
+        }
+    }
+
+    pub fn save(&mut self) -> Result<()> {
+        let Some(runs) = self.runs().filter(|_| self.live.status == Status::Online) else { bail!(self.word("errors.commandOffline", &[])) };
+        if !self.saving {
+            self.saving = true;
+            self.saves += 1;
+            self.write(runs.save());
+            self.later(SAVING, What::Unsaved(self.saves));
+        }
+        Ok(())
+    }
+
+    pub fn command(&mut self, panel: &Panel, typed: &str) -> Result<()> {
+        // A second line would be a second command
+        let typed = typed.trim().replace(['\n', '\r'], " ");
+        if typed == "clear" {
+            self.console.clear();
+            self.console.send(panel);
+            return Ok(());
+        }
+        if typed.is_empty() {
+            return Ok(());
+        }
+        if self.is_offline() {
+            bail!(self.word("errors.commandOffline", &[]));
+        }
+        self.console.add(ConsoleLineType::Command, &typed);
+        self.write(typed.strip_prefix('/').unwrap_or(&typed));
+        self.console.send(panel);
+        Ok(())
+    }
+
+    /// Its program ended.
+    fn over(&mut self, panel: &mut Panel, code: Option<u32>) -> Next {
+        let last = std::mem::take(&mut self.rest);
+        self.line(&String::from_utf8_lossy(&last), false);
+        let was = std::mem::take(&mut self.live);
+        self.noted = Live::default();
+        self.run += 1;
+        (self.program, self.saving) = (None, false);
+        if let (Some(runs), Some(moved)) = (self.runs(), was.moved)
+            && let Err(error) = runs.over(&self.folder, moved)
+        {
+            self.console.add(ConsoleLineType::Error, &format!("{error:#}"));
+        }
+        self.look(panel);
+        if was.status == Status::Restarting {
+            return Next::Start;
+        }
+        let crashed = was.status != Status::Stopping && (self.crashed || code != Some(0));
+        self.say(if crashed { ConsoleLineType::Warn } else { ConsoleLineType::Info }, "console.stopped", &[]);
+        if crashed {
+            self.after_crash(was.status == Status::Starting, code.filter(|code| *code != 0));
+        }
+        Next::Over
+    }
+
+    fn after_crash(&mut self, starting: bool, code: Option<u32>) {
+        let words = match (starting, code) {
+            (false, None) => "console.crashed",
+            (false, Some(_)) => "console.crashedCode",
+            (true, None) => "console.crashedStarting",
+            (true, Some(_)) => "console.crashedStartingCode",
+        };
+        self.say(ConsoleLineType::Error, words, &[("code", &code.unwrap_or_default())]);
+        let wanted = self.saved.settings.get("automation").and_then(|own| own.get("restartAfterCrash")) != Some(&Value::Bool(false));
+        // Its next start would go the same way
+        if starting || !wanted {
+            return;
+        }
+        self.crashes.retain(|at| at.elapsed() < CRASHES_WITHIN);
+        self.crashes.push(Instant::now());
+        if self.crashes.len() >= CRASHES {
+            self.say(ConsoleLineType::Error, "console.crashLimit", &[("count", &CRASHES), ("minutes", &(CRASHES_WITHIN.as_secs() / 60))]);
+            self.crashes.clear();
+        } else {
+            self.say(ConsoleLineType::Info, "console.restartingIn", &[("seconds", &AGAIN.as_secs())]);
+            self.later(AGAIN, What::Again);
+        }
+    }
+
+    fn later(&self, wait: Duration, what: What) {
+        let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
+        tokio::spawn(async move {
+            sleep(wait).await;
+            // quiet: fails only when this program is ending
+            let _ = news.send(News { server, run, what }).await;
+        });
+    }
+
+    pub fn console(&mut self) -> &mut Console {
+        &mut self.console
+    }
+}
+
+/// Whether nothing listens on it. Something else can take it until the server does.
+fn is_free(port: u16) -> bool {
+    let four = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port));
+    // A computer may have no IPv6 at all
+    let taken = |error: &std::io::Error| error.kind() == std::io::ErrorKind::AddrInUse;
+    four.is_ok_and(|four| {
+        drop(four);
+        !TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).is_err_and(|error| taken(&error))
+    })
+}
+
+/// A line without what colors it, or moves a cursor.
+fn plain(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line.chars();
+    while let Some(next) = rest.next() {
+        match next {
+            '\u{1b}' => match rest.next() {
+                Some('[') => _ = rest.find(|c| ('@'..='~').contains(c)),
+                Some(']') => _ = rest.find(|c| *c == '\u{7}'),
+                _ => {}
+            },
+            '\t' => out.push(next),
+            next if next.is_control() => {}
+            _ => out.push(next),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_loses_its_colors() {
+        assert_eq!(plain("\u{1b}[32m[12:00:00 INFO]: \u{1b}[38;2;1;2;3mHi\u{1b}[0m\u{1b}]0;title\u{7}!\r\n"), "[12:00:00 INFO]: Hi!");
+    }
+}

@@ -1,0 +1,117 @@
+{
+    "common": {
+        "cancel": "Cancel",
+        "start": "Start",
+        "stop": "Stop",
+        "restart": "Restart",
+        "save": "Save",
+        "remove": "Remove",
+        "rename": "Rename",
+        "more": "More",
+        "open": "Open"
+    },
+    "servers": {
+        "title": "Servers",
+        "emptyTitle": "No servers yet",
+        "bannerAlt": "{game} art",
+        "finishSetup": "Finish setup",
+        "port": "Port {port}",
+        "portOnline": "Port {port} · {players}",
+        "playersOfMax": "{count}/{max} players",
+        "players": {
+            "one": "{count} player",
+            "other": "{count} players"
+        },
+        "subtitle": "{game} · {software}",
+        "back": "All servers",
+        "unreadableOn": "The servers on {computer} couldn't be read",
+        "notYet": "This version of Paperboard can't run {game} servers yet"
+    },
+    "status": {
+        "offline": "offline",
+        "starting": "starting",
+        "online": "online",
+        "stopping": "stopping",
+        "restarting": "restarting",
+        "unreachable": "Unreachable",
+        "connecting": "Connecting",
+        "error": "Error"
+    },
+    "server": {
+        "copyAddress": "Copy address",
+        "stopping": "Stopping",
+        "players": "Players",
+        "world": "World",
+        "memory": "Memory limit",
+        "uptime": "Uptime",
+        "gb": "{amount} GB",
+        "command": "Command",
+        "stoppedTitle": "The server is stopped",
+        "stoppedDescription": "Start it and what it prints shows up here.",
+        "emptyTitle": "Nothing printed yet",
+        "emptyDescription": "What the server prints shows up here.",
+        "portMoved": "Port {from} was taken, so this run uses {to}",
+        "playersJoinOn": "Players join on {port} until the server stops.",
+        "nextStart": "The next start asks for {span} again."
+    },
+    "uptime": {
+        "seconds": "{count}s",
+        "minutes": "{count}m",
+        "hours": "{hours}h {minutes}m",
+        "days": "{days}d {hours}h"
+    },
+    "dialogs": {
+        "stopTitle": "Stop {name}?",
+        "playersOnline": {
+            "one": "{count} player is online. Stopping the server disconnects them.",
+            "other": "{count} players are online. Stopping the server disconnects them."
+        },
+        "renameTitle": "Rename server",
+        "name": "Server name",
+        "removeTitle": "Remove {name}?",
+        "remove": "Remove server",
+        "agreementRequired": "{holder} requires accepting its agreement before the server can run.",
+        "readAgreement": "Read the agreement",
+        "acceptAndStart": "Accept & Start",
+        "removeBody": "The server will stop and leave this list. Its files and backups will be kept."
+    },
+    "errors": {
+        "start": "Couldn't start the server",
+        "command": "Couldn't run the command",
+        "save": "Couldn't save the world",
+        "rename": "Couldn't rename the server",
+        "remove": "Couldn't remove the server",
+        "nameLength": "Give the server a name of 1–{max} characters",
+        "damaged": "The saved servers are damaged",
+        "tooNew": "The saved servers use an unsupported version; update Game Server before opening them",
+        "tooOld": "The saved servers are from Game Server before v0.3, which this version can't read",
+        "commandOffline": "Cannot execute command: server is offline."
+    },
+    "launch": {
+        "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
+        "tooOld": "Minecraft {version} is below Paperboard's minimum supported version ({minimum}).",
+        "noVersion": "Could not determine the Minecraft version (got {version}) — complete Setup before starting the server.",
+        "entryMissing": "{entry} is missing in the server folder — reinstall {software} {version} from Versions (or run Setup) before starting.",
+        "starting": "[Server] Starting {software} {version} using {java}...",
+        "memoryRefused": "Memory Allocation is {heap}, but the server's computer has {total} of memory and Java needs about {overhead} more than it. Lower Memory Allocation in Options to {limit} or less.",
+        "memoryTight": "[Server] Memory Allocation is {heap} of the {total} its computer has. With Java's own share that leaves too little for everything else, so the system may end the server when memory runs out. Lower Memory Allocation in Options if it stops on its own.",
+        "unreadable": "The recorded server install is unreadable; reinstall the server software from Versions",
+        "unknownSoftware": "This server's settings name the server software {software}, which Paperboard doesn't run",
+        "noJava": "{java} isn't on this computer, and this version of Paperboard can't get it yet.",
+        "noPort": "Port {port} and the {count} after it are all taken on this computer."
+    },
+    "console": {
+        "failed": "[Server] Failed to launch: {error}",
+        "stopped": "[Server] Process stopped.",
+        "forced": "[Server] Graceful stop timed out; force-killing. World save not confirmed.",
+        "restarting": "[Server] Stopping for restart...",
+        "crashed": "[Server] The server crashed. Logs has what it printed.",
+        "crashedCode": "[Server] The server crashed (exit code {code}). Logs has what it printed.",
+        "crashedStarting": "[Server] The server crashed while starting. Logs has what it printed.",
+        "crashedStartingCode": "[Server] The server crashed while starting (exit code {code}). Logs has what it printed.",
+        "crashLimit": "[Server] It crashed {count} times in {minutes} minutes, so it was not restarted. Start it once the cause is fixed.",
+        "restartingIn": "[Server] Restarting in {seconds} seconds.",
+        "portMoved": "[Server] Port {from} was taken, so this run uses {to}.",
+        "saveUnconfirmed": "[Server] The server didn't say that it saved the world."
+    }
+}

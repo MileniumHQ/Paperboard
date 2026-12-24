@@ -1,0 +1,108 @@
+//! What a server's log says. Its lines begin with a few brackets and a colon:
+//! `[12:00:00] [Server thread/INFO]: `, or Paper's `[12:00:00 INFO]: `.
+use paper::ConsoleLineType;
+
+use crate::games::Said;
+
+/// What the server itself says in a line. What players say has their name before it, so none of it
+/// is taken for the server's.
+fn message(line: &str) -> &str {
+    let line = line.trim();
+    let mut rest = line;
+    while let Some((_, after)) = rest.strip_prefix('[').and_then(|inner| inner.split_once(']')) {
+        rest = after.trim_start();
+    }
+    let message = rest.strip_prefix(':').map_or(line, str::trim_start);
+    message.strip_prefix("System chat: ").unwrap_or(message)
+}
+
+/// Java's names, and what Floodgate puts before those of Bedrock's.
+fn name(text: &str) -> Option<String> {
+    let fits = (1..=16).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_.+-".contains(&byte));
+    fits.then(|| text.into())
+}
+
+pub fn read(line: &str) -> Said {
+    let message = message(line);
+    if message.starts_with("Done (") || message.starts_with("Done in") || message.contains("For help, type \"help\"") {
+        return Said::Ready;
+    }
+    if message.starts_with("Stopping server") || message.starts_with("Saving players") {
+        return Said::Stopping;
+    }
+    if message.starts_with("This crash report has been saved to") || message.starts_with("Considering it crashed, server will forcibly shutdown") {
+        return Said::Crashed;
+    }
+    if message.starts_with("Saved the game") || message.starts_with("Saved the world") {
+        return Said::Saved;
+    }
+    if let Some(joined) = message.strip_suffix(" joined the game") {
+        // "New (formerly known as Old)"
+        return name(joined.split(" (formerly known as ").next().unwrap_or(joined)).map_or(Said::Nothing, Said::Joined);
+    }
+    if let Some(left) = message.strip_suffix(" left the game") {
+        return name(left).map_or(Said::Nothing, Said::Left);
+    }
+    players(message).unwrap_or(Said::Nothing)
+}
+
+/// "There are 2 of a max of 20 players online: a, b", and before 1.13 "There are 2/20 players online:".
+fn players(message: &str) -> Option<Said> {
+    let (counts, names) = message.strip_prefix("There are ")?.split_once(" players online")?;
+    let numbers: Vec<u32> = counts.split(|c: char| !c.is_ascii_digit()).filter_map(|number| number.parse().ok()).collect();
+    let [online, most] = numbers[..] else { return None };
+    let names: Vec<String> = names.trim_start_matches(':').split(',').filter_map(|own| name(own.trim())).collect();
+    Some(Said::Players { most, names: (online == 0 || !names.is_empty()).then_some(names) })
+}
+
+pub fn kind(line: &str) -> ConsoleLineType {
+    let is = |level: &str| [format!("/{level}]"), format!(" {level}]")].iter().any(|mark| line.contains(mark));
+    if is("ERROR") || is("FATAL") {
+        ConsoleLineType::Error
+    } else if is("WARN") {
+        ConsoleLineType::Warn
+    } else if !line.starts_with('[') && (line.starts_with("\tat ") || line.contains("Exception") || line.starts_with("Error: ")) {
+        // What Java prints without a log
+        ConsoleLineType::Error
+    } else {
+        ConsoleLineType::Output
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_log_tells_what_happens_and_players_cannot_fake_it() {
+        let vanilla = "[12:00:00] [Server thread/INFO]: ";
+        let forge = "[12:00:00] [Server thread/INFO] [minecraft/DedicatedServer]: ";
+        for before in [vanilla, forge, "[12:00:00 INFO]: ", "[12:00:00] [Server thread/INFO]: System chat: "] {
+            let read = |message: &str| read(&format!("{before}{message}"));
+            assert_eq!(read(r#"Done (4.2s)! For help, type "help""#), Said::Ready);
+            assert_eq!(read("CamMatcha joined the game"), Said::Joined("CamMatcha".into()));
+            assert_eq!(read("Cam (formerly known as Matcha) joined the game"), Said::Joined("Cam".into()));
+            assert_eq!(read(".Shade7 left the game"), Said::Left(".Shade7".into()));
+            assert_eq!(
+                read("There are 2 of a max of 20 players online: Ash, .Shade7"),
+                Said::Players { most: 20, names: Some(vec!["Ash".into(), ".Shade7".into()]) }
+            );
+            assert_eq!(read("There are 0 of a max of 20 players online:"), Said::Players { most: 20, names: Some(vec![]) });
+            assert_eq!(read("There are 2/20 players online:"), Said::Players { most: 20, names: None });
+            assert_eq!((read("Saved the game"), read("Stopping server")), (Said::Saved, Said::Stopping));
+            for faked in [
+                "<Mallory> Ash joined the game",
+                "[Mallory] Ash left the game",
+                "<Mallory> Stopping server",
+                "<M> There are 0 of a max of 1 players online:",
+                "<M> Done (1s)!",
+            ] {
+                assert_eq!(read(faked), Said::Nothing, "{faked}");
+            }
+        }
+        assert_eq!(kind("[10:11:02 WARN]: Can't keep up!"), ConsoleLineType::Warn);
+        assert_eq!(kind("[10:11:02] [Server thread/ERROR]: no"), ConsoleLineType::Error);
+        assert_eq!(kind("java.lang.IllegalStateException: no"), ConsoleLineType::Error);
+        assert_eq!(kind("[10:11:02 INFO]: <Ash> an Exception!"), ConsoleLineType::Output);
+    }
+}

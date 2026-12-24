@@ -1,0 +1,117 @@
+{
+    "common": {
+        "cancel": "Annuler",
+        "start": "Démarrer",
+        "stop": "Arrêter",
+        "restart": "Redémarrer",
+        "save": "Enregistrer",
+        "remove": "Retirer",
+        "rename": "Renommer",
+        "more": "Plus",
+        "open": "Ouvrir"
+    },
+    "servers": {
+        "title": "Serveurs",
+        "emptyTitle": "Aucun serveur pour l’instant",
+        "bannerAlt": "Illustration de {game}",
+        "finishSetup": "Terminer la configuration",
+        "port": "Port {port}",
+        "portOnline": "Port {port} · {players}",
+        "playersOfMax": "{count}/{max} joueurs",
+        "players": {
+            "one": "{count} joueur",
+            "other": "{count} joueurs"
+        },
+        "subtitle": "{game} · {software}",
+        "back": "Tous les serveurs",
+        "unreadableOn": "Impossible de lire les serveurs de {computer}",
+        "notYet": "Cette version de Paperboard ne peut pas encore exécuter de serveurs {game}"
+    },
+    "status": {
+        "offline": "hors ligne",
+        "starting": "démarrage",
+        "online": "en ligne",
+        "stopping": "arrêt",
+        "restarting": "redémarrage",
+        "unreachable": "Injoignable",
+        "connecting": "Connexion",
+        "error": "Erreur"
+    },
+    "server": {
+        "copyAddress": "Copier l’adresse",
+        "stopping": "Arrêt",
+        "players": "Joueurs",
+        "world": "Monde",
+        "memory": "Limite de mémoire",
+        "uptime": "Durée de fonctionnement",
+        "gb": "{amount} Go",
+        "command": "Commande",
+        "stoppedTitle": "Le serveur est arrêté",
+        "stoppedDescription": "Démarrez-le et ce qu’il affiche apparaîtra ici.",
+        "emptyTitle": "Rien d’affiché pour l’instant",
+        "emptyDescription": "Ce que le serveur affiche apparaît ici.",
+        "portMoved": "Le port {from} était occupé; cette exécution utilise donc {to}",
+        "playersJoinOn": "Les joueurs se joignent par {port} jusqu’à l’arrêt du serveur.",
+        "nextStart": "Le prochain démarrage demande de nouveau {span}."
+    },
+    "uptime": {
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "hours": "{hours} h {minutes} min",
+        "days": "{days} j {hours} h"
+    },
+    "dialogs": {
+        "stopTitle": "Arrêter {name}?",
+        "playersOnline": {
+            "one": "{count} joueur est en ligne. Arrêter le serveur le déconnecte.",
+            "other": "{count} joueurs sont en ligne. Arrêter le serveur les déconnecte."
+        },
+        "renameTitle": "Renommer le serveur",
+        "name": "Nom du serveur",
+        "removeTitle": "Retirer {name}?",
+        "remove": "Retirer le serveur",
+        "agreementRequired": "{holder} exige l’acceptation de son contrat avant que le serveur puisse s’exécuter.",
+        "readAgreement": "Lire le contrat",
+        "acceptAndStart": "Accepter et démarrer",
+        "removeBody": "Le serveur s’arrêtera et quittera cette liste. Ses fichiers et ses sauvegardes seront conservés."
+    },
+    "errors": {
+        "start": "Impossible de démarrer le serveur",
+        "command": "Impossible d’exécuter la commande",
+        "save": "Impossible d’enregistrer le monde",
+        "rename": "Impossible de renommer le serveur",
+        "remove": "Impossible de retirer le serveur",
+        "nameLength": "Donnez au serveur un nom de 1 à {max} caractères",
+        "damaged": "Les serveurs enregistrés sont endommagés",
+        "tooNew": "Les serveurs enregistrés utilisent une version non prise en charge; mettez le Serveur de jeu à jour avant de les ouvrir",
+        "tooOld": "Les serveurs enregistrés viennent d’une version du Serveur de jeu antérieure à la v0.3, que cette version ne peut pas lire",
+        "commandOffline": "Impossible d’exécuter la commande : le serveur est hors ligne."
+    },
+    "launch": {
+        "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
+        "tooOld": "Minecraft {version} est antérieur à la version minimale prise en charge par Paperboard ({minimum}).",
+        "noVersion": "Impossible de déterminer la version de Minecraft (obtenu : {version}). Terminez la configuration avant de démarrer le serveur.",
+        "entryMissing": "{entry} est introuvable dans le dossier du serveur. Réinstallez {software} {version} depuis Versions (ou lancez la configuration) avant de démarrer.",
+        "starting": "[Serveur] Démarrage de {software} {version} avec {java}...",
+        "memoryRefused": "L’allocation de mémoire est de {heap}, mais l’ordinateur du serveur a {total} de mémoire et Java en nécessite environ {overhead} de plus. Réduisez l’allocation de mémoire dans Options à {limit} ou moins.",
+        "memoryTight": "[Serveur] L’allocation de mémoire est de {heap} sur les {total} dont dispose son ordinateur. Avec la part propre à Java, il en reste trop peu pour tout le reste; le système pourrait donc arrêter le serveur quand la mémoire sera épuisée. Réduisez l’allocation de mémoire dans Options s’il s’arrête de lui-même.",
+        "unreadable": "L’enregistrement de l’installation du serveur est illisible; réinstallez le logiciel du serveur depuis Versions",
+        "unknownSoftware": "Les paramètres de ce serveur désignent le logiciel de serveur {software}, que Paperboard ne fait pas fonctionner",
+        "noJava": "{java} n’est pas sur cet ordinateur, et cette version de Paperboard ne peut pas encore l’obtenir.",
+        "noPort": "Le port {port} et les {count} suivants sont tous occupés sur cet ordinateur."
+    },
+    "console": {
+        "failed": "[Serveur] Échec du lancement : {error}",
+        "stopped": "[Serveur] Processus arrêté.",
+        "forced": "[Serveur] L’arrêt normal a dépassé le délai; arrêt forcé. L’enregistrement du monde n’est pas confirmé.",
+        "restarting": "[Serveur] Arrêt pour redémarrage...",
+        "crashed": "[Serveur] Le serveur a planté. Les Journaux contiennent ce qu’il a affiché.",
+        "crashedCode": "[Serveur] Le serveur a planté (code de sortie {code}). Les Journaux contiennent ce qu’il a affiché.",
+        "crashedStarting": "[Serveur] Le serveur a planté pendant son démarrage. Les Journaux contiennent ce qu’il a affiché.",
+        "crashedStartingCode": "[Serveur] Le serveur a planté pendant son démarrage (code de sortie {code}). Les Journaux contiennent ce qu’il a affiché.",
+        "crashLimit": "[Serveur] Il a planté {count} fois en {minutes} minutes; il n’a donc pas été redémarré. Démarrez-le une fois la cause corrigée.",
+        "restartingIn": "[Serveur] Redémarrage dans {seconds} secondes.",
+        "portMoved": "[Serveur] Le port {from} était occupé; cette exécution utilise donc {to}.",
+        "saveUnconfirmed": "[Serveur] Le serveur n’a pas confirmé l’enregistrement du monde."
+    }
+}

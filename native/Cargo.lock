@@ -2120,6 +2120,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "gameserver"
+version = "0.6.0-exp"
+dependencies = [
+ "anyhow",
+ "paper",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tempfile",
+ "testkit",
+ "tokio",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4358,6 +4372,7 @@ version = "0.6.0-exp"
 dependencies = [
  "alacritty_terminal",
  "gpui",
+ "image",
  "paper",
  "serde",
  "serde_json",
