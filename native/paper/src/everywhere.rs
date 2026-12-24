@@ -195,6 +195,8 @@ pub struct Everywhere<S: State, C, A> {
     /// By line.
     callers: HashMap<u64, Caller<S::Look>>,
     last_stream: u32,
+    /// What windows here wanted that wasn't done.
+    undone: Vec<(u64, A)>,
     /// The language of whoever opened something here last.
     pub lang: String,
     /// The panel's own.
@@ -213,6 +215,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
             looks: HashMap::new(),
             callers: HashMap::new(),
             last_stream: 0,
+            undone: Vec::new(),
             lang: "en".into(),
             name,
             words,
@@ -287,28 +290,38 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 computer.asked.insert(computer.last, asked);
                 panel.tell(line, &Say::<S, C>::Do { ask: computer.last, change });
             }
-            _ => self.refuse(panel, place, &asked),
+            _ => self.refuse(panel, place, asked),
         }
         None
     }
 
     /// How something went that the panel was to do here. How things are now has to be said first.
     /// Returns what's next in the window that wanted it, if that's one of this computer's.
-    pub fn did(&self, panel: &Panel, asker: Asker<A>, error: Option<String>) -> Option<(u64, A)> {
+    pub fn did(&mut self, panel: &Panel, asker: Asker<A>, error: Option<String>) -> Option<(u64, A)> {
         match (asker, error) {
             (Asker::Window(asked), None) => return Some((asked.view, asked.then)),
-            (Asker::Window(asked), Some(error)) => self.toast(panel, asked.view, asked.title, error),
+            (Asker::Window(asked), Some(error)) => {
+                self.toast(panel, asked.view, asked.title, error);
+                self.undone.push((asked.view, asked.then));
+            }
             (Asker::Computer { line, ask }, error) => panel.tell(line, &Say::<S, C>::Did { ask, error }),
         }
         None
     }
 
     /// The computer that would do it is away.
-    fn refuse(&self, panel: &Panel, place: usize, asked: &Asked<A>) {
+    fn refuse(&mut self, panel: &Panel, place: usize, asked: Asked<A>) {
         let lang = self.windows.get(&asked.view).unwrap_or(&self.lang);
         if let Some((title, message)) = self.computers[place].why_not(lang, self.name) {
             self.toast(panel, asked.view, asked.title, [title, message].join(". "));
         }
+        self.undone.push((asked.view, asked.then));
+    }
+
+    /// What windows wanted that wasn't done since this was last asked, for what they'd have done
+    /// next. They've been told why.
+    pub fn undone(&mut self) -> Vec<(u64, A)> {
+        mem::take(&mut self.undone)
     }
 
     /// Tells a window that something couldn't be done. `title` is the key of its words.
@@ -332,6 +345,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 self.unwatch(panel, view);
                 self.windows.remove(&view);
                 self.looks.remove(&view);
+                self.undone.retain(|(own, _)| *own != view);
                 self.tell_looks(panel);
                 if self.windows.is_empty() {
                     self.computers[1..].iter_mut().for_each(|other| other.leave(panel));
@@ -360,7 +374,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 let Some(place) = self.computers.iter().position(|other| other.line == Some(line)) else { return News::Nothing };
                 let other = &mut self.computers[place];
                 (other.open, other.away) = (false, Some(Away::Lost(why)));
-                mem::take(&mut other.asked).into_values().for_each(|asked| self.refuse(panel, place, &asked));
+                mem::take(&mut other.asked).into_values().for_each(|asked| self.refuse(panel, place, asked));
                 News::Changed
             }
             Event::Heard { line, message } => match serde_json::from_value(message) {
