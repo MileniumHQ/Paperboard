@@ -322,7 +322,11 @@ impl Folder {
         if is_folder {
             for entry in fs::read_dir(full).map_err(|error| Problem::from(error).of(path))? {
                 let entry = entry?;
-                let Some(name) = entry.file_name().to_str().map(String::from).filter(|name| !is_hidden(name)) else { continue };
+                // Without it, a move would lose it
+                let name = entry.file_name().into_string().map_err(|name| Problem::new("unreadableName").of(name.to_string_lossy()))?;
+                if is_hidden(&name) {
+                    continue;
+                }
                 self.walk(&entry.path(), &join(path, &name), &entry.metadata()?, see)?;
             }
         }

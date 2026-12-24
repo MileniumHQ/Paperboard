@@ -26,7 +26,7 @@ use paper::{
     panel::{Event, Panel},
     store, strings,
 };
-use serde::de::DeserializeOwned;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -93,6 +93,9 @@ async fn run() -> std::io::Result<()> {
             }
         }
         drive.settle();
+        // A move that was wanted here isn't done before the other computer let go of it
+        let busy = !drive.asked.is_empty();
+        drive.all.is_busy(&mut drive.panel, busy);
     }
 }
 
@@ -282,7 +285,7 @@ impl Drive {
             Act::Undo => {
                 if let Some(Back { computer, to }) = window.done.pop() {
                     for to in to {
-                        self.change(view, &computer, "failed.undo", to, Then::Back);
+                        self.change(view, &computer, "failed.undo", to.clone(), Then::Back { computer: computer.clone(), to });
                     }
                 }
             }
@@ -431,13 +434,56 @@ impl Drive {
         self.own.apply(change, &self.all.computers()[0].info.id, self.last_ticket);
     }
 
-    fn undone(&self, view: u64, then: Then) {
-        if let Then::Uploaded { offer } = then {
-            self.panel.say(view, &ViewMessage::Taken { offer });
+    fn undone(&mut self, view: u64, then: Then) {
+        match then {
+            Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer }),
+            // The originals are still there, so it's a copy
+            Then::Left { computer, to: To::Bring { place, .. }, paths, back: true } => {
+                if let Some(window) = self.windows.get_mut(&view) {
+                    window.keep(Back { computer, to: vec![To::Trash { place, paths }] });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// What was brought to a computer is there. Returns false if another one has to let go of it first.
+    fn is_here(&mut self, view: u64, computer: &str, to: &To, brought: &Brought, back: bool) -> bool {
+        let Brought::Here { paths, was: Some(was) } = brought else { return true };
+        let To::Bring { what: What::Files { computer: from, place, paths: were, .. }, .. } = to else { return true };
+        let then = Then::Left { computer: computer.into(), to: to.clone(), paths: paths.clone(), back };
+        self.change(view, from, "failed.leave", To::Leave { place: place.clone(), paths: were.clone(), was: was.clone() }, then);
+        false
+    }
+
+    /// They have a star where they are now, if they had one where they came from.
+    fn star(&mut self, view: u64, computer: &str, to: &To, paths: &[String], starred: &[String]) {
+        let To::Bring { place, what: What::Files { paths: were, .. }, .. } = to else { return };
+        let moved = outermost(were).into_iter().zip(paths);
+        let now = |own: &String| {
+            moved
+                .clone()
+                .find_map(|(was, now)| own.strip_prefix(was).filter(|rest| rest.is_empty() || rest.starts_with('/')).map(|rest| format!("{now}{rest}")))
+        };
+        let paths: Vec<_> = starred.iter().filter_map(now).collect();
+        if !paths.is_empty() {
+            self.change(view, computer, "failed.star", To::Star { place: place.clone(), paths, on: true }, Then::Nothing);
         }
     }
 
     fn done(&mut self, view: u64, then: Then, said: Value) {
+        // These go on without the window
+        match &then {
+            Then::Brought { computer, to } | Then::Back { computer, to } => {
+                if let Ok(brought) = Brought::deserialize(&said)
+                    && !self.is_here(view, computer, to, &brought, matches!(then, Then::Brought { .. }))
+                {
+                    return;
+                }
+            }
+            Then::Left { computer, to, paths, .. } => self.star(view, computer, to, paths, &read::<Vec<String>>(said.clone())),
+            _ => {}
+        }
         let Some(window) = self.windows.get_mut(&view) else { return };
         match then {
             Then::Nothing => {}
@@ -445,7 +491,7 @@ impl Drive {
             Then::Made { place } => {
                 let path: String = read(said);
                 let (computer, id) = place_of(&place);
-                window.keep(computer, vec![To::Trash { place: id.into(), paths: vec![path.clone()] }]);
+                window.keep(Back { computer: computer.into(), to: vec![To::Trash { place: id.into(), paths: vec![path.clone()] }] });
                 if window.liking.place == place {
                     (window.chosen, window.renaming) = (vec![path], true);
                 }
@@ -453,12 +499,12 @@ impl Drive {
             Then::Renamed { place, was } => {
                 let path: String = read(said);
                 let (computer, id) = place_of(&place);
-                window.keep(computer, vec![To::Rename { place: id.into(), path: path.clone(), name: was }]);
+                window.keep(Back { computer: computer.into(), to: vec![To::Rename { place: id.into(), path: path.clone(), name: was }] });
                 if window.liking.place == place {
                     (window.chosen, window.renaming) = (vec![path], false);
                 }
             }
-            Then::Back => {
+            Then::Back { .. } => {
                 // Nothing deletes for good by taking something back
                 if let Some(why) = said["cannot"].as_str() {
                     self.all.toast(&self.panel, view, "failed.undo", why.into());
@@ -485,12 +531,17 @@ impl Drive {
                 Some(why) => window.dialogs.push_back(Dialog::Delete { place, paths, why: why.into() }),
                 None => {
                     let (computer, id) = place_of(&place);
-                    window.keep(computer, vec![To::PutBack { place: id.into(), ids: read(said) }]);
+                    window.keep(Back { computer: computer.into(), to: vec![To::PutBack { place: id.into(), ids: read(said) }] });
                 }
             },
+            Then::Left { computer, to, paths, back: can } => {
+                if can {
+                    window.keep(back(computer, to, paths));
+                }
+            }
             Then::Brought { computer, to } => match serde_json::from_value(said) {
                 Ok(Brought::Taken(names)) => window.dialogs.push_back(Dialog::Taken { computer, to, names }),
-                Ok(Brought::Here(paths)) => window.keep(&computer, back(to, paths)),
+                Ok(Brought::Here { paths, .. }) => window.keep(back(computer, to, paths)),
                 Ok(Brought::Not) => {}
                 Err(error) => eprintln!("not how bringing files goes: {error}"),
             },
@@ -498,19 +549,18 @@ impl Drive {
     }
 }
 
-/// What takes back that these were brought somewhere.
-fn back(to: To, paths: Vec<String>) -> Vec<To> {
-    let To::Bring { place, what, .. } = to else { return Vec::new() };
-    match what {
-        What::Files { computer, place: from, paths: were, keep: false } => {
-            // Each goes to the folder it was in
-            let mut folders: HashMap<String, Vec<String>> = HashMap::new();
-            outermost(&were).into_iter().zip(paths).for_each(|(was, path)| folders.entry(split(was).0.into()).or_default().push(path));
-            let what = |paths| What::Files { computer: computer.clone(), place: place.clone(), paths, keep: false };
-            folders.into_iter().map(|(folder, paths)| To::Bring { place: from.clone(), folder, what: what(paths), taken: Some(Taken::Both) }).collect()
-        }
-        _ => vec![To::Trash { place, paths }],
-    }
+/// What takes back that these were brought to a computer.
+fn back(computer: String, to: To, paths: Vec<String>) -> Back {
+    let To::Bring { place, what, .. } = to else { return Back { computer, to: Vec::new() } };
+    let What::Files { computer: from, place: was_in, paths: were, keep: false } = what else {
+        return Back { computer, to: vec![To::Trash { place, paths }] };
+    };
+    // Each goes to the folder it was in
+    let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    outermost(&were).into_iter().zip(paths).for_each(|(was, path)| folders.entry(split(was).0.into()).or_default().push(path));
+    let what = |paths| What::Files { computer: computer.clone(), place: place.clone(), paths, keep: false };
+    let to = folders.into_iter().map(|(folder, paths)| To::Bring { place: was_in.clone(), folder, what: what(paths), taken: Some(Taken::Both) });
+    Back { to: to.collect(), computer: from }
 }
 
 /// A view says one file, or all that are chosen.

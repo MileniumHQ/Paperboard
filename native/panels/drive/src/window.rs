@@ -123,8 +123,18 @@ pub enum Then {
         place: String,
         was: String,
     },
-    /// Something was taken back.
-    Back,
+    /// Something was taken back, on this computer.
+    Back {
+        computer: String,
+        to: To,
+    },
+    /// The other computer let go of what was moved here from it. `back` takes the move back.
+    Left {
+        computer: String,
+        to: To,
+        paths: Vec<String>,
+        back: bool,
+    },
     /// These went to the trash, by the answer.
     Trashed {
         place: String,
@@ -270,11 +280,11 @@ impl Window {
     }
 
     /// Keeps how to take back what was just done.
-    pub fn keep(&mut self, computer: &str, to: Vec<To>) {
+    pub fn keep(&mut self, back: Back) {
         if self.done.len() == KEPT {
             self.done.remove(0);
         }
-        self.done.push(Back { computer: computer.into(), to });
+        self.done.push(back);
     }
 
     /// What's shown.

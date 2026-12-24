@@ -30,7 +30,7 @@ use crate::{
     host,
     kept::{Entry, Kept, follows},
     listing::listing,
-    moving::{Bring, From, Going},
+    moving::{self, Bring, From, Going},
     problem::{Problem, Result},
     small::{self, Small},
     words::{self, Brought, Change, Effect, HOST, Job, Kind, LIST, OWN, Place, Pulled, RECENT, SEARCH, SMALL, STARRED, State, TREE, To, What, ZIP},
@@ -63,7 +63,7 @@ pub enum News {
 
 pub enum JobNews {
     Going,
-    Ended(Result<Vec<String>, Why>),
+    Ended(Result<Brought, Why>),
 }
 
 /// How a place is now. Its folder is `None` when it isn't there.
@@ -457,6 +457,15 @@ impl Own {
                     Ok(Value::Null)
                 }),
             ),
+            To::Leave { place, paths, was } => work(
+                &place.clone(),
+                Box::new(move |own| {
+                    let starred = stars.under(&place, &paths)?;
+                    moving::leave(own, &paths, &was)?;
+                    follows(stars.deleted(&place, &paths));
+                    Ok(json!(starred))
+                }),
+            ),
             To::Opened { place, path } => {
                 // It's open either way
                 if let Err(why) = self.recent.opened(&place, &[path]) {
@@ -513,7 +522,7 @@ impl Own {
                 let source = if let What::Files { place, .. } = &what { Some(place.clone()) } else { None };
                 let (from, keep) = match what {
                     What::Files { computer, place, paths, keep } if computer == own => (From::Here { place: self.place(&place)?, paths }, keep),
-                    What::Files { computer, place, paths, .. } => (From::There { computer, place, paths }, true),
+                    What::Files { computer, place, paths, keep } => (From::There { computer, place, paths }, keep),
                     What::Offered { computer, view, offered } => (From::Window { computer, view, offered }, true),
                 };
                 let names = from.names();
@@ -618,14 +627,15 @@ impl Own {
                 // One that was stopped has been answered
                 let at = self.jobs.iter().position(|own| own.shown.id == id)?;
                 let (ticket, brought) = match went {
-                    Ok(paths) => {
+                    Ok(brought) => {
                         let job = self.jobs.remove(at);
                         if job.shown.effect == Effect::Upload
-                            && let Err(why) = self.recent.opened(&job.shown.place, &paths)
+                            && let Brought::Here { paths, .. } = &brought
+                            && let Err(why) = self.recent.opened(&job.shown.place, paths)
                         {
                             eprintln!("what came in isn't among the recent files: {}", why.say("en"));
                         }
-                        (job.ticket, Brought::Here(paths))
+                        (job.ticket, brought)
                     }
                     Err(why) => {
                         self.jobs[at].shown.failed = Some(why);

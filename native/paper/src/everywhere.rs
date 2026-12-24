@@ -218,6 +218,7 @@ pub struct Everywhere<S: State, C, A> {
     last_stream: u32,
     /// What windows here wanted that wasn't done.
     undone: Vec<(u64, A)>,
+    busy: bool,
     /// The language of whoever opened something here last.
     pub lang: String,
     /// The panel's own.
@@ -238,11 +239,27 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
             files: Files::default(),
             last_stream: 0,
             undone: Vec::new(),
+            busy: false,
             lang: "en".into(),
             name,
             words,
             said: std::marker::PhantomData,
         }
+    }
+
+    /// Whether something under way needs the others, also when every window is closed.
+    pub fn is_busy(&mut self, panel: &mut Panel, busy: bool) {
+        self.busy = busy;
+        self.rest(panel);
+    }
+
+    /// Lets go of the others once nothing needs them.
+    fn rest(&mut self, panel: &mut Panel) {
+        if self.busy || !self.windows.is_empty() || self.computers.iter().any(|own| !own.asked.is_empty()) {
+            return;
+        }
+        let needed: HashSet<_> = self.files.needed().collect();
+        self.computers[1..].iter_mut().filter(|other| !needed.contains(other.info.id.as_str())).for_each(|other| other.leave(panel));
     }
 
     /// This one first.
@@ -437,10 +454,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 self.tell_looks(panel);
                 self.files.gone(panel.sender(), view);
                 self.begin_files(panel);
-                if self.windows.is_empty() {
-                    let needed: HashSet<_> = self.files.needed().collect();
-                    self.computers[1..].iter_mut().filter(|other| !needed.contains(other.info.id.as_str())).for_each(|other| other.leave(panel));
-                }
+                self.rest(panel);
                 News::Event(event)
             }
             Event::Computers => {

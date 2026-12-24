@@ -16,6 +16,7 @@ jiff = "0.2"
 notify = "8"
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 unicode-normalization = "0.1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "jiff-02"] }

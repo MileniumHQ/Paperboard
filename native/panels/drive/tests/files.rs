@@ -279,3 +279,70 @@ async fn files_are_found_starred_and_opened_on_every_computer() {
     again.open();
     finds(&mut again, "starred", [&[], &["drive/Away/beach two.txt"]]).await;
 }
+
+#[tokio::test]
+async fn files_move_to_another_computer_once_all_of_them_are_there() {
+    let (a, b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
+    let (mut at_a, mut at_b) = (a.window().await, b.window().await);
+    fs::create_dir_all(root(&b).join("Trip/Empty")).unwrap();
+    fs::write(root(&b).join("Trip/one"), "1").unwrap();
+    fs::write(root(&b).join("two"), "2").unwrap();
+    pair(&mut at_a, &mut at_b, &b).await;
+    at_a.open();
+    go_to(&mut at_a, 1).await;
+    let on_b = follow(&mut at_a);
+    lists(&mut at_a, on_b, &["Trip", "two"]).await;
+    let star = |own: &Value| own["tag"] == json!("starred") && own["untagged"] == json!(true);
+    let inside = FileRef { path: "Trip/one".into(), ..file(&at_a, "Trip/one") };
+    at_a.act("PaperContextMenuItem", star, "onClick", json!([inside]));
+    act(&at_a, "onCut", [&FileRef { kind: FileKind::Folder, ..file(&at_a, "Trip") }, &file(&at_a, "two")]);
+    go_to(&mut at_a, 0).await;
+    let on_a = follow(&mut at_a);
+    act(&at_a, "onPaste", Value::Null);
+    lists(&mut at_a, on_a, &["Trip", "two"]).await;
+    lists(&mut at_a, on_b, &[]).await;
+    assert_eq!((content(root(&a).join("Trip/one")), content(root(&a).join("two"))), (b"1".to_vec(), b"2".to_vec()));
+    assert!(root(&a).join("Trip/Empty").is_dir());
+    let show = |window: &Window| window.act("PaperList", |list| list["key"] == json!("places"), "onValueChange", json!("starred"));
+    show(&at_a);
+    finds(&mut at_a, "starred", [&["drive/Trip/one"], &[]]).await;
+
+    // Taking it back is a move too
+    go_to(&mut at_a, 0).await;
+    act(&at_a, "onUndo", Value::Null);
+    lists(&mut at_a, on_b, &["Trip", "two"]).await;
+    lists(&mut at_a, on_a, &[]).await;
+    show(&at_a);
+    finds(&mut at_a, "starred", [&[], &["drive/Trip/one"]]).await;
+
+    // What changes while it's on its way isn't lost.
+    go_to(&mut at_a, 1).await;
+    let large = vec![7; 60_000_000];
+    fs::write(root(&b).join("two"), &large).unwrap();
+    act(&at_a, "onCut", [&FileRef { kind: FileKind::Folder, ..file(&at_a, "Trip") }, &file(&at_a, "two")]);
+    go_to(&mut at_a, 0).await;
+    act(&at_a, "onPaste", Value::Null);
+    shows(&mut at_a, "PaperProgress").await;
+    fs::write(root(&b).join("Trip/new"), "new").unwrap();
+    at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("changed"))).await;
+    lists(&mut at_a, on_a, &["Trip", "two"]).await;
+    lists(&mut at_a, on_b, &["Trip", "two"]).await;
+    assert_eq!(content(root(&b).join("Trip/new")), b"new");
+    assert!(content(root(&b).join("two")) == large);
+    // Here it was a copy then
+    act(&at_a, "onUndo", Value::Null);
+    lists(&mut at_a, on_a, &[]).await;
+
+    // It's done without the window as well
+    go_to(&mut at_a, 1).await;
+    act(&at_a, "onCut", [&file(&at_a, "two")]);
+    go_to(&mut at_a, 0).await;
+    act(&at_a, "onPaste", Value::Null);
+    shows(&mut at_a, "PaperProgress").await;
+    drop(at_a);
+    at_b.open();
+    go_to(&mut at_b, 0).await;
+    let on_b = follow(&mut at_b);
+    lists(&mut at_b, on_b, &["Trip"]).await;
+    assert!(content(root(&a).join("two")) == large);
+}

@@ -18,6 +18,7 @@ use paper::{
     everywhere::{key, offered},
     files::{Fetcher, Why},
 };
+use sha2::{Digest, Sha256};
 use tokio::{
     io::AsyncWriteExt,
     task::{JoinSet, spawn_blocking},
@@ -27,7 +28,7 @@ use crate::{
     WORDS,
     folder::{Arrival, Folder, Piece, PieceKind, Taken, join, modified, outermost, split},
     problem::{Problem, Result},
-    words::{FILE, TREE},
+    words::{Brought, FILE, TREE},
 };
 
 /// How many files are on their way at once from elsewhere. Small ones wait mostly for an answer.
@@ -132,8 +133,8 @@ struct Planned {
 }
 
 impl Bring {
-    /// Returns where all of it is.
-    pub async fn run(self) -> Result<Vec<String>, Why> {
+    /// Returns where all of it is, and what it was if it's to go from another computer now.
+    pub async fn run(self) -> Result<Brought, Why> {
         let say = |why: Problem| why.say(&self.lang);
         let (into, folder) = (self.into.clone(), self.folder.clone());
         let mut arrival = blocking(move || into.receive(&folder)).await.map_err(say)?;
@@ -142,11 +143,14 @@ impl Bring {
             let moved = self.moved.clone();
             let went = blocking(move || rename(&place, &paths, &into, &mut arrival, taken, &moved).map(|went| (went, arrival))).await.map_err(say)?;
             match went {
-                (Some(landed), _) => return Ok(landed),
+                (Some(paths), _) => return Ok(Brought::Here { paths, was: None }),
                 (None, back) => arrival = back,
             }
         }
         let plan = self.plan().await?;
+        if let Some(own) = plan.iter().find(|own| cfg!(not(unix)) && !self.keep && matches!(own.piece.kind, PieceKind::Link(_))) {
+            return Err(say(Problem::new("noLinks").of(split(&own.piece.path).1)));
+        }
         let total = plan.iter().map(|own| own.piece.size).sum();
         self.going.total.store(total, Relaxed);
         if !self.into.has_room(total).map_err(say)? {
@@ -162,20 +166,17 @@ impl Bring {
             From::Here { paths, .. } => paths.clone(),
             _ => Vec::new(),
         };
+        let from_there = !self.keep && matches!(self.from, From::There { .. });
         blocking(move || {
             let tops = plan.iter().filter(|own| !own.piece.path.contains('/'));
             let landed = tops.map(|own| arrival.land(&into, &arrival.hidden.join(own.of.to_string()).join(&own.piece.path), &own.piece.path, taken));
             let landed = landed.collect::<Result<Vec<_>>>()?;
+            let was = known_by(plan.into_iter().map(|own| (own.of, own.piece)).collect());
             if let Some(from) = from {
-                // One that changed meanwhile stays where it was
-                let was: Vec<_> = plan.iter().map(|own| (own.of, own.piece.clone())).collect();
-                if pieces(&from, &paths)? != was {
-                    return Err(Problem::new("changed"));
-                }
-                from.delete(&paths)?;
+                leave(&from, &paths, &was)?;
                 outermost(&paths).into_iter().zip(&landed).for_each(|(was, to)| moved(was, to));
             }
-            Ok(landed)
+            Ok(Brought::Here { paths: landed, was: from_there.then_some(was) })
         })
         .await
         .map_err(|why| why.say(&lang))
@@ -274,6 +275,21 @@ fn pieces(place: &Folder, paths: &[String]) -> Result<Vec<(usize, Piece)>> {
         })?;
     }
     Ok(found)
+}
+
+/// Something that's only the same for all of these, as they are.
+fn known_by(mut all: Vec<(usize, Piece)>) -> String {
+    all.sort_by(|a, b| (a.0, &a.1.path).cmp(&(b.0, &b.1.path)));
+    let hash = Sha256::digest(serde_json::to_vec(&all).expect("a piece is JSON"));
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Deletes the originals of a copy. If one changed meanwhile, they all stay where they are.
+pub fn leave(place: &Folder, paths: &[String], was: &str) -> Result<()> {
+    if known_by(pieces(place, paths)?) != was {
+        return Err(Problem::new("changed"));
+    }
+    place.delete(paths)
 }
 
 /// Moves by name alone, which is at once. `None` when they're on another disk.

@@ -162,6 +162,13 @@ pub enum To {
         paths: Vec<String>,
         on: bool,
     },
+    /// These were copied to another computer, where they're to be alone. They go if they're still as they were
+    /// then, by `was`. Answers with those that had a star.
+    Leave {
+        place: String,
+        paths: Vec<String>,
+        was: String,
+    },
     /// Stops one, or lets go of one that failed.
     End {
         job: u64,
@@ -196,8 +203,8 @@ pub enum What {
 pub enum Brought {
     /// These names are, and nobody said what to do then. Nothing was brought.
     Taken(Vec<String>),
-    /// Where they are now.
-    Here(Vec<String>),
+    /// Where they are now, and what they were when they came from another computer that is to `Leave` them.
+    Here { paths: Vec<String>, was: Option<String> },
     /// It failed or was stopped, which its job says.
     Not,
 }

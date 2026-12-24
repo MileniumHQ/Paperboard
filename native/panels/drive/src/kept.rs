@@ -142,6 +142,12 @@ impl Kept {
         })
     }
 
+    /// Those that are any of these, or in one.
+    pub fn under(&self, place: &str, paths: &[String]) -> Result<Vec<String>> {
+        let is_in = |own: &Entry| own.trash.is_none() && own.place == place && paths.iter().any(|path| under(&own.path, path).is_some());
+        Ok(self.all()?.into_iter().filter(is_in).map(|own| own.path).collect())
+    }
+
     /// What went by `id` in the trash is here again.
     pub fn put_back(&self, place: &str, id: &str, path: &str) -> Result<()> {
         self.change(|all| {
