@@ -17,11 +17,57 @@
     },
     "files": {
         "up": "Enclosing folder",
-        "saveFailed": "Couldn't save the file"
+        "saveFailed": "Couldn't save the file",
+        "openFailed": "Couldn't open this folder",
+        "tryAgain": "Try again",
+        "empty": "This folder is empty",
+        "name": "Name",
+        "modified": "Modified",
+        "size": "Size",
+        // the column of the folder each file is in
+        "place": "Where",
+        // the column of what kind of file each is
+        "kind": "Kind",
+        "items": {
+            "one": "{count} item",
+            "other": "{count} items"
+        },
+        // under the pointer while files are dragged
+        "more": "{name} and {count} more",
+        // when a file changed; {time} is one of the two below
+        "today": "Today at {time}",
+        "yesterday": "Yesterday at {time}",
+        // {hour24} is the hour of 24, for languages that have no morning and afternoon
+        "morning": "{hour}:{minute} AM",
+        "afternoon": "{hour}:{minute} PM",
+        // this year, and another
+        "date": "{month} {day}",
+        "dateOfYear": "{month} {day}, {year}",
+        "months": {"1": "Jan", "2": "Feb", "3": "Mar", "4": "Apr", "5": "May", "6": "Jun", "7": "Jul", "8": "Aug", "9": "Sep", "10": "Oct", "11": "Nov", "12": "Dec"},
+        "kinds": {
+            "folder": "Folder",
+            "image": "Image",
+            "video": "Video",
+            "audio": "Audio",
+            "pdf": "PDF document",
+            "model": "3D model",
+            "markdown": "Markdown document",
+            "code": "Code",
+            "text": "Text",
+            "document": "Document",
+            "spreadsheet": "Spreadsheet",
+            "presentation": "Presentation",
+            "font": "Font",
+            "archive": "Archive",
+            // {extension} is the file's, such as "ISO"
+            "extension": "{extension} file",
+            "file": "File"
+        }
     },
     "keys": {
         "Delete": "Delete",
-        "Enter": "Enter"
+        "Enter": "Enter",
+        "Shift": "Shift"
     },
     "shortcut": "Ctrl+Shift+{key}",
     "find": {

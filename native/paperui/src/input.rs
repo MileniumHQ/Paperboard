@@ -170,7 +170,11 @@ impl Input {
     }
 
     pub fn select_all(&mut self) {
-        (self.from, self.caret) = (0, self.text.len());
+        self.select(0..self.text.len());
+    }
+
+    pub fn select(&mut self, range: Range<usize>) {
+        (self.from, self.caret) = (range.start, range.end);
     }
 
     fn selection(&self) -> Range<usize> {

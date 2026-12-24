@@ -7,10 +7,16 @@ use std::{
 };
 
 use gpui::{prelude::FluentBuilder, *};
-use paper::{Action, Node, ViewMessage};
+use paper::{Action, FileInfo, FileKind, Node, ViewMessage};
 use serde_json::Value;
 
-use crate::{FONT, FocusNext, FocusPrevious, Picture, Theme, WORDS, console::Console, input::Input, terminal::Terminal};
+use crate::{
+    FONT, FocusNext, FocusPrevious, Picture, Theme, WORDS,
+    console::Console,
+    files::{FileView, Handed, Numbers},
+    input::Input,
+    terminal::Terminal,
+};
 
 /// What a view says to whoever described it.
 #[expect(clippy::large_enum_variant, reason = "it's handed over once and never kept")]
@@ -18,6 +24,13 @@ pub enum Out {
     Say(ViewMessage),
     /// Typed into a terminal.
     Stream(u32, Vec<u8>),
+    /// Has the panel get files from this window, and says so with this action: `FilesOffered`, or
+    /// `FilesPut` when they're for a folder.
+    Offer {
+        on: Action,
+        put: Option<String>,
+        files: Handed,
+    },
 }
 
 pub(crate) type Send = Rc<dyn Fn(Out, &mut App)>;
@@ -31,6 +44,8 @@ pub struct PaperView {
     pub(crate) inputs: HashMap<ElementId, Entity<Input>>,
     pub(crate) terminals: HashMap<u32, Entity<Terminal>>,
     consoles: HashMap<u32, Entity<Console>>,
+    pub(crate) files: HashMap<ElementId, Entity<FileView>>,
+    pub(crate) numbers: Numbers,
     /// By name. `None` for one that was asked for and hasn't come.
     pictures: HashMap<String, Option<Picture>>,
     /// Where each component with a key is, for the menus that open under one.
@@ -39,6 +54,8 @@ pub struct PaperView {
     pub(crate) pointer: Point<Pixels>,
     /// What had the keyboard before a menu or dialog took it.
     before: Option<FocusHandle>,
+    /// A menu or dialog is open.
+    pub(crate) layered: bool,
     /// It's drawn over something else, so it has no background and is as large as what's in it.
     over: bool,
     /// Terminals are about to say how much they drew.
@@ -59,10 +76,13 @@ impl PaperView {
             inputs: HashMap::new(),
             terminals: HashMap::new(),
             consoles: HashMap::new(),
+            files: HashMap::new(),
+            numbers: Numbers::default(),
             pictures: HashMap::new(),
             places: Rc::default(),
             pointer: Point::default(),
             before: None,
+            layered: false,
             over: false,
             telling: false,
             tabbed: false,
@@ -102,6 +122,26 @@ impl PaperView {
 
     pub fn screen(&mut self, stream: u32, cols: u16, rows: u16, past: bool, cx: &mut Context<Self>) {
         self.terminal(stream, cx).update(cx, |terminal, cx| terminal.screen(cols, rows, past, cx));
+    }
+
+    /// What a file is that something here asked for. False when nothing did.
+    pub fn file(&mut self, stream: u32, info: &FileInfo, cx: &mut Context<Self>) -> bool {
+        // A list is told apart by its stream, and there's nothing else to know of it
+        info.live && self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.begin(stream), cx)))
+    }
+
+    /// Why there isn't one.
+    pub fn no_file(&mut self, stream: u32, why: &str, cx: &mut Context<Self>) -> bool {
+        self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.fail(stream, why.into()), cx)))
+    }
+
+    /// Bytes of one. False when nothing here asked for it.
+    pub fn file_bytes(&mut self, stream: u32, bytes: &[u8], cx: &mut Context<Self>) -> bool {
+        let read = self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.read(stream, bytes), cx)));
+        if read {
+            (self.send)(Out::Say(ViewMessage::Drawn { stream, bytes: bytes.len() as u64 }), cx);
+        }
+        read
     }
 
     /// Bytes for a console or terminal. None at all means it has ended.
@@ -187,6 +227,7 @@ impl PaperView {
 
     /// Gives the keyboard to a menu or dialog that opens, and back when it closes.
     pub(crate) fn lend_keyboard(&mut self, layered: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.layered = layered;
         if layered && self.before.is_none() {
             self.before = window.focused(cx);
         } else if !layered && let Some(before) = self.before.take() {
@@ -194,10 +235,33 @@ impl PaperView {
         }
     }
 
+    /// Something else has the keyboard now, so what had it before doesn't get it back.
+    pub(crate) fn forget_keyboard(&mut self) {
+        self.before = None;
+    }
+
+    /// Keys that nothing had a use for are for the files in view, wherever the keyboard is.
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let typing = || window.context_stack().iter().any(|own| own.contains("Input") || own.contains("Terminal"));
+        if self.layered || typing() {
+            return;
+        }
+        if self.files.values().any(|own| own.update(cx, |own, cx| own.key(event, false, window, cx))) {
+            cx.stop_propagation();
+        }
+    }
+
     /// Forgets what the window knew of components that are gone.
     pub(crate) fn keep(&mut self, seen: &HashSet<ElementId>, streams: &HashSet<u32>, cx: &mut Context<Self>) {
         self.scrolls.retain(|id, _| seen.contains(id));
         self.inputs.retain(|id, _| seen.contains(id));
+        self.files.retain(|id, own| {
+            let stays = seen.contains(id);
+            if !stays {
+                own.update(cx, |own, cx| own.close(cx));
+            }
+            stays
+        });
         for (stream, terminal) in &self.terminals {
             if !streams.contains(stream) {
                 terminal.update(cx, |terminal, _| terminal.hide());
@@ -230,6 +294,20 @@ impl Act {
     }
 }
 
+impl Act {
+    /// A press on something that may have files chosen first.
+    pub fn press(&self, on: &Action, picks: Option<FileKind>, cx: &mut App) {
+        match picks {
+            Some(kind) => self.offer(on, None, Handed::Pick(kind), cx),
+            None => self.send(on, Value::Null, cx),
+        }
+    }
+
+    pub fn offer(&self, on: &Action, put: Option<String>, files: Handed, cx: &mut App) {
+        (self.0)(Out::Offer { on: on.clone(), put, files }, cx);
+    }
+}
+
 impl Focusable for PaperView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -256,6 +334,7 @@ impl Render for PaperView {
                     }
                 }),
             )
+            .on_key_down(cx.listener(Self::key))
             .on_action(cx.listener(|own, _: &FocusNext, window, cx| {
                 own.tabbed = true;
                 window.focus_next(cx);

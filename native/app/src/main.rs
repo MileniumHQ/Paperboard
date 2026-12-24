@@ -1,6 +1,7 @@
 //! Paperboard's window: Home, and the panel that's open. What a panel shows comes from its own
 //! program, through the daemon.
 mod daemon;
+mod files;
 mod shell;
 
 use gpui::*;

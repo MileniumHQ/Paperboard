@@ -1,0 +1,105 @@
+//! A file the way people know it on sight: a folder, or a sheet of paper in its kind's color.
+use std::f32::consts::FRAC_PI_2;
+
+use gpui::{prelude::FluentBuilder, *};
+use paper::{FileKind, FileRow};
+
+use super::kind::{extension, look};
+use crate::{
+    draw::icon,
+    mix,
+    tokens::{self as t, Theme},
+};
+
+/// Folders whose names say what they hold wear a small symbol of it.
+fn badge_of(folder: &str) -> Option<&'static str> {
+    Some(match folder.to_lowercase().as_str() {
+        "photos" | "pictures" => "photo_camera",
+        "music" => "music_note",
+        "movies" | "videos" => "movie",
+        "downloads" => "download",
+        "documents" => "description",
+        "projects" => "code",
+        _ => return None,
+    })
+}
+
+/// `on_primary` is for one in a row that's chosen, where a blue folder wouldn't be seen.
+pub fn glyph(row: &FileRow, size: f32, on_primary: bool, theme: Theme) -> Div {
+    let own = div().relative().flex_none().size(px(size)).flex().items_center().justify_center();
+    let small = size < 40.;
+    let own = if row.kind == FileKind::Folder {
+        let symbol = if row.icon.is_empty() { "folder".into() } else { SharedString::from(&row.icon) };
+        let badge = badge_of(row.name()).filter(|_| !small && row.icon.is_empty());
+        own.child(icon(symbol, size * 1.16).text_color(if on_primary { theme.on_color } else { theme.primary })).children(badge.map(|symbol| {
+            let wide = size * 0.3;
+            let ink = mix(theme.primary_deep, 0.7, rgba(0x000000ff)).opacity(0.55);
+            icon(symbol, wide).absolute().left(px((size - wide) / 2.)).top(px(size * 0.58 - wide / 2.)).text_color(ink)
+        }))
+    } else {
+        own.child(sheet(row, size, small, on_primary, theme))
+    };
+    let Some(badge) = &row.badge else { return own };
+    let ink = badge.tone.map_or(theme.success, |tone| theme.role(tone));
+    let mark = div().absolute().right_0().bottom(px(size * 0.04)).p(px(size * 0.04)).rounded_full().bg(theme.surface_raised);
+    own.child(mark.child(icon(badge.icon.clone(), (size * 0.26).max(t::TEXT_SIZE_1)).text_color(ink)))
+}
+
+fn sheet(row: &FileRow, size: f32, small: bool, on_primary: bool, theme: Theme) -> Div {
+    let own = look(row);
+    let tone = theme.color(own.color);
+    let (width, height) = (size * if small { 0.78 } else { 0.74 }, size * 0.94);
+    let sheet = div().relative().flex_none().w(px(width)).h(px(height)).flex().flex_col().items_center().justify_center().text_color(tone);
+    if small {
+        let edge = if on_primary { rgba(0) } else { theme.border };
+        return sheet.rounded(px(size * 0.14)).border_1().border_color(edge).bg(theme.surface_raised).child(icon(own.symbol, size * 0.56));
+    }
+    let extension = extension(row.name()).to_uppercase();
+    let words = div().max_w(relative(0.92)).truncate().text_size(px(size * 0.13)).font_weight(FontWeight(t::WEIGHT_BLACK)).line_height(relative(1.2));
+    sheet
+        .gap(px(size * 0.04))
+        .child(paper(size, theme.surface_raised, theme.border, mix(tone, 0.22, theme.surface_element)))
+        .child(icon(own.symbol, size * 0.36))
+        .when(!extension.is_empty(), |own| own.child(words.child(SharedString::from(extension))))
+}
+
+/// The sheet itself, whose corner is folded over.
+fn paper(size: f32, fill: Rgba, edge: Rgba, fold: Hsla) -> Div {
+    let paint = canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            // The edge is as wide as a point, so its middle is half a point inside
+            let bounds = bounds.inset(px(0.5));
+            let (corner, round) = (px(size * 0.2), px(size * 0.09));
+            let (left, right, top, bottom) = (bounds.left(), bounds.right(), bounds.top(), bounds.bottom());
+            let outline = |mut path: PathBuilder| {
+                path.move_to(point(left + round, top));
+                path.line_to(point(right - corner, top));
+                path.line_to(point(right, top + corner));
+                path.line_to(point(right, bottom - round));
+                let radii = point(round, round);
+                path.arc_to(radii, px(FRAC_PI_2), false, true, point(right - round, bottom));
+                path.line_to(point(left + round, bottom));
+                path.arc_to(radii, px(FRAC_PI_2), false, true, point(left, bottom - round));
+                path.line_to(point(left, top + round));
+                path.arc_to(radii, px(FRAC_PI_2), false, true, point(left + round, top));
+                path.close();
+                path.build()
+            };
+            let mut folded = PathBuilder::fill();
+            let inner = px(size * 0.05);
+            folded.move_to(point(right - corner, top));
+            folded.line_to(point(right, top + corner));
+            folded.line_to(point(right - corner + inner, top + corner));
+            folded.curve_to(point(right - corner, top + corner - inner), point(right - corner, top + corner));
+            folded.close();
+            for (path, color) in [(outline(PathBuilder::fill()), fill.into()), (folded.build(), fold), (outline(PathBuilder::stroke(px(1.))), edge.into())] {
+                match path {
+                    Ok(path) => window.paint_path(path, color),
+                    Err(error) => eprintln!("paperboard: a sheet can't be drawn: {error}"),
+                }
+            }
+        },
+    );
+    div().absolute().inset_0().child(paint.size_full())
+}

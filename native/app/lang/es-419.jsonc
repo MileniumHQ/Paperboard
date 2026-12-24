@@ -21,6 +21,15 @@
         "slow": "{panel} tardó demasiado en iniciar",
         "noPanel": "Esta computadora no tiene {panel}"
     },
+    "files": {
+        "saving": "Guardando “{name}”",
+        "ofTotal": "{done} de {total}",
+        "saved": "Se guardó “{name}”",
+        "savingFailed": "No se pudo guardar “{name}”",
+        "notSaved": "No se pudo guardar el archivo",
+        "notRead": "No se pudieron leer los archivos",
+        "noChooser": "No se pudo abrir el selector de archivos"
+    },
     "tryAgain": "Intentar de nuevo",
     "noPanels": "No hay paneles"
 }

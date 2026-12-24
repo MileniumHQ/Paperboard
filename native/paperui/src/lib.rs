@@ -1,6 +1,7 @@
 //! Draws PaperUI's components with GPUI. What each looks like is `packages/paperui`'s to say.
 mod console;
 mod draw;
+mod files;
 mod input;
 mod keys;
 mod picture;
@@ -14,6 +15,7 @@ use gpui::{App, Global, Hsla, KeyBinding, Rgba, WindowAppearance, actions, rgba}
 use paper::{PaperRole, lang::Strings, strings};
 
 pub use draw::{icon, loader};
+pub use files::Handed;
 pub use picture::Picture;
 pub use tokens::*;
 pub use view::{Out, PaperView};

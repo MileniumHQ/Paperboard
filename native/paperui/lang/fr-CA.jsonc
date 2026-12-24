@@ -17,11 +17,51 @@
     },
     "files": {
         "up": "Dossier parent",
-        "saveFailed": "Impossible d’enregistrer le fichier"
+        "saveFailed": "Impossible d’enregistrer le fichier",
+        "openFailed": "Impossible d’ouvrir ce dossier",
+        "tryAgain": "Réessayer",
+        "empty": "Ce dossier est vide",
+        "name": "Nom",
+        "modified": "Modifié",
+        "size": "Taille",
+        "place": "Emplacement",
+        "kind": "Type",
+        "items": {
+            "one": "{count} élément",
+            "other": "{count} éléments",
+            "many": "{count} d’éléments"
+        },
+        "more": "{name} et {count} autres",
+        "today": "Aujourd’hui à {time}",
+        "yesterday": "Hier à {time}",
+        "morning": "{hour24} h {minute}",
+        "afternoon": "{hour24} h {minute}",
+        "date": "{day} {month}",
+        "dateOfYear": "{day} {month} {year}",
+        "months": {"1": "janv.", "2": "févr.", "3": "mars", "4": "avr.", "5": "mai", "6": "juin", "7": "juill.", "8": "août", "9": "sept.", "10": "oct.", "11": "nov.", "12": "déc."},
+        "kinds": {
+            "folder": "Dossier",
+            "image": "Image",
+            "video": "Vidéo",
+            "audio": "Audio",
+            "pdf": "Document PDF",
+            "model": "Modèle 3D",
+            "markdown": "Document Markdown",
+            "code": "Code",
+            "text": "Texte",
+            "document": "Document",
+            "spreadsheet": "Chiffrier",
+            "presentation": "Présentation",
+            "font": "Police",
+            "archive": "Archive",
+            "extension": "Fichier {extension}",
+            "file": "Fichier"
+        }
     },
     "keys": {
         "Delete": "Suppr",
-        "Enter": "Entrée"
+        "Enter": "Entrée",
+        "Shift": "Maj"
     },
     "shortcut": "Ctrl+Shift+{key}",
     "find": {

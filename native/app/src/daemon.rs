@@ -11,6 +11,7 @@ use std::{
 use anyhow::{Context, Result};
 use paper::{Frame, link, place};
 use tokio::{
+    runtime::Handle,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
     time::sleep,
 };
@@ -19,8 +20,8 @@ use tokio::{
 const START: Duration = Duration::from_secs(10);
 
 pub enum Heard {
-    /// A new connection. What's sent from here on goes over it.
-    Connected(UnboundedSender<Frame>),
+    /// A new connection, and where what goes over it is worked on.
+    Connected(link::Sender, Handle),
     Frame(Frame),
     /// The daemon can't be reached, and nothing more is tried.
     Failed(Failure),
@@ -68,36 +69,22 @@ pub fn connect(home: PathBuf) -> UnboundedReceiver<Heard> {
 
 /// False when the window has closed.
 async fn carry(sender: link::Sender, mut reader: link::Reader, tell: &UnboundedSender<Heard>) -> bool {
-    let (out, mut waiting) = unbounded_channel();
-    if tell.send(Heard::Connected(out)).is_err() {
+    if tell.send(Heard::Connected(sender, Handle::current())).is_err() {
         return false;
     }
-    let read = async {
-        loop {
-            match reader.next().await {
-                Ok(Some(frame)) => {
-                    if tell.send(Heard::Frame(frame)).is_err() {
-                        return false;
-                    }
-                }
-                Ok(None) => return true,
-                Err(error) => {
-                    eprintln!("paperboard: the connection broke: {error}");
-                    return true;
+    loop {
+        match reader.next().await {
+            Ok(Some(frame)) => {
+                if tell.send(Heard::Frame(frame)).is_err() {
+                    return false;
                 }
             }
+            Ok(None) => return true,
+            Err(error) => {
+                eprintln!("paperboard: the connection broke: {error}");
+                return true;
+            }
         }
-    };
-    let write = async {
-        while let Some(frame) = waiting.recv().await {
-            sender.send(frame);
-        }
-    };
-    tokio::pin!(read);
-    tokio::select! {
-        open = &mut read => open,
-        // The window let go of this connection
-        () = write => false,
     }
 }
 

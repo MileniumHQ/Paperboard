@@ -1,6 +1,7 @@
 //! The window around the panels.
 use std::{
     collections::HashMap,
+    fmt::Display,
     path::PathBuf,
     sync::{Arc, LazyLock},
     time::{Duration, Instant},
@@ -9,12 +10,12 @@ use std::{
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, SETTINGS, ToastVariant, ViewMessage,
-    lang::Strings, nodes, strings,
+    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, SETTINGS, ToastVariant, ViewMessage, files,
+    lang::Strings, link::Sender, nodes, strings,
 };
 use paperui::{self as ui, Out, PaperView, Picture, Theme, icon, mix, tint};
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::runtime::Handle;
 
 use crate::daemon::{self, Failure, Heard};
 
@@ -40,27 +41,34 @@ enum Act {
     Reopen,
 }
 
-struct Open {
+pub struct Open {
     panel: String,
     view: u64,
+    pub files: files::Window,
+    /// How many of its files are being saved.
+    pub saving: usize,
     paper: Entity<PaperView>,
     since: Instant,
     /// Its panel stopped.
     lost: bool,
 }
 
-struct Toast {
+pub struct Toast {
     id: usize,
     title: SharedString,
-    message: SharedString,
+    pub message: SharedString,
     variant: ToastVariant,
+    /// It stays for as long as this goes on, which is something of this view.
+    pub work: Option<(u64, Task<()>)>,
 }
 
 pub struct Shell {
     home: PathBuf,
-    lang: String,
+    pub lang: String,
     focus: FocusHandle,
-    out: Option<UnboundedSender<Frame>>,
+    out: Option<Sender>,
+    /// Where files are read and written.
+    pub runtime: Option<Handle>,
     since: Instant,
     /// The ID of the next view. None until the daemon has said hello.
     views: Option<u64>,
@@ -68,6 +76,8 @@ pub struct Shell {
     /// By the name the daemon has for each.
     icons: HashMap<String, Picture>,
     open: Option<Open>,
+    /// Those that were closed while something of theirs is being saved.
+    leaving: Vec<Open>,
     /// What stands where Home or a panel would, when neither can be shown.
     notice: Entity<PaperView>,
     failed: bool,
@@ -100,11 +110,13 @@ impl Shell {
             lang,
             focus,
             out: None,
+            runtime: None,
             since: Instant::now(),
             views: None,
             panels: Vec::new(),
             icons: HashMap::new(),
             open: None,
+            leaving: Vec::new(),
             notice,
             failed: false,
             toasts: Vec::new(),
@@ -114,8 +126,12 @@ impl Shell {
         shell
     }
 
-    fn say(&self, key: &str) -> String {
-        WORDS.get(&self.lang, key, &[])
+    pub fn say(&self, key: &str) -> String {
+        self.say_of(key, &[])
+    }
+
+    pub fn say_of(&self, key: &str, values: &[(&str, &dyn Display)]) -> String {
+        WORDS.get(&self.lang, key, values)
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) {
@@ -146,9 +162,17 @@ impl Shell {
 
     fn send(&self, frame: Frame) {
         if let Some(out) = &self.out {
-            // quiet: the connection has closed, which `on_heard` hears about
-            let _ = out.send(frame);
+            out.send(frame);
         }
+    }
+
+    pub fn say_to(&self, view: u64, message: &ViewMessage) {
+        self.send(Frame::json(FrameKind::View, view, message));
+    }
+
+    /// A view that's open, or has something left to do.
+    pub fn view_mut(&mut self, view: u64) -> Option<&mut Open> {
+        self.open.iter_mut().chain(&mut self.leaving).find(|open| open.view == view)
     }
 
     fn control(&self, message: &Control) {
@@ -157,8 +181,9 @@ impl Shell {
 
     fn on_heard(&mut self, heard: Heard, cx: &mut Context<Self>) {
         match heard {
-            Heard::Connected(out) => {
-                self.out = Some(out);
+            Heard::Connected(out, runtime) => {
+                (self.out, self.runtime) = (Some(out), Some(runtime));
+                self.leaving.clear();
                 self.views = None;
                 self.control(&Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() });
             }
@@ -171,32 +196,52 @@ impl Shell {
                 Err(error) => eprintln!("paperboard: the daemon said something else: {error}"),
             },
             Heard::Frame(frame) => {
-                let Some(open) = self.open.as_ref().filter(|open| open.view == frame.view) else { return };
+                let Some(open) = self.view_mut(frame.view) else { return };
                 if frame.kind == FrameKind::Stream {
-                    if let Some((stream, bytes)) = frame.read_stream() {
+                    let Some((stream, bytes)) = frame.read_stream() else { return };
+                    let is_file = open.paper.update(cx, |paper, cx| paper.file_bytes(stream, bytes, cx)) || open.files.bytes(stream, bytes);
+                    if !is_file {
                         open.paper.update(cx, |paper, cx| paper.stream(stream, bytes, cx));
                     }
                     return;
                 }
                 match frame.read_json() {
-                    Ok(ViewMessage::Show { root }) => {
-                        let first = open.paper.read(cx).is_empty();
-                        open.paper.update(cx, |paper, cx| paper.show(root, cx));
-                        if first {
-                            cx.notify();
-                        }
-                    }
-                    Ok(ViewMessage::Screen { stream, cols, rows, past }) => open.paper.update(cx, |paper, cx| paper.screen(stream, cols, rows, past, cx)),
-                    Ok(ViewMessage::Picture { name, data }) => match BASE64.decode(data) {
-                        Ok(file) => open.paper.update(cx, |paper, cx| paper.picture(name, file, cx)),
-                        Err(error) => eprintln!("paperboard: {name} isn't a picture: {error}"),
-                    },
-                    Ok(ViewMessage::Copy { text }) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-                    Ok(ViewMessage::Toast { title, message, variant }) => self.toast(title, message, variant, cx),
-                    Ok(_) => {}
+                    Ok(message) => self.on_said(frame.view, message, cx),
                     Err(error) => eprintln!("paperboard: a panel said something else: {error}"),
                 }
             }
+        }
+    }
+
+    fn on_said(&mut self, view: u64, message: ViewMessage, cx: &mut Context<Self>) {
+        let Some(open) = self.view_mut(view) else { return };
+        let paper = open.paper.clone();
+        let is_shown = match &message {
+            ViewMessage::File { stream, info } => paper.update(cx, |paper, cx| paper.file(*stream, info, cx)),
+            ViewMessage::NoFile { stream, why } => paper.update(cx, |paper, cx| paper.no_file(*stream, why, cx)),
+            _ => false,
+        };
+        if is_shown || open.files.hear(&message) {
+            return;
+        }
+        match message {
+            ViewMessage::Show { root } => {
+                let first = paper.read(cx).is_empty();
+                paper.update(cx, |paper, cx| paper.show(root, cx));
+                if first {
+                    cx.notify();
+                }
+            }
+            ViewMessage::Screen { stream, cols, rows, past } => paper.update(cx, |paper, cx| paper.screen(stream, cols, rows, past, cx)),
+            ViewMessage::Picture { name, data } => match BASE64.decode(data) {
+                Ok(file) => paper.update(cx, |paper, cx| paper.picture(name, file, cx)),
+                Err(error) => eprintln!("paperboard: {name} isn't a picture: {error}"),
+            },
+            ViewMessage::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            ViewMessage::Toast { title, message, variant } => self.toast(title, message, variant, cx),
+            ViewMessage::Save { file } => self.save(view, file, cx),
+            // Said by windows
+            _ => {}
         }
     }
 
@@ -288,28 +333,36 @@ impl Shell {
     }
 
     fn open(&mut self, panel: String, cx: &mut Context<Self>) {
-        let Some(view) = self.views else { return };
+        let (Some(view), Some(out), Some(runtime)) = (self.views, &self.out, &self.runtime) else { return };
+        let files = files::Window::new(view, out.clone(), runtime.clone());
         self.views = Some(view + 1);
         let own = cx.weak_entity();
         let paper = cx.new(|cx| {
             let say = move |out, cx: &mut App| {
-                // quiet: the window has closed
-                let _ = own.update(cx, |own: &mut Self, _| match out {
-                    Out::Say(message) => own.send(Frame::json(FrameKind::View, view, &message)),
-                    Out::Stream(stream, bytes) => own.send(Frame::stream(view, stream, &bytes)),
+                let own = own.clone();
+                // It may answer what the shell is telling it right now
+                cx.defer(move |cx| {
+                    // quiet: the window has closed
+                    let _ = own.update(cx, |own: &mut Self, cx| match out {
+                        Out::Say(message) => own.say_to(view, &message),
+                        Out::Stream(stream, bytes) => own.send(Frame::stream(view, stream, &bytes)),
+                        Out::Offer { on, put, files } => own.offer(view, on, put, files, cx),
+                    });
                 });
             };
             PaperView::new(self.lang.clone(), say, cx)
         });
         self.control(&Control::OpenView { view, panel: panel.clone(), computer: String::new(), lang: self.lang.clone() });
-        self.open = Some(Open { panel, view, paper, since: Instant::now(), lost: false });
+        self.open = Some(Open { panel, view, files, saving: 0, paper, since: Instant::now(), lost: false });
         self.wake(cx);
         cx.notify();
     }
 
     fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(open) = self.open.take() {
-            if !open.lost {
+            if open.saving > 0 {
+                self.leaving.push(open);
+            } else if !open.lost {
                 self.control(&Control::CloseView { view: open.view });
             }
             window.focus(&self.focus, cx);
@@ -317,21 +370,47 @@ impl Shell {
         }
     }
 
-    fn toast(&mut self, title: String, message: String, variant: ToastVariant, cx: &mut Context<Self>) {
-        self.last_toast += 1;
-        let id = self.last_toast;
-        self.toasts.push(Toast { id, title: title.into(), message: message.into(), variant });
+    /// One of this view's files was saved, or won't be.
+    pub fn saved(&mut self, view: u64) {
+        let Some(open) = self.view_mut(view) else { return };
+        open.saving -= 1;
+        if open.saving == 0 && self.leaving.iter().any(|open| open.view == view) {
+            self.leaving.retain(|open| open.view != view);
+            self.control(&Control::CloseView { view });
+        }
+    }
+
+    pub fn toast(&mut self, title: String, message: String, variant: ToastVariant, cx: &mut Context<Self>) {
+        let id = self.toast_that(title, message, variant, cx);
         cx.spawn(async move |shell, cx| {
             cx.background_executor().timer(TOAST).await;
             // quiet: the window has closed
             let _ = shell.update(cx, |shell, cx| shell.dismiss(id, cx));
         })
         .detach();
-        cx.notify();
     }
 
-    fn dismiss(&mut self, id: usize, cx: &mut Context<Self>) {
-        self.toasts.retain(|toast| toast.id != id);
+    /// One that stays. Returns what to change it by.
+    pub fn toast_that(&mut self, title: String, message: String, variant: ToastVariant, cx: &mut Context<Self>) -> usize {
+        self.last_toast += 1;
+        self.toasts.push(Toast { id: self.last_toast, title: title.into(), message: message.into(), variant, work: None });
+        cx.notify();
+        self.last_toast
+    }
+
+    pub fn change_toast(&mut self, id: usize, change: impl FnOnce(&mut Toast), cx: &mut Context<Self>) {
+        if let Some(toast) = self.toasts.iter_mut().find(|toast| toast.id == id) {
+            change(toast);
+            cx.notify();
+        }
+    }
+
+    /// Takes a notice away, and stops what it's about.
+    pub fn dismiss(&mut self, id: usize, cx: &mut Context<Self>) {
+        let Some(place) = self.toasts.iter().position(|toast| toast.id == id) else { return };
+        if let Some((view, _)) = self.toasts.remove(place).work {
+            self.saved(view);
+        }
         cx.notify();
     }
 

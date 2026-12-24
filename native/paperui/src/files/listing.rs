@@ -1,0 +1,189 @@
+//! What a file view shows: a folder, and those that are opened in place in it, each kept up by the
+//! panel for as long as it is.
+use std::{cell::Cell, collections::HashMap, rc::Rc};
+
+use gpui::App;
+use paper::{FileKind, FileRow, FileRows, FileSort, ViewMessage, files::OPENED};
+
+use super::kind::Order;
+use crate::{Out, view::Send};
+
+/// One in a view: which of its lists it's from, and its path there.
+pub type Key = (usize, String);
+
+/// Numbers the streams of one window's views. They go down from the last there can be, as what the
+/// app itself fetches goes up from the first.
+#[derive(Clone, Default)]
+pub struct Numbers(Rc<Cell<u32>>);
+
+impl Numbers {
+    fn next(&self) -> u32 {
+        self.0.set(self.0.get() + 1);
+        OPENED - self.0.get()
+    }
+}
+
+/// What one of the lists says of one folder.
+struct List {
+    stream: u32,
+    rows: HashMap<String, Rc<FileRow>>,
+    /// The start of a line whose end hasn't come yet.
+    rest: Vec<u8>,
+    whole: bool,
+    why: Option<String>,
+}
+
+pub struct Listed {
+    pub key: Key,
+    pub row: Rc<FileRow>,
+    /// How many folders it's in, of those that are opened in place.
+    pub depth: usize,
+}
+
+pub struct Listing {
+    pub names: Vec<String>,
+    /// The one that's shown.
+    pub folder: String,
+    /// By the list and folder. The one that's shown, and those that are opened in it.
+    folders: HashMap<Key, List>,
+    lang: String,
+    send: Send,
+    numbers: Numbers,
+}
+
+impl Listing {
+    pub fn new(names: Vec<String>, folder: String, lang: &str, send: Send, numbers: Numbers, cx: &mut App) -> Self {
+        let mut own = Self { names, folder, folders: HashMap::new(), lang: lang.into(), send, numbers };
+        own.fetch(cx);
+        own
+    }
+
+    fn fetch(&mut self, cx: &mut App) {
+        for list in 0..self.names.len() {
+            self.open((list, self.folder.clone()), cx);
+        }
+    }
+
+    pub fn try_again(&mut self, cx: &mut App) {
+        self.close(cx);
+        self.fetch(cx);
+    }
+
+    fn say(&self, message: ViewMessage, cx: &mut App) {
+        let send = self.send.clone();
+        // Later, as it can be while the window is drawn
+        cx.defer(move |cx| send(Out::Say(message), cx));
+    }
+
+    pub fn open(&mut self, key: Key, cx: &mut App) {
+        let (stream, file) = (self.numbers.next(), format!("{}/{}", self.names[key.0], key.1));
+        self.say(ViewMessage::Fetch { stream, file, from: 0, upto: None, lang: self.lang.clone() }, cx);
+        self.folders.insert(key, List { stream, rows: HashMap::new(), rest: Vec::new(), whole: false, why: None });
+    }
+
+    pub fn is_open(&self, key: &Key) -> bool {
+        self.folders.contains_key(key) && !self.is_top(key)
+    }
+
+    fn is_top(&self, key: &Key) -> bool {
+        key.1 == self.folder
+    }
+
+    /// Closes this one, and those in it.
+    pub fn shut(&mut self, key: &Key, cx: &mut App) {
+        let inside = format!("{}/", key.1);
+        let gone: Vec<Key> = self.folders.keys().filter(|own| own.0 == key.0 && (own.1 == key.1 || own.1.starts_with(&inside))).cloned().collect();
+        for key in gone {
+            self.let_go(&key, cx);
+        }
+    }
+
+    fn let_go(&mut self, key: &Key, cx: &mut App) {
+        if let Some(List { stream, why: None, .. }) = self.folders.remove(key) {
+            self.say(ViewMessage::Unwatch { stream }, cx);
+        }
+    }
+
+    /// Lets go of all of it.
+    pub fn close(&mut self, cx: &mut App) {
+        for key in self.folders.keys().cloned().collect::<Vec<_>>() {
+            self.let_go(&key, cx);
+        }
+    }
+
+    fn of(&mut self, stream: u32) -> Option<&mut List> {
+        self.folders.values_mut().find(|list| list.stream == stream)
+    }
+
+    /// One begins, at first or anew. False when it isn't one of these.
+    pub fn begin(&mut self, stream: u32) -> bool {
+        self.of(stream).map(|list| (list.rows.clear(), list.rest.clear(), list.whole = false)).is_some()
+    }
+
+    pub fn fail(&mut self, stream: u32, why: String) -> bool {
+        let Some(key) = self.folders.iter().find(|(_, list)| list.stream == stream).map(|(key, _)| key.clone()) else { return false };
+        if self.is_top(&key) {
+            if let Some(list) = self.of(stream) {
+                list.why = Some(why);
+            }
+        } else {
+            // One that was opened in place closes
+            self.folders.remove(&key);
+        }
+        true
+    }
+
+    /// Bytes for one of them.
+    pub fn read(&mut self, stream: u32, bytes: &[u8]) -> bool {
+        let Some(list) = self.of(stream) else { return false };
+        list.rest.extend(bytes);
+        let end = list.rest.iter().rposition(|byte| *byte == b'\n').map_or(0, |end| end + 1);
+        for line in list.rest.drain(..end).collect::<Vec<u8>>().split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
+            match serde_json::from_slice::<FileRows>(line) {
+                Ok(news) => {
+                    news.gone.iter().for_each(|path| drop(list.rows.remove(path)));
+                    list.rows.extend(news.put.into_iter().map(|row| (row.path.clone(), Rc::new(row))));
+                    list.whole |= news.whole;
+                }
+                Err(error) => list.why = Some(error.to_string()),
+            }
+        }
+        true
+    }
+
+    fn top(&self) -> impl Iterator<Item = &List> {
+        self.folders.iter().filter(|(key, _)| self.is_top(key)).map(|(_, list)| list)
+    }
+
+    /// It's known what's in the folder that's shown, or why not.
+    pub fn is_known(&self) -> bool {
+        self.top().all(|list| list.whole || list.why.is_some())
+    }
+
+    /// Why nothing can be shown.
+    pub fn why(&self) -> Option<&str> {
+        let mut all = self.top().map(|list| list.why.as_deref());
+        let first = all.next().flatten()?;
+        all.all(|why| why.is_some()).then_some(first)
+    }
+
+    /// All that's shown, from the top down.
+    pub fn listed(&self, sort: FileSort, tree: bool) -> Vec<Listed> {
+        let mut all = Vec::new();
+        let top = self.folders.iter().filter(|(key, _)| self.is_top(key));
+        self.walk(top.flat_map(|(key, list)| list.rows.values().map(|row| (key.0, row))).collect(), 0, sort, tree, &mut all);
+        all
+    }
+
+    fn walk(&self, mut rows: Vec<(usize, &Rc<FileRow>)>, depth: usize, sort: FileSort, tree: bool, all: &mut Vec<Listed>) {
+        rows.sort_by_cached_key(|(_, row)| Order::of(row, sort, &self.lang));
+        for (list, row) in rows {
+            let key = (list, row.path.clone());
+            let inside = self.folders.get(&key).filter(|_| tree && row.kind == FileKind::Folder);
+            all.push(Listed { key, row: row.clone(), depth });
+            if let Some(inside) = inside {
+                self.walk(inside.rows.values().map(|row| (list, row)).collect(), depth + 1, sort, tree, all);
+            }
+        }
+    }
+}

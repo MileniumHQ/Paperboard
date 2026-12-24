@@ -21,6 +21,16 @@
         "slow": "{panel} took too long to start",
         "noPanel": "This computer doesn't have {panel}"
     },
+    "files": {
+        "saving": "Saving “{name}”",
+        // both are written out, such as "12 MB"
+        "ofTotal": "{done} of {total}",
+        "saved": "Saved “{name}”",
+        "savingFailed": "Couldn't save “{name}”",
+        "notSaved": "Couldn't save the file",
+        "notRead": "Couldn't read the files",
+        "noChooser": "Couldn't open a file chooser"
+    },
     "tryAgain": "Try again",
     "noPanels": "No panels"
 }

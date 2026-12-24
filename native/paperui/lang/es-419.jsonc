@@ -17,11 +17,51 @@
     },
     "files": {
         "up": "Carpeta contenedora",
-        "saveFailed": "No se pudo guardar el archivo"
+        "saveFailed": "No se pudo guardar el archivo",
+        "openFailed": "No se pudo abrir esta carpeta",
+        "tryAgain": "Intentar de nuevo",
+        "empty": "Esta carpeta está vacía",
+        "name": "Nombre",
+        "modified": "Modificado",
+        "size": "Tamaño",
+        "place": "Ubicación",
+        "kind": "Tipo",
+        "items": {
+            "one": "{count} elemento",
+            "other": "{count} elementos",
+            "many": "{count} de elementos"
+        },
+        "more": "{name} y {count} más",
+        "today": "Hoy, {time}",
+        "yesterday": "Ayer, {time}",
+        "morning": "{hour}:{minute} a.m.",
+        "afternoon": "{hour}:{minute} p.m.",
+        "date": "{day} {month}",
+        "dateOfYear": "{day} {month} {year}",
+        "months": {"1": "ene", "2": "feb", "3": "mar", "4": "abr", "5": "may", "6": "jun", "7": "jul", "8": "ago", "9": "sep", "10": "oct", "11": "nov", "12": "dic"},
+        "kinds": {
+            "folder": "Carpeta",
+            "image": "Imagen",
+            "video": "Video",
+            "audio": "Audio",
+            "pdf": "Documento PDF",
+            "model": "Modelo 3D",
+            "markdown": "Documento Markdown",
+            "code": "Código",
+            "text": "Texto",
+            "document": "Documento",
+            "spreadsheet": "Hoja de cálculo",
+            "presentation": "Presentación",
+            "font": "Fuente",
+            "archive": "Archivo comprimido",
+            "extension": "Archivo {extension}",
+            "file": "Archivo"
+        }
     },
     "keys": {
         "Delete": "Supr",
-        "Enter": "Intro"
+        "Enter": "Intro",
+        "Shift": "Mayús"
     },
     "shortcut": "Ctrl+Shift+{key}",
     "find": {

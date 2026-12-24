@@ -21,6 +21,15 @@
         "slow": "{panel} a mis trop de temps à démarrer",
         "noPanel": "Cet ordinateur n’a pas {panel}"
     },
+    "files": {
+        "saving": "Enregistrement de « {name} »",
+        "ofTotal": "{done} sur {total}",
+        "saved": "« {name} » enregistré",
+        "savingFailed": "Impossible d’enregistrer « {name} »",
+        "notSaved": "Impossible d’enregistrer le fichier",
+        "notRead": "Impossible de lire les fichiers",
+        "noChooser": "Impossible d’ouvrir le sélecteur de fichiers"
+    },
     "tryAgain": "Réessayer",
     "noPanels": "Aucun panneau"
 }

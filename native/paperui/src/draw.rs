@@ -1,6 +1,7 @@
 //! What each component looks like: `packages/paperui`'s styles, in GPUI's words.
 mod beside;
 mod choices;
+mod files;
 pub(crate) mod name;
 mod settings;
 mod stops;
@@ -192,7 +193,7 @@ pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
 }
 
 /// The words shown while the pointer rests on something.
-struct Hint(SharedString);
+pub(crate) struct Hint(SharedString);
 
 impl Render for Hint {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -212,7 +213,7 @@ impl Render for Hint {
     }
 }
 
-fn hint(text: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+pub(crate) fn hint(text: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text = SharedString::from(text.to_string());
     move |_, cx| cx.new(|_| Hint(text.clone())).into()
 }
@@ -313,6 +314,8 @@ impl Pen<'_, '_> {
             Node::PaperSettingList(list) => self.setting_list(list, at),
             Node::PaperSettingItem(item) => self.setting_item(item, false, at),
             Node::PaperRange(range) => self.range(range, at),
+            Node::PaperBreadcrumbs(own) => self.breadcrumbs(own, at),
+            Node::PaperFileView(own) => self.file_view(own, at),
         }
     }
 
@@ -833,6 +836,10 @@ impl Pen<'_, '_> {
 
     fn empty_state(&mut self, state: &PaperEmptyState, at: Place) -> AnyElement {
         let actions = self.nodes(&state.children, at);
+        self.empty_state_with(state, actions)
+    }
+
+    fn empty_state_with(&self, state: &PaperEmptyState, actions: Vec<AnyElement>) -> AnyElement {
         let theme = self.theme;
         div()
             .flex()
@@ -855,8 +862,8 @@ impl Pen<'_, '_> {
     }
 
     fn button(&mut self, button: &PaperButton, at: Place) -> AnyElement {
-        let (act, on) = (self.act.clone(), button.on_click.clone());
-        self.button_that(button, at, move |_, cx| act.send(&on, Value::Null, cx))
+        let (act, on, picks) = (self.act.clone(), button.on_click.clone(), button.picks);
+        self.button_that(button, at, move |_, cx| act.press(&on, picks, cx))
     }
 
     /// A button that does something else than telling the panel.
@@ -895,6 +902,7 @@ impl Pen<'_, '_> {
             .id(at.id())
             .role(Role::Button)
             .aria_label(if words.is_empty() { button.title.clone() } else { words })
+            .when_some(button.pressed, |own, pressed| own.aria_toggled(if pressed { Toggled::True } else { Toggled::False }))
             .relative()
             .flex()
             .flex_none()
@@ -1218,6 +1226,7 @@ impl Pen<'_, '_> {
             .children(close)
             .when(!actions.is_empty(), |own| own.child(div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).children(actions)))
             .when(self.hints && !item.title.is_empty(), |own| own.tooltip(hint(&item.title)));
+        let line = self.takes(line, files::Takes { on: &item.on_put, folder: "", list: None, moves: item.moves.clone() });
         if !chooses {
             return line.into_any_element();
         }
@@ -1404,8 +1413,8 @@ impl Pen<'_, '_> {
                 node => self.node(node, at.child(place)),
             })
             .collect();
-        let clicks: Vec<Action> =
-            menu.children.iter().map(|node| if let Node::PaperContextMenuItem(item) = node { item.on_click.clone() } else { Action::default() }).collect();
+        let click = |node: &Node| if let Node::PaperContextMenuItem(item) = node { (item.on_click.clone(), item.picks) } else { Default::default() };
+        let clicks: Vec<_> = menu.children.iter().map(click).collect();
         let (act, on_close) = (self.act.clone(), menu.on_close.clone());
         let scroll = self.scroll(at);
         let list = div()
@@ -1418,7 +1427,8 @@ impl Pen<'_, '_> {
                     "down" => now.map_or(0, |now| (now + 1) % places.len()),
                     "up" => now.map_or(places.len() - 1, |now| (now + places.len() - 1) % places.len()),
                     "enter" | "space" if now.is_some() => {
-                        act.send(&clicks[places[now.unwrap_or_default()]], Value::Null, cx);
+                        let (on, picks) = &clicks[places[now.unwrap_or_default()]];
+                        act.press(on, *picks, cx);
                         return cx.stop_propagation();
                     }
                     "escape" => {
@@ -1465,7 +1475,7 @@ impl Pen<'_, '_> {
             true => (theme.danger_ink, tint(theme.danger, 0.12)),
             false => (theme.primary_ink, mix(theme.contrast, 0.06, theme.surface_raised)),
         };
-        let (act, on) = (self.act.clone(), item.on_click.clone());
+        let (act, on, picks) = (self.act.clone(), item.on_click.clone(), item.picks);
         div()
             .id(at.id())
             .role(Role::MenuItem)
@@ -1499,15 +1509,25 @@ impl Pen<'_, '_> {
                         .text_size(px(t::TEXT_SIZE_2))
                         .text_color(theme.text_subtle)
                         .opacity(0.85)
-                        .child(SharedString::from(&item.keybind)),
+                        .child(self.shortcut(&item.keybind)),
                 )
             })
             .when(item.checked, |own| own.child(icon("check", t::ICON_SIZE_SMALL).text_color(theme.primary)))
             .map(|own| match item.disabled {
                 true => own.opacity(0.45),
-                false => own.cursor_pointer().hover(move |style| style.bg(over)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx)),
+                false => own.cursor_pointer().hover(move |style| style.bg(over)).on_click(move |_, _, cx| act.press(&on, picks, cx)),
             })
             .into_any_element()
+    }
+
+    /// What a shortcut is called on this computer. A panel writes "Mod+C".
+    fn shortcut(&self, keys: &str) -> SharedString {
+        match (keys, cfg!(target_os = "macos")) {
+            ("Delete", true) => "⌘⌫".into(),
+            (_, true) => keys.replace("Mod+Shift+", "⇧⌘").replace("Mod+", "⌘").replace("Enter", "↩").into(),
+            ("Delete" | "Enter", false) => self.view.say(&format!("keys.{keys}")).into(),
+            (_, false) => keys.replace("Mod", "Ctrl").replace("Shift", &self.view.say("keys.Shift")).into(),
+        }
     }
 
     fn menu_header(&self, header: &PaperContextMenuHeader) -> AnyElement {
@@ -1580,6 +1600,8 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperSettingList(own) => &own.key,
         Node::PaperSettingItem(own) => &own.key,
         Node::PaperRange(own) => &own.key,
+        Node::PaperBreadcrumbs(own) => &own.key,
+        Node::PaperFileView(own) => &own.key,
         _ => return None,
     };
     Some(key.as_str()).filter(|key| !key.is_empty())
