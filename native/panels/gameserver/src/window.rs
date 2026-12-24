@@ -74,6 +74,9 @@ pub enum Act {
     Routine(String),
     Every(String),
     Keep(String),
+    AfterCrash(String),
+    /// The hour is the value.
+    Daily(String),
     /// Goes on to make the new server from a backup.
     FromBackup,
     /// Whose, and which one.
@@ -130,6 +133,7 @@ pub enum Tab {
     Players,
     Versions,
     Backups,
+    Automation,
     Options,
     Advanced,
 }
@@ -271,7 +275,7 @@ impl Window {
         }
         let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
         let looks = match self.tab {
-            Tab::Overview | Tab::Versions => Vec::new(),
+            Tab::Overview | Tab::Versions | Tab::Automation => Vec::new(),
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Backups => vec![self.looks_at_backups(server)],
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
@@ -480,6 +484,7 @@ impl Window {
                 item("versions", "deployed_code", "versions.title"),
                 PaperListLabel { children: self.say("options.server") }.into(),
                 item("backups", "backup", "backups.title"),
+                item("automation", "schedule", "automation.title"),
                 item("options", "tune", "options.title"),
                 item("advanced", "settings", "options.advanced"),
             ],
@@ -490,6 +495,7 @@ impl Window {
             Tab::Players => self.players_page(&id, computer, server),
             Tab::Versions => self.versions_page(&id, computer, server, art, catalog),
             Tab::Backups => self.backups_page(&id, computer, server),
+            Tab::Automation => self.automation_page(&id, computer, server),
             Tab::Options | Tab::Advanced => self.options_page(&id, computer, server),
         };
         PaperPanel { key: format!("server {id}"), menu: nodes![menu], children: vec![page] }.into()

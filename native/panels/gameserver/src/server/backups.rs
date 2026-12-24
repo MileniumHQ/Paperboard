@@ -174,10 +174,10 @@ impl Server {
                 under.step = BackingStep::Replacing;
                 let Some(brought) = brought.take() else { return };
                 let Brought { saved, from } = *brought;
-                let own = Restoring::of(&saved.id);
+                let (own, starts) = (Restoring::of(&saved.id), under.starts);
                 let others = if saved.directory.is_empty() { not_its_own(&self.servers) } else { Vec::new() };
                 self.work(|tell| async move {
-                    let went = spawn_blocking(move || own.put(saved, &from, &others).map(|journal| Box::new((own, journal)))).await;
+                    let went = spawn_blocking(move || own.put(saved, &from, &others, starts).map(|journal| Box::new((own, journal)))).await;
                     let went = went.map_err(Error::from).flatten().map_err(|error| format!("{error:#}"));
                     // quiet: the panel is ending, and it's finished at its next start
                     let _ = tell.send(Backed::Put(went));
@@ -294,8 +294,8 @@ impl Server {
             }
             Backed::Brought(Err(why)) => return self.unrestored(why),
             Backed::Put(Ok(own)) => {
-                let starts = self.end_under(Ok(())).is_some_and(|under| under.starts);
-                return Next::Restored(own, starts);
+                self.end_under(Ok(()));
+                return Next::Restored(own);
             }
             Backed::Put(Err(why)) => return self.unrestored(why),
         }

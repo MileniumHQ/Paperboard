@@ -5,6 +5,7 @@ use std::{
     net::TcpListener,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 use paper::{ViewMessage, store};
@@ -19,6 +20,7 @@ const FOLDER: &str = "servers-0123456789ab";
 const JAVA: &str = r#"#!/bin/bash
 say() { echo "[12:00:00 INFO]: $*"; }
 echo "$@" >> args
+echo $PPID > keeper
 file=$(cat server.properties)
 listed() { echo "[{\"uuid\": \"00000000-0000-4000-8000-00000000000${#1}\", \"name\": \"$1\", \"reason\": \"Rude\"}]"; }
 say 'Done (0.1s)! For help, type "help"'
@@ -180,6 +182,56 @@ async fn a_server_runs_goes_on_without_its_panel_and_keeps_its_port() {
     prints(&mut window, stream, "The server crashed (exit code 3)").await;
     prints(&mut window, stream, "Restarting in 5 seconds").await;
     assert!(window.toasts.is_empty(), "{:?}", window.toasts);
+}
+
+/// The computer shuts down, which ends whatever still runs.
+async fn shut_down(host: &mut Host) {
+    host.computer.stop();
+    let keeper = fs::read_to_string(host.server.join("keeper")).unwrap();
+    assert!(Command::new("kill").arg(keeper.trim()).status().unwrap().success());
+    let socket = host.computer.dir.path().join("keep").join(ID).join("one/s");
+    soon(|| !socket.exists()).await;
+}
+
+#[tokio::test]
+async fn a_server_that_ran_when_its_computer_shut_down_starts_with_it() {
+    let mut a = host("a");
+    let starts = |a: &Host| fs::read_to_string(a.server.join("args")).unwrap_or_default().lines().count();
+    let mut window = a.computer.window().await;
+    window.open();
+    window.until(|own| has(own, "Server a")).await;
+    show(&window, "Server a");
+    press_soon(&mut window, "Start").await;
+    press_soon(&mut window, "Accept & Start").await;
+    window.until(|own| has(own, "0 / 20")).await;
+    drop(window);
+    shut_down(&mut a).await;
+    a.computer.again();
+    soon(|| starts(&a) == 2).await;
+
+    let mut window = a.computer.window().await;
+    window.open();
+    window.until(|own| has(own, "Server a")).await;
+    show(&window, "Server a");
+    let stream = console(&mut window).await;
+    prints(&mut window, stream, "Starting it again").await;
+    window.until(|own| has(own, "0 / 20")).await;
+
+    // Unless it's told not to
+    choose(&window, "pages", "automation");
+    window.until(|own| has(own, "Daily restart")).await;
+    window.act("PaperSelectMenu", |own| own["key"] == "daily", "onValueChange", "4".into());
+    window.act("PaperToggle", |own| own["key"] == "crash", "onChange", false.into());
+    let settings = a.computer.dir.path().join("configs").join(format!("{ID}.json"));
+    let automation = || store::load::<Value>(&settings).unwrap().unwrap()["servers"][0]["settings"]["automation"].clone();
+    soon(|| automation() == json!({"dailyRestart": "04:00", "restartAfterCrash": false})).await;
+    drop(window);
+    shut_down(&mut a).await;
+    a.computer.again();
+    let mut window = a.computer.window().await;
+    window.open();
+    window.until(|own| has(own, "Server a") && has(own, "\"offline\"")).await;
+    assert_eq!(starts(&a), 2);
 }
 
 #[tokio::test]

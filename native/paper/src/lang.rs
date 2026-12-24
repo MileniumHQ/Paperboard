@@ -66,6 +66,11 @@ pub fn clock(time: i64) -> String {
     format!("{WHEN}={time}{WHEN_ENDS}")
 }
 
+/// An hour of the day, such as "4:00 AM", whichever time zone it's in.
+pub fn hour(hour: u8) -> String {
+    format!("{WHEN}@{hour}{WHEN_ENDS}")
+}
+
 /// Only the day of such a time: "Today", "Saturday" or "Sat, Jul 19".
 pub fn day(time: i64) -> String {
     format!("{WHEN}~{time}{WHEN_ENDS}")

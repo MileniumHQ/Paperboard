@@ -50,10 +50,20 @@ pub struct Server {
     /// It's writing its world to the disk because someone asked.
     pub saving: bool,
     pub schedule: Option<Schedule>,
+    pub automation: Automation,
     /// A backup of it is made, or put back.
     pub backing: Option<Backing>,
     /// It's made from a backup, and isn't in the list until that's done.
     pub arriving: bool,
+}
+
+/// What it does by itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Automation {
+    pub restart_after_crash: bool,
+    /// The hour, on its computer's clock.
+    pub daily_restart: Option<u8>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -360,6 +370,8 @@ pub enum To {
         name: String,
         at: BackupAt,
     },
+    RestartAfterCrash(bool),
+    DailyRestart(Option<u8>),
     /// Takes it off the list. Its files stay.
     Remove,
 }

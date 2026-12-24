@@ -114,6 +114,18 @@
             "forge": "Le chargeur de mods d’origine. Nécessaire pour les anciens modpacks et les mods qui ne sont jamais passés à NeoForge."
         }
     },
+    "automation": {
+        "title": "Automatisation",
+        "crash": "Redémarrer après un plantage",
+        "aboutCrash": "Aussi quand son ordinateur était éteint. Après 3 plantages en 10 minutes, il reste arrêté.",
+        "daily": "Redémarrage quotidien",
+        "aboutDaily": "Selon l’horloge de {computer}. Les joueurs sont avertis 5 minutes et 1 minute avant.",
+        "never": "Désactivé",
+        "warning": {
+            "one": "Le serveur redémarre dans {count} minute.",
+            "other": "Le serveur redémarre dans {count} minutes."
+        }
+    },
     "backups": {
         "title": "Sauvegardes",
         "now": "Sauvegarder maintenant",
@@ -191,7 +203,8 @@
         "backUp": "Impossible de sauvegarder le serveur",
         "restore": "Impossible de restaurer la sauvegarde",
         "removeBackup": "Impossible de supprimer la sauvegarde",
-        "schedule": "Impossible de modifier les paramètres des sauvegardes"
+        "schedule": "Impossible de modifier les paramètres des sauvegardes",
+        "automation": "Impossible d’enregistrer les paramètres d’automatisation"
     },
     "launch": {
         "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
@@ -217,6 +230,9 @@
         "crashedStarting": "[Serveur] Le serveur a planté pendant son démarrage. Les Journaux contiennent ce qu’il a affiché.",
         "crashedStartingCode": "[Serveur] Le serveur a planté pendant son démarrage (code de sortie {code}). Les Journaux contiennent ce qu’il a affiché.",
         "crashLimit": "[Serveur] Il a planté {count} fois en {minutes} minutes; il n’a donc pas été redémarré. Démarrez-le une fois la cause corrigée.",
+        "dailyRestart": "[Serveur] Redémarrage quotidien.",
+        "lost": "[Serveur] Le serveur a pris fin pendant que Paperboard n’était pas en cours d’exécution.",
+        "lostRestarting": "[Serveur] Le serveur a pris fin pendant que Paperboard n’était pas en cours d’exécution. Redémarrage.",
         "restartingIn": "[Serveur] Redémarrage dans {seconds} secondes.",
         "portMoved": "[Serveur] Le port {from} était occupé; cette exécution utilise donc {to}.",
         "saveUnconfirmed": "[Serveur] Le serveur n’a pas confirmé l’enregistrement du monde."

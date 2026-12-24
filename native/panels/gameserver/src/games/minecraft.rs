@@ -133,6 +133,10 @@ impl Runs for Minecraft {
         "list"
     }
 
+    fn tell(&self, words: &str) -> String {
+        format!("say {words}")
+    }
+
     fn pause(&self) -> &'static [&'static str] {
         &["save-off", "save-all flush"]
     }

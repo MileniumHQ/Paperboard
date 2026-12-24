@@ -81,8 +81,8 @@ export function readPanel(text: string): any {
     if (!/\uE000|\\ue000/i.test(text)) return JSON.parse(text);
     const said = (_: string, clock: string, from: string | undefined, time: string, place: number) => {
         const day = () => (from === "~" ? dayOf(Number(time)) : daysOf(Number(from!.slice(0, -1)), Number(time)));
-        const date = clock ? clockOf(Number(time), "moment") : from ? day() : dateOf(Number(time));
+        const date = clock === "@" ? timeOf(Number(time), 0) : clock ? clockOf(Number(time), "moment") : from ? day() : dateOf(Number(time));
         return place === 0 ? capital(date) : date;
     };
-    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000(=?)((?:-?\d+)?~)?(-?\d+)\uE001/g, said) : value));
+    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000([=@]?)((?:-?\d+)?~)?(-?\d+)\uE001/g, said) : value));
 }

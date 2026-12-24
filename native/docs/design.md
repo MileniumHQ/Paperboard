@@ -36,6 +36,8 @@ its own that does nothing else: `papercrane keep`. It holds the program's termin
 - **The keeper's folder is the record**: `keep/<panel>/<name>/` is there for as long as there's
   something to come back to. A program that ended while its panel was away is kept until the panel
   has heard so.
+- **A program that the computer ended leaves its folder**, whether it shut down or lost power, with the last thing that its
+  panel noted. The panel's next start finds that (`Found::Lost`), and Game Server starts such a server again.
 - **It's gone before anyone hears that it ended**, so a restart never runs two at once.
 - **An update leaves keepers alone.** They run the version they were started with until their program
   ends. A service manager must not end them with the daemon (systemd: `KillMode=process`).

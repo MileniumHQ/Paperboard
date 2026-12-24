@@ -1,5 +1,6 @@
 //! One server's life: started, read, stopped, and started again after a crash.
 mod backups;
+mod daily;
 mod options;
 mod players;
 
@@ -16,7 +17,7 @@ use anyhow::{Context, Error, Result, bail};
 use paper::{
     ConsoleLineType,
     backups::Backups,
-    keep::{Ask, Heard, Hearing, Kept, Tell},
+    keep::{Ask, Found, Heard, Hearing, Kept, Tell},
     panel::Panel,
 };
 use serde_json::{Map, Value};
@@ -36,6 +37,7 @@ use crate::{
 };
 use backups::{Backed, Under};
 pub use backups::{Ended, ROUTINE, Routine};
+use daily::Daily;
 use options::Options;
 use players::Known;
 
@@ -99,8 +101,8 @@ pub enum Next {
     /// It stopped.
     Over,
     BackedUp(Ended),
-    /// Its files are from a backup, and whether it's to start.
-    Restored(Box<(Restoring, Journal)>, bool),
+    /// Its files are from a backup.
+    Restored(Box<(Restoring, Journal)>),
 }
 
 pub struct Server {
@@ -136,6 +138,7 @@ pub struct Server {
     backups: Backups,
     /// The folder that all servers are in, unless they're from when there was only one.
     servers: String,
+    daily: Daily,
     /// It said that it crashed. Its exit code may still be a good one.
     crashed: bool,
     crashes: Vec<Instant>,
@@ -175,6 +178,7 @@ impl Server {
             arriving: false,
             backups,
             servers: servers.into(),
+            daily: Daily::default(),
             crashed: false,
             crashes: Vec::new(),
             unread: false,
@@ -203,6 +207,7 @@ impl Server {
             trouble: self.trouble.clone(),
             saving: self.saving,
             schedule: self.saved.backup_schedule.clone(),
+            automation: self.saved.automation(),
             backing: self.backing(),
             arriving: self.arriving,
         }
@@ -417,7 +422,11 @@ impl Server {
 
     /// Goes on with the program it had when this panel last ran, if that's still there.
     pub async fn go_on(&mut self) -> Result<()> {
-        let Some((kept, mut hearing)) = Kept::find(&self.saved.id).await? else { return Ok(()) };
+        let (kept, mut hearing) = match Kept::find(&self.saved.id).await? {
+            Found::Runs(kept, hearing) => (kept, hearing),
+            Found::Lost(note) => return self.lost(&note),
+            Found::Nothing => return Ok(()),
+        };
         let mut past = Vec::new();
         let note = loop {
             match timeout(ANSWER, hearing.next()).await.context("its keeper doesn't answer")? {
@@ -428,8 +437,7 @@ impl Server {
                 None => bail!("its keeper said nothing"),
             }
         };
-        // One that this panel couldn't say anything about yet had just been started
-        self.live = serde_json::from_str(&note).unwrap_or(Live { status: Status::Starting, ..Default::default() });
+        self.live = noted(&note);
         self.noted = self.live.clone();
         // What happened meanwhile is at the end of this, and what's in the note is told again
         self.printed(&past, true);
@@ -444,6 +452,23 @@ impl Server {
             Status::Stopping | Status::Restarting => self.later(STOPPING, What::Overdue),
             Status::Offline | Status::Starting => {}
         }
+        Ok(())
+    }
+
+    /// It ran until the computer shut down, or lost power.
+    fn lost(&mut self, note: &str) -> Result<()> {
+        let was = noted(note);
+        if let (Some(runs), Some(moved)) = (self.runs(), was.moved) {
+            runs.over(&self.folder, moved)?;
+        }
+        self.set_held()?;
+        // It was to stop anyway
+        if matches!(was.status, Status::Stopping | Status::Offline) {
+            return Ok(());
+        }
+        let starts = self.saved.automation().restart_after_crash;
+        self.starts = starts.then_some(false);
+        self.say(ConsoleLineType::Warn, if starts { "console.lostRestarting" } else { "console.lost" }, &[]);
         Ok(())
     }
 
@@ -728,9 +753,8 @@ impl Server {
             (true, Some(_)) => "console.crashedStartingCode",
         };
         self.say(ConsoleLineType::Error, words, &[("code", &code.unwrap_or_default())]);
-        let wanted = self.saved.settings.get("automation").and_then(|own| own.get("restartAfterCrash")) != Some(&Value::Bool(false));
         // Its next start would go the same way
-        if starting || !wanted {
+        if starting || !self.saved.automation().restart_after_crash {
             return;
         }
         self.crashes.retain(|at| at.elapsed() < CRASHES_WITHIN);
@@ -764,6 +788,12 @@ pub fn explain(error: &Error, lang: &str) -> String {
         Some(trouble) => trouble.say(lang),
         None => format!("{error:#}"),
     }
+}
+
+/// How it was, which its keeper held.
+fn noted(note: &str) -> Live {
+    // One that this panel couldn't say anything about yet had just been started
+    serde_json::from_str(note).unwrap_or(Live { status: Status::Starting, ..Default::default() })
 }
 
 /// Where a server's files are.

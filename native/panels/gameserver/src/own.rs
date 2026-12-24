@@ -7,7 +7,7 @@ use paper::{
     BackupAt, BackupPlace, ViewMessage,
     backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
     everywhere::Watcher,
-    keep::{Ask, Kept},
+    keep::{Ask, Found, Kept},
     panel::Panel,
 };
 use serde_json::{Map, Value};
@@ -72,8 +72,8 @@ impl Own {
         own.read(panel).await;
         // Whatever runs of one that's gone would otherwise run forever
         for name in Kept::names()?.iter().filter(|name| own.unreadable.is_none() && own.servers.iter().all(|server| server.saved.id != **name)) {
-            eprintln!("{name} still runs, but isn't a server here anymore");
-            if let Some((kept, mut hearing)) = Kept::find(name).await? {
+            if let Found::Runs(kept, mut hearing) = Kept::find(name).await? {
+                eprintln!("{name} still runs, but isn't a server here anymore");
                 kept.ask(&Ask::End { within: 60 });
                 tokio::spawn(async move {
                     let _open = kept;
@@ -89,9 +89,10 @@ impl Own {
             Ok(list) => (self.list, self.unreadable) = (list, None),
             Err(error) => return self.unreadable = Some(format!("{error:#}")),
         }
-        if let Err(error) = self.finish_restoring() {
-            return self.unreadable = Some(WORDS.get(&self.lang, "backups.unfinished", &[("error", &format!("{error:#}"))]));
-        }
+        let ran = match self.finish_restoring() {
+            Ok(ran) => ran,
+            Err(error) => return self.unreadable = Some(WORDS.get(&self.lang, "backups.unfinished", &[("error", &format!("{error:#}"))])),
+        };
         for saved in &self.list.servers {
             let mut server = Server::new(saved.clone(), &self.list.servers_directory, self.news.clone(), self.backups.clone(), &self.lang);
             if let Err(error) = server.go_on().await {
@@ -101,6 +102,9 @@ impl Own {
                 && let Err(error) = server.settle()
             {
                 server.fail(true, format!("{error:#}"));
+            }
+            if ran.contains(&server.saved.id) {
+                server.starts = Some(false);
             }
             server.look(panel);
             self.servers.push(server);
@@ -153,14 +157,18 @@ impl Own {
 
     // Backups
 
-    fn finish_restoring(&mut self) -> Result<()> {
-        for (own, Journal { saved, .. }) in restore::unfinished()? {
+    /// Returns the servers that ran before.
+    fn finish_restoring(&mut self) -> Result<Vec<String>> {
+        let mut ran = Vec::new();
+        for (own, Journal { saved, starts, .. }) in restore::unfinished()? {
             // Its name and what's backed up can have changed meanwhile
+            let id = saved.id.clone();
             let was = self.list.servers.iter().find(|own| own.id == saved.id).cloned().unwrap_or_else(|| saved.clone());
             self.list.put(&Panel::settings(), &Saved { game: saved.game, settings: saved.settings, ..was })?;
             own.end()?;
+            ran.extend(starts.then_some(id));
         }
-        Ok(())
+        Ok(ran)
     }
 
     /// Goes on with backups, and begins the next that's due. Returns when to do so again.
@@ -196,6 +204,7 @@ impl Own {
         let mut starts = Vec::new();
         for server in &mut self.servers {
             server.advance(panel);
+            next = next.into_iter().chain(server.restart_daily(panel)).min();
             if !server.is_held() {
                 starts.extend(server.starts.take().map(|agree| (server.saved.id.clone(), agree)));
             }
@@ -231,7 +240,7 @@ impl Own {
         }
     }
 
-    /// Writes down what's different about when it's backed up.
+    /// Writes down what's different about what it does by itself.
     fn schedule(&mut self, id: &str, how: impl Fn(&mut Saved)) -> Result<()> {
         self.list.edit(&Panel::settings(), id, &how)?;
         how(&mut self.find(id).context("no such server")?.saved);
@@ -260,7 +269,7 @@ impl Own {
     }
 
     /// Its files are those of a backup by now. The settings follow.
-    fn restored(&mut self, panel: &mut Panel, id: &str, (own, journal): (Restoring, Journal), starts: bool) {
+    fn restored(&mut self, panel: &mut Panel, id: &str, (own, journal): (Restoring, Journal)) {
         let went = (|| {
             let server = self.servers.iter_mut().find(|own| own.saved.id == id).context("no such server")?;
             let saved = Saved { game: journal.saved.game, settings: journal.saved.settings, ..server.saved.clone() };
@@ -275,7 +284,7 @@ impl Own {
                     server.fail(true, format!("{error:#}"));
                 }
             }
-            Ok(()) if starts => self.start_after(panel, id, false),
+            Ok(()) if journal.starts => self.start_after(panel, id, false),
             Ok(()) => {}
         }
     }
@@ -358,6 +367,12 @@ impl Own {
         match to {
             To::Start { agree } => return self.start(panel, &id, agree).map(|()| true),
             To::Adopt { name, at } => return self.adopt(&id, &name, at).map(|()| true),
+            To::RestartAfterCrash(on) => return self.schedule(&id, |own| own.automate("restartAfterCrash", on.into())).map(|()| true),
+            To::DailyRestart(hour) => {
+                ensure!(hour.is_none_or(|hour| hour < 24), "no such hour");
+                let time = hour.map(|hour| format!("{hour:02}:00"));
+                return self.schedule(&id, |own| own.automate("dailyRestart", time.clone().into())).map(|()| true);
+            }
             To::KeepAt(place) => {
                 let lang = self.lang.clone();
                 self.with_backups(ticket, |backups| async move { backups.keep_at(Some(id), place, &lang).await });
@@ -397,7 +412,14 @@ impl Own {
         }
         let server = self.find(&id).with_context(missing)?;
         match to {
-            To::Create { .. } | To::Start { .. } | To::Adopt { .. } | To::KeepAt(_) | To::RemoveBackup(_) | To::Routine { .. } => {}
+            To::Create { .. }
+            | To::Start { .. }
+            | To::Adopt { .. }
+            | To::KeepAt(_)
+            | To::RemoveBackup(_)
+            | To::Routine { .. }
+            | To::RestartAfterCrash(_)
+            | To::DailyRestart(_) => {}
             To::BackUp { place } => {
                 server.back_up(None, place, Some(ticket))?;
                 return Ok(false);
@@ -516,7 +538,7 @@ impl Own {
             Next::Nothing => {}
             Next::Over => self.forget(),
             Next::BackedUp(ended) => self.backed_up(panel, &id, ended),
-            Next::Restored(own, starts) => self.restored(panel, &id, *own, starts),
+            Next::Restored(own) => self.restored(panel, &id, *own),
             Next::Made(settings) => {
                 if let Err(error) = self.take_in(panel, &id, settings)
                     && let Some(server) = self.find(&id)

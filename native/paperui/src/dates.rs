@@ -93,6 +93,7 @@ pub fn read<T: DeserializeOwned>(text: &[u8], lang: &str) -> serde_json::Result<
     let mut value = serde_json::from_slice(text)?;
     let clock = |time: &str| Some(Timestamp::from_millisecond(time.parse().ok()?).ok()?.to_zoned(TimeZone::UTC).datetime());
     fill(&mut value, &|time| match (time.strip_prefix('='), time.split_once('~')) {
+        _ if time.starts_with('@') => Some(self::clock(Date::MIN.at(time[1..].parse().ok()?, 0, 0, 0), lang)),
         (Some(time), _) => Some(moment(clock(time)?, lang)),
         (_, Some(("", day))) => Some(day_name(clock(day)?.date(), Zoned::now().date(), lang)),
         (_, Some((from, to))) => Some(days(clock(from)?.date(), clock(to)?.date(), lang)),
@@ -171,6 +172,7 @@ mod tests {
         let read = |text: String| read::<String>(serde_json::to_string(&text).unwrap().as_bytes(), "en").unwrap();
         assert_eq!(read(paper::lang::day(1_721_412_240_000)), "Fri, Jul 19, 2024");
         assert_eq!(read(paper::lang::days(-86_400_000, 1_721_412_240_000)), "Dec 31, 1969 – Jul 19, 2024");
+        assert_eq!([read(paper::lang::hour(0)), read(paper::lang::hour(16))], ["12:00 AM", "4:00 PM"]);
         assert_eq!(filled("\u{e000}no time", &say), "no time");
     }
 }

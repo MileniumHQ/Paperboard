@@ -12,7 +12,7 @@ use paper::store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::WORDS;
+use crate::{WORDS, words::Automation};
 
 const VERSION: u64 = 2;
 pub const NAME_MAX: usize = 100;
@@ -67,6 +67,23 @@ impl Saved {
 
     pub fn is_set_up(&self) -> bool {
         self.settings.get("configured") == Some(&Value::Bool(true))
+    }
+
+    pub fn automation(&self) -> Automation {
+        let own = |setting: &str| self.settings.get("automation").and_then(|own| own.get(setting));
+        Automation {
+            restart_after_crash: own("restartAfterCrash") != Some(&Value::Bool(false)),
+            daily_restart: own("dailyRestart").and_then(Value::as_str).and_then(|time| time.strip_suffix(":00")?.parse().ok()).filter(|hour| *hour < 24),
+        }
+    }
+
+    /// Sets how it does one thing by itself, such as `dailyRestart`.
+    pub fn automate(&mut self, setting: &str, value: Value) {
+        let all = self.settings.entry("automation").or_insert_with(|| Value::Object(Map::new()));
+        if !all.is_object() {
+            *all = Value::Object(Map::new());
+        }
+        all[setting] = value;
     }
 }
 

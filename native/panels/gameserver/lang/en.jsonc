@@ -114,6 +114,19 @@
             "forge": "The original mod loader. Needed for older modpacks and mods that never moved to NeoForge."
         }
     },
+    "automation": {
+        "title": "Automation",
+        "crash": "Restart after a crash",
+        "aboutCrash": "Also when its computer was off. After 3 crashes in 10 minutes, it stays stopped.",
+        "daily": "Daily restart",
+        "aboutDaily": "On {computer}'s clock. Players are warned 5 minutes and 1 minute before.",
+        "never": "Off",
+        // said to players in the game
+        "warning": {
+            "one": "The server restarts in {count} minute.",
+            "other": "The server restarts in {count} minutes."
+        }
+    },
     "backups": {
         "title": "Backups",
         "now": "Back Up Now",
@@ -194,7 +207,8 @@
         "backUp": "Couldn't back up the server",
         "restore": "Couldn't restore the backup",
         "removeBackup": "Couldn't delete the backup",
-        "schedule": "Couldn't change the backups' settings"
+        "schedule": "Couldn't change the backups' settings",
+        "automation": "Couldn't save the automation settings"
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
@@ -220,6 +234,9 @@
         "crashedStarting": "[Server] The server crashed while starting. Logs has what it printed.",
         "crashedStartingCode": "[Server] The server crashed while starting (exit code {code}). Logs has what it printed.",
         "crashLimit": "[Server] It crashed {count} times in {minutes} minutes, so it was not restarted. Start it once the cause is fixed.",
+        "dailyRestart": "[Server] Daily restart.",
+        "lost": "[Server] The server ended while Paperboard wasn't running.",
+        "lostRestarting": "[Server] The server ended while Paperboard wasn't running. Starting it again.",
         "restartingIn": "[Server] Restarting in {seconds} seconds.",
         "portMoved": "[Server] Port {from} was taken, so this run uses {to}.",
         "saveUnconfirmed": "[Server] The server didn't say that it saved the world."

@@ -22,6 +22,9 @@ const STEAM: &str = ".steam";
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Journal {
+    /// It ran, and is to again.
+    #[serde(default)]
+    pub starts: bool,
     /// The server as it is from then on.
     pub saved: Saved,
     /// Where its files are in what was brought.
@@ -86,7 +89,7 @@ impl Restoring {
     }
 
     /// Moves what was brought in. `brought` is what the backup says it's of. When this fails, all is as it was.
-    pub fn put(&self, saved: Saved, brought: &str, not_its_own: &[String]) -> Result<Journal> {
+    pub fn put(&self, saved: Saved, brought: &str, not_its_own: &[String], starts: bool) -> Result<Journal> {
         let new = joined(&self.own.join("new"), brought);
         ensure!(new.is_dir(), "the backup has no server in it");
         let moves = if saved.directory.is_empty() {
@@ -96,7 +99,7 @@ impl Restoring {
         } else {
             BTreeMap::from([(String::new(), Moves { out: is_there(&self.data.join(&saved.directory))?, into: true })])
         };
-        let journal = Journal { saved, brought: brought.into(), moves };
+        let journal = Journal { starts, saved, brought: brought.into(), moves };
         store::save(&self.own.join(JOURNAL), &journal)?;
         self.go_on(&journal).or_else(|error| {
             self.undo(&journal).with_context(|| format!("{error:#}"))?;
@@ -234,7 +237,7 @@ mod tests {
     fn a_server_is_as_its_backup_was_and_others_are_left_alone() {
         for directory in ["", &format!("{SERVERS}/one")] {
             let (folder, own, saved, _, after) = server(directory);
-            own.put(saved, "there", &not_its_own(SERVERS)).unwrap();
+            own.put(saved, "there", &not_its_own(SERVERS), true).unwrap();
             assert_eq!(all(folder.path(), ""), after);
             fs::remove_file(own.own.join(JOURNAL)).unwrap();
             assert!(unfinished_in(folder.path()).unwrap().is_empty() && !own.own.exists());
@@ -248,7 +251,7 @@ mod tests {
         for directory in ["", &format!("{SERVERS}/one")] {
             for (ended, undoes) in (0..=4).flat_map(|ended| [(ended, false), (ended, true)]) {
                 let (folder, own, saved, before, after) = server(directory);
-                let journal = own.put(saved, "there", &not_its_own(SERVERS)).unwrap();
+                let journal = own.put(saved, "there", &not_its_own(SERVERS), true).unwrap();
                 // Back to after so many moves
                 let mut steps = Vec::new();
                 for (path, moves) in &journal.moves {

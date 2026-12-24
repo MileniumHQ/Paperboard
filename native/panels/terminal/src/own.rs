@@ -11,7 +11,7 @@ use anyhow::{Context, Result, bail, ensure};
 use paper::{
     ViewMessage,
     everywhere::Watcher,
-    keep::{Heard, Kept, Tell},
+    keep::{Found, Heard, Kept, Tell},
     panel::Panel,
     store,
 };
@@ -54,7 +54,7 @@ impl Own {
         // One whose tab closed just before this panel stopped
         if own.unreadable.is_none() {
             for id in Kept::names()?.iter().filter(|id| !own.live.contains_key(*id)) {
-                if let Some((kept, _)) = Kept::find(id).await? {
+                if let Found::Runs(kept, _) = Kept::find(id).await? {
                     session::end(&kept);
                 }
             }

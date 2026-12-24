@@ -1,4 +1,5 @@
 //! The Game Server panel: every computer's servers, the same in every window.
+mod automation;
 mod choosing;
 mod console;
 mod faces;
@@ -289,6 +290,7 @@ impl GameServer {
                     To::Restore(_) | To::Adopt { .. } => "errors.restore",
                     To::RemoveBackup(_) => "errors.removeBackup",
                     To::BackUp { .. } | To::StopBackup => "errors.backUp",
+                    To::RestartAfterCrash(_) | To::DailyRestart(_) => "errors.automation",
                     To::KeepAt(_) | To::Routine { .. } => "errors.schedule",
                     To::Start { .. } | To::Stop | To::Restart => "errors.start",
                 };
@@ -310,6 +312,8 @@ impl GameServer {
                 let Some(to) = window.routine(self.all.computers(), server, how) else { return };
                 self.change(view, server, "errors.schedule", to, Then::Nothing);
             }
+            Act::AfterCrash(server) => self.change(view, &server, "errors.automation", To::RestartAfterCrash(value == true), Then::Nothing),
+            Act::Daily(server) => self.change(view, &server, "errors.automation", To::DailyRestart(text().parse().ok()), Then::Nothing),
             Act::FromBackup => {
                 (window.draft.of, window.page) = (String::new(), Page::FromBackup);
             }

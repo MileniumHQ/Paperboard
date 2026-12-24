@@ -50,6 +50,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Its options**: the Options and Advanced pages, with what the server's version has. Difficulty, game mode
   and the whitelist reach a running server at once. The rest is kept until it has stopped, because a
   running server writes over its own file. Tried with real Vanilla, Fabric and Paper servers.
+- **What it does by itself**: starts again after a crash, or with its computer when it ran until that shut down, and restarts once a day at
+  an hour, after telling players.
 - **Its backups**: made by hand or by themselves, every hour to every week, on any computer. A running server goes
   on; it only stops writing its world while its files are copied. One is put back whole, or made into a new server on any
   computer. A restore that's interrupted is finished at the next start, and one that v0.5 left halfway is undone. Tried
@@ -92,7 +94,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
 - **Game Server**: missing are every game but Minecraft (they're listed, and say so), all
   pages but the overview, the players, the versions and the options, colors in the
-  message and the console, editing the icon and message, and daily restarts. A change of software
+  message and the console, and editing the icon and message. A change of software
   warns that plugins and mods may not survive, but doesn't say which. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from
   Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.

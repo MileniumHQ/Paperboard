@@ -3,8 +3,9 @@
 //! talks to its keepers itself.
 //!
 //! A keeper's folder is `keep/<panel>/<name>/` in Paperboard's own, with its socket in it. It's
-//! there for as long as there's something to come back to: a program that runs, or one that ended
-//! while nobody was listening. On the socket, frames of kind control hold an `Ask` or a `Tell`, and
+//! there for as long as there's something to come back to: a program that runs, one that ended
+//! while nobody was listening, or one that was still wanted when the computer shut down or lost power. The panel's
+//! last note is beside the socket. On the socket, frames of kind control hold an `Ask` or a `Tell`, and
 //! those of kind stream what's typed or printed.
 use std::{
     env, fs,
@@ -34,7 +35,7 @@ pub enum Ask {
         cols: u16,
         rows: u16,
     },
-    /// Something for the panel's next start to know. The keeper only holds it.
+    /// Something for the panel's next start to know. The keeper only holds it, and it outlives the computer.
     Note {
         text: String,
     },
@@ -78,6 +79,14 @@ pub enum Heard {
 
 /// A program with a keeper. Dropping this leaves it running.
 pub struct Kept(mpsc::UnboundedSender<Frame>);
+
+/// What there is of a program that was started before.
+pub enum Found {
+    Nothing,
+    Runs(Kept, Hearing),
+    /// It's gone, and not because this panel wanted that or it ended by itself. This was its last note.
+    Lost(String),
+}
 
 /// What a keeper says. It waits, and its program with it, while nobody asks for the next.
 pub struct Hearing(mpsc::Receiver<Heard>);
@@ -131,19 +140,22 @@ impl Kept {
         }))
     }
 
-    /// The program that was started with this name, unless it has none. One whose keeper died is
-    /// cleaned up here.
-    pub async fn find(name: &str) -> io::Result<Option<(Self, Hearing)>> {
+    /// The program that was started with this name. That one was lost is only said once.
+    pub async fn find(name: &str) -> io::Result<Found> {
         let folder = folder(name)?;
         if !folder.exists() {
-            return Ok(None);
+            return Ok(Found::Nothing);
         }
         match link::connect(&place::reachable(&folder.join(SOCKET))).await {
-            Ok(link) => Ok(Some(Self::with(async { Ok(link) }))),
+            Ok(link) => {
+                let (kept, hearing) = Self::with(async { Ok(link) });
+                Ok(Found::Runs(kept, hearing))
+            }
             Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => {
-                eprintln!("the keeper of {name} is gone");
+                let note =
+                    fs::read_to_string(folder.join(NOTE)).or_else(|error| if error.kind() == ErrorKind::NotFound { Ok(String::new()) } else { Err(error) })?;
                 fs::remove_dir_all(folder)?;
-                Ok(None)
+                Ok(Found::Lost(note))
             }
             Err(error) => Err(error),
         }
@@ -207,6 +219,8 @@ impl Kept {
 pub const READY: &str = "ready";
 /// The socket in a keeper's folder.
 pub const SOCKET: &str = "s";
+/// And what a panel noted last.
+pub const NOTE: &str = "note";
 
 fn var(name: &str) -> io::Result<std::ffi::OsString> {
     env::var_os(name).ok_or_else(|| io::Error::other(format!("{name} isn't set: Paperboard starts this program")))

@@ -19,7 +19,7 @@ use anyhow::{Context, Result};
 use paper::{
     Frame, FrameKind,
     history::History,
-    keep::{Ask, READY, SOCKET, Tell},
+    keep::{Ask, NOTE, READY, SOCKET, Tell},
     link::{self, Reader},
     place,
 };
@@ -104,6 +104,7 @@ enum Out {
 }
 
 struct Keeper {
+    folder: PathBuf,
     program: Program,
     history: History,
     note: String,
@@ -113,6 +114,8 @@ struct Keeper {
     closed: bool,
     /// It was asked to end, so nobody has to hear that it did.
     unwanted: bool,
+    /// The computer shuts down, or its app is gone. The panel's next start is to know that it ran until then.
+    lost: bool,
     listener: Option<Listener>,
     /// Counts panels, so news of an earlier one is told apart.
     listeners: u64,
@@ -153,6 +156,7 @@ pub async fn run() -> Result<()> {
         tokio::spawn(watch(daemon, events.clone()));
     }
     let mut keeper = Keeper {
+        folder: own.folder.clone(),
         program,
         history: own.terminal.map_or_else(|| History::new(0, 0), |(cols, rows)| History::new(cols, rows)),
         note: String::new(),
@@ -160,6 +164,7 @@ pub async fn run() -> Result<()> {
         ended: None,
         closed: false,
         unwanted: false,
+        lost: false,
         listener: None,
         listeners: 0,
         unread: 0,
@@ -181,11 +186,15 @@ pub async fn run() -> Result<()> {
         tokio::select! {
             accepted = listener.accept() => keeper.listen(accepted?.0),
             Some(event) = happened.recv() => keeper.on_event(event),
-            _ = terminate.recv() => keeper.end(END),
+            _ = terminate.recv() => keeper.lose(),
         }
     };
     // Before anyone hears that it ended, so that another can start with this name
-    clear(&own.folder, &socket)?;
+    if keeper.lost {
+        fs::remove_file(&socket)?
+    } else {
+        clear(&own.folder, &socket)?
+    }
     keeper.tell(&Tell::Ended { code });
     if let Some(Listener { to, writer }) = keeper.listener {
         drop(to);
@@ -247,7 +256,7 @@ impl Keeper {
                     self.expect();
                 }
             }
-            Event::Alone => self.end(END),
+            Event::Alone => self.lose(),
             Event::Overdue if self.ended.is_none() => self.program.end(true),
             Event::Overdue => {}
         }
@@ -263,7 +272,12 @@ impl Keeper {
                 Ok(()) => self.history.resize(cols, rows),
                 Err(error) => eprintln!("a terminal didn't take its size: {error:#}"),
             },
-            Ok(Ask::Note { text }) => self.note = text,
+            Ok(Ask::Note { text }) => {
+                if let Err(error) = fs::write(self.folder.join(NOTE), &text) {
+                    eprintln!("a panel's note is only kept for as long as its program runs: {error}");
+                }
+                self.note = text;
+            }
             Ok(Ask::End { within }) => self.end(within),
             Err(error) => eprintln!("not something to ask a keeper: {error}"),
         }
@@ -357,6 +371,11 @@ impl Keeper {
         }
     }
 
+    fn lose(&mut self) {
+        self.lost = !self.unwanted;
+        self.end(END);
+    }
+
     fn end(&mut self, within: u32) {
         self.unwanted = true;
         if self.ended.is_none() {
@@ -403,7 +422,7 @@ async fn watch(daemon: PathBuf, events: UnboundedSender<Event>) {
 }
 
 fn clear(folder: &Path, socket: &Path) -> Result<()> {
-    for gone in [fs::remove_file(socket), fs::remove_dir(folder)] {
+    for gone in [fs::remove_file(socket), fs::remove_file(folder.join(NOTE)), fs::remove_dir(folder)] {
         match gone {
             Err(error) if error.kind() != ErrorKind::NotFound => return Err(error).with_context(|| format!("can't clear {}", folder.display())),
             _ => {}

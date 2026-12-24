@@ -10,7 +10,7 @@ use paper::{
     ViewMessage,
     everywhere::Watcher,
     history::History,
-    keep::{Ask, Heard, Hearing, Kept, Tell},
+    keep::{Ask, Found, Heard, Hearing, Kept, Tell},
     panel::Panel,
 };
 use serde::{Deserialize, Serialize};
@@ -119,7 +119,7 @@ impl Session {
     /// Goes on with the shell it had when this panel last ran, if that still has one. Returns the
     /// folder it's in, when it said so since.
     pub async fn go_on(&mut self) -> Result<Option<String>> {
-        let Some((kept, mut hearing)) = Kept::find(&self.id).await? else { return Ok(None) };
+        let Found::Runs(kept, mut hearing) = Kept::find(&self.id).await? else { return Ok(None) };
         let mut marks = Vec::new();
         let note = loop {
             match timeout(ANSWER, hearing.next()).await.context("its keeper doesn't answer")? {

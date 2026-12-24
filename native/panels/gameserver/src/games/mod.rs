@@ -211,6 +211,8 @@ pub trait Runs: Sync {
     fn stop(&self) -> &'static str;
     fn save(&self) -> &'static str;
     fn who(&self) -> &'static str;
+    /// The command that says this to everyone who's on.
+    fn tell(&self, words: &str) -> String;
     /// Those that have it write its world to the disk, and then nothing more until `unpause`, so that it can be
     /// copied. It says `Paused` and `Saved`.
     fn pause(&self) -> &'static [&'static str];
