@@ -1,4 +1,5 @@
 //! One server's life: started, read, stopped, and started again after a crash.
+mod options;
 mod players;
 
 use std::{
@@ -30,6 +31,7 @@ use crate::{
     list::Saved,
     words::{self, Choice, Facts, Live, Moved, Order, Player, Setup, Status, Step, Who},
 };
+use options::Options;
 use players::Known;
 
 /// How long a server may take to write its world before it's made to end.
@@ -119,6 +121,7 @@ pub struct Server {
     /// Something in its files is different by now.
     unread: bool,
     pub known: Known,
+    options: Options,
     /// How orders went, by their ticket.
     pub answers: Vec<(u64, Result<(), String>)>,
     news: mpsc::Sender<News>,
@@ -148,6 +151,7 @@ impl Server {
             crashes: Vec::new(),
             unread: false,
             known: Known::default(),
+            options: Options::default(),
             answers: Vec::new(),
             news,
             lang: lang.into(),
@@ -197,7 +201,10 @@ impl Server {
     pub fn look(&mut self, panel: &mut Panel) {
         let Some(runs) = self.runs() else { return };
         match runs.facts(&self.saved, &self.folder, &self.lang) {
-            Ok((facts, icon)) => {
+            Ok((mut facts, icon)) => {
+                if let Some(moved) = self.live.moved.filter(|moved| moved.to == facts.port) {
+                    facts.port = moved.from;
+                }
                 let icon = icon.map(|file| panel.picture(file)).unwrap_or_default();
                 (self.facts, self.trouble) = (Facts { icon, ..facts }, None);
             }
@@ -303,6 +310,8 @@ impl Server {
         if agree {
             runs.agree(&self.folder)?;
         }
+        // Nobody may have been here when its last run ended
+        self.set_held()?;
         self.look(panel);
         if let Some(trouble) = &self.trouble {
             bail!(trouble.clone());
@@ -347,7 +356,7 @@ impl Server {
         self.printed(&past, true);
         self.have((kept, hearing));
         match self.live.status {
-            Status::Online => self.ask_who(),
+            Status::Online => self.greet(),
             // Whoever waited for that is gone
             Status::Stopping | Status::Restarting => self.later(STOPPING, What::Overdue),
             Status::Offline | Status::Starting => {}
@@ -433,6 +442,7 @@ impl Server {
             What::Again => Next::Nothing,
         };
         if std::mem::take(&mut self.unread) {
+            self.options.stale();
             self.look(panel);
         }
         self.console.send(panel);
@@ -467,7 +477,7 @@ impl Server {
                 live.status = Status::Online;
                 live.since = SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|since| since.as_millis() as u64);
                 if !past {
-                    self.ask_who();
+                    self.greet();
                 }
             }
             // Someone typed it in the console or in the game
@@ -501,6 +511,12 @@ impl Server {
         if let Some(program) = &self.program {
             program.write(format!("{line}\n").as_bytes());
         }
+    }
+
+    /// It takes commands now.
+    fn greet(&mut self) {
+        self.tell_untold();
+        self.ask_who();
     }
 
     fn ask_who(&mut self) {
@@ -595,6 +611,9 @@ impl Server {
         if let (Some(runs), Some(moved)) = (self.runs(), was.moved)
             && let Err(error) = runs.over(&self.folder, moved)
         {
+            self.console.add(ConsoleLineType::Error, &format!("{error:#}"));
+        }
+        if let Err(error) = self.set_held() {
             self.console.add(ConsoleLineType::Error, &format!("{error:#}"));
         }
         self.look(panel);

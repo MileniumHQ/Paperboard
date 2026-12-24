@@ -1,7 +1,7 @@
 //! What a window shows of a server's players: all of them, and one more closely.
 use std::cmp::{Ordering, Reverse};
 
-use paper::*;
+use paper::{lang::decimal, *};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -123,8 +123,7 @@ impl Window {
         match meters {
             0..1000 => format!("{meters} m"),
             1000..100_000 => {
-                let far = format!("{:.1}", meters as f64 / 1000.);
-                format!("{} km", if self.lang.starts_with("fr") { far.replace('.', ",") } else { far })
+                format!("{} km", decimal(&self.lang, format!("{:.1}", meters as f64 / 1000.)))
             }
             _ => format!("{} km", self.number(meters / 1000)),
         }

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WORDS,
+    choosing::Choosing,
     games::{self, Game, Icon},
     roster::{Filter, Roster},
     setup::{Catalog, Draft},
@@ -48,6 +49,10 @@ pub enum Act {
     /// Back to all of them.
     Uncover,
     Order(String, Order),
+    /// Among the options.
+    Find,
+    /// An option of a server, by its ID.
+    Set(String, String),
     /// What the dialog that's open is about.
     Allow,
     Send,
@@ -98,6 +103,8 @@ pub enum Tab {
     #[default]
     Overview,
     Players,
+    Options,
+    Advanced,
 }
 
 /// What to do in a window once something is done.
@@ -108,6 +115,8 @@ pub enum Then {
     Show(String),
     /// Whoever was added, by name.
     Player(String),
+    /// An option isn't on its way anymore, by its ID and the number of what was chosen.
+    Set(String, u32),
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -165,6 +174,7 @@ pub struct Window {
     pub page: Page,
     pub tab: Tab,
     pub roster: Roster,
+    pub choosing: Choosing,
     /// Of the new server, or of the one that's shown while it isn't set up.
     pub draft: Draft,
     pub menu: Option<String>,
@@ -213,9 +223,13 @@ impl Window {
 
     /// What this looks at more closely, and on which computer.
     pub fn looks(&self, computers: &[Computer]) -> Vec<(String, Look)> {
-        let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up && self.tab == Tab::Players) else { return Vec::new() };
-        let players = computer.seen(&Look::Players { server: server.id.clone() });
-        self.looks_at(server, players).into_iter().map(|look| (computer.info.id.clone(), look)).collect()
+        let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
+        let looks = match self.tab {
+            Tab::Overview => Vec::new(),
+            Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
+            Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
+        };
+        looks.into_iter().map(|look| (computer.info.id.clone(), look)).collect()
     }
 
     /// Whether there's something to choose for a server.
@@ -295,7 +309,7 @@ impl Window {
         PaperPage { key: "servers".into(), width: PageWidth::Wide, children }.into()
     }
 
-    fn game(server: &Server) -> Option<&'static Game> {
+    pub fn game(server: &Server) -> Option<&'static Game> {
         games::find(&server.game)
     }
 
@@ -401,7 +415,7 @@ impl Window {
         let menu = PaperList {
             key: "pages".into(),
             variant: ListVariant::Menu,
-            value: if self.tab == Tab::Players { "players".into() } else { "overview".into() },
+            value: serde_json::to_value(self.tab).ok().and_then(|own| own.as_str().map(String::from)).unwrap_or_default(),
             scrollable: true,
             on_value_change: Action::new(Act::Tab),
             children: vec![
@@ -409,12 +423,16 @@ impl Window {
                 PaperListLabel { children: server.name.clone() }.into(),
                 item("overview", "dashboard", "server.overview"),
                 item("players", "group", "players.title"),
+                PaperListLabel { children: self.say("options.server") }.into(),
+                item("options", "tune", "options.title"),
+                item("advanced", "settings", "options.advanced"),
             ],
             ..Default::default()
         };
         let page = match self.tab {
             Tab::Overview => self.overview(&id, computers, computer, server, art),
             Tab::Players => self.players_page(&id, computer, server),
+            Tab::Options | Tab::Advanced => self.options_page(&id, computer, server),
         };
         PaperPanel { key: format!("server {id}"), menu: nodes![menu], children: vec![page] }.into()
     }

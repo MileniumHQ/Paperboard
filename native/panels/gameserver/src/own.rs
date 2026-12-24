@@ -64,6 +64,20 @@ impl Own {
             server.look(panel);
             self.servers.push(server);
         }
+        for id in self.list.servers.iter().map(|own| own.id.clone()).collect::<Vec<_>>() {
+            self.keep(&id);
+        }
+    }
+
+    /// Writes down what a server changed in its settings by itself.
+    fn keep(&mut self, id: &str) {
+        let Some(server) = self.servers.iter().find(|own| own.saved.id == id) else { return };
+        let settings = &server.saved.settings;
+        if self.list.servers.iter().any(|own| own.id == id && own.settings != *settings)
+            && let Err(error) = self.list.edit(&Panel::settings(), id, |own| own.settings.clone_from(settings))
+        {
+            eprintln!("{id}'s settings weren't saved: {error:#}");
+        }
     }
 
     /// Someone looks, in this language. Files may have changed since the last time.
@@ -94,8 +108,9 @@ impl Own {
         let mut next: Option<Duration> = None;
         for server in &mut self.servers {
             let own: Vec<&Look> = looks.iter().filter(|look| look.server() == server.saved.id).collect();
-            let again = server.watch(&own);
-            next = next.into_iter().chain(again).min();
+            let (options, players): (Vec<&Look>, _) = own.iter().partition(|look| matches!(look, Look::Options { .. }));
+            let again = if options.is_empty() { None } else { server.watch_options() };
+            next = next.into_iter().chain(again).chain(server.watch(&players)).min();
             if let Some(runs) = server.runs().filter(|_| server.known.news && !own.is_empty()) {
                 server.first(FACES).for_each(|id| self.faces.want(panel, runs.players(), id));
             }
@@ -151,6 +166,12 @@ impl Own {
             To::Save => server.save()?,
             To::Command(typed) => server.command(panel, &typed)?,
             To::Order(order) => return server.order(panel, order, ticket),
+            To::Set { option, value } => {
+                let done = server.set(panel, &option, &value, ticket)?;
+                let settings = server.saved.settings.clone();
+                self.list.edit(&Panel::settings(), &id, |own| own.settings.clone_from(&settings))?;
+                return Ok(done);
+            }
             To::Rename(name) => {
                 let name = self.name(&name)?;
                 self.list.edit(&Panel::settings(), &id, |own| own.name.clone_from(&name))?;
@@ -209,7 +230,9 @@ impl Own {
 
     fn start(&mut self, panel: &mut Panel, id: &str, agree: bool) -> Result<()> {
         let taken: HashSet<u16> = self.servers.iter().filter(|server| server.saved.id != id).flat_map(Server::ports).collect();
-        self.find(id).with_context(|| format!("no server {id}"))?.start(panel, agree, &taken)
+        let went = self.find(id).with_context(|| format!("no server {id}"))?.start(panel, agree, &taken);
+        self.keep(id);
+        went
     }
 
     /// Lets go of those that were taken off the list and have stopped.
@@ -238,6 +261,7 @@ impl Own {
                 }
             }
         }
+        self.keep(&id);
     }
 
     pub fn hear(&mut self, panel: &Panel, id: &str, by: Watcher, message: &ViewMessage) {

@@ -1,4 +1,5 @@
 //! The Game Server panel: every computer's servers, the same in every window.
+mod choosing;
 mod console;
 mod faces;
 mod games;
@@ -24,6 +25,7 @@ use serde_json::Value;
 use tokio::{sync::mpsc, time::sleep};
 
 use crate::{
+    choosing::Choosing,
     faces::Faces,
     own::Own,
     roster::Roster,
@@ -82,10 +84,14 @@ async fn run() -> Result<()> {
             () = sleep(tick.unwrap_or_default()), if tick.is_some() => {}
         }
         own.settle();
-        for (ticket, went) in own.own.answers() {
-            if let Some(asker) = own.asked.remove(&ticket) {
-                own.went(asker, went.err());
+        let answers = own.own.answers();
+        if !answers.is_empty() {
+            for (ticket, went) in answers {
+                if let Some(asker) = own.asked.remove(&ticket) {
+                    own.went(asker, went.err());
+                }
             }
+            own.settle();
         }
     }
     // The servers go on, for this panel's next start
@@ -138,6 +144,11 @@ impl GameServer {
 
     /// Something may be different, so everyone who shows it hears so.
     fn settle(&mut self) {
+        for (view, then) in self.all.undone() {
+            if let (Then::Set(id, number), Some(window)) = (then, self.windows.get_mut(&view)) {
+                window.choosing.over(&id, number);
+            }
+        }
         let state = self.own.state(&self.panel);
         self.all.own_is(&self.panel, state);
         for (view, window) in &self.windows {
@@ -178,7 +189,8 @@ impl GameServer {
                     self.catalog.forget_failures();
                     window.draft = Draft::of(game, own.choice.clone());
                 }
-                (window.page, window.tab, window.roster) = (Page::Server(server), Tab::default(), Roster::default());
+                (window.page, window.tab) = (Page::Server(server), Tab::default());
+                (window.roster, window.choosing) = (Roster::default(), Choosing::default());
             }
             Act::Back => window.page = Page::All,
             Act::New => {
@@ -205,7 +217,7 @@ impl GameServer {
                 if value == "back" {
                     window.page = Page::All;
                 } else if let Ok(tab) = serde_json::from_value(value) {
-                    window.tab = tab;
+                    (window.tab, window.choosing) = (tab, Choosing::default());
                 }
             }
             Act::Search => window.roster.search = text(),
@@ -216,6 +228,12 @@ impl GameServer {
             Act::Order(server, order) => {
                 window.dialog = None;
                 self.change(view, &server, order_failed(&order), To::Order(order), Then::Nothing);
+            }
+            Act::Find => window.choosing.search = text(),
+            Act::Set(server, id) => {
+                if let Some((to, then)) = window.set(self.all.computers(), &server, id, value) {
+                    self.change(view, &server, "errors.option", to, then);
+                }
             }
             Act::Allow => {
                 if let Some(Dialog::Allow { server, name }) = &window.dialog {
@@ -255,6 +273,7 @@ impl GameServer {
                     To::Create { .. } => "errors.create",
                     To::SetUp(_) => "errors.setUp",
                     To::Order(ref order) => order_failed(order),
+                    To::Set { .. } => "errors.option",
                     To::Start { .. } | To::Stop | To::Restart => "errors.start",
                 };
                 self.change(view, &server, title, to, Then::Nothing);
@@ -300,6 +319,7 @@ impl GameServer {
                 (window.dialog, window.roster.open, window.roster.covers) = (None, Some(name), true);
                 window.tab = Tab::Players;
             }
+            (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
             (Then::Show(server), Some(window)) if window.is_new() => window.page = Page::Server(server),
             (Then::Nothing | Then::Show(_), _) | (_, None) => {}
         }

@@ -1,6 +1,7 @@
 //! Minecraft's servers: a folder with a jar, run by Java.
 mod install;
 mod launch;
+mod options;
 mod output;
 mod players;
 mod properties;
@@ -13,10 +14,10 @@ use paper::ConsoleLineType;
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
-use super::{Agreement, Endpoints, Job, Launch, Pending, Players, Runs, Said, Software, Version};
+use super::{Agreement, Endpoints, Job, Launch, Pending, Players, Runs, Said, Software, Version, options::Field};
 use crate::{
     list::Saved,
-    words::{Facts, Moved},
+    words::{Facts, Moved, Order},
 };
 
 const PORT: u16 = 25565;
@@ -120,6 +121,26 @@ impl Runs for Minecraft {
 
     fn players(&self) -> &'static dyn Players {
         &players::Minecraft
+    }
+
+    fn fields(&self, version: &str) -> Vec<Field> {
+        options::fields(version)
+    }
+
+    fn options(&self, saved: &Saved, folder: &Path, moved: Option<Moved>) -> Result<Map<String, Value>> {
+        options::read(saved, folder, moved)
+    }
+
+    fn set(&self, saved: &mut Saved, folder: &Path, changes: &Map<String, Value>) -> Result<()> {
+        options::write(saved, folder, changes)
+    }
+
+    fn commands(&self, id: &str, all: &Map<String, Value>) -> Vec<String> {
+        options::commands(id, all)
+    }
+
+    fn order(&self, id: &str, value: &Value) -> Option<Order> {
+        options::whitelist(id, value).map(Order::Whitelist)
     }
 }
 

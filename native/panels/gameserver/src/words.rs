@@ -1,6 +1,7 @@
 //! What the Game Servers of all computers know of each other's, and ask of each other.
 use paper::everywhere;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 /// One computer's servers.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -199,12 +200,16 @@ pub enum Look {
         server: String,
         name: String,
     },
+    /// How it's set.
+    Options {
+        server: String,
+    },
 }
 
 impl Look {
     pub fn server(&self) -> &str {
         match self {
-            Self::Players { server } | Self::Player { server, .. } => server,
+            Self::Players { server } | Self::Player { server, .. } | Self::Options { server } => server,
         }
     }
 }
@@ -218,6 +223,12 @@ pub enum Seen {
         trouble: Option<String>,
     },
     Player(Vitals),
+    Options {
+        /// By their ID. One that can't be what it is comes as the text that's there.
+        all: Map<String, Value>,
+        /// Why they couldn't be read.
+        trouble: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -248,6 +259,10 @@ pub enum To {
     Save,
     Command(String),
     Order(Order),
+    Set {
+        option: String,
+        value: Value,
+    },
     Rename(String),
     /// Takes it off the list. Its files stay.
     Remove,

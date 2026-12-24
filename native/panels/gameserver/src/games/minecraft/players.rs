@@ -20,6 +20,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{
+    options::SHUT_SINCE,
     output::{self, VITALS, message},
     properties::Properties,
 };
@@ -35,8 +36,6 @@ const OPERATORS: &str = "ops.json";
 const BANNED: &str = "banned-players.json";
 /// The name each account last joined with.
 const NAMES: &str = "usercache.json";
-/// The first where a server that says nothing about it lets in only those on its whitelist.
-const SHUT_SINCE: [u32; 3] = [26, 3, 0];
 /// How many players' records are read.
 const MOST: usize = 2000;
 /// How many times a list is read that the server is just writing.

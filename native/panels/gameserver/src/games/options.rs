@@ -1,0 +1,73 @@
+//! What can be set about a server.
+use serde_json::{Value, json};
+
+/// `options.<game>.<id>` has its `name`, and what it's `about` where that needs saying.
+#[derive(Clone, Copy, Debug)]
+pub struct Field {
+    pub id: &'static str,
+    /// Few people need it.
+    pub advanced: bool,
+    pub kind: Kind,
+}
+
+/// `usual` is what the game takes when nothing is set.
+#[derive(Clone, Copy, Debug)]
+pub enum Kind {
+    Switch {
+        usual: bool,
+    },
+    Number {
+        least: i64,
+        most: i64,
+        usual: i64,
+    },
+    /// Its words have a `format`, such as `{value} GB`.
+    Slider {
+        least: f64,
+        most: f64,
+        step: f64,
+        marks: &'static [f64],
+        usual: f64,
+    },
+    /// Each has a name among its words.
+    Pick {
+        of: &'static [&'static str],
+        usual: &'static str,
+    },
+}
+
+impl Kind {
+    pub fn usual(&self) -> Value {
+        match *self {
+            Self::Switch { usual } => json!(usual),
+            Self::Number { usual, .. } => json!(usual),
+            Self::Slider { usual, .. } => json!(usual),
+            Self::Pick { usual, .. } => json!(usual),
+        }
+    }
+
+    /// `given` the way this is kept, or `None` when it can't be that. Text counts as what it says.
+    pub fn fit(&self, given: &Value) -> Option<Value> {
+        let text = text(given);
+        let text = text.trim();
+        match *self {
+            Self::Switch { .. } => text.to_ascii_lowercase().parse().ok().map(Value::Bool),
+            Self::Number { least, most, .. } => text.parse().ok().filter(|own| (least..=most).contains(own)).map(|own: i64| json!(own)),
+            Self::Slider { least, most, step, .. } => {
+                let fits = |own: &f64| (least..=most).contains(own) && (((own - least) / step).round() * step + least - own).abs() < step / 100.;
+                text.parse().ok().filter(fits).map(|own: f64| json!(own))
+            }
+            Self::Pick { of, .. } => of.iter().find(|own| **own == text).map(|own| json!(own)),
+        }
+    }
+}
+
+/// How a value is written in a file.
+pub fn text(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        // Whole ones have no decimals this way
+        Value::Number(number) if number.is_f64() => number.as_f64().unwrap_or_default().to_string(),
+        other => other.to_string(),
+    }
+}

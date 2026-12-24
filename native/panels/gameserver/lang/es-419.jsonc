@@ -133,7 +133,8 @@
         "ban": "No se pudo vetar al jugador",
         "pardon": "No se pudo perdonar al jugador",
         "kill": "No se pudo matar al jugador",
-        "forget": "No se pudieron eliminar los datos del jugador"
+        "forget": "No se pudieron eliminar los datos del jugador",
+        "option": "No se pudo guardar la opción"
     },
     "launch": {
         "notSetUp": "{name} aún no está configurado. Termina su configuración en el Servidor de juego, o instala su juego con sus propios bloques, y luego inícialo.",
@@ -234,5 +235,125 @@
         "noAnswer": "El servidor no respondió.",
         "stopped": "El servidor se detuvo antes de terminar.",
         "noneDescription": "Los jugadores que entren aparecerán aquí."
+    },
+    "options": {
+        "title": "Opciones",
+        "advanced": "Avanzado",
+        "server": "Servidor",
+        "search": "Buscar ajustes",
+        "noMatches": "Ningún ajuste coincide con tu búsqueda",
+        "nextStart": "Los cambios se aplican la próxima vez que inicie el servidor.",
+        "liveOne": "{name} se aplica ahora. Los demás cambios se aplican la próxima vez que inicie el servidor.",
+        "liveMany": "{names} se aplican ahora. Los demás cambios se aplican la próxima vez que inicie el servidor.",
+        "nameList": "{first} y {last}",
+        "unreadable": "No se pudieron cargar las opciones",
+        "wrong": "{name} tiene el valor “{value}” en los archivos del servidor, y eso no funciona",
+        "wholeNumber": "{label} debe ser un número entero de {min} a {max}",
+        "minecraft": {
+            "server-port": {
+                "name": "Puerto"
+            },
+            "difficulty": {
+                "name": "Dificultad",
+                "peaceful": "Pacífico",
+                "easy": "Fácil",
+                "normal": "Normal",
+                "hard": "Difícil"
+            },
+            "gamemode": {
+                "name": "Modo de juego",
+                "survival": "Supervivencia",
+                "creative": "Creativo",
+                "adventure": "Aventura",
+                "spectator": "Espectador"
+            },
+            "max-players": {
+                "name": "Máximo de jugadores"
+            },
+            "allow-nether": {
+                "name": "Permitir el Nether"
+            },
+            "pvp": {
+                "name": "PvP"
+            },
+            "force-gamemode": {
+                "name": "Forzar modo de juego",
+                "about": "Los jugadores adoptan el modo de juego del servidor cada vez que entran."
+            },
+            "white-list": {
+                "name": "Lista blanca",
+                "about": "Solo pueden entrar los jugadores de la lista blanca y los operadores."
+            },
+            "ramGB": {
+                "name": "Asignación de memoria",
+                "about": "Memoria que el servidor se reserva mientras se ejecuta.",
+                "format": "{value} GB"
+            },
+            "view-distance": {
+                "name": "Distancia de renderizado",
+                "about": "Chunks que se envían a cada jugador a su alrededor. Menos es más ligero para el servidor.",
+                "format": "{value} chunks"
+            },
+            "simulation-distance": {
+                "name": "Distancia de simulación",
+                "about": "Chunks alrededor de cada jugador donde las criaturas, los cultivos y la redstone siguen funcionando.",
+                "format": "{value} chunks"
+            },
+            "online-mode": {
+                "name": "Modo en línea",
+                "about": "Verifica a los jugadores con cuentas de Mojang. Si lo desactivas, se permiten clientes piratas."
+            },
+            "enable-command-block": {
+                "name": "Bloques de comandos"
+            },
+            "function-permission-level": {
+                "name": "Nivel de permiso de funciones",
+                "about": "Nivel de permiso con el que se ejecutan las funciones y los bloques de comandos."
+            },
+            "enforce-secure-profile": {
+                "name": "Exigir perfil seguro",
+                "about": "Exige que los jugadores tengan perfiles de chat firmados."
+            },
+            "allow-flight": {
+                "name": "Permitir volar",
+                "about": "No se expulsa a los jugadores en supervivencia que vuelan, por ejemplo con un mod."
+            },
+            "op-permission-level": {
+                "name": "Nivel de permiso de operadores",
+                "about": "Nivel de permiso que reciben los operadores (4 = control total)."
+            },
+            "sync-chunk-writes": {
+                "name": "Escritura sincrónica de chunks",
+                "about": "Escribe los datos de los chunks en el disco de inmediato. Desactívalo para más rendimiento, con algo de riesgo de perder datos."
+            },
+            "entity-broadcast-range-percentage": {
+                "name": "Alcance de difusión de entidades",
+                "about": "Porcentaje de la distancia de visión que se usa para rastrear entidades. Menos ahorra ancho de banda."
+            },
+            "network-compression-threshold": {
+                "name": "Umbral de compresión de red",
+                "about": "Comprime los paquetes de más de esta cantidad de bytes. -1 desactiva la compresión."
+            },
+            "rate-limit": {
+                "name": "Límite de frecuencia",
+                "about": "Paquetes que un jugador puede enviar por segundo antes de ser expulsado. 0 lo desactiva."
+            },
+            "enable-status": {
+                "name": "Ping de la lista de servidores",
+                "about": "Responde a las consultas de la lista de servidores multijugador."
+            },
+            "hide-online-players": {
+                "name": "Ocultar jugadores en línea",
+                "about": "No informa la cantidad de jugadores en la lista de servidores."
+            },
+            "accepts-transfers": {
+                "name": "Aceptar transferencias",
+                "about": "Otros servidores pueden enviar aquí a sus jugadores."
+            },
+            "log-ips": {
+                "name": "Registrar IP de jugadores",
+                "about": "Incluye las direcciones IP de los jugadores en el registro del servidor."
+            }
+        }
     }
 }

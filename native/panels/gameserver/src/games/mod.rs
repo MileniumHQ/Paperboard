@@ -1,5 +1,6 @@
 //! The games, and what a server of each needs.
 mod minecraft;
+pub mod options;
 
 use std::{
     collections::{BTreeMap, HashSet},
@@ -13,6 +14,7 @@ use anyhow::{Result, anyhow};
 use paper::{ConsoleLineType, PackageState, panel::Packages};
 use serde_json::{Map, Value};
 
+use self::options::Field;
 use crate::{
     WORDS,
     list::Saved,
@@ -199,6 +201,18 @@ pub trait Runs: Sync {
     fn save(&self) -> &'static str;
     fn who(&self) -> &'static str;
     fn players(&self) -> &'static dyn Players;
+    /// What can be set about one of this version.
+    fn fields(&self, version: &str) -> Vec<Field>;
+    /// How they're set, by their ID. One that can't be what it is comes as the text that's there.
+    /// `moved` is the port this run uses instead.
+    fn options(&self, saved: &Saved, folder: &Path, moved: Option<Moved>) -> Result<Map<String, Value>>;
+    /// Sets some of a server that doesn't run, in its files or in `saved`.
+    fn set(&self, saved: &mut Saved, folder: &Path, changes: &Map<String, Value>) -> Result<()>;
+    /// What makes this one so at once in a running server, when there's such a thing. `all` is how
+    /// everything is set.
+    fn commands(&self, id: &str, all: &Map<String, Value>) -> Vec<String>;
+    /// What setting this comes down to, when it's about who may join.
+    fn order(&self, id: &str, value: &Value) -> Option<Order>;
 }
 
 macro_rules! game {

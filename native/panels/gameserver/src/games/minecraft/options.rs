@@ -1,0 +1,181 @@
+//! What can be set about a Minecraft server: `server.properties`, and how much memory it gets.
+use std::path::Path;
+
+use anyhow::Result;
+use serde_json::{Map, Value, json};
+
+use super::{PORT, launch, properties::Properties};
+use crate::{
+    games::options::{Field, Kind, text},
+    list::Saved,
+    words::Moved,
+};
+
+/// The one that isn't in `server.properties`.
+const MEMORY: &str = "ramGB";
+const PORT_OPTION: &str = "server-port";
+const WHITELIST: &str = "white-list";
+/// The first where a new server lets in only those on its whitelist.
+pub const SHUT_SINCE: [u32; 3] = [26, 3, 0];
+/// Before this, choices were written as their place among them. Every version still reads that.
+const NAMED_SINCE: [u32; 3] = [1, 14, 0];
+
+const DIFFICULTIES: &[&str] = &["peaceful", "easy", "normal", "hard"];
+const MODES: &[&str] = &["survival", "creative", "adventure", "spectator"];
+
+const ALWAYS: [u32; 3] = [0; 3];
+const STILL: [u32; 3] = [u32::MAX; 3];
+/// These became game rules.
+const RULES: [u32; 3] = [1, 21, 9];
+
+const fn switch(usual: bool) -> Kind {
+    Kind::Switch { usual }
+}
+
+const fn number(least: i64, most: i64, usual: i64) -> Kind {
+    Kind::Number { least, most, usual }
+}
+
+const CHUNKS: Kind = Kind::Slider { least: 2., most: 32., step: 1., marks: &[], usual: 10. };
+
+/// Each with the first version that has it, and the first that doesn't anymore.
+const PLAIN: [(&str, Kind, [u32; 3], [u32; 3]); 8] = [
+    (PORT_OPTION, number(1, 65535, PORT as i64), ALWAYS, STILL),
+    ("difficulty", Kind::Pick { of: DIFFICULTIES, usual: "easy" }, ALWAYS, STILL),
+    ("gamemode", Kind::Pick { of: MODES, usual: "survival" }, ALWAYS, STILL),
+    ("max-players", number(1, i32::MAX as i64, 20), ALWAYS, STILL),
+    ("allow-nether", switch(true), ALWAYS, RULES),
+    ("pvp", switch(true), ALWAYS, RULES),
+    ("force-gamemode", switch(false), ALWAYS, STILL),
+    (WHITELIST, switch(false), ALWAYS, STILL),
+];
+
+const ADVANCED: [(&str, Kind, [u32; 3], [u32; 3]); 17] = [
+    (MEMORY, Kind::Slider { least: 0.5, most: 16., step: 0.1, marks: &[0.5, 4., 8., 12., 16.], usual: launch::MEMORY }, ALWAYS, STILL),
+    ("view-distance", CHUNKS, ALWAYS, STILL),
+    ("simulation-distance", CHUNKS, [1, 18, 0], STILL),
+    ("online-mode", switch(true), ALWAYS, STILL),
+    ("enable-command-block", switch(false), ALWAYS, RULES),
+    ("function-permission-level", number(1, 4, 2), [1, 14, 4], STILL),
+    ("enforce-secure-profile", switch(true), [1, 19, 0], STILL),
+    ("allow-flight", switch(false), ALWAYS, STILL),
+    ("op-permission-level", number(0, 4, 4), ALWAYS, STILL),
+    ("sync-chunk-writes", switch(true), [1, 16, 0], STILL),
+    ("entity-broadcast-range-percentage", number(10, 500, 100), [1, 16, 0], STILL),
+    ("network-compression-threshold", number(-1, 1024, 256), ALWAYS, STILL),
+    ("rate-limit", number(0, i32::MAX as i64, 0), [1, 16, 2], STILL),
+    ("enable-status", switch(true), [1, 16, 0], STILL),
+    ("hide-online-players", switch(false), [1, 18, 0], STILL),
+    ("accepts-transfers", switch(false), [1, 20, 5], STILL),
+    ("log-ips", switch(true), [1, 20, 2], STILL),
+];
+
+/// Those that a version has.
+pub fn fields(version: &str) -> Vec<Field> {
+    let version = launch::numbers(version);
+    let page = |all: &'static [(&str, Kind, [u32; 3], [u32; 3])], advanced| {
+        let has = move |since, until| version.is_none_or(|version| (since..until).contains(&version));
+        all.iter().filter(move |(_, _, since, until)| has(*since, *until)).map(move |(id, kind, ..)| Field { id, advanced, kind: *kind })
+    };
+    let mut all: Vec<Field> = page(&PLAIN, false).chain(page(&ADVANCED, true)).collect();
+    if version.is_some_and(|version| version >= SHUT_SINCE) {
+        all.iter_mut().filter(|field| field.id == WHITELIST).for_each(|field| field.kind = switch(true));
+    }
+    all
+}
+
+/// How they're set. One that can't be what it is comes as that text.
+pub fn read(saved: &Saved, folder: &Path, moved: Option<Moved>) -> Result<Map<String, Value>> {
+    let own = Properties::load(&folder.join("server.properties"))?;
+    let of = |field: Field| {
+        let found = if field.id == MEMORY { saved.settings.get(MEMORY).cloned() } else { own.get(field.id).map(Value::String) };
+        let Some(mut found) = found else { return field.kind.usual() };
+        if let Kind::Pick { of, .. } = field.kind
+            && let Some(name) = text(&found).trim().parse().ok().and_then(|place: usize| of.get(place))
+        {
+            found = json!(name);
+        }
+        let value = field.kind.fit(&found).unwrap_or(found);
+        // Some software writes down the port that only this run uses
+        match moved.filter(|moved| field.id == PORT_OPTION && value == moved.to) {
+            Some(moved) => json!(moved.from),
+            None => value,
+        }
+    };
+    Ok(fields(&launch::version(saved)).into_iter().map(|field| (field.id.into(), of(field))).collect())
+}
+
+/// Sets those of a server that doesn't run.
+pub fn write(saved: &mut Saved, folder: &Path, changes: &Map<String, Value>) -> Result<()> {
+    let version = launch::version(saved);
+    let named = launch::numbers(&version).is_none_or(|version| version >= NAMED_SINCE);
+    let fields = fields(&version);
+    let mut own = Properties::load(&folder.join("server.properties"))?;
+    let mut memory = None;
+    for (id, value) in changes {
+        let Some((field, value)) = fields.iter().find(|field| field.id == id).and_then(|field| Some((field, field.kind.fit(value)?))) else { continue };
+        match field.kind {
+            _ if id == MEMORY => memory = Some(value),
+            Kind::Pick { of, .. } if !named => own.set(id, &of.iter().position(|name| value == *name).unwrap_or_default().to_string()),
+            _ => own.set(id, &text(&value)),
+        }
+    }
+    if memory.is_none() || changes.len() > 1 {
+        own.save()?;
+    }
+    saved.settings.extend(memory.map(|memory| (MEMORY.into(), memory)));
+    Ok(())
+}
+
+/// What a running server is told, so that it's so at once. A world keeps these to itself too, so
+/// not every software reads them from the file again.
+pub fn commands(id: &str, all: &Map<String, Value>) -> Vec<String> {
+    let Some(value) = all.get(id).map(text) else { return Vec::new() };
+    match id {
+        "difficulty" if DIFFICULTIES.contains(&&*value) => vec![format!("difficulty {value}")],
+        "gamemode" if MODES.contains(&&*value) => {
+            let everyone = (all.get("force-gamemode") == Some(&Value::Bool(true))).then(|| format!("gamemode {value} @a"));
+            [format!("defaultgamemode {value}")].into_iter().chain(everyone).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Whether only those on the whitelist may join, when that's what's set.
+pub fn whitelist(id: &str, value: &Value) -> Option<bool> {
+    value.as_bool().filter(|_| id == WHITELIST)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::list::List;
+
+    #[test]
+    fn options_are_those_of_the_version_and_written_the_way_it_reads_them() {
+        let ids = |version: &str| fields(version).iter().map(|field| field.id).collect::<Vec<_>>();
+        let (old, new) = (ids("1.12.2"), ids("26.3"));
+        assert!(old.contains(&"pvp") && !old.contains(&"log-ips") && !new.contains(&"pvp") && new.contains(&"log-ips"));
+
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("server.properties");
+        fs::write(&file, "difficulty=3\ngamemode=0\nserver-port=25570\npvp=yes\nmax-players=0\n").unwrap();
+        let mut list = List::default();
+        let settings = Map::from_iter([("version".into(), json!("1.12.2")), ("ramGB".into(), json!(2))]);
+        let mut saved = list.add(&folder.path().join("list.json"), ("one", "One", "minecraft"), settings).unwrap();
+        let all = read(&saved, folder.path(), Some(Moved { from: 25565, to: 25570 })).unwrap();
+        assert_eq!((&all["difficulty"], &all["gamemode"], &all["server-port"]), (&json!("hard"), &json!("survival"), &json!(25565)));
+        assert_eq!((&all["ramGB"], &all["pvp"], &all["max-players"], &all["online-mode"]), (&json!(2.), &json!("yes"), &json!("0"), &json!(true)));
+
+        let changes = Map::from_iter([("difficulty".into(), json!("easy")), ("ramGB".into(), json!(4.5)), ("max-players".into(), json!("many"))]);
+        write(&mut saved, folder.path(), &changes).unwrap();
+        assert_eq!(saved.settings["ramGB"], 4.5);
+        assert_eq!(fs::read_to_string(&file).unwrap(), "difficulty=1\ngamemode=0\nserver-port=25570\npvp=yes\nmax-players=0\n");
+        saved.settings.insert("version".into(), json!("1.21.10"));
+        write(&mut saved, folder.path(), &Map::from_iter([("view-distance".into(), json!(12.)), ("difficulty".into(), json!("hard"))])).unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.contains("difficulty=hard") && text.contains("view-distance=12\n"), "{text}");
+    }
+}

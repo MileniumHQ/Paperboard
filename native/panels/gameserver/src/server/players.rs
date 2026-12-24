@@ -267,6 +267,7 @@ impl Server {
                 let all = self.known.all.iter().map(|own| Player { face: face(&own.who.id), ..own.clone() }).collect();
                 Some(Seen::Players { all, trouble: self.known.trouble.clone() })
             }
+            Look::Options { .. } => self.seen_options(),
             Look::Player { name, .. } => Some(Seen::Player(self.known.vitals.get(&name.to_lowercase()).map(|(_, own)| *own).unwrap_or_default())),
         }
     }

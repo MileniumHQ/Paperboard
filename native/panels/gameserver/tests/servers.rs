@@ -19,6 +19,7 @@ const FOLDER: &str = "servers-0123456789ab";
 const JAVA: &str = r#"#!/bin/bash
 say() { echo "[12:00:00 INFO]: $*"; }
 echo "$@" >> args
+file=$(cat server.properties)
 listed() { echo "[{\"uuid\": \"00000000-0000-4000-8000-00000000000${#1}\", \"name\": \"$1\", \"reason\": \"Rude\"}]"; }
 say 'Done (0.1s)! For help, type "help"'
 while read -r line; do
@@ -28,7 +29,8 @@ while read -r line; do
         "save-all flush") say "Saved the game" ;;
         crash) exit 3 ;;
         *" joined the game") listed "${line%% *}" > usercache.json; say "$line" ;;
-        "whitelist off") sed -i s/white-list=true/white-list=false/ server.properties; say "Whitelist is now turned off" ;;
+        # It writes all of the file, as it read it when it started
+        "whitelist off") echo "$file" | sed s/white-list=true/white-list=false/ > server.properties; say "Whitelist is now turned off" ;;
         "whitelist add "*) name=${line##* }; listed "$name" > whitelist.json; say "Added $name to the whitelist" ;;
         "op "*) say "No player was found" ;;
         "ban "*) set -- $line; listed "$2" > banned-players.json; say "A plugin says that $2 is gone" ;;
@@ -94,6 +96,23 @@ async fn pair(at_a: &mut Window, at_b: &mut Window, b: &Computer) {
     let code = at_b.hear(|news| if let Control::Pairing { code: Some(code), .. } = news { Some(code.digits.clone()) } else { None }).await;
     at_a.control(&Control::AddComputer { address: b.address(), code });
     at_a.hear(|news| matches!(news, Control::Pairing { adding: Some(Adding::Added { .. }), .. }).then_some(())).await;
+}
+
+/// Presses it once it's there.
+async fn press_soon(window: &mut Window, words: &str) {
+    window.until(|own| own.all("PaperButton").iter().any(|button| button["children"].to_string().contains(&format!("\"{words}\"")))).await;
+    press(window, words);
+}
+
+/// Waits for what a window doesn't show.
+async fn soon(done: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("it never happened");
 }
 
 async fn console(window: &mut Window) -> u32 {
@@ -421,5 +440,63 @@ async fn players_of_another_computer_are_let_in_and_sent_away() {
     at_a.until(|own| has(own, "Kick Ash?")).await;
     at_a.act("PaperInput", |own| own["key"] == "why", "onSubmit", Value::Null);
     at_a.until(|own| !has(own, "Online (1)") && !has(own, "Right now")).await;
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
+#[tokio::test]
+async fn options_are_set_from_another_computer_and_kept_from_a_server_that_runs() {
+    let (a, b) = (host("a"), host("b"));
+    let file = b.server.join("server.properties");
+    let properties = || fs::read_to_string(&file).unwrap();
+    fs::write(&file, properties() + "white-list=true\nmax-players=many\n").unwrap();
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    at_a.open();
+    at_a.until(|own| own.all("PaperMediaCard").len() == 2 && has(own, "Server b")).await;
+    show(&at_a, "Server b");
+    at_a.until(|own| has(own, "\"options\"")).await;
+    choose(&at_a, "pages", "options");
+    at_a.until(|own| has(own, "Max Players is set to “many”")).await;
+    let set = |window: &Window, kind: &str, option: &str, value: Value| {
+        window.act(kind, |own| own["key"] == option, if kind == "PaperSelectMenu" { "onValueChange" } else { "onChange" }, value);
+    };
+
+    // What it can't be stays where it was typed
+    set(&at_a, "PaperInput", "max-players", "0".into());
+    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["value"] == "0" && own["error"].as_str().unwrap().contains("from 1 to"))).await;
+    assert!(properties().contains("max-players=many"));
+    set(&at_a, "PaperInput", "max-players", "30".into());
+    at_a.until(|own| !has(own, "many") && !has(own, "from 1 to")).await;
+    assert!(properties().starts_with("#Mine\n") && properties().contains("max-players=30\n"));
+    // A world keeps this to itself, so the server is told too once it runs
+    set(&at_a, "PaperSelectMenu", "difficulty", "hard".into());
+    soon(|| properties().contains("difficulty=hard\n")).await;
+
+    choose(&at_a, "pages", "overview");
+    let stream = console(&mut at_a).await;
+    press(&at_a, "Start");
+    at_a.until(|own| has(own, "Mojang requires")).await;
+    press(&at_a, "Accept & Start");
+    prints(&mut at_a, stream, "INFO]: difficulty hard").await;
+    at_a.until(|own| has(own, "0 / 20")).await;
+
+    // What's set now is held from it, whatever it writes itself
+    choose(&at_a, "pages", "options");
+    at_a.until(|own| has(own, "Difficulty, Game Mode and Whitelist apply now")).await;
+    set(&at_a, "PaperInput", "max-players", "40".into());
+    set(&at_a, "PaperToggle", "white-list", false.into());
+    soon(|| properties().contains("white-list=false")).await;
+    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["value"] == "40") && !has(own, "\"checked\":true,\"disabled\":false,\"key\":\"white-list\""))
+        .await;
+    assert!(properties().contains("max-players=30\n"));
+    choose(&at_a, "pages", "advanced");
+    at_a.until(|own| own.all("PaperRange").iter().any(|own| own["value"] == 0.5)).await;
+    set(&at_a, "PaperRange", "ramGB", 1.5.into());
+    at_a.until(|own| own.all("PaperRange").iter().any(|own| own["value"] == 1.5)).await;
+    choose(&at_a, "pages", "overview");
+    press_soon(&mut at_a, "Stop").await;
+    soon(|| properties().contains("max-players=40\n") && properties().contains("white-list=false")).await;
+    press_soon(&mut at_a, "Start").await;
+    soon(|| fs::read_to_string(b.server.join("args")).unwrap().contains("-Xmx1536M")).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }

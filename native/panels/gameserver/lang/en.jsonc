@@ -133,7 +133,8 @@
         "ban": "Couldn't ban the player",
         "pardon": "Couldn't pardon the player",
         "kill": "Couldn't kill the player",
-        "forget": "Couldn't delete the player's data"
+        "forget": "Couldn't delete the player's data",
+        "option": "Couldn't save the option"
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
@@ -234,5 +235,125 @@
         "noAnswer": "The server didn't answer.",
         "stopped": "The server stopped before it was done.",
         "noneDescription": "Players who join show up here."
+    },
+    "options": {
+        "title": "Options",
+        "advanced": "Advanced",
+        "server": "Server",
+        "search": "Search settings",
+        "noMatches": "No settings match your search",
+        "nextStart": "Changes apply the next time the server starts.",
+        "liveOne": "{name} applies now. Other changes apply the next time the server starts.",
+        "liveMany": "{names} apply now. Other changes apply the next time the server starts.",
+        "nameList": "{first} and {last}",
+        "unreadable": "Couldn't load the options",
+        "wrong": "{name} is set to “{value}” in the server's files, which doesn't work",
+        "wholeNumber": "{label} must be a whole number from {min} to {max}",
+        "minecraft": {
+            "server-port": {
+                "name": "Port"
+            },
+            "difficulty": {
+                "name": "Difficulty",
+                "peaceful": "Peaceful",
+                "easy": "Easy",
+                "normal": "Normal",
+                "hard": "Hard"
+            },
+            "gamemode": {
+                "name": "Game Mode",
+                "survival": "Survival",
+                "creative": "Creative",
+                "adventure": "Adventure",
+                "spectator": "Spectator"
+            },
+            "max-players": {
+                "name": "Max Players"
+            },
+            "allow-nether": {
+                "name": "Allow Nether"
+            },
+            "pvp": {
+                "name": "PvP"
+            },
+            "force-gamemode": {
+                "name": "Force Game Mode",
+                "about": "Players take the server's game mode each time they join."
+            },
+            "white-list": {
+                "name": "Whitelist",
+                "about": "Only players on the whitelist and operators can join."
+            },
+            "ramGB": {
+                "name": "Memory Allocation",
+                "about": "Memory the server keeps for itself while it runs.",
+                "format": "{value} GB"
+            },
+            "view-distance": {
+                "name": "Render Distance",
+                "about": "Chunks sent to each player around them. Lower is lighter on the server.",
+                "format": "{value} chunks"
+            },
+            "simulation-distance": {
+                "name": "Simulation Distance",
+                "about": "Chunks around each player where mobs, crops and redstone keep running.",
+                "format": "{value} chunks"
+            },
+            "online-mode": {
+                "name": "Online Mode",
+                "about": "Verify players against Mojang accounts. Disabling allows cracked clients."
+            },
+            "enable-command-block": {
+                "name": "Command Blocks"
+            },
+            "function-permission-level": {
+                "name": "Function Permission Level",
+                "about": "Permission level functions and command blocks run at."
+            },
+            "enforce-secure-profile": {
+                "name": "Enforce Secure Profile",
+                "about": "Require players to have signed chat profiles."
+            },
+            "allow-flight": {
+                "name": "Allow Flight",
+                "about": "Survival players who fly, such as with a mod, aren't kicked."
+            },
+            "op-permission-level": {
+                "name": "OP Permission Level",
+                "about": "Permission level granted to operators (4 = full control)."
+            },
+            "sync-chunk-writes": {
+                "name": "Sync Chunk Writes",
+                "about": "Write chunk data to disk immediately. Disable for better performance at some data-loss risk."
+            },
+            "entity-broadcast-range-percentage": {
+                "name": "Entity Broadcast Range",
+                "about": "Percentage of view distance used for entity tracking. Lower saves bandwidth."
+            },
+            "network-compression-threshold": {
+                "name": "Network Compression Threshold",
+                "about": "Compress packets larger than this many bytes. -1 disables compression."
+            },
+            "rate-limit": {
+                "name": "Rate Limit",
+                "about": "Packets a player may send per second before being kicked. 0 disables."
+            },
+            "enable-status": {
+                "name": "Server List Ping",
+                "about": "Respond to queries from the multiplayer server list."
+            },
+            "hide-online-players": {
+                "name": "Hide Online Players",
+                "about": "Don't report the player count in the server list."
+            },
+            "accepts-transfers": {
+                "name": "Accept Transfers",
+                "about": "Other servers may send their players here."
+            },
+            "log-ips": {
+                "name": "Log Player IPs",
+                "about": "Include player IP addresses in the server log."
+            }
+        }
     }
 }

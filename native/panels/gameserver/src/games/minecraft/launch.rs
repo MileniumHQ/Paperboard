@@ -2,7 +2,7 @@
 use std::{fs, path::Path, process::Command};
 
 use anyhow::{Context, Result, bail};
-use paper::{ConsoleLineType, panel::Panel};
+use paper::{ConsoleLineType, lang::decimal, panel::Panel};
 use serde::Deserialize;
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
@@ -17,7 +17,7 @@ use crate::{
 pub const OLDEST: [u32; 3] = [1, 12, 2];
 const GB: f64 = (1_u64 << 30) as f64;
 /// What a server has unless someone says otherwise.
-const MEMORY: f64 = 4.;
+pub const MEMORY: f64 = 4.;
 /// What Java takes beyond its heap: about 0.7 GB for a Paper server with 2 GB.
 const JAVA_OWN: f64 = 0.75;
 /// What the system needs beside the server.
@@ -121,7 +121,7 @@ fn check_memory(heap: f64, total: f64, lang: &str) -> Result<Option<String>> {
     let gb = |amount: f64| {
         let text = format!("{amount:.1}");
         let text = text.strip_suffix(".0").unwrap_or(&text);
-        WORDS.get(lang, "server.gb", &[("amount", &if lang.starts_with("fr") { text.replace('.', ",") } else { text.into() })])
+        WORDS.get(lang, "server.gb", &[("amount", &decimal(lang, text))])
     };
     if heap + JAVA_OWN > total {
         let limit = ((total - JAVA_OWN - SYSTEM_OWN) * 10.).floor() / 10.;
