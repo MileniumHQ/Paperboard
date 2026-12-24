@@ -5,6 +5,7 @@
     "version": "0.6.0",
     "icon": "icon.png",
     "program": "botcreator",
+    "blocks": true,
     "endpoints": {
         "discord": { "name": "Discord", "url": "https://discord.com/api" },
         "telegram": { "name": "Telegram", "url": "https://api.telegram.org" },

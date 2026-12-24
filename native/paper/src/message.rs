@@ -663,6 +663,8 @@ pub struct PanelInfo {
     pub version: String,
     /// Names the picture an `AskIcon` gets, so that one already here isn't sent again.
     pub icon: String,
+    /// It answers on lines to its blocks.
+    pub blocks: bool,
 }
 
 /// Between a panel and the window showing its view.

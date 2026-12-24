@@ -1,0 +1,233 @@
+//! `papercrane mcp`, as an AI app uses it.
+#![cfg(unix)]
+mod common;
+
+use std::{path::Path, process::Stdio, time::Duration};
+
+use common::{Daemon, ID, Peer, until};
+use paper::{
+    Control, FrameKind,
+    blocks::{self, Blocks, Choice, Does, Offer, Project, Said, field, text},
+};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
+    process::{Child, ChildStdin, ChildStdout, Command},
+    time::timeout,
+};
+
+struct Agent {
+    program: Child,
+    tells: ChildStdin,
+    hears: Lines<BufReader<ChildStdout>>,
+    asks: u32,
+}
+
+impl Agent {
+    fn start(home: &Path) -> Self {
+        let mut program = Command::new(env!("CARGO_BIN_EXE_papercrane"))
+            .arg("mcp")
+            .env("PAPERBOARD_DIR", home)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let (tells, hears) = (program.stdin.take().unwrap(), program.stdout.take().unwrap());
+        Self { program, tells, hears: BufReader::new(hears).lines(), asks: 0 }
+    }
+
+    async fn tell(&mut self, message: &str) {
+        self.tells.write_all(format!("{message}\n").as_bytes()).await.unwrap();
+    }
+
+    async fn hear(&mut self) -> Value {
+        let line = timeout(Duration::from_secs(20), self.hears.next_line()).await.expect("it said nothing").unwrap().unwrap();
+        serde_json::from_str(&line).unwrap()
+    }
+
+    async fn ask(&mut self, method: &str, params: Value) {
+        self.asks += 1;
+        self.tell(&json!({ "jsonrpc": "2.0", "id": self.asks, "method": method, "params": params }).to_string()).await;
+    }
+
+    async fn answer(&mut self, method: &str, params: Value) -> Value {
+        self.ask(method, params).await;
+        let mut answer = self.hear().await;
+        assert_eq!(answer["id"], self.asks);
+        answer["result"].take()
+    }
+
+    /// What a tool says, or why it failed.
+    async fn call(&mut self, tool: &str, arguments: Value) -> Result<String, String> {
+        let answer = self.answer("tools/call", json!({ "name": tool, "arguments": arguments })).await;
+        let text = answer["content"][0]["text"].as_str().unwrap().to_string();
+        if answer["isError"] == true { Err(text) } else { Ok(text) }
+    }
+}
+
+fn offer() -> Offer {
+    let mut offer = Offer::default();
+    offer.add(
+        "all",
+        "apps",
+        "",
+        [
+            blocks::command("echo").with([text("said")]).gives("text"),
+            blocks::command("wipe").dangerous(),
+            blocks::command("long"),
+            blocks::command("count").with([field("token", "secret")]).gives("number"),
+            blocks::value("token", "secret"),
+            blocks::event("happened"),
+            blocks::kind("room", "text").listed().with([text("topic").asked()]),
+        ],
+    );
+    offer.add("all", "apps", "house", [blocks::command("knock").with([field("room", "room"), text("way").one_of(["softly", "loudly"]).default("softly")])]);
+    for block in &mut offer.blocks {
+        block.name = format!("The {}", block.id);
+        for field in block.inputs.iter_mut().chain(&mut block.fields) {
+            field.name = format!("Its {}", field.key);
+            field.choices.iter_mut().for_each(|own| own.label = own.value.as_str().unwrap().into());
+        }
+    }
+    // Nothing has it, so it isn't worth telling of
+    offer.add("all", "apps", "castle", [blocks::command("siege")]);
+    offer.projects = [("a", "Seaside"), ("b", "Hilltop")]
+        .map(|(id, name)| Project { id: id.into(), name: name.into(), sets: vec!["house".into()], ..Default::default() })
+        .into();
+    offer
+}
+
+/// Answers as the panel, and says when `long` is stopped.
+async fn serve(mut panel: Peer, stopped: tokio::sync::mpsc::UnboundedSender<()>) {
+    let mut blocks = Blocks::default();
+    while let Ok(Some(frame)) = panel.reader.next().await {
+        let said = match frame.kind {
+            FrameKind::View => Said::Asked(frame.view, panel.sender.clone(), frame.read_json().unwrap()),
+            _ => match frame.read_json().unwrap() {
+                Control::OpenView { view, .. } => Said::Opened(view),
+                Control::CloseView { view } => Said::Ended(view),
+                _ => continue,
+            },
+        };
+        let Some(mut call) = blocks.hear(said, |_| offer()) else { continue };
+        let answer = match (&call.does, call.id.as_str()) {
+            (Does::Run, "echo") => Ok(json!(format!("heard {}", call.inputs.text("said")))),
+            (Does::Run, "count") => Ok(json!(call.inputs.get("token").unwrap()["secret"].as_str().unwrap().len())),
+            (Does::Run, "knock") => Err(format!("Nobody's home in {}, {}.", call.project, call.inputs.text("way"))),
+            (Does::Read, "token") => Ok(json!({ "secret": "tok-4242" })),
+            (Does::Values, "room") => Ok(json!([Choice { label: "Kitchen".into(), value: "k".into() }])),
+            (Does::Field(field, value), "room") => Ok(json!(format!("{field} of {value}"))),
+            (Does::Run, "long") => {
+                let stopped = stopped.clone();
+                tokio::spawn(async move {
+                    call.reply.progress(0.5);
+                    call.reply.stopped().await;
+                    stopped.send(()).unwrap();
+                });
+                continue;
+            }
+            _ => Ok(Value::Null),
+        };
+        call.reply.answer(answer);
+    }
+}
+
+#[tokio::test]
+async fn an_agent_finds_blocks_and_runs_them() {
+    let daemon = Daemon::start(&[]);
+    let mut agent = Agent::start(daemon.dir.path());
+    let hello = agent.answer("initialize", json!({ "protocolVersion": "2025-06-18", "capabilities": {} })).await;
+    assert_eq!((&hello["protocolVersion"], &hello["serverInfo"]["name"]), (&json!("2025-06-18"), &json!("paperboard")));
+    agent.tell(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).await;
+    agent.tell("{").await;
+    assert_eq!(agent.hear().await["error"]["code"], -32700);
+    agent.ask("resources/list", Value::Null).await;
+    assert_eq!(agent.hear().await["error"]["code"], -32601);
+    // Agents carry all of it along, however many panels there are
+    let tools = agent.answer("tools/list", Value::Null).await;
+    assert!(tools.to_string().len() < 5000, "{}", tools.to_string().len());
+
+    // The panel starts for it
+    agent.ask("tools/call", json!({ "name": "search_blocks", "arguments": {} })).await;
+    let (stopped, mut stops) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(serve(daemon.panel().await, stopped));
+    let all = agent.hear().await["result"]["content"][0]["text"].to_string();
+    assert!(all.contains(&format!("{ID} — Test (7 blocks) [projects: a \\\"Seaside\\\", b \\\"Hilltop\\\"]")) && all.contains("dev.paperboard.self"), "{all}");
+
+    let found = agent.call("search_blocks", json!({ "query": "knock hilltop" })).await.unwrap();
+    assert!(found.starts_with(&format!("{ID} — Test\n  {{project}}/command.knock — The knock (room, way?) [projects: ")), "{found}");
+    let listed = agent.call("search_blocks", json!({ "panel": "test" })).await.unwrap();
+    assert!(
+        listed.contains("command.wipe — The wipe DANGEROUS\n") && listed.contains("types: room") && !listed.contains("happened") && !listed.contains("siege"),
+        "{listed}"
+    );
+    let whole = agent.call("search_blocks", json!({ "block": "test:a/command.knock, test:room, test:command.none" })).await.unwrap();
+    for said in [
+        "now one of: \"k\" (Kitchen)",
+        "way: text \"Its way\"; \"softly\" when left out; one of: \"softly\", \"loudly\"",
+        "topic: text — Its topic",
+        "Test has no block command.none.",
+    ] {
+        assert!(whole.contains(said), "{whole}");
+    }
+
+    assert_eq!(agent.call("run_block", json!({ "block": "test:command.echo", "inputs": { "said": "hi" } })).await.unwrap(), "heard hi");
+    let failed = agent.call("run_block", json!({ "block": "test:b/command.knock", "inputs": { "room": "k" } })).await;
+    assert_eq!(failed.unwrap_err(), "Nobody's home in b, softly.");
+    let field = json!({ "block": "test:room", "inputs": { "field": "topic", "value": "k" } });
+    assert_eq!(agent.call("read_block", field).await.unwrap(), "topic of \"k\"");
+
+    // What can't be undone has its own tool, and only that
+    let wipe = json!({ "block": "test:command.wipe" });
+    assert!(agent.call("run_block", wipe.clone()).await.unwrap_err().contains("run_dangerous_block"));
+    assert!(agent.call("read_block", wipe.clone()).await.unwrap_err().contains("run_dangerous_block"));
+    assert!(agent.call("run_dangerous_block", json!({ "block": "test:command.long" })).await.unwrap_err().contains("isn't dangerous"));
+    assert_eq!(agent.call("run_dangerous_block", wipe).await.unwrap(), "Done.");
+
+    // A secret goes in, and never comes out
+    assert_eq!(agent.call("run_block", json!({ "block": "test:command.count", "inputs": { "token": "abc12" } })).await.unwrap(), "5");
+    assert!(!agent.call("read_block", json!({ "block": "test:value.token" })).await.unwrap().contains("4242"));
+
+    agent.ask("tools/call", json!({ "name": "run_block", "arguments": { "block": "test:command.long" } })).await;
+    let long = agent.asks;
+    // It's under way once another one that was asked later is done
+    agent.call("run_block", json!({ "block": "test:command.echo", "inputs": { "said": "hi" } })).await.unwrap();
+    agent.tell(&json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": long } }).to_string()).await;
+    timeout(Duration::from_secs(10), stops.recv()).await.expect("it goes on").unwrap();
+    assert_eq!(agent.answer("ping", Value::Null).await, json!({}));
+
+    let nowhere = agent.call("search_blocks", json!({ "computer": "nowhere" })).await.unwrap_err();
+    assert!(nowhere.contains("There's no computer nowhere."), "{nowhere}");
+}
+
+#[tokio::test]
+async fn it_reaches_other_computers_and_says_when_one_is_away() {
+    let (a, mut b) = (Daemon::start(&[]), Daemon::start(&[]));
+    let ((mut at_a, _), (mut at_b, _)) = (a.app().await, b.app().await);
+    at_b.say(&Control::ShowCode);
+    let code = at_b.news(|news| if let Control::Pairing { code: Some(code), .. } = news { Some(code) } else { None }).await;
+    at_a.say(&Control::AddComputer { address: code.address, code: code.digits });
+    let other = at_a.news(|news| if let Control::Computers { others, .. } = news { others.into_iter().next() } else { None }).await.id;
+
+    let mut agent = Agent::start(a.dir.path());
+    let there = json!({ "block": "self:value.this-computer", "computer": other });
+    assert_eq!(agent.call("read_block", there.clone()).await.unwrap(), other);
+    b.process.kill().unwrap();
+    b.process.wait().unwrap();
+    let away = agent.call("read_block", there.clone()).await.unwrap_err();
+    assert!(away.contains("can't be reached") && away.contains("Nothing was done there."), "{away}");
+}
+
+#[tokio::test]
+async fn it_waits_for_paperboard_and_ends_with_its_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut agent = Agent::start(dir.path());
+    let read = json!({ "block": "self:value.paperboard-version" });
+    assert!(agent.call("read_block", read.clone()).await.unwrap_err().contains("isn't running"));
+    let daemon = Daemon::start_in(dir, &[]);
+    until(|| std::os::unix::net::UnixStream::connect(paper::place::socket(daemon.dir.path())).is_ok()).await;
+    assert_eq!(agent.call("read_block", read).await.unwrap(), env!("CARGO_PKG_VERSION"));
+    drop(agent.tells);
+    assert!(timeout(Duration::from_secs(10), agent.program.wait()).await.expect("it goes on").unwrap().success());
+}

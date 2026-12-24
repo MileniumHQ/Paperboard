@@ -446,6 +446,11 @@ impl Field {
     }
 }
 
+/// What a list's type is a list of, or the type itself.
+pub fn item(kind: &str) -> &str {
+    kind.rsplit('<').next().unwrap_or_default().trim_end_matches('>')
+}
+
 /// The types that every panel knows.
 const CORE: [&str; 11] = ["text", "number", "boolean", "timestamp", "duration", "color", "url", "file", "image", "secret", "any"];
 
@@ -471,7 +476,7 @@ impl Offer {
     /// What's wrong with how it's made, for the tests of its panel.
     pub fn mistakes(&self) -> Vec<String> {
         let known = |kind: &str| {
-            let item = kind.rsplit('<').next().unwrap_or_default().trim_end_matches('>');
+            let item = item(kind);
             CORE.contains(&item) || item.contains(':') || self.blocks.iter().any(|block| block.kind == Kind::Type && block.id == item)
         };
         let mut wrong = Vec::new();
@@ -494,7 +499,7 @@ impl Offer {
     }
 
     /// The block with this name, as in `BlockAsk`, and which project's it is.
-    fn find<'a, 'b>(&'a self, name: &'b str) -> Option<(&'a Block, &'b str)> {
+    pub fn find<'a, 'b>(&'a self, name: &'b str) -> Option<(&'a Block, &'b str)> {
         let (project, entry) = name.split_once('/').unwrap_or(("", name));
         let sets = if project.is_empty() { None } else { Some(&self.projects.iter().find(|own| own.id == project)?.sets) };
         let block = self.blocks.iter().find(|block| {

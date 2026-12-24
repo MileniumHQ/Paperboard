@@ -41,7 +41,7 @@ impl Daemon {
     pub fn start_in(dir: TempDir, args: &[&str]) -> Self {
         let panel = dir.path().join("panels").join(ID);
         fs::create_dir_all(&panel).unwrap();
-        fs::write(panel.join("manifest.json"), format!(r#"{{"id":"{ID}","name":"Test","version":"1.0.0","program":"run"}}"#)).unwrap();
+        fs::write(panel.join("manifest.json"), format!(r#"{{"id":"{ID}","name":"Test","version":"1.0.0","program":"run","blocks":true}}"#)).unwrap();
         fs::write(panel.join("run"), PANEL).unwrap();
         fs::set_permissions(panel.join("run"), fs::Permissions::from_mode(0o755)).unwrap();
         fs::create_dir_all(dir.path().join("web")).unwrap();

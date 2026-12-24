@@ -1,0 +1,691 @@
+//! `papercrane mcp`: every panel's blocks, for an AI app. The app starts it and speaks MCP with it, one
+//! JSON message to a line.
+//!
+//! Its tools are made from what panels offer, so a new block is there at once. What a client can let an
+//! agent do unasked is told apart by tool: looking, reading, running, and running what can't be undone.
+//!
+//! Each call connects to Papercrane anew. Papercrane stops what was asked over a connection when that
+//! ends, so a call that's cancelled is just dropped, and nothing is left when Papercrane restarts.
+use std::{
+    cell::RefCell,
+    collections::{BTreeSet, HashMap},
+    fmt::Write as _,
+    io::{self, Write as _},
+    rc::Rc,
+    time::Duration,
+};
+
+use anyhow::{Context, Result, anyhow, bail};
+use paper::{
+    ComputerInfo, Control, Frame, FrameKind, PROTOCOL, PanelInfo,
+    blocks::{Block, BlockAnswer, BlockAsk, BlockNews, BlockWant, Choice, Field, Kind, Offer, PAPERBOARD, Project, item},
+    link::{self, Sender},
+    place,
+};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    sync::mpsc,
+    task::{AbortHandle, spawn_local},
+    time::{Instant, timeout_at},
+};
+
+/// The versions of MCP that this speaks, which are the same in what's used here. The newest is first.
+const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+/// How long panels have to say what they offer, which may start them.
+const WAIT: Duration = Duration::from_secs(30);
+/// How many blocks a search finds, and how many a list of one panel's has.
+const HITS: usize = 25;
+const LISTED: usize = 150;
+/// How many projects of a panel, and how many choices, are named.
+const NAMED: usize = 12;
+const CHOICES: usize = 100;
+/// The most characters of a description in a list, and of an answer.
+const SHORT: usize = 90;
+const LONGEST: usize = 20_000;
+
+const INSTRUCTIONS: &str = "Paperboard runs panels (apps such as game servers, bots and file sync) on the user's computers, \
+    and each offers blocks. Find blocks with search_blocks, see the ones you'll use in full before their first run, \
+    then use read_block or run_block. Times and durations are in milliseconds.";
+
+/// Until the app closes its end.
+pub async fn run() -> Result<()> {
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let running: Rc<RefCell<HashMap<String, AbortHandle>>> = Rc::default();
+    while let Some(line) = lines.next_line().await? {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(message) = serde_json::from_str::<Value>(&line) else {
+            say(&failure(&Value::Null, -32700, "This line isn't JSON."))?;
+            continue;
+        };
+        let (id, method) = (message["id"].clone(), message["method"].as_str().unwrap_or_default().to_string());
+        if method == "notifications/cancelled" {
+            if let Some(call) = running.borrow_mut().remove(&message["params"]["requestId"].to_string()) {
+                call.abort();
+            }
+        } else if method.is_empty() || !(id.is_null() || id.is_string() || id.is_number()) {
+            say(&failure(&Value::Null, -32600, "This isn't a request."))?;
+        } else if !id.is_null() {
+            let name = id.to_string();
+            if running.borrow().contains_key(&name) {
+                say(&failure(&id, -32600, "A request with this ID is still running."))?;
+                continue;
+            }
+            let (ended, own) = (running.clone(), name.clone());
+            let call = spawn_local(async move {
+                let answer = answer(&method, &message["params"]).await;
+                ended.borrow_mut().remove(&own);
+                // quiet: when nobody reads anymore, the other end closes too
+                let _ = say(&match answer {
+                    Some(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+                    None => failure(&id, -32601, &format!("There's no method {method}.")),
+                });
+            });
+            running.borrow_mut().insert(name, call.abort_handle());
+        }
+    }
+    Ok(())
+}
+
+fn say(message: &Value) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    writeln!(out, "{message}")?;
+    out.flush()
+}
+
+fn failure(id: &Value, code: i32, why: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": why } })
+}
+
+async fn answer(method: &str, params: &Value) -> Option<Value> {
+    Some(match method {
+        "initialize" => {
+            let version = VERSIONS.into_iter().find(|version| params["protocolVersion"] == *version).unwrap_or(VERSIONS[0]);
+            json!({
+                "protocolVersion": version,
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "paperboard", "title": "Paperboard", "version": env!("CARGO_PKG_VERSION") },
+                "instructions": INSTRUCTIONS,
+            })
+        }
+        "ping" => json!({}),
+        "tools/list" => json!({ "tools": tools() }),
+        "tools/call" => {
+            let answer = call(params["name"].as_str().unwrap_or_default(), &params["arguments"]).await;
+            let (text, failed) = answer.map_or_else(|error| (format!("{error:#}"), true), |text| (text, false));
+            json!({ "content": [{ "type": "text", "text": text }], "isError": failed })
+        }
+        _ => return None,
+    })
+}
+
+fn tools() -> Value {
+    let block = json!({ "type": "string", "description": "A block's ID as search_blocks shows it: panel:entry." });
+    let inputs = json!({ "type": "object", "description": "Values by input." });
+    let computer = json!({ "type": "string", "description": "A computer's name or ID. This one when left out." });
+    let uses = |name: &str, description: &str, hints: Value| {
+        let properties = json!({ "block": block, "inputs": inputs, "computer": computer });
+        json!({ "name": name, "description": description, "annotations": hints, "inputSchema": { "type": "object", "properties": properties, "required": ["block"] } })
+    };
+    json!([
+        {
+            "name": "search_blocks",
+            "description": "Find what Paperboard can do. Panels (Game Server, Drive, Bot Creator and others) and Paperboard itself offer blocks: \
+                commands do something, values are read, and types say what these take and give. With nothing given: the computers, panels and projects. \
+                With `query`: the blocks that match. With `panel`: all of its blocks. With `block`: that one in full, with what its inputs can be now.",
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+            "inputSchema": { "type": "object", "properties": {
+                "query": { "type": "string", "description": "Words to look for." },
+                "panel": { "type": "string" },
+                "block": { "type": "string", "description": "IDs of blocks or types, with commas between." },
+                "inputs": { "type": "object", "description": "With `block`: inputs that are known, for choices that depend on them." },
+                "computer": computer,
+            } },
+        },
+        uses(
+            "read_block",
+            "Read a value. Or read a field of something that a block gave (a server's status, a member's name): `block` is then its type, and `inputs` are `field` and `value`.",
+            json!({ "readOnlyHint": true, "openWorldHint": true }),
+        ),
+        uses(
+            "run_block",
+            "Run a command. Dangerous ones need run_dangerous_block.",
+            json!({ "readOnlyHint": false, "destructiveHint": false, "openWorldHint": true }),
+        ),
+        uses(
+            "run_dangerous_block",
+            "Run a command that's marked dangerous: it deletes something for good, or runs whatever it's given in a shell. Only when the user asked for exactly this.",
+            json!({ "readOnlyHint": false, "destructiveHint": true, "openWorldHint": true }),
+        ),
+    ])
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Args {
+    query: String,
+    panel: String,
+    block: String,
+    inputs: Map<String, Value>,
+    computer: String,
+}
+
+async fn call(tool: &str, args: &Value) -> Result<String> {
+    let args = if args.is_null() { Args::default() } else { Args::deserialize(args)? };
+    let kind = match tool {
+        "search_blocks" => None,
+        "read_block" => Some(Kind::Value),
+        "run_block" | "run_dangerous_block" => Some(Kind::Command),
+        _ => bail!("There's no tool {tool}."),
+    };
+    let mut at = Paperboard::connect(&args.computer).await?;
+    let own = at.offers(&[PanelInfo { id: PAPERBOARD.into(), name: "Paperboard".into(), ..Default::default() }]).await.pop().context("no answer")?;
+    let mut panels: Vec<_> = own.offer.as_ref().map_err(|why| anyhow!("{why}"))?.panels.iter().filter(|panel| panel.blocks).cloned().collect();
+    panels.push(own.info.clone());
+    let Some(kind) = kind else {
+        if !args.block.is_empty() {
+            return in_full(&mut at, &panels, &args).await;
+        }
+        if !args.panel.is_empty() {
+            panels = vec![named(&panels, &args.panel)?.clone()];
+        }
+        let all = at.offers(&panels).await;
+        return Ok(match (args.query.is_empty(), args.panel.is_empty()) {
+            (true, true) => overview(&at, &all),
+            _ => list(&at, &all, &args.query),
+        });
+    };
+
+    let (panel, entry) = split(&panels, &args.block)?;
+    let all = at.offers(std::slice::from_ref(panel)).await;
+    let (block, name) = all[0].find(entry)?;
+    let id = &args.block;
+    match (block.kind, kind) {
+        (Kind::Event, _) => bail!("{id} is an event. It starts flows in the Blocks panel, and can't be run."),
+        (Kind::Command, Kind::Value) => bail!("{id} is a command. Run it with {}.", runs(block)),
+        (Kind::Value | Kind::Type, Kind::Command) => bail!("{id} doesn't do anything. Read it with read_block."),
+        (Kind::Command, _) if runs(block) != tool && block.dangerous => {
+            bail!("{id} is dangerous: it can't be undone. Run it with run_dangerous_block, and only when the user asked for exactly this.")
+        }
+        (Kind::Command, _) if runs(block) != tool => bail!("{id} isn't dangerous. Run it with run_block."),
+        _ => {}
+    }
+    let mut inputs = args.inputs;
+    let want = match block.kind {
+        Kind::Command => BlockWant::Run { block: name, inputs },
+        Kind::Type => {
+            let field = inputs.get("field").and_then(Value::as_str).unwrap_or_default().to_string();
+            if !block.fields.iter().any(|own| own.key == field && own.asked) {
+                let all: Vec<_> = block.fields.iter().filter(|own| own.asked).map(|own| own.key.as_str()).collect();
+                bail!("Say which `field` of {id} to read, and of which `value`. Its fields are: {}.", all.join(", "));
+            }
+            BlockWant::Field { block: name, field, value: inputs.remove("value").unwrap_or_default() }
+        }
+        _ => BlockWant::Read { block: name, inputs },
+    };
+    let given = at.ask(vec![(panel.clone(), want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    Ok(present(given, if kind == Kind::Command { "Done." } else { "There's nothing." }))
+}
+
+/// The tool that runs a command.
+fn runs(block: &Block) -> &'static str {
+    if block.dangerous { "run_dangerous_block" } else { "run_block" }
+}
+
+/// Papercrane, for as long as one call takes, and what's asked of panels on one computer.
+struct Paperboard {
+    sender: Sender,
+    frames: mpsc::UnboundedReceiver<Frame>,
+    /// This one first.
+    computers: Vec<ComputerInfo>,
+    /// Where in `computers` the one is that's asked.
+    computer: usize,
+    /// The next view's number.
+    views: u64,
+    asks: u32,
+    lines: Vec<Line>,
+}
+
+struct Line {
+    view: u64,
+    panel: PanelInfo,
+    /// What's said once it's there.
+    waiting: Option<Vec<Frame>>,
+}
+
+/// What a panel offers, or why that isn't known.
+struct Offered {
+    info: PanelInfo,
+    offer: Result<Offer, String>,
+}
+
+impl Paperboard {
+    async fn connect(computer: &str) -> Result<Self> {
+        let home = place::home().context("Neither PAPERBOARD_DIR nor a home folder is set.")?;
+        let (sender, mut reader) =
+            link::connect(&place::socket(&home)).await.map_err(|_| anyhow!("Paperboard isn't running on this computer. Open it, then try again."))?;
+        let (forward, frames) = mpsc::unbounded_channel();
+        // Waiting for the next one can be given up halfway, which reading can't
+        spawn_local(async move {
+            while let Ok(Some(frame)) = reader.next().await {
+                if forward.send(frame).is_err() {
+                    break;
+                }
+            }
+        });
+        sender.send(Frame::json(FrameKind::Control, 0, &Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() }));
+        let mut own = Self { sender, frames, computers: Vec::new(), computer: 0, views: 0, asks: 0, lines: Vec::new() };
+        while own.computers.is_empty() {
+            match own.frames.recv().await.context("Paperboard stopped.")?.read_json()? {
+                Control::Welcome { views, .. } => own.views = views,
+                Control::Computers { own: this, others } => own.computers = [this].into_iter().chain(others).collect(),
+                Control::Refused { why, .. } => bail!("{why}"),
+                _ => {}
+            }
+        }
+        if !computer.is_empty() {
+            let all = &own.computers;
+            let is = |place: &usize| all[*place].id == computer || all[*place].name.to_lowercase() == computer.to_lowercase();
+            let found: Vec<usize> = (0..all.len()).filter(is).collect();
+            own.computer = match found[..] {
+                [one] => one,
+                [] => bail!("There's no computer {computer}. There are: {}.", all.iter().map(|own| own.name.as_str()).collect::<Vec<_>>().join(", ")),
+                _ => {
+                    bail!("Several computers are named {computer}. Use an ID: {}.", found.iter().map(|at| all[*at].id.as_str()).collect::<Vec<_>>().join(", "))
+                }
+            };
+        }
+        Ok(own)
+    }
+
+    async fn offers(&mut self, panels: &[PanelInfo]) -> Vec<Offered> {
+        let answers = self.ask(panels.iter().map(|panel| (panel.clone(), BlockWant::List)).collect(), Some(WAIT)).await;
+        let read = |answer: Result<Value, String>| answer.and_then(|offer| Offer::deserialize(offer).map_err(|error| error.to_string()));
+        panels.iter().zip(answers).map(|(info, answer)| Offered { info: info.clone(), offer: read(answer) }).collect()
+    }
+
+    /// Asks panels all of this at once. The answers are in the same order.
+    async fn ask(&mut self, wants: Vec<(PanelInfo, BlockWant)>, wait: Option<Duration>) -> Vec<Result<Value, String>> {
+        let first = self.asks;
+        self.asks += wants.len() as u32;
+        let mut answers: Vec<Option<Result<Value, String>>> = vec![None; wants.len()];
+        let mut asked = Vec::new();
+        for (ask, (panel, want)) in (first..).zip(wants) {
+            let place = self.lines.iter().position(|line| line.panel.id == panel.id).unwrap_or_else(|| self.open(panel));
+            let line = &mut self.lines[place];
+            let frame = Frame::json(FrameKind::View, line.view, &BlockAsk { ask, lang: "en".into(), want });
+            asked.push(line.view);
+            match &mut line.waiting {
+                Some(waiting) => waiting.push(frame),
+                None => self.sender.send(frame),
+            }
+        }
+        let until = wait.map(|wait| Instant::now() + wait);
+        while answers.iter().any(Option::is_none) {
+            let next = match until {
+                Some(until) => timeout_at(until, self.frames.recv()).await,
+                None => Ok(self.frames.recv().await),
+            };
+            let why = match next {
+                Ok(Some(frame)) if frame.kind == FrameKind::View => {
+                    if let Ok(BlockAnswer { ask, news }) = frame.read_json()
+                        && let Some(answer @ None) = ask.checked_sub(first).and_then(|place| answers.get_mut(place as usize))
+                    {
+                        *answer = match news {
+                            BlockNews::Progress { .. } => None,
+                            BlockNews::Happened { value } | BlockNews::Done { value } => Some(Ok(value)),
+                            BlockNews::Failed { why } => Some(Err(why)),
+                        };
+                    }
+                    continue;
+                }
+                Ok(Some(frame)) => {
+                    if let Some((view, why)) = self.hear(&frame) {
+                        answers
+                            .iter_mut()
+                            .zip(&asked)
+                            .filter(|(answer, at)| answer.is_none() && **at == view)
+                            .for_each(|(answer, _)| *answer = Some(Err(why.clone())));
+                    }
+                    continue;
+                }
+                Ok(None) => "Paperboard stopped.",
+                Err(_) => "It didn't answer.",
+            };
+            answers.iter_mut().filter(|answer| answer.is_none()).for_each(|answer| *answer = Some(Err(why.into())));
+        }
+        answers.into_iter().flatten().collect()
+    }
+
+    /// Opens a line to a panel, and returns its place.
+    fn open(&mut self, panel: PanelInfo) -> usize {
+        let computer = if self.computer == 0 { String::new() } else { self.computers[self.computer].id.clone() };
+        let open = Control::OpenView { view: self.views, panel: panel.id.clone(), computer, by: "mcp".into(), lang: String::new() };
+        self.sender.send(Frame::json(FrameKind::Control, 0, &open));
+        self.lines.push(Line { view: self.views, panel, waiting: Some(Vec::new()) });
+        self.views += 1;
+        self.lines.len() - 1
+    }
+
+    /// What Papercrane itself says. Returns the view of a line that broke, and why.
+    fn hear(&mut self, frame: &Frame) -> Option<(u64, String)> {
+        match frame.read_json().ok()? {
+            Control::OpenView { view, .. } => {
+                let line = self.lines.iter_mut().find(|line| line.view == view)?;
+                line.waiting.take().into_iter().flatten().for_each(|frame| self.sender.send(frame));
+                None
+            }
+            Control::ViewLost { view, why } => {
+                let place = self.lines.iter().position(|line| line.view == view)?;
+                let line = self.lines.remove(place);
+                // It isn't tried again: whether to is for the agent to say
+                self.sender.send(Frame::json(FrameKind::Control, 0, &Control::CloseView { view }));
+                let (title, hint) = why.say("en", &line.panel.name, &self.computers[self.computer].name);
+                let done = if line.waiting.is_some() { "Nothing was done there." } else { "What was under way there may have been done." };
+                let words = [title.trim_end_matches('.'), ". ", &hint, if hint.is_empty() { "" } else { " " }, done];
+                Some((view, words.concat()))
+            }
+            _ => None,
+        }
+    }
+}
+
+// Finding
+
+/// The panel with this ID, the last part of one, or this name.
+fn named<'a>(panels: &'a [PanelInfo], name: &str) -> Result<&'a PanelInfo> {
+    let is = |panel: &&PanelInfo| panel.id == name || panel.id.rsplit('.').next() == Some(name) || panel.name.to_lowercase() == name.to_lowercase();
+    let all = || panels.iter().map(|panel| panel.id.as_str()).collect::<Vec<_>>().join(", ");
+    panels.iter().find(is).with_context(|| format!("There's no panel {name} with blocks. There are: {}.", all()))
+}
+
+/// The panel in an ID, and the rest of it.
+fn split<'a, 'b>(panels: &'a [PanelInfo], id: &'b str) -> Result<(&'a PanelInfo, &'b str)> {
+    let (panel, entry) = id.split_once(':').with_context(|| format!("{id} isn't a block's ID. It's panel:entry, as search_blocks shows it."))?;
+    Ok((named(panels, panel)?, entry))
+}
+
+impl Offered {
+    /// A block and its whole name. A type is also found without its kind, as it's called in lists.
+    fn find(&self, entry: &str) -> Result<(&Block, String)> {
+        let offer = self.offer.as_ref().map_err(|why| anyhow!("{why}"))?;
+        let (project, bare) = entry.split_once('/').map_or((String::new(), entry), |(project, bare)| (format!("{project}/"), bare));
+        let found = [entry.to_string(), format!("{project}type.{bare}")].into_iter().find_map(|name| Some((offer.find(&name)?.0, name)));
+        let hint = if project.is_empty() { " One of a project is named panel:project/entry." } else { "" };
+        found.with_context(|| format!("{} has no block {entry}.{hint} Find it with search_blocks.", self.info.name))
+    }
+
+    /// The projects that have a block.
+    fn having(&self, block: &Block) -> Vec<&Project> {
+        let has = |own: &&Project| !block.set.is_empty() && block.kind != Kind::Type && own.sets.contains(&block.set);
+        self.offer.iter().flat_map(|offer| &offer.projects).filter(has).collect()
+    }
+
+    /// The blocks that can be used now.
+    fn blocks(&self) -> impl Iterator<Item = &Block> {
+        let usable = |block: &&Block| block.kind != Kind::Event && (block.set.is_empty() || block.kind == Kind::Type || !self.having(block).is_empty());
+        self.offer.iter().flat_map(|offer| &offer.blocks).filter(usable)
+    }
+
+    /// How well a block fits these words: how many of them it has comes first, then where.
+    fn score(&self, block: &Block, words: &[&str]) -> usize {
+        let category = self.offer.iter().flat_map(|offer| &offer.categories).find(|own| own.id == block.category).map_or("", |own| &own.name);
+        let projects: String = self.having(block).iter().map(|own| format!("{} {} ", own.id, own.name)).collect();
+        let places = [
+            (block.name.clone(), 4),
+            (block.id.clone(), 3),
+            (category.into(), 2),
+            (format!("{} {}", self.info.id, self.info.name), 2),
+            (projects, 2),
+            (block.description.clone(), 1),
+        ];
+        let places = places.map(|(text, weight)| (text.to_lowercase(), weight));
+        // Where a word begins: "server" is in "game-server", but "to" isn't in "stop"
+        let has = |text: &str, word: &str| text.split(|own: char| !own.is_alphanumeric()).any(|own| own.starts_with(word));
+        let of = |word: &&str| places.iter().filter(|(text, _)| has(text, word)).map(|(_, weight)| weight).sum::<usize>();
+        words.iter().map(of).map(|weight| if weight > 0 { 100 + weight } else { 0 }).sum()
+    }
+}
+
+// Showing
+
+fn overview(at: &Paperboard, all: &[Offered]) -> String {
+    let mut out = String::new();
+    if at.computers.len() > 1 {
+        out += "Computers:\n";
+        for (place, own) in at.computers.iter().enumerate() {
+            let is = [(place == 0, ", this one"), (place == at.computer, ", which this is about"), (place > 0 && !own.online, ", away")];
+            let is: String = is.into_iter().filter(|(is, _)| *is).map(|(_, words)| words).collect();
+            _ = writeln!(out, "  {} (ID {}{is})", own.name, own.id);
+        }
+    }
+    out += "Panels:\n";
+    for own in all {
+        let Offered { info: PanelInfo { id, name, description, .. }, offer } = own;
+        let about = if description.is_empty() { String::new() } else { format!(": {description}") };
+        _ = match offer {
+            Ok(offer) => writeln!(out, "  {id} — {name}{about} ({} blocks){}", own.blocks().count(), projects(&offer.projects.iter().collect::<Vec<_>>())),
+            Err(why) => writeln!(out, "  {id} — {name}{about}. {why}"),
+        };
+    }
+    out + "Search with `query`, or list the blocks of a `panel`."
+}
+
+fn projects(all: &[&Project]) -> String {
+    let named: Vec<_> = all.iter().take(NAMED).map(|own| format!("{} \"{}\"", own.id, own.name)).collect();
+    let more = if all.len() > NAMED { format!(" and {} more", all.len() - NAMED) } else { String::new() };
+    if named.is_empty() { named.concat() } else { format!(" [projects: {}{more}]", named.join(", ")) }
+}
+
+/// Blocks to a line each, under their panels. The best are first when they're searched.
+fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
+    let query = query.to_lowercase();
+    let words: Vec<&str> = query.split(|own: char| !own.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
+    // Short ones ("a", "to") are nearly everywhere, unless they're all there is ("ip")
+    let long: Vec<&str> = words.iter().filter(|word| word.chars().count() > 2).copied().collect();
+    let words = &if long.is_empty() { words } else { long };
+    let blocks = all.iter().flat_map(|own| own.blocks().map(move |block| (own.score(block, words), own, block)));
+    let mut found: Vec<_> = blocks.filter(|(score, ..)| words.is_empty() || *score > 0).collect();
+    found.sort_by_key(|(score, ..)| usize::MAX - score);
+    let most = if words.is_empty() { LISTED } else { HITS };
+    let shown = &found[..found.len().min(most)];
+
+    let mut out = if at.computer == 0 { String::new() } else { format!("On {}:\n", at.computers[at.computer].name) };
+    let mut told = BTreeSet::new();
+    for (_, own, _) in shown {
+        if !told.insert(&own.info.id) {
+            continue;
+        }
+        _ = writeln!(out, "{} — {}", own.info.id, own.info.name);
+        let of = || shown.iter().filter(|(_, by, _)| by.info.id == own.info.id).map(|(_, _, block)| *block);
+        of().filter(|block| block.kind != Kind::Type).for_each(|block| _ = writeln!(out, "  {}", line(own, block)));
+        let types: Vec<_> = of().filter(|block| block.kind == Kind::Type).map(|block| block.id.as_str()).collect();
+        if !types.is_empty() {
+            _ = writeln!(out, "  types: {}", types.join(", "));
+        }
+    }
+    for own in all {
+        if let Err(why) = &own.offer {
+            _ = writeln!(out, "{}: {why}", own.info.name);
+        }
+    }
+    if shown.is_empty() {
+        return out + "Nothing was found.";
+    }
+    if found.len() > most {
+        _ = writeln!(out, "{} more weren't shown: say more words, or a `panel`.", found.len() - most);
+    }
+    out + "An ID is panel:entry, or panel:type. {project} is one of the projects named beside it. See blocks in full with `block` before their first run."
+}
+
+fn line(own: &Offered, block: &Block) -> String {
+    let optional = |field: &Field| field.maybe || !field.default.is_null();
+    let inputs: Vec<_> = block.inputs.iter().map(|field| format!("{}{}", field.key, if optional(field) { "?" } else { "" })).collect();
+    let having = own.having(block);
+    let mut out = format!("{}{} — {}", if block.set.is_empty() { "" } else { "{project}/" }, block.entry(), block.name);
+    if !block.description.is_empty() {
+        _ = write!(out, ": {}", cut(&block.description, SHORT));
+    }
+    if !inputs.is_empty() {
+        _ = write!(out, " ({})", inputs.join(", "));
+    }
+    if !block.gives.is_empty() {
+        _ = write!(out, " → {}", block.gives);
+    }
+    out + if block.dangerous { " DANGEROUS" } else { "" } + &projects(&having)
+}
+
+fn cut(text: &str, most: usize) -> String {
+    if text.chars().count() <= most { text.into() } else { text.chars().take(most - 1).chain(['…']).collect() }
+}
+
+/// Each of the blocks that are named, with what its inputs can be now.
+async fn in_full(at: &mut Paperboard, panels: &[PanelInfo], args: &Args) -> Result<String> {
+    let mut out = Vec::new();
+    for id in args.block.split(',').map(str::trim).filter(|id| !id.is_empty()) {
+        // Others are still worth telling of
+        out.push(describe(at, panels, id, &args.inputs).await.unwrap_or_else(|error| format!("{error:#}")));
+    }
+    Ok(out.join("\n\n"))
+}
+
+async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &Map<String, Value>) -> Result<String> {
+    let (panel, entry) = split(panels, id)?;
+    // The types it uses may be other panels'
+    let own = at.offers(std::slice::from_ref(panel)).await.remove(0);
+    let (block, name) = own.find(entry)?;
+    let kinds = block.inputs.iter().map(|field| &field.kind).chain([&block.gives]);
+    let others: BTreeSet<&str> = kinds.filter_map(|kind| Some(item(kind).split_once(':')?.0)).collect();
+    let others: Vec<_> = panels.iter().filter(|panel| others.contains(panel.id.as_str())).cloned().collect();
+    let others = at.offers(&others).await;
+    let of_type = |kind: &str| {
+        let (by, kind) = item(kind).split_once(':').map_or((Some(&own), item(kind)), |(by, kind)| (others.iter().find(|own| own.info.id == by), kind));
+        Some((by?, by?.find(&format!("type.{kind}")).ok()?.0))
+    };
+    let project = name.split_once('/').map(|(project, _)| project);
+
+    // What each input can be, or a type
+    let values = |by: &Offered, kind: &Block| {
+        let project = project.filter(|_| by.info.id == own.info.id).map(|project| format!("{project}/")).unwrap_or_default();
+        kind.listed.then(|| (by.info.clone(), BlockWant::Values { block: format!("{project}{}", kind.entry()) }))
+    };
+    let mut wants = Vec::new();
+    for (place, field) in block.inputs.iter().enumerate() {
+        let want = if field.asks {
+            let follows = field.follows.iter().all(|key| known.contains_key(key));
+            let inputs =
+                known.iter().filter(|(key, _)| block.inputs.iter().any(|own| own.key == **key)).map(|(key, value)| (key.clone(), value.clone())).collect();
+            follows.then(|| (own.info.clone(), BlockWant::Choices { block: name.clone(), input: field.key.clone(), inputs }))
+        } else {
+            of_type(&field.kind).filter(|_| field.choices.is_empty()).and_then(|(by, kind)| values(by, kind))
+        };
+        wants.extend(want.map(|want| (place, want)));
+    }
+    if block.kind == Kind::Type {
+        wants.extend(values(&own, block).map(|want| (usize::MAX, want)));
+    }
+    let (places, wants): (Vec<_>, Vec<_>) = wants.into_iter().unzip();
+    let answers = at.ask(wants, Some(WAIT)).await;
+    let now = |place: usize| {
+        let answer = &answers[places.iter().position(|own| *own == place)?];
+        Some(match answer.clone().and_then(|list| Vec::<Choice>::deserialize(list).map_err(|error| error.to_string())) {
+            Ok(list) => format!("now one of: {}", choices(&list)),
+            Err(why) => format!("what there is isn't known: {why}"),
+        })
+    };
+
+    let kind = format!("{:?}", block.kind).to_lowercase();
+    let mut out = format!("{}:{name} — {} ({}{kind})\n", own.info.id, block.name, if block.dangerous { "dangerous " } else { "" });
+    if !block.description.is_empty() {
+        _ = writeln!(out, "{}", block.description);
+    }
+    if project.is_none() && !block.set.is_empty() && block.kind != Kind::Type {
+        _ = writeln!(out, "It's of a project.{}", projects(&own.having(block)));
+    }
+    if !block.inputs.is_empty() {
+        out += "Inputs:\n";
+    }
+    for (place, field) in block.inputs.iter().enumerate() {
+        let base = of_type(&field.kind).map(|(_, kind)| [kind.gives.as_str(), if kind.description.is_empty() { "" } else { ": " }, &kind.description].concat());
+        let mut facts = vec![format!("{}{} \"{}\"", field.kind, base.map(|base| format!(" ({base})")).unwrap_or_default(), field.name)];
+        if !field.default.is_null() {
+            facts.push(format!("{} when left out", field.default));
+        }
+        if !field.choices.is_empty() {
+            facts.push(format!("one of: {}", choices(&field.choices)));
+        }
+        if field.asks && !field.follows.iter().all(|key| known.contains_key(key)) {
+            facts.push(format!("what it can be depends on {}: give that in `inputs` to see it", field.follows.join(" and ")));
+        }
+        facts.extend(now(place));
+        if field.any_value {
+            facts.push("or anything else".into());
+        }
+        facts.extend(field.min.map(|min| format!("at least {min}")));
+        facts.extend(field.max.map(|max| format!("at most {max}")));
+        facts.extend(field.whole.then(|| "a whole number".into()));
+        facts.extend(field.longest.map(|longest| format!("at most {longest} characters")));
+        facts.extend(match field.kind.as_str() {
+            "secret" => Some("as text".into()),
+            "file" | "image" => Some("a file as a block gave it".into()),
+            _ => None,
+        });
+        let about = if field.description.is_empty() { String::new() } else { format!(" — {}", field.description) };
+        _ = writeln!(out, "  {}{}: {}{about}", field.key, if field.maybe { "?" } else { "" }, facts.join("; "));
+    }
+    let or_nothing = |maybe: bool| if maybe { " or nothing" } else { "" };
+    match block.kind {
+        Kind::Command if block.gives.is_empty() => _ = writeln!(out, "Run it with {}.", runs(block)),
+        Kind::Command => _ = writeln!(out, "Run it with {}. It gives {}{}.", runs(block), block.gives, or_nothing(block.maybe)),
+        Kind::Value => _ = writeln!(out, "Read it with read_block. It's {}{}.", block.gives, or_nothing(block.maybe)),
+        Kind::Event => out += "It starts flows in the Blocks panel, and can't be run.\n",
+        Kind::Type => _ = writeln!(out, "Its values are {}{}", block.gives, now(usize::MAX).map_or(".".into(), |now| format!(", {now}"))),
+    }
+    let given = if block.kind == Kind::Type { Some((&own, block)) } else { of_type(&block.gives) };
+    if let Some((by, kind)) = given.filter(|(_, kind)| !kind.fields.is_empty()) {
+        let (asked, inside): (Vec<_>, Vec<_>) = kind.fields.iter().partition(|field| field.asked);
+        for (words, fields) in [("has", inside), ("has more, to read with read_block", asked)] {
+            if !fields.is_empty() {
+                _ = writeln!(out, "{}:{} {words}:", by.info.id, kind.id);
+            }
+            for field in fields {
+                let about = if field.description.is_empty() { &field.name } else { &field.description };
+                let place = if field.in_project { ", of a project: panel:project/type" } else { "" };
+                _ = writeln!(out, "  {}: {}{}{place} — {about}", field.key, field.kind, or_nothing(field.maybe));
+            }
+        }
+    }
+    Ok(out.trim_end().into())
+}
+
+fn choices(all: &[Choice]) -> String {
+    let one = |own: &Choice| if own.value == own.label.as_str() { own.value.to_string() } else { format!("{} ({})", own.value, own.label) };
+    let mut out: Vec<_> = all.iter().take(CHOICES).map(one).collect();
+    if all.len() > CHOICES {
+        out.push(format!("and {} more", all.len() - CHOICES));
+    }
+    if out.is_empty() { "nothing, there are none".into() } else { out.join(", ") }
+}
+
+/// What a block gave. What's secret in it is never shown.
+fn present(mut given: Value, nothing: &str) -> String {
+    fn mask(value: &mut Value) {
+        match value {
+            Value::Object(fields) if fields.len() == 1 && fields.get("secret").is_some_and(Value::is_string) => *value = "(a secret, which isn't shown)".into(),
+            Value::Object(fields) => fields.values_mut().for_each(mask),
+            Value::Array(items) => items.iter_mut().for_each(mask),
+            _ => {}
+        }
+    }
+    mask(&mut given);
+    let text = match given {
+        Value::Null => return nothing.into(),
+        Value::String(text) => text,
+        other => other.to_string(),
+    };
+    let more = text.chars().count().saturating_sub(LONGEST);
+    if more == 0 { text } else { text.chars().take(LONGEST).chain(format!("\n… and {more} more characters.").chars()).collect() }
+}

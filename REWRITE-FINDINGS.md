@@ -432,7 +432,7 @@ What each part is for, what it costs, and the smallest thing that does the same 
 
 ### MCP
 - **Could go:** half of the six tools (`search_blocks`, `block_choices`, `block_field`, `read_block`, `run_block`, `run_dangerous_block`; 569 lines).
-- **Smallest design:** three tools: find blocks, run one, run a dangerous one. Finding one block answers with its choices, and reading a value is running it. The two ways to run stay apart, so an AI app can ask before the dangerous one.
+- **Smallest design:** four tools: find blocks, read a value, run a command, run a dangerous one. Finding one block answers with its choices, and reading a value's field is reading. The three ways to use one stay apart, so an AI app can allow reading and ask before the rest. It needs nothing in the daemon: it's one more program on its socket, and the HTTP address can go.
 
 ### `install-service`
 - **Could go:** named services, `--run-as`, and system and user scope on every platform. Few people run two servers on one computer.

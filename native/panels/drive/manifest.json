@@ -4,5 +4,6 @@
     "description": "Your files, on your own computers and open from anywhere",
     "version": "0.6.0",
     "icon": "icon.png",
-    "program": "drive"
+    "program": "drive",
+    "blocks": true
 }

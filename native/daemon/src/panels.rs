@@ -39,6 +39,9 @@ struct Manifest {
     #[serde(default)]
     icon: String,
     program: String,
+    /// Whether it has blocks.
+    #[serde(default)]
+    blocks: bool,
     #[serde(default)]
     endpoints: BTreeMap<String, Endpoint>,
 }
@@ -75,6 +78,7 @@ fn read(folder: &Path) -> Result<Panel> {
             description: manifest.description,
             version: manifest.version,
             icon: if icon.is_empty() { String::new() } else { format!("{:016x}", name.finish()) },
+            blocks: manifest.blocks,
         },
         icon,
         endpoints: manifest.endpoints.into_iter().map(|(name, endpoint)| (name, endpoint.url)).collect(),

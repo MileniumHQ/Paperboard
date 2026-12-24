@@ -4,6 +4,7 @@ mod endpoints;
 mod group;
 mod hub;
 mod keep;
+mod mcp;
 mod older;
 mod own_blocks;
 mod packages;
@@ -58,6 +59,7 @@ async fn run() -> Result<()> {
         }
         Some("web") => return page().await,
         Some("keep") => return keep::run().await,
+        Some("mcp") => return mcp::run().await,
         Some(other) => bail!("there's no command named {other}"),
     };
     let home = place::home().context("neither PAPERBOARD_DIR nor a home folder is set")?;

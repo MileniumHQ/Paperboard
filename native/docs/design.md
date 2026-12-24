@@ -324,7 +324,12 @@ a panel or a user of blocks can be in any language.
 - **A secret is marked, not hidden**: `{"secret": "…"}`. Whoever shows, logs or saves values leaves it out.
 - **Names stay.** Flows from v0.5 name blocks by panel, project, kind and ID, with the keys of inputs and
   fields, so these never change. Names for people are in `lang` under `blocks`.
-- **Paperboard's own** are `dev.paperboard.self`, which the daemon answers. Its `list` has the computer's panels.
+- **Paperboard's own** are `dev.paperboard.self`, which the daemon answers. Its `list` has the computer's panels,
+  each with whether it has blocks: its manifest says so, so nothing starts to find out.
+- **Agents** use them through `papercrane mcp` (`daemon/src/mcp.rs`), which an AI app starts. It's a user of blocks like
+  any other, on Papercrane's own socket, and made only from what panels offer. Its tools are looking, reading,
+  running, and running what can't be undone, so an app can ask before some and not others. Each call is a connection
+  of its own: dropping it stops what was asked.
 - **Where flows run** is the Blocks panel's program, which is a user of blocks like any other and keeps
   running while a flow is on. Its canvas is only a window on it.
 

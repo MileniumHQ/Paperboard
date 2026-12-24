@@ -135,6 +135,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   icon, what a computer is and which ports it uses, and setting one up over SSH.
 - **Bot Creator**: its pages and widgets are missing, so bots can only be added by a test. v0.5 listed a bot's problems in the
   app too, which needs a place for problems first.
+- **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
+  its web address (over SSH, `ssh <host> papercrane mcp` does the same) and what Cloud lets in. Only tests and scripts have used it so far, no AI app.
 - **Paperboard's own blocks**: only what reads (computers, panels, version, how busy a computer is). Missing are its
   problems, the library, updates, and adding, removing or restarting panels.
 - **The window**: the system draws its title bar, and it has no icon.
