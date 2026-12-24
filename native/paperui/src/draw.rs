@@ -1446,6 +1446,8 @@ impl Pen<'_, '_> {
                 let next = match event.keystroke.key.as_str() {
                     "down" => now.map_or(0, |now| (now + 1) % places.len()),
                     "up" => now.map_or(places.len() - 1, |now| (now + places.len() - 1) % places.len()),
+                    "home" => 0,
+                    "end" => places.len().saturating_sub(1),
                     "enter" | "space" if now.is_some() => {
                         let (on, picks) = &clicks[places[now.unwrap_or_default()]];
                         act.press(on, *picks, cx);

@@ -79,6 +79,9 @@ impl Select {
             "down" if self.picked < last => self.picked + 1,
             "down" => 0,
             "up" => self.picked.checked_sub(1).unwrap_or(last),
+            // In a search they move the caret
+            "home" if self.search.is_none() => 0,
+            "end" if self.search.is_none() => last,
             "pagedown" => (self.picked + page).min(last),
             "pageup" => self.picked.saturating_sub(page),
             "escape" => {
