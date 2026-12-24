@@ -77,5 +77,171 @@
     },
     "service": {
         "folderGone": "{folder} is gone, so this shell starts in the home folder."
+    },
+    // what flows and agents can do here. Each block has a name, what it says with its {gaps}, and names for what goes in those
+    "blocks": {
+        "errors": {
+            "noTab": "That tab isn't open.",
+            "position": "The tab bar has {count} tabs.",
+            "notSplit": "That tab isn't split.",
+            "timedOut": "It was still running after {seconds} seconds, so it was stopped.",
+            "failed": "It ended with code {code}. {output}"
+        },
+        "categories": {
+            "tabs": "Tabs",
+            "shell": "Shell"
+        },
+        "names": {
+            "command": "Command",
+            "direction": "Direction",
+            "exit-code": "Shell Exit Code",
+            "folder": "Folder",
+            "lines": "Lines",
+            "name": "Name",
+            "position": "Position",
+            "program": "Running Program",
+            "result": "How the Shell Ended",
+            "split": "Is Split",
+            "succeeded": "Shell Succeeded",
+            "tab": "Tab",
+            "text": "Text"
+        },
+        "choices": {
+            "direction": {
+                "right": "right",
+                "down": "down"
+            }
+        },
+        "type": {
+            "tab": {
+                "name": "Tab",
+                "description": "A terminal tab, and the shell running in it",
+                "about": {
+                    "program": "What runs in front of the tab's shell, such as vim, or the shell itself at its prompt; empty while no shell runs",
+                    "folder": "The folder the tab's shell is in; empty until the shell has said (sh and cmd never say)",
+                    "split": "It holds a second shell beside the first"
+                }
+            }
+        },
+        "command": {
+            "new-tab": {
+                "name": "New Tab",
+                "text": "Open a new tab named {name} in folder {folder}",
+                "description": "Opens a terminal tab with a shell of its own, in the folder given or the home folder"
+            },
+            "split-tab": {
+                "name": "Split Tab",
+                "text": "Split tab {tab} {direction}",
+                "description": "Opens a second shell beside the tab's, in the folder the first is in"
+            },
+            "unsplit-tab": {
+                "name": "Close Split",
+                "text": "Close the split in tab {tab}",
+                "description": "Ends the second shell of a split tab"
+            },
+            "rename-tab": {
+                "name": "Rename Tab",
+                "text": "Rename tab {tab} to {name}",
+                "with": {
+                    "name": "New Name"
+                }
+            },
+            "show-tab": {
+                "name": "Show Tab",
+                "text": "Switch to tab {tab}",
+                "description": "Switches the open Terminal windows to the tab, and makes it the Active Tab"
+            },
+            "move-tab": {
+                "name": "Move Tab",
+                "text": "Move tab {tab} to position {position}",
+                "description": "Moves the tab to a place in the tab bar; 1 is the first"
+            },
+            "close-tab": {
+                "name": "Close Tab",
+                "text": "Close tab {tab}",
+                "description": "Ends the tab's shell and deletes what it printed"
+            },
+            "run-in-tab": {
+                "name": "Run in Tab",
+                "text": "Run {command} in tab {tab}",
+                "description": "Types a command into the tab's shell and presses Enter"
+            },
+            "type-in-tab": {
+                "name": "Type in Tab",
+                "text": "Type {text} into tab {tab}",
+                "description": "Sends keystrokes to the tab's shell, without pressing Enter"
+            },
+            "run-shell-command": {
+                "name": "Run Shell Command",
+                "text": "Run {command} in a shell",
+                "description": "Runs a command in a shell of its own, waits for it, and gives back its standard output; fails if it exits with an error",
+                "gives": "Shell Output"
+            }
+        },
+        "value": {
+            "tabs": {
+                "name": "Tabs",
+                "description": "The open terminal tabs, in tab-bar order"
+            },
+            "active-tab": {
+                "name": "Active Tab",
+                "description": "This computer's tab last shown in the Terminal panel"
+            },
+            "output": {
+                "name": "Tab Output",
+                "text": "Last {lines} lines of tab {tab}",
+                "description": "The last lines a tab's shell printed"
+            }
+        },
+        "event": {
+            "tab-opened": {
+                "name": "When a Tab Opens",
+                "text": "When a tab opens",
+                "description": "Fires when a terminal tab is opened, from the panel or a block",
+                "with": {
+                    "tab": "Opened Tab",
+                    "name": "Opened Tab's Name"
+                }
+            },
+            "tab-closed": {
+                "name": "When a Tab Closes",
+                "text": "When tab {tab} closes",
+                "description": "Fires when a terminal tab is closed; the tab is gone, so its Name is given here",
+                "with": {
+                    "tab": "Closed Tab",
+                    "name": "Closed Tab's Name"
+                }
+            },
+            "terminal-exit": {
+                "name": "When a Tab's Shell Ends",
+                "text": "When the shell in tab {tab} ends",
+                "description": "Fires when the shell in a tab exits",
+                "with": {
+                    "tab": "Tab Whose Shell Ended"
+                },
+                "about": {
+                    "succeeded": "It exited with code 0",
+                    "exit-code": "None when the shell ended without one, as when it crashed",
+                    "result": "How it ended, such as Exit 1"
+                }
+            },
+            "command-finished": {
+                "name": "When a Command Finishes",
+                "text": "When a command finishes in tab {tab}",
+                "description": "Fires when a command typed into a tab ends; bash, zsh, fish and PowerShell say so, sh and cmd don't",
+                "with": {
+                    "tab": "Command's Tab",
+                    "command": "Finished Command",
+                    "succeeded": "Command Succeeded",
+                    "exit-code": "Command Exit Code",
+                    "result": "How the Command Ended"
+                },
+                "about": {
+                    "command": "The command line as typed; empty when the shell didn't keep it",
+                    "succeeded": "It exited with code 0",
+                    "result": "How it ended, such as Exit 1"
+                }
+            }
+        }
     }
 }

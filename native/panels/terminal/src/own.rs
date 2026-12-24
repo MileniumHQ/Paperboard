@@ -15,6 +15,7 @@ use paper::{
     panel::Panel,
     store,
 };
+use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
@@ -36,6 +37,8 @@ pub struct Own {
     live: HashMap<String, Session>,
     /// What's said inside a terminal is in the language of whoever opened one last.
     pub lang: String,
+    /// The events that happened and nobody was told of yet.
+    pub happened: Vec<(&'static str, Value)>,
     news: UnboundedSender<News>,
 }
 
@@ -45,7 +48,7 @@ impl Own {
             Ok(tabs) => (tabs, None),
             Err(error) => (Tabs::default(), Some(error.to_string())),
         };
-        let mut own = Self { data, offered: shell::offered(), tabs, unreadable, live: HashMap::new(), lang: "en".into(), news };
+        let mut own = Self { data, offered: shell::offered(), tabs, unreadable, live: HashMap::new(), lang: "en".into(), happened: Vec::new(), news };
         let sessions: Vec<String> = own.tabs.list.iter().flat_map(Tab::sessions).map(|session| session.id.clone()).collect();
         for id in sessions {
             own.add_session(id.clone());
@@ -150,10 +153,22 @@ impl Own {
                 let was = live.live.busy;
                 let marks = live.printed(panel, &bytes);
                 let changed = !was || !marks.is_empty();
-                marks.iter().for_each(|mark| live.hear(mark));
+                let mut ended = Vec::new();
+                for mark in &marks {
+                    if let Mark::Ended(code) = mark {
+                        ended.push((live.live.doing.command.clone(), *code));
+                    }
+                    live.hear(mark);
+                }
                 let folder = marks.into_iter().rev().find_map(|mark| if let Mark::Folder(folder) = mark { Some(folder) } else { None });
                 if let Some(folder) = folder {
                     self.moved(&id, folder);
+                }
+                // One without a command is a line that was left empty
+                for (command, code) in ended.into_iter().filter_map(|(command, code)| Some((command?, code))) {
+                    let how =
+                        json!({ "tab": self.tab_of(&id), "command": command, "succeeded": code == 0, "exit-code": code, "result": format!("Exit {code}") });
+                    self.happened.push(("command-finished", how));
                 }
                 changed
             }
@@ -166,6 +181,8 @@ impl Own {
                     0 => self.say("screen.exited", &[]),
                     code => self.say("screen.exitedWithCode", &[("code", &code)]),
                 };
+                let how = json!({ "tab": self.tab_of(&id), "succeeded": code == 0, "exit-code": code, "result": format!("Exit {code}") });
+                self.happened.push(("terminal-exit", how));
                 self.on_ended(panel, &id, &format!("\r\n{} {}", dim(why), dim(self.say("screen.startNew", &[]))));
                 true
             }
@@ -182,6 +199,26 @@ impl Own {
                 live.stalled();
                 false
             }
+        }
+    }
+
+    /// The tab that a session is in.
+    fn tab_of(&self, session: &str) -> &str {
+        self.tabs.list.iter().find(|tab| tab.sessions().any(|own| own.id == session)).map_or("", Tab::id)
+    }
+
+    pub fn session(&self, id: &str) -> Option<&Session> {
+        self.live.get(id)
+    }
+
+    /// Types this into it, once it has a shell.
+    pub fn write(&mut self, panel: &Panel, id: &str, text: &str) {
+        if self.live.get(id).is_some_and(|live| !live.has_shell()) {
+            self.start(panel, id);
+        }
+        if let Some(live) = self.live.get_mut(id) {
+            live.write(text.as_bytes());
+            live.stir();
         }
     }
 
@@ -216,9 +253,9 @@ impl Own {
     /// Does what a window asked for, here or on another computer.
     pub fn apply(&mut self, panel: &Panel, change: Change) -> Result<()> {
         match change {
-            Change::Open { id, label, shell, beside } => {
+            Change::Open { id, label, shell, beside, folder } => {
                 self.new_session(&id)?;
-                let cwd = beside.and_then(|id| self.tabs.session_mut(&id)?.cwd.clone());
+                let cwd = folder.or_else(|| self.tabs.session_mut(&beside?)?.cwd.clone());
                 let first = tabs::Session { id: id.clone(), shell, cwd };
                 self.change(|tabs| {
                     tabs.list.push(Tab { first, label, named: Some(false), split: None });
@@ -261,15 +298,17 @@ impl Own {
         Ok(())
     }
 
-    /// Remembers the tab that a new window opens on.
-    pub fn shown(&mut self, tab: &str) {
-        if self.tabs.active_tab_id != tab {
+    /// Remembers the tab that a new window opens on. True when it's another one.
+    pub fn shown(&mut self, tab: &str) -> bool {
+        let changed = self.tabs.active_tab_id != tab;
+        if changed {
             self.tabs.active_tab_id = tab.into();
             // Not worth interrupting anyone: the next window opens on another tab
             if let Err(error) = self.save() {
                 eprintln!("the tab last shown wasn't saved: {error}");
             }
         }
+        changed
     }
 
     /// Changes the tabs once the change is saved, so nobody sees what a restart would lose.

@@ -78,5 +78,169 @@
     },
     "service": {
         "folderGone": "{folder} n’existe plus; ce shell démarre donc dans le dossier personnel."
+    },
+    "blocks": {
+        "errors": {
+            "noTab": "Cet onglet n’est pas ouvert.",
+            "position": "La barre contient {count} onglets.",
+            "notSplit": "Cet onglet n’est pas divisé.",
+            "timedOut": "La commande tournait toujours après {seconds} secondes, alors elle a été arrêtée.",
+            "failed": "La commande s’est terminée avec le code {code}. {output}"
+        },
+        "categories": {
+            "tabs": "Onglets",
+            "shell": "Shell"
+        },
+        "names": {
+            "command": "Commande",
+            "direction": "Direction",
+            "exit-code": "Code de sortie du shell",
+            "folder": "Dossier",
+            "lines": "Lignes",
+            "name": "Nom",
+            "position": "Position",
+            "program": "Programme en cours",
+            "result": "Comment le shell s’est terminé",
+            "split": "Est divisé",
+            "succeeded": "Le shell a réussi",
+            "tab": "Onglet",
+            "text": "Texte"
+        },
+        "choices": {
+            "direction": {
+                "right": "à droite",
+                "down": "vers le bas"
+            }
+        },
+        "type": {
+            "tab": {
+                "name": "Onglet",
+                "description": "Un onglet de terminal et le shell qui y tourne",
+                "about": {
+                    "program": "Ce qui s’exécute devant le shell de l’onglet, comme vim, ou le shell lui-même à son invite; vide tant qu’aucun shell ne tourne",
+                    "folder": "Le dossier où se trouve le shell de l’onglet; vide tant que le shell ne l’a pas indiqué (sh et cmd ne l’indiquent jamais)",
+                    "split": "Il contient un deuxième shell à côté du premier"
+                }
+            }
+        },
+        "command": {
+            "new-tab": {
+                "name": "Nouvel onglet",
+                "text": "Ouvrir un nouvel onglet nommé {name} dans le dossier {folder}",
+                "description": "Ouvre un onglet de terminal avec son propre shell, dans le dossier donné ou le dossier personnel"
+            },
+            "split-tab": {
+                "name": "Diviser l’onglet",
+                "text": "Diviser l’onglet {tab} {direction}",
+                "description": "Ouvre un deuxième shell à côté de celui de l’onglet, dans le dossier du premier"
+            },
+            "unsplit-tab": {
+                "name": "Fermer la division",
+                "text": "Fermer la division de l’onglet {tab}",
+                "description": "Termine le deuxième shell d’un onglet divisé"
+            },
+            "rename-tab": {
+                "name": "Renommer l’onglet",
+                "text": "Renommer l’onglet {tab} en {name}",
+                "with": {
+                    "name": "Nouveau nom"
+                }
+            },
+            "show-tab": {
+                "name": "Afficher l’onglet",
+                "text": "Passer à l’onglet {tab}",
+                "description": "Fait passer les fenêtres Terminal ouvertes à l’onglet et en fait l’onglet actif"
+            },
+            "move-tab": {
+                "name": "Déplacer l’onglet",
+                "text": "Déplacer l’onglet {tab} à la position {position}",
+                "description": "Déplace l’onglet à un emplacement de la barre d’onglets; 1 est le premier"
+            },
+            "close-tab": {
+                "name": "Fermer l’onglet",
+                "text": "Fermer l’onglet {tab}",
+                "description": "Termine le shell de l’onglet et supprime ce qu’il a affiché"
+            },
+            "run-in-tab": {
+                "name": "Exécuter dans l’onglet",
+                "text": "Exécuter {command} dans l’onglet {tab}",
+                "description": "Saisit une commande dans le shell de l’onglet et appuie sur Entrée"
+            },
+            "type-in-tab": {
+                "name": "Saisir dans l’onglet",
+                "text": "Saisir {text} dans l’onglet {tab}",
+                "description": "Envoie des frappes au shell de l’onglet, sans appuyer sur Entrée"
+            },
+            "run-shell-command": {
+                "name": "Exécuter une commande shell",
+                "text": "Exécuter {command} dans un shell",
+                "description": "Exécute une commande dans son propre shell, attend la fin et renvoie sa sortie standard; échoue si elle se termine par une erreur",
+                "gives": "Sortie du shell"
+            }
+        },
+        "value": {
+            "tabs": {
+                "name": "Onglets",
+                "description": "Les onglets de terminal ouverts, dans l’ordre de la barre d’onglets"
+            },
+            "active-tab": {
+                "name": "Onglet actif",
+                "description": "Le dernier onglet de cet ordinateur affiché dans le panneau Terminal"
+            },
+            "output": {
+                "name": "Sortie de l’onglet",
+                "text": "{lines} dernières lignes de l’onglet {tab}",
+                "description": "Les dernières lignes affichées par le shell d’un onglet"
+            }
+        },
+        "event": {
+            "tab-opened": {
+                "name": "Quand un onglet s’ouvre",
+                "description": "Se déclenche quand un onglet de terminal est ouvert, depuis le panneau ou un bloc",
+                "with": {
+                    "tab": "Onglet ouvert",
+                    "name": "Nom de l’onglet ouvert"
+                }
+            },
+            "tab-closed": {
+                "name": "Quand un onglet se ferme",
+                "text": "Quand l’onglet {tab} se ferme",
+                "description": "Se déclenche quand un onglet de terminal est fermé; l’onglet n’existe plus, son Nom est donc fourni ici",
+                "with": {
+                    "tab": "Onglet fermé",
+                    "name": "Nom de l’onglet fermé"
+                }
+            },
+            "terminal-exit": {
+                "name": "Quand le shell d’un onglet se termine",
+                "text": "Quand le shell de l’onglet {tab} se termine",
+                "description": "Se déclenche quand le shell d’un onglet se termine",
+                "with": {
+                    "tab": "Onglet dont le shell s’est terminé"
+                },
+                "about": {
+                    "succeeded": "Elle s’est terminée avec le code 0",
+                    "exit-code": "Aucun si le shell s’est terminé sans code, par exemple après un plantage",
+                    "result": "Comment elle s’est terminée, par exemple Exit 1"
+                }
+            },
+            "command-finished": {
+                "name": "Quand une commande se termine",
+                "text": "Quand une commande se termine dans l’onglet {tab}",
+                "description": "Se déclenche quand une commande saisie dans un onglet se termine; bash, zsh, fish et PowerShell l’indiquent, sh et cmd non",
+                "with": {
+                    "tab": "Onglet de la commande",
+                    "command": "Commande terminée",
+                    "succeeded": "La commande a réussi",
+                    "exit-code": "Code de sortie de la commande",
+                    "result": "Comment la commande s’est terminée"
+                },
+                "about": {
+                    "command": "La ligne de commande telle que saisie; vide si le shell ne l’a pas conservée",
+                    "succeeded": "Elle s’est terminée avec le code 0",
+                    "result": "Comment elle s’est terminée, par exemple Exit 1"
+                }
+            }
+        }
     }
 }

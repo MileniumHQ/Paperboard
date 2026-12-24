@@ -1,4 +1,5 @@
 //! The Terminal panel: tabs of shells, the same in every window, from every computer of the group.
+mod blocks;
 mod marks;
 mod own;
 mod session;
@@ -12,6 +13,7 @@ use std::{collections::HashMap, process::ExitCode, sync::LazyLock};
 use anyhow::Result;
 use paper::{
     LoaderStatus, ViewMessage,
+    blocks::Blocks,
     everywhere::{Asked, Asker, Away, Everywhere, News, key, place_of},
     lang::Strings,
     panel::{Event, Panel},
@@ -38,6 +40,7 @@ struct Terminal {
     own: Own,
     all: Everywhere<State, Change, Then>,
     windows: HashMap<u64, Window>,
+    blocks: Blocks,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -56,7 +59,7 @@ async fn run() -> Result<()> {
     let panel = Panel::connect().await?;
     let own = Own::load(Panel::data(), news, &panel).await?;
     let all = Everywhere::new(&panel, "Terminal", &WORDS);
-    let mut terminal = Terminal { panel, own, all, windows: HashMap::new() };
+    let mut terminal = Terminal { panel, own, all, windows: HashMap::new(), blocks: Blocks::default() };
     loop {
         let changed = tokio::select! {
             event = terminal.panel.next() => match event {
@@ -118,6 +121,10 @@ impl Terminal {
                 }
             }
             News::Event(Event::Shared) => {}
+            News::Event(Event::Blocks(said)) => {
+                let Some(call) = self.blocks.hear(said, blocks::offer) else { return false };
+                self.answer(call);
+            }
             // It has no files that a window can ask for
             News::Fetch { .. } | News::Event(_) => return false,
         }
@@ -128,6 +135,10 @@ impl Terminal {
     fn settle(&mut self) {
         if let Some(was) = self.all.own_is(&self.panel, self.own.state()) {
             self.note_missed(0, &was);
+            self.note_tabs(&was);
+        }
+        for (event, values) in self.own.happened.drain(..) {
+            self.blocks.happened("", event, &values);
         }
         for view in self.windows.keys().copied().collect::<Vec<_>>() {
             self.choose_tab(view);
@@ -214,7 +225,9 @@ impl Terminal {
     fn remember(&mut self, tab: String) {
         let (computer, id) = place_of(&tab);
         if computer == self.all.computers()[0].info.id {
-            self.own.shown(id);
+            if self.own.shown(id) {
+                self.blocks.changed("", "active-tab");
+            }
         }
         self.panel.share(LAST, tab.into());
     }
@@ -277,7 +290,7 @@ impl Terminal {
                 match new_id("tab") {
                     Ok(id) => {
                         let shows = Then::Show(key(&there.info.id, &id));
-                        self.change(view, place, "errors.openTab", Change::Open { id, label, shell, beside }, shows);
+                        self.change(view, place, "errors.openTab", Change::Open { id, label, shell, beside, folder: None }, shows);
                     }
                     Err(error) => self.all.toast(&self.panel, view, "errors.openTab", format!("{error:#}")),
                 }

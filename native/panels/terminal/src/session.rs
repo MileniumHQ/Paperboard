@@ -161,6 +161,14 @@ impl Session {
         self.stir();
     }
 
+    /// The last lines it printed, as text.
+    pub fn printed_last(&self, lines: usize) -> String {
+        let all: Vec<u8> = self.history.runs().iter().flat_map(|run| &run.bytes).copied().collect();
+        let text = plain(&String::from_utf8_lossy(&all));
+        let all: Vec<&str> = text.trim_end().lines().collect();
+        all[all.len().saturating_sub(lines)..].join("\n")
+    }
+
     pub fn has_shell(&self) -> bool {
         self.shell.is_some()
     }
@@ -189,16 +197,16 @@ impl Session {
         let doing = match mark {
             Mark::Prompt => Doing { at_prompt: true, ..was.clone() },
             Mark::Started(line) => Doing { command: Some(line.clone()), at_prompt: false },
-            Mark::Ended { .. } => Doing { command: None, ..was.clone() },
+            Mark::Ended(_) => Doing { command: None, ..was.clone() },
             Mark::Bell => return self.live.rang += 1,
             Mark::Folder(_) => return,
         };
         if *was == doing {
             return;
         }
-        if let Mark::Ended { failed } = mark {
+        if let Mark::Ended(code) = mark {
             self.live.ended += 1;
-            self.live.failed = *failed;
+            self.live.failed = *code != 0;
         }
         if let (Some(shell), Ok(text)) = (&self.shell, serde_json::to_string(&doing)) {
             shell.kept.ask(&Ask::Note { text });
@@ -357,4 +365,50 @@ fn replay(panel: &Panel, (view, stream): Watcher, history: &History, watch: &mut
     }
     let (cols, rows) = history.size();
     panel.say(view, &ViewMessage::Screen { stream, cols, rows, past: false });
+}
+
+/// What's printed without what only a screen understands.
+fn plain(printed: &str) -> String {
+    let (mut out, mut line) = (String::new(), String::new());
+    let mut rest = printed.chars().peekable();
+    while let Some(letter) = rest.next() {
+        match letter {
+            '\x1b' => match rest.next() {
+                // Up to the letter that ends it
+                Some('[') => while rest.next().is_some_and(|c| !('@'..='~').contains(&c)) {},
+                Some(']' | 'P' | '_' | '^') => {
+                    while let Some(c) = rest.next() {
+                        if c == '\x07' || c == '\x1b' && rest.next_if_eq(&'\\').is_some() {
+                            break;
+                        }
+                    }
+                }
+                Some('(' | ')') => drop(rest.next()),
+                _ => {}
+            },
+            '\n' => {
+                out.push_str(&line);
+                out.push('\n');
+                line.clear();
+            }
+            // What's printed next replaces it, unless the line just ends
+            '\r' if rest.peek().is_some_and(|next| !matches!(next, '\n' | '\r')) => line.clear(),
+            '\x08' => drop(line.pop()),
+            '\t' => line.push('\t'),
+            letter if letter.is_control() => {}
+            letter => line.push(letter),
+        }
+    }
+    out + &line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_printed_is_text() {
+        let printed = "\x1b]0;title\x07\x1b[1;32m$\x1b[0m lz\x08s\r\none  two\r\n10%\r100%\r\n\x1b]133;A\x1b\\end\x1b(B";
+        assert_eq!(plain(printed), "$ ls\none  two\n100%\nend");
+    }
 }

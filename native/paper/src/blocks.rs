@@ -404,6 +404,10 @@ impl Field {
         Self { min: Some(min), max: Some(max), ..self }
     }
 
+    pub fn least(self, min: f64) -> Self {
+        Self { min: Some(min), ..self }
+    }
+
     pub fn whole(self) -> Self {
         Self { whole: true, ..self }
     }
@@ -449,7 +453,8 @@ impl Offer {
     /// Adds blocks to a category, for projects that have `set`, or for the panel when that's empty.
     /// The category is called what `blocks.categories.<id>` says.
     pub fn add(&mut self, category: &str, icon: &str, set: &str, blocks: impl IntoIterator<Item = Block>) {
-        if !self.categories.iter().any(|own| own.id == category) {
+        // What types have isn't in one
+        if !category.is_empty() && !self.categories.iter().any(|own| own.id == category) {
             self.categories.push(Category { id: category.into(), icon: icon.into(), ..Default::default() });
         }
         self.blocks.extend(blocks.into_iter().map(|block| Block { category: category.into(), set: set.into(), ..block }));

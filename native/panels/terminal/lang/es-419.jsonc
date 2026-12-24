@@ -78,5 +78,169 @@
     },
     "service": {
         "folderGone": "{folder} ya no existe, así que este shell se inicia en la carpeta personal."
+    },
+    "blocks": {
+        "errors": {
+            "noTab": "Esa pestaña no está abierta.",
+            "position": "La barra tiene {count} pestañas.",
+            "notSplit": "Esa pestaña no está dividida.",
+            "timedOut": "Seguía en ejecución después de {seconds} segundos, así que se detuvo.",
+            "failed": "Terminó con el código {code}. {output}"
+        },
+        "categories": {
+            "tabs": "Pestañas",
+            "shell": "Shell"
+        },
+        "names": {
+            "command": "Comando",
+            "direction": "Dirección",
+            "exit-code": "Código de salida del shell",
+            "folder": "Carpeta",
+            "lines": "Líneas",
+            "name": "Nombre",
+            "position": "Posición",
+            "program": "Programa en ejecución",
+            "result": "Cómo terminó el shell",
+            "split": "Está dividida",
+            "succeeded": "El shell tuvo éxito",
+            "tab": "Pestaña",
+            "text": "Texto"
+        },
+        "choices": {
+            "direction": {
+                "right": "a la derecha",
+                "down": "hacia abajo"
+            }
+        },
+        "type": {
+            "tab": {
+                "name": "Pestaña",
+                "description": "Una pestaña de terminal y el shell que se ejecuta en ella",
+                "about": {
+                    "program": "Lo que se ejecuta delante del shell de la pestaña, como vim, o el propio shell en su prompt; vacío mientras no se ejecuta ningún shell",
+                    "folder": "La carpeta en la que está el shell de la pestaña; vacío hasta que el shell la informe (sh y cmd nunca la informan)",
+                    "split": "Contiene un segundo shell junto al primero"
+                }
+            }
+        },
+        "command": {
+            "new-tab": {
+                "name": "Nueva pestaña",
+                "text": "Abrir una pestaña nueva llamada {name} en la carpeta {folder}",
+                "description": "Abre una pestaña de terminal con un shell propio, en la carpeta indicada o en la carpeta personal"
+            },
+            "split-tab": {
+                "name": "Dividir pestaña",
+                "text": "Dividir la pestaña {tab} {direction}",
+                "description": "Abre un segundo shell junto al de la pestaña, en la carpeta del primero"
+            },
+            "unsplit-tab": {
+                "name": "Cerrar división",
+                "text": "Cerrar la división de la pestaña {tab}",
+                "description": "Termina el segundo shell de una pestaña dividida"
+            },
+            "rename-tab": {
+                "name": "Renombrar pestaña",
+                "text": "Renombrar la pestaña {tab} como {name}",
+                "with": {
+                    "name": "Nombre nuevo"
+                }
+            },
+            "show-tab": {
+                "name": "Mostrar pestaña",
+                "text": "Cambiar a la pestaña {tab}",
+                "description": "Cambia las ventanas de Terminal abiertas a la pestaña y la convierte en la pestaña activa"
+            },
+            "move-tab": {
+                "name": "Mover pestaña",
+                "text": "Mover la pestaña {tab} a la posición {position}",
+                "description": "Mueve la pestaña a un lugar de la barra de pestañas; 1 es el primero"
+            },
+            "close-tab": {
+                "name": "Cerrar pestaña",
+                "text": "Cerrar la pestaña {tab}",
+                "description": "Termina el shell de la pestaña y borra lo que imprimió"
+            },
+            "run-in-tab": {
+                "name": "Ejecutar en pestaña",
+                "text": "Ejecutar {command} en la pestaña {tab}",
+                "description": "Escribe un comando en el shell de la pestaña y presiona Enter"
+            },
+            "type-in-tab": {
+                "name": "Escribir en pestaña",
+                "text": "Escribir {text} en la pestaña {tab}",
+                "description": "Envía teclas al shell de la pestaña, sin presionar Enter"
+            },
+            "run-shell-command": {
+                "name": "Ejecutar comando de shell",
+                "text": "Ejecutar {command} en un shell",
+                "description": "Ejecuta un comando en un shell propio, espera a que termine y devuelve su salida estándar; falla si termina con un error",
+                "gives": "Salida del shell"
+            }
+        },
+        "value": {
+            "tabs": {
+                "name": "Pestañas",
+                "description": "Las pestañas de terminal abiertas, en el orden de la barra de pestañas"
+            },
+            "active-tab": {
+                "name": "Pestaña activa",
+                "description": "La última pestaña de esta computadora que se mostró en el panel Terminal"
+            },
+            "output": {
+                "name": "Salida de la pestaña",
+                "text": "Últimas {lines} líneas de la pestaña {tab}",
+                "description": "Las últimas líneas que imprimió el shell de una pestaña"
+            }
+        },
+        "event": {
+            "tab-opened": {
+                "name": "Cuando se abre una pestaña",
+                "description": "Se activa cuando se abre una pestaña de terminal, desde el panel o desde un bloque",
+                "with": {
+                    "tab": "Pestaña abierta",
+                    "name": "Nombre de la pestaña abierta"
+                }
+            },
+            "tab-closed": {
+                "name": "Cuando se cierra una pestaña",
+                "text": "Cuando se cierra la pestaña {tab}",
+                "description": "Se activa cuando se cierra una pestaña de terminal; la pestaña ya no existe, así que aquí se da su Nombre",
+                "with": {
+                    "tab": "Pestaña cerrada",
+                    "name": "Nombre de la pestaña cerrada"
+                }
+            },
+            "terminal-exit": {
+                "name": "Cuando termina el shell de una pestaña",
+                "text": "Cuando termina el shell de la pestaña {tab}",
+                "description": "Se activa cuando el shell de una pestaña termina",
+                "with": {
+                    "tab": "Pestaña cuyo shell terminó"
+                },
+                "about": {
+                    "succeeded": "Terminó con el código 0",
+                    "exit-code": "Ninguno cuando el shell terminó sin código, como cuando falló",
+                    "result": "Cómo terminó, por ejemplo Exit 1"
+                }
+            },
+            "command-finished": {
+                "name": "Cuando termina un comando",
+                "text": "Cuando termina un comando en la pestaña {tab}",
+                "description": "Se activa cuando termina un comando escrito en una pestaña; bash, zsh, fish y PowerShell lo informan, sh y cmd no",
+                "with": {
+                    "tab": "Pestaña del comando",
+                    "command": "Comando terminado",
+                    "succeeded": "El comando tuvo éxito",
+                    "exit-code": "Código de salida del comando",
+                    "result": "Cómo terminó el comando"
+                },
+                "about": {
+                    "command": "La línea de comandos tal como se escribió; vacía cuando el shell no la conservó",
+                    "succeeded": "Terminó con el código 0",
+                    "result": "Cómo terminó, por ejemplo Exit 1"
+                }
+            }
+        }
     }
 }

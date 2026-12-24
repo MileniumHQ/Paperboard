@@ -19,7 +19,7 @@ use paper::{
     link::{self, Reader, Sender},
     place,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -116,6 +116,8 @@ impl Computer {
             toasts: Vec::new(),
             files: HashMap::new(),
             saves: Vec::new(),
+            answers: Vec::new(),
+            asks: 0,
         };
         window.view = window.hear(|news| if let Control::Welcome { views, .. } = news { Some(*views) } else { None }).await;
         window.own = files::Window::new(window.view, window.sender.clone(), Handle::current());
@@ -169,6 +171,9 @@ pub struct Window {
     pub files: HashMap<u32, Fetched>,
     /// The files it was told to save.
     pub saves: Vec<String>,
+    /// What came on the line to the panel's blocks: each a `BlockAnswer`.
+    pub answers: Vec<Value>,
+    asks: u32,
     own: files::Window,
 }
 
@@ -249,6 +254,7 @@ impl Window {
                         self.printed.entry(stream).or_default().push_str(&String::from_utf8_lossy(bytes));
                         self.say(&ViewMessage::Drawn { stream, bytes: bytes.len() as u64 });
                     }
+                    FrameKind::View if frame.view != self.view => self.answers.push(frame.read_json().unwrap()),
                     FrameKind::View => match frame.read_json().unwrap() {
                         ViewMessage::Show { root } => self.shown = serde_json::to_value(root).unwrap(),
                         ViewMessage::Screen { stream, past: true, .. } => drop(self.printed.remove(&stream)),
@@ -275,6 +281,50 @@ impl Window {
 
     pub fn say(&self, message: &ViewMessage) {
         self.sender.send(Frame::json(FrameKind::View, self.view, message));
+    }
+
+    /// Asks something of the panel's blocks, and returns its number. The first time opens a line to them.
+    pub fn want(&mut self, want: Value) -> u32 {
+        if self.asks == 0 {
+            self.control(&Control::OpenView {
+                view: self.view + 1,
+                panel: self.panel.clone(),
+                computer: String::new(),
+                by: "tests".into(),
+                lang: String::new(),
+            });
+        }
+        self.asks += 1;
+        self.sender.send(Frame::json(FrameKind::View, self.view + 1, &json!({ "ask": self.asks, "lang": "en", "want": want })));
+        self.asks
+    }
+
+    /// The next thing that's said to this number: what happened, what it gives, or why it failed.
+    pub async fn told(&mut self, ask: u32) -> Result<Value, String> {
+        let is = |answer: &Value| answer["ask"] == ask && answer["news"]["is"] != "progress";
+        self.until(|own| own.answers.iter().any(is)).await;
+        let place = self.answers.iter().position(is).unwrap();
+        let mut news = self.answers.remove(place)["news"].take();
+        if news["is"] == "failed" { Err(news["why"].as_str().unwrap().into()) } else { Ok(news["value"].take()) }
+    }
+
+    pub async fn run(&mut self, command: &str, inputs: Value) -> Result<Value, String> {
+        let ask = self.want(json!({ "is": "run", "block": command, "inputs": inputs }));
+        self.told(ask).await
+    }
+
+    pub async fn read(&mut self, value: &str, inputs: Value) -> Result<Value, String> {
+        let ask = self.want(json!({ "is": "read", "block": value, "inputs": inputs }));
+        self.told(ask).await
+    }
+
+    pub async fn field(&mut self, kind: &str, field: &str, value: &Value) -> Result<Value, String> {
+        let ask = self.want(json!({ "is": "field", "block": kind, "field": field, "value": value }));
+        self.told(ask).await
+    }
+
+    pub fn listen(&mut self, event: &str, inputs: Value) -> u32 {
+        self.want(json!({ "is": "listen", "block": event, "inputs": inputs }))
     }
 
     pub fn open(&self) {

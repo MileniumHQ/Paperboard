@@ -57,6 +57,9 @@ pub enum Change {
         shell: Option<String>,
         /// Starts in the folder that this session is in.
         beside: Option<String>,
+        /// Or in this one.
+        #[serde(default)]
+        folder: Option<String>,
     },
     Split {
         tab: String,
