@@ -101,6 +101,24 @@
         "add": "Add to Starred",
         "remove": "Remove from Starred"
     },
+    "photos": {
+        "title": "Photos",
+        "select": "Select",
+        "choose": "Select photos",
+        "selected": {
+            "one": "{count} selected",
+            "other": "{count} selected"
+        },
+        "looking": "Looking for photos",
+        "empty": "No photos yet",
+        "emptyNote": "Photos in Drive, on your disks and in the folders you link show here.",
+        // what a photo says of itself
+        "taken": "Taken",
+        "place": "Place",
+        "camera": "Camera",
+        "dimensions": "Dimensions",
+        "pixels": "{width} × {height}"
+    },
     "search": {
         "title": "Search",
         "close": "Close search",

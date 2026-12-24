@@ -90,6 +90,24 @@
         "add": "Agregar a Destacados",
         "remove": "Quitar de Destacados"
     },
+    "photos": {
+        "title": "Fotos",
+        "select": "Seleccionar",
+        "choose": "Selecciona fotos",
+        "selected": {
+            "one": "{count} seleccionada",
+            "other": "{count} seleccionadas",
+            "many": "{count} de seleccionadas"
+        },
+        "looking": "Buscando fotos",
+        "empty": "Aún no hay fotos",
+        "emptyNote": "Aquí aparecen las fotos de Drive, de tus discos y de las carpetas que enlaces.",
+        "taken": "Tomada",
+        "place": "Lugar",
+        "camera": "Cámara",
+        "dimensions": "Dimensiones",
+        "pixels": "{width} × {height}"
+    },
     "search": {
         "title": "Buscar",
         "close": "Cerrar búsqueda",

@@ -22,7 +22,7 @@ use crate::problem::Result;
 /// Changes come in crowds, so a folder is read again only this long after the first.
 const CROWD: Duration = Duration::from_millis(100);
 /// How often it's read anyway: a disk on the network says nothing of what others change.
-const AGAIN: Duration = Duration::from_secs(5);
+pub const AGAIN: Duration = Duration::from_secs(5);
 /// How many go into one line.
 const LINE: usize = 500;
 
@@ -31,7 +31,7 @@ type List = Arc<dyn Fn() -> Result<Vec<FileRow>> + Send + Sync>;
 /// `list` reads what's in the folder at `path`. `changed` says that Drive did something itself.
 pub fn listing(path: Option<PathBuf>, changed: watch::Receiver<()>, lang: String, list: List) -> Source {
     let info = FileInfo { live: true, ..Default::default() };
-    Source::made(info, |out| Follow { path, changed, lang, known: None }.run(out, list))
+    Source::made(info, |out| Follow { path, changed, lang, known: None, going: None, again: AGAIN }.run(out, list))
 }
 
 pub fn line_of(rows: &FileRows) -> Result<Vec<u8>, Why> {
@@ -47,11 +47,15 @@ pub struct Follow {
     pub lang: String,
     /// What has been told already.
     pub known: Option<HashMap<String, FileRow>>,
+    /// What's said while more is still looked for. Empty once it isn't.
+    pub going: Option<Arc<dyn Fn() -> String + Send + Sync>>,
+    /// How often it's read anyway.
+    pub again: Duration,
 }
 
 impl Follow {
     pub async fn run(self, mut out: DuplexStream, list: List) -> Result<(), Why> {
-        let Self { path, mut changed, lang, known } = self;
+        let Self { path, mut changed, lang, known, going, again } = self;
         let (tell, mut heard) = mpsc::channel(1);
         let on_event = move |event: notify::Result<notify::Event>| {
             // Reading it is an event too
@@ -66,20 +70,26 @@ impl Follow {
             watcher.inspect_err(|error| eprintln!("{} is only read again now and then: {error}", path.display()))
         });
         let mut first = known.is_none();
-        let mut known = known.unwrap_or_default();
+        let (mut known, mut said) = (known.unwrap_or_default(), String::new());
         loop {
             changed.mark_unchanged();
             let (since, list) = (Instant::now(), list.clone());
             let rows = spawn_blocking(move || list()).await.map_err(|error| error.to_string())?.map_err(|why| why.say(&lang))?;
-            let took = since.elapsed();
+            let (took, note) = (since.elapsed(), going.as_ref().map(|say| say()).unwrap_or_default());
             let mut now: HashMap<_, _> = rows.into_iter().map(|row| (row.path.clone(), row)).collect();
             let gone: Vec<_> = known.keys().filter(|path| !now.contains_key(*path)).cloned().collect();
             let mut put: Vec<_> = now.values().filter(|row| known.get(&row.path) != Some(*row)).cloned().collect();
-            if first || !gone.is_empty() || !put.is_empty() {
+            if first || !gone.is_empty() || !put.is_empty() || note != said {
                 let mut gone = Some(gone);
                 loop {
                     let rest = put.split_off(put.len().min(LINE));
-                    let line = FileRows { put, gone: gone.take().unwrap_or_default(), whole: rest.is_empty(), note: None };
+                    let is_last = rest.is_empty();
+                    let line = FileRows {
+                        put,
+                        gone: gone.take().unwrap_or_default(),
+                        whole: is_last && note.is_empty(),
+                        note: (is_last && note != said).then(|| note.clone()),
+                    };
                     out.write_all(&line_of(&line)?).await.map_err(|error| error.to_string())?;
                     put = rest;
                     if put.is_empty() {
@@ -87,12 +97,12 @@ impl Follow {
                     }
                 }
             }
-            (known, first) = (std::mem::take(&mut now), false);
+            (known, first, said) = (std::mem::take(&mut now), false, note);
             let wait = async {
                 tokio::select! { Some(()) = heard.recv() => {}, _ = changed.changed() => {} }
             };
             // quiet: it's read again either way
-            let _ = timeout(AGAIN.max(took * 50), wait).await;
+            let _ = timeout(again.max(took * 50), wait).await;
             // One that takes long to read doesn't keep the computer busy
             sleep(CROWD.max(took * 3)).await;
             let _ = heard.try_recv();

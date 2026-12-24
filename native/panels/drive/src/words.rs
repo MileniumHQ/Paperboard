@@ -28,6 +28,14 @@ pub const RECENT: &str = "recent";
 pub const STARRED: &str = "starred";
 /// Those that a search finds: JSON of a `Search` goes after it.
 pub const SEARCH: &str = "search";
+/// Photos, by when they were taken: JSON of a `Which` goes after it. The place comes before the path here too.
+pub const PHOTOS: &str = "photos";
+/// A small square of a photo.
+pub const SQUARE: &str = "square";
+/// What a photo says of itself: JSON of `FileFact`s.
+pub const FACTS: &str = "facts";
+/// A photo as a JPEG, for windows that can't draw it as it is.
+pub const DRAWN: &str = "drawn";
 /// The folders in one that's anywhere on the computer, which goes right after it.
 pub const HOST: &str = "host";
 /// What a folder held in one of its backups, a file of that, and some of it as one. The backup comes

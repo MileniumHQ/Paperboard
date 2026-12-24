@@ -59,3 +59,12 @@ pub async fn go_to(window: &mut Window, computer: usize) {
 pub fn content(path: impl AsRef<Path>) -> Vec<u8> {
     fs::read(path).unwrap_or_default()
 }
+
+/// Lists what's in view on every computer, which is there under these paths.
+pub async fn finds(window: &mut Window, key: &str, found: [&[&str]; 2]) {
+    window.until(|own| view(own)["key"] == json!(key) && view(own)["lists"].as_array().is_some_and(|lists| lists.len() == found.len())).await;
+    for (list, paths) in view(window)["lists"].as_array().unwrap().iter().zip(found) {
+        let stream = window.fetch(&format!("{}/", list.as_str().unwrap()));
+        lists(window, stream, paths).await;
+    }
+}

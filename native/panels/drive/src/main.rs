@@ -9,6 +9,7 @@ mod listing;
 mod moving;
 mod own;
 mod past;
+mod photos;
 mod problem;
 mod saved;
 mod small;
@@ -203,7 +204,7 @@ impl Drive {
         let (place, folder) = (window.liking.place.clone(), window.folder().to_string());
         let (computer, id) = place_of(&place);
         match act {
-            Act::Show => (window.liking.place, window.finding, window.past) = (read(value), None, None),
+            Act::Show => (window.liking.place, window.finding, window.past, window.choosing, window.count) = (read(value), None, None, false, 0),
             Act::AskLink => window.ask_link(self.all.computers()),
             Act::Go | Act::Up => {
                 let to: String = if act == Act::Up { split(&folder).0.into() } else { read(value) };
@@ -322,6 +323,8 @@ impl Drive {
                     _ => finding.words = read(value),
                 }
             }
+            Act::Choosing(on) => (window.choosing, window.count) = (on, 0),
+            Act::Counted => window.counted(read(value)),
             Act::Menu(menu) => window.menu = Some(menu),
             Act::End(computer, job) => self.change(view, &computer, "failed.stop", To::End { job }, Then::Nothing),
             Act::Taken(what) => {

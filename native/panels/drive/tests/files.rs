@@ -187,15 +187,6 @@ async fn a_folder_is_linked_where_it_is_and_unlinked_with_its_files_left_alone()
     assert_eq!(content(work.join("plan.txt")), b"plan");
 }
 
-/// Lists what's in view on every computer, which is there under these paths.
-async fn finds(window: &mut Window, key: &str, found: [&[&str]; 2]) {
-    window.until(|own| view(own)["key"] == json!(key) && view(own)["lists"].as_array().is_some_and(|lists| lists.len() == found.len())).await;
-    for (list, paths) in view(window)["lists"].as_array().unwrap().iter().zip(found) {
-        let stream = window.fetch(&format!("{}/", list.as_str().unwrap()));
-        lists(window, stream, paths).await;
-    }
-}
-
 #[tokio::test]
 async fn files_are_found_starred_and_opened_on_every_computer() {
     let (a, b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));

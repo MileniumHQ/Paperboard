@@ -30,15 +30,16 @@ use crate::{
     guard::{self, Guard, GuardNews, guards},
     host,
     kept::{Entry, Kept, follows},
-    listing::listing,
+    listing::{Follow, listing},
     moving::{self, Bring, From, Going},
     past::{self, Past},
+    photos::{Photos, Which},
     problem::{Problem, Result, problem},
     saved::Saved,
-    small::{self, Small},
+    small::{self, Shape, Small},
     words::{
-        self, Brought, Change, Effect, GUARDED, Guarded, HOST, Job, Kind, LIST, Look, OLD, OWN, OnDisk, Place, Pulled, RECENT, SEARCH, SMALL, STARRED, State,
-        TREE, To, WAS, WAS_ZIP, What, ZIP,
+        self, Brought, Change, DRAWN, Effect, FACTS, GUARDED, Guarded, HOST, Job, Kind, LIST, Look, OLD, OWN, OnDisk, PHOTOS, Place, Pulled, RECENT, SEARCH,
+        SMALL, SQUARE, STARRED, State, TREE, To, WAS, WAS_ZIP, What, ZIP,
     },
     zip::zip,
 };
@@ -47,6 +48,8 @@ use crate::{
 const NEWS: Duration = Duration::from_millis(250);
 /// How often the linked folders are looked for, and how full the disks are. Disks say when they come and go.
 const LOOK: Duration = Duration::from_secs(10);
+/// Photos say themselves when they're different.
+const HARDLY: Duration = Duration::from_secs(60 * 60);
 /// How often what's been in the trash for too long is let go.
 const TIDY: Duration = Duration::from_secs(60 * 60);
 
@@ -136,6 +139,7 @@ pub struct Own {
     news: mpsc::UnboundedSender<News>,
     fetcher: Fetcher,
     small: Small,
+    photos: Photos,
     pub guard: Guard,
     past: Past,
     /// Where backups can be kept, and where they are.
@@ -182,8 +186,12 @@ fn dress(rows: &mut [FileRow], place: &str, marks: &Marks) {
         marks.stars.all().unwrap_or_default().into_iter().filter(|own| own.trash.is_none()).map(|own| key(&own.place, &own.path)).collect();
     for row in rows {
         let path = if place.is_empty() { row.path.clone() } else { key(place, &row.path) };
-        if row.size.is_some_and(|size| small::has(row.name(), size)) {
+        // Photos are shown as squares, by their path
+        if row.when.is_none() && row.size.is_some_and(|size| small::has(row.name(), size)) {
             row.picture = format!("{SMALL}/{path}");
+        }
+        if small::is_rare(row.name()) {
+            row.drawn = format!("{DRAWN}/{path}");
         }
         let (at, inside) = path.split_once('/').unwrap_or((&path, ""));
         if guards(&guarded, at, inside).is_some() {
@@ -215,7 +223,7 @@ impl Own {
             },
             Err(error) => (Vec::new(), Some(format!("{error:#}"))),
         };
-        let guard_news = news.clone();
+        let (guard_news, here, changed) = (news.clone(), Here::default(), watch::channel(()).0);
         let own = Self {
             home,
             root,
@@ -226,14 +234,15 @@ impl Own {
             leaving: HashSet::new(),
             pulled: Pulled::default(),
             found: HashMap::new(),
-            here: Here::default(),
+            photos: Photos::new(data.join("photos.json"), here.clone(), changed.subscribe()),
+            here,
             recent: Arc::new(Kept::or_none(data.join("recents.json"))),
             stars: Arc::new(Kept::new(data.join("starred.json"))),
             looking: None,
             jobs: Vec::new(),
             tidied: None,
             last_job: 0,
-            changed: watch::channel(()).0,
+            changed,
             news,
             fetcher: panel.fetcher(),
             small: Small::new(data.join("small")),
@@ -399,12 +408,12 @@ impl Own {
         let titles = Titles { computer, own: WORDS.get(&lang, "places.own", &[]) };
         let title = titles.of(&place, &self.spots().into_iter().find(|own| own.id == place).map(|own| own.name).unwrap_or_default());
         let after = |what: &str| file.strip_prefix(what).map(|rest| rest.trim_matches('/').to_string());
-        let (anywhere, search) = (after(HOST), after(SEARCH));
+        let (anywhere, search, photos) = (after(HOST), after(SEARCH), after(PHOTOS));
         let kept = if what == RECENT { Some(self.recent.clone()) } else { (what == STARRED).then(|| self.stars.clone()) };
         let (id, place) = (place.clone(), self.place(&place));
         let marks = Marks { stars: self.stars.clone(), guarded: self.guard.saved(), badge: WORDS.get(&lang, "starred.badge", &[]) };
         let (changed, small, here) = (self.changed.subscribe(), self.small.clone(), Found { here: self.here.clone(), titles });
-        let past = self.past.clone();
+        let (past, all_photos) = (self.past.clone(), self.photos.clone());
         let was = [OLD, WAS, WAS_ZIP].iter().find_map(|what| past::named(file.strip_prefix(what)?.strip_prefix('/')?));
         // Where what's in the backup came from, for telling what's different now
         let now = was.as_ref().and_then(|(at, inside)| {
@@ -448,6 +457,24 @@ impl Own {
                 let search = serde_json::from_str(&search).map_err(|_| say(Problem::gone()))?;
                 return Ok(searching(here, search, move |rows| dress(rows, "", &marks), changed, lang.clone()));
             }
+            if let Some(which) = photos {
+                let which: Which = serde_json::from_str(&which).map_err(|_| say(Problem::gone()))?;
+                let (wanted, changed) = (all_photos.wanted(), all_photos.news());
+                let going = {
+                    let (photos, lang) = (all_photos.clone(), lang.clone());
+                    move || if photos.is_known() { String::new() } else { WORDS.get(&lang, "photos.looking", &[]) }
+                };
+                let list = move || {
+                    let mut rows = all_photos.list(&which);
+                    here.say_where(&mut rows);
+                    dress(&mut rows, "", &marks);
+                    Ok(rows)
+                };
+                return Ok(Source::made(FileInfo { live: true, ..Default::default() }, move |out| async move {
+                    let _wanted = wanted;
+                    Follow { path: None, changed, lang, known: None, going: Some(Arc::new(going)), again: HARDLY }.run(out, Arc::new(list)).await
+                }));
+            }
             if let Some(kept) = kept {
                 let list = move || {
                     let all = kept.all()?.into_iter().filter(|own| own.trash.is_none());
@@ -479,8 +506,17 @@ impl Own {
                     let full = place.at(&path).map_err(say)?;
                     Source::open(&full, from, upto).await.map_err(|error| say(Problem::from(error).of(split(&path).1)))
                 }
-                SMALL => {
-                    let own = small.of(place.at(&path).map_err(say)?).await.map_err(say)?;
+                FACTS => {
+                    let facts = serde_json::to_vec(&all_photos.facts(&id, &path, &lang)).map_err(|error| error.to_string())?;
+                    Ok(Source::made(FileInfo::default(), move |mut out| async move { out.write_all(&facts).await.map_err(|error| error.to_string()) }))
+                }
+                SMALL | SQUARE | DRAWN => {
+                    let shape = match what.as_str() {
+                        SQUARE => Shape::Square,
+                        DRAWN => Shape::Large,
+                        _ => Shape::Whole,
+                    };
+                    let own = small.of(place.at(&path).map_err(say)?, shape).await.map_err(say)?;
                     Source::open(&own, from, upto).await.map_err(|error| say(error.into()))
                 }
                 ZIP => {
@@ -617,6 +653,8 @@ impl Own {
                 self.stop(|own| own.place == place);
                 // Its backups are still there, and can be looked at
                 self.guard.stop_place(&place)?;
+                let photos = self.photos.clone();
+                spawn_blocking(move || photos.forget(&place));
                 self.did(ticket, Ok(Value::Null));
                 Ok(())
             }

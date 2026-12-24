@@ -3,7 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
-    sync::{Arc, RwLock},
+    sync::{Arc, PoisonError, RwLock},
     time::{Duration, Instant},
 };
 
@@ -20,7 +20,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::{
     WORDS,
     folder::{Folder, join, split},
-    listing::{Follow, line_of},
+    listing::{AGAIN, Follow, line_of},
     problem::Result,
     words::OWN,
 };
@@ -76,6 +76,16 @@ impl Found {
         let (name, folder) = self.here.read().ok()?.get(place)?.clone();
         let (row, title) = (folder.row(path).ok()?, self.titles.of(place, &name));
         Some(FileRow { path: join(place, path), place: join(&title, split(path).0).trim_end_matches('/').into(), ..row })
+    }
+
+    /// Says where these are, whose path has their place.
+    pub fn say_where(&self, rows: &mut [FileRow]) {
+        let here = self.here.read().unwrap_or_else(PoisonError::into_inner);
+        let titles: HashMap<&str, String> = here.iter().map(|(id, (name, _))| (id.as_str(), self.titles.of(id, name))).collect();
+        for row in rows {
+            let (place, path) = row.path.split_once('/').unwrap_or_default();
+            row.place = join(titles.get(place).map_or("", String::as_str), split(path).0).trim_end_matches('/').into();
+        }
     }
 }
 
@@ -177,7 +187,7 @@ pub fn searching(all: Found, search: Search, dress: impl Fn(&mut [FileRow]) + Se
             dress(&mut rows);
             Ok(rows)
         };
-        Follow { path: None, changed, lang, known: Some(known) }.run(out, Arc::new(again)).await
+        Follow { path: None, changed, lang, known: Some(known), going: None, again: AGAIN }.run(out, Arc::new(again)).await
     })
 }
 

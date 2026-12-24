@@ -12,7 +12,7 @@ use crate::{
     WORDS,
     folder::{Taken, short, split},
     found::Search,
-    words::{Effect, FILE, GUARDED, Guarding, HOST, Job, Kind, LIST, OLD, OWN, Place, RECENT, SEARCH, STARRED, State, TRASH, To},
+    words::{Effect, FILE, GUARDED, Guarding, HOST, Job, Kind, LIST, OLD, OWN, PHOTOS, Place, RECENT, SEARCH, STARRED, State, TRASH, To},
 };
 
 /// What the window shows for the folders that are backed up, instead of a place.
@@ -64,6 +64,10 @@ pub enum Act {
     /// Whether to search everywhere, and not only in the folder that's open.
     Everywhere(bool),
     StopFinding,
+    /// Whether a press on a photo chooses it.
+    Choosing(bool),
+    /// How many photos are chosen is the value.
+    Counted,
     Menu(Menu),
     CloseMenu,
     Unlink(String),
@@ -215,7 +219,7 @@ pub struct Clip {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Liking {
-    /// The place that's shown, `TRASH`, `RECENT`, `STARRED` or `BACKUPS`. Empty until someone chooses one.
+    /// The place that's shown, `TRASH`, `RECENT`, `STARRED`, `PHOTOS` or `BACKUPS`. Empty until someone chooses one.
     pub place: String,
     pub mode: FileViewMode,
     /// For files from many folders.
@@ -265,6 +269,9 @@ pub struct Window {
     pub past: Option<Past>,
     pub chosen: Vec<String>,
     pub renaming: bool,
+    /// Photos are being chosen, and how many are.
+    pub choosing: bool,
+    pub count: usize,
     pub clip: Option<Clip>,
     pub done: Vec<Back>,
     pub menu: Option<Menu>,
@@ -289,7 +296,7 @@ pub fn place_in(list: &str) -> String {
 /// The same file by its own place, when it's from files of many.
 pub fn settled(file: FileRef) -> FileRef {
     let (computer, rest) = place_of(&file.list);
-    if ![RECENT, STARRED, SEARCH].contains(&rest.split('/').next().unwrap_or_default()) {
+    if ![RECENT, STARRED, SEARCH, PHOTOS].contains(&rest.split('/').next().unwrap_or_default()) {
         return file;
     }
     let (place, path) = place_of(&file.path);
@@ -350,6 +357,7 @@ impl Window {
         match self.liking.place.as_str() {
             _ if self.past.is_some() => OLD,
             BACKUPS => BACKUPS,
+            PHOTOS => PHOTOS,
             _ if self.is_searching() => SEARCH,
             TRASH => TRASH,
             RECENT => RECENT,
@@ -402,7 +410,7 @@ impl Window {
     }
 
     pub fn draw(&mut self, computers: &[Computer]) -> Node {
-        let of_all = [TRASH, RECENT, STARRED, BACKUPS].contains(&self.liking.place.as_str());
+        let of_all = [TRASH, RECENT, STARRED, PHOTOS, BACKUPS].contains(&self.liking.place.as_str());
         if !of_all && find(computers, &self.liking.place).is_none() {
             let (id, _) = place_of(&self.liking.place);
             // One that hasn't said yet which places it has may have it
@@ -415,6 +423,7 @@ impl Window {
         let inside = match (self.shows(), find(computers, &self.liking.place)) {
             (OLD, _) => self.past(computers),
             (BACKUPS, _) => self.backups(computers),
+            (PHOTOS, _) => self.photos(computers),
             (TRASH, _) => self.trash(computers),
             (LIST, Some((computer, place))) => self.files(computers, computer, &place),
             (LIST, None) => computers.iter().find(|own| own.info.id == place_of(&self.liking.place).0).and_then(|own| self.away(own)).unwrap_or_default(),
@@ -473,7 +482,11 @@ impl Window {
             children: self.say(words),
             ..Default::default()
         };
-        children.extend(nodes![of_all(RECENT, "schedule", "recents.title"), of_all(STARRED, "star", "starred.title")]);
+        children.extend(nodes![
+            of_all(RECENT, "schedule", "recents.title"),
+            of_all(STARRED, "star", "starred.title"),
+            of_all(PHOTOS, "photo_library", "photos.title")
+        ]);
         let trash = PaperListItem {
             on_put: Action::new(Act::PutOn(TRASH.into())),
             moves: computers.iter().flat_map(|computer| places_of(computer).into_iter().map(|place| list_of(computer, &place))).collect(),

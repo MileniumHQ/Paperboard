@@ -90,6 +90,24 @@
         "add": "Ajouter aux favoris",
         "remove": "Retirer des favoris"
     },
+    "photos": {
+        "title": "Photos",
+        "select": "Sélectionner",
+        "choose": "Sélectionnez des photos",
+        "selected": {
+            "one": "{count} sélectionnée",
+            "other": "{count} sélectionnées",
+            "many": "{count} de sélectionnées"
+        },
+        "looking": "Recherche de photos",
+        "empty": "Aucune photo pour l’instant",
+        "emptyNote": "Les photos de Drive, de vos disques et des dossiers que vous liez s’affichent ici.",
+        "taken": "Prise",
+        "place": "Lieu",
+        "camera": "Appareil photo",
+        "dimensions": "Dimensions",
+        "pixels": "{width} × {height}"
+    },
     "search": {
         "title": "Rechercher",
         "close": "Fermer la recherche",

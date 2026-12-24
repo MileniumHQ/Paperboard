@@ -13,7 +13,7 @@ use std::{
 
 use pictures::{
     Drawing, Kind, Pages,
-    image::{ImageFormat, codecs::jpeg::JpegEncoder},
+    image::{DynamicImage, GenericImageView, ImageFormat, codecs::jpeg::JpegEncoder},
     photo,
 };
 use tokio::{sync::Semaphore, task::spawn_blocking};
@@ -22,16 +22,35 @@ use crate::problem::{Problem, Result};
 
 /// Its longer side. It's sharp at the largest size that a file's picture is shown at, on a sharp screen.
 const EDGE: u32 = 256;
+/// A side of a square. It's sharp at the size that photos are shown at together, on a sharp screen.
+const SQUARE: u32 = 400;
+/// The longer side of one that's shown in place of the file.
+const LARGE: u32 = 2560;
 /// How many are made at once. A photo keeps one core busy for a moment.
-const AT_ONCE: usize = 2;
+const AT_ONCE: usize = 4;
 /// One of a larger file isn't worth reading all of that.
 const LARGEST: u64 = 50 * 1024 * 1024;
 /// How much of them is kept, in bytes.
-const KEPT: u64 = 200 * 1024 * 1024;
+const KEPT: u64 = 1024 * 1024 * 1024;
 
 /// What there's a picture of, by its name.
 pub fn has(name: &str, size: u64) -> bool {
     (1..=LARGEST).contains(&size) && Kind::of(name).is_some()
+}
+
+/// Whether browsers can't draw this photo.
+pub fn is_rare(name: &str) -> bool {
+    let ending = name.rsplit_once('.').map_or("", |own| own.1).to_ascii_lowercase();
+    Kind::of(name) == Some(Kind::Photo) && !["jpg", "jpeg", "jfif", "png", "apng", "gif", "webp", "avif", "bmp", "ico"].contains(&ending.as_str())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Shape {
+    Whole,
+    /// All of it, as large as it's any use on a screen.
+    Large,
+    /// Its middle.
+    Square,
 }
 
 /// The small pictures that were made, in a folder of Drive's data.
@@ -53,10 +72,10 @@ impl Small {
     }
 
     /// Where the picture of this file is, as the file is now.
-    pub async fn of(&self, file: PathBuf) -> Result<PathBuf> {
+    pub async fn of(&self, file: PathBuf, shape: Shape) -> Result<PathBuf> {
         let about = fs::metadata(&file)?;
         let mut hash = DefaultHasher::new();
-        (&file, about.len(), about.modified().unwrap_or(SystemTime::UNIX_EPOCH)).hash(&mut hash);
+        (&file, shape, about.len(), about.modified().unwrap_or(SystemTime::UNIX_EPOCH)).hash(&mut hash);
         let kept = self.folder.join(format!("{:016x}", hash.finish()));
         if kept.exists() {
             return Ok(kept);
@@ -66,7 +85,7 @@ impl Small {
         let made = spawn_blocking(move || {
             let part = to.with_extension("part");
             fs::create_dir_all(to.parent().unwrap_or(&to))?;
-            fs::write(&part, picture(&file)?)?;
+            fs::write(&part, picture(&file, shape)?)?;
             fs::rename(part, to)?;
             Ok(())
         });
@@ -109,7 +128,7 @@ fn scale((width, height): (f32, f32)) -> f32 {
 }
 
 /// A JPEG, or a PNG when some of it is clear.
-fn picture(file: &Path) -> Result<Vec<u8>> {
+fn picture(file: &Path, shape: Shape) -> Result<Vec<u8>> {
     let read = fs::read(file)?;
     let small = match Kind::of(&file.to_string_lossy()) {
         Some(Kind::Pages) => {
@@ -120,10 +139,11 @@ fn picture(file: &Path) -> Result<Vec<u8>> {
             let drawing = Drawing::read(&read).map_err(wrong)?;
             drawing.draw(scale(drawing.size())).map_err(wrong)?.into()
         }
-        _ => match photo(&read).map_err(wrong)? {
-            whole if whole.width().max(whole.height()) > EDGE => whole.thumbnail(EDGE, EDGE),
-            whole => whole,
-        },
+        _ if shape == Shape::Square => square(&photo(&read).map_err(wrong)?),
+        _ => {
+            let (whole, edge) = (photo(&read).map_err(wrong)?, if shape == Shape::Large { LARGE } else { EDGE });
+            if whole.width().max(whole.height()) > edge { whole.thumbnail(edge, edge) } else { whole }
+        }
     };
     let mut made = Vec::new();
     let has_clear = small.color().has_alpha() && small.to_rgba8().pixels().any(|pixel| pixel.0[3] < u8::MAX);
@@ -135,23 +155,34 @@ fn picture(file: &Path) -> Result<Vec<u8>> {
     Ok(made)
 }
 
+/// The middle of it. A small one doesn't get larger.
+fn square(whole: &DynamicImage) -> DynamicImage {
+    let (width, height) = whole.dimensions();
+    let side = width.min(height);
+    let middle = whole.crop_imm((width - side) / 2, (height - side) / 2, side, side);
+    if side > SQUARE { middle.thumbnail_exact(SQUARE, SQUARE) } else { middle }
+}
+
 #[cfg(test)]
 mod tests {
-    use pictures::image::{self, DynamicImage, GenericImageView};
+    use pictures::image;
 
     use super::*;
 
     #[test]
     fn pictures_are_small_and_show_what_the_file_does() {
         let home = tempfile::tempdir().unwrap();
-        let read = |name: &str| image::load_from_memory(&picture(&home.path().join(name)).unwrap()).unwrap();
+        let read = |name: &str, shape: Shape| image::load_from_memory(&picture(&home.path().join(name), shape).unwrap()).unwrap();
         DynamicImage::from(image::RgbImage::from_pixel(1000, 500, image::Rgb([200_u8, 0, 0]))).save(home.path().join("wide.png")).unwrap();
-        let wide = read("wide.png");
+        let wide = read("wide.png", Shape::Whole);
         assert_eq!(wide.dimensions(), (256, 128));
         assert!(wide.get_pixel(100, 60).0[0] > 190);
+        assert_eq!(read("wide.png", Shape::Square).dimensions(), (400, 400));
+        let large = read("wide.png", Shape::Large);
+        assert_eq!((large.dimensions(), ["a.HEIC", "a.jpg", "a.txt"].map(is_rare)), ((1000, 500), [true, false, false]));
         let drawing = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 20"><rect width="10" height="10" fill="#00f"/></svg>"##;
         fs::write(home.path().join("a.svg"), drawing).unwrap();
-        let drawn = read("a.svg");
+        let drawn = read("a.svg", Shape::Whole);
         assert_eq!((drawn.dimensions(), drawn.get_pixel(60, 60).0, drawn.get_pixel(60, 200).0[3]), ((128, 256), [0, 0, 255, 255], 0));
     }
 }
