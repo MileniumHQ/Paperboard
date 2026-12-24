@@ -2,11 +2,16 @@
 //! `[12:00:00] [Server thread/INFO]: `, or Paper's `[12:00:00 INFO]: `.
 use paper::ConsoleLineType;
 
-use crate::games::Said;
+use crate::games::{Said, Vital};
+
+/// What's asked about a player: its name in their data, and what it's multiplied by, which keeps
+/// what an answer in whole numbers would cut off.
+pub const VITALS: [(Vital, &str, u32); 4] =
+    [(Vital::Health, "Health", 100), (Vital::Food, "foodLevel", 1), (Vital::Level, "XpLevel", 1), (Vital::Progress, "XpP", 10_000)];
 
 /// What the server itself says in a line. What players say has their name before it, so none of it
 /// is taken for the server's.
-fn message(line: &str) -> &str {
+pub fn message(line: &str) -> &str {
     let line = line.trim();
     let mut rest = line;
     while let Some((_, after)) = rest.strip_prefix('[').and_then(|inner| inner.split_once(']')) {
@@ -17,7 +22,7 @@ fn message(line: &str) -> &str {
 }
 
 /// Java's names, and what Floodgate puts before those of Bedrock's.
-fn name(text: &str) -> Option<String> {
+pub fn name(text: &str) -> Option<String> {
     let fits = (1..=16).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_.+-".contains(&byte));
     fits.then(|| text.into())
 }
@@ -43,7 +48,22 @@ pub fn read(line: &str) -> Said {
     if let Some(left) = message.strip_suffix(" left the game") {
         return name(left).map_or(Said::Nothing, Said::Left);
     }
-    players(message).unwrap_or(Said::Nothing)
+    if let Some(said) = players(message).or_else(|| vital(message)) {
+        return said;
+    }
+    // What a player does with a command of their own is in brackets with their name
+    let lists = ["whitelist", " server operator", "Opped ", "De-opped ", "anned "].iter().any(|word| message.contains(word));
+    if lists { Said::Lists } else { Said::Nothing }
+}
+
+/// "Health on Ash after scale factor of 100.00 is 1950".
+fn vital(message: &str) -> Option<Said> {
+    let (path, rest) = message.split_once(" on ")?;
+    let (whose, rest) = rest.rsplit_once(" after scale factor of ")?;
+    let (scale, value) = rest.split_once(" is ")?;
+    let (scale, value): (f32, f32) = (scale.parse().ok()?, value.trim().parse().ok()?);
+    let (what, ..) = VITALS.into_iter().find(|(_, own, times)| *own == path && *times as f32 == scale)?;
+    Some(Said::Vital { whose: whose.into(), what, value: value / scale })
 }
 
 /// "There are 2 of a max of 20 players online: a, b", and before 1.13 "There are 2/20 players online:".
@@ -90,6 +110,9 @@ mod tests {
             assert_eq!(read("There are 0 of a max of 20 players online:"), Said::Players { most: 20, names: Some(vec![]) });
             assert_eq!(read("There are 2/20 players online:"), Said::Players { most: 20, names: None });
             assert_eq!((read("Saved the game"), read("Stopping server")), (Said::Saved, Said::Stopping));
+            let vital = Said::Vital { whose: "[Mod] Ash".into(), what: Vital::Health, value: 19.5 };
+            assert_eq!(read("Health on [Mod] Ash after scale factor of 100.00 is 1950"), vital);
+            assert_eq!((read("Added Ash to the whitelist"), read("[Ash: Banned Mallory: no]")), (Said::Lists, Said::Lists));
             for faked in [
                 "<Mallory> Ash joined the game",
                 "[Mallory] Ash left the game",

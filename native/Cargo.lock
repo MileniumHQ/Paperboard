@@ -2172,8 +2172,11 @@ name = "gameserver"
 version = "0.6.0-exp"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "fetch",
  "getrandom 0.4.4",
+ "image",
+ "md-5",
  "paper",
  "serde",
  "serde_json",

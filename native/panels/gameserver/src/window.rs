@@ -14,8 +14,9 @@ use serde::{Deserialize, Serialize};
 use crate::{
     WORDS,
     games::{self, Game, Icon},
+    roster::{Filter, Roster},
     setup::{Catalog, Draft},
-    words::{Server, Setup, State, Status, To},
+    words::{Look, Order, Server, Setup, Shut, State, Status, To, Who},
 };
 
 pub type Computer = everywhere::Computer<State, Then>;
@@ -36,11 +37,25 @@ pub enum Act {
     Again,
     /// Makes it, or sets up the one that's shown.
     Create,
+    /// The one that's chosen in the menu of a server's pages is the value.
+    Tab,
+    /// These are about the players of the server that's shown.
+    Search,
+    Sort,
+    Filter(Filter),
+    /// The player's key is the value.
+    Player,
+    /// Back to all of them.
+    Uncover,
+    Order(String, Order),
+    /// What the dialog that's open is about.
+    Allow,
+    Send,
     Menu(String),
     CloseMenu,
     Ask(Dialog),
     CloseDialog,
-    /// A letter of a name.
+    /// A letter in a dialog.
     Typed,
     Rename,
     Do(String, To),
@@ -58,6 +73,31 @@ pub enum Dialog {
         name: String,
     },
     Remove(String),
+    /// Someone new on the whitelist.
+    Allow {
+        server: String,
+        name: String,
+    },
+    /// Away from the server, for good when it's a `ban`.
+    Send {
+        server: String,
+        who: Who,
+        ban: bool,
+        why: String,
+    },
+    Forget {
+        server: String,
+        who: Who,
+    },
+}
+
+/// The pages of a server.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tab {
+    #[default]
+    Overview,
+    Players,
 }
 
 /// What to do in a window once something is done.
@@ -66,6 +106,8 @@ pub enum Then {
     CloseDialog,
     /// The new server.
     Show(String),
+    /// Whoever was added, by name.
+    Player(String),
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -121,6 +163,8 @@ impl Art {
 pub struct Window {
     pub lang: String,
     pub page: Page,
+    pub tab: Tab,
+    pub roster: Roster,
     /// Of the new server, or of the one that's shown while it isn't set up.
     pub draft: Draft,
     pub menu: Option<String>,
@@ -167,6 +211,13 @@ impl Window {
         if let Page::Server(id) = &self.page { find(computers, id) } else { None }
     }
 
+    /// What this looks at more closely, and on which computer.
+    pub fn looks(&self, computers: &[Computer]) -> Vec<(String, Look)> {
+        let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up && self.tab == Tab::Players) else { return Vec::new() };
+        let players = computer.seen(&Look::Players { server: server.id.clone() });
+        self.looks_at(server, players).into_iter().map(|look| (computer.info.id.clone(), look)).collect()
+    }
+
     /// Whether there's something to choose for a server.
     pub fn chooses(&self, computers: &[Computer]) -> bool {
         self.is_new() || self.shown(computers).is_some_and(|(_, server)| !server.is_set_up)
@@ -189,7 +240,11 @@ impl Window {
             match dialog {
                 Dialog::Agree(server) => !is(server, Status::Offline),
                 Dialog::Stop(server) => !is(server, Status::Online),
-                Dialog::Rename { server, .. } | Dialog::Remove(server) => find(computers, server).is_none(),
+                Dialog::Rename { server, .. }
+                | Dialog::Remove(server)
+                | Dialog::Allow { server, .. }
+                | Dialog::Send { server, .. }
+                | Dialog::Forget { server, .. } => find(computers, server).is_none(),
             }
         });
         let page = match (self.shown(computers), &self.page) {
@@ -337,10 +392,36 @@ impl Window {
         .into()
     }
 
+    /// A server's pages, and the menu to choose one of them.
     fn server(&self, computers: &[Computer], computer: &Computer, server: &Server, art: &Art) -> Node {
         let id = key(&computer.info.id, &server.id);
-        let mut above = nodes![self.top(computers, computer, server), self.address(computer, server, art), self.controls(&id, computer, server)];
-        above.extend(self.setup(&id, server, computer.away.is_some()));
+        let item = |value: &str, symbol: &str, words: &str| {
+            Node::from(PaperListItem { value: value.into(), icon: symbol.into(), children: self.say(words), ..Default::default() })
+        };
+        let menu = PaperList {
+            key: "pages".into(),
+            variant: ListVariant::Menu,
+            value: if self.tab == Tab::Players { "players".into() } else { "overview".into() },
+            scrollable: true,
+            on_value_change: Action::new(Act::Tab),
+            children: vec![
+                item("back", "arrow_back", "servers.back"),
+                PaperListLabel { children: server.name.clone() }.into(),
+                item("overview", "dashboard", "server.overview"),
+                item("players", "group", "players.title"),
+            ],
+            ..Default::default()
+        };
+        let page = match self.tab {
+            Tab::Overview => self.overview(&id, computers, computer, server, art),
+            Tab::Players => self.players_page(&id, computer, server),
+        };
+        PaperPanel { key: format!("server {id}"), menu: nodes![menu], children: vec![page] }.into()
+    }
+
+    fn overview(&self, id: &str, computers: &[Computer], computer: &Computer, server: &Server, art: &Art) -> Node {
+        let mut above = nodes![self.address(computer, server, art), self.controls(id, computers.len() > 1, computer, server)];
+        above.extend(self.setup(id, server, computer.away.is_some()));
         if is_online(computer, server) {
             above.extend(nodes![self.stats(server)]);
         }
@@ -350,6 +431,7 @@ impl Window {
         } else if let Some(trouble) = self.trouble(server) {
             above.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title: trouble, ..Default::default() }]);
         }
+        above.extend(self.shut(id, computer, server));
         if let Some(moved) = server.live.moved {
             let title = WORDS.get(&self.lang, "server.portMoved", &[("from", &moved.from), ("to", &moved.to)]);
             let join = WORDS.get(&self.lang, "server.playersJoinOn", &[("port", &moved.to)]);
@@ -374,14 +456,38 @@ impl Window {
             show_input: true,
             placeholder: self.say("server.command"),
             prompt: "chevron_right".into(),
-            on_command: Action::new(Act::Command(id)),
+            on_command: Action::new(Act::Command(id.into())),
             empty: nodes![empty],
         };
         let children = nodes![
             PaperFlex { key: "above".into(), gap: PaperSpacing::Full, scrollable: true, children: above, ..Default::default() },
             PaperCard { key: "console".into(), flex: true, min_height: Some(PaperSize::FieldWide), children: nodes![console], ..Default::default() },
         ];
-        PaperFlex { key: "server".into(), gap: PaperSpacing::Full, padding: PaperSpacing::Full, grow: true, children, ..Default::default() }.into()
+        PaperFlex { key: "overview".into(), gap: PaperSpacing::Full, padding: PaperSpacing::Full, grow: true, children, ..Default::default() }.into()
+    }
+
+    /// Nobody can join, as nobody is on its whitelist.
+    fn shut(&self, id: &str, computer: &Computer, server: &Server) -> Option<Node> {
+        let words = match server.facts.shut? {
+            Shut::Everyone => "shut.everyone",
+            Shut::AllButOperators => "shut.allButOperators",
+        };
+        let disabled = computer.away.is_some() || !matches!(server.live.status, Status::Online | Status::Offline);
+        let button = |words: &str, variant, act: Act| PaperButton {
+            size: ControlSize::Small,
+            variant,
+            disabled,
+            on_click: Action::new(act),
+            children: nodes![self.say(words)],
+            ..Default::default()
+        };
+        let buttons = nodes![
+            button("shut.add", PaperButtonVariant::Primary, Act::Ask(Dialog::Allow { server: id.into(), name: String::new() })),
+            button("shut.off", PaperButtonVariant::Outline, Act::Order(id.into(), Order::Whitelist(false))),
+        ];
+        let children = nodes![self.say(words), PaperFlex { wrap: true, ..row(PaperSpacing::Half, buttons) }];
+        let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
+        Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "lock_person".into(), title: self.say("shut.title"), children }.into())
     }
 
     pub fn back(&self) -> PaperButton {
@@ -405,7 +511,7 @@ impl Window {
         row(PaperSpacing::Half, top)
     }
 
-    fn away(&self, computer: &Computer) -> Option<Node> {
+    pub fn away(&self, computer: &Computer) -> Option<Node> {
         let (title, message) = computer.why_not(&self.lang, "Game Server")?;
         Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message] }.into())
     }
@@ -442,7 +548,7 @@ impl Window {
         PaperCard { children: nodes![row(PaperSpacing::Threefourths, nodes![avatar, words])], ..Default::default() }
     }
 
-    fn controls(&self, id: &str, computer: &Computer, server: &Server) -> PaperFlex {
+    fn controls(&self, id: &str, several: bool, computer: &Computer, server: &Server) -> PaperFlex {
         let away = computer.away.is_some();
         let does = |to: To| Action::new(Act::Do(id.into(), to));
         let status = server.live.status;
@@ -493,6 +599,9 @@ impl Window {
                 badges.extend(nodes![PaperBadge { children: words.clone(), ..Default::default() }]);
             }
         }
+        if several {
+            badges.extend(nodes![PaperBadge { icon: computer.info.icon.clone(), children: computer.info.name.clone(), ..Default::default() }]);
+        }
         let group = |gap, children| PaperFlex { wrap: true, ..row(gap, children) };
         PaperFlex {
             justify: Justify::SpaceBetween,
@@ -515,7 +624,8 @@ impl Window {
             3600..86400 => WORDS.get(&self.lang, "uptime.hours", &[("hours", &hours), ("minutes", &format!("{:02}", minutes % 60))]),
             _ => WORDS.get(&self.lang, "uptime.days", &[("days", &(hours / 24)), ("hours", &(hours % 24))]),
         };
-        let tile = |symbol: &str, words: &str, value: String| Node::from(PaperStatTile { icon: symbol.into(), label: self.say(words), value, tone: None });
+        let tile =
+            |symbol: &str, words: &str, value: String| Node::from(PaperStatTile { icon: symbol.into(), label: self.say(words), value, ..Default::default() });
         // Two pairs: side by side when all four fit, or else one over the other, never three and one
         let pair = |children| PaperGrid { columns: Some(2), children, ..Default::default() };
         let memory = WORDS.get(&self.lang, "server.gb", &[("amount", &server.facts.memory)]);
@@ -577,6 +687,40 @@ impl Window {
                     ..Default::default()
                 };
                 (self.say("dialogs.renameTitle"), nodes![input], "common.save", PaperButtonVariant::Primary, Act::Rename)
+            }
+            Dialog::Allow { name, .. } => {
+                let input = PaperInput {
+                    key: "username".into(),
+                    icon: "person".into(),
+                    label: self.say("players.username"),
+                    value: name.clone(),
+                    full_width: true,
+                    auto_focus: true,
+                    on_input: Action::new(Act::Typed),
+                    on_submit: Action::new(Act::Allow),
+                    ..Default::default()
+                };
+                let about = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: self.say("players.aboutUsername"), ..Default::default() };
+                (self.say("players.allowTitle"), nodes![input, about], "players.add", PaperButtonVariant::Primary, Act::Allow)
+            }
+            Dialog::Send { who, ban, why, .. } => {
+                let input = PaperInput {
+                    key: "why".into(),
+                    label: self.say("players.reason"),
+                    value: why.clone(),
+                    full_width: true,
+                    auto_focus: true,
+                    on_input: Action::new(Act::Typed),
+                    on_submit: Action::new(Act::Send),
+                    ..Default::default()
+                };
+                let title = WORDS.get(&self.lang, if *ban { "players.banTitle" } else { "players.kickTitle" }, &[("name", &who.name)]);
+                (title, nodes![input], if *ban { "players.ban" } else { "players.kick" }, PaperButtonVariant::Danger, Act::Send)
+            }
+            Dialog::Forget { server, who } => {
+                let title = WORDS.get(&self.lang, "players.forgetTitle", &[("name", &who.name)]);
+                let act = Act::Order(server.clone(), Order::Forget(who.clone()));
+                (title, vec![text(self.say("players.forgetBody"))], "players.forgetSure", PaperButtonVariant::Danger, act)
             }
             Dialog::Remove(id) => {
                 let (_, title) = named(id, "dialogs.removeTitle")?;

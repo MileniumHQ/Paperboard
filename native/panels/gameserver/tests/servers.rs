@@ -19,6 +19,7 @@ const FOLDER: &str = "servers-0123456789ab";
 const JAVA: &str = r#"#!/bin/bash
 say() { echo "[12:00:00 INFO]: $*"; }
 echo "$@" >> args
+listed() { echo "[{\"uuid\": \"00000000-0000-4000-8000-00000000000${#1}\", \"name\": \"$1\", \"reason\": \"Rude\"}]"; }
 say 'Done (0.1s)! For help, type "help"'
 while read -r line; do
     case "$line" in
@@ -26,6 +27,13 @@ while read -r line; do
         stop) say "Stopping server"; echo saved > world.dat; exit 0 ;;
         "save-all flush") say "Saved the game" ;;
         crash) exit 3 ;;
+        *" joined the game") listed "${line%% *}" > usercache.json; say "$line" ;;
+        "whitelist off") sed -i s/white-list=true/white-list=false/ server.properties; say "Whitelist is now turned off" ;;
+        "whitelist add "*) name=${line##* }; listed "$name" > whitelist.json; say "Added $name to the whitelist" ;;
+        "op "*) say "No player was found" ;;
+        "ban "*) set -- $line; listed "$2" > banned-players.json; say "A plugin says that $2 is gone" ;;
+        "kick "*) set -- $line; say "$2 left the game"; say "Kicked $2: Kicked by an operator" ;;
+        "data get entity ash Health"*) say "Health on Ash after scale factor of 100.00 is 1350" ;;
         *) say "$line" ;;
     esac
 done
@@ -73,6 +81,11 @@ fn press(window: &Window, words: &str) {
 
 fn show(window: &Window, server: &str) {
     window.act("PaperMediaCard", |card| card["title"] == server, "onClick", Value::Null);
+}
+
+/// Chooses something of the list with this key.
+fn choose(window: &Window, list: &str, value: &str) {
+    window.act("PaperList", |own| own["key"] == list, "onValueChange", value.into());
 }
 
 /// Adds `b` to the computers of the first window.
@@ -188,7 +201,7 @@ async fn the_servers_of_every_computer_are_in_one_list() {
     assert!(b.server.join("world.dat").exists());
 
     // Named from there, it's named here
-    press(&at_a, "All servers");
+    choose(&at_a, "pages", "back");
     at_a.until(|own| own.all("PaperMediaCard").len() == 2).await;
     let more = at_a.all("PaperMediaCard").into_iter().find(|card| card["title"] == "Server b").unwrap()["footerRight"][0]["PaperButton"].clone();
     at_a.act("PaperButton", |button| *button == more, "onClick", Value::Null);
@@ -290,7 +303,7 @@ async fn a_new_server_is_made_on_another_computer_once_all_it_needs_is_there() {
     at_a.until(|own| has(own, "\"offline\"")).await;
 
     // The next has a port of its own
-    press(&at_a, "All servers");
+    choose(&at_a, "pages", "back");
     at_a.until(|own| has(own, "New server")).await;
     press(&at_a, "New server");
     at_a.until(|own| version(own) == Some("1.21.4".into())).await;
@@ -299,5 +312,114 @@ async fn a_new_server_is_made_on_another_computer_once_all_it_needs_is_there() {
     at_a.until(|own| has(own, "\"Start\"")).await;
     let folder = files.join(settings()["servers"][1]["directory"].as_str().unwrap());
     assert_eq!(fs::read_to_string(folder.join("server.properties")).unwrap(), "server-port=25566\n");
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
+/// Two accounts, and nothing on what they look like.
+async fn accounts() -> String {
+    service(|_, path| {
+        let account =
+            |last: u8, name: &str| Some(json!({"id": format!("{:032x}", 0x4000_8000_0000_0000_0000_u128 + u128::from(last)), "name": name}).to_string());
+        match path {
+            "/users/profiles/minecraft/ash" => account(3, "Ash"),
+            "/users/profiles/minecraft/Birch" => account(5, "Birch"),
+            _ => None,
+        }
+    })
+    .await
+}
+
+#[tokio::test]
+async fn players_of_another_computer_are_let_in_and_sent_away() {
+    let (a, b) = (host("a"), host("b"));
+    let services = accounts().await;
+    let urls = json!({ID: {"mojang-accounts": services, "mojang-sessions": services, "minecraft-textures": services}});
+    fs::write(b.computer.dir.path().join("local/endpoints.json"), urls.to_string()).unwrap();
+    let settings = b.server.join("server.properties");
+    fs::write(&settings, fs::read_to_string(&settings).unwrap() + "white-list=true\n").unwrap();
+    let list = |file: &str| serde_json::from_slice::<Value>(&fs::read(b.server.join(file)).unwrap()).unwrap();
+    // One that was there before
+    let old = "00000000-0000-4000-8000-000000000009";
+    let stats = json!({"stats": {"minecraft:custom": {"minecraft:play_time": 20 * 3720, "minecraft:walk_one_cm": 250_000}}});
+    for (file, text) in [("stats", stats.to_string()), ("playerdata", "their things".into())] {
+        let folder = b.server.join("world").join(file);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(format!("{old}.{}", if file == "stats" { "json" } else { "dat" })), text).unwrap();
+    }
+    fs::write(b.server.join("usercache.json"), json!([{"uuid": old, "name": "Cedar"}]).to_string()).unwrap();
+
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    at_a.open();
+    at_a.until(|own| own.all("PaperMediaCard").len() == 2 && has(own, "Server b")).await;
+    show(&at_a, "Server b");
+    at_a.until(|own| has(own, "no one can join")).await;
+
+    // Stopped, its files are changed
+    let allow = async |window: &mut Window, button: &str, name: &str| {
+        press(window, button);
+        window.until(|own| !own.all("PaperModal").is_empty()).await;
+        window.act("PaperInput", |own| own["key"] == "username", "onInput", name.into());
+        window.act("PaperInput", |own| own["key"] == "username", "onSubmit", Value::Null);
+    };
+    allow(&mut at_a, "Add players", "nobody").await;
+    at_a.until(|own| own.toasts.iter().any(|toast| format!("{toast:?}").contains("No Minecraft account is named “nobody”"))).await;
+    at_a.toasts.clear();
+    at_a.act("PaperInput", |own| own["key"] == "username", "onInput", "ash".into());
+    at_a.act("PaperInput", |own| own["key"] == "username", "onSubmit", Value::Null);
+    // It shows whoever was added
+    let ash = "00000000-0000-4000-8000-000000000003";
+    at_a.until(|own| own.all("PaperModal").is_empty() && has(own, "Copy UUID") && has(own, "Cedar")).await;
+    assert_eq!(list("whitelist.json"), json!([{"uuid": ash, "name": "Ash"}]));
+    assert!(has(&at_a, "Offline (2)") && has(&at_a, "Played 1h 02m"));
+    choose(&at_a, "pages", "overview");
+    at_a.until(|own| !own.all("PaperConsole").is_empty()).await;
+    assert!(!has(&at_a, "no one can join"));
+
+    // Someone's data goes in the trash
+    choose(&at_a, "pages", "players");
+    at_a.until(|own| has(own, "Cedar")).await;
+    choose(&at_a, "all", old);
+    at_a.until(|own| has(own, "2.5 km")).await;
+    press(&at_a, "Delete");
+    at_a.until(|own| has(own, "Delete Cedar's data?")).await;
+    press(&at_a, "Delete data");
+    at_a.until(|own| has(own, "Offline (1)")).await;
+    let trash = fs::read_dir(&b.server).unwrap().map(|own| own.unwrap()).find(|own| own.file_name().to_string_lossy().starts_with(".trash-")).unwrap();
+    assert_eq!(fs::read_to_string(trash.path().join(format!("world/playerdata/{old}.dat"))).unwrap(), "their things");
+
+    // Running, the server changes them
+    choose(&at_a, "pages", "overview");
+    at_a.until(|own| has(own, "\"Start\"")).await;
+    press(&at_a, "Start");
+    at_a.until(|own| has(own, "Mojang requires")).await;
+    press(&at_a, "Accept & Start");
+    at_a.until(|own| has(own, "0 / 20")).await;
+    at_a.act("PaperConsole", |_| true, "onCommand", "Ash joined the game".into());
+    choose(&at_a, "pages", "players");
+    at_a.until(|own| has(own, "Online (1)")).await;
+    choose(&at_a, "all", ash);
+    at_a.until(|own| has(own, "Right now") && own.all("PaperStatTile").iter().any(|tile| tile["value"] == "14")).await;
+    allow(&mut at_a, "Whitelist", "Birch").await;
+    at_a.until(|own| own.all("PaperModal").is_empty() && has(own, "Birch")).await;
+    assert_eq!(list("whitelist.json")[0]["name"], "Birch");
+
+    // What it answers otherwise is an error, and what it only writes counts
+    choose(&at_a, "all", ash);
+    at_a.until(|own| own.all("PaperToggle").iter().any(|toggle| toggle["title"] == "Operator")).await;
+    at_a.act("PaperToggle", |own| own["title"] == "Operator", "onChange", true.into());
+    at_a.until(|own| own.toasts.iter().any(|toast| format!("{toast:?}").contains("The server refused: No player was found"))).await;
+    at_a.toasts.clear();
+    at_a.until(|own| own.all("PaperButton").iter().any(|button| button["children"].to_string().contains("\"Ban\""))).await;
+    press(&at_a, "Ban");
+    at_a.until(|own| has(own, "Ban Ash?")).await;
+    // It can't be made to do something else
+    at_a.act("PaperInput", |own| own["key"] == "why", "onInput", "Rude\nstop".into());
+    at_a.act("PaperInput", |own| own["key"] == "why", "onSubmit", Value::Null);
+    at_a.until(|own| has(own, "Ban reason: Rude") && has(own, "Pardon")).await;
+    press(&at_a, "Kick");
+    at_a.until(|own| has(own, "Kick Ash?")).await;
+    at_a.act("PaperInput", |own| own["key"] == "why", "onSubmit", Value::Null);
+    at_a.until(|own| !has(own, "Online (1)") && !has(own, "Right now")).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }

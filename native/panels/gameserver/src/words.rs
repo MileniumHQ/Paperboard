@@ -113,6 +113,111 @@ pub struct Facts {
     pub icon: String,
     /// The agreement its maker requires has been accepted.
     pub agreed: bool,
+    /// Those it lets in have to be on a list, and nobody is.
+    pub shut: Option<Shut>,
+}
+
+/// Whom a server with an empty list of who may join turns away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Shut {
+    Everyone,
+    /// It has operators, who may always join.
+    AllButOperators,
+}
+
+/// Someone a server knows.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Player {
+    pub who: Who,
+    /// Their face, by a picture's name.
+    pub face: String,
+    pub operator: bool,
+    pub whitelisted: bool,
+    /// Why, which can be nothing.
+    pub banned: Option<String>,
+    /// `None` for one who hasn't played in this world.
+    pub record: Option<Record>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Who {
+    /// What the game knows them by for good. Empty when that's not known yet.
+    pub id: String,
+    pub name: String,
+}
+
+impl Who {
+    /// What tells them from others.
+    pub fn key(&self) -> String {
+        if self.id.is_empty() { self.name.to_lowercase() } else { self.id.clone() }
+    }
+
+    pub fn is(&self, name: &str) -> bool {
+        self.name.eq_ignore_ascii_case(name)
+    }
+}
+
+/// What someone has done in a world.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Record {
+    /// In seconds.
+    pub played: u64,
+    pub deaths: u64,
+    pub mobs: u64,
+    /// Other players they killed.
+    pub players: u64,
+    pub mined: u64,
+    /// In meters.
+    pub distance: u64,
+}
+
+/// How someone who's playing is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Vitals {
+    /// Of 20.
+    pub health: Option<f32>,
+    /// Of 20.
+    pub food: Option<f32>,
+    pub level: Option<f32>,
+    /// To the next level, of 1.
+    pub progress: Option<f32>,
+}
+
+/// What windows look at more closely. `server` is its ID.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Look {
+    Players {
+        server: String,
+    },
+    /// One who's playing, by name.
+    Player {
+        server: String,
+        name: String,
+    },
+}
+
+impl Look {
+    pub fn server(&self) -> &str {
+        match self {
+            Self::Players { server } | Self::Player { server, .. } => server,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Seen {
+    Players {
+        all: Vec<Player>,
+        /// Why they couldn't be read. Those that were read before are still there.
+        trouble: Option<String>,
+    },
+    Player(Vitals),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -142,9 +247,53 @@ pub enum To {
     Restart,
     Save,
     Command(String),
+    Order(Order),
     Rename(String),
     /// Takes it off the list. Its files stay.
     Remove,
+}
+
+/// What's done about players.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Order {
+    /// Whether only those on the whitelist may join.
+    Whitelist(bool),
+    Allow {
+        who: Who,
+        on: bool,
+    },
+    Operator {
+        who: Who,
+        on: bool,
+    },
+    Kick {
+        who: Who,
+        why: String,
+    },
+    Ban {
+        who: Who,
+        why: String,
+    },
+    Pardon(Who),
+    Kill(Who),
+    /// What they have and did in this world goes into the server's trash.
+    Forget(Who),
+}
+
+impl Order {
+    pub fn who(&mut self) -> Option<&mut Who> {
+        match self {
+            Self::Whitelist(_) => None,
+            Self::Allow { who, .. }
+            | Self::Operator { who, .. }
+            | Self::Kick { who, .. }
+            | Self::Ban { who, .. }
+            | Self::Pardon(who)
+            | Self::Kill(who)
+            | Self::Forget(who) => Some(who),
+        }
+    }
 }
 
 impl Server {
@@ -155,6 +304,9 @@ impl Server {
 }
 
 impl everywhere::State for State {
+    type Look = Look;
+    type Seen = Seen;
+
     fn streams(&self) -> impl Iterator<Item = &str> {
         self.servers.iter().map(|server| server.id.as_str())
     }

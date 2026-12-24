@@ -1,0 +1,280 @@
+//! What there is to know of a server's players while someone looks at them, and what's being done
+//! about them.
+use super::*;
+use crate::{
+    games::{Players, Vital},
+    words::{Look, Order, Player, Seen, Vitals, Who},
+};
+
+/// How often they're read again, which finds what nothing said, and how often it's asked how one is.
+const AGAIN: Duration = Duration::from_secs(30);
+const VITALS: Duration = Duration::from_secs(15);
+/// How long a server may take to do something about one, and how often its files are looked at for it.
+const ANSWER: Duration = Duration::from_secs(15);
+const LEAVING: Duration = Duration::from_secs(60);
+/// How long after someone left the server has surely written what they did.
+const WRITTEN: Duration = Duration::from_secs(2);
+const CHECK: Duration = Duration::from_millis(250);
+/// The longest reason, in characters.
+const WHY: usize = 200;
+
+#[derive(Default)]
+pub struct Known {
+    all: Vec<Player>,
+    trouble: Option<String>,
+    read: Option<Instant>,
+    reading: bool,
+    /// Something is different by now.
+    pub stale: bool,
+    /// Something will be different by then.
+    later: Option<Instant>,
+    /// Whoever looks doesn't know all of it yet.
+    pub news: bool,
+    /// By name, in lower case, with when they were asked for.
+    vitals: HashMap<String, (Instant, Vitals)>,
+    waiting: Vec<Waiting>,
+}
+
+/// Something a running server was told to do.
+struct Waiting {
+    ticket: u64,
+    order: Order,
+    /// Whoever is to be forgotten has left.
+    left: bool,
+    /// What finds it in the server's files, or gives up. It ends when this goes.
+    _watch: JoinSet<()>,
+}
+
+impl Server {
+    /// Does something about its players. Returns whether that's done by now. If it isn't, `answers`
+    /// has this ticket once it is.
+    pub fn order(&mut self, panel: &mut Panel, mut order: Order, ticket: u64) -> Result<bool> {
+        let players = self.runs().context("no such game")?.players();
+        let status = self.live.status;
+        if !self.saved.is_set_up() || !matches!(status, Status::Online | Status::Offline) {
+            bail!(self.word("players.wait", &[]));
+        }
+        if let Order::Kick { why, .. } | Order::Ban { why, .. } = &mut order {
+            // A second line would be a second command
+            *why = why.replace(char::is_control, " ").trim().chars().take(WHY).collect();
+        }
+        let writes = match order {
+            Order::Forget(_) => true,
+            Order::Allow { on, .. } | Order::Operator { on, .. } => on && status == Status::Offline,
+            Order::Ban { .. } => status == Status::Offline,
+            _ => false,
+        };
+        if let Some(who) = order.who() {
+            who.name = who.name.trim().into();
+            if !players.is_name(&who.name) {
+                bail!(self.word("players.badName", &[]));
+            }
+            if writes && who.id.is_empty() {
+                let finding = players.find(self.folder.clone(), who.name.clone(), panel.endpoints().clone(), self.lang.clone());
+                let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
+                tokio::spawn(async move {
+                    let what = What::Found { ticket, order, who: finding.await };
+                    // quiet: fails only when this program is ending
+                    let _ = news.send(News { server, run, what }).await;
+                });
+                return Ok(false);
+            }
+        }
+        let is_on = |who: &Who| self.live.players.iter().any(|name| who.is(name));
+        match (&order, status) {
+            (Order::Kick { .. } | Order::Kill(_), Status::Offline) => bail!(self.word("errors.commandOffline", &[])),
+            // It has nothing of them in mind that it could write again
+            (Order::Forget(who), Status::Online) if !is_on(who) => {}
+            (_, Status::Online) => {
+                self.tell(panel, players, order, ticket);
+                return Ok(false);
+            }
+            _ => {}
+        }
+        players.apply(&self.folder, &order)?;
+        self.known.stale = true;
+        self.look(panel);
+        Ok(true)
+    }
+
+    fn tell(&mut self, panel: &Panel, players: &'static dyn Players, order: Order, ticket: u64) {
+        let command = players.command(&order);
+        self.console.add(ConsoleLineType::Command, &command);
+        self.console.send(panel);
+        self.write(&command);
+        // A plugin may say it in words of its own, so its files count too
+        let (folder, asked) = (self.folder.clone(), order.clone());
+        let late = self.word("players.noAnswer", &[]);
+        let within = if matches!(order, Order::Forget(_)) { LEAVING } else { ANSWER };
+        let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
+        let mut watch = JoinSet::new();
+        watch.spawn(async move {
+            let end = Instant::now() + within;
+            let went = loop {
+                sleep(CHECK).await;
+                let (folder, order) = (folder.clone(), asked.clone());
+                match spawn_blocking(move || players.is_so(&folder, &order)).await {
+                    Ok(Ok(true)) => break Ok(()),
+                    Ok(Ok(false)) => {}
+                    Ok(Err(error)) => eprintln!("{server}'s lists can't be read: {error:#}"),
+                    Err(error) => eprintln!("{server}'s lists can't be read: {error}"),
+                }
+                if Instant::now() > end {
+                    break Err(late);
+                }
+            };
+            // quiet: fails only when this program is ending
+            let _ = news.send(News { server, run, what: What::Did { ticket, went } }).await;
+        });
+        self.known.waiting.push(Waiting { ticket, order, left: false, _watch: watch });
+    }
+
+    pub(super) fn found(&mut self, panel: &mut Panel, ticket: u64, mut order: Order, found: Result<Who>) {
+        let went = found.map_err(|error| explain(&error, &self.lang)).and_then(|found| {
+            if let Some(who) = order.who() {
+                *who = found;
+            }
+            self.order(panel, order, ticket).map_err(|error| format!("{error:#}"))
+        });
+        match went {
+            Ok(true) => self.answers.push((ticket, Ok(()))),
+            Ok(false) => {}
+            Err(why) => self.answers.push((ticket, Err(why))),
+        }
+    }
+
+    pub(super) fn did(&mut self, ticket: u64, went: Result<(), String>) {
+        let Some(place) = self.known.waiting.iter().position(|own| own.ticket == ticket) else { return };
+        self.known.waiting.remove(place);
+        self.answers.push((ticket, went));
+        (self.known.stale, self.unread) = (true, true);
+    }
+
+    /// Whether a line answers something it was told to do.
+    pub(super) fn answered(&mut self, runs: &'static dyn Runs, line: &str, said: &Said) {
+        let players = runs.players();
+        if matches!(said, Said::Left(_)) {
+            self.known.later = Some(Instant::now() + WRITTEN);
+        }
+        let mut done = None;
+        for own in &mut self.known.waiting {
+            match (&own.order, said) {
+                (Order::Forget(who), Said::Left(name)) if who.is(name) => {
+                    // It writes what it has of them first
+                    own.left = true;
+                    if let Some(program) = &self.program {
+                        program.write(format!("{}\n", runs.save()).as_bytes());
+                    }
+                    return;
+                }
+                (Order::Forget(_), Said::Saved) if own.left => {
+                    done = Some((own.ticket, players.apply(&self.folder, &own.order).map_err(|error| format!("{error:#}"))));
+                }
+                _ => done = players.answer(&own.order, line).map(|went| (own.ticket, went)),
+            }
+            if done.is_some() {
+                break;
+            }
+        }
+        if let Some((ticket, went)) = done {
+            let refused = |why: String| self.word("players.refused", &[("reply", &why)]);
+            self.did(ticket, went.map_err(refused));
+        }
+    }
+
+    pub(super) fn vital(&mut self, whose: &str, what: Vital, value: f32) {
+        let named = |name: &str| whose.split(|c: char| !c.is_ascii_alphanumeric() && !"_.+-".contains(c)).any(|part| part.eq_ignore_ascii_case(name));
+        let Some((_, own)) = self.known.vitals.iter_mut().find(|(name, _)| named(name)) else { return };
+        let place = match what {
+            Vital::Health => &mut own.1.health,
+            Vital::Food => &mut own.1.food,
+            Vital::Level => &mut own.1.level,
+            Vital::Progress => &mut own.1.progress,
+        };
+        self.known.news |= *place != Some(value);
+        *place = Some(value);
+    }
+
+    pub(super) fn read_them(&mut self, went: Result<Vec<Player>>) {
+        let known = &mut self.known;
+        (known.reading, known.read, known.news) = (false, Some(Instant::now()), true);
+        match went {
+            Ok(all) => (known.all, known.trouble) = (all, None),
+            Err(error) => known.trouble = Some(format!("{error:#}")),
+        }
+    }
+
+    /// Finds out what those who look at this want to know. Returns when to do so again.
+    pub fn watch(&mut self, looks: &[&Look]) -> Option<Duration> {
+        let players = self.runs().filter(|_| !looks.is_empty())?.players();
+        let mut next = AGAIN;
+        let known = &mut self.known;
+        if let Some(later) = known.later {
+            match later.checked_duration_since(Instant::now()) {
+                Some(left) => next = left,
+                None => (known.stale, known.later) = (true, None),
+            }
+        }
+        match known.read.map(|at| at.elapsed()) {
+            _ if known.reading => {}
+            Some(ago) if ago < AGAIN && !known.stale => next = next.min(AGAIN - ago),
+            _ => {
+                (known.reading, known.stale) = (true, false);
+                let (folder, online) = (self.folder.clone(), self.live.players.clone());
+                let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
+                tokio::spawn(async move {
+                    let went = spawn_blocking(move || players.read(&folder, &online)).await.unwrap_or_else(|error| Err(error.into()));
+                    // quiet: fails only when this program is ending
+                    let _ = news.send(News { server, run, what: What::Read(went) }).await;
+                });
+            }
+        }
+        let online = self.live.status == Status::Online;
+        let names: Vec<String> = looks
+            .iter()
+            .filter_map(|look| if let Look::Player { name, .. } = look { Some(name.to_lowercase()) } else { None })
+            .filter(|name| online && players.is_name(name) && self.live.players.iter().any(|own| own.eq_ignore_ascii_case(name)))
+            .collect();
+        known.vitals.retain(|name, _| names.contains(name));
+        let mut asks = Vec::new();
+        for name in names {
+            let ago = known.vitals.get(&name).map(|(at, _)| at.elapsed());
+            if let Some(ago) = ago.filter(|ago| *ago < VITALS) {
+                next = next.min(VITALS - ago);
+                continue;
+            }
+            next = next.min(VITALS);
+            asks.extend(players.ask(&name));
+            known.vitals.entry(name).or_insert_with(|| (Instant::now(), Vitals::default())).0 = Instant::now();
+        }
+        asks.iter().for_each(|ask| self.write(ask));
+        Some(next)
+    }
+
+    /// Those whose faces are worth looking up first.
+    pub fn first(&self, most: usize) -> impl Iterator<Item = &str> {
+        let on = |player: &Player| self.live.players.iter().any(|name| player.who.is(name));
+        let mut all: Vec<&Player> = self.known.all.iter().filter(|player| !player.who.id.is_empty()).collect();
+        all.sort_by_cached_key(|player| Reverse((on(player), player.record.map(|own| own.played))));
+        all.into_iter().take(most).map(|player| player.who.id.as_str())
+    }
+
+    /// `None` until it's known.
+    pub fn seen(&self, look: &Look, face: impl Fn(&str) -> String) -> Option<Seen> {
+        match look {
+            Look::Players { .. } => {
+                self.known.read?;
+                let all = self.known.all.iter().map(|own| Player { face: face(&own.who.id), ..own.clone() }).collect();
+                Some(Seen::Players { all, trouble: self.known.trouble.clone() })
+            }
+            Look::Player { name, .. } => Some(Seen::Player(self.known.vitals.get(&name.to_lowercase()).map(|(_, own)| *own).unwrap_or_default())),
+        }
+    }
+
+    /// It doesn't run anymore, so nothing it was told to do gets done.
+    pub(super) fn give_up(&mut self) {
+        let why = self.word("players.stopped", &[]);
+        self.answers.extend(self.known.waiting.drain(..).map(|own| (own.ticket, Err(why.clone()))));
+        self.known.stale = true;
+    }
+}

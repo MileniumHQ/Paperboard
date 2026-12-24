@@ -1,0 +1,403 @@
+//! Who a Minecraft server knows. Its lists are files that it owns while it runs, so they're changed
+//! with its commands then, and by hand when it's stopped. An account's ID never changes. Its name
+//! can, and the lists keep the one it had when it got on them.
+use std::{
+    collections::{BTreeMap, HashMap},
+    fs,
+    io::{Cursor, ErrorKind},
+    path::{Component, Path, PathBuf},
+    thread::sleep,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use anyhow::{Context, Result, bail};
+use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
+use fetch::Trouble;
+use image::{ImageFormat, RgbaImage, imageops};
+use md5::{Digest, Md5};
+use paper::store;
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+
+use super::{
+    output::{self, VITALS, message},
+    properties::Properties,
+};
+use crate::{
+    WORDS,
+    games::{Endpoints, Pending, Players},
+    list::new_name,
+    words::{Order, Player, Record, Shut, Who},
+};
+
+const WHITELIST: &str = "whitelist.json";
+const OPERATORS: &str = "ops.json";
+const BANNED: &str = "banned-players.json";
+/// The name each account last joined with.
+const NAMES: &str = "usercache.json";
+/// The first where a server that says nothing about it lets in only those on its whitelist.
+const SHUT_SINCE: [u32; 3] = [26, 3, 0];
+/// How many players' records are read.
+const MOST: usize = 2000;
+/// How many times a list is read that the server is just writing.
+const TRIES: usize = 4;
+
+type Entry = Map<String, Value>;
+
+pub struct Minecraft;
+
+/// One of the server's lists. It has none before its first start.
+fn list(folder: &Path, file: &str) -> Result<Vec<Entry>> {
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let Some(text) = super::read(&folder.join(file))? else { return Ok(Vec::new()) };
+        match serde_json::from_slice(&text) {
+            Ok(list) => return Ok(list),
+            Err(_) if tries < TRIES => sleep(Duration::from_millis(50)),
+            Err(error) => return Err(error).with_context(|| file.to_string()),
+        }
+    }
+}
+
+fn text<'a>(entry: &'a Entry, key: &str) -> &'a str {
+    entry.get(key).and_then(Value::as_str).unwrap_or_default().trim()
+}
+
+fn id(entry: &Entry) -> Option<String> {
+    let id = text(entry, "uuid").to_lowercase();
+    is_id(&id).then_some(id)
+}
+
+fn is_id(id: &str) -> bool {
+    let parts = id.split('-').map(str::len);
+    parts.eq([8, 4, 4, 4, 12]) && id.bytes().all(|byte| byte == b'-' || byte.is_ascii_hexdigit())
+}
+
+fn dashed(id: &str) -> Option<String> {
+    let id = id.to_lowercase();
+    if id.len() != 32 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some([&id[..8], &id[8..12], &id[12..16], &id[16..20], &id[20..]].join("-"))
+}
+
+/// What a server that doesn't check accounts takes for a name's ID.
+fn made_up(name: &str) -> String {
+    let mut sum: [u8; 16] = Md5::digest(format!("OfflinePlayer:{name}")).into();
+    sum[6] = sum[6] & 0x0f | 0x30;
+    sum[8] = sum[8] & 0x3f | 0x80;
+    let hex: String = sum.iter().map(|byte| format!("{byte:02x}")).collect();
+    dashed(&hex).expect("a sum is 32 digits")
+}
+
+/// Whether an entry is about them.
+fn is_of(entry: &Entry, who: &Who) -> bool {
+    text(entry, "name").eq_ignore_ascii_case(&who.name) || !who.id.is_empty() && id(entry).is_some_and(|id| id == who.id)
+}
+
+/// The world's folder.
+fn world(folder: &Path) -> Result<PathBuf> {
+    let name = Properties::load(&folder.join("server.properties"))?.get("level-name").map(|name| name.trim().to_string());
+    let name = PathBuf::from(name.filter(|name| !name.is_empty()).unwrap_or_else(|| "world".into()));
+    if !name.components().all(|part| matches!(part, Component::Normal(_) | Component::CurDir)) {
+        bail!("{} isn't in the server's folder", name.display());
+    }
+    Ok(name)
+}
+
+fn is_whitelist_on(folder: &Path, version: Option<[u32; 3]>) -> Result<bool> {
+    let own = Properties::load(&folder.join("server.properties"))?.get("white-list");
+    Ok(own.map_or(version.is_some_and(|version| version >= SHUT_SINCE), |own| own.trim().eq_ignore_ascii_case("true")))
+}
+
+/// Whom it turns away because nobody is on its whitelist.
+pub fn shut(folder: &Path, version: Option<[u32; 3]>) -> Result<Option<Shut>> {
+    if !is_whitelist_on(folder, version)? || !list(folder, WHITELIST)?.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(if list(folder, OPERATORS)?.is_empty() { Shut::Everyone } else { Shut::AllButOperators }))
+}
+
+/// `world/stats/<id>.json`, or since 26.1 `world/players/stats/<id>.json`.
+fn records(world: &Path) -> Result<Vec<(String, Record)>> {
+    let mut found = Vec::new();
+    for folder in [world.join("players/stats"), world.join("stats")] {
+        let entries = match fs::read_dir(&folder) {
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            entries => entries.with_context(|| folder.display().to_string())?,
+        };
+        for entry in entries.take(MOST) {
+            let path = entry?.path();
+            let id = path.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+            if !is_id(&id) || path.extension().is_none_or(|own| own != "json") {
+                continue;
+            }
+            // One that the server is just writing is there the next time
+            match super::read(&path)?.map(|text| serde_json::from_slice::<Value>(&text)) {
+                Some(Ok(own)) => found.extend(record(&own).map(|record| (id, record))),
+                Some(Err(error)) => eprintln!("{} isn't a record: {error}", path.display()),
+                None => {}
+            }
+        }
+        break;
+    }
+    Ok(found)
+}
+
+/// `None` for one from before 1.13, which had other names for all of it.
+fn record(own: &Value) -> Option<Record> {
+    let own = &own["stats"];
+    let done = own["minecraft:custom"].as_object()?;
+    let of = |key: &str| done.get(&format!("minecraft:{key}")).and_then(Value::as_u64).unwrap_or_default();
+    let mined = own["minecraft:mined"].as_object().map(|mined| mined.values().filter_map(Value::as_u64).sum());
+    Some(Record {
+        // Its old name was wrong: it always counted twentieths of a second
+        played: of("play_time").max(of("play_one_minute")) / 20,
+        deaths: of("deaths"),
+        mobs: of("mob_kills"),
+        players: of("player_kills"),
+        mined: mined.unwrap_or_default(),
+        distance: done.iter().filter(|(key, _)| key.ends_with("_one_cm")).filter_map(|(_, value)| value.as_u64()).sum::<u64>() / 100,
+    })
+}
+
+/// Everyone's newest name by their ID. The last file is written at every join.
+fn names(folder: &Path) -> Result<HashMap<String, String>> {
+    let mut names = HashMap::new();
+    for file in [BANNED, WHITELIST, OPERATORS, NAMES] {
+        names.extend(list(folder, file)?.iter().filter_map(|own| Some((id(own)?, text(own, "name").to_string()))));
+    }
+    Ok(names)
+}
+
+#[derive(Deserialize)]
+struct Account {
+    id: String,
+    name: String,
+}
+
+async fn find(folder: PathBuf, name: String, endpoints: Endpoints, lang: String) -> Result<Who> {
+    if let Some((id, name)) = names(&folder)?.into_iter().find(|(_, own)| own.eq_ignore_ascii_case(&name)) {
+        return Ok(Who { id, name });
+    }
+    let checks = Properties::load(&folder.join("server.properties"))?.get("online-mode").is_none_or(|own| !own.trim().eq_ignore_ascii_case("false"));
+    if !checks {
+        return Ok(Who { id: made_up(&name), name });
+    }
+    let missing = || WORDS.get(&lang, "players.noAccount", &[("name", &name)]);
+    let host = endpoints.get("mojang-accounts").context("no address for accounts")?;
+    // Of a name that can't be one, it says so with either
+    let account: Account = match fetch::json(&format!("{host}/users/profiles/minecraft/{name}")).await {
+        Err(Trouble::Refused { status: 404 | 400, .. }) => bail!(missing()),
+        account => account?,
+    };
+    Ok(Who { id: dashed(&account.id).with_context(missing)?, name: account.name })
+}
+
+/// A skin is a picture with the front of the head at (8, 8), and that of what's over it, such as a
+/// hat, at (40, 8). In the game the second is a little larger than the first, and so it is here.
+fn face(skin: &[u8]) -> Result<Vec<u8>> {
+    const SIDE: u32 = 8;
+    let skin = image::load_from_memory_with_format(skin, ImageFormat::Png)?.into_rgba8();
+    if skin.width() < 64 || skin.height() < 32 {
+        bail!("a skin of {}×{}", skin.width(), skin.height());
+    }
+    let part = |x: u32, dots: u32| imageops::resize(&*imageops::crop_imm(&skin, x, 8, SIDE, SIDE), SIDE * dots, SIDE * dots, imageops::FilterType::Nearest);
+    let mut out = part(8, 9);
+    let hat = part(40, 9);
+    // Old skins are half as high, and have black where nothing is
+    if skin.height() >= 64 && hat.pixels().any(|dot| dot.0[3] > 0) {
+        out = RgbaImage::new(SIDE * 9, SIDE * 9);
+        imageops::overlay(&mut out, &part(8, 8), 4, 4);
+        imageops::overlay(&mut out, &hat, 0, 0);
+    }
+    let mut file = Vec::new();
+    out.write_to(&mut Cursor::new(&mut file), ImageFormat::Png)?;
+    Ok(file)
+}
+
+async fn look_up_face(profile: String, textures: String) -> Result<Option<Vec<u8>>> {
+    let own = fetch::text(&profile).await?;
+    // An account that's gone has nothing to say
+    if own.is_empty() {
+        return Ok(None);
+    }
+    let own: Value = serde_json::from_str(&own)?;
+    let looks = own["properties"].as_array().into_iter().flatten().find(|own| own["name"] == "textures");
+    let Some(looks) = looks.and_then(|own| own["value"].as_str()) else { return Ok(None) };
+    let looks: Value = serde_json::from_slice(&BASE64.decode(looks)?)?;
+    let Some(skin) = looks["textures"]["SKIN"]["url"].as_str() else { return Ok(None) };
+    let (_, name) = skin.rsplit_once('/').context("a skin with no name")?;
+    if !name.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        bail!("{name} isn't a skin's name");
+    }
+    face(&fetch::bytes(&format!("{textures}/texture/{name}")).await?).map(Some)
+}
+
+impl Players for Minecraft {
+    fn is_name(&self, name: &str) -> bool {
+        output::name(name).is_some()
+    }
+
+    fn read(&self, folder: &Path, online: &[String]) -> Result<Vec<Player>> {
+        let names = names(folder)?;
+        let mut all: BTreeMap<String, Player> = BTreeMap::new();
+        fn of<'a>(all: &'a mut BTreeMap<String, Player>, names: &HashMap<String, String>, id: String, name: &str) -> &'a mut Player {
+            let name = names.get(&id).cloned().unwrap_or_else(|| name.into());
+            all.entry(id.clone()).or_insert_with(|| Player { who: Who { id, name }, ..Default::default() })
+        }
+        for (file, note) in [
+            (WHITELIST, (|own, _| own.whitelisted = true) as fn(&mut Player, &Entry)),
+            (OPERATORS, |own, _| own.operator = true),
+            (BANNED, |own, entry| own.banned = Some(text(entry, "reason").into())),
+        ] {
+            for entry in list(folder, file)? {
+                if let Some(id) = id(&entry) {
+                    note(of(&mut all, &names, id, text(&entry, "name")), &entry);
+                }
+            }
+        }
+        for (id, record) in records(&folder.join(world(folder)?))? {
+            let first = id[..8].to_string();
+            of(&mut all, &names, id, &first).record = Some(record);
+        }
+        for name in online {
+            // Their record isn't written before they leave
+            match names.iter().find(|(_, own)| own.eq_ignore_ascii_case(name)) {
+                Some((id, _)) => _ = of(&mut all, &names, id.clone(), name),
+                None => {
+                    all.insert(name.to_lowercase(), Player { who: Who { id: String::new(), name: name.clone() }, ..Default::default() });
+                }
+            }
+        }
+        Ok(all.into_values().collect())
+    }
+
+    fn find(&self, folder: PathBuf, name: String, endpoints: Endpoints, lang: String) -> Pending<Who> {
+        Box::pin(find(folder, name, endpoints, lang))
+    }
+
+    fn command(&self, order: &Order) -> String {
+        match order {
+            Order::Whitelist(on) => format!("whitelist {}", if *on { "on" } else { "off" }),
+            Order::Allow { who, on } => format!("whitelist {} {}", if *on { "add" } else { "remove" }, who.name),
+            Order::Operator { who, on } => format!("{} {}", if *on { "op" } else { "deop" }, who.name),
+            Order::Kick { who, why } => format!("kick {} {why}", who.name).trim_end().into(),
+            Order::Ban { who, why } => format!("ban {} {why}", who.name).trim_end().into(),
+            Order::Pardon(who) => format!("pardon {}", who.name),
+            Order::Kill(who) => format!("kill {}", who.name),
+            Order::Forget(who) => format!("kick {}", who.name),
+        }
+    }
+
+    fn answer(&self, order: &Order, line: &str) -> Option<Result<(), String>> {
+        let line = message(line);
+        let is = |before: &str, who: &Who, after: &str| {
+            let rest = line.strip_prefix(before).and_then(|rest| Some((rest.get(..who.name.len())?, rest.get(who.name.len()..)?)));
+            rest.is_some_and(|(name, rest)| who.is(name) && rest.starts_with(after))
+        };
+        // The second of each is what 1.12 says
+        let done = match order {
+            Order::Whitelist(true) => line.starts_with("Whitelist is now turned on") || line.starts_with("Turned on the whitelist"),
+            Order::Whitelist(false) => line.starts_with("Whitelist is now turned off") || line.starts_with("Turned off the whitelist"),
+            Order::Allow { who, on: true } => is("Added ", who, " to the whitelist"),
+            Order::Allow { who, on: false } => is("Removed ", who, " from the whitelist"),
+            Order::Operator { who, on: true } => is("Made ", who, " a server operator") || is("Opped ", who, ""),
+            Order::Operator { who, on: false } => is("Made ", who, " no longer a server operator") || is("De-opped ", who, ""),
+            Order::Kick { who, .. } => is("Kicked ", who, ""),
+            Order::Ban { who, .. } => is("Banned ", who, "") || is("Banned player ", who, ""),
+            Order::Pardon(who) => is("Unbanned ", who, "") || is("Unbanned player ", who, ""),
+            Order::Kill(who) => is("Killed ", who, ""),
+            Order::Forget(_) => false,
+        };
+        // It was that way already
+        if done || line.starts_with("Nothing changed") || line.starts_with("Whitelist is already") || line.starts_with("Player is ") {
+            return Some(Ok(()));
+        }
+        let refused =
+            ["That player does not exist", "Unknown player", "No player was found", "No entity was found", "That player cannot be found", "Could not "];
+        refused.iter().any(|own| line.starts_with(own)).then(|| Err(line.into()))
+    }
+
+    fn is_so(&self, folder: &Path, order: &Order) -> Result<bool> {
+        let listed = |file: &str, who: &Who| Ok::<_, anyhow::Error>(list(folder, file)?.iter().any(|own| is_of(own, who)));
+        Ok(match order {
+            Order::Whitelist(on) => is_whitelist_on(folder, None)? == *on,
+            Order::Allow { who, on } => listed(WHITELIST, who)? == *on,
+            Order::Operator { who, on } => listed(OPERATORS, who)? == *on,
+            Order::Ban { who, .. } => listed(BANNED, who)?,
+            Order::Pardon(who) => !listed(BANNED, who)?,
+            Order::Kick { .. } | Order::Kill(_) | Order::Forget(_) => false,
+        })
+    }
+
+    fn apply(&self, folder: &Path, order: &Order) -> Result<()> {
+        let set = |file: &str, who: &Who, more: Option<Value>| {
+            let mut all = list(folder, file)?;
+            all.retain(|own| !is_of(own, who));
+            if let Some(Value::Object(more)) = more {
+                all.push(Entry::from_iter([("uuid".into(), json!(who.id)), ("name".into(), json!(who.name))].into_iter().chain(more)));
+            }
+            store::save(&folder.join(file), &all).with_context(|| file.to_string())
+        };
+        match order {
+            Order::Whitelist(on) => {
+                let mut own = Properties::load(&folder.join("server.properties"))?;
+                own.set("white-list", if *on { "true" } else { "false" });
+                own.save()
+            }
+            Order::Allow { who, on } => set(WHITELIST, who, on.then(|| json!({}))),
+            Order::Operator { who, on } => {
+                // What `op` gives
+                let level = Properties::load(&folder.join("server.properties"))?.get("op-permission-level");
+                let level = level.and_then(|level| level.trim().parse().ok()).filter(|level| (1..=4).contains(level)).unwrap_or(4);
+                set(OPERATORS, who, on.then(|| json!({"level": level, "bypassesPlayerLimit": false})))
+            }
+            Order::Ban { who, why } => {
+                let why = if why.is_empty() { "Banned by an operator." } else { why };
+                set(BANNED, who, Some(json!({"source": "Server", "expires": "forever", "reason": why})))
+            }
+            Order::Pardon(who) => set(BANNED, who, None),
+            Order::Forget(who) => forget(folder, who),
+            Order::Kick { .. } | Order::Kill(_) => Ok(()),
+        }
+    }
+
+    fn ask(&self, name: &str) -> Vec<String> {
+        VITALS.iter().map(|(_, path, scale)| format!("data get entity {name} {path} {scale}")).collect()
+    }
+
+    fn face(&self, id: &str, endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>> {
+        // Only the IDs of accounts have a 4 here
+        if !is_id(id) || !id[14..].starts_with('4') {
+            return None;
+        }
+        let profile = format!("{}/session/minecraft/profile/{}", endpoints.get("mojang-sessions")?, id.replace('-', ""));
+        Some(Box::pin(look_up_face(profile, endpoints.get("minecraft-textures")?.clone())))
+    }
+}
+
+/// Moves what the world has of them into a trash folder of its own, where v0.5 has them too.
+fn forget(folder: &Path, who: &Who) -> Result<()> {
+    if !is_id(&who.id) {
+        bail!("no ID for {}", who.name);
+    }
+    let (world, id) = (world(folder)?, &who.id);
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    let trash = folder.join(format!(".trash-{now}-{}", new_name()));
+    for file in ["players/data/ID.dat", "players/data/ID.dat_old", "playerdata/ID.dat", "playerdata/ID.dat_old"].into_iter().chain([
+        "players/advancements/ID.json",
+        "advancements/ID.json",
+        "players/stats/ID.json",
+        "stats/ID.json",
+    ]) {
+        let file = world.join(file.replace("ID", id));
+        if !folder.join(&file).try_exists()? {
+            continue;
+        }
+        let to = trash.join(&file);
+        fs::create_dir_all(to.parent().unwrap_or(&trash)).and_then(|()| fs::rename(folder.join(&file), &to)).with_context(|| file.display().to_string())?;
+    }
+    Ok(())
+}

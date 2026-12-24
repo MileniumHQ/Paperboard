@@ -1,8 +1,10 @@
 //! The Game Server panel: every computer's servers, the same in every window.
 mod console;
+mod faces;
 mod games;
 mod list;
 mod own;
+mod roster;
 mod server;
 mod setup;
 mod window;
@@ -22,10 +24,12 @@ use serde_json::Value;
 use tokio::{sync::mpsc, time::sleep};
 
 use crate::{
+    faces::Faces,
     own::Own,
+    roster::Roster,
     setup::{Catalog, Draft, Found},
-    window::{Act, Art, Dialog, Page, Then, Window, find},
-    words::{Change, State, To},
+    window::{Act, Art, Dialog, Page, Tab, Then, Window, find},
+    words::{Change, Order, State, To, Who},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -37,6 +41,11 @@ struct GameServer {
     windows: HashMap<u64, Window>,
     art: Art,
     catalog: Catalog,
+    /// Whoever wants something that isn't done yet, by its ticket.
+    asked: HashMap<u64, Asker<Then>>,
+    last_ticket: u64,
+    /// When to find out again what someone looks at.
+    due: Option<Duration>,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -54,11 +63,12 @@ async fn run() -> Result<()> {
     // As many as this wait here. A server that prints more waits itself
     let (news, mut heard) = mpsc::channel(64);
     let mut panel = Panel::connect().await?;
-    let own = Own::load(&mut panel, news).await?;
+    let (faces, mut looks) = mpsc::unbounded_channel();
+    let own = Own::load(&mut panel, news, Faces::new(faces)).await?;
     let all = Everywhere::new(&panel, "Game Server", &WORDS);
     let art = Art::new(&mut panel);
     let (found, mut lists) = mpsc::unbounded_channel::<Found>();
-    let mut own = GameServer { panel, own, all, windows: HashMap::new(), art, catalog: Catalog::new(found) };
+    let mut own = GameServer { panel, own, all, windows: HashMap::new(), art, catalog: Catalog::new(found), asked: HashMap::new(), last_ticket: 0, due: None };
     loop {
         let tick = own.next_tick();
         tokio::select! {
@@ -68,12 +78,32 @@ async fn run() -> Result<()> {
             },
             Some(news) = heard.recv() => own.own.on_news(&mut own.panel, news),
             Some(found) = lists.recv() => own.catalog.hear(found),
+            Some(found) = looks.recv() => own.own.on_face(&mut own.panel, found),
             () = sleep(tick.unwrap_or_default()), if tick.is_some() => {}
         }
         own.settle();
+        for (ticket, went) in own.own.answers() {
+            if let Some(asker) = own.asked.remove(&ticket) {
+                own.went(asker, went.err());
+            }
+        }
     }
     // The servers go on, for this panel's next start
     Ok(())
+}
+
+/// The key of the words for when this can't be done.
+fn order_failed(order: &Order) -> &'static str {
+    match order {
+        Order::Whitelist(true) => "errors.whitelistOn",
+        Order::Whitelist(false) => "errors.whitelistOff",
+        Order::Allow { .. } | Order::Operator { .. } => "errors.permission",
+        Order::Kick { .. } => "errors.kick",
+        Order::Ban { .. } => "errors.ban",
+        Order::Pardon(_) => "errors.pardon",
+        Order::Kill(_) => "errors.kill",
+        Order::Forget(_) => "errors.forget",
+    }
 }
 
 impl GameServer {
@@ -110,6 +140,17 @@ impl GameServer {
     fn settle(&mut self) {
         let state = self.own.state(&self.panel);
         self.all.own_is(&self.panel, state);
+        for (view, window) in &self.windows {
+            self.all.look(&self.panel, *view, window.looks(self.all.computers()));
+        }
+        let looks = self.all.looks();
+        self.due = self.own.watch(&self.panel, &looks);
+        for look in looks {
+            if let Some(seen) = self.own.seen(&look, self.all.computers()[0].seen(&look).is_some()) {
+                self.all.seen_is(&self.panel, look, seen);
+            }
+        }
+        self.own.told();
         for (view, window) in &mut self.windows {
             if window.chooses(self.all.computers()) {
                 self.catalog.want(&self.panel, &window.draft);
@@ -121,7 +162,7 @@ impl GameServer {
 
     /// When a window's clock says something else.
     fn next_tick(&self) -> Option<Duration> {
-        self.windows.values().filter_map(|window| window.next_tick(self.all.computers())).min()
+        self.windows.values().filter_map(|window| window.next_tick(self.all.computers())).chain(self.due).min()
     }
 
     fn act(&mut self, view: u64, act: Act, value: Value) {
@@ -137,7 +178,7 @@ impl GameServer {
                     self.catalog.forget_failures();
                     window.draft = Draft::of(game, own.choice.clone());
                 }
-                window.page = Page::Server(server);
+                (window.page, window.tab, window.roster) = (Page::Server(server), Tab::default(), Roster::default());
             }
             Act::Back => window.page = Page::All,
             Act::New => {
@@ -160,13 +201,42 @@ impl GameServer {
                 let (server, name, game) = (window.draft.key(), window.draft.name.clone(), window.draft.game.clone());
                 self.change(view, &server, "errors.create", To::Create { name, game, choice }, Then::Show(server.clone()));
             }
+            Act::Tab => {
+                if value == "back" {
+                    window.page = Page::All;
+                } else if let Ok(tab) = serde_json::from_value(value) {
+                    window.tab = tab;
+                }
+            }
+            Act::Search => window.roster.search = text(),
+            Act::Sort => window.roster.sort = serde_json::from_value(value).unwrap_or_default(),
+            Act::Filter(filter) => window.roster.filter = filter,
+            Act::Player => (window.roster.open, window.roster.covers) = (Some(text()), true),
+            Act::Uncover => window.roster.covers = false,
+            Act::Order(server, order) => {
+                window.dialog = None;
+                self.change(view, &server, order_failed(&order), To::Order(order), Then::Nothing);
+            }
+            Act::Allow => {
+                if let Some(Dialog::Allow { server, name }) = &window.dialog {
+                    let (server, who) = (server.clone(), Who { id: String::new(), name: name.trim().into() });
+                    let then = Then::Player(who.name.clone());
+                    self.change(view, &server, "errors.allow", To::Order(Order::Allow { who, on: true }), then);
+                }
+            }
+            Act::Send => {
+                if let Some(Dialog::Send { server, who, ban, why }) = window.dialog.take() {
+                    let order = if ban { Order::Ban { who, why } } else { Order::Kick { who, why } };
+                    self.change(view, &server, order_failed(&order), To::Order(order), Then::Nothing);
+                }
+            }
             Act::Menu(server) => window.menu = Some(server),
             Act::CloseMenu => {}
             Act::CloseDialog => window.dialog = None,
             Act::Ask(dialog) => window.dialog = Some(dialog),
             Act::Typed => {
-                if let Some(Dialog::Rename { name, .. }) = &mut window.dialog {
-                    *name = text();
+                if let Some(Dialog::Rename { name: typed, .. } | Dialog::Allow { name: typed, .. } | Dialog::Send { why: typed, .. }) = &mut window.dialog {
+                    *typed = text();
                 }
             }
             Act::Rename => {
@@ -184,6 +254,7 @@ impl GameServer {
                     To::Remove => "errors.remove",
                     To::Create { .. } => "errors.create",
                     To::SetUp(_) => "errors.setUp",
+                    To::Order(ref order) => order_failed(order),
                     To::Start { .. } | To::Stop | To::Restart => "errors.start",
                 };
                 self.change(view, &server, title, to, Then::Nothing);
@@ -205,10 +276,19 @@ impl GameServer {
     }
 
     fn carry_out(&mut self, asker: Asker<Then>, change: Change) {
-        let went = self.own.apply(&mut self.panel, change);
-        // How it is now is said first
-        self.settle();
-        if let Some((view, then)) = self.all.did(&self.panel, asker, went.err().map(|error| format!("{error:#}"))) {
+        self.last_ticket += 1;
+        match self.own.apply(&mut self.panel, change, self.last_ticket) {
+            Ok(false) => drop(self.asked.insert(self.last_ticket, asker)),
+            went => {
+                // How it is now is said first
+                self.settle();
+                self.went(asker, went.err().map(|error| format!("{error:#}")));
+            }
+        }
+    }
+
+    fn went(&mut self, asker: Asker<Then>, error: Option<String>) {
+        if let Some((view, then)) = self.all.did(&self.panel, asker, error) {
             self.done(view, then);
         }
     }
@@ -216,6 +296,10 @@ impl GameServer {
     fn done(&mut self, view: u64, then: Then) {
         match (then, self.windows.get_mut(&view)) {
             (Then::CloseDialog, Some(window)) => window.dialog = None,
+            (Then::Player(name), Some(window)) => {
+                (window.dialog, window.roster.open, window.roster.covers) = (None, Some(name), true);
+                window.tab = Tab::Players;
+            }
             (Then::Show(server), Some(window)) if window.is_new() => window.page = Page::Server(server),
             (Then::Nothing | Then::Show(_), _) | (_, None) => {}
         }

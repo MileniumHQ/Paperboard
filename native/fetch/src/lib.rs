@@ -183,6 +183,11 @@ pub async fn json<T: DeserializeOwned>(address: &str) -> Result<T, Trouble> {
     record(address, |host, bytes| serde_json::from_slice(&bytes).map_err(|error| Trouble::Unexpected { host, detail: error.to_string() })).await
 }
 
+/// A small file.
+pub async fn bytes(address: &str) -> Result<Vec<u8>, Trouble> {
+    record(address, |_, bytes| Ok(bytes)).await
+}
+
 async fn record<T>(address: &str, read: impl FnOnce(String, Vec<u8>) -> Result<T, Trouble>) -> Result<T, Trouble> {
     let all = async {
         let (host, mut answer) = ask(address, LARGEST_RECORD as u64).await?;

@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Moved, Setup, Step},
+    words::{Choice, Facts, Moved, Order, Player, Setup, Step, Who},
 };
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = Result<T>> + Send>>;
@@ -131,6 +131,46 @@ pub enum Said {
     },
     Saved,
     Crashed,
+    /// The answer to one of `Players::ask`.
+    Vital {
+        /// What the game calls them, which can have more in it than their name.
+        whose: String,
+        what: Vital,
+        value: f32,
+    },
+    /// One of its lists of players may be different.
+    Lists,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Vital {
+    Health,
+    Food,
+    Level,
+    Progress,
+}
+
+/// What a game knows of its players, and lets one do about them.
+pub trait Players: Sync {
+    /// Whether this can be a player's name, so that it's safe in a command.
+    fn is_name(&self, name: &str) -> bool;
+    /// Everyone the server's files know, and those who are on now.
+    fn read(&self, folder: &Path, online: &[String]) -> Result<Vec<Player>>;
+    /// Whoever has this name.
+    fn find(&self, folder: PathBuf, name: String, endpoints: Endpoints, lang: String) -> Pending<Who>;
+    /// The command that has a running server do it. For `Forget`, the one that sends them away.
+    fn command(&self, order: &Order) -> String;
+    /// What a line says about whether that was done, or why not.
+    fn answer(&self, order: &Order, line: &str) -> Option<Result<(), String>>;
+    /// Whether the server's files say that it was.
+    fn is_so(&self, folder: &Path, order: &Order) -> Result<bool>;
+    /// Does it to the files of a server that doesn't run, or that doesn't have this player on.
+    /// Everyone in `order` has an ID.
+    fn apply(&self, folder: &Path, order: &Order) -> Result<()>;
+    /// The commands that ask how someone is.
+    fn ask(&self, name: &str) -> Vec<String>;
+    /// Their face, when they have one of their own. `None` for whom there's nothing to look up.
+    fn face(&self, id: &str, endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>>;
 }
 
 /// What's particular to one game's servers. `folder` is the server's own.
@@ -158,6 +198,7 @@ pub trait Runs: Sync {
     fn stop(&self) -> &'static str;
     fn save(&self) -> &'static str;
     fn who(&self) -> &'static str;
+    fn players(&self) -> &'static dyn Players;
 }
 
 macro_rules! game {

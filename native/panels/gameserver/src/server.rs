@@ -1,6 +1,9 @@
 //! One server's life: started, read, stopped, and started again after a crash.
+mod players;
+
 use std::{
-    collections::HashSet,
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
     fmt::Display,
     net::{Ipv4Addr, Ipv6Addr, TcpListener},
     path::PathBuf,
@@ -16,7 +19,7 @@ use paper::{
 use serde_json::{Map, Value};
 use tokio::{
     sync::{mpsc, watch},
-    task::JoinSet,
+    task::{JoinSet, spawn_blocking},
     time::{sleep, timeout},
 };
 
@@ -25,8 +28,9 @@ use crate::{
     console::Console,
     games::{self, Game, Job, Lacks, Pending, Runs, Said, Told},
     list::Saved,
-    words::{self, Choice, Facts, Live, Moved, Setup, Status, Step},
+    words::{self, Choice, Facts, Live, Moved, Order, Player, Setup, Status, Step, Who},
 };
+use players::Known;
 
 /// How long a server may take to write its world before it's made to end.
 const STOPPING: Duration = Duration::from_secs(60);
@@ -62,6 +66,19 @@ enum What {
     Setup(Setup),
     /// What it needed is here. The settings are those that are different.
     Ready(Result<Map<String, Value>>),
+    /// Everyone its files know.
+    Read(Result<Vec<Player>>),
+    /// Whom an order is about.
+    Found {
+        ticket: u64,
+        order: Order,
+        who: Result<Who>,
+    },
+    /// How an order went.
+    Did {
+        ticket: u64,
+        went: Result<(), String>,
+    },
 }
 
 /// What's to be done about it that it can't do itself.
@@ -99,6 +116,11 @@ pub struct Server {
     /// It said that it crashed. Its exit code may still be a good one.
     crashed: bool,
     crashes: Vec<Instant>,
+    /// Something in its files is different by now.
+    unread: bool,
+    pub known: Known,
+    /// How orders went, by their ticket.
+    pub answers: Vec<(u64, Result<(), String>)>,
     news: mpsc::Sender<News>,
     pub lang: String,
 }
@@ -124,12 +146,15 @@ impl Server {
             saves: 0,
             crashed: false,
             crashes: Vec::new(),
+            unread: false,
+            known: Known::default(),
+            answers: Vec::new(),
             news,
             lang: lang.into(),
         }
     }
 
-    fn runs(&self) -> Option<&'static dyn Runs> {
+    pub fn runs(&self) -> Option<&'static dyn Runs> {
         self.game.and_then(|game| game.runs)
     }
 
@@ -345,8 +370,18 @@ impl Server {
     }
 
     pub fn on_news(&mut self, panel: &mut Panel, news: News) -> Next {
-        if news.run != self.run {
-            return Next::Nothing;
+        match news.what {
+            // These are as good in the next run
+            What::Read(went) => {
+                self.read_them(went);
+                return Next::Nothing;
+            }
+            What::Found { ticket, order, who } => {
+                self.found(panel, ticket, order, who);
+                return Next::Nothing;
+            }
+            _ if news.run != self.run => return Next::Nothing,
+            _ => {}
         }
         let next = match news.what {
             What::Heard(Heard::Printed(bytes)) => {
@@ -389,9 +424,17 @@ impl Server {
                     }
                 }
             }
+            What::Did { ticket, went } => {
+                self.did(ticket, went);
+                Next::Nothing
+            }
+            What::Read(_) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
         };
+        if std::mem::take(&mut self.unread) {
+            self.look(panel);
+        }
         self.console.send(panel);
         next
     }
@@ -415,8 +458,11 @@ impl Server {
         if line.trim().is_empty() {
             return;
         }
+        let said = runs.read(&line);
+        self.answered(runs, &line, &said);
         let live = &mut self.live;
-        match runs.read(&line) {
+        self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Lists);
+        match said {
             Said::Ready if live.status == Status::Starting => {
                 live.status = Status::Online;
                 live.since = SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|since| since.as_millis() as u64);
@@ -443,6 +489,9 @@ impl Server {
             }
             Said::Saved => self.saving = false,
             Said::Crashed => self.crashed = true,
+            Said::Lists => self.unread = true,
+            // Only this panel asks for it with these numbers
+            Said::Vital { whose, what, value } => return self.vital(&whose, what, value),
             Said::Ready | Said::Stopping | Said::Nothing => {}
         }
         self.console.add(runs.kind(&line), &line);
@@ -542,6 +591,7 @@ impl Server {
         self.noted = Live::default();
         self.run += 1;
         (self.program, self.saving) = (None, false);
+        self.give_up();
         if let (Some(runs), Some(moved)) = (self.runs(), was.moved)
             && let Err(error) = runs.over(&self.folder, moved)
         {

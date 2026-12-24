@@ -11,6 +11,9 @@
         "forge-files": { "name": "Minecraft Forge files", "url": "https://files.minecraftforge.net" },
         "forge-maven": { "name": "Minecraft Forge Maven", "url": "https://maven.minecraftforge.net" },
         "neoforge": { "name": "NeoForged Maven", "url": "https://maven.neoforged.net" },
-        "minecraft-versions": { "name": "Minecraft versions", "url": "https://piston-meta.mojang.com" }
+        "minecraft-versions": { "name": "Minecraft versions", "url": "https://piston-meta.mojang.com" },
+        "mojang-accounts": { "name": "Mojang accounts", "url": "https://api.mojang.com" },
+        "mojang-sessions": { "name": "Mojang sessions", "url": "https://sessionserver.mojang.com" },
+        "minecraft-textures": { "name": "Minecraft skins", "url": "https://textures.minecraft.net" }
     }
 }

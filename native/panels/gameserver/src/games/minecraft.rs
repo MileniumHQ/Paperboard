@@ -2,6 +2,7 @@
 mod install;
 mod launch;
 mod output;
+mod players;
 mod properties;
 mod software;
 
@@ -12,7 +13,7 @@ use paper::ConsoleLineType;
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
-use super::{Agreement, Endpoints, Job, Launch, Pending, Runs, Said, Software, Version};
+use super::{Agreement, Endpoints, Job, Launch, Pending, Players, Runs, Said, Software, Version};
 use crate::{
     list::Saved,
     words::{Facts, Moved},
@@ -78,6 +79,7 @@ impl Runs for Minecraft {
             memory: launch::memory(saved),
             icon: String::new(),
             agreed: Properties::load(&folder.join("eula.txt"))?.get("eula").is_some_and(|answer| answer.eq_ignore_ascii_case("true")),
+            shut: players::shut(folder, launch::numbers(&launch::version(saved)))?,
         };
         Ok((facts, read(&folder.join("server-icon.png"))?))
     }
@@ -114,6 +116,10 @@ impl Runs for Minecraft {
 
     fn who(&self) -> &'static str {
         "list"
+    }
+
+    fn players(&self) -> &'static dyn Players {
+        &players::Minecraft
     }
 }
 

@@ -1,5 +1,5 @@
 //! The servers of this computer.
-use std::{collections::HashSet, path::PathBuf};
+use std::{collections::HashSet, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use paper::{
@@ -12,24 +12,30 @@ use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 
 use crate::{
-    WORDS, games,
+    WORDS,
+    faces::{self, Faces},
+    games,
     list::{List, NAME_MAX},
     server::{News, Next, Server},
-    words::{Change, Choice, State, To},
+    words::{Change, Choice, Look, Seen, State, To},
 };
+
+/// How many players' faces are looked up for a server.
+const FACES: usize = 100;
 
 pub struct Own {
     list: List,
     unreadable: Option<String>,
     /// Those of the list, and those that were taken off it and are still stopping.
     servers: Vec<Server>,
+    faces: Faces,
     news: mpsc::Sender<News>,
     pub lang: String,
 }
 
 impl Own {
-    pub async fn load(panel: &mut Panel, news: mpsc::Sender<News>) -> Result<Self> {
-        let mut own = Self { list: List::default(), unreadable: None, servers: Vec::new(), news, lang: "en".into() };
+    pub async fn load(panel: &mut Panel, news: mpsc::Sender<News>, faces: Faces) -> Result<Self> {
+        let mut own = Self { list: List::default(), unreadable: None, servers: Vec::new(), faces, news, lang: "en".into() };
         own.read(panel).await;
         // Whatever runs of one that's gone would otherwise run forever
         for name in Kept::names()?.iter().filter(|name| own.unreadable.is_none() && own.servers.iter().all(|server| server.saved.id != **name)) {
@@ -83,11 +89,47 @@ impl Own {
         self.servers.iter_mut().find(|server| server.saved.id == id)
     }
 
-    pub fn apply(&mut self, panel: &mut Panel, Change { server: id, to }: Change) -> Result<()> {
+    /// What's needed for those who look at something here. Returns when to do this again.
+    pub fn watch(&mut self, panel: &Panel, looks: &HashSet<Look>) -> Option<Duration> {
+        let mut next: Option<Duration> = None;
+        for server in &mut self.servers {
+            let own: Vec<&Look> = looks.iter().filter(|look| look.server() == server.saved.id).collect();
+            let again = server.watch(&own);
+            next = next.into_iter().chain(again).min();
+            if let Some(runs) = server.runs().filter(|_| server.known.news && !own.is_empty()) {
+                server.first(FACES).for_each(|id| self.faces.want(panel, runs.players(), id));
+            }
+        }
+        next
+    }
+
+    /// What there is to know of this, when that's different from what whoever looks `knows`.
+    pub fn seen(&self, look: &Look, knows: bool) -> Option<Seen> {
+        let server = self.servers.iter().find(|own| own.saved.id == look.server()).filter(|own| own.known.news || !knows)?;
+        server.seen(look, |id| self.faces.of(id))
+    }
+
+    /// Whoever looks at something here knows all of it now.
+    pub fn told(&mut self) {
+        self.servers.iter_mut().for_each(|server| server.known.news = false);
+    }
+
+    pub fn on_face(&mut self, panel: &mut Panel, found: faces::Found) {
+        self.faces.hear(panel, found);
+        self.servers.iter_mut().for_each(|server| server.known.news = true);
+    }
+
+    /// How orders went since the last time, by their ticket.
+    pub fn answers(&mut self) -> Vec<(u64, Result<(), String>)> {
+        self.servers.iter_mut().flat_map(|server| std::mem::take(&mut server.answers)).collect()
+    }
+
+    /// Returns whether it's done by now. If it isn't, `answers` has this ticket once it is.
+    pub fn apply(&mut self, panel: &mut Panel, Change { server: id, to }: Change, ticket: u64) -> Result<bool> {
         let missing = || format!("no server {id}");
         match to {
-            To::Start { agree } => return self.start(panel, &id, agree),
-            To::Create { name, game, choice } => return self.create(panel, &id, &name, &game, choice),
+            To::Start { agree } => return self.start(panel, &id, agree).map(|()| true),
+            To::Create { name, game, choice } => return self.create(panel, &id, &name, &game, choice).map(|()| true),
             _ => {}
         }
         let server = self.find(&id).with_context(missing)?;
@@ -95,7 +137,7 @@ impl Own {
             To::Create { .. } | To::Start { .. } => {}
             To::SetUp(choice) => {
                 if server.saved.is_set_up() {
-                    return Ok(());
+                    return Ok(true);
                 }
                 let mut settings = server.saved.settings.clone();
                 settings.extend(settings_of(choice));
@@ -108,6 +150,7 @@ impl Own {
             To::Restart => server.stop(panel, true),
             To::Save => server.save()?,
             To::Command(typed) => server.command(panel, &typed)?,
+            To::Order(order) => return server.order(panel, order, ticket),
             To::Rename(name) => {
                 let name = self.name(&name)?;
                 self.list.edit(&Panel::settings(), &id, |own| own.name.clone_from(&name))?;
@@ -119,7 +162,7 @@ impl Own {
                 self.forget();
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     /// One that's fit for a server.
