@@ -25,6 +25,10 @@ pub(crate) struct Pen<'a, 'b> {
     act: view::Act,
     /// Tab reaches what's drawn now. Behind a dialog it doesn't.
     tabs: bool,
+    /// Nothing is over it, so the pointer resting on something explains it.
+    hints: bool,
+    /// A menu is open, which is over everything.
+    menu: bool,
     seen: HashSet<ElementId>,
     streams: HashSet<u32>,
 }
@@ -49,8 +53,9 @@ impl PaperView {
     pub(crate) fn draw(&mut self, root: &Node, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let (theme, act) = (Theme::now(cx), self.act());
         let modal = holds(root, &|node| matches!(node, Node::PaperModal(_)));
-        self.lend_keyboard(modal || holds(root, &|node| matches!(node, Node::PaperContextMenu(_))), window, cx);
-        let mut pen = Pen { view: self, window, cx, theme, act, tabs: !modal, seen: HashSet::new(), streams: HashSet::new() };
+        let menu = holds(root, &|node| matches!(node, Node::PaperContextMenu(_)));
+        self.lend_keyboard(modal || menu, window, cx);
+        let mut pen = Pen { view: self, window, cx, theme, act, tabs: !modal, hints: !menu && !modal, menu, seen: HashSet::new(), streams: HashSet::new() };
         let drawn = pen.node(root, Place(0));
         let Pen { seen, streams, .. } = pen;
         self.keep(&seen, &streams, cx);
@@ -499,7 +504,7 @@ impl Pen<'_, '_> {
                         act.send(&on, Value::Null, cx);
                     })
             })
-            .when(!button.title.is_empty(), |own| own.tooltip(hint(&button.title)))
+            .when(self.hints && !button.title.is_empty(), |own| own.tooltip(hint(&button.title)))
             .children(children)
             .when_some(places, |own, (places, key)| {
                 let note = canvas(
@@ -559,7 +564,7 @@ impl Pen<'_, '_> {
             .border_color(theme.border_strong)
             .bg(if checked { theme.primary.into() } else { mix(theme.border_emphasis, 0.5, theme.surface_raised) })
             .child(knob)
-            .when(!toggle.title.is_empty(), |own| own.tooltip(hint(&toggle.title)))
+            .when(self.hints && !toggle.title.is_empty(), |own| own.tooltip(hint(&toggle.title)))
             .map(|own| match toggle.disabled {
                 true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
                 false => own.cursor_pointer().tab_stop(tabs).focus_visible(ring(theme)).on_click(move |_, _, cx| act.send(&on, !checked, cx)),
@@ -762,7 +767,7 @@ impl Pen<'_, '_> {
             )
             .children(close)
             .when(!actions.is_empty(), |own| own.child(div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).children(actions)))
-            .when(!item.title.is_empty(), |own| own.tooltip(hint(&item.title)));
+            .when(self.hints && !item.title.is_empty(), |own| own.tooltip(hint(&item.title)));
         if !chooses {
             return line.into_any_element();
         }
@@ -774,6 +779,7 @@ impl Pen<'_, '_> {
             .when(!(menu && selected), |own| {
                 own.hover(move |style| style.bg(if menu { tint(theme.contrast, 0.05) } else { mix(theme.contrast, 0.03, theme.surface_raised) }))
             })
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(move |_, _, cx| {
                 act.send(&on_click, Value::Null, cx);
                 act.send(&on_change, value.clone(), cx);
@@ -784,7 +790,8 @@ impl Pen<'_, '_> {
                 let (act, on) = (self.act.clone(), item.on_context_menu.clone());
                 line.on_mouse_down(
                     MouseButton::Right,
-                    self.cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                    self.cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                        window.prevent_default();
                         view.pointer = event.position;
                         act.send(&on, Value::Null, cx);
                     }),
@@ -832,6 +839,7 @@ impl Pen<'_, '_> {
         });
         let handle = handle.read(self.cx).clone();
         self.tabs = true;
+        self.hints = !self.menu;
         let children = self.nodes(&modal.children, at);
         let footer = self.nodes(&modal.footer, at.child("footer"));
         let (act, on) = (self.act.clone(), modal.on_close.clone());
@@ -850,6 +858,7 @@ impl Pen<'_, '_> {
             .gap(px(t::UIGAP_HALF))
             .px(px(t::UIGAP))
             .py(px(t::UIGAP_HALF))
+            .rounded_t(px(t::BORDER_RADIUS - 1.))
             .bg(theme.surface_sunken)
             .border_b_1()
             .border_color(theme.border)
@@ -902,7 +911,7 @@ impl Pen<'_, '_> {
             .child(body)
             .when(!footer.is_empty(), |own| {
                 let line = div().flex().flex_none().items_center().justify_end().gap(px(t::UIGAP_HALF)).p(px(t::UIGAP));
-                own.child(line.bg(theme.surface).border_t_1().border_color(theme.border).children(footer))
+                own.child(line.rounded_b(px(t::BORDER_RADIUS - 1.)).bg(theme.surface).border_t_1().border_color(theme.border).children(footer))
             });
         let scrim = self.over(at, "scrim", modal.on_close.clone()).bg(theme.scrim).flex().items_center().justify_center().p(px(t::UIGAP_DOUBLE)).child(dialog);
         deferred(anchored().position(point(px(0.), px(0.))).child(scrim)).with_priority(1).into_any_element()

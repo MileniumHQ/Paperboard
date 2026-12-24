@@ -34,6 +34,8 @@ impl Theme {
     /// Takes the system's light or dark.
     pub fn follow(appearance: WindowAppearance, cx: &mut App) {
         let dark = matches!(appearance, WindowAppearance::Dark | WindowAppearance::VibrantDark);
+        #[cfg(debug_assertions)]
+        let dark = std::env::var("PAPERBOARD_THEME").map_or(dark, |theme| theme == "dark");
         if cx.try_global::<Self>().is_none_or(|now| now.dark != dark) {
             cx.set_global(if dark { self::dark() } else { light() });
             cx.refresh_windows();

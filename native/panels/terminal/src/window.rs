@@ -122,7 +122,11 @@ impl Window {
             children: nodes![self.tabs(terminal, vertical), self.tools(terminal, tab, vertical)],
             ..Default::default()
         };
-        let mut children = nodes![bar, self.screens(terminal, tab)];
+        let mut children = nodes![bar];
+        if vertical {
+            children.extend(nodes![PaperSeparator { direction: SeparatorDirection::Vertical }]);
+        }
+        children.extend(nodes![self.screens(terminal, tab)]);
         children.extend(self.menu(terminal));
         children.extend(self.dialog());
         PaperFlex { direction: if vertical { FlexDirection::Row } else { FlexDirection::Column }, grow: true, children, ..Default::default() }.into()
@@ -170,6 +174,7 @@ impl Window {
             direction: if vertical { Direction::Vertical } else { Direction::Horizontal },
             value: terminal.tabs.get(&self.tab).map(|tab| self.session(tab).id.clone()).unwrap_or_default(),
             compact: vertical,
+            borderless: true,
             scrollable: true,
             flex: true,
             on_value_change: Action::new(Act::Choose),

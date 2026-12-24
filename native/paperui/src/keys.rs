@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn keys_send_what_xterm_does() {
-        let sends = |key: &str, app_cursor| bytes(&Keystroke::parse(key).unwrap(), app_cursor).map(|bytes| String::from_utf8(bytes).unwrap());
+        let sends = |key: &'static str, app_cursor| bytes(&Keystroke::parse(key).unwrap(), app_cursor).map(|bytes| String::from_utf8(bytes).unwrap());
         for (key, expected) in [
             ("up", "\x1b[A"),
             ("ctrl-right", "\x1b[1;5C"),

@@ -412,7 +412,11 @@ impl Render for Input {
             .when(!own.disabled, |field| field.cursor(CursorStyle::IBeam))
             .when(!own.icon.is_empty(), |field| field.child(icon(own.icon.clone(), t::ICON_SIZE_MEDIUM).text_color(theme.text_faint)))
             .child(div().flex_1().min_w_0().child(Line(cx.entity())))
-            .when(focused, |field| field.child(div().absolute().left_0().right_0().bottom_0().h(px(t::THICKEST_BORDER_WIDTH)).bg(theme.primary)));
+            .when(focused, |field| {
+                // Its own shape, as rounded corners don't cut what's inside
+                let line = div().absolute().inset(px(-1.)).rounded(px(t::BORDER_RADIUS)).border_b(px(t::THICKEST_BORDER_WIDTH));
+                field.child(line.border_color(theme.primary))
+            });
         let field = moves!(field, cx,
             Left: left false, Right: right false, WordLeft: word_before false, WordRight: word_after false, Home: start false, End: end false,
             SelectLeft: before true, SelectRight: after true, SelectWordLeft: word_before true, SelectWordRight: word_after true,

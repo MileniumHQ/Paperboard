@@ -171,6 +171,15 @@ impl Render for PaperView {
             .id("paper")
             .key_context("Paper")
             .track_focus(&self.focus)
+            // A press on nothing leaves the keyboard with whatever has it
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _, window, cx| {
+                    if view.focus.contains_focused(window, cx) {
+                        window.prevent_default();
+                    }
+                }),
+            )
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
             .flex()

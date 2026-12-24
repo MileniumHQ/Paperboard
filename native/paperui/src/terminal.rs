@@ -17,7 +17,7 @@ use alacritty_terminal::{
     },
     vte::ansi::{Color, CursorShape, NamedColor, Processor, Rgb},
 };
-use gpui::{prelude::FluentBuilder, *};
+use gpui::*;
 use paper::{Action, FlexDirection, *};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -146,8 +146,12 @@ impl Terminal {
         let heard = Heard::default();
         let done = move |out, cx: &mut App| {
             if let Out::Say(ViewMessage::Act { on, value }) = out {
-                // quiet: the terminal has closed, and what was over it with it
-                let _ = own.update(cx, |own, cx| own.act(on, value, cx));
+                // Later, as it changes the view that says it
+                let own = own.clone();
+                cx.defer(move |cx| {
+                    // quiet: the terminal has closed, and what was over it with it
+                    let _ = own.update(cx, |own, cx| own.act(on, value, cx));
+                });
             }
         };
         Self {
@@ -257,8 +261,17 @@ impl Terminal {
         *self.term.mode()
     }
 
+    /// Tells the panel that this is the one being used.
+    fn used(&mut self, cx: &mut Context<Self>) {
+        if !self.own.focused && !self.own.on_focus.is_none() {
+            self.own.focused = true;
+            (self.send)(Out::Say(ViewMessage::Act { on: self.own.on_focus.clone(), value: Value::Null }), cx);
+        }
+    }
+
     /// What was typed goes to the program, and the end of the screen into view.
     fn type_in(&mut self, bytes: impl Into<Vec<u8>>, cx: &mut Context<Self>) {
+        self.used(cx);
         self.term.scroll_display(Scroll::Bottom);
         self.term.selection = None;
         self.blink(cx);
@@ -483,6 +496,7 @@ impl Terminal {
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
         window.request_virtual_keyboard();
+        self.used(cx);
         let (cell, side) = self.at(event.position);
         if event.button == MouseButton::Left
             && let Some(thumb) = self.thumb().filter(|_| event.position.x >= self.bounds.right() + px(PADDING - BAR * 2.))
@@ -584,7 +598,10 @@ impl Terminal {
     }
 
     fn on_wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        self.wheel += event.delta.pixel_delta(self.cell.height).y / self.cell.height;
+        self.wheel += match event.delta {
+            ScrollDelta::Lines(lines) => lines.y,
+            ScrollDelta::Pixels(pixels) => pixels.y / self.cell.height,
+        };
         let lines = self.wheel.trunc() as i32;
         self.wheel -= lines as f32;
         if lines == 0 {
@@ -728,7 +745,7 @@ impl Terminal {
             shape => (self.lit || !self.term.cursor_style().blinking).then_some(shape),
         };
         let mut drawn = Drawn::default();
-        let mut words = Words::default();
+        let (mut words, mut blocks) = (Words::default(), Vec::new());
         let mut back: Option<(usize, Range<usize>, Hsla)> = None;
         let put_back = |drawn: &mut Drawn, back: Option<(usize, Range<usize>, Hsla)>| {
             if let Some((row, cols, color)) = back {
@@ -776,6 +793,14 @@ impl Terminal {
                 }),
                 strikethrough: flags.contains(Flags::STRIKEOUT).then(|| StrikethroughStyle { thickness: px(1.), color: None }),
             };
+            if let Some((parts, share)) = block(shown.c).filter(|_| !flags.contains(Flags::HIDDEN)) {
+                let (corner, ink) = (place(row, col), ink.opacity(share));
+                blocks.extend(parts.map(|[x, y, wide, high]| {
+                    let part = size(cell.width * (wide / 8.), cell.height * (high / 8.));
+                    fill(Bounds::new(corner + point(cell.width * (x / 8.), cell.height * (y / 8.)), part), ink)
+                }));
+                continue;
+            }
             let char = if flags.contains(Flags::HIDDEN) || shown.c == '\t' { ' ' } else { shown.c };
             let blank = char == ' ' && run.underline.is_none() && run.strikethrough.is_none();
             let wide = flags.contains(Flags::WIDE_CHAR);
@@ -793,6 +818,7 @@ impl Terminal {
             words.next = (!wide).then_some((row, col + 1));
         }
         put_back(&mut drawn, back);
+        drawn.quads.extend(blocks);
         drawn.lines.extend(words.shape(place, cell.width, window));
         if let Some(cursor) = cursor {
             let corner = place(cursor.line, cursor.column.0);
@@ -855,6 +881,31 @@ impl Words {
 struct Drawn {
     quads: Vec<PaintQuad>,
     lines: Vec<(Point<Pixels>, ShapedLine)>,
+}
+
+/// The parts of a cell that a block character fills, in eighths from the top left, and how
+/// strongly. Drawn here because a font's own leave gaps between lines.
+fn block(char: char) -> Option<(impl Iterator<Item = [f32; 4]>, f32)> {
+    let code = u32::from(char).checked_sub(0x2580)?;
+    let (all, eighths) = ([0., 0., 8., 8.], |count: u32| count as f32);
+    let one = match code {
+        0x00 => [0., 0., 8., 4.],
+        0x01..=0x08 => [0., 8. - eighths(code), 8., eighths(code)],
+        0x09..=0x0f => [0., 0., eighths(0x10 - code), 8.],
+        0x10 => [4., 0., 4., 8.],
+        0x11..=0x13 => all,
+        0x14 => [0., 0., 8., 1.],
+        0x15 => [7., 0., 1., 8.],
+        0x16..=0x1f => {
+            // Which quarters: upper left, upper right, lower left, lower right
+            let quarters = [0b0010, 0b0001, 0b1000, 0b1011, 0b1001, 0b1110, 0b1101, 0b0100, 0b0110, 0b0111][code as usize - 0x16];
+            let corner = |at: usize| (quarters & (8 >> at) != 0).then_some([(at % 2) as f32 * 4., (at / 2) as f32 * 4., 4., 4.]);
+            return Some(([corner(0), corner(1), corner(2), corner(3)].into_iter().flatten(), 1.));
+        }
+        _ => return None,
+    };
+    let share = if let 0x11..=0x13 = code { eighths(code - 0x10) / 4. } else { 1. };
+    Some(([Some(one), None, None, None].into_iter().flatten(), share))
 }
 
 fn rgb_of(r: u8, g: u8, b: u8) -> Rgba {
@@ -986,10 +1037,6 @@ impl Render for Terminal {
             if focused {
                 // Whoever looks at it last has it at their size
                 self.asked = None;
-                if !self.own.focused && !self.own.on_focus.is_none() {
-                    self.own.focused = true;
-                    (self.send)(Out::Say(ViewMessage::Act { on: self.own.on_focus.clone(), value: Value::Null }), cx);
-                }
             }
         }
         let theme = Theme::now(cx);
@@ -1006,18 +1053,18 @@ impl Render for Terminal {
             .on_any_mouse_down(cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_wheel))
             .child(Screen(cx.entity()));
-        div().relative().size_full().overflow_hidden().child(screen).when(self.find.is_some() || self.menu || self.asking.is_some(), |own| {
-            let over = div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_SIXFOURTHS)).occlude().child(self.over.clone());
-            own.child(over.on_key_down(cx.listener(|own, event: &KeyDownEvent, _, cx| {
-                let act = match event.keystroke.key.as_str() {
-                    "escape" => Own::CloseFind,
-                    "enter" if event.keystroke.modifiers.shift => Own::Next,
-                    _ => return,
-                };
-                cx.stop_propagation();
-                own.act(Action::new(act), Value::Null, cx);
-            })))
-        })
+        // Always there, as it's what gives the keyboard back once its menu has closed
+        let over = div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_SIXFOURTHS)).occlude().child(self.over.clone());
+        let over = over.on_key_down(cx.listener(|own, event: &KeyDownEvent, _, cx| {
+            let act = match event.keystroke.key.as_str() {
+                "escape" => Own::CloseFind,
+                "enter" if event.keystroke.modifiers.shift => Own::Next,
+                _ => return,
+            };
+            cx.stop_propagation();
+            own.act(Action::new(act), Value::Null, cx);
+        }));
+        div().relative().size_full().overflow_hidden().child(screen).child(over)
     }
 }
 
