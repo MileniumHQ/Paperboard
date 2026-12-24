@@ -1,0 +1,13 @@
+{
+    // why something couldn't be downloaded; {host} is a web address such as "fill.papermc.io"
+    "trouble": {
+        "unreachable": "No se puede acceder a {host}. Revisa la conexión a internet de la computadora.",
+        "stalled": "{host} dejó de responder.",
+        "refused": "{host} respondió con un error ({status}).",
+        "unexpected": "{host} respondió algo que Paperboard no entiende.",
+        "damaged": "Lo que envió {host} no es el archivo que debería ser, así que no se guardó.",
+        "tooLarge": "Lo que envió {host} es más grande de lo que debería, así que no se guardó.",
+        "address": "{address} no es una dirección web desde la que Paperboard pueda descargar.",
+        "file": "No se pudo guardar la descarga: {error}"
+    }
+}
