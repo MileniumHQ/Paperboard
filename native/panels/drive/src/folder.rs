@@ -1,0 +1,754 @@
+//! A place's folder on this computer, and all that's done to what's in it. A path in it has its parts
+//! apart by `/`, and comes from a window. Here it's checked before it touches the disk: nothing leads
+//! out of the folder, by its name or through a link.
+//!
+//! What's on its way into a folder waits in a hidden one there, and gets its name once it's whole. What's
+//! deleted waits in the place's trash. Both are v0.5's own.
+use std::{
+    collections::HashSet,
+    fs::{self, Metadata},
+    io,
+    path::{MAIN_SEPARATOR, Path, PathBuf},
+    sync::{LazyLock, Mutex, MutexGuard, PoisonError},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use paper::{FileKind, FileRow};
+use serde::{Deserialize, Serialize};
+
+use crate::problem::{Problem, Result};
+
+pub const TRASH: &str = ".paperboard-trash";
+/// Around the 24 hex digits that name a hidden folder.
+const PART: (&str, &str) = (".paperboard-upload-", ".part");
+/// In such a folder: what was replaced, until what replaces it is there.
+const REPLACED: &str = "replaced";
+/// One that nothing was written to for this long was left behind. Another computer could be using it.
+const LEFT: Duration = Duration::from_secs(10 * 60);
+/// What a file's name can have, in bytes.
+const NAME: usize = 255;
+/// How long the trash keeps something.
+const KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+const NOTE: &str = "info.json";
+const ITEM: &str = "item";
+
+/// From seeing that a name is free until it's used, nothing else here may use one. The hidden
+/// folders that are in use now are in it: two places can show the same folder.
+static NAMING: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
+
+fn naming() -> MutexGuard<'static, HashSet<PathBuf>> {
+    NAMING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn milliseconds(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH).map_or(0, |time| time.as_millis() as u64)
+}
+
+pub fn modified(about: &Metadata) -> u64 {
+    about.modified().map_or(0, milliseconds)
+}
+
+pub fn join(folder: &str, name: &str) -> String {
+    if folder.is_empty() { name.into() } else { format!("{folder}/{name}") }
+}
+
+/// The folder something is in, and its name.
+pub fn split(path: &str) -> (&str, &str) {
+    path.rsplit_once('/').unwrap_or(("", path))
+}
+
+/// Without those in another of them: what's done to a folder is done to what's in it.
+pub fn outermost(paths: &[String]) -> Vec<&str> {
+    let in_another = |path: &str| paths.iter().any(|other| path.strip_prefix(other.as_str()).is_some_and(|rest| rest.starts_with('/')));
+    let mut seen = HashSet::new();
+    paths.iter().map(String::as_str).filter(|path| !in_another(path) && seen.insert(*path)).collect()
+}
+
+fn random(bytes: usize) -> Result<String> {
+    let mut all = vec![0; bytes];
+    getrandom::fill(&mut all).map_err(|error| Problem::new("system").with("error", error))?;
+    Ok(all.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn is_part(name: &str) -> bool {
+    let id = name.strip_prefix(PART.0).and_then(|rest| rest.strip_suffix(PART.1));
+    id.is_some_and(|id| id.len() == 24 && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
+}
+
+fn is_hidden(name: &str) -> bool {
+    name == TRASH || is_part(name)
+}
+
+pub fn check_name(name: &str) -> Result<()> {
+    Err(Problem::new(match name {
+        _ if name.trim().is_empty() => "emptyName",
+        "." | ".." | TRASH => return Err(Problem::new("ownName").of(name)),
+        _ if name.contains(['/', '\\']) || cfg!(windows) && name.contains(':') => "slashes",
+        _ if name.chars().any(|own| own.is_ascii_control()) => "invisible",
+        _ if name.len() > NAME => "longName",
+        _ => return Ok(()),
+    }))
+}
+
+fn parts(path: &str) -> Result<Vec<&str>> {
+    if path.is_empty() {
+        return Ok(Vec::new());
+    }
+    let parts: Vec<_> = path.split('/').collect();
+    for part in &parts {
+        check_name(part).map_err(|_| Problem::new("notPath").of(path))?;
+    }
+    Ok(parts)
+}
+
+/// "photo.jpg", then "photo 2.jpg". What a name starts with a dot for isn't an ending.
+fn numbered(name: &str, number: u32) -> String {
+    match name.rfind('.') {
+        _ if number < 2 => name.into(),
+        Some(dot) if dot > 0 => format!("{} {number}{}", &name[..dot], &name[dot..]),
+        _ => format!("{name} {number}"),
+    }
+}
+
+/// A link that leads nowhere is there too.
+fn is_taken(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+fn free_name(folder: &Path, wanted: &str) -> Result<String> {
+    let name = (1..).map(|number| numbered(wanted, number)).find(|name| !is_taken(&folder.join(name))).unwrap_or_default();
+    if name.len() > NAME { Err(Problem::new("longName")) } else { Ok(name) }
+}
+
+fn remove(path: &Path) -> io::Result<()> {
+    if path.symlink_metadata()?.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }
+}
+
+/// Something in a folder, for a copy of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Piece {
+    /// From the folder that was asked for.
+    pub path: String,
+    pub kind: PieceKind,
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub modified: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PieceKind {
+    File,
+    Folder,
+    /// Where it leads.
+    Link(String),
+}
+
+/// What to do when a name is taken where something goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Taken {
+    /// The new one gets a number.
+    #[default]
+    Both,
+    /// The old one goes to the trash.
+    Replace,
+}
+
+/// Something in the trash.
+#[derive(Debug)]
+struct Trashed {
+    /// Its folder there.
+    folder: PathBuf,
+    item: PathBuf,
+    name: String,
+    note: Note,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Note {
+    /// Where it was.
+    path: String,
+    /// Milliseconds since 1970.
+    deleted: u64,
+}
+
+#[derive(Debug)]
+pub struct Folder {
+    root: PathBuf,
+    real: PathBuf,
+    /// Paperboard's own data, when that's in here. It's shown, and otherwise left alone.
+    paperboard: Option<PathBuf>,
+}
+
+impl Folder {
+    /// `home` is Paperboard's folder.
+    pub fn open(root: &Path, home: &Path) -> Result<Self> {
+        let real = root.canonicalize()?;
+        if !real.is_dir() {
+            return Err(Problem::new("notFolder").of(root.display()));
+        }
+        // One in Paperboard's folder, which is Drive's own, isn't kept out of itself
+        let paperboard = home.canonicalize().ok().filter(|home| home.starts_with(&real) && *home != real);
+        Ok(Self { root: root.into(), real, paperboard })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Where this is on the disk. It's there, and it's one that may be used.
+    pub fn at(&self, path: &str) -> Result<PathBuf> {
+        let full = parts(path)?.into_iter().fold(self.root.clone(), |full, part| full.join(part));
+        let real = full.canonicalize().map_err(|error| Problem::from(error).of(path))?;
+        if !real.starts_with(&self.real) {
+            return Err(Problem::new("outside").of(path));
+        }
+        if self.paperboard.as_ref().is_some_and(|own| real.starts_with(own)) {
+            return Err(Problem::new("paperboard"));
+        }
+        Ok(full)
+    }
+
+    fn folder(&self, path: &str) -> Result<PathBuf> {
+        let full = self.at(path)?;
+        if full.is_dir() { Ok(full) } else { Err(Problem::new("notFolder").of(path)) }
+    }
+
+    /// Something in it that can be changed, so not all of it.
+    fn item(&self, path: &str) -> Result<PathBuf> {
+        if path.is_empty() { Err(Problem::new("whole")) } else { self.at(path) }
+    }
+
+    fn is_paperboard(&self, path: &Path) -> bool {
+        self.paperboard.as_ref().is_some_and(|own| path.canonicalize().is_ok_and(|real| real == *own))
+    }
+
+    /// What's in this folder. What can't be opened from here, such as a link that leads out, isn't shown.
+    pub fn list(&self, path: &str) -> Result<Vec<FileRow>> {
+        let folder = self.folder(path)?;
+        let mut rows = Vec::new();
+        for entry in fs::read_dir(&folder).map_err(|error| Problem::from(error).of(path))? {
+            let entry = entry?;
+            let Some(name) = entry.file_name().to_str().map(String::from) else { continue };
+            if is_part(&name) {
+                sweep(&folder, &name, LEFT);
+            }
+            if is_hidden(&name) || check_name(&name).is_err() {
+                continue;
+            }
+            let full = entry.path();
+            let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+            if is_link && !full.canonicalize().is_ok_and(|real| real.starts_with(&self.real)) {
+                continue;
+            }
+            // It may be gone since, or not for this to see
+            let Ok(about) = full.metadata() else { continue };
+            let disabled = about.is_dir() && self.is_paperboard(&full);
+            let count = || fs::read_dir(&full).ok().map(|all| all.flatten().filter(|one| !one.file_name().to_str().is_some_and(is_hidden)).count() as u32);
+            rows.push(FileRow {
+                path: join(path, &name),
+                kind: if about.is_dir() { FileKind::Folder } else { FileKind::File },
+                size: about.is_file().then_some(about.len()),
+                count: if about.is_dir() && !disabled { count() } else { None },
+                modified: Some(modified(&about)),
+                disabled,
+                ..Default::default()
+            });
+        }
+        Ok(rows)
+    }
+
+    /// This, and all that's in it, each folder before what's in it. Paperboard's data isn't copied.
+    pub fn pieces(&self, path: &str, see: &mut impl FnMut(Piece) -> Result<()>) -> Result<()> {
+        let full = self.item(path)?;
+        // What a link leads to is copied when it was chosen itself, but not from a folder
+        self.walk(&full, split(path).1, &full.metadata()?, see)
+    }
+
+    fn walk(&self, full: &Path, path: &str, about: &Metadata, see: &mut impl FnMut(Piece) -> Result<()>) -> Result<()> {
+        let kind = match about.file_type() {
+            kind if kind.is_symlink() => PieceKind::Link(fs::read_link(full)?.to_string_lossy().into_owned()),
+            kind if kind.is_dir() => PieceKind::Folder,
+            kind if kind.is_file() => PieceKind::File,
+            // A socket or a device can't be copied
+            _ => return Ok(()),
+        };
+        if kind == PieceKind::Folder && self.is_paperboard(full) {
+            return Ok(());
+        }
+        let size = if kind == PieceKind::File { about.len() } else { 0 };
+        let is_folder = kind == PieceKind::Folder;
+        see(Piece { path: path.into(), kind, size, modified: modified(about) })?;
+        if is_folder {
+            for entry in fs::read_dir(full).map_err(|error| Problem::from(error).of(path))? {
+                let entry = entry?;
+                let Some(name) = entry.file_name().to_str().map(String::from).filter(|name| !is_hidden(name)) else { continue };
+                self.walk(&entry.path(), &join(path, &name), &entry.metadata()?, see)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Makes a folder there, by the first free name like this one. Returns its path.
+    pub fn make(&self, path: &str, name: &str) -> Result<String> {
+        check_name(name)?;
+        let folder = self.folder(path)?;
+        let _naming = naming();
+        let name = free_name(&folder, name)?;
+        fs::create_dir(folder.join(&name))?;
+        Ok(join(path, &name))
+    }
+
+    pub fn rename(&self, path: &str, name: &str) -> Result<String> {
+        check_name(name)?;
+        let full = self.item(path)?;
+        let (folder, was) = split(path);
+        if name != was {
+            self.leaves_paperboard(&full)?;
+            let to = full.with_file_name(name);
+            let _naming = naming();
+            // Where capitals don't count, only those of its own name can change
+            if is_taken(&to) && to.canonicalize()? != full.canonicalize()? {
+                return Err(Problem::new("taken").of(name));
+            }
+            fs::rename(full, to)?;
+        }
+        Ok(join(folder, name))
+    }
+
+    /// Puts these in the trash, or none of them. Returns what each goes by there.
+    pub fn trash(&self, paths: &[String]) -> Result<Vec<String>> {
+        let mut items = Vec::new();
+        for path in outermost(paths) {
+            let full = self.item(path)?;
+            self.leaves_paperboard(&full)?;
+            self.holds_nothing_hidden(&full)?;
+            items.push((path, full));
+        }
+        let mut done: Vec<(String, &Path)> = Vec::new();
+        for (path, full) in &items {
+            match self.put_in_trash(path, full) {
+                Ok(id) => done.push((id, full)),
+                Err(why) => {
+                    for (id, full) in done {
+                        let own = self.trashed(&id)?;
+                        fs::rename(&own.item, full)?;
+                        fs::remove_dir_all(&own.folder)?;
+                    }
+                    return Err(why);
+                }
+            }
+        }
+        Ok(done.into_iter().map(|(id, _)| id).collect())
+    }
+
+    fn put_in_trash(&self, path: &str, full: &Path) -> Result<String> {
+        let cannot = |error: io::Error| match error.kind() {
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => Problem::new("noTrash"),
+            // Another disk is in there
+            io::ErrorKind::CrossesDevices => Problem::new("noTrashFor").of(split(path).1),
+            _ => error.into(),
+        };
+        let trash = self.root.join(TRASH);
+        // A link by that name could lead anywhere
+        if trash.symlink_metadata().is_ok_and(|about| !about.is_dir()) {
+            return Err(Problem::new("noTrash"));
+        }
+        let id = random(8)?;
+        let (folder, item) = (trash.join(&id), trash.join(&id).join(ITEM));
+        fs::create_dir_all(&item).map_err(cannot)?;
+        let note = Note { path: path.into(), deleted: milliseconds(SystemTime::now()) };
+        let put = || {
+            fs::write(folder.join(NOTE), serde_json::to_vec(&note)?)?;
+            fs::rename(full, item.join(full.file_name().unwrap_or_default()))
+        };
+        put().map_err(|error| {
+            // quiet: the reason that's told is why it couldn't go in
+            let _ = fs::remove_dir_all(&folder);
+            cannot(error)
+        })?;
+        Ok(id)
+    }
+
+    fn trashed(&self, id: &str) -> Result<Trashed> {
+        let gone = || Problem::new("notInTrash");
+        if id.len() != 16 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(gone());
+        }
+        let folder = self.root.join(TRASH).join(id);
+        let real = |path: &Path| path.symlink_metadata().is_ok_and(|about| about.is_dir());
+        if ![&self.root.join(TRASH), &folder, &folder.join(ITEM)].into_iter().all(|path| real(path)) {
+            return Err(gone());
+        }
+        let item = fs::read_dir(folder.join(ITEM))?.next().ok_or_else(gone)??;
+        let name = item.file_name().to_string_lossy().into_owned();
+        // Without its note it goes back to the top
+        let note = fs::read(folder.join(NOTE)).ok().and_then(|note| serde_json::from_slice(&note).ok());
+        let note = note.unwrap_or_else(|| Note { path: name.clone(), deleted: item.metadata().map_or(0, |about| modified(&about)) });
+        Ok(Trashed { item: item.path(), folder, name, note })
+    }
+
+    /// What's in the trash. A row's path is what it goes by there.
+    pub fn list_trash(&self) -> Result<Vec<FileRow>> {
+        let all = match fs::read_dir(self.root.join(TRASH)) {
+            Ok(all) => all,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error.into()),
+        };
+        let mut rows = Vec::new();
+        for entry in all.flatten() {
+            let Some(own) = entry.file_name().to_str().and_then(|id| self.trashed(id).ok()) else { continue };
+            let Ok(about) = own.item.symlink_metadata() else { continue };
+            rows.push(FileRow {
+                path: entry.file_name().to_string_lossy().into_owned(),
+                name: Some(own.name),
+                kind: if about.is_dir() { FileKind::Folder } else { FileKind::File },
+                size: about.is_file().then_some(about.len()),
+                modified: Some(own.note.deleted),
+                place: split(&own.note.path).0.into(),
+                ..Default::default()
+            });
+        }
+        Ok(rows)
+    }
+
+    /// Puts these back where they were, by a free name. Their folders are made again. Returns where they are.
+    pub fn put_back(&self, ids: &[String]) -> Result<Vec<String>> {
+        ids.iter()
+            .map(|id| {
+                let own = self.trashed(id)?;
+                let path = parts(&own.note.path).map_or(own.name.as_str(), |_| own.note.path.as_str());
+                let folder = split(path).0;
+                self.make_all(folder)?;
+                let into = self.folder(folder)?;
+                let naming = naming();
+                let name = free_name(&into, &own.name)?;
+                fs::rename(&own.item, into.join(&name))?;
+                drop(naming);
+                self.throw_away(&own.folder)?;
+                Ok(join(folder, &name))
+            })
+            .collect()
+    }
+
+    /// Deletes these out of the trash for good, or all that's in it.
+    pub fn empty_trash(&self, ids: Option<&[String]>) -> Result<()> {
+        let all: Vec<_> = match ids {
+            Some(ids) => ids.into(),
+            None => self.list_trash()?.into_iter().map(|row| row.path).collect(),
+        };
+        all.iter().try_for_each(|id| self.throw_away(&self.trashed(id)?.folder))
+    }
+
+    /// Lets go of what's been in the trash for too long.
+    pub fn tidy_trash(&self) -> Result<()> {
+        let before = milliseconds(SystemTime::now() - KEPT);
+        let old: Vec<_> = self.list_trash()?.into_iter().filter(|row| row.modified.is_some_and(|deleted| deleted < before)).map(|row| row.path).collect();
+        self.empty_trash(Some(&old))
+    }
+
+    fn throw_away(&self, folder: &Path) -> Result<()> {
+        fs::remove_dir_all(folder)?;
+        // quiet: it stays while there's more in it
+        let _ = fs::remove_dir(self.root.join(TRASH));
+        Ok(())
+    }
+
+    /// Deletes these for good, for a place that has no trash.
+    pub fn delete(&self, paths: &[String]) -> Result<()> {
+        for path in outermost(paths) {
+            let full = self.item(path)?;
+            self.leaves_paperboard(&full)?;
+            self.holds_nothing_hidden(&full)?;
+            remove(&full)?;
+        }
+        Ok(())
+    }
+
+    /// Makes a folder, with those it's in.
+    pub fn make_all(&self, path: &str) -> Result<()> {
+        let mut full = self.root.clone();
+        let mut done = String::new();
+        for part in parts(path)? {
+            full.push(part);
+            done = join(&done, part);
+            if !is_taken(&full) {
+                fs::create_dir(&full)?;
+            }
+            // Never through a link that leads out
+            self.folder(&done)?;
+        }
+        Ok(())
+    }
+
+    /// Which of these names are taken there.
+    pub fn taken(&self, path: &str, names: &[String]) -> Result<Vec<String>> {
+        let folder = self.folder(path)?;
+        Ok(names.iter().filter(|name| is_taken(&folder.join(name))).cloned().collect())
+    }
+
+    /// Fails for one that has to stay where it is.
+    pub fn movable(&self, path: &str) -> Result<()> {
+        self.leaves_paperboard(&self.item(path)?)
+    }
+
+    /// Paperboard would lose its data.
+    fn leaves_paperboard(&self, full: &Path) -> Result<()> {
+        let holds = self.paperboard.is_some()
+            && !full.is_symlink()
+            && full.canonicalize().is_ok_and(|real| self.paperboard.as_ref().is_some_and(|own| own.starts_with(real)));
+        if holds { Err(Problem::new("holdsPaperboard").of(full.file_name().unwrap_or_default().display())) } else { Ok(()) }
+    }
+
+    /// Another place's trash, or something on its way, can be in a folder. Neither is shown, so
+    /// neither may go with it.
+    fn holds_nothing_hidden(&self, full: &Path) -> Result<()> {
+        if !full.symlink_metadata()?.is_dir() {
+            return Ok(());
+        }
+        // Drive can't have put anything in one that it can't read
+        let Ok(all) = fs::read_dir(full) else { return Ok(()) };
+        for entry in all.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())) {
+            let holds = |key| Err(Problem::new(key).of(full.file_name().unwrap_or_default().display()));
+            if entry.file_name() == TRASH {
+                return holds("holdsTrash");
+            }
+            if entry.path().canonicalize().is_ok_and(|real| naming().contains(&real)) {
+                return holds("holdsArriving");
+            }
+            self.holds_nothing_hidden(&entry.path())?;
+        }
+        Ok(())
+    }
+
+    /// Makes a hidden folder here for what's on its way.
+    pub fn receive(&self, path: &str) -> Result<Arrival> {
+        let into = self.folder(path)?;
+        let hidden = into.join(format!("{}{}{}", PART.0, random(12)?, PART.1));
+        fs::create_dir(&hidden)?;
+        let real = hidden.canonicalize()?;
+        naming().insert(real.clone());
+        Ok(Arrival { path: path.into(), into, hidden, real, replaced: 0, landed: HashSet::new() })
+    }
+
+    /// Whether so much more fits on its disk.
+    pub fn has_room(&self, bytes: u64) -> Result<bool> {
+        Ok(fs4::available_space(&self.root)? >= bytes)
+    }
+}
+
+/// Where something is on its way. All that didn't arrive goes when this does.
+pub struct Arrival {
+    path: String,
+    into: PathBuf,
+    pub hidden: PathBuf,
+    real: PathBuf,
+    replaced: u32,
+    /// By their names without capitals, which some disks don't tell apart.
+    landed: HashSet<String>,
+}
+
+impl Arrival {
+    /// What was made at `from` gets its name. Returns its path in the place.
+    pub fn land(&mut self, place: &Folder, from: &Path, wanted: &str, taken: Taken) -> Result<String> {
+        check_name(wanted)?;
+        let mut to = self.into.join(wanted);
+        // What just came is never replaced by what comes with it
+        let replaces = taken == Taken::Replace && is_taken(&to) && !self.landed.contains(&wanted.to_lowercase());
+        if replaces {
+            place.leaves_paperboard(&to)?;
+            place.holds_nothing_hidden(&to)?;
+        }
+        let naming = naming();
+        let aside = if replaces {
+            self.replaced += 1;
+            let aside = self.hidden.join(REPLACED).join(self.replaced.to_string());
+            fs::create_dir_all(&aside)?;
+            fs::rename(&to, aside.join(wanted))?;
+            Some(aside.join(wanted))
+        } else {
+            to = self.into.join(free_name(&self.into, wanted)?);
+            None
+        };
+        if let Err(error) = fs::rename(from, &to) {
+            if let Some(aside) = &aside {
+                fs::rename(aside, &to)?;
+            }
+            return Err(error.into());
+        }
+        drop(naming);
+        let name = to.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self.landed.insert(name.to_lowercase());
+        // Nothing is lost by replacing it
+        if let Some(aside) = aside
+            && place.put_in_trash(&join(&self.path, wanted), &aside).is_err()
+        {
+            fs::rename(&aside, self.into.join(free_name(&self.into, wanted)?))?;
+        }
+        Ok(join(&self.path, &name))
+    }
+}
+
+impl Drop for Arrival {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_dir_all(&self.hidden) {
+            eprintln!("{} can't be removed: {error}", self.hidden.display());
+        }
+        naming().remove(&self.real);
+    }
+}
+
+/// The last time something was written in there.
+fn last_write(path: &Path) -> SystemTime {
+    let about = path.symlink_metadata();
+    let own = about.as_ref().ok().and_then(|about| about.modified().ok()).unwrap_or(UNIX_EPOCH);
+    let inside = about.is_ok_and(|about| about.is_dir()).then(|| fs::read_dir(path).ok()).flatten();
+    inside.into_iter().flatten().flatten().map(|entry| last_write(&entry.path())).fold(own, SystemTime::max)
+}
+
+/// Removes a hidden folder that nobody uses anymore. What was replaced by nothing goes back.
+fn sweep(folder: &Path, name: &str, left: Duration) {
+    let hidden = folder.join(name);
+    let used = hidden.canonicalize().is_ok_and(|real| naming().contains(&real));
+    if used || last_write(&hidden).elapsed().is_ok_and(|since| since < left) {
+        return;
+    }
+    let sweep = || -> Result<()> {
+        for aside in fs::read_dir(hidden.join(REPLACED)).into_iter().flatten().flatten() {
+            for was in fs::read_dir(aside.path())?.flatten() {
+                let _naming = naming();
+                fs::rename(was.path(), folder.join(free_name(folder, &was.file_name().to_string_lossy())?))?;
+            }
+        }
+        Ok(remove(&hidden)?)
+    };
+    if let Err(why) = sweep() {
+        eprintln!("{} was left behind and can't be removed: {}", hidden.display(), why.say("en"));
+    }
+}
+
+/// Removes what was left behind when this computer stopped. Only for a folder that no other uses.
+pub fn sweep_all(root: &Path) {
+    let mut waiting = vec![root.to_path_buf()];
+    while let Some(folder) = waiting.pop() {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            match name.to_str() {
+                Some(name) if is_part(name) => sweep(&folder, name, Duration::ZERO),
+                Some(TRASH) => {}
+                _ if entry.file_type().is_ok_and(|kind| kind.is_dir()) => waiting.push(entry.path()),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// How a folder is told to a person.
+pub fn shown(path: &Path) -> String {
+    let text = path.display().to_string();
+    if text.len() > 1 { text.trim_end_matches(MAIN_SEPARATOR).into() } else { text }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn place() -> (tempfile::TempDir, Folder) {
+        let dir = tempfile::tempdir().unwrap();
+        for folder in ["drive/a/b", "home"] {
+            fs::create_dir_all(dir.path().join(folder)).unwrap();
+        }
+        fs::write(dir.path().join("secret"), "s").unwrap();
+        fs::write(dir.path().join("drive/a/one.txt"), "1").unwrap();
+        let place = Folder::open(&dir.path().join("drive"), &dir.path().join("home")).unwrap();
+        (dir, place)
+    }
+
+    fn names(place: &Folder, path: &str) -> Vec<String> {
+        let mut names: Vec<_> = place.list(path).unwrap().iter().map(|row| row.path.clone()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn nothing_outside_is_reached() {
+        let (dir, place) = place();
+        for path in ["..", "../secret", "a/../../secret", "/etc", "a//one.txt", ".", "a/.", "a\\one.txt", "a/\0"] {
+            assert!(place.at(path).is_err(), "{path:?}");
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.path(), dir.path().join("drive/out")).unwrap();
+            std::os::unix::fs::symlink("a", dir.path().join("drive/in")).unwrap();
+            assert_eq!(place.at("out/secret").unwrap_err().key, "outside");
+            assert_eq!(place.make("out", "x").unwrap_err().key, "outside");
+            assert_eq!(place.make_all("out/x").unwrap_err().key, "outside");
+            assert_eq!(names(&place, ""), ["a", "in"]);
+            assert_eq!(names(&place, "in"), ["in/b", "in/one.txt"]);
+        }
+    }
+
+    #[test]
+    fn what_is_deleted_goes_back_where_it_was() {
+        let (dir, place) = place();
+        let ids = place.trash(&["a".into(), "a/one.txt".into()]).unwrap();
+        assert_eq!((ids.len(), names(&place, "").len()), (1, 0));
+        // Another one took its name meanwhile
+        fs::create_dir(dir.path().join("drive/a")).unwrap();
+        assert_eq!(place.put_back(&ids).unwrap(), ["a 2"]);
+        assert_eq!(names(&place, "a 2"), ["a 2/b", "a 2/one.txt"]);
+        assert!(!dir.path().join("drive").join(TRASH).exists());
+        assert!(place.put_back(&["../../home".into()]).is_err());
+    }
+
+    #[test]
+    fn what_arrives_replaces_only_what_was_there_and_keeps_that() {
+        let (_dir, place) = place();
+        let mut arrival = place.receive("a").unwrap();
+        for name in ["1", "2"] {
+            fs::write(arrival.hidden.join(name), name).unwrap();
+        }
+        assert_eq!(names(&place, "a"), ["a/b", "a/one.txt"]);
+        // Its folder can't go to the trash with this in it
+        assert_eq!(place.trash(&["a".into()]).unwrap_err().key, "holdsArriving");
+        assert_eq!(arrival.land(&place, &arrival.hidden.join("1"), "one.txt", Taken::Replace).unwrap(), "a/one.txt");
+        assert_eq!(arrival.land(&place, &arrival.hidden.join("2"), "one.txt", Taken::Replace).unwrap(), "a/one 2.txt");
+        drop(arrival);
+        assert_eq!(fs::read_to_string(place.at("a/one.txt").unwrap()).unwrap(), "1");
+        let trash = place.list_trash().unwrap();
+        assert_eq!((trash[0].name(), trash[0].place.as_str()), ("one.txt", "a"));
+        assert_eq!(place.list("a").unwrap().len(), 3);
+    }
+
+    #[test]
+    fn what_a_stop_left_behind_goes_and_what_it_had_replaced_comes_back() {
+        let (dir, place) = place();
+        let hidden = dir.path().join("drive/a").join(format!("{}{}{}", PART.0, "0".repeat(24), PART.1));
+        fs::create_dir_all(hidden.join(REPLACED).join("1")).unwrap();
+        fs::write(hidden.join(REPLACED).join("1/old.txt"), "old").unwrap();
+        fs::write(hidden.join("half"), "ha").unwrap();
+        // It could be another computer's
+        assert_eq!(names(&place, "a"), ["a/b", "a/one.txt"]);
+        assert!(hidden.exists());
+        sweep_all(place.root());
+        assert_eq!(names(&place, "a"), ["a/b", "a/old.txt", "a/one.txt"]);
+        assert!(!hidden.exists());
+    }
+
+    #[test]
+    fn paperboard_keeps_its_data() {
+        let (dir, _) = place();
+        let place = Folder::open(dir.path(), &dir.path().join("home")).unwrap();
+        assert!(place.list("").unwrap().iter().any(|row| row.path == "home" && row.disabled));
+        assert_eq!(place.at("home").unwrap_err().key, "paperboard");
+        assert_eq!(place.trash(&["home".into()]).unwrap_err().key, "paperboard");
+        fs::create_dir(dir.path().join("up")).unwrap();
+        fs::rename(dir.path().join("home"), dir.path().join("up/home")).unwrap();
+        let place = Folder::open(dir.path(), &dir.path().join("up/home")).unwrap();
+        assert_eq!(place.rename("up", "down").unwrap_err().key, "holdsPaperboard");
+        assert_eq!(place.trash(&["up".into()]).unwrap_err().key, "holdsPaperboard");
+    }
+}

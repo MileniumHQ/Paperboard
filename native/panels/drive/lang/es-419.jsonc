@@ -1,0 +1,135 @@
+{
+    "common": {
+        "cancel": "Cancelar",
+        "delete": "Eliminar"
+    },
+    "places": {
+        "own": "Mi unidad",
+        "folders": "Carpetas",
+        "connecting": "Conectando",
+        "away": "No conectado",
+        "missing": "No está aquí ahora",
+        "free": "{size} libres",
+        "missingTitle": "“{name}” no está aquí ahora",
+        "missingNote": "Drive lo mostrará de nuevo cuando {location} vuelva."
+    },
+    "files": {
+        "path": "Ruta de la carpeta",
+        "icons": "Como íconos",
+        "list": "Como lista",
+        "sortBy": "Ordenar por",
+        "sortName": "Nombre",
+        "sortModified": "Modificación",
+        "sortSize": "Tamaño",
+        "sortKind": "Tipo",
+        "ascending": "Ascendente",
+        "descending": "Descendente",
+        "emptyFolder": "Esta carpeta está vacía",
+        "emptyDrive": "Tu unidad está vacía",
+        "emptyPlace": "“{name}” está vacío",
+        "emptyNote": "Suelta archivos aquí o presiona Subir.",
+        "newFolder": "Nueva carpeta",
+        "upload": "Subir",
+        "uploadFiles": "Subir archivos…",
+        "uploadFolder": "Subir carpeta…",
+        "open": "Abrir",
+        "rename": "Renombrar",
+        "download": "Descargar",
+        "downloadZip": "Descargar como zip",
+        "archive": "Archivo",
+        "cut": "Cortar",
+        "copy": "Copiar",
+        "paste": "Pegar {what}",
+        "duplicate": "Duplicar",
+        "trash": "Mover a la papelera",
+        "named": "“{name}”",
+        "items": {
+            "one": "{count} elemento",
+            "other": "{count} elementos"
+        },
+        "deleteTitle": "¿Eliminar {what} definitivamente?",
+        "deleteBody": "{why} Se eliminaría de inmediato, con todo lo que contiene. Esto no se puede deshacer."
+    },
+    "trash": {
+        "title": "Papelera",
+        "deleted": "Eliminado",
+        "putBack": "Volver a colocar",
+        "delete": "Eliminar de inmediato…",
+        "empty": "Vaciar papelera…",
+        "isEmpty": "La papelera está vacía",
+        "emptyNote": "Lo que eliminas espera aquí 30 días.",
+        "emptyTitle": "¿Vaciar la papelera?",
+        "deleteTitle": {
+            "one": "¿Eliminar {count} elemento definitivamente?",
+            "other": "¿Eliminar {count} elementos definitivamente?"
+        },
+        "deleteBody": "Esto no se puede deshacer."
+    },
+    "taken": {
+        "titleNamed": "“{name}” ya está ahí",
+        "title": {
+            "other": "{count} elementos ya están ahí"
+        },
+        "body": {
+            "one": "Conserva ambos, y el que agregas recibe un número después de su nombre, o reemplaza el que ya está.",
+            "other": "Conserva ambos, y los que agregas reciben un número después de su nombre, o reemplaza los que ya están."
+        },
+        "replace": "Reemplazar",
+        "keepBoth": "Conservar ambos"
+    },
+    "jobs": {
+        "copying": "Copiando {what}",
+        "moving": "Moviendo {what}",
+        "uploading": "Subiendo {what}",
+        "copyingFailed": "No se pudo copiar {what}",
+        "movingFailed": "No se pudo mover {what}",
+        "uploadingFailed": "No se pudo subir {what}",
+        "ofTotal": "{done} de {total}",
+        "dismiss": "Descartar"
+    },
+    "failed": {
+        "make": "No se pudo crear una carpeta",
+        "rename": "No se pudo renombrar",
+        "trash": "No se pudo mover a la papelera",
+        "delete": "No se pudo eliminar",
+        "putBack": "No se pudo volver a colocar",
+        "copy": "No se pudo copiar",
+        "move": "No se pudo mover",
+        "upload": "No se pudo subir",
+        "undo": "No se pudo deshacer",
+        "stop": "No se pudo detener"
+    },
+    "errors": {
+        "gone": "Ya no está ahí.",
+        "notAllowed": "Paperboard no tiene permiso para hacer eso ahí.",
+        "readOnly": "Esa carpeta es de solo lectura.",
+        "diskFull": "No queda suficiente espacio libre en este disco.",
+        "system": "La computadora dice: {error}",
+        "notFolder": "“{name}” no es una carpeta.",
+        "notPath": "“{name}” no es una ruta de la unidad.",
+        "emptyName": "Un nombre no puede estar vacío.",
+        "ownName": "“{name}” no puede ser un nombre.",
+        "slashes": "Un nombre no puede contener “/” ni “\\”.",
+        "invisible": "Un nombre no puede contener caracteres de control.",
+        "longName": "Ese nombre es demasiado largo.",
+        "outside": "“{name}” lleva fuera de la unidad.",
+        "paperboard": "La carpeta de datos de Paperboard no se puede abrir ni cambiar en Drive.",
+        "whole": "Ese es todo el lugar.",
+        "taken": "Allí ya hay algo llamado “{name}”.",
+        "alreadyThere": "“{name}” ya está ahí.",
+        "inItself": "“{name}” no puede ir dentro de sí mismo.",
+        "noTrash": "Este lugar no puede tener papelera.",
+        "noTrashFor": "“{name}” no puede ir a la papelera.",
+        "notInTrash": "Eso ya no está en la papelera.",
+        "holdsPaperboard": "“{name}” contiene la carpeta de datos de Paperboard.",
+        "holdsTrash": "“{name}” tiene una papelera propia. Vacíala primero.",
+        "holdsArriving": "Todavía está llegando algo a “{name}”.",
+        "noRoom": "No queda suficiente espacio libre en este disco.",
+        "changed": "Cambió mientras se copiaba.",
+        "stopped": "Se detuvo.",
+        "placeGone": "Ese lugar ya no está en Drive.",
+        "placeAway": "“{name}” no está aquí ahora mismo.",
+        "ofFile": "{name}: {why}",
+        "placesUnreadable": "No se pueden leer las carpetas enlazadas: {error}"
+    }
+}

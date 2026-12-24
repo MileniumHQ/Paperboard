@@ -1,0 +1,135 @@
+{
+    "common": {
+        "cancel": "Annuler",
+        "delete": "Supprimer"
+    },
+    "places": {
+        "own": "Mon lecteur",
+        "folders": "Dossiers",
+        "connecting": "Connexion",
+        "away": "Non connecté",
+        "missing": "Absent pour l’instant",
+        "free": "{size} libres",
+        "missingTitle": "« {name} » est absent pour l’instant",
+        "missingNote": "Drive l’affichera de nouveau dès que {location} sera de retour."
+    },
+    "files": {
+        "path": "Chemin du dossier",
+        "icons": "En icônes",
+        "list": "En liste",
+        "sortBy": "Trier par",
+        "sortName": "Nom",
+        "sortModified": "Modification",
+        "sortSize": "Taille",
+        "sortKind": "Type",
+        "ascending": "Croissant",
+        "descending": "Décroissant",
+        "emptyFolder": "Ce dossier est vide",
+        "emptyDrive": "Votre lecteur est vide",
+        "emptyPlace": "« {name} » est vide",
+        "emptyNote": "Déposez des fichiers ici, ou appuyez sur Téléverser.",
+        "newFolder": "Nouveau dossier",
+        "upload": "Téléverser",
+        "uploadFiles": "Téléverser des fichiers…",
+        "uploadFolder": "Téléverser un dossier…",
+        "open": "Ouvrir",
+        "rename": "Renommer",
+        "download": "Télécharger",
+        "downloadZip": "Télécharger en zip",
+        "archive": "Archive",
+        "cut": "Couper",
+        "copy": "Copier",
+        "paste": "Coller {what}",
+        "duplicate": "Dupliquer",
+        "trash": "Mettre à la corbeille",
+        "named": "« {name} »",
+        "items": {
+            "one": "{count} élément",
+            "other": "{count} éléments"
+        },
+        "deleteTitle": "Supprimer {what} définitivement?",
+        "deleteBody": "{why} La suppression serait immédiate, avec tout son contenu. Cette action est irréversible."
+    },
+    "trash": {
+        "title": "Corbeille",
+        "deleted": "Supprimé",
+        "putBack": "Remettre",
+        "delete": "Supprimer immédiatement…",
+        "empty": "Vider la corbeille…",
+        "isEmpty": "La corbeille est vide",
+        "emptyNote": "Ce que vous supprimez y reste 30 jours.",
+        "emptyTitle": "Vider la corbeille?",
+        "deleteTitle": {
+            "one": "Supprimer {count} élément définitivement?",
+            "other": "Supprimer {count} éléments définitivement?"
+        },
+        "deleteBody": "Cette action est irréversible."
+    },
+    "taken": {
+        "titleNamed": "« {name} » existe déjà ici",
+        "title": {
+            "other": "{count} éléments existent déjà ici"
+        },
+        "body": {
+            "one": "Conservez les deux, et celui que vous ajoutez reçoit un numéro après son nom, ou remplacez celui qui s’y trouve.",
+            "other": "Conservez les deux, et ceux que vous ajoutez reçoivent un numéro après leur nom, ou remplacez ceux qui s’y trouvent."
+        },
+        "replace": "Remplacer",
+        "keepBoth": "Conserver les deux"
+    },
+    "jobs": {
+        "copying": "Copie de {what}",
+        "moving": "Déplacement de {what}",
+        "uploading": "Téléversement de {what}",
+        "copyingFailed": "Impossible de copier {what}",
+        "movingFailed": "Impossible de déplacer {what}",
+        "uploadingFailed": "Impossible de téléverser {what}",
+        "ofTotal": "{done} sur {total}",
+        "dismiss": "Ignorer"
+    },
+    "failed": {
+        "make": "Impossible de créer un dossier",
+        "rename": "Impossible de renommer",
+        "trash": "Impossible de mettre à la corbeille",
+        "delete": "Impossible de supprimer",
+        "putBack": "Impossible de remettre en place",
+        "copy": "Impossible de copier",
+        "move": "Impossible de déplacer",
+        "upload": "Impossible de téléverser",
+        "undo": "Impossible d’annuler",
+        "stop": "Impossible d’arrêter"
+    },
+    "errors": {
+        "gone": "Il n’est plus là.",
+        "notAllowed": "Paperboard n’a pas la permission de faire cela à cet endroit.",
+        "readOnly": "Ce dossier est en lecture seule.",
+        "diskFull": "Il ne reste pas assez d’espace libre sur ce disque.",
+        "system": "L’ordinateur indique : {error}",
+        "notFolder": "« {name} » n’est pas un dossier.",
+        "notPath": "« {name} » n’est pas un chemin du lecteur.",
+        "emptyName": "Un nom ne peut pas être vide.",
+        "ownName": "« {name} » ne peut pas être un nom.",
+        "slashes": "Un nom ne peut pas contenir « / » ni « \\ ».",
+        "invisible": "Un nom ne peut pas contenir de caractères de contrôle.",
+        "longName": "Ce nom est trop long.",
+        "outside": "« {name} » mène à l’extérieur du lecteur.",
+        "paperboard": "Le dossier de données de Paperboard ne peut pas être ouvert ni modifié dans Drive.",
+        "whole": "C’est tout l’emplacement.",
+        "taken": "Quelque chose s’appelle déjà « {name} » là-bas.",
+        "alreadyThere": "« {name} » est déjà là.",
+        "inItself": "« {name} » ne peut pas aller dans lui-même.",
+        "noTrash": "Cet emplacement ne peut pas avoir de corbeille.",
+        "noTrashFor": "« {name} » ne peut pas aller à la corbeille.",
+        "notInTrash": "Cela n’est plus dans la corbeille.",
+        "holdsPaperboard": "« {name} » contient le dossier de données de Paperboard.",
+        "holdsTrash": "« {name} » a sa propre corbeille. Videz-la d’abord.",
+        "holdsArriving": "Quelque chose est encore en route vers « {name} ».",
+        "noRoom": "Il ne reste pas assez d’espace libre sur ce disque.",
+        "changed": "Il a changé pendant sa copie.",
+        "stopped": "Il a été arrêté.",
+        "placeGone": "Cet emplacement n’est plus dans Drive.",
+        "placeAway": "« {name} » n’est pas ici pour l’instant.",
+        "ofFile": "{name} : {why}",
+        "placesUnreadable": "Les dossiers liés ne peuvent pas être lus : {error}"
+    }
+}

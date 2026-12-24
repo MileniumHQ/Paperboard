@@ -1,0 +1,148 @@
+{
+    "common": {
+        "cancel": "Cancel",
+        "delete": "Delete"
+    },
+    "places": {
+        "own": "My Drive",
+        "folders": "Folders",
+        "connecting": "Connecting",
+        "away": "Not connected",
+        "missing": "Not here right now",
+        // {size} is already written out, such as "12 GB"
+        "free": "{size} free",
+        "missingTitle": "“{name}” isn't here right now",
+        // {location} is where the folder is
+        "missingNote": "Drive shows it again once {location} is back."
+    },
+    "files": {
+        "path": "Folder path",
+        "icons": "As icons",
+        "list": "As list",
+        "sortBy": "Sort by",
+        "sortName": "Name",
+        "sortModified": "Modified",
+        "sortSize": "Size",
+        "sortKind": "Kind",
+        "ascending": "Ascending",
+        "descending": "Descending",
+        "emptyFolder": "This folder is empty",
+        "emptyDrive": "Your drive is empty",
+        "emptyPlace": "“{name}” is empty",
+        "emptyNote": "Drop files here, or press Upload.",
+        // also the name it gets on disk
+        "newFolder": "New folder",
+        "upload": "Upload",
+        "uploadFiles": "Upload files…",
+        "uploadFolder": "Upload folder…",
+        "open": "Open",
+        "rename": "Rename",
+        "download": "Download",
+        "downloadZip": "Download as Zip",
+        // the name of a zip of several items, before ".zip"
+        "archive": "Archive",
+        "cut": "Cut",
+        "copy": "Copy",
+        // {what} is files.named or files.items
+        "paste": "Paste {what}",
+        "duplicate": "Duplicate",
+        "trash": "Move to Trash",
+        "named": "“{name}”",
+        "items": {
+            "one": "{count} item",
+            "other": "{count} items"
+        },
+        // {what} is files.named or files.items
+        "deleteTitle": "Delete {what} for good?",
+        // {why} is a sentence saying why it can't go to the trash
+        "deleteBody": "{why} It would be deleted right away, with everything in it. This can't be undone."
+    },
+    "trash": {
+        "title": "Trash",
+        // before a date
+        "deleted": "Deleted",
+        "putBack": "Put Back",
+        "delete": "Delete Immediately…",
+        "empty": "Empty Trash…",
+        "isEmpty": "The trash is empty",
+        "emptyNote": "What you delete waits here for 30 days.",
+        "emptyTitle": "Empty the trash?",
+        "deleteTitle": {
+            "one": "Delete {count} item for good?",
+            "other": "Delete {count} items for good?"
+        },
+        "deleteBody": "This can't be undone."
+    },
+    "taken": {
+        "titleNamed": "“{name}” is already there",
+        "title": {
+            "other": "{count} items are already there"
+        },
+        "body": {
+            "one": "Keep both, and the one you're adding gets a number after its name, or replace the one that's there.",
+            "other": "Keep both, and the ones you're adding get a number after their names, or replace the ones that are there."
+        },
+        "replace": "Replace",
+        "keepBoth": "Keep Both"
+    },
+    "jobs": {
+        // {what} is files.named or files.items
+        "copying": "Copying {what}",
+        "moving": "Moving {what}",
+        "uploading": "Uploading {what}",
+        "copyingFailed": "Couldn't copy {what}",
+        "movingFailed": "Couldn't move {what}",
+        "uploadingFailed": "Couldn't upload {what}",
+        // both are written out, such as "12 GB"
+        "ofTotal": "{done} of {total}",
+        "dismiss": "Dismiss"
+    },
+    "failed": {
+        // the title of a notice that says why
+        "make": "Couldn't make a folder",
+        "rename": "Couldn't rename it",
+        "trash": "Couldn't move it to the trash",
+        "delete": "Couldn't delete it",
+        "putBack": "Couldn't put it back",
+        "copy": "Couldn't copy it",
+        "move": "Couldn't move it",
+        "upload": "Couldn't upload it",
+        "undo": "Couldn't undo that",
+        "stop": "Couldn't stop it"
+    },
+    "errors": {
+        "gone": "It isn't there anymore.",
+        "notAllowed": "Paperboard isn't allowed to do that there.",
+        "readOnly": "That folder can only be read.",
+        "diskFull": "There isn't enough free space left on this disk.",
+        // {error} is the system's own words
+        "system": "The computer says: {error}",
+        "notFolder": "“{name}” isn't a folder.",
+        "notPath": "“{name}” isn't a path in the drive.",
+        "emptyName": "A name can't be empty.",
+        "ownName": "“{name}” can't be a name.",
+        "slashes": "A name can't have “/” or “\\” in it.",
+        "invisible": "A name can't have control characters in it.",
+        "longName": "That name is too long.",
+        "outside": "“{name}” leads outside the drive.",
+        "paperboard": "Paperboard's data folder can't be opened or changed in Drive.",
+        "whole": "That's the whole place.",
+        "taken": "There's already something called “{name}” there.",
+        "alreadyThere": "“{name}” is already there.",
+        "inItself": "“{name}” can't go inside itself.",
+        "noTrash": "This place can't keep a trash.",
+        "noTrashFor": "“{name}” can't go to the trash.",
+        "notInTrash": "That isn't in the trash anymore.",
+        "holdsPaperboard": "“{name}” holds Paperboard's data folder.",
+        "holdsTrash": "“{name}” has a trash of its own. Empty it first.",
+        "holdsArriving": "Something is still on its way into “{name}”.",
+        "noRoom": "There isn't enough free space left on this disk.",
+        "changed": "It changed while it was being copied.",
+        "stopped": "It was stopped.",
+        "placeGone": "That place isn't in Drive anymore.",
+        "placeAway": "“{name}” isn't here right now.",
+        // {name} is a file's, {why} one of these sentences
+        "ofFile": "{name}: {why}",
+        "placesUnreadable": "The linked folders can't be read: {error}"
+    }
+}

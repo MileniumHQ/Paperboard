@@ -1,0 +1,85 @@
+//! What a folder holds, for windows that show it: all of it at first, and then what changes, for as
+//! long as they do.
+use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
+
+use notify::{
+    EventKind, RecursiveMode, Watcher,
+    event::{AccessKind, AccessMode},
+};
+use paper::{
+    FileInfo, FileRow, FileRows,
+    files::{Source, Why},
+};
+use tokio::{
+    io::{AsyncWriteExt, DuplexStream},
+    sync::{mpsc, watch},
+    task::spawn_blocking,
+    time::{Instant, sleep, timeout},
+};
+
+use crate::problem::Result;
+
+/// Changes come in crowds, so a folder is read again only this long after the first.
+const CROWD: Duration = Duration::from_millis(100);
+/// How often it's read anyway: a disk on the network says nothing of what others change.
+const AGAIN: Duration = Duration::from_secs(5);
+/// How many go into one line.
+const LINE: usize = 500;
+
+type List = Arc<dyn Fn() -> Result<Vec<FileRow>> + Send + Sync>;
+
+/// `list` reads what's in the folder at `path`. `changed` says that Drive did something itself.
+pub fn listing(path: PathBuf, changed: watch::Receiver<()>, lang: String, list: List) -> Source {
+    let info = FileInfo { live: true, ..Default::default() };
+    Source::made(info, |out| follow(out, path, changed, lang, list))
+}
+
+async fn follow(mut out: DuplexStream, path: PathBuf, mut changed: watch::Receiver<()>, lang: String, list: List) -> Result<(), Why> {
+    let (tell, mut heard) = mpsc::channel(1);
+    let on_event = move |event: notify::Result<notify::Event>| {
+        // Reading it is an event too
+        let read = event.is_ok_and(|event| matches!(event.kind, EventKind::Access(kind) if kind != AccessKind::Close(AccessMode::Write)));
+        if !read {
+            // quiet: one that's waiting already says the same
+            let _ = tell.try_send(());
+        }
+    };
+    let watcher = notify::recommended_watcher(on_event).and_then(|mut own| own.watch(&path, RecursiveMode::NonRecursive).map(|()| own));
+    if let Err(error) = &watcher {
+        eprintln!("{} is only read again now and then: {error}", path.display());
+    }
+    let mut known: HashMap<String, FileRow> = HashMap::new();
+    let mut first = true;
+    loop {
+        changed.mark_unchanged();
+        let (since, list) = (Instant::now(), list.clone());
+        let rows = spawn_blocking(move || list()).await.map_err(|error| error.to_string())?.map_err(|why| why.say(&lang))?;
+        let took = since.elapsed();
+        let mut now: HashMap<_, _> = rows.into_iter().map(|row| (row.path.clone(), row)).collect();
+        let gone: Vec<_> = known.keys().filter(|path| !now.contains_key(*path)).cloned().collect();
+        let mut put: Vec<_> = now.values().filter(|row| known.get(&row.path) != Some(*row)).cloned().collect();
+        if first || !gone.is_empty() || !put.is_empty() {
+            let mut gone = Some(gone);
+            loop {
+                let rest = put.split_off(put.len().min(LINE));
+                let line = FileRows { put, gone: gone.take().unwrap_or_default(), whole: rest.is_empty() };
+                let mut line = serde_json::to_vec(&line).map_err(|error| error.to_string())?;
+                line.push(b'\n');
+                out.write_all(&line).await.map_err(|error| error.to_string())?;
+                put = rest;
+                if put.is_empty() {
+                    break;
+                }
+            }
+        }
+        (known, first) = (std::mem::take(&mut now), false);
+        let wait = async {
+            tokio::select! { _ = heard.recv() => {}, _ = changed.changed() => {} }
+        };
+        // quiet: it's read again either way
+        let _ = timeout(AGAIN.max(took * 50), wait).await;
+        // One that takes long to read doesn't keep the computer busy
+        sleep(CROWD.max(took * 3)).await;
+        let _ = heard.try_recv();
+    }
+}
