@@ -1,0 +1,36 @@
+namespace app
+
+pub enum Msg { Tick, Name(ui.FieldChange), Pick(u64), Flip }
+pub struct State { field: ui.TextField, picked: u64 = 0, on: bool = false, frames: u64 = 0 }
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let t = ui.Theme.dark()
+    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(24.0) })
+    let row = v.style(ui.Style { pad: ui.Insets.xy(10.0, 6.0), radius: 6.0, bg: .Some(t.surface), hover_bg: .Some(t.border) })
+    v.col("root", ui.Box { h: .Fill, gap: 12.0, style: root }) { mut v =>
+        v.text("title", "Paperboard on Blood", v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD) }))
+        v.text_field("name", "Name", s.field, ui.FieldSpec {}, { move c => Msg.Name(move c) })
+        ui.kit.switch(mut v, "s", "Animated", s.on, Msg.Flip, .Dark)
+        v.scroll("list", ui.Box { h: .Fill, gap: 4.0 }) { mut v =>
+            for i in 0..1000u64 {
+                v.row_ix(i, ui.Box { style: row, gap: 8.0 }) { mut v =>
+                    v.on_click(Msg.Pick(i))
+                    v.label("Item $i")
+                }
+            }
+        }
+    }
+}
+
+fn on(mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match move msg {
+        Msg.Tick => s.frames += 1
+        Msg.Name(c) => { let _ = s.field.apply_change(c) }
+        Msg.Pick(i) => s.picked = i
+        Msg.Flip => s.on = !s.on
+    }
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { ui.app.run("Probe", 480.0, 640.0, State { field: ui.TextField {} }, draw, on) }
+}
