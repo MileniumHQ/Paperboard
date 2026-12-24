@@ -307,7 +307,6 @@
         "guardedAlready": "That folder is backed up already.",
         "stillGuarded": "That folder is still backed up. Stop that first.",
         "albumDeleted": "“{name}” was deleted.",
-        "goneNow": "“{name}” isn't there anymore.",
         "emptyNow": "“{name}” is empty, so it wasn't backed up.",
         "notPruned": "It was backed up, but older backups weren't removed: {error}",
         "nothingThen": "There's nothing to put back here.",
@@ -322,6 +321,297 @@
         "noEjecting": "This computer has no tool to eject disks with.",
         // {file} is where it is on the computer
         "keptUnreadable": "{file} can't be read: {error}",
-        "placesUnreadable": "The linked folders can't be read: {error}"
+        "placesUnreadable": "The linked folders can't be read: {error}",
+        "noLocation": "Choose where backups go first.",
+        // {hours} is a list of numbers, such as "1, 3, 6"
+        "backupHours": "Backups run every {hours} hours.",
+        "keepRange": "Keep from 1 to {max} backups.",
+        // {size} is a number of megabytes
+        "tooMuchText": "“{name}” is over {size} MB, more text than a block reads.",
+        "notText": "“{name}” isn't a text file.",
+        "locationUnreadable": "{location} can't be read right now: {error}",
+        "notBackedUp": "“{name}” isn't backed up.",
+        "notPlace": "“{name}” isn't a place in Drive.",
+        "notPaired": "That computer isn't paired with this one.",
+        "foundTooMany": "More than {max} files and folders have these words in their names. Search with more of them, or in one folder.",
+        "notInBackedUp": "“{name}” isn't in a backed-up folder.",
+        "noBackupsYet": "“{name}” has no backups yet.",
+        "noBackupThen": "“{name}” has no backup from then.",
+        "itemNotInTrash": "“{name}” isn't in the trash.",
+        "folderNotLinked": "“{name}” isn't linked.",
+        "noDiskAt": "No disk is plugged in at “{folder}”."
+    },
+    // what flows and agents can do here. Each block has a name, what it says with its {gaps}, and names for what goes in those
+    "blocks": {
+        "categories": {
+            "drive": "Drive"
+        },
+        "names": {
+            "computer": "Computer",
+            "file": "File",
+            "folder": "Folder",
+            "hours": "Hours",
+            "item": "Item",
+            "keep": "Keep",
+            "modified": "Last Modified",
+            "name": "Name",
+            "parent": "Parent Folder",
+            "path": "Path",
+            "place": "Place",
+            "size": "Size (bytes)",
+            "text": "Text",
+            "time": "Time",
+            "words": "Words"
+        },
+        "choices": {},
+        "type": {
+            "item": {
+                "name": "Drive Item",
+                "description": "A file or folder in the drive, by its path from the drive's top, such as Photos/beach.jpg",
+                "with": {
+                    "folder": "Is Folder"
+                },
+                "about": {
+                    "size": "A file's size in bytes; 0 for a folder",
+                    "parent": "The folder it's in; empty at the drive's top"
+                }
+            },
+            "place": {
+                "name": "Place",
+                "description": "A place Drive shows, by its folder on this computer: Drive's own files, a disk plugged in, or a linked folder"
+            },
+            "computer": {
+                "name": "Computer",
+                "description": "One of the computers paired with this one, or this one"
+            }
+        },
+        "command": {
+            "create-folder": {
+                "name": "Create Folder",
+                "text": "Create a folder named {name} in {folder}",
+                "description": "Makes a folder; leave the folder it goes in empty for the drive's top"
+            },
+            "copy": {
+                "name": "Copy Item",
+                "text": "Copy {item} from {computer} into folder {folder}",
+                "description": "Copies a file or folder into a folder, from this computer's drive or another's; one of the same name stays, and the copy is numbered",
+                "gives": "Copied Item",
+                "about": {
+                    "computer": "Whose drive it's in; this computer's when left out"
+                }
+            },
+            "restore": {
+                "name": "Restore from Backup",
+                "text": "Restore {item} as it was at {time}",
+                "description": "Puts a file or folder of a backed-up folder back as its newest backup by that time held it, and moves what is there now to the trash; the newest backup when the time is 0 or left out"
+            },
+            "rename": {
+                "name": "Rename Item",
+                "text": "Rename {item} to {name}",
+                "description": "Gives a file or folder a new name, in the folder it's in",
+                "with": {
+                    "name": "New Name"
+                }
+            },
+            "move": {
+                "name": "Move Item",
+                "text": "Move {item} into folder {folder}",
+                "description": "Moves a file or folder into another folder; leave the folder empty for the drive's top"
+            },
+            "delete": {
+                "name": "Move to Trash",
+                "text": "Move {item} to the trash",
+                "description": "Moves a file or a folder to the trash, where it stays for 30 days"
+            },
+            "star": {
+                "name": "Star Item",
+                "text": "Star {item}",
+                "description": "Gives a file or folder a star, so it shows in Starred"
+            },
+            "unstar": {
+                "name": "Remove Star",
+                "text": "Remove the star from {item}",
+                "description": "Takes the star away from a file or folder"
+            },
+            "put-back": {
+                "name": "Put Back from Trash",
+                "text": "Put {item} back from the trash",
+                "description": "Puts a deleted file or folder back where it was; the newest, when the trash has several from there"
+            },
+            "delete-immediately": {
+                "name": "Delete Immediately",
+                "text": "Delete {item} immediately",
+                "description": "Deletes something in the trash for good; the newest, when the trash has several from there"
+            },
+            "empty-trash": {
+                "name": "Empty Trash",
+                "text": "Empty the trash",
+                "description": "Deletes everything in the drive's trash for good"
+            },
+            "protect-folder": {
+                "name": "Back Up a Folder",
+                "text": "Back up folder {folder} every {hours} hours, keeping {keep} backups",
+                "description": "Backs a folder up every so many hours (1, 3, 6, 12, 24 or 168) and keeps the newest backups; leave the folder empty for the whole drive"
+            },
+            "unprotect-folder": {
+                "name": "Stop Backing Up a Folder",
+                "text": "Stop backing up folder {folder}",
+                "description": "Makes no more backups of a folder; the ones it has stay"
+            },
+            "change-backup-schedule": {
+                "name": "Change Backup Schedule",
+                "text": "Back up folder {folder} every {hours} hours instead, keeping {keep} backups",
+                "description": "Backs a folder that is backed up on a schedule up every so many hours (1, 3, 6, 12, 24 or 168) and keeps that many of the newest"
+            },
+            "back-up-now": {
+                "name": "Back Up a Folder Now",
+                "text": "Back up folder {folder} now",
+                "description": "Makes a backup now of a folder that is backed up on a schedule"
+            },
+            "link-folder": {
+                "name": "Link Folder",
+                "text": "Link folder {folder} to Drive",
+                "description": "Shows a folder of this computer in Drive's sidebar, by its full path; its files stay where they are"
+            },
+            "unlink-folder": {
+                "name": "Unlink Folder",
+                "text": "Unlink folder {folder} from Drive",
+                "description": "Stops showing a linked folder in Drive, by its full path; its files stay where they are"
+            },
+            "eject-disk": {
+                "name": "Eject Disk",
+                "text": "Eject the disk at {folder}",
+                "description": "Lets a disk go so it can be pulled out, by the folder its files are in, as When a Disk Is Plugged In gives it"
+            },
+            "write-text-file": {
+                "name": "Write Text File",
+                "text": "Write {text} to file {file}",
+                "description": "Writes text to a file, replacing what it held, and makes the folders on its path"
+            },
+            "save-file": {
+                "name": "Save File",
+                "text": "Save {file} as {path}",
+                "description": "Saves a file another block gave, such as a world's export, replacing what was there, and makes the folders on its path",
+                "about": {
+                    "path": "Where it goes, with its name; the drive's top, under the file's own name, when left out"
+                }
+            }
+        },
+        "value": {
+            "files-in-folder": {
+                "name": "Files in Folder",
+                "text": "Files in folder {folder}",
+                "description": "The files and folders in a folder of the drive, folders first; leave the folder empty for the drive's top"
+            },
+            "find-files": {
+                "name": "Find Files",
+                "text": "Files named {words} in folder {folder}",
+                "description": "The files and folders whose names have these words, in a folder and all it holds; leave the folder empty for the whole drive"
+            },
+            "backed-up-folders": {
+                "name": "Backed-Up Folders",
+                "text": "Backed-up folders",
+                "description": "The folders of the drive that are backed up on a schedule"
+            },
+            "starred-items": {
+                "name": "Starred Items",
+                "text": "Starred items",
+                "description": "The files and folders of the drive with a star, the last one starred first"
+            },
+            "recent-files": {
+                "name": "Recent Files",
+                "text": "Recent files",
+                "description": "The files of the drive opened or brought in lately, the last first"
+            },
+            "trash": {
+                "name": "Items in the Trash",
+                "text": "Items in the trash",
+                "description": "What is in the drive's trash, by where each was, the last deleted first"
+            },
+            "zip": {
+                "name": "Zip of Item",
+                "text": "Zip of {item}",
+                "description": "A file or folder of the drive packed into one zip, to hand to another block or save"
+            },
+            "file": {
+                "name": "File",
+                "text": "File {file}",
+                "description": "A file in the drive, to hand to another block: a picture for a server's icon, or a world to import"
+            },
+            "text-of-file": {
+                "name": "Text of File",
+                "text": "Text of file {file}",
+                "description": "What a text file in the drive says"
+            }
+        },
+        "event": {
+            "disk-plugged-in": {
+                "name": "When a Disk Is Plugged In",
+                "text": "When a disk is plugged in",
+                "description": "Fires when a disk is plugged into this computer, such as a USB drive or an SD card",
+                "with": {
+                    "name": "Plugged-In Disk's Name",
+                    "folder": "Plugged-In Disk's Folder"
+                },
+                "about": {
+                    "folder": "Where its files are on this computer"
+                }
+            },
+            "disk-unplugged": {
+                "name": "When a Disk Is Unplugged",
+                "text": "When a disk is unplugged",
+                "description": "Fires when a disk leaves this computer, ejected or pulled out",
+                "with": {
+                    "name": "Unplugged Disk's Name",
+                    "folder": "Unplugged Disk's Folder"
+                },
+                "about": {
+                    "folder": "Where its files were on this computer"
+                }
+            },
+            "file-added": {
+                "name": "When a File Is Added",
+                "text": "When a file is added to {place}",
+                "description": "Fires when a file is added to Drive's own files, a disk or a linked folder: saved, copied or moved in, once it's whole; each file of a folder moved in fires",
+                "with": {
+                    "file": "Added File's Path",
+                    "name": "Added File's Name",
+                    "place": "Added File's Place",
+                    "item": "Added Drive Item"
+                },
+                "about": {
+                    "file": "Where it is on this computer",
+                    "item": "The file, when it's in Drive's own files"
+                }
+            },
+            "file-changed": {
+                "name": "When a File Changes",
+                "text": "When a file changes in {place}",
+                "description": "Fires when a file in Drive's own files, a disk or a linked folder is saved again",
+                "with": {
+                    "file": "Changed File's Path",
+                    "name": "Changed File's Name",
+                    "place": "Changed File's Place",
+                    "item": "Changed Drive Item"
+                },
+                "about": {
+                    "file": "Where it is on this computer",
+                    "item": "The file, when it's in Drive's own files"
+                }
+            },
+            "file-removed": {
+                "name": "When a File Is Removed",
+                "text": "When a file is removed from {place}",
+                "description": "Fires when a file leaves Drive's own files, a disk or a linked folder: deleted, put in the trash, or moved out; each file of a folder that goes fires",
+                "with": {
+                    "file": "Removed File's Path",
+                    "name": "Removed File's Name",
+                    "place": "Removed File's Place"
+                },
+                "about": {
+                    "file": "Where it was on this computer"
+                }
+            }
+        }
     }
 }

@@ -21,7 +21,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::{WORDS, problem::Result, words::OWN};
 
 /// More than anyone looks through. A search ends there and says so.
-const MOST: usize = 1000;
+pub const MOST: usize = 1000;
 /// It begins once nobody typed for this long: each letter ends the search before.
 const TYPED: Duration = Duration::from_millis(200);
 /// How often what's found is told.
@@ -40,7 +40,7 @@ pub struct Search {
 }
 
 /// What the places are called where files of several are.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Titles {
     /// This one, when there are several.
     pub computer: Option<String>,
@@ -90,7 +90,7 @@ fn plain(text: &str) -> String {
 
 /// Every place is looked through from the top down, so what's nearest to it is first. `tell` is false
 /// once nobody wants to know. Returns whether there's more than it told.
-fn look(all: &Found, search: &Search, mut tell: impl FnMut(Option<FileRow>) -> bool) -> bool {
+pub fn look(all: &Found, search: &Search, mut tell: impl FnMut(Option<FileRow>) -> bool) -> bool {
     let words: Vec<String> = plain(&search.words).split_whitespace().map(String::from).collect();
     if words.is_empty() {
         return false;

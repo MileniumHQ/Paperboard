@@ -1,4 +1,5 @@
 //! The Drive panel: the files of every computer, the same in every window.
+mod blocks;
 mod found;
 mod guard;
 mod guarding;
@@ -10,6 +11,7 @@ mod photos;
 mod problem;
 mod saved;
 mod small;
+mod watch;
 mod window;
 mod words;
 
@@ -26,6 +28,7 @@ use std::{
 use folders::{Brought, Taken, outermost, split};
 use paper::{
     BackupAt, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FilesOffered, FilesPut, ToastVariant, ViewMessage,
+    blocks::Blocks,
     everywhere::{Asked, Asker, Everywhere, News, key, place_of},
     lang::Strings,
     panel::{Event, Panel},
@@ -36,6 +39,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::{
+    blocks::For,
     own::{Own, Ticket},
     photos::AlbumInfo,
     window::{Act, Back, Clip, Dialog, Finding, Liking, Past, Then, Window, place_in, settled},
@@ -50,7 +54,8 @@ struct Drive {
     all: Everywhere<State, Change, Then>,
     windows: HashMap<u64, Window>,
     /// Whoever wants something that isn't done yet, by its ticket.
-    asked: HashMap<Ticket, Asker<Then>>,
+    asked: HashMap<Ticket, For>,
+    blocks: Blocks,
     last_ticket: Ticket,
     /// How many disks were pulled out of each computer, as far as the windows have heard.
     pulled: HashMap<String, u32>,
@@ -78,8 +83,17 @@ async fn run() -> std::io::Result<()> {
         eprintln!("how Drive looked is forgotten: {error}");
         None
     });
-    let mut drive =
-        Drive { panel, own, all, windows: HashMap::new(), asked: HashMap::new(), last_ticket: 0, pulled: HashMap::new(), liking: liking.unwrap_or_default() };
+    let mut drive = Drive {
+        panel,
+        own,
+        all,
+        windows: HashMap::new(),
+        asked: HashMap::new(),
+        blocks: Blocks::default(),
+        last_ticket: 0,
+        pulled: HashMap::new(),
+        liking: liking.unwrap_or_default(),
+    };
     loop {
         tokio::select! {
             event = drive.panel.next() => match event {
@@ -89,11 +103,18 @@ async fn run() -> std::io::Result<()> {
             Some(news) = heard.recv() => {
                 if let Some((ticket, went)) = drive.own.on_news(news) {
                     drive.settle();
-                    if let Some(asker) = drive.asked.remove(&ticket)
-                        && let Some((view, then, said)) = drive.all.did(&drive.panel, asker, went)
-                    {
-                        drive.done(view, then, said);
+                    match drive.asked.remove(&ticket) {
+                        Some(For::Page(asker)) => {
+                            if let Some((view, then, said)) = drive.all.did(&drive.panel, asker, went) {
+                                drive.done(view, then, said);
+                            }
+                        }
+                        Some(For::Flow(reply, answer)) => reply.answer(answer.of(went, &mut drive.own, ticket)),
+                        None => {}
                     }
+                }
+                for (event, values) in std::mem::take(&mut drive.own.happened) {
+                    drive.blocks.happened("", event, &values);
                 }
             }
         }
@@ -135,6 +156,11 @@ impl Drive {
                 self.windows.entry(view).or_insert_with(|| Window { lang, liking: self.liking.clone(), ..Default::default() });
             }
             News::Event(Event::Closed { view }) => drop(self.windows.remove(&view)),
+            News::Event(Event::Blocks(said)) => {
+                if let Some(call) = self.blocks.hear(said, blocks::offer) {
+                    self.answer(call);
+                }
+            }
             News::Event(Event::Said { view, message }) => {
                 if let ViewMessage::Act { on, value } = *message {
                     match on.read() {
@@ -160,6 +186,9 @@ impl Drive {
             self.all.look(&self.panel, *view, looks);
         }
         self.own.hears(&self.panel, self.all.looks());
+        self.own.watch(|place| {
+            ["event.file-added", "event.file-changed", "event.file-removed"].iter().any(|event| self.blocks.heard("", event, &json!({ "place": place })))
+        });
         self.all.own_is(&self.panel, self.own.state());
         for (look, seen) in self.own.seen() {
             self.all.seen_is(&self.panel, look, seen);
@@ -674,9 +703,14 @@ impl Drive {
     }
 
     fn carry_out(&mut self, asker: Asker<Then>, change: Change) {
+        let ticket = self.ticket(For::Page(asker));
+        self.own.apply(change, &self.all.computers()[0].info.id, ticket);
+    }
+
+    fn ticket(&mut self, of: For) -> Ticket {
         self.last_ticket += 1;
-        self.asked.insert(self.last_ticket, asker);
-        self.own.apply(change, &self.all.computers()[0].info.id, self.last_ticket);
+        self.asked.insert(self.last_ticket, of);
+        self.last_ticket
     }
 
     fn undone(&mut self, view: u64, then: Then) {

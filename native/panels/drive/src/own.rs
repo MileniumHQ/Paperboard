@@ -26,6 +26,7 @@ use tokio::{
 
 use crate::{
     WORDS,
+    blocks::Step,
     found::{Found, Here, Titles, searching},
     guard::{self, Guard, GuardNews, guards},
     host,
@@ -35,6 +36,7 @@ use crate::{
     problem::{Problem, Result, problem},
     saved::Saved,
     small::{self, Shape, Small},
+    watch::{Became, Watch},
     words::{
         self, COVER, Change, DRAWN, Effect, FACTS, FILE, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN, OnDisk, PHOTOS, Place, Pulled, RECENT,
         SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, WAS_ZIP, What, ZIP,
@@ -67,10 +69,15 @@ pub enum News {
     /// What the photos add up to, in this language.
     Sum(String, Sum),
     Guard(GuardNews),
-    /// Everything that was in that folder of a backup is to be brought, and these are all.
-    Filled(Ticket, Box<Change>),
+    /// It's known now what has to be done for this, such as all that was in a folder of a backup.
+    Next(Ticket, Box<Change>),
+    /// What became of files in this place.
+    Files(String, Vec<(Became, String)>),
     Tick,
 }
+
+/// What happens here that flows can hear of: an event of Drive's, and its values.
+pub type Happened = (&'static str, Value);
 
 pub enum JobNews {
     Going,
@@ -125,8 +132,8 @@ pub struct Own {
     found: HashMap<String, Looked>,
     /// Those that are here, for lists of files from all of them.
     here: Here,
-    recent: Arc<Kept>,
-    noted: Noted,
+    pub recent: Arc<Kept>,
+    pub noted: Noted,
     /// What the albums are called.
     albums: Arc<Saved<AlbumInfo>>,
     /// It's looking now, and whether it should again right after.
@@ -138,13 +145,17 @@ pub struct Own {
     /// Drive changed something itself, so whoever lists a folder reads it again.
     changed: watch::Sender<()>,
     news: mpsc::UnboundedSender<News>,
-    fetcher: Fetcher,
+    pub fetcher: Fetcher,
     small: Small,
     photos: Photos,
     /// What the photos add up to, in each language that someone looks at them in.
     sums: HashMap<String, (Summing, Option<Sum>)>,
     pub guard: Guard,
-    past: Past,
+    pub past: Past,
+    watches: HashMap<String, Watch>,
+    pub happened: Vec<Happened>,
+    /// Zips that were made for flows.
+    pub given: PathBuf,
     /// Where backups can be kept, and where they are.
     keeps: Vec<BackupPlace>,
     kept_at: BTreeMap<String, String>,
@@ -220,6 +231,21 @@ fn dress(rows: &mut [FileRow], place: &str, marks: &Marks) {
     }
 }
 
+fn file_event(kind: Kind, root: &Path, became: Became, path: &str) -> Happened {
+    let event = match became {
+        Became::Added => "file-added",
+        Became::Changed => "file-changed",
+        Became::Removed => "file-removed",
+    };
+    let full = path.split('/').fold(root.to_path_buf(), |full, part| full.join(part));
+    let mut values = json!({ "file": shown(&full), "name": split(path).1, "place": shown(root) });
+    // One that's still among Drive's own files can be used by the other blocks
+    if kind == Kind::Own && became != Became::Removed {
+        values["item"] = path.into();
+    }
+    (event, values)
+}
+
 fn name_of(root: &Path) -> String {
     root.file_name().map_or_else(|| shown(root), |name| name.to_string_lossy().into_owned())
 }
@@ -266,6 +292,9 @@ impl Own {
             small: Small::new(data.join("small")),
             guard: Guard::new(Saved::new(data.join("protected.json")), panel.backups(), guard_news),
             past: Past::new(data.join("was"), panel.backups())?,
+            watches: HashMap::new(),
+            happened: Vec::new(),
+            given: data.join("given"),
             keeps: Vec::new(),
             kept_at: BTreeMap::new(),
         };
@@ -454,7 +483,7 @@ impl Own {
         }
     }
 
-    fn place(&self, id: &str) -> Result<Arc<Folder>> {
+    pub fn place(&self, id: &str) -> Result<Arc<Folder>> {
         let found = self.found.get(id).and_then(|found| found.folder.clone());
         if let Some(folder) = found {
             return Ok(folder);
@@ -635,6 +664,55 @@ impl Own {
         }
     }
 
+    /// Does what a flow wants, or has done it. `News` says how it went, as for a page.
+    pub fn take(&mut self, step: Step, lang: String, own: &str, ticket: Ticket) {
+        match step {
+            Step::To(to) => self.apply(Change { lang, to }, own, ticket),
+            Step::Done(value) => self.did(ticket, Ok(value)),
+        }
+    }
+
+    /// Finds out what has to be done first.
+    pub fn after(&self, find: impl Future<Output = Result<Step, Why>> + Send + 'static, lang: String, ticket: Ticket) {
+        let news = self.news.clone();
+        tokio::spawn(async move {
+            // quiet: the panel is ending
+            let _ = news.send(match find.await {
+                Ok(Step::To(to)) => News::Next(ticket, Box::new(Change { lang, to })),
+                Ok(Step::Done(value)) => News::Did(ticket, Ok(value)),
+                Err(why) => News::Did(ticket, Err(why)),
+            });
+        });
+    }
+
+    pub fn back_up_now(&mut self, id: String, lang: String, ticket: Ticket) {
+        if let Err(why) = self.guard.back_up(id, lang.clone(), ticket) {
+            self.did(ticket, Err(why.say(&lang)));
+        }
+    }
+
+    /// Why this brought nothing. Whoever asks says so, and it isn't among what's on its way anymore.
+    pub fn failed(&mut self, ticket: Ticket) -> Option<Why> {
+        let at = self.jobs.iter().position(|own| own.ticket == ticket)?;
+        self.jobs.remove(at).shown.failed
+    }
+
+    /// Watches the places that flows want to hear of, by where they are.
+    pub fn watch(&mut self, is_heard: impl Fn(&str) -> bool) {
+        let here = |own: &Spot| self.found.get(&own.id).is_some_and(|found| found.folder.is_some());
+        let wanted: HashMap<_, _> = self.spots().into_iter().filter(|own| here(own) && is_heard(&shown(&own.root))).map(|own| (own.id, own.root)).collect();
+        self.watches.retain(|id, _| wanted.contains_key(id));
+        for (id, root) in wanted {
+            let (news, place) = (self.news.clone(), id.clone());
+            self.watches.entry(id).or_insert_with(|| {
+                Watch::new(root, self.home.clone(), move |all| {
+                    // quiet: the panel is ending
+                    let _ = news.send(News::Files(place.clone(), all));
+                })
+            });
+        }
+    }
+
     fn did(&self, ticket: Ticket, went: Result<Value, Why>) {
         // quiet: the panel is ending
         let _ = self.news.send(News::Did(ticket, went));
@@ -797,7 +875,7 @@ impl Own {
                         Ok(paths) if paths.is_empty() => News::Did(ticket, Err(problem("nothingThen").say(&asked))),
                         Ok(paths) => {
                             let what = What::Was { at, folder: was_in, paths };
-                            News::Filled(ticket, Box::new(Change { lang: asked, to: To::Bring { place, folder, what, taken } }))
+                            News::Next(ticket, Box::new(Change { lang: asked, to: To::Bring { place, folder, what, taken } }))
                         }
                         Err(why) => News::Did(ticket, Err(why)),
                     });
@@ -962,6 +1040,14 @@ impl Own {
                 return Some((ticket, went.map(|()| Value::Null)));
             }
             News::Looked(found, disks) => {
+                // Those that are there when Drive starts weren't plugged in just now
+                if !self.found.is_empty() {
+                    let event = |id, disk: &Disk| (id, json!({ "name": disk.name, "folder": shown(&disk.root) }));
+                    let only_in =
+                        |all: &[Disk], other: &[Disk]| -> Vec<Disk> { all.iter().filter(|disk| !other.iter().any(|own| own.id == disk.id)).cloned().collect() };
+                    self.happened.extend(only_in(&self.disks, &disks).iter().map(|disk| event("disk-unplugged", disk)));
+                    self.happened.extend(only_in(&disks, &self.disks).iter().map(|disk| event("disk-plugged-in", disk)));
+                }
                 for gone in self.disks.iter().filter(|disk| !disks.iter().any(|now| now.id == disk.id)) {
                     if !self.leaving.remove(&gone.id) {
                         self.pulled = Pulled { count: self.pulled.count + 1, name: gone.name.clone() };
@@ -988,7 +1074,12 @@ impl Own {
                 }
             }
             News::Guard(news) => return self.guard.on_news(news),
-            News::Filled(ticket, change) => self.apply(*change, "", ticket),
+            News::Next(ticket, change) => self.apply(*change, "", ticket),
+            News::Files(place, all) => {
+                if let Some(Spot { kind, root, .. }) = self.spots().into_iter().find(|own| own.id == place) {
+                    self.happened.extend(all.into_iter().map(|(became, path)| file_event(kind, &root, became, &path)));
+                }
+            }
             News::Tick => self.look(),
         }
         None

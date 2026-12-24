@@ -285,7 +285,6 @@
         "guardedAlready": "Ce dossier est déjà sauvegardé.",
         "stillGuarded": "Ce dossier est encore sauvegardé. Arrêtez d’abord sa sauvegarde.",
         "albumDeleted": "« {name} » a été supprimé.",
-        "goneNow": "« {name} » n’est plus là.",
         "emptyNow": "« {name} » est vide; il n’a donc pas été sauvegardé.",
         "notPruned": "Il a été sauvegardé, mais les anciennes sauvegardes n’ont pas été supprimées : {error}",
         "nothingThen": "Il n’y a rien à restaurer ici.",
@@ -299,6 +298,287 @@
         "notEjectable": "Ce n’est pas un disque que cet ordinateur peut éjecter.",
         "noEjecting": "Cet ordinateur n’a pas d’outil pour éjecter des disques.",
         "keptUnreadable": "Impossible de lire {file} : {error}",
-        "placesUnreadable": "Les dossiers liés ne peuvent pas être lus : {error}"
+        "placesUnreadable": "Les dossiers liés ne peuvent pas être lus : {error}",
+        "noLocation": "Choisissez d’abord où vont les sauvegardes.",
+        "backupHours": "Les sauvegardes ont lieu toutes les {hours} heures.",
+        "keepRange": "Conservez de 1 à {max} sauvegardes.",
+        "tooMuchText": "« {name} » dépasse {size} Mo, soit plus de texte qu’un bloc n’en lit.",
+        "notText": "« {name} » n’est pas un fichier texte.",
+        "locationUnreadable": "{location} ne peut pas être lu pour l’instant : {error}",
+        "notBackedUp": "« {name} » n’est pas sauvegardé.",
+        "notPlace": "« {name} » n’est pas un emplacement de Drive.",
+        "notPaired": "Cet ordinateur n’est pas jumelé à celui-ci.",
+        "foundTooMany": "Plus de {max} fichiers et dossiers ont ces mots dans leur nom. Cherchez avec plus de mots, ou dans un seul dossier.",
+        "notInBackedUp": "« {name} » n’est pas dans un dossier sauvegardé.",
+        "noBackupsYet": "« {name} » n’a pas encore de sauvegardes.",
+        "noBackupThen": "« {name} » n’a aucune sauvegarde de cette date.",
+        "itemNotInTrash": "« {name} » n’est pas dans la corbeille.",
+        "folderNotLinked": "« {name} » n’est pas lié.",
+        "noDiskAt": "Aucun disque n’est branché à « {folder} »."
+    },
+    "blocks": {
+        "categories": {
+            "drive": "Drive"
+        },
+        "names": {
+            "computer": "Ordinateur",
+            "file": "Fichier",
+            "folder": "Dossier",
+            "hours": "Heures",
+            "item": "Élément",
+            "keep": "Conserver",
+            "modified": "Dernière modification",
+            "name": "Nom",
+            "parent": "Dossier parent",
+            "path": "Chemin",
+            "place": "Emplacement",
+            "size": "Taille (octets)",
+            "text": "Texte",
+            "time": "Heure",
+            "words": "Mots"
+        },
+        "choices": {},
+        "type": {
+            "item": {
+                "name": "Élément de Drive",
+                "description": "Un fichier ou un dossier du lecteur, par son chemin depuis la racine du lecteur, comme Photos/plage.jpg",
+                "with": {
+                    "folder": "Est un dossier"
+                },
+                "about": {
+                    "size": "La taille d’un fichier en octets; 0 pour un dossier",
+                    "parent": "Le dossier où il se trouve; vide à la racine du lecteur"
+                }
+            },
+            "place": {
+                "name": "Emplacement",
+                "description": "Un emplacement qu’affiche Drive, par son dossier sur cet ordinateur : les fichiers propres à Drive, un disque branché ou un dossier lié"
+            },
+            "computer": {
+                "name": "Ordinateur",
+                "description": "L’un des ordinateurs jumelés à celui-ci, ou celui-ci"
+            }
+        },
+        "command": {
+            "create-folder": {
+                "name": "Créer un dossier",
+                "text": "Créer un dossier nommé {name} dans {folder}",
+                "description": "Crée un dossier; laissez vide le dossier où il va pour la racine du lecteur"
+            },
+            "copy": {
+                "name": "Copier l’élément",
+                "text": "Copier {item} de {computer} dans le dossier {folder}",
+                "description": "Copie un fichier ou un dossier dans un dossier, depuis le lecteur de cet ordinateur ou d’un autre; s’il y en a un du même nom, il est conservé et la copie est numérotée",
+                "gives": "Élément copié",
+                "about": {
+                    "computer": "À qui appartient le lecteur où il se trouve; celui de cet ordinateur si omis"
+                }
+            },
+            "restore": {
+                "name": "Restaurer depuis une sauvegarde",
+                "text": "Restaurer {item} tel qu’il était à {time}",
+                "description": "Remet un fichier ou un dossier d’un dossier sauvegardé tel que le tenait sa sauvegarde la plus récente à cette heure, et met à la corbeille ce qui s’y trouve maintenant; la sauvegarde la plus récente quand l’heure est 0 ou omise"
+            },
+            "rename": {
+                "name": "Renommer l’élément",
+                "text": "Renommer {item} en {name}",
+                "description": "Donne un nouveau nom à un fichier ou à un dossier, dans le dossier où il se trouve",
+                "with": {
+                    "name": "Nouveau nom"
+                }
+            },
+            "move": {
+                "name": "Déplacer l’élément",
+                "text": "Déplacer {item} dans le dossier {folder}",
+                "description": "Déplace un fichier ou un dossier dans un autre dossier; laissez le dossier vide pour la racine du lecteur"
+            },
+            "delete": {
+                "name": "Mettre à la corbeille",
+                "text": "Mettre {item} à la corbeille",
+                "description": "Met un fichier ou un dossier à la corbeille, où il reste 30 jours"
+            },
+            "star": {
+                "name": "Ajouter l’élément aux favoris",
+                "text": "Ajouter {item} aux favoris",
+                "description": "Ajoute un fichier ou un dossier aux favoris, pour qu’il s’affiche dans Favoris"
+            },
+            "unstar": {
+                "name": "Retirer des favoris",
+                "text": "Retirer {item} des favoris",
+                "description": "Retire un fichier ou un dossier des favoris"
+            },
+            "put-back": {
+                "name": "Remettre depuis la corbeille",
+                "text": "Remettre {item} depuis la corbeille",
+                "description": "Remet un fichier ou un dossier supprimé là où il était; le plus récent, si la corbeille en contient plusieurs de cet endroit"
+            },
+            "delete-immediately": {
+                "name": "Supprimer immédiatement",
+                "text": "Supprimer {item} immédiatement",
+                "description": "Supprime définitivement quelque chose de la corbeille; le plus récent, si la corbeille en contient plusieurs de cet endroit"
+            },
+            "empty-trash": {
+                "name": "Vider la corbeille",
+                "description": "Supprime définitivement tout ce qui se trouve dans la corbeille du lecteur"
+            },
+            "protect-folder": {
+                "name": "Sauvegarder un dossier",
+                "text": "Sauvegarder le dossier {folder} toutes les {hours} heures, en conservant {keep} sauvegardes",
+                "description": "Sauvegarde un dossier toutes les tant d’heures (1, 3, 6, 12, 24 ou 168) et conserve les sauvegardes les plus récentes; laissez le dossier vide pour tout le lecteur"
+            },
+            "unprotect-folder": {
+                "name": "Arrêter la sauvegarde d’un dossier",
+                "text": "Arrêter la sauvegarde du dossier {folder}",
+                "description": "Ne fait plus de sauvegardes d’un dossier; celles qui existent sont conservées"
+            },
+            "change-backup-schedule": {
+                "name": "Modifier l’horaire de sauvegarde",
+                "text": "Sauvegarder plutôt le dossier {folder} toutes les {hours} heures, en conservant {keep} sauvegardes",
+                "description": "Sauvegarde un dossier déjà sauvegardé selon un horaire toutes les tant d’heures (1, 3, 6, 12, 24 ou 168) et conserve ce nombre de sauvegardes parmi les plus récentes"
+            },
+            "back-up-now": {
+                "name": "Sauvegarder un dossier maintenant",
+                "text": "Sauvegarder le dossier {folder} maintenant",
+                "description": "Fait maintenant une sauvegarde d’un dossier sauvegardé selon un horaire"
+            },
+            "link-folder": {
+                "name": "Lier un dossier",
+                "text": "Lier le dossier {folder} à Drive",
+                "description": "Affiche dans la barre latérale de Drive un dossier de cet ordinateur, par son chemin complet; ses fichiers restent où ils sont"
+            },
+            "unlink-folder": {
+                "name": "Délier un dossier",
+                "text": "Délier le dossier {folder} de Drive",
+                "description": "Cesse d’afficher dans Drive un dossier lié, par son chemin complet; ses fichiers restent où ils sont"
+            },
+            "eject-disk": {
+                "name": "Éjecter le disque",
+                "text": "Éjecter le disque à {folder}",
+                "description": "Libère un disque pour qu’il puisse être retiré, par le dossier où se trouvent ses fichiers, tel que le fournit Quand un disque est branché"
+            },
+            "write-text-file": {
+                "name": "Écrire un fichier texte",
+                "text": "Écrire {text} dans le fichier {file}",
+                "description": "Écrit du texte dans un fichier, en remplaçant son contenu, et crée les dossiers de son chemin"
+            },
+            "save-file": {
+                "name": "Enregistrer le fichier",
+                "text": "Enregistrer {file} sous {path}",
+                "description": "Enregistre un fichier fourni par un autre bloc, comme l’exportation d’un monde, en remplaçant ce qui s’y trouvait, et crée les dossiers de son chemin",
+                "about": {
+                    "path": "Où il va, avec son nom; la racine du lecteur, sous le nom propre du fichier, si omis"
+                }
+            }
+        },
+        "value": {
+            "files-in-folder": {
+                "name": "Fichiers du dossier",
+                "text": "Fichiers du dossier {folder}",
+                "description": "Les fichiers et les dossiers d’un dossier du lecteur, les dossiers d’abord; laissez le dossier vide pour la racine du lecteur"
+            },
+            "find-files": {
+                "name": "Trouver des fichiers",
+                "text": "Fichiers nommés {words} dans le dossier {folder}",
+                "description": "Les fichiers et les dossiers dont le nom contient ces mots, dans un dossier et tout ce qu’il contient; laissez le dossier vide pour tout le lecteur"
+            },
+            "backed-up-folders": {
+                "name": "Dossiers sauvegardés",
+                "description": "Les dossiers du lecteur sauvegardés selon un horaire"
+            },
+            "starred-items": {
+                "name": "Éléments favoris",
+                "description": "Les fichiers et les dossiers favoris du lecteur, le dernier ajouté d’abord"
+            },
+            "recent-files": {
+                "name": "Fichiers récents",
+                "description": "Les fichiers du lecteur ouverts ou ajoutés récemment, le dernier d’abord"
+            },
+            "trash": {
+                "name": "Éléments de la corbeille",
+                "description": "Ce qui se trouve dans la corbeille du lecteur, selon l’endroit où chacun était, le dernier supprimé d’abord"
+            },
+            "zip": {
+                "name": "Zip d’un élément",
+                "text": "Zip de {item}",
+                "description": "Un fichier ou un dossier du lecteur compressé dans un zip, à remettre à un autre bloc ou à enregistrer"
+            },
+            "file": {
+                "name": "Fichier",
+                "text": "Fichier {file}",
+                "description": "Un fichier du lecteur, à remettre à un autre bloc : une image pour l’icône d’un serveur ou un monde à importer"
+            },
+            "text-of-file": {
+                "name": "Texte d’un fichier",
+                "text": "Texte du fichier {file}",
+                "description": "Ce que dit un fichier texte du lecteur"
+            }
+        },
+        "event": {
+            "disk-plugged-in": {
+                "name": "Quand un disque est branché",
+                "description": "Se déclenche quand un disque est branché à cet ordinateur, comme une clé USB ou une carte SD",
+                "with": {
+                    "name": "Nom du disque branché",
+                    "folder": "Dossier du disque branché"
+                },
+                "about": {
+                    "folder": "L’endroit où se trouvent ses fichiers sur cet ordinateur"
+                }
+            },
+            "disk-unplugged": {
+                "name": "Quand un disque est débranché",
+                "description": "Se déclenche quand un disque quitte cet ordinateur, éjecté ou retiré",
+                "with": {
+                    "name": "Nom du disque débranché",
+                    "folder": "Dossier du disque débranché"
+                },
+                "about": {
+                    "folder": "L’endroit où se trouvaient ses fichiers sur cet ordinateur"
+                }
+            },
+            "file-added": {
+                "name": "Quand un fichier est ajouté",
+                "text": "Quand un fichier est ajouté à {place}",
+                "description": "Se déclenche quand un fichier est ajouté aux fichiers propres à Drive, à un disque ou à un dossier lié : enregistré, copié ou déplacé là, une fois complet; se déclenche pour chaque fichier d’un dossier déplacé",
+                "with": {
+                    "file": "Chemin du fichier ajouté",
+                    "name": "Nom du fichier ajouté",
+                    "place": "Emplacement du fichier ajouté",
+                    "item": "Élément Drive ajouté"
+                },
+                "about": {
+                    "file": "Où il se trouve sur cet ordinateur",
+                    "item": "Le fichier, quand il fait partie des fichiers propres à Drive"
+                }
+            },
+            "file-changed": {
+                "name": "Quand un fichier change",
+                "text": "Quand un fichier change dans {place}",
+                "description": "Se déclenche quand un fichier des fichiers propres à Drive, d’un disque ou d’un dossier lié est enregistré de nouveau",
+                "with": {
+                    "file": "Chemin du fichier modifié",
+                    "name": "Nom du fichier modifié",
+                    "place": "Emplacement du fichier modifié",
+                    "item": "Élément Drive modifié"
+                },
+                "about": {
+                    "file": "Où il se trouve sur cet ordinateur",
+                    "item": "Le fichier, quand il fait partie des fichiers propres à Drive"
+                }
+            },
+            "file-removed": {
+                "name": "Quand un fichier est retiré",
+                "text": "Quand un fichier est retiré de {place}",
+                "description": "Se déclenche quand un fichier quitte les fichiers propres à Drive, un disque ou un dossier lié : supprimé, mis à la corbeille ou déplacé ailleurs; se déclenche pour chaque fichier d’un dossier qui part",
+                "with": {
+                    "file": "Chemin du fichier retiré",
+                    "name": "Nom du fichier retiré",
+                    "place": "Emplacement du fichier retiré"
+                },
+                "about": {
+                    "file": "Où il se trouvait sur cet ordinateur"
+                }
+            }
+        }
     }
 }

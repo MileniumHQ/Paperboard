@@ -71,6 +71,8 @@ pub struct Guard {
     going: Option<(Backing, JoinHandle<()>)>,
     /// Those that someone wants a backup of now.
     asked: VecDeque<String>,
+    /// Whoever waits until there's one of this folder, and their language.
+    waiting: Vec<(String, Ticket, String)>,
     /// When each last ended, for when that can't be saved.
     ended: HashMap<String, u64>,
     looked: Looked<Look>,
@@ -123,6 +125,7 @@ impl Guard {
             news,
             going: None,
             asked: VecDeque::new(),
+            waiting: Vec::new(),
             ended: HashMap::new(),
             looked: Looked::default(),
             places: Vec::new(),
@@ -185,11 +188,13 @@ impl Guard {
         }
         // quiet: the windows say that they can't be read
         let Ok(all) = self.all() else { return };
-        let asked = std::iter::from_fn(|| self.asked.pop_front()).find_map(|id| all.iter().find(|own| own.id == id));
+        // One whose disk isn't here waits for it
+        let asked = self.asked.iter().find_map(|id| all.iter().find(|own| own.id == *id).and_then(|own| Some((own, here(own)?))));
         let (now, by_hand) = (now(), asked.is_some());
         let rests = |own: &Guarded| self.ended.get(&own.id).is_some_and(|ended| (*ended..ended + AGAIN.min(HOUR)).contains(&now) && own.next <= *ended);
         let due = || all.iter().filter(|own| own.is_due(now) && !rests(own)).find_map(|own| Some((own, here(own)?)));
-        let Some((own, here)) = asked.and_then(|own| Some((own, here(own)?))).or_else(due) else { return };
+        let Some((own, here)) = asked.or_else(due) else { return };
+        self.asked.retain(|id| *id != own.id);
         let (own, backups, news, at) = (own.clone(), self.backups.clone(), self.news.clone(), self.kept_at(&own.id).cloned());
         let backing = Backing { id: own.id.clone(), percent: None };
         let mut shown = backing.clone();
@@ -216,6 +221,14 @@ impl Guard {
             task.abort();
         }
         self.asked.retain(|own| own != id);
+        self.tell_waiting(id, |lang| Err(folders::problem("stopped").say(lang)));
+    }
+
+    fn tell_waiting(&mut self, id: &str, how: impl Fn(&str) -> Result<Value, Why>) {
+        for (_, ticket, lang) in self.waiting.extract_if(.., |own| own.0 == id) {
+            // quiet: the panel is ending
+            let _ = self.news.send(News::Did(ticket, how(&lang)));
+        }
     }
 
     // What's asked for
@@ -242,30 +255,45 @@ impl Guard {
         Ok(())
     }
 
+    /// The one that's of just this folder, and is still backed up.
+    pub fn of(&self, place: &str, path: &str) -> Result<Option<Guarded>> {
+        Ok(self.all()?.into_iter().find(|own| !own.stopped && (own.place.as_str(), own.path.as_str()) == (place, path)))
+    }
+
+    /// Makes a backup of this one now, or waits for the one that's being made. `News` says when it's there.
+    pub fn back_up(&mut self, id: String, lang: String, ticket: Ticket) -> Result<()> {
+        self.ask(&id, lang.clone())?;
+        self.waiting.push((id, ticket, lang));
+        Ok(())
+    }
+
+    fn ask(&mut self, id: &str, lang: String) -> Result<()> {
+        self.set(id, |own| own.lang = lang)?;
+        if !self.asked.iter().any(|own| own == id) && self.backing().is_none_or(|own| own.id != id) {
+            self.asked.push_back(id.into());
+        }
+        Ok(())
+    }
+
+    /// How often it's backed up, and how many are kept.
+    pub fn schedule(&self, id: &str, every_hours: u32, keep: u32, lang: String) -> Result<()> {
+        check(every_hours, keep)?;
+        self.set(id, |own| {
+            // One that failed is tried again when it would have been
+            if let Some(Last { at, error: None, .. }) = own.last {
+                own.next = at + u64::from(every_hours) * HOUR;
+            }
+            (own.every_hours, own.keep, own.lang) = (every_hours, keep, lang);
+        })
+    }
+
     /// Changes one. `News` answers.
     pub fn change(&mut self, id: String, what: Guarding, lang: String, ticket: Ticket) -> Result<()> {
         let (own, backups) = (self.find(&id)?, self.backups.clone());
         match what {
-            Guarding::Every(hours) => {
-                check(hours, own.keep)?;
-                self.set(&id, |own| {
-                    // One that failed is tried again when it would have been
-                    if let Some(Last { at, error: None, .. }) = own.last {
-                        own.next = at + u64::from(hours) * HOUR;
-                    }
-                    (own.every_hours, own.lang) = (hours, lang);
-                })?;
-            }
-            Guarding::Keep(keep) => {
-                check(own.every_hours, keep)?;
-                self.set(&id, |own| (own.keep, own.lang) = (keep, lang))?;
-            }
-            Guarding::Now => {
-                self.set(&id, |own| own.lang = lang)?;
-                if !self.asked.contains(&id) && self.backing().is_none_or(|own| own.id != id) {
-                    self.asked.push_back(id);
-                }
-            }
+            Guarding::Every(hours) => self.schedule(&id, hours, own.keep, lang)?,
+            Guarding::Keep(keep) => self.schedule(&id, own.every_hours, keep, lang)?,
+            Guarding::Now => self.ask(&id, lang)?,
             Guarding::At(place) => {
                 self.with(ticket, id.clone(), async move { backups.keep_at(Some(id), place, &lang).await.map(|()| false).map_err(|no| no.why) });
                 return Ok(());
@@ -353,6 +381,7 @@ impl Guard {
             GuardNews::Ended { id, went } => {
                 // One that was stopped just before isn't it
                 self.going.take_if(|(own, _)| own.id == id)?;
+                self.tell_waiting(&id, |_| went.clone().map(|_| Value::Null));
                 let (now, at) = (now(), self.kept_at(&id).cloned());
                 self.ended.insert(id.clone(), now);
                 let saved = self.set(&id, |own| {
@@ -414,7 +443,10 @@ impl Finds<'_> {
 }
 
 fn check(every_hours: u32, keep: u32) -> Result<()> {
-    if HOURS.contains(&every_hours) && (1..=MOST).contains(&keep) { Ok(()) } else { Err(Problem::gone()) }
+    if !HOURS.contains(&every_hours) {
+        return Err(problem("backupHours").with("hours", HOURS.map(|hours| hours.to_string()).join(", ")));
+    }
+    if (1..=MOST).contains(&keep) { Ok(()) } else { Err(problem("keepRange").with("max", MOST)) }
 }
 
 async fn has_none(backups: &Backups, own: &Guarded, lang: &str) -> bool {
@@ -427,7 +459,7 @@ async fn back_up(backups: &Backups, own: &Guarded, here: Here, by_hand: bool, at
     let say = |why: Problem| why.say(&own.lang);
     let (path, name) = (own.path.clone(), here.name.clone());
     let folder = spawn_blocking(move || {
-        let folder = here.place.at(&path).ok().filter(|folder| folder.is_dir()).ok_or_else(|| problem("goneNow").of(&here.name))?;
+        let folder = here.place.at(&path).ok().filter(|folder| folder.is_dir()).ok_or_else(|| Problem::gone().of(&here.name))?;
         // A disk that isn't there can leave an empty folder, and backups of that would push out the good ones
         let is_empty = std::fs::read_dir(&folder)?.all(|entry| entry.is_ok_and(|entry| entry.file_name() == TRASH));
         if is_empty { Err(problem("emptyNow").of(&here.name)) } else { Ok(folder) }

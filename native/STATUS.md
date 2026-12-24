@@ -106,8 +106,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
 - **Secrets for panels**: kept by the daemon, in v0.5's file.
 - **Blocks, underneath**: a panel says what flows and agents can do with it, in any language that can read and write JSON, and
-  Paperboard checks what it's given. The Terminal and Bot Creator have theirs, with v0.5's names, so that saved flows
-  can go on. Nothing uses them yet but the tests.
+  Paperboard checks what it's given. The Terminal, Bot Creator and Drive have theirs, with v0.5's names, so that saved flows
+  can go on. Drive tells flows of disks and files that come and go. Nothing uses them yet but the tests.
 - **Bots, underneath**: bots for Discord, Telegram and Slack log in, come back after a dropped connection or a restart, have
   their slash commands, and do all that v0.5's blocks did with them. v0.5's bots and tokens are used as they are. Only
   tried with stand-ins for the three, never with a real token.
@@ -127,8 +127,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.
 - **Looking at files in the app**: text that's being edited is lost when the window closes, and has no search. No colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
-- **Drive**: missing are finding people, pets and things in photos, disks on macOS and Windows, widgets
-  and Blocks bindings. Emptying the trash is offered when it's empty too. Closing the app during a transfer
+- **Drive**: missing are finding people, pets and things in photos, disks on macOS and Windows, and widgets. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Those can't be got yet, nor can any
   be updated or removed. Zip files, which Windows gets, were only tried in tests.

@@ -318,6 +318,9 @@ a panel or a user of blocks can be in any language.
   says that it stopped, so nobody waits forever.
 - **A file is where it is.** A `BlockFile` names a path and a computer. It's fetched, by the panel's own line to
   itself there, only when a block reads it. A flow that passes a file along copies nothing.
+  What's made for a block, such as a zip, is kept for a day.
+- **Nobody listens, nothing runs.** A panel asks `Blocks::heard` whether anyone wants an event with these values. Drive
+  watches only the places that a flow named.
 - **A secret is marked, not hidden**: `{"secret": "…"}`. Whoever shows, logs or saves values leaves it out.
 - **Names stay.** Flows from v0.5 name blocks by panel, project, kind and ID, with the keys of inputs and
   fields, so these never change. Names for people are in `lang` under `blocks`.

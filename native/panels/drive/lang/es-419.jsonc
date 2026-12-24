@@ -285,7 +285,6 @@
         "guardedAlready": "Esa carpeta ya tiene copias de seguridad.",
         "stillGuarded": "Aún se hacen copias de seguridad de esa carpeta. Primero deja de hacerlas.",
         "albumDeleted": "“{name}” se eliminó.",
-        "goneNow": "“{name}” ya no está ahí.",
         "emptyNow": "“{name}” está vacía, así que no se hizo copia de seguridad.",
         "notPruned": "Se hizo la copia de seguridad, pero no se quitaron las más antiguas: {error}",
         "nothingThen": "No hay nada que restaurar aquí.",
@@ -299,6 +298,288 @@
         "notEjectable": "No es un disco que esta computadora pueda expulsar.",
         "noEjecting": "Esta computadora no tiene una herramienta para expulsar discos.",
         "keptUnreadable": "No se puede leer {file}: {error}",
-        "placesUnreadable": "No se pueden leer las carpetas enlazadas: {error}"
+        "placesUnreadable": "No se pueden leer las carpetas enlazadas: {error}",
+        "noLocation": "Primero elige adónde van las copias de seguridad.",
+        "backupHours": "Las copias de seguridad se hacen cada {hours} horas.",
+        "keepRange": "Conserva de 1 a {max} copias de seguridad.",
+        "tooMuchText": "“{name}” supera los {size} MB, más texto del que lee un bloque.",
+        "notText": "“{name}” no es un archivo de texto.",
+        "locationUnreadable": "No se puede leer {location} ahora mismo: {error}",
+        "notBackedUp": "No se hacen copias de seguridad de “{name}”.",
+        "notPlace": "“{name}” no es un lugar de Drive.",
+        "notPaired": "Esa computadora no está vinculada con esta.",
+        "foundTooMany": "Más de {max} archivos y carpetas tienen estas palabras en su nombre. Busca con más palabras, o dentro de una carpeta.",
+        "notInBackedUp": "“{name}” no está en una carpeta con copias de seguridad.",
+        "noBackupsYet": "“{name}” aún no tiene copias de seguridad.",
+        "noBackupThen": "“{name}” no tiene ninguna copia de seguridad de entonces.",
+        "itemNotInTrash": "“{name}” no está en la papelera.",
+        "folderNotLinked": "“{name}” no está enlazada.",
+        "noDiskAt": "No hay ningún disco conectado en “{folder}”."
+    },
+    "blocks": {
+        "categories": {
+            "drive": "Drive"
+        },
+        "names": {
+            "computer": "Computadora",
+            "file": "Archivo",
+            "folder": "Carpeta",
+            "hours": "Horas",
+            "item": "Elemento",
+            "keep": "Conservar",
+            "modified": "Última modificación",
+            "name": "Nombre",
+            "parent": "Carpeta superior",
+            "path": "Ruta",
+            "place": "Lugar",
+            "size": "Tamaño (bytes)",
+            "text": "Texto",
+            "time": "Hora",
+            "words": "Palabras"
+        },
+        "choices": {},
+        "type": {
+            "item": {
+                "name": "Elemento de Drive",
+                "description": "Un archivo o carpeta de la unidad, por su ruta desde la raíz de la unidad, como Fotos/playa.jpg",
+                "with": {
+                    "folder": "Es carpeta"
+                },
+                "about": {
+                    "size": "El tamaño de un archivo en bytes; 0 para una carpeta",
+                    "parent": "La carpeta en la que está; vacío en la raíz de la unidad"
+                }
+            },
+            "place": {
+                "name": "Lugar",
+                "description": "Un lugar que muestra Drive, por su carpeta en esta computadora: los archivos propios de Drive, un disco conectado o una carpeta enlazada"
+            },
+            "computer": {
+                "name": "Computadora",
+                "description": "Una de las computadoras vinculadas con esta, o esta misma"
+            }
+        },
+        "command": {
+            "create-folder": {
+                "name": "Crear carpeta",
+                "text": "Crear una carpeta llamada {name} en {folder}",
+                "description": "Crea una carpeta; deja vacía la carpeta donde va para la raíz de la unidad"
+            },
+            "copy": {
+                "name": "Copiar elemento",
+                "text": "Copiar {item} de {computer} a la carpeta {folder}",
+                "description": "Copia un archivo o carpeta a una carpeta, desde la unidad de esta computadora o de otra; si hay uno con el mismo nombre, se conserva y la copia se numera",
+                "gives": "Elemento copiado",
+                "about": {
+                    "computer": "De quién es la unidad en que está; la de esta computadora si se omite"
+                }
+            },
+            "restore": {
+                "name": "Restaurar desde una copia de seguridad",
+                "text": "Restaurar {item} como estaba a las {time}",
+                "description": "Devuelve un archivo o carpeta de una carpeta con copia de seguridad a como lo tenía su copia más reciente en esa hora, y mueve a la papelera lo que hay ahora; la copia más reciente cuando la hora es 0 o se omite"
+            },
+            "rename": {
+                "name": "Renombrar elemento",
+                "text": "Renombrar {item} a {name}",
+                "description": "Le da un nombre nuevo a un archivo o carpeta, en la carpeta donde está",
+                "with": {
+                    "name": "Nombre nuevo"
+                }
+            },
+            "move": {
+                "name": "Mover elemento",
+                "text": "Mover {item} a la carpeta {folder}",
+                "description": "Mueve un archivo o carpeta a otra carpeta; deja la carpeta vacía para la raíz de la unidad"
+            },
+            "delete": {
+                "name": "Mover a la papelera",
+                "text": "Mover {item} a la papelera",
+                "description": "Mueve un archivo o carpeta a la papelera, donde se queda 30 días"
+            },
+            "star": {
+                "name": "Destacar elemento",
+                "text": "Destacar {item}",
+                "description": "Le pone una estrella a un archivo o carpeta, para que aparezca en Destacados"
+            },
+            "unstar": {
+                "name": "Quitar destacado",
+                "text": "Quitar el destacado de {item}",
+                "description": "Le quita la estrella a un archivo o carpeta"
+            },
+            "put-back": {
+                "name": "Volver a colocar desde la papelera",
+                "text": "Volver a colocar {item} desde la papelera",
+                "description": "Devuelve un archivo o carpeta eliminado a donde estaba; el más reciente, si la papelera tiene varios de ahí"
+            },
+            "delete-immediately": {
+                "name": "Eliminar de inmediato",
+                "text": "Eliminar {item} de inmediato",
+                "description": "Elimina definitivamente algo de la papelera; lo más reciente, si la papelera tiene varios de ahí"
+            },
+            "empty-trash": {
+                "name": "Vaciar papelera",
+                "text": "Vaciar la papelera",
+                "description": "Elimina definitivamente todo lo que hay en la papelera de la unidad"
+            },
+            "protect-folder": {
+                "name": "Hacer copia de seguridad de una carpeta",
+                "text": "Hacer copia de seguridad de la carpeta {folder} cada {hours} horas, conservando {keep} copias",
+                "description": "Hace una copia de seguridad de una carpeta cada cierta cantidad de horas (1, 3, 6, 12, 24 o 168) y conserva las más recientes; deja la carpeta vacía para toda la unidad"
+            },
+            "unprotect-folder": {
+                "name": "Dejar de hacer copias de seguridad de una carpeta",
+                "text": "Dejar de hacer copias de seguridad de la carpeta {folder}",
+                "description": "No hace más copias de seguridad de una carpeta; las que tiene se conservan"
+            },
+            "change-backup-schedule": {
+                "name": "Cambiar programación de copias de seguridad",
+                "text": "Hacer copia de seguridad de la carpeta {folder} cada {hours} horas en su lugar, conservando {keep} copias",
+                "description": "Hace la copia de seguridad de una carpeta con copias programadas cada cierta cantidad de horas (1, 3, 6, 12, 24 o 168) y conserva esa cantidad de las más recientes"
+            },
+            "back-up-now": {
+                "name": "Hacer copia de seguridad de una carpeta ahora",
+                "text": "Hacer copia de seguridad de la carpeta {folder} ahora",
+                "description": "Hace ahora una copia de seguridad de una carpeta con copias programadas"
+            },
+            "link-folder": {
+                "name": "Enlazar carpeta",
+                "text": "Enlazar la carpeta {folder} a Drive",
+                "description": "Muestra en la barra lateral de Drive una carpeta de esta computadora, por su ruta completa; sus archivos se quedan donde están"
+            },
+            "unlink-folder": {
+                "name": "Desenlazar carpeta",
+                "text": "Desenlazar la carpeta {folder} de Drive",
+                "description": "Deja de mostrar en Drive una carpeta enlazada, por su ruta completa; sus archivos se quedan donde están"
+            },
+            "eject-disk": {
+                "name": "Expulsar disco",
+                "text": "Expulsar el disco en {folder}",
+                "description": "Libera un disco para poder retirarlo, por la carpeta en la que están sus archivos, tal como la entrega Cuando se conecta un disco"
+            },
+            "write-text-file": {
+                "name": "Escribir archivo de texto",
+                "text": "Escribir {text} en el archivo {file}",
+                "description": "Escribe texto en un archivo, reemplazando lo que contenía, y crea las carpetas de su ruta"
+            },
+            "save-file": {
+                "name": "Guardar archivo",
+                "text": "Guardar {file} como {path}",
+                "description": "Guarda un archivo que entregó otro bloque, como la exportación de un mundo, reemplazando lo que había, y crea las carpetas de su ruta",
+                "about": {
+                    "path": "Adónde va, con su nombre; la raíz de la unidad, con el nombre propio del archivo, si se omite"
+                }
+            }
+        },
+        "value": {
+            "files-in-folder": {
+                "name": "Archivos de la carpeta",
+                "text": "Archivos de la carpeta {folder}",
+                "description": "Los archivos y carpetas de una carpeta de la unidad, primero las carpetas; deja la carpeta vacía para la raíz de la unidad"
+            },
+            "find-files": {
+                "name": "Buscar archivos",
+                "text": "Archivos llamados {words} en la carpeta {folder}",
+                "description": "Los archivos y carpetas cuyo nombre contiene estas palabras, en una carpeta y todo lo que contiene; deja la carpeta vacía para toda la unidad"
+            },
+            "backed-up-folders": {
+                "name": "Carpetas con copia de seguridad",
+                "description": "Las carpetas de la unidad con copia de seguridad programada"
+            },
+            "starred-items": {
+                "name": "Elementos destacados",
+                "description": "Los archivos y carpetas destacados de la unidad, el último destacado primero"
+            },
+            "recent-files": {
+                "name": "Archivos recientes",
+                "description": "Los archivos de la unidad abiertos o incorporados hace poco, el último primero"
+            },
+            "trash": {
+                "name": "Elementos de la papelera",
+                "description": "Lo que hay en la papelera de la unidad, según dónde estaba cada uno, el último eliminado primero"
+            },
+            "zip": {
+                "name": "Zip de un elemento",
+                "text": "Zip de {item}",
+                "description": "Un archivo o carpeta de la unidad comprimido en un zip, para pasarlo a otro bloque o guardarlo"
+            },
+            "file": {
+                "name": "Archivo",
+                "text": "Archivo {file}",
+                "description": "Un archivo de la unidad, para pasarlo a otro bloque: una imagen para el ícono de un servidor o un mundo para importar"
+            },
+            "text-of-file": {
+                "name": "Texto de un archivo",
+                "text": "Texto del archivo {file}",
+                "description": "Lo que dice un archivo de texto de la unidad"
+            }
+        },
+        "event": {
+            "disk-plugged-in": {
+                "name": "Cuando se conecta un disco",
+                "description": "Se dispara cuando se conecta un disco a esta computadora, como una unidad USB o una tarjeta SD",
+                "with": {
+                    "name": "Nombre del disco conectado",
+                    "folder": "Carpeta del disco conectado"
+                },
+                "about": {
+                    "folder": "Dónde están sus archivos en esta computadora"
+                }
+            },
+            "disk-unplugged": {
+                "name": "Cuando se desconecta un disco",
+                "description": "Se dispara cuando un disco sale de esta computadora, expulsado o retirado",
+                "with": {
+                    "name": "Nombre del disco desconectado",
+                    "folder": "Carpeta del disco desconectado"
+                },
+                "about": {
+                    "folder": "Dónde estaban sus archivos en esta computadora"
+                }
+            },
+            "file-added": {
+                "name": "Cuando se agrega un archivo",
+                "text": "Cuando se agrega un archivo a {place}",
+                "description": "Se dispara cuando se agrega un archivo a los archivos propios de Drive, a un disco o a una carpeta enlazada: guardado, copiado o movido allí, una vez completo; se dispara por cada archivo de una carpeta movida",
+                "with": {
+                    "file": "Ruta del archivo agregado",
+                    "name": "Nombre del archivo agregado",
+                    "place": "Lugar del archivo agregado",
+                    "item": "Elemento de Drive agregado"
+                },
+                "about": {
+                    "file": "Dónde está en esta computadora",
+                    "item": "El archivo, cuando está en los archivos propios de Drive"
+                }
+            },
+            "file-changed": {
+                "name": "Cuando cambia un archivo",
+                "text": "Cuando cambia un archivo en {place}",
+                "description": "Se dispara cuando se vuelve a guardar un archivo de los archivos propios de Drive, de un disco o de una carpeta enlazada",
+                "with": {
+                    "file": "Ruta del archivo modificado",
+                    "name": "Nombre del archivo modificado",
+                    "place": "Lugar del archivo modificado",
+                    "item": "Elemento de Drive modificado"
+                },
+                "about": {
+                    "file": "Dónde está en esta computadora",
+                    "item": "El archivo, cuando está en los archivos propios de Drive"
+                }
+            },
+            "file-removed": {
+                "name": "Cuando se quita un archivo",
+                "text": "Cuando se quita un archivo de {place}",
+                "description": "Se dispara cuando un archivo sale de los archivos propios de Drive, de un disco o de una carpeta enlazada: eliminado, enviado a la papelera o movido fuera; se dispara por cada archivo de una carpeta que se va",
+                "with": {
+                    "file": "Ruta del archivo quitado",
+                    "name": "Nombre del archivo quitado",
+                    "place": "Lugar del archivo quitado"
+                },
+                "about": {
+                    "file": "Dónde estaba en esta computadora"
+                }
+            }
+        }
     }
 }
