@@ -237,6 +237,11 @@
         "removeBackup": "No se pudo eliminar la copia de seguridad",
         "schedule": "No se pudo cambiar la configuración de las copias de seguridad",
         "automation": "No se pudo guardar la configuración de automatización",
+        "addon": {
+            "get": "No se pudo instalar el complemento",
+            "remove": "No se pudo quitar el complemento",
+            "add": "No se pudo subir el complemento"
+        },
         "world": {
             "choose": "No se pudo cambiar de mundo",
             "create": "No se pudo crear el mundo",
@@ -368,6 +373,66 @@
         "backUpBody": "Los mundos, los plugins y los mods no sobreviven a todos los cambios de versión o de software, y no hay forma de deshacerlo.",
         "olderTitle": "{version} es anterior a {from}",
         "olderBody": "Minecraft no admite abrir un mundo en una versión anterior. Se pueden perder partes de él, o puede que no se abra. Haz una copia de seguridad primero."
+    },
+    "addons": {
+        "title": "Complementos",
+        "add": "Agregar",
+        "addTitle": "Agregar complementos",
+        "upload": "Subir",
+        "kinds": {
+            "plugin": "Plugins",
+            "mod": "Mods",
+            "datapack": "Paquetes de datos"
+        },
+        "ofWorld": "{kind} en “{world}”",
+        "about": {
+            "plugin": "Los plugins y los paquetes de datos cambian cómo se juega. Los jugadores no tienen que instalar nada.",
+            "mod": "Los mods y los paquetes de datos cambian cómo se juega. Es posible que los jugadores necesiten los mismos mods.",
+            "datapack": "Los paquetes de datos cambian cómo se juega. Los jugadores no tienen que instalar nada."
+        },
+        "emptyTitle": "Aún no hay complementos",
+        "unreadable": "No se pudieron cargar los complementos",
+        "unsure": "No se pudieron buscar actualizaciones",
+        "restart": "Tus cambios se aplican cuando el servidor se reinicia.",
+        "updates": {
+            "one": "{count} actualización disponible",
+            "many": "{count} de actualizaciones disponibles",
+            "other": "{count} actualizaciones disponibles"
+        },
+        "update": "Actualizar",
+        "updateAll": "Actualizar todo",
+        "updateTo": "Actualizar a {version}",
+        "damaged": "Archivo dañado",
+        "onlyFor": "Hecho para {version}",
+        "onlyFrom": "Hecho para {version} a {last}",
+        // {library} is Modrinth
+        "search": "Buscar en {library}",
+        "unfound": "No se pudo conectar con {library}",
+        "none": "No se encontró nada para {software} {version}",
+        "more": "Mostrar más",
+        "downloads": "{count} descargas",
+        "install": "Instalar",
+        "installed": "Instalado",
+        "going": "Instalando…",
+        "version": "Versión",
+        "newVersion": "Versión nueva",
+        "file": "Archivo",
+        "license": "Licencia",
+        "downloaded": "Descargas",
+        "view": "Ver en {library}",
+        "needs": "También instala",
+        "likes": "Funciona con",
+        "clashes": "No funciona con {names}",
+        "cant": "No se puede instalar en este servidor",
+        "noFit": "{name} no tiene una versión para {software} {version}.",
+        "elsewhere": "Necesita {name}, que no está en Modrinth. Instala eso primero y luego sube este complemento.",
+        "gone": "Este complemento ya no está ahí.",
+        "removeTitle": "¿Quitar {name}?",
+        "removeBody": "Su configuración se conserva y puedes volver a instalarlo más adelante.",
+        "removeForGood": "Esto elimina su archivo y no se puede deshacer. Su configuración se conserva.",
+        "noFile": "{file} no es un complemento para este servidor.",
+        "damagedFile": "{file} está dañado.",
+        "stranger": "{file} es para otro software de servidor."
     },
     "worlds": {
         "title": "Mundos",

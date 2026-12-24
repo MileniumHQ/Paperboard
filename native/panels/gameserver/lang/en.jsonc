@@ -242,6 +242,11 @@
         "removeBackup": "Couldn't delete the backup",
         "schedule": "Couldn't change the backups' settings",
         "automation": "Couldn't save the automation settings",
+        "addon": {
+            "get": "Couldn't install the add-on",
+            "remove": "Couldn't remove the add-on",
+            "add": "Couldn't upload the add-on"
+        },
         "world": {
             "choose": "Couldn't switch the world",
             "create": "Couldn't create the world",
@@ -373,6 +378,65 @@
         "backUpBody": "Worlds, plugins and mods don't survive every change of version or software, and there's no undo.",
         "olderTitle": "{version} is older than {from}",
         "olderBody": "Minecraft doesn't support opening a world in an older version. Parts of it can be lost, or it may not open at all. Back up first."
+    },
+    "addons": {
+        "title": "Add-ons",
+        "add": "Add",
+        "addTitle": "Get add-ons",
+        "upload": "Upload",
+        "kinds": {
+            "plugin": "Plugins",
+            "mod": "Mods",
+            "datapack": "Datapacks"
+        },
+        "ofWorld": "{kind} in “{world}”",
+        "about": {
+            "plugin": "Plugins and datapacks change how the game plays. Players don't have to install anything.",
+            "mod": "Mods and datapacks change how the game plays. Players may need the same mods.",
+            "datapack": "Datapacks change how the game plays. Players don't have to install anything."
+        },
+        "emptyTitle": "No add-ons yet",
+        "unreadable": "Couldn't load the add-ons",
+        "unsure": "Couldn't check for updates",
+        "restart": "Your changes take effect when the server restarts.",
+        "updates": {
+            "one": "{count} update available",
+            "other": "{count} updates available"
+        },
+        "update": "Update",
+        "updateAll": "Update All",
+        "updateTo": "Update to {version}",
+        "damaged": "Damaged file",
+        "onlyFor": "Made for {version}",
+        "onlyFrom": "Made for {version} to {last}",
+        // {library} is Modrinth
+        "search": "Search {library}",
+        "unfound": "Couldn't reach {library}",
+        "none": "Nothing found for {software} {version}",
+        "more": "Show More",
+        "downloads": "{count} downloads",
+        "install": "Install",
+        "installed": "Installed",
+        "going": "Installing…",
+        "version": "Version",
+        "newVersion": "New version",
+        "file": "File",
+        "license": "License",
+        "downloaded": "Downloads",
+        "view": "View on {library}",
+        "needs": "Also installs",
+        "likes": "Works with",
+        "clashes": "Doesn't work with {names}",
+        "cant": "Can't be installed on this server",
+        "noFit": "{name} has no version for {software} {version}.",
+        "elsewhere": "It needs {name}, which isn't on Modrinth. Install that first, then upload this one.",
+        "gone": "This add-on isn't there anymore.",
+        "removeTitle": "Remove {name}?",
+        "removeBody": "Its settings are kept, and you can install it again later.",
+        "removeForGood": "This deletes its file and can't be undone. Its settings are kept.",
+        "noFile": "{file} isn't an add-on for this server.",
+        "damagedFile": "{file} is damaged.",
+        "stranger": "{file} is for other server software."
     },
     "worlds": {
         "title": "Worlds",

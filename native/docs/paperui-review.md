@@ -209,6 +209,7 @@ Leave filtering and submission with the caller.
 - **Rewrite** · PaperUI had no field for words with looks, so Game Server built its own editor for a server's message. `PaperStyledInput` is on this branch.
 - **Main** · `components/PaperInput` without a label clips itself with rounded corners, so when it sits between two pixels, as in a dialog, an edge of its border is gone. `PaperSettingList` lost its corners the same way, and `PaperList` had that fixed for itself only. Fixed on this branch.
 - **Main** · `components/PaperModal` let the buttons at the bottom wrap only on a phone, so three of them ran off a small dialog on a desktop. Fixed on this branch.
+- **Main** · `templates/PaperSettingList/index.module.css` let a long value lie over the title beside it on a phone, such as a license's name. Fixed on this branch.
 
 ## Limits
 

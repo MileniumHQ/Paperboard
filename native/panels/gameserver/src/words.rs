@@ -280,6 +280,25 @@ pub enum Look {
     Worlds {
         server: String,
     },
+    /// The add-ons it has. What's wrong is said in `lang`, here and for the next two.
+    Addons {
+        server: String,
+        lang: String,
+    },
+    /// Those that the library has for it.
+    Library {
+        server: String,
+        kind: String,
+        typed: String,
+        many: u32,
+        lang: String,
+    },
+    /// One of the library's.
+    Project {
+        server: String,
+        wanted: Wanted,
+        lang: String,
+    },
     /// Its backups. What's wrong with a place is said in `lang`.
     Backups {
         server: String,
@@ -308,6 +327,9 @@ impl Look {
             | Self::Options { server }
             | Self::Worlds { server }
             | Self::Rules { server, .. }
+            | Self::Addons { server, .. }
+            | Self::Library { server, .. }
+            | Self::Project { server, .. }
             | Self::Backups { server, .. } => server,
             Self::AllBackups { .. } => "",
         }
@@ -343,7 +365,123 @@ pub enum Seen {
         /// Why they couldn't be read.
         trouble: Option<String>,
     },
+    Addons(Shelf),
+    Library {
+        all: Vec<Offer>,
+        more: bool,
+        trouble: Option<String>,
+    },
+    Project(Result<Box<Project>, String>),
     Backups(Versions),
+}
+
+/// The add-ons of a server.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Shelf {
+    pub all: Vec<Addon>,
+    /// Why they couldn't be read.
+    pub trouble: Option<String>,
+    /// Why the library doesn't say more about them.
+    pub unsure: Option<String>,
+    /// These are on their way, by their project.
+    pub going: Vec<String>,
+    /// It has to start again for some that changed.
+    pub restart: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Addon {
+    pub kind: String,
+    /// Or a folder, by its name.
+    pub file: String,
+    pub name: String,
+    pub version: String,
+    /// It's no file that can be one.
+    pub damaged: bool,
+    /// What the library knows of it, if it has it.
+    pub known: Option<Known>,
+}
+
+/// What a library knows of a file.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Known {
+    pub offer: Offer,
+    pub version: String,
+    /// The versions of the game it's for, when the server's isn't one of them.
+    pub only_for: Vec<String>,
+    /// A newer one that fits: its ID and what it's called.
+    pub update: Option<(String, String)>,
+}
+
+/// Something that a library has.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Offer {
+    /// Its ID there.
+    pub project: String,
+    pub name: String,
+    pub about: String,
+    pub by: String,
+    /// Where it is, or once a window hears of it, the picture's name.
+    pub icon: String,
+    pub downloads: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Project {
+    pub offer: Offer,
+    pub license: String,
+    /// Its page there.
+    pub link: String,
+    /// The one that fits the server, unless there's none.
+    pub release: Option<Release>,
+    /// What comes with it.
+    pub needs: Vec<Offer>,
+    /// What it works with, that fits too.
+    pub likes: Vec<Offer>,
+    /// What the server has that it doesn't work with, by name.
+    pub clashes: Vec<String>,
+    /// Why it can't be had.
+    pub trouble: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Release {
+    pub id: String,
+    pub version: String,
+    /// In milliseconds since 1970.
+    pub made: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Wanted {
+    pub kind: String,
+    pub project: String,
+    /// The one that fits best when it's empty.
+    pub release: String,
+}
+
+/// What's done about add-ons.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Errand {
+    /// Out of the library, with all they need. Each takes the place of the one that's there.
+    Get(Vec<Wanted>),
+    Remove {
+        kind: String,
+        file: String,
+    },
+    /// Files that a window offers, on this computer.
+    Add {
+        computer: String,
+        view: u64,
+        what: FilesOffered,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -457,6 +595,7 @@ pub enum To {
         value: Value,
     },
     World(Deed),
+    Addon(Errand),
     Rename(String),
     /// How it looks in the game's list of servers. Without a message that stays.
     List {

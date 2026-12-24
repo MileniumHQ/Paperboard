@@ -1,4 +1,5 @@
 //! One server's life: started, read, stopped, and started again after a crash.
+mod addons;
 mod backups;
 mod daily;
 mod options;
@@ -39,6 +40,8 @@ use crate::{
     restore::{Journal, Restoring},
     words::{self, Choice, Facts, Live, Moved, Order, Player, Setup, Status, Step, Who},
 };
+pub use addons::icon;
+use addons::{Shelf, Shelved};
 use backups::{Backed, Under};
 pub use backups::{CALLED_OFF, Ended, ROUTINE, Routine};
 use daily::Daily;
@@ -86,6 +89,7 @@ enum What {
     Read(Result<Vec<Player>>),
     Rules(Learned),
     Worlds(Charted),
+    Addons(Shelved),
     /// Whom an order is about.
     Found {
         ticket: u64,
@@ -157,6 +161,7 @@ pub struct Server {
     options: Options,
     book: Book,
     atlas: Atlas,
+    shelf: Shelf,
     /// How orders went, by their ticket.
     pub answers: Vec<(u64, Result<Value, String>)>,
     news: mpsc::Sender<News>,
@@ -197,6 +202,7 @@ impl Server {
             options: Options::default(),
             book: Book::default(),
             atlas: Atlas::default(),
+            shelf: Shelf::default(),
             answers: Vec::new(),
             news,
             lang: lang.into(),
@@ -233,6 +239,7 @@ impl Server {
         self.options.stale();
         self.book.stale();
         self.atlas.stale();
+        self.shelf.stale();
         self.look(panel);
     }
 
@@ -432,6 +439,7 @@ impl Server {
         }
         self.live = Live { status: Status::Starting, moved, ..Default::default() };
         self.crashed = false;
+        self.shelf.loaded();
         Ok(())
     }
 
@@ -516,6 +524,10 @@ impl Server {
                 self.charted(charted);
                 return Next::Nothing;
             }
+            What::Addons(shelved) => {
+                self.shelved(shelved);
+                return Next::Nothing;
+            }
             What::Found { ticket, order, who } => {
                 self.found(panel, ticket, order, who);
                 return Next::Nothing;
@@ -571,7 +583,7 @@ impl Server {
                 self.did(ticket, went);
                 Next::Nothing
             }
-            What::Read(_) | What::Rules(_) | What::Worlds(_) | What::Found { .. } => Next::Nothing,
+            What::Read(_) | What::Rules(_) | What::Worlds(_) | What::Addons(_) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
         };

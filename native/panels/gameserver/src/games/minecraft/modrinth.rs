@@ -1,0 +1,338 @@
+//! Modrinth, the library that Minecraft's add-ons come from.
+//!
+//! What's here isn't written down anywhere: Modrinth knows a file by its checksum, says what it is, and which of all
+//! of them have something newer.
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use anyhow::{Context, Result, bail, ensure};
+use fetch::Check;
+use jiff::Timestamp;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::task::JoinSet;
+
+use super::{addons, launch::numbers, software};
+use crate::{
+    WORDS,
+    games::{AddonKind, Addons, Download, Endpoints},
+    words::{Choice, Known, Offer, Project, Release, Wanted},
+};
+
+/// How many it's asked about at once.
+const AT_ONCE: usize = 100;
+/// So many that one needs, and something's wrong with them.
+const MOST: usize = 100;
+
+#[derive(Clone, Debug, Deserialize)]
+struct Version {
+    id: String,
+    project_id: String,
+    version_number: String,
+    version_type: String,
+    loaders: Vec<String>,
+    game_versions: Vec<String>,
+    date_published: Timestamp,
+    files: Vec<Published>,
+    #[serde(default)]
+    dependencies: Vec<Dependency>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Published {
+    url: String,
+    filename: String,
+    #[serde(default)]
+    primary: bool,
+    hashes: Hashes,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Hashes {
+    sha512: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Dependency {
+    project_id: Option<String>,
+    file_name: Option<String>,
+    dependency_type: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Own {
+    id: String,
+    title: String,
+    description: String,
+    icon_url: Option<String>,
+    downloads: u64,
+    project_type: String,
+    #[serde(default)]
+    loaders: Vec<String>,
+    #[serde(default)]
+    game_versions: Vec<String>,
+    license: Option<License>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct License {
+    id: String,
+    name: String,
+}
+
+/// Where it is, and which add-ons are for this server.
+#[derive(Clone)]
+struct Library {
+    api: String,
+    files: String,
+    choice: Choice,
+    lang: String,
+}
+
+/// The names that Modrinth has for software that takes them.
+fn loaders(kind: &AddonKind, software: &str) -> Vec<String> {
+    let all: &[&str] = match (kind.id, software) {
+        ("datapack", _) => &["datapack"],
+        // Paper runs those that were made for what it's built on
+        ("plugin", _) => &["paper", "spigot", "bukkit"],
+        _ => &[software],
+    };
+    all.iter().map(|own| own.to_string()).collect()
+}
+
+/// It becomes part of an address.
+fn check(id: &str) -> Result<&str> {
+    ensure!((1..=64).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_alphanumeric()), "no such ID: {id}");
+    Ok(id)
+}
+
+fn list(all: &[impl serde::Serialize]) -> String {
+    serde_json::to_string(all).expect("it's always JSON")
+}
+
+/// The newest, but one that's ready before one that isn't.
+fn newest(all: Vec<Version>) -> Option<Version> {
+    all.into_iter().max_by_key(|own| (own.version_type == "release", own.date_published))
+}
+
+impl Own {
+    fn offer(&self) -> Offer {
+        Offer {
+            project: self.id.clone(),
+            name: self.title.clone(),
+            about: self.description.clone(),
+            by: String::new(),
+            icon: self.icon_url.clone().unwrap_or_default(),
+            downloads: self.downloads,
+        }
+    }
+}
+
+impl Library {
+    fn new(choice: Choice, endpoints: &Endpoints, lang: &str) -> Result<Self> {
+        let at = |name: &str| endpoints.get(name).cloned().with_context(|| format!("no address for {name}"));
+        Ok(Self { api: at("modrinth")?, files: at("modrinth-files")?, choice, lang: lang.into() })
+    }
+
+    fn say(&self, words: &str, name: &str) -> String {
+        let software = software::ALL.iter().find(|own| own.id == self.choice.software).map_or("Minecraft", |own| own.name);
+        WORDS.get(&self.lang, words, &[("name", &name), ("software", &software), ("version", &self.choice.version)])
+    }
+
+    fn kind(&self, id: &str) -> Result<&'static AddonKind> {
+        addons::Minecraft.kinds(&self.choice.software).into_iter().find(|own| own.id == id).with_context(|| format!("it takes no {id}"))
+    }
+
+    fn fits(&self, kind: &AddonKind, own: &Version) -> bool {
+        loaders(kind, &self.choice.software).iter().any(|loader| own.loaders.contains(loader))
+    }
+
+    /// The one of a project that fits best.
+    async fn best(&self, kind: &AddonKind, project: &str) -> Result<Option<Version>> {
+        let own = format!("{}/project/{}/version", self.api, check(project)?);
+        let values = [("loaders", list(&loaders(kind, &self.choice.software))), ("game_versions", list(&[&self.choice.version]))];
+        let values = values.each_ref().map(|(name, value)| (*name, value.as_str()));
+        let found: Vec<Version> = fetch::json(&fetch::with(&own, &[&values[..], &[("include_changelog", "false")]].concat())?).await?;
+        Ok(newest(found))
+    }
+
+    /// What's wanted, or the best one there is of it.
+    async fn release(&self, wanted: &Wanted) -> Result<Option<Version>> {
+        let kind = self.kind(&wanted.kind)?;
+        if wanted.release.is_empty() {
+            return self.best(kind, &wanted.project).await;
+        }
+        let own: Version = fetch::json(&format!("{}/version/{}", self.api, check(&wanted.release)?)).await?;
+        ensure!(own.project_id == wanted.project && self.fits(kind, &own), "{} isn't for this", own.id);
+        Ok(Some(own))
+    }
+
+    /// What Modrinth says about these. Some may be gone.
+    async fn projects(&self, all: impl Iterator<Item = &String>) -> Result<HashMap<String, Own>> {
+        let all = all.map(|id| check(id)).collect::<Result<Vec<_>>>()?;
+        let mut found = HashMap::new();
+        for some in all.chunks(AT_ONCE) {
+            let own: Vec<Own> = fetch::json(&fetch::with(&format!("{}/projects", self.api), &[("ids", &list(some))])?).await?;
+            found.extend(own.into_iter().map(|own| (own.id.clone(), own)));
+        }
+        Ok(found)
+    }
+
+    /// These, and then all they need that isn't among what the server `has`, each once.
+    async fn whole(&self, wanted: Vec<Wanted>, has: &HashSet<String>) -> Result<Vec<(&'static AddonKind, Version)>> {
+        let mut taken: HashSet<String> = has.iter().cloned().chain(wanted.iter().map(|own| own.project.clone())).collect();
+        let (mut all, mut next) = (Vec::new(), wanted);
+        while !next.is_empty() {
+            ensure!(all.len() + next.len() <= MOST, "it needs too much");
+            let mut going = JoinSet::new();
+            for (place, wanted) in std::mem::take(&mut next).into_iter().enumerate() {
+                let own = self.clone();
+                going.spawn(async move { (place, own.release(&wanted).await, wanted) });
+            }
+            let mut found = going.join_all().await;
+            found.sort_by_key(|(place, ..)| *place);
+            for (_, own, wanted) in found {
+                let Some(own) = own? else {
+                    let names = self.projects([&wanted.project].into_iter()).await?;
+                    bail!(self.say("addons.noFit", names.get(&wanted.project).map_or(&wanted.project, |own| &own.title)));
+                };
+                for needs in own.dependencies.iter().filter(|own| own.dependency_type == "required") {
+                    let Some(project) = &needs.project_id else {
+                        bail!(self.say("addons.elsewhere", needs.file_name.as_deref().unwrap_or("?")));
+                    };
+                    if taken.insert(project.clone()) {
+                        next.push(Wanted { kind: wanted.kind.clone(), project: project.clone(), release: String::new() });
+                    }
+                }
+                all.push((self.kind(&wanted.kind)?, own));
+            }
+        }
+        Ok(all)
+    }
+
+    /// The file that is this version of it.
+    fn file(&self, kind: &'static AddonKind, own: Version) -> Result<Download> {
+        let file = own.files.iter().find(|file| file.primary).or(own.files.first()).with_context(|| format!("{} has no file", own.id))?;
+        // Whoever made it said what it's called
+        let name = &file.filename;
+        let is_plain = !name.starts_with('.') && !name.contains(|own: char| own.is_control() || "/\\:*?\"<>|".contains(own));
+        ensure!(is_plain && name.to_lowercase().ends_with(&format!(".{}", kind.ending)), "a file called {name}");
+        ensure!(file.url.strip_prefix(&self.files).is_some_and(|rest| rest.starts_with('/')), "a file at {}", file.url);
+        ensure!(file.hashes.sha512.len() == 128, "a file that can't be checked");
+        let check = Check::Sha512(file.hashes.sha512.clone());
+        Ok(Download { kind, project: own.project_id, file: name.clone(), url: file.url.clone(), check })
+    }
+}
+
+pub async fn known(choice: Choice, files: Vec<(&'static AddonKind, String)>, endpoints: Endpoints) -> Result<BTreeMap<String, Known>> {
+    let library = Library::new(choice, &endpoints, "en")?;
+    let sums: Vec<&String> = files.iter().map(|(_, sum)| sum).collect();
+    if sums.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let found: BTreeMap<String, Version> = fetch::answer(&format!("{}/version_files", library.api), &json!({"hashes": sums, "algorithm": "sha512"})).await?;
+    let mut newer: BTreeMap<String, Version> = BTreeMap::new();
+    for kind in addons::Minecraft.kinds(&library.choice.software) {
+        // Whoever has one that's ready isn't given one that isn't
+        for ready in [true, false] {
+            let own = |(of, sum): &&(&AddonKind, String)| **of == *kind && found.get(sum).is_some_and(|own| (own.version_type == "release") == ready);
+            let sums: Vec<&String> = files.iter().filter(own).map(|(_, sum)| sum).collect();
+            if sums.is_empty() {
+                continue;
+            }
+            let mut asks =
+                json!({"hashes": sums, "algorithm": "sha512", "loaders": loaders(kind, &library.choice.software), "game_versions": [&library.choice.version]});
+            if ready {
+                asks["version_types"] = json!(["release"]);
+            }
+            let own: BTreeMap<String, Version> = fetch::answer(&format!("{}/version_files/update", library.api), &asks).await?;
+            newer.extend(own);
+        }
+    }
+    let projects = library.projects(found.values().map(|own| &own.project_id).collect::<HashSet<_>>().into_iter()).await?;
+    let known = |(sum, own): (String, Version)| {
+        let update = newer.get(&sum).filter(|new| new.id != own.id && new.date_published > own.date_published);
+        let mut only_for = if own.game_versions.contains(&library.choice.version) { Vec::new() } else { own.game_versions };
+        only_for.sort_by_key(|own| numbers(own));
+        let offer = projects.get(&own.project_id).map(Own::offer).unwrap_or(Offer { project: own.project_id, ..Default::default() });
+        (sum, Known { offer, version: own.version_number, only_for, update: update.map(|new| (new.id.clone(), new.version_number.clone())) })
+    };
+    Ok(found.into_iter().map(known).collect())
+}
+
+pub async fn find(choice: Choice, kind: &'static AddonKind, typed: String, many: u32, endpoints: Endpoints) -> Result<(Vec<Offer>, bool)> {
+    #[derive(Deserialize)]
+    struct Found {
+        hits: Vec<Value>,
+        total_hits: u32,
+    }
+    let library = Library::new(choice, &endpoints, "en")?;
+    let of = |name: &str, all: &[String]| all.iter().map(|own| format!("{name}:{own}")).collect::<Vec<_>>();
+    let mut facets = vec![
+        of("project_type", &[kind.id.into()]),
+        of("categories", &loaders(kind, &library.choice.software)),
+        of("versions", std::slice::from_ref(&library.choice.version)),
+    ];
+    if kind.id == "mod" {
+        // The others are only for players
+        facets.push(of("server_side", &["required".into(), "optional".into()]));
+    }
+    let order = if typed.is_empty() { "downloads" } else { "relevance" };
+    let values = [("query", typed.as_str()), ("facets", &list(&facets)), ("index", order), ("limit", &many.to_string())];
+    let found: Found = fetch::json(&fetch::with(&format!("{}/search", library.api), &values)?).await?;
+    let offer = |own: &Value| {
+        let text = |name: &str| own[name].as_str().unwrap_or_default().to_string();
+        Offer {
+            project: text("project_id"),
+            name: text("title"),
+            about: text("description"),
+            by: text("author"),
+            icon: text("icon_url"),
+            downloads: own["downloads"].as_u64().unwrap_or_default(),
+        }
+    };
+    Ok((found.hits.iter().map(offer).collect(), found.total_hits > many))
+}
+
+pub async fn about(choice: Choice, wanted: Wanted, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Result<Project> {
+    let library = Library::new(choice, &endpoints, &lang)?;
+    let kind = library.kind(&wanted.kind)?;
+    let found = library.projects([&wanted.project].into_iter()).await?;
+    let own = found.get(&wanted.project).with_context(|| library.say("addons.gone", ""))?;
+    let license =
+        own.license.as_ref().map(|own| if own.name.is_empty() { own.id.trim_start_matches("LicenseRef-").replace('-', " ") } else { own.name.clone() });
+    let mut project = Project {
+        offer: own.offer(),
+        license: license.unwrap_or_default(),
+        link: format!("https://modrinth.com/{}/{}", own.project_type, own.id),
+        ..Default::default()
+    };
+    let Some(release) = library.release(&wanted).await? else {
+        project.trouble = Some(library.say("addons.noFit", &own.title));
+        return Ok(project);
+    };
+    let of = |kind: &str| release.dependencies.iter().filter(|own| own.dependency_type == kind).filter_map(|own| own.project_id.clone()).collect::<Vec<_>>();
+    let (likes, clashes) = (of("optional"), of("incompatible"));
+    let whole = library.whole(vec![Wanted { release: release.id.clone(), ..wanted.clone() }], &has).await;
+    let needs: Vec<String> = match whole {
+        Ok(whole) => whole.into_iter().skip(1).map(|(_, own)| own.project_id).collect(),
+        Err(error) if error.is::<fetch::Trouble>() => return Err(error),
+        Err(error) => {
+            project.trouble = Some(format!("{error:#}"));
+            Vec::new()
+        }
+    };
+    let names = library.projects(needs.iter().chain(&likes).chain(&clashes).collect::<HashSet<_>>().into_iter()).await?;
+    let fits = |own: &&Own| {
+        loaders(kind, &library.choice.software).iter().any(|loader| own.loaders.contains(loader)) && own.game_versions.contains(&library.choice.version)
+    };
+    project.needs = needs.iter().filter_map(|id| names.get(id)).map(Own::offer).collect();
+    project.likes = likes.iter().filter(|id| !has.contains(*id) && !needs.contains(id)).filter_map(|id| names.get(id)).filter(fits).map(Own::offer).collect();
+    project.clashes = clashes.iter().filter(|id| has.contains(*id)).filter_map(|id| names.get(id)).map(|own| own.title.clone()).collect();
+    project.release = Some(Release { id: release.id, version: release.version_number, made: release.date_published.as_millisecond() });
+    Ok(project)
+}
+
+pub async fn get(choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Result<Vec<Download>> {
+    let library = Library::new(choice, &endpoints, &lang)?;
+    library.whole(wanted, &has).await?.into_iter().map(|(kind, own)| library.file(kind, own)).collect()
+}

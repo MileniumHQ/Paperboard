@@ -327,6 +327,15 @@ A deleted world is moved to a hidden `.trash-…` folder beside the server's fil
 - **Rewrite:** the Worlds page lists them under Recently Deleted, also those that v0.5 left, with a button to put one back and one to delete it for good.
 - **Fix on `main`:** worth it, as it's about people's data.
 
+### 37. What an add-on is gets written down, and the note can be wrong
+`panels/dev.paperboard.gameserver/src/core/plugins.ts:38` (`pluginInstalls`), `src/core/datapacks.ts:10` (`datapackInstalls`), `src/service/plugins.ts`
+
+Installing from Modrinth saves which project and version a file is. The page believes that note, not the file. A jar that was uploaded, copied in by hand, or came with a modpack has no note, so it gets no picture, no updates, and only the name in its own file.
+
+- **Causes:** the same plugin is a different thing depending on how it got there, and a jar that's replaced by hand still shows the old version. Every way to install, move or delete one has to keep the notes right.
+- **Rewrite:** nothing is written down. Modrinth knows a file by its checksum, so one question about all of them says what each is and which have something newer, however they got there.
+- **Fix on `main`:** only with the next change to those pages.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

@@ -2,7 +2,7 @@
 #![cfg(unix)]
 use std::{
     fs,
-    io::Write,
+    io::{Cursor, Write},
     net::TcpListener,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
@@ -889,5 +889,123 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
     press(&at_a, "Put Back");
     at_a.until(|own| card(own, "Mine").is_some() && !has(own, "Recently Deleted")).await;
     assert!(b.server.join("Mine/region/r.0.0.mca").exists() && b.server.join("Mine_nether/level.dat").exists());
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
+/// An add-on's file, with one file in it.
+fn packed(name: &str, text: &str) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+    zip.write_all(text.as_bytes()).unwrap();
+    zip.finish().unwrap().into_inner()
+}
+
+fn plugin(name: &str, version: &str) -> Vec<u8> {
+    packed("plugin.yml", &format!("name: {name}\nversion: {version}\n"))
+}
+
+#[tokio::test]
+async fn add_ons_of_another_computer_come_with_what_they_need_and_only_as_they_were_made() {
+    let (a, b) = (host("a"), host("b"));
+    let mine = a.computer.dir.path();
+    let sum = |file: &str, content: &[u8]| {
+        fs::write(mine.join(file), content).unwrap();
+        fetch::sha512(&mine.join(file)).unwrap()
+    };
+    let old = plugin("Travel", "1.0");
+    let (old_sum, new_sum) = (sum("old", &old), sum("new", &plugin("Travel", "2.0")));
+    let (base_sum, other_sum) = (sum("base", &plugin("Base", "5")), sum("other", b"something else"));
+    // `travel2` needs `base`, and what's there for `broken` isn't what its maker published
+    let library = service(move |own, path| {
+        let version = |project: &str, number: &str, day: u8, sum: &str, needs: Value| {
+            json!({
+                "id": format!("{project}{number}"), "project_id": project, "version_number": format!("{number}.0"), "version_type": "release",
+                "loaders": ["paper"], "game_versions": ["1.21.4"], "date_published": format!("2026-01-{day:02}T00:00:00Z"), "dependencies": needs,
+                "files": [{"url": format!("{own}/files/{project}{number}"), "filename": format!("{project}-{number}.jar"), "primary": true, "hashes": {"sha512": sum}}],
+            })
+        };
+        let needs = json!([{"project_id": "base", "file_name": null, "dependency_type": "required"}]);
+        let (first, travel) = (version("travel", "1", 1, &old_sum, json!([])), version("travel", "2", 2, &new_sum, needs));
+        let (base, broken) = (version("base", "5", 3, &base_sum, json!([])), version("broken", "1", 3, &other_sum, json!([])));
+        let project = |id: &str, title: &str| json!({"id": id, "title": title, "description": "", "icon_url": null, "downloads": 5, "project_type": "plugin", "license": null});
+        let text = |value: Value| value.to_string().into_bytes();
+        Some(match path.split('?').next()? {
+            "/api/version_files" => text(json!({&*old_sum: first, &*new_sum: travel, &*base_sum: base})),
+            "/api/version_files/update" => text(json!({&*old_sum: travel, &*new_sum: travel, &*base_sum: base})),
+            "/api/projects" => text(json!([project("travel", "Travel"), project("base", "Base"), project("broken", "Broken")])),
+            "/api/version/travel2" => text(travel),
+            "/api/version/broken1" => text(broken),
+            "/api/project/base/version" => text(json!([base])),
+            "/api/project/broken/version" => text(json!([broken])),
+            "/api/search" => text(json!({"hits": [{"project_id": "broken", "title": "Broken", "description": "", "author": "Ash", "icon_url": "", "downloads": 5}], "total_hits": 1})),
+            "/files/travel2" => plugin("Travel", "2.0"),
+            "/files/base5" => plugin("Base", "5"),
+            "/files/broken1" => plugin("Broken", "1"),
+            _ => return None,
+        })
+    })
+    .await;
+    let urls = json!({ID: {"modrinth": format!("{library}/api"), "modrinth-files": format!("{library}/files")}});
+    fs::write(b.computer.dir.path().join("local/endpoints.json"), urls.to_string()).unwrap();
+    let plugins = b.server.join("plugins");
+    fs::create_dir_all(plugins.join("Travel")).unwrap();
+    fs::write(plugins.join("my travel.jar"), &old).unwrap();
+    let files = || {
+        let all = fs::read_dir(&plugins).unwrap().map(|own| own.unwrap().file_name().into_string().unwrap());
+        let mut all: Vec<String> = all.collect();
+        all.sort();
+        all
+    };
+    let row = |window: &Window, name: &str| window.all("PaperListItem").into_iter().find(|own| own["children"] == *name);
+    let sure = |window: &Window| window.act("PaperButton", |button| button["key"] == "sure", "onClick", Value::Null);
+
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    at_a.open();
+    show_soon(&mut at_a, "Server b").await;
+    at_a.until(|own| own.all("PaperList").iter().any(|own| own["key"] == "pages")).await;
+    choose(&at_a, "pages", "addons");
+
+    // The newer one is there instead of the old one, with what it needs by now
+    press_soon(&mut at_a, "Update").await;
+    at_a.until(|own| row(own, "Base").is_some() && row(own, "Travel").is_some_and(|own| own["description"] == "2.0")).await;
+    assert_eq!(files(), ["Travel", "base-5.jar", "travel-2.jar"]);
+    assert_eq!(fs::read(plugins.join("travel-2.jar")).unwrap(), plugin("Travel", "2.0"));
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+
+    // One that isn't what it should be is nowhere
+    press(&at_a, "Add");
+    at_a.until(|own| own.all("PaperMediaCard").iter().any(|own| own["title"] == "Broken")).await;
+    show(&at_a, "Broken");
+    at_a.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "sure" && own["disabled"] != true)).await;
+    sure(&at_a);
+    at_a.until(|own| !own.toasts.is_empty()).await;
+    assert_eq!(files().len(), 3);
+    at_a.toasts.clear();
+    press(&at_a, "Add-ons");
+
+    // Files from here, but none if one of them isn't for this
+    let upload = async |window: &mut Window, all: &[(&str, &Path)]| {
+        window.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "upload addons")).await;
+        let offered = serde_json::to_value(window.offer(all, &[])).unwrap();
+        window.act("PaperButton", |own| own["key"] == "upload addons", "onClick", offered);
+    };
+    fs::write(mine.join("mod.jar"), packed("fabric.mod.json", "{}")).unwrap();
+    fs::write(mine.join("own.jar"), plugin("Own", "1")).unwrap();
+    upload(&mut at_a, &[("own.jar", &mine.join("own.jar")), ("mod.jar", &mine.join("mod.jar"))]).await;
+    at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("mod.jar is for other server software"))).await;
+    assert_eq!(files().len(), 3);
+    at_a.toasts.clear();
+    upload(&mut at_a, &[("own.jar", &mine.join("own.jar"))]).await;
+    at_a.until(|own| row(own, "Own").is_some() && !own.has_offers()).await;
+
+    let own = row(&at_a, "Travel").unwrap();
+    at_a.act("PaperListItem", |other| *other == own, "onClick", Value::Null);
+    press_soon(&mut at_a, "Remove").await;
+    at_a.until(|own| has(own, "Remove Travel?")).await;
+    sure(&at_a);
+    at_a.until(|own| row(own, "Travel").is_none()).await;
+    // What it keeps for itself stays
+    assert_eq!(files(), ["Travel", "base-5.jar", "own.jar"]);
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }

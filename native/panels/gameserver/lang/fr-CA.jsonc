@@ -237,6 +237,11 @@
         "removeBackup": "Impossible de supprimer la sauvegarde",
         "schedule": "Impossible de modifier les paramètres des sauvegardes",
         "automation": "Impossible d’enregistrer les paramètres d’automatisation",
+        "addon": {
+            "get": "Impossible d’installer l’extension",
+            "remove": "Impossible de retirer l’extension",
+            "add": "Impossible de téléverser l’extension"
+        },
         "world": {
             "choose": "Impossible de changer de monde",
             "create": "Impossible de créer le monde",
@@ -368,6 +373,66 @@
         "backUpBody": "Les mondes, les plugins et les mods ne survivent pas à tous les changements de version ou de logiciel, et il n’y a pas d’annulation possible.",
         "olderTitle": "{version} est antérieure à {from}",
         "olderBody": "Minecraft ne permet pas d’ouvrir un monde dans une version antérieure. Des parties peuvent être perdues, ou il pourrait ne pas s’ouvrir du tout. Sauvegardez d’abord."
+    },
+    "addons": {
+        "title": "Extensions",
+        "add": "Ajouter",
+        "addTitle": "Ajouter des extensions",
+        "upload": "Téléverser",
+        "kinds": {
+            "plugin": "Plugins",
+            "mod": "Mods",
+            "datapack": "Paquets de données"
+        },
+        "ofWorld": "{kind} dans « {world} »",
+        "about": {
+            "plugin": "Les plugins et les paquets de données changent la façon de jouer. Les joueurs n’ont rien à installer.",
+            "mod": "Les mods et les paquets de données changent la façon de jouer. Les joueurs pourraient avoir besoin des mêmes mods.",
+            "datapack": "Les paquets de données changent la façon de jouer. Les joueurs n’ont rien à installer."
+        },
+        "emptyTitle": "Aucune extension pour l’instant",
+        "unreadable": "Impossible de charger les extensions",
+        "unsure": "Impossible de vérifier les mises à jour",
+        "restart": "Vos changements prennent effet au redémarrage du serveur.",
+        "updates": {
+            "one": "{count} mise à jour offerte",
+            "many": "{count} de mises à jour offertes",
+            "other": "{count} mises à jour offertes"
+        },
+        "update": "Mettre à jour",
+        "updateAll": "Tout mettre à jour",
+        "updateTo": "Mettre à jour vers {version}",
+        "damaged": "Fichier endommagé",
+        "onlyFor": "Conçu pour {version}",
+        "onlyFrom": "Conçu pour {version} à {last}",
+        // {library} is Modrinth
+        "search": "Rechercher sur {library}",
+        "unfound": "Impossible de joindre {library}",
+        "none": "Aucun résultat pour {software} {version}",
+        "more": "Afficher plus",
+        "downloads": "{count} téléchargements",
+        "install": "Installer",
+        "installed": "Installée",
+        "going": "Installation…",
+        "version": "Version",
+        "newVersion": "Nouvelle version",
+        "file": "Fichier",
+        "license": "Licence",
+        "downloaded": "Téléchargements",
+        "view": "Voir sur {library}",
+        "needs": "Installe aussi",
+        "likes": "Fonctionne avec",
+        "clashes": "Ne fonctionne pas avec {names}",
+        "cant": "Installation impossible sur ce serveur",
+        "noFit": "{name} n’a pas de version pour {software} {version}.",
+        "elsewhere": "Il lui faut {name}, qui n’est pas sur Modrinth. Installez-le d’abord, puis téléversez cette extension.",
+        "gone": "Cette extension n’est plus là.",
+        "removeTitle": "Retirer {name}?",
+        "removeBody": "Ses paramètres sont conservés et vous pourrez la réinstaller plus tard.",
+        "removeForGood": "Cela supprime son fichier et est irréversible. Ses paramètres sont conservés.",
+        "noFile": "{file} n’est pas une extension pour ce serveur.",
+        "damagedFile": "{file} est endommagé.",
+        "stranger": "{file} est pour un autre logiciel de serveur."
     },
     "worlds": {
         "title": "Mondes",

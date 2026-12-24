@@ -12,6 +12,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
+use fetch::Check;
 use paper::{ConsoleLineType, PackageState, panel::Packages, styled::Styled};
 use serde_json::{Map, Value};
 
@@ -21,7 +22,7 @@ use self::options::Field;
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Moved, Order, Player, Setup, Step, Who, World},
+    words::{Choice, Facts, Known, Moved, Offer, Order, Player, Project, Setup, Step, Wanted, Who, World},
 };
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = Result<T>> + Send>>;
@@ -227,6 +228,59 @@ pub trait Worlds: Sync {
     fn is_left_out(&self, file: &str) -> bool;
 }
 
+/// A kind of add-on, such as a plugin.
+#[derive(Debug, PartialEq)]
+pub struct AddonKind {
+    /// `addons.kinds.<id>` says what several of them are called.
+    pub id: &'static str,
+    /// A Material Symbol.
+    pub symbol: &'static str,
+    /// What their files' names end with.
+    pub ending: &'static str,
+}
+
+/// What an add-on's own file says it is. Any of it can be nothing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Label {
+    /// The same in every version of it, and different from others of its kind.
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    /// It's for other software.
+    pub stranger: bool,
+}
+
+/// A file of an add-on.
+#[derive(Debug, PartialEq)]
+pub struct Download {
+    pub kind: &'static AddonKind,
+    pub project: String,
+    pub file: String,
+    pub url: String,
+    pub check: Check,
+}
+
+/// What add-ons a server can have, and the library they come from.
+pub trait Addons: Sync {
+    /// The first is what most are.
+    fn kinds(&self, software: &str) -> Vec<&'static AddonKind>;
+    /// Where they are in the server's folder.
+    fn folder(&self, kind: &AddonKind, world: &str) -> PathBuf;
+    /// The server put this there itself.
+    fn is_own(&self, kind: &AddonKind, file: &str) -> bool;
+    /// Fails for a file that can't be one.
+    fn label(&self, kind: &AddonKind, software: &str, path: &Path) -> Result<Label>;
+    fn library(&self) -> &'static str;
+    /// Those of these files that the library has, by their SHA-512.
+    fn known(&self, choice: Choice, files: Vec<(&'static AddonKind, String)>, endpoints: Endpoints) -> Pending<BTreeMap<String, Known>>;
+    /// Those that go by these words, or are used most, and whether there are more than so `many`.
+    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, many: u32, endpoints: Endpoints) -> Pending<(Vec<Offer>, bool)>;
+    /// One, and what else it needs beside what the server has.
+    fn about(&self, choice: Choice, wanted: Wanted, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Project>;
+    /// The files of these and of all they need beside what the server has.
+    fn get(&self, choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Vec<Download>>;
+}
+
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
     /// The first is what most people want.
@@ -277,6 +331,7 @@ pub trait Runs: Sync {
     fn players(&self) -> &'static dyn Players;
     fn rules(&self) -> Option<&'static dyn Rules>;
     fn worlds(&self) -> Option<&'static dyn Worlds>;
+    fn addons(&self) -> Option<&'static dyn Addons>;
     /// What can be set about one of this version.
     fn fields(&self, version: &str) -> Vec<Field>;
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.

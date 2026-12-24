@@ -326,6 +326,11 @@ impl Panel {
         name
     }
 
+    /// Nothing shows it anymore.
+    pub fn forget_picture(&mut self, name: &str) {
+        self.pictures.remove(name);
+    }
+
     /// False when it isn't here. It's given once it is.
     pub fn give_picture(&mut self, view: u64, name: String) -> bool {
         let found = self.pictures.get(&name).map(|file| BASE64.encode(file));

@@ -1,9 +1,10 @@
 //! The Game Server panel: every computer's servers, the same in every window.
+mod addons;
 mod automation;
 mod choosing;
 mod console;
-mod faces;
 mod games;
+mod images;
 mod keeping;
 mod list;
 mod listing;
@@ -33,14 +34,15 @@ use serde_json::Value;
 use tokio::{sync::mpsc, time::sleep};
 
 use crate::{
+    addons::Library,
     choosing::Choosing,
-    faces::Faces,
+    images::Images,
     listing::{icon_of, without_codes},
     own::{OfBackups, Own},
     server::CALLED_OFF,
     setup::{Catalog, Draft, Found},
     window::{Act, Art, Dialog, Page, Tab, Then, Window},
-    words::{Change, Deed, NewIcon, Order, State, To, Who},
+    words::{Change, Deed, Errand, NewIcon, Order, State, To, Who},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -79,9 +81,9 @@ async fn run() -> Result<()> {
     // As many as this wait here. A server that prints more waits itself
     let (news, mut heard) = mpsc::channel(64);
     let mut panel = Panel::connect().await?;
-    let (faces, mut looks) = mpsc::unbounded_channel();
+    let (images, mut looks) = mpsc::unbounded_channel();
     let (heard_of, mut backups) = mpsc::unbounded_channel::<OfBackups>();
-    let own = Own::load(&mut panel, news, Faces::new(faces), heard_of).await?;
+    let own = Own::load(&mut panel, news, Images::new(images), heard_of).await?;
     let all = Everywhere::new(&panel, "Game Server", &WORDS);
     let art = Art::new(&mut panel);
     let (found, mut lists) = mpsc::unbounded_channel::<Found>();
@@ -109,7 +111,7 @@ async fn run() -> Result<()> {
             Some(found) = lists.recv() => own.catalog.hear(found),
             Some(heard) = backups.recv() => own.own.hear_backups(heard),
             Some(icon) = icons.recv() => own.on_icon(icon),
-            Some(found) = looks.recv() => own.own.on_face(&mut own.panel, found),
+            Some(found) = looks.recv() => own.own.on_image(&mut own.panel, found),
             () = sleep(tick.unwrap_or_default()), if tick.is_some() => {}
         }
         own.settle();
@@ -185,7 +187,7 @@ impl GameServer {
         for (view, then) in self.all.undone() {
             match (then, self.windows.get_mut(&view)) {
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
-                (Then::Added { offer, .. }, _) => self.panel.say(view, &ViewMessage::Taken { offer }),
+                (Then::Added { offer, .. } | Then::Taken(offer), _) => self.panel.say(view, &ViewMessage::Taken { offer }),
                 _ => {}
             }
         }
@@ -302,6 +304,37 @@ impl GameServer {
                 let then = Then::Save(worlds::file_of(&server, &name));
                 self.change(view, &server, "errors.world.pack", To::World(Deed::Pack(name)), then);
             }
+            Act::UploadAddons(server) => {
+                let Ok(what) = serde_json::from_value::<FilesOffered>(value) else { return };
+                let (then, computer) = (Then::Taken(what.offer.clone()), self.all.computers()[0].info.id.clone());
+                self.change(view, &server, "errors.addon.add", To::Addon(Errand::Add { computer, view, what }), then);
+            }
+            Act::Library(kind) => {
+                let typed = window.library.take().map(|own| own.typed).unwrap_or_default();
+                window.library = Some(Library::of(kind, typed));
+            }
+            Act::LeaveLibrary => window.library = None,
+            Act::Seek => {
+                if let Some(library) = &mut window.library {
+                    library.typed = text();
+                }
+            }
+            Act::MoreOffers => {
+                if let Some(library) = &mut window.library {
+                    library.more();
+                }
+            }
+            Act::AddonToo(project) => {
+                if let Some(Dialog::Addon(shown)) = &mut window.dialog {
+                    shown.too.retain(|own| *own != project);
+                    shown.too.extend((value == true).then_some(project));
+                }
+            }
+            Act::GetAddon => {
+                let Some((server, to)) = window.get_addon(self.all.computers()) else { return };
+                window.dialog = None;
+                self.change(view, &server, "errors.addon.get", to, Then::Nothing);
+            }
             Act::Allow => {
                 if let Some(Dialog::Allow { server, name }) = &window.dialog {
                     let (server, who) = (server.clone(), Who { id: String::new(), name: name.trim().into() });
@@ -376,6 +409,7 @@ impl GameServer {
                     To::Order(ref order) => order_failed(order),
                     To::Set { .. } => "errors.option",
                     To::World(ref deed) => worlds::failed(deed),
+                    To::Addon(ref errand) => addons::failed(errand),
                     To::Rule { .. } => "errors.rule",
                     To::Restore(_) | To::Adopt { .. } => "errors.restore",
                     To::RemoveBackup(_) => "errors.removeBackup",
@@ -485,6 +519,7 @@ impl GameServer {
                     window.added = Some((server, name));
                 }
             }
+            (Then::Taken(offer), _) => self.panel.say(view, &ViewMessage::Taken { offer }),
             (Then::Save(_) | Then::Tell(_), _) if called_off => {}
             (Then::Save(file), _) => self.panel.say(view, &ViewMessage::Save { file }),
             (Then::CloseDialog, Some(window)) => window.dialog = None,

@@ -1,7 +1,9 @@
 //! Minecraft's servers: a folder with a jar, run by Java.
+mod addons;
 mod install;
 mod launch;
 mod message;
+mod modrinth;
 mod nbt;
 mod options;
 mod output;
@@ -18,7 +20,7 @@ use paper::{ConsoleLineType, styled::Styled};
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
-use super::{Agreement, Endpoints, Job, Launch, Listing, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, options::Field, swap};
+use super::{Addons, Agreement, Endpoints, Job, Launch, Listing, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, options::Field, swap};
 use crate::{
     list::Saved,
     words::{Facts, Moved, Order},
@@ -191,6 +193,10 @@ impl Runs for Minecraft {
 
     fn worlds(&self) -> Option<&'static dyn Worlds> {
         Some(&worlds::Minecraft)
+    }
+
+    fn addons(&self) -> Option<&'static dyn Addons> {
+        Some(&addons::Minecraft)
     }
 
     fn fields(&self, version: &str) -> Vec<Field> {

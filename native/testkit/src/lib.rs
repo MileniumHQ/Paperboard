@@ -123,9 +123,9 @@ impl Computer {
     }
 }
 
-/// An online service, which answers a path with this text, or that there's nothing. The answer can
+/// An online service, which answers a path with this, or that there's nothing. The answer can
 /// have the service's own address in it, which comes first.
-pub async fn service(answer: impl Fn(&str, &str) -> Option<String> + Send + 'static) -> String {
+pub async fn service<Body: Into<Vec<u8>>>(answer: impl Fn(&str, &str) -> Option<Body> + Send + 'static) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let own = address.clone();
@@ -137,10 +137,16 @@ pub async fn service(answer: impl Fn(&str, &str) -> Option<String> + Send + 'sta
                 asked.push(caller.read_u8().await.unwrap());
             }
             let asked = String::from_utf8(asked).unwrap();
-            let (status, body) = answer(&own, asked.split(' ').nth(1).unwrap()).map_or(("404 Not Found", String::new()), |body| ("200 OK", body));
-            let answer = format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+            // What it's told isn't looked at, but has to be taken
+            let told = asked
+                .lines()
+                .find_map(|line| line.to_lowercase().strip_prefix("content-length: ").map(String::from))
+                .map_or(0, |length| length.parse().unwrap());
+            caller.read_exact(&mut vec![0; told]).await.unwrap();
+            let (status, body) = answer(&own, asked.split(' ').nth(1).unwrap()).map_or(("404 Not Found", Vec::new()), |body| ("200 OK", body.into()));
+            let head = format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", body.len());
             // quiet: whoever asked may have gone
-            let _ = caller.write_all(answer.as_bytes()).await;
+            let _ = caller.write_all(&[head.as_bytes(), &body].concat()).await;
         }
     });
     address

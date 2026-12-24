@@ -62,7 +62,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   goes to all dimensions, and waits for the start when the server is stopped. Tried for real on Paper 1.21.10 and Vanilla 26.4.1.
 - **Worlds**: switched and made while the server runs (it starts again for that), uploaded as a zip or a folder and downloaded
   from any computer, deleted and put back. Each shows its size, seed, version and when it was last played, and warns when it's
-  newer than the server. Tried for real on Paper 1.21.10 and 26.3, on the web and natively; picking files natively only in Drive.
+  newer than the server. Tried for real on Paper 1.21.10 and 26.3, on the web and natively, but not yet with the system's own file dialog.
+- **Add-ons**: one page with the plugins, mods and datapacks of a server on any computer. They're found in Modrinth and come
+  with what they need, or are uploaded. Every file is recognized, however it got there, and says when there's something newer or
+  that it's for another version. Tried for real: Paper 1.21.10 with four plugins and a datapack, and Fabric with a mod. NeoForge and
+  Forge take the same path, but weren't tried.
 - **Its software and version**: the Versions page. The new software is made beside the server's files and
   swapped in at once, so a failed or interrupted change leaves the server as it was. Tried for real: one
   world went from Fabric to NeoForge to Paper 1.21.10, and the panel was killed in the middle of an install.
@@ -99,9 +103,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: missing are every game but Minecraft (they're listed, and say so), and the pages for files,
-  plugins and mods, the map and the chat. A change of software
-  warns that plugins and mods may not survive, but doesn't say which. After a restart
+- **Game Server**: missing are every game but Minecraft (they're listed, and say so), modpacks,
+  resource packs, and the pages for files, the map and the chat. A change of software
+  warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
+  Java isn't noticed before the server says so. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from
   Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.
 - **Looking at files in the app**: no colors in code, no selecting text in PDFs and Markdown, and video, audio,

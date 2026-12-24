@@ -42,7 +42,8 @@ const PACKED: [&str; 4] = ["mca", "mcc", "png", "zip"];
 /// So much of so much is done.
 pub type Going = Arc<dyn Fn(u64, u64) + Send + Sync>;
 
-fn folder_of(server: &str) -> PathBuf {
+/// What comes or goes passes through here.
+pub fn folder_of(server: &str) -> PathBuf {
     Panel::data().join(FOLDER).join(server)
 }
 
@@ -195,7 +196,7 @@ pub fn remove(worlds: &dyn Worlds, folder: &Path, trash: &str, name: &str) -> Re
     Ok(())
 }
 
-fn has_room(folder: &Path, bytes: u64, lang: &str) -> Result<()> {
+pub fn has_room(folder: &Path, bytes: u64, lang: &str) -> Result<()> {
     if fs4::available_space(folder)? < bytes {
         bail!(WORDS.get(lang, "worlds.noRoom", &[]));
     }
@@ -243,8 +244,10 @@ pub fn pack(worlds: &dyn Worlds, (folder, server): (&Path, &str), name: &str, la
     })
 }
 
-/// What a window has of a world: a zip, or a folder with all in it.
+/// What a window offers.
+#[derive(Clone)]
 pub struct Upload {
+    /// Of the world that's in it.
     pub name: String,
     /// The computer that the window is on.
     pub computer: String,
@@ -286,7 +289,7 @@ pub async fn bring(
         let is_zip = matches!(&own.what.files[..], [file] if file.path.to_lowercase().ends_with(".zip"));
         if is_zip {
             let zip = hidden.join("upload.zip");
-            fetch(&fetcher, &own, vec![(0, zip.clone())], total, &going).await?;
+            fetch(&fetcher, &own, vec![(0, zip.clone())], &going).await?;
             unpacks();
             let (new, own) = (new.clone(), own.clone());
             spawn_blocking(move || unpack(worlds, &zip, &new, &own)).await??;
@@ -294,7 +297,7 @@ pub async fn bring(
             let names: Vec<String> = own.what.files.iter().map(|file| file.path.clone()).collect();
             let to = sorted(worlds, &names, &own)?;
             let files = to.into_iter().enumerate().filter_map(|(place, to)| Some((place, new.join(to?)))).collect();
-            fetch(&fetcher, &own, files, total, &going).await?;
+            fetch(&fetcher, &own, files, &going).await?;
             unpacks();
         }
         let own = own.clone();
@@ -313,8 +316,8 @@ pub async fn bring(
 }
 
 /// Gets these of what's offered, by their place in that.
-async fn fetch(fetcher: &Fetcher, own: &Upload, files: Vec<(usize, PathBuf)>, total: u64, going: &Going) -> Result<()> {
-    let done = Arc::new(AtomicU64::new(0));
+pub async fn fetch(fetcher: &Fetcher, own: &Upload, files: Vec<(usize, PathBuf)>, going: &Going) -> Result<()> {
+    let (done, total) = (Arc::new(AtomicU64::new(0)), own.what.files.iter().map(|file| file.size).sum());
     let mut all = JoinSet::new();
     for (place, to) in files {
         if all.len() >= AT_ONCE {

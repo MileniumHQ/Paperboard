@@ -190,7 +190,7 @@ impl Window {
         nodes![PaperList { key: "deleted".into(), standalone: true, full_width: true, children, ..Default::default() }]
     }
 
-    fn modal(title: String, size: ModalSize, children: Vec<Node>, footer: Vec<Node>) -> Node {
+    pub fn modal(title: String, size: ModalSize, children: Vec<Node>, footer: Vec<Node>) -> Node {
         PaperModal { key: "dialog".into(), title, size, on_close: Action::new(Act::CloseDialog), children, footer, ..Default::default() }.into()
     }
 

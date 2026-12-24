@@ -13,12 +13,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WORDS,
+    addons::{self, Library},
     choosing::Choosing,
     games::{self, Game, Icon},
     listing,
     roster::{Filter, Roster},
     setup::{Catalog, Draft},
-    words::{Choice, Deed, Look, Order, Server, Setup, Shut, State, Status, To, Who},
+    words::{Choice, Deed, Errand, Look, Order, Server, Setup, Shut, State, Status, To, Who},
     worlds,
 };
 
@@ -68,6 +69,17 @@ pub enum Act {
     NewWorldIs(String),
     /// Of this server, by its name.
     DownloadWorld(String, String),
+    /// What was picked is the value.
+    UploadAddons(String),
+    /// Looks at what there is of this kind of add-on.
+    Library(String),
+    LeaveLibrary,
+    /// What to look for is the value.
+    Seek,
+    MoreOffers,
+    /// Has this one come along with what the dialog is about.
+    AddonToo(String),
+    GetAddon,
     /// What the dialog that's open is about.
     Allow,
     Send,
@@ -160,6 +172,15 @@ pub enum Dialog {
         trash: String,
         name: String,
     },
+    Addon(addons::Shown),
+    RemoveAddon {
+        server: String,
+        kind: String,
+        file: String,
+        name: String,
+        /// It can be had from the library again.
+        again: bool,
+    },
     /// Puts one back, or removes it.
     Backup {
         server: String,
@@ -179,6 +200,7 @@ pub enum Tab {
     Worlds,
     Rules,
     Versions,
+    Addons,
     Backups,
     Automation,
     Options,
@@ -201,6 +223,8 @@ pub enum Then {
         server: String,
         name: String,
     },
+    /// What was offered with this isn't needed anymore.
+    Taken(String),
     /// This file is ready to be saved.
     Save(String),
     /// Says that it worked, in these words.
@@ -273,6 +297,8 @@ pub struct Window {
     /// A world of this server, by its name, that's shown once it's there.
     pub added: Option<(String, String)>,
     pub dialog: Option<Dialog>,
+    /// While someone looks through it.
+    pub library: Option<Library>,
 }
 
 pub fn icon(symbol: &str) -> PaperIcon {
@@ -311,7 +337,7 @@ impl Window {
     }
 
     /// The server that's shown.
-    fn shown<'a>(&self, computers: &'a [Computer]) -> Option<(&'a Computer, &'a Server)> {
+    pub fn shown<'a>(&self, computers: &'a [Computer]) -> Option<(&'a Computer, &'a Server)> {
         if let Page::Server(id) = &self.page { find(computers, id) } else { None }
     }
 
@@ -319,6 +345,7 @@ impl Window {
     pub fn open(&mut self, computers: &[Computer], server: String) {
         (self.page, self.tab) = (Page::Server(server), Tab::default());
         (self.roster, self.choosing) = (Roster::default(), Choosing::default());
+        self.library = None;
         self.draft = self.draft_of_shown(computers).unwrap_or_default();
     }
 
@@ -340,6 +367,7 @@ impl Window {
             Tab::Backups => vec![self.looks_at_backups(server)],
             Tab::Worlds => vec![Look::Worlds { server: server.id.clone() }],
             Tab::Rules => vec![self.looks_at_rules(server)],
+            Tab::Addons => self.looks_at_addons(computer, server),
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
         };
         looks.into_iter().map(|look| (computer.info.id.clone(), look)).collect()
@@ -367,6 +395,13 @@ impl Window {
         } else if let Some((server, name)) = self.added.take_if(|(server, name)| Self::world_of(computers, server, name).is_some()) {
             self.dialog = Some(Dialog::World { server, name });
         }
+        if self.tab != Tab::Addons {
+            self.library = None;
+        }
+        self.remember_offers(computers);
+        if matches!(&self.dialog, Some(Dialog::Addon(shown)) if !self.is_there(computers, shown)) {
+            self.dialog = None;
+        }
         self.dialog.take_if(|dialog| {
             let is = |server: &str, status: Status| find(computers, server).is_some_and(|(_, server)| server.live.status == status);
             match dialog {
@@ -383,6 +418,8 @@ impl Window {
                 | Dialog::NewWorld(worlds::Draft { server, .. })
                 | Dialog::AddWorld { server, .. }
                 | Dialog::RemoveWorld { server, .. }
+                | Dialog::Addon(addons::Shown { server, .. })
+                | Dialog::RemoveAddon { server, .. }
                 | Dialog::Forget { server, .. } => find(computers, server).is_none(),
             }
         });
@@ -558,6 +595,7 @@ impl Window {
                 item("rules", "list_alt_check", "rules.title"),
                 PaperListLabel { children: self.say("versions.group") }.into(),
                 item("versions", "deployed_code", "versions.title"),
+                item("addons", "extension", "addons.title"),
                 PaperListLabel { children: self.say("options.server") }.into(),
                 item("backups", "backup", "backups.title"),
                 item("automation", "schedule", "automation.title"),
@@ -571,6 +609,7 @@ impl Window {
             Tab::Players => self.players_page(&id, computer, server),
             Tab::Worlds => self.worlds_page(&id, computer, server),
             Tab::Rules => self.rules_page(&id, computer, server),
+            Tab::Addons => self.addons_page(&id, computer, server),
             Tab::Versions => self.versions_page(&id, computer, server, art, catalog),
             Tab::Backups => self.backups_page(&id, computer, server),
             Tab::Automation => self.automation_page(&id, computer, server),
@@ -867,6 +906,12 @@ impl Window {
                 let act = Act::Do(server.clone(), To::World(Deed::Remove { trash: trash.clone(), name: name.clone() }));
                 let title = WORDS.get(&self.lang, "worlds.removeTitle", &[("name", name)]);
                 (title, vec![text(self.say("worlds.removeBody"))], "worlds.remove", PaperButtonVariant::Danger, act)
+            }
+            Dialog::Addon(shown) => return self.addon_dialog(computers, shown),
+            Dialog::RemoveAddon { server, kind, file, name, again } => {
+                let act = Act::Do(server.clone(), To::Addon(Errand::Remove { kind: kind.clone(), file: file.clone() }));
+                let body = self.say(if *again { "addons.removeBody" } else { "addons.removeForGood" });
+                (WORDS.get(&self.lang, "addons.removeTitle", &[("name", name)]), vec![text(body)], "common.remove", PaperButtonVariant::Danger, act)
             }
             Dialog::Agree(id) => {
                 let (_, server) = find(computers, id)?;

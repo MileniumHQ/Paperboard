@@ -15,12 +15,11 @@ use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 
 use crate::{
-    WORDS,
-    faces::{self, Faces},
-    games,
+    WORDS, games,
+    images::{self, Images},
     list::{Last, List, NAME_MAX, Saved, Schedule},
     restore::{self, Journal, Restoring},
-    server::{Ended, News, Next, Routine, Server},
+    server::{self, Ended, News, Next, Routine, Server},
     words::{Change, Choice, Look, Seen, State, To},
     world_files,
 };
@@ -39,7 +38,7 @@ pub struct Own {
     unreadable: Option<String>,
     /// Those of the list, and those that were taken off it and are still stopping.
     servers: Vec<Server>,
-    faces: Faces,
+    images: Images,
     news: mpsc::Sender<News>,
     backups: Backups,
     looked: Looked<(String, String)>,
@@ -57,13 +56,13 @@ pub enum OfBackups {
 }
 
 impl Own {
-    pub async fn load(panel: &mut Panel, news: mpsc::Sender<News>, faces: Faces, heard: mpsc::UnboundedSender<OfBackups>) -> Result<Self> {
+    pub async fn load(panel: &mut Panel, news: mpsc::Sender<News>, images: Images, heard: mpsc::UnboundedSender<OfBackups>) -> Result<Self> {
         world_files::forget_all();
         let mut own = Self {
             list: List::default(),
             unreadable: None,
             servers: Vec::new(),
-            faces,
+            images,
             news,
             backups: panel.backups(),
             looked: Looked::default(),
@@ -332,10 +331,15 @@ impl Own {
             server.unwatch_rules(&langs);
             let rules = server.watch_rules(panel, &langs);
             let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
+            let shelf: Vec<&Look> =
+                own.iter().copied().filter(|look| matches!(look, Look::Addons { .. } | Look::Library { .. } | Look::Project { .. })).collect();
+            let addons = server.watch_addons(panel, &shelf);
             let players: Vec<&Look> = own.iter().copied().filter(|look| matches!(look, Look::Players { .. } | Look::Player { .. })).collect();
-            next = next.into_iter().chain(options).chain(rules).chain(worlds).chain(server.watch(&players)).min();
+            next = next.into_iter().chain(options).chain(rules).chain(worlds).chain(addons).chain(server.watch(&players)).min();
             if let Some(runs) = server.runs().filter(|_| server.known.news && !own.is_empty()) {
-                server.first(FACES).for_each(|id| self.faces.want(panel, runs.players(), id));
+                let endpoints = panel.endpoints();
+                server.first(FACES).for_each(|id| self.images.want(id, || runs.players().face(id, endpoints)));
+                server.icons().for_each(|own| self.images.want(own, || Some(server::icon(own.into()))));
             }
         }
         let of_backups = looks.iter().filter_map(Look::of_backups).collect();
@@ -350,7 +354,7 @@ impl Own {
             return self.looked.iter().find(|(look, _)| **look == own).map(|(_, versions)| Seen::Backups(versions.clone()));
         }
         let server = self.servers.iter().find(|own| own.saved.id == look.server()).filter(|own| own.known.news || !knows)?;
-        server.seen(look, |id| self.faces.of(id))
+        server.seen(look, |id| self.images.of(id))
     }
 
     /// Whoever looks at something here knows all of it now.
@@ -358,8 +362,10 @@ impl Own {
         self.servers.iter_mut().for_each(|server| server.known.news = false);
     }
 
-    pub fn on_face(&mut self, panel: &mut Panel, found: faces::Found) {
-        self.faces.hear(panel, found);
+    pub fn on_image(&mut self, panel: &mut Panel, found: images::Found) {
+        self.images.hear(panel, found);
+        let used = self.servers.iter().flat_map(|own| own.first(FACES).chain(own.icons())).map(String::from).collect();
+        self.images.tidy(panel, &used);
         self.servers.iter_mut().for_each(|server| server.known.news = true);
     }
 
@@ -470,6 +476,7 @@ impl Own {
                 self.keep(&id);
                 return done;
             }
+            To::Addon(errand) => return server.shelve(panel, errand, ticket),
             To::List { message, icon } => {
                 let runs = server.runs().context("no such game")?;
                 let listing = runs.listing().context("this game has no list")?;
