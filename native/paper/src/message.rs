@@ -66,6 +66,9 @@ pub enum Control {
     /// there, with the other's computer. When it breaks, the panel here hears a `ViewLost` and the
     /// one there a `CloseView`, and then nothing until it's there again: the daemon sees to that
     /// until the panel here closes it. Nothing said before counts for the new one.
+    ///
+    /// With `by`: opens a line to the blocks of any panel, on this computer or another, which goes on
+    /// in the same way (see `blocks`).
     OpenView {
         view: u64,
         #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -73,6 +76,9 @@ pub enum Control {
         /// The other computer. To the panel there: the one it's from.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         computer: String,
+        /// Who uses the panel's blocks: a panel's ID, or a name for an app.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        by: String,
         /// The language the window is in, as a BCP 47 tag.
         #[serde(default)]
         lang: String,
@@ -113,6 +119,23 @@ pub enum Control {
     /// The answer when that didn't work. What it shares, as it still is, comes with it.
     NotShared {
         key: String,
+        why: String,
+    },
+    /// To a panel, at first: the secrets it keeps on this computer, by name, or why they can't be read.
+    Secrets {
+        #[serde(default)]
+        values: BTreeMap<String, String>,
+        #[serde(default)]
+        why: Option<String>,
+    },
+    /// From a panel: keeps one of those, or forgets it when it's `null`.
+    KeepSecret {
+        name: String,
+        value: Option<String>,
+    },
+    /// The answer when that didn't work.
+    SecretNotKept {
+        name: String,
         why: String,
     },
     /// To a panel that has any in its manifest: where the online services it uses are, by the names

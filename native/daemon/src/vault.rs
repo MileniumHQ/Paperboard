@@ -41,6 +41,12 @@ impl Vault {
         Ok(secrets.remove(&format!("{owner}/{name}")).map(|secret| secret.value))
     }
 
+    /// All of this owner's, by name.
+    pub fn all(&self, owner: &str) -> io::Result<BTreeMap<String, String>> {
+        let own = |(key, secret): (String, Secret)| Some((key.strip_prefix(owner)?.strip_prefix('/')?.to_string(), secret.value));
+        Ok(read(&self.file())?.into_iter().filter_map(own).collect())
+    }
+
     /// Changes several at once. `None` forgets one.
     pub fn set<'a>(&self, owner: &str, new: impl IntoIterator<Item = (String, Option<&'a str>)>) -> io::Result<()> {
         let file = self.file();
@@ -82,6 +88,8 @@ mod tests {
         vault.set("a.panel", [("token".into(), Some("one")), ("other".into(), Some("two"))]).unwrap();
         vault.set("a.panel", [("token".into(), Some("three")), ("other".into(), None)]).unwrap();
         assert_eq!((vault.get("a.panel", "token").unwrap().as_deref(), vault.get("a.panel", "other").unwrap()), (Some("three"), None));
+        assert_eq!(vault.all("a.panel").unwrap(), BTreeMap::from([("token".into(), "three".into())]));
+        assert_eq!(vault.all("a").unwrap(), BTreeMap::new());
         let kept: serde_json::Value = store::load(&file).unwrap().unwrap();
         assert_eq!(kept.as_object().unwrap().len(), 1);
         assert_eq!(kept["a.panel/token"]["setAt"].as_str().unwrap().len(), "2026-12-01T10:00:00.000Z".len());

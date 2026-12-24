@@ -5,6 +5,7 @@ mod group;
 mod hub;
 mod keep;
 mod older;
+mod own_blocks;
 mod packages;
 mod panels;
 mod vault;

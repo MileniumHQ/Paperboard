@@ -1,0 +1,87 @@
+{
+    "blocks": {
+        "categories": {
+            "system": "System",
+            "panels": "Panels"
+        },
+        "names": {
+            "computer": "Computer",
+            "panel": "Panel",
+            "name": "Name",
+            "version": "Version"
+        },
+        "type": {
+            "computer": {
+                "name": "Computer",
+                "description": "This computer, or one paired with it",
+                "with": {
+                    "online": "Is Online",
+                    "this": "Is This Computer"
+                },
+                "about": {
+                    "online": "Whether it answered when it was last asked"
+                }
+            },
+            "usage": {
+                "name": "System Usage",
+                "description": "How busy a computer is",
+                "with": {
+                    "cpu": "CPU Used (%)",
+                    "memory-used": "Memory Used (bytes)",
+                    "memory-total": "Memory Total (bytes)",
+                    "disk-used": "Disk Used (bytes)",
+                    "disk-total": "Disk Total (bytes)",
+                    "uptime": "Uptime"
+                },
+                "about": {
+                    "disk-used": "On the drive Paperboard keeps its data on; nothing when it can't be read",
+                    "disk-total": "Nothing when it can't be read",
+                    "uptime": "How long the computer has been on"
+                }
+            },
+            "panel": {
+                "name": "Panel",
+                "description": "A panel installed on this computer",
+                "with": {
+                    "running": "Is Running"
+                }
+            }
+        },
+        "value": {
+            "this-computer": {
+                "name": "This Computer",
+                "description": "The computer these blocks run on",
+                "text": "this computer"
+            },
+            "computers": {
+                "name": "All Computers",
+                "description": "This computer and every one paired with it, this one first",
+                "text": "all computers"
+            },
+            "operating-system": {
+                "name": "Operating System",
+                "description": "The operating system this computer runs, and its version",
+                "text": "operating system"
+            },
+            "paperboard-version": {
+                "name": "Paperboard Version",
+                "description": "The version of Paperboard this computer runs",
+                "text": "Paperboard version"
+            },
+            "system-usage": {
+                "name": "System Usage",
+                "description": "How much of this computer's processor, memory and disk is in use",
+                "text": "system usage"
+            },
+            "installed-panels": {
+                "name": "Installed Panels",
+                "description": "The panels installed on this computer, by name",
+                "text": "installed panels"
+            }
+        },
+        "gone": {
+            "computer": "That computer isn't paired with this one.",
+            "panel": "This computer doesn't have the panel {panel}."
+        }
+    }
+}

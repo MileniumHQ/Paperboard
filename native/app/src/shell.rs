@@ -365,7 +365,7 @@ impl Shell {
             };
             PaperView::new(self.lang.clone(), say, cx)
         });
-        self.control(&Control::OpenView { view, panel: panel.clone(), computer: String::new(), lang: self.lang.clone() });
+        self.control(&Control::OpenView { view, panel: panel.clone(), computer: String::new(), by: String::new(), lang: self.lang.clone() });
         self.open = Some(Open { panel, view, files, changing: HashMap::new(), saving: 0, paper, since: Instant::now(), lost: false });
         self.wake(cx);
         cx.notify();

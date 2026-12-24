@@ -297,6 +297,36 @@ they're still exactly what was copied (it's asked with a digest of their names, 
 in between, both stay. The panel on the computer where someone asked for it sees to that, also when its window is closed
 meanwhile. Taking it back is a move the other way.
 
+## Blocks: what panels do for whoever isn't at a window
+
+Flows, agents and scripts use panels through blocks. It's in `paper/src/blocks.rs`, all plain JSON, so
+a panel or a user of blocks can be in any language.
+
+- **A line to a panel.** Whoever uses blocks opens one with `OpenView` and a `by`, to any panel on any
+  computer. It's a view like the others: the daemon starts the panel for it, brings the line back after
+  either end broke, and doesn't look at what's said. There's no registry that every panel has to fill
+  when it starts: nothing runs, and nothing is listed, until someone asks.
+- **One question each time**: `BlockAsk` has a number, a language and what's wanted: `list`, `run`, `read`,
+  `choices`, `values`, `field`, `listen` or `stop`. The answers have the same number: `progress`, then `done`
+  or `failed`, and `happened` each time for what goes on. When a line breaks, what was asked on it is over, and
+  whoever listens asks again.
+- **What there is, in the asker's language.** `list` gives the `Offer`: categories, blocks and projects, and
+  again whenever it changed. A project, such as one bot, names the *sets* of blocks it has, so fifty bots don't
+  list sixty blocks fifty times.
+- **Checked once, by the panel's side.** `Blocks::hear` fills in defaults, checks what's given against the
+  definition and what's answered as well, and hands the panel only what's left: a `Call`. Dropping a `Reply`
+  says that it stopped, so nobody waits forever.
+- **A file is where it is.** A `BlockFile` names a path and a computer. It's fetched, by the panel's own line to
+  itself there, only when a block reads it. A flow that passes a file along copies nothing.
+- **A secret is marked, not hidden**: `{"secret": "…"}`. Whoever shows, logs or saves values leaves it out.
+- **Names stay.** Flows from v0.5 name blocks by panel, project, kind and ID, with the keys of inputs and
+  fields, so these never change. Names for people are in `lang` under `blocks`.
+- **Paperboard's own** are `dev.paperboard.self`, which the daemon answers. Its `list` has the computer's panels.
+- **Where flows run** is the Blocks panel's program, which is a user of blocks like any other and keeps
+  running while a flow is on. Its canvas is only a window on it.
+
+Against v0.5: its registry, its stores for files and for secrets on the way, their leases and their HTTP route are gone.
+
 ## Backups
 
 The daemon makes them for every panel, so a panel only says which folder, and later which backup
@@ -342,6 +372,12 @@ the clock and in the words of whoever reads it.
 A panic ends the program (`paper::end_on_mistakes`), so nothing goes on with half a state: the daemon starts a panel again, and
 what matters outlives it in keepers and on disk. The exception is reading files from anywhere, such as a photo's decoder, which
 runs on a thread where a panic only means that this file has no picture (`pictures::careful`).
+
+## Secrets
+
+A panel hears its own when it connects (`Panel::secrets`) and changes one with `keep_secret`. The daemon has them in
+`local/secrets.json`, as v0.5 did, and never gives one panel another's. When that file can't be read, the panel
+hears why, and nothing is written over it.
 
 ## The data folder
 

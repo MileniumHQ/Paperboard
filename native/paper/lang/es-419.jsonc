@@ -35,6 +35,38 @@
         "slow": "No llegó nada durante un minuto, así que se detuvo.",
         "changed": "Cambió mientras estaba en camino."
     },
+    // why a block, such as "Send Message", can't do what a flow or an agent asked
+    "blocks": {
+        "noBlock": "Aquí no hay ningún bloque {block}.",
+        // {most} is a size, such as "10 MB"
+        "fileTooBig": "{name} es demasiado grande. Puede tener {most} como máximo.",
+        "stopped": "Se detuvo antes de terminar.",
+        "noInput": "No hay ninguna entrada llamada {input}.",
+        "needed": "Falta {input}.",
+        // {than} is a list of names
+        "notOneOf": "{input} tiene que ser una de estas opciones: {than}.",
+        "notWhole": "{input} tiene que ser un número entero.",
+        "tooSmall": "{input} no puede ser menor que {than}.",
+        "tooBig": "{input} no puede ser mayor que {than}.",
+        "tooLong": "{input} no puede tener más de {than} caracteres.",
+        "wrong": {
+            // {than} is one of the sentences below
+            "input": "{input}: {than}",
+            "any": "Aquí tiene que haber algo.",
+            "text": "Esto tiene que ser texto.",
+            "number": "Esto tiene que ser un número.",
+            "timestamp": "Esto tiene que ser una hora, en milisegundos.",
+            "duration": "Esto tiene que ser una duración, en milisegundos.",
+            "boolean": "Esto tiene que ser verdadero o falso.",
+            "color": "Esto tiene que ser un color como #3366ff.",
+            "url": "Esto tiene que ser una dirección web.",
+            "file": "Esto tiene que ser un archivo.",
+            "image": "Esto tiene que ser una imagen.",
+            "secret": "Esto tiene que ser un secreto.",
+            "list": "Esto tiene que ser una lista.",
+            "object": "Esto no es el tipo de cosa que va aquí."
+        }
+    },
     "errors": {
         "gone": "Ya no está ahí.",
         "notAllowed": "Paperboard no tiene permiso para hacer eso ahí.",

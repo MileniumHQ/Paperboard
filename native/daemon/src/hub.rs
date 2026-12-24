@@ -1,7 +1,7 @@
 //! Connections, panels, and the views that join an app to a panel. One task owns all of it, so
 //! nothing here is shared or locked.
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     env,
     path::PathBuf,
     time::Duration,
@@ -11,6 +11,7 @@ use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
     BackupPlace, Control, Frame, FrameKind, Loss, PROTOCOL, PackageState, Refusal, SETTINGS, Trouble,
+    blocks::{PAPERBOARD, Said},
     link::{self, Reader, Sender},
     place, store,
 };
@@ -25,6 +26,7 @@ use crate::{
     backups::{Asker, Service},
     endpoints,
     group::{Peers, random, same, trouble},
+    own_blocks::OwnBlocks,
     packages,
     panels::{self, Panel},
     web,
@@ -160,16 +162,22 @@ enum Opener {
 #[derive(Clone, Copy, PartialEq)]
 enum At {
     Panel(usize),
-    /// The same panel on another computer, and the view's number there once it's opened.
+    /// Paperboard's own blocks, which are here.
+    Own,
+    /// A panel on another computer, and the view's number there once it's opened.
     Far(FarId, Option<u64>),
 }
 
-/// One window on one panel, or a panel's line to itself on another computer.
+/// One window on one panel, a panel's line to itself on another computer, or a line to a panel's blocks.
 struct View {
     opener: Opener,
     at: At,
+    /// The ID of the panel that it's to.
+    panel: String,
+    /// Who uses its blocks, when it's for that.
+    by: String,
     lang: String,
-    /// What a panel was told of why its line isn't there.
+    /// What the opener was told of why its line isn't there.
     lost: Option<Loss>,
 }
 
@@ -205,6 +213,7 @@ pub struct Hub {
     peers: Peers,
     backups: Service,
     getting: HashMap<String, Getting>,
+    own_blocks: OwnBlocks,
     /// The IDs of the panels that run without a window too.
     stay: BTreeSet<String>,
     /// Who wants to know which computers are nearby.
@@ -245,6 +254,7 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: 
         peers,
         backups,
         getting: HashMap::new(),
+        own_blocks: OwnBlocks::default(),
         stay: stay.clone().unwrap_or_default(),
         lookers: HashSet::new(),
         next_conn: 1,
@@ -348,11 +358,11 @@ impl Hub {
             }
             Event::Reached(print, reached) => self.on_reached(&print, reached),
             Event::CallAgain(print) => self.call_far(&print),
-            Event::OpenAgain(view) => {
-                if let Some(At::Far(far, None)) = self.views.get(&view).map(|view| view.at) {
-                    self.open_there(far);
-                }
-            }
+            Event::OpenAgain(view) => match self.views.get(&view).map(|view| (view.at, view.opener, view.lost.is_some())) {
+                Some((At::Far(far, None), ..)) => self.open_there(far),
+                Some((At::Panel(panel), opener, true)) => self.begin_here(view, panel, opener),
+                _ => {}
+            },
         }
         false
     }
@@ -411,6 +421,7 @@ impl Hub {
                 if let Err(error) = self.tell_endpoints(id, panel) {
                     return self.refuse(id, Refusal::Mistake, &format!("{error:#}"));
                 }
+                self.tell_secrets(id, panel);
                 self.tell_shared(panel, None);
                 self.tell_places(panel);
                 if self.panels[panel].panel.info.id == SETTINGS {
@@ -424,13 +435,27 @@ impl Hub {
                 }
             }
             (Who::Unknown, Control::HelloApp { .. } | Control::HelloPanel { .. }) => self.refuse(id, Refusal::Version, OTHER_VERSION),
-            (Who::App(app), Control::OpenView { view, panel, lang, .. }) => self.open_view(id, app, view, &panel, lang),
-            (Who::Panel(panel), Control::OpenView { view, computer, .. }) => self.open_far(id, panel, view, &computer),
+            (Who::App(app), Control::OpenView { view, panel, by, lang, .. }) if by.is_empty() => self.open_view(id, app, view, panel, lang),
+            (Who::App(app), Control::OpenView { view, panel, computer, by, .. }) if self.is_trusted(app, from) => {
+                self.open_line(id, Opener::App(app), view, &computer, panel, by);
+            }
+            (Who::Panel(own), Control::OpenView { view, panel, computer, .. }) => {
+                let id_of_own = self.panels[own].panel.info.id.clone();
+                let (panel, by) = if panel.is_empty() { (id_of_own, String::new()) } else { (panel, id_of_own) };
+                self.open_line(id, Opener::Panel(own), view, &computer, panel, by);
+            }
             (Who::App(app), Control::CloseView { view }) if self.opened_by(view, Opener::App(app)) => self.close_view(view),
             (Who::Panel(panel), Control::CloseView { view }) if self.opened_by(view, Opener::Panel(panel)) => self.close_view(view),
             (Who::Panel(panel), Control::Share { key, value }) => {
                 if let Err(error) = self.peers.share(&self.panels[panel].panel.info.id, &key, value) {
                     self.tell_shared(panel, Some(&Control::NotShared { key, why: format!("{error:#}") }));
+                }
+            }
+            (Who::Panel(panel), Control::KeepSecret { name, value }) => {
+                let kept = self.backups.vault().set(&self.panels[panel].panel.info.id, [(name.clone(), value.as_deref())]);
+                if let Err(error) = kept {
+                    eprintln!("papercrane: a secret isn't kept: {error}");
+                    self.say(id, &Control::SecretNotKept { name, why: error.to_string() });
                 }
             }
             (Who::Panel(panel), Control::NeedPackage { name, lang }) => self.need_package(id, panel, name, lang),
@@ -531,6 +556,9 @@ impl Hub {
             frame.view = *near;
         }
         let Some(view) = self.views.get(&frame.view) else { return };
+        if view.at == At::Own {
+            return self.use_own(from, &frame);
+        }
         let to_opener = match (conn.who, view.at) {
             (Who::App(app), _) if view.opener == Opener::App(app) => false,
             (Who::Panel(panel), _) if view.opener == Opener::Panel(panel) => false,
@@ -551,7 +579,7 @@ impl Hub {
                 frame.view = there;
                 self.fars.get(&far).and_then(|far| far.conn)
             }
-            (false, At::Far(_, None)) => None,
+            (false, At::Far(_, None) | At::Own) => None,
         };
         if let Some(to) = to.and_then(|id| self.conns.get(&id)) {
             to.sender.send(frame);
@@ -575,28 +603,35 @@ impl Hub {
             Opener::App(app) => self.apps.get(&app).and_then(|app| app.from.clone()),
             Opener::Panel(_) => None,
         };
-        Control::OpenView { view: id, panel: String::new(), computer: from.map(|print| self.peers.id_of(&print)).unwrap_or_default(), lang: view.lang.clone() }
+        let computer = from.map(|print| self.peers.id_of(&print)).unwrap_or_default();
+        Control::OpenView { view: id, panel: String::new(), computer, by: view.by.clone(), lang: view.lang.clone() }
     }
 
-    fn open_view(&mut self, conn: ConnId, app: AppId, view: u64, id: &str, lang: String) {
+    fn open_view(&mut self, conn: ConnId, app: AppId, view: u64, id: String, lang: String) {
         if view / VIEWS_PER_APP != app || self.views.contains_key(&view) {
             return self.refuse(conn, Refusal::Mistake, "That view isn't this app's to open.");
         }
-        let Some(panel) = self.panels.iter().position(|p| p.panel.info.id == id) else {
-            return self.say(conn, &Control::ViewLost { view, why: Loss::NoPanel });
+        let panel = match self.started(&id) {
+            Ok(panel) => panel,
+            Err(why) => return self.say(conn, &Control::ViewLost { view, why }),
         };
-        if matches!(self.panels[panel].state, State::Stopped)
-            && let Err(error) = self.start(panel)
-        {
-            eprintln!("papercrane: {id} can't start: {error:#}");
-            let why = Loss::Failed { detail: format!("{error:#}") };
-            return self.say(conn, &Control::ViewLost { view, why });
-        }
-        let opened = View { opener: Opener::App(app), at: At::Panel(panel), lang, lost: None };
+        let opened = View { opener: Opener::App(app), at: At::Panel(panel), panel: id, by: String::new(), lang, lost: None };
         if let Some(conn) = self.conn_of(panel) {
             self.say(conn, &self.opening(view, &opened));
         }
         self.views.insert(view, opened);
+    }
+
+    /// The panel with this ID, which runs or is being started.
+    fn started(&mut self, id: &str) -> Result<usize, Loss> {
+        let panel = self.panels.iter().position(|p| p.panel.info.id == id).ok_or(Loss::NoPanel)?;
+        if matches!(self.panels[panel].state, State::Stopped) {
+            self.start(panel).map_err(|error| {
+                eprintln!("papercrane: {id} can't start: {error:#}");
+                Loss::Failed { detail: format!("{error:#}") }
+            })?;
+        }
+        Ok(panel)
     }
 
     fn close_view(&mut self, id: u64) {
@@ -607,6 +642,7 @@ impl Hub {
                     self.say(conn, &Control::CloseView { view: id });
                 }
             }
+            At::Own => self.own_blocks.ended(Said::Ended(id)),
             At::Far(far, there) => {
                 if let Some(there) = there
                     && let Some(conn) = self.fars.get(&far).and_then(|far| far.conn)
@@ -638,6 +674,14 @@ impl Hub {
             self.say(id, &Control::Endpoints { urls: endpoints::of(&self.home, &panel.info.id, &panel.endpoints)? });
         }
         Ok(())
+    }
+
+    fn tell_secrets(&self, id: ConnId, panel: usize) {
+        match self.backups.vault().all(&self.panels[panel].panel.info.id) {
+            Ok(values) if values.is_empty() => {}
+            Ok(values) => self.say(id, &Control::Secrets { values, why: None }),
+            Err(error) => self.say(id, &Control::Secrets { values: BTreeMap::new(), why: Some(error.to_string()) }),
+        }
     }
 
     fn tell_places(&self, panel: usize) {
@@ -789,10 +833,26 @@ impl Hub {
         self.backups.look();
     }
 
-    /// A panel talks to itself on another computer.
-    fn open_far(&mut self, conn: ConnId, panel: usize, view: u64, computer: &str) {
-        if view / VIEWS_PER_APP != self.panels[panel].opener || self.views.contains_key(&view) {
-            return self.refuse(conn, Refusal::Mistake, "That view isn't this panel's to open.");
+    /// Opens a line to a panel, here or on another computer.
+    fn open_line(&mut self, conn: ConnId, opener: Opener, view: u64, computer: &str, panel: String, by: String) {
+        let own = match opener {
+            Opener::App(app) => app,
+            Opener::Panel(panel) => self.panels[panel].opener,
+        };
+        if view / VIEWS_PER_APP != own || self.views.contains_key(&view) {
+            return self.refuse(conn, Refusal::Mistake, "That view isn't this one's to open.");
+        }
+        let line = |at, lost| View { opener, at, panel: panel.clone(), by: by.clone(), lang: String::new(), lost };
+        if computer.is_empty() || computer == self.peers.own().id {
+            if panel == PAPERBOARD {
+                self.views.insert(view, line(At::Own, None));
+                return self.begin_line(view, String::new());
+            }
+            let Some(at) = self.panels.iter().position(|own| own.panel.info.id == panel) else {
+                return self.say(conn, &Control::ViewLost { view, why: Loss::NoPanel });
+            };
+            self.views.insert(view, line(At::Panel(at), None));
+            return self.begin_here(view, at, opener);
         }
         let Some(print) = self.peers.print_of(computer) else {
             return self.say(conn, &Control::ViewLost { view, why: Loss::Away { why: Trouble::Interrupted } });
@@ -805,9 +865,37 @@ impl Hub {
             self.fars.insert(id, far);
             id
         });
-        self.views.insert(view, View { opener: Opener::Panel(panel), at: At::Far(far, None), lang: String::new(), lost: None });
+        self.views.insert(view, line(At::Far(far, None), None));
         self.open_there(far);
         self.call_far(&print);
+    }
+
+    /// Begins a line to a panel on this computer, or tries again later. A panel that's being started
+    /// hears of it once it runs, and of what's said meanwhile.
+    fn begin_here(&mut self, id: u64, panel: usize, opener: Opener) {
+        let name = self.panels[panel].panel.info.id.clone();
+        match self.started(&name) {
+            Ok(_) => {
+                if let (Some(conn), Some(view)) = (self.conn_of(panel), self.views.get(&id)) {
+                    self.say(conn, &self.opening(id, view));
+                }
+                self.begin_line(id, String::new());
+            }
+            Err(why) => self.lose_view(id, opener, &why),
+        }
+    }
+
+    /// What's said to Paperboard's own blocks.
+    fn use_own(&mut self, from: ConnId, frame: &Frame) {
+        let (Some(conn), Ok(ask)) = (self.conns.get(&from), frame.read_json()) else { return };
+        let panels: Vec<_> = self.panels.iter().map(|own| (own.panel.info.clone(), !matches!(own.state, State::Stopped))).collect();
+        let computers: Vec<_> = [self.peers.own()].into_iter().chain(self.peers.others()).collect();
+        self.own_blocks.hear(Said::Asked(frame.view, conn.sender.clone(), ask), &computers, &panels, &self.home);
+    }
+
+    /// Whether an app may use blocks: one on the daemon's own socket, or another computer.
+    fn is_trusted(&self, app: AppId, from: Place) -> bool {
+        from == Place::Here || self.apps.get(&app).is_some_and(|app| app.from.is_some())
     }
 
     /// Calls another computer, unless that's under way or done.
@@ -870,27 +958,26 @@ impl Hub {
             let there = far.next;
             far.next += 1;
             view.at = At::Far(id, Some(there));
-            if let Opener::Panel(panel) = view.opener {
-                open.push((there, self.panels[panel].panel.info.id.clone(), *near, view.opener));
-            }
+            open.push((*near, there, view.panel.clone(), view.by.clone()));
         }
-        for (view, panel, near, opener) in open {
-            self.say(conn, &Control::OpenView { view, panel, computer: String::new(), lang: String::new() });
-            self.begin_line(id, near, opener);
-        }
-    }
-
-    /// Tells a panel that its line to another computer is there. Its other end hears the same.
-    fn begin_line(&mut self, far: FarId, view: u64, opener: Opener) {
-        if let (Some(conn), Some(far)) = (self.opener_conn(opener), self.fars.get(&far)) {
-            self.say(conn, &Control::OpenView { view, panel: String::new(), computer: self.peers.id_of(&far.print), lang: String::new() });
-        }
-        if let Some(view) = self.views.get_mut(&view) {
-            view.lost = None;
+        let computer = self.peers.id_of(&far.print);
+        for (near, view, panel, by) in open {
+            self.say(conn, &Control::OpenView { view, panel, computer: String::new(), by, lang: String::new() });
+            self.begin_line(near, computer.clone());
         }
     }
 
-    /// Tells a panel that a line isn't there for now, once for each reason.
+    /// Tells whoever opened a line that it's there. Its other end hears the same.
+    fn begin_line(&mut self, id: u64, computer: String) {
+        let Some(view) = self.views.get_mut(&id) else { return };
+        view.lost = None;
+        let (opener, panel) = (view.opener, if view.by.is_empty() { String::new() } else { view.panel.clone() });
+        if let Some(conn) = self.opener_conn(opener) {
+            self.say(conn, &Control::OpenView { view: id, panel, computer, by: String::new(), lang: String::new() });
+        }
+    }
+
+    /// Tells whoever opened a line that it isn't there for now, once for each reason.
     fn break_line(&mut self, id: u64, why: &Loss) {
         let Some(view) = self.views.get_mut(&id) else { return };
         let opener = view.opener;
@@ -976,7 +1063,14 @@ impl Hub {
         }
         let opened: Vec<u64> = self.views.iter().filter(|(_, view)| view.opener == Opener::Panel(panel)).map(|(id, _)| *id).collect();
         opened.into_iter().for_each(|view| self.close_view(view));
-        let lost: Vec<(u64, View)> = self.views.extract_if(|_, view| view.at == At::Panel(panel)).collect();
+        // A line comes back by itself. One from another computer does so from there
+        let stays = |view: &View| !view.by.is_empty() && !matches!(view.opener, Opener::App(app) if self.apps.get(&app).is_some_and(|app| app.from.is_some()));
+        let lines: Vec<u64> = self.views.iter().filter(|(_, view)| view.at == At::Panel(panel) && stays(view)).map(|(id, _)| *id).collect();
+        for line in &lines {
+            self.break_line(*line, why);
+            self.after(AGAIN, Event::OpenAgain(*line));
+        }
+        let lost: Vec<(u64, View)> = self.views.extract_if(|id, view| view.at == At::Panel(panel) && !lines.contains(id)).collect();
         lost.into_iter().for_each(|(id, view)| self.lose_view(id, view.opener, why));
         self.after(AGAIN, Event::Start(panel));
     }

@@ -62,7 +62,7 @@ impl Daemon {
         // One that was killed leaves its socket behind
         until(|| std::os::unix::net::UnixStream::connect(&socket).is_ok()).await;
         let (sender, reader) = link::connect(&socket).await.unwrap();
-        Peer { sender, reader, views: 0, computers: None }
+        Peer { sender, reader, views: 0, computers: None, told: Vec::new() }
     }
 
     /// An app that has said hello, and where its view IDs start.
@@ -87,10 +87,12 @@ impl Daemon {
         fs::remove_file(token).unwrap();
         let Control::Welcome { views, .. } = panel.hear().await else { panic!("no welcome") };
         panel.views = views;
-        for _ in ["computers", "shared"] {
-            panel.frame().await.unwrap();
+        loop {
+            match panel.frame().await.unwrap().read_json().unwrap() {
+                Control::Shared { .. } => return panel,
+                told => panel.told.push(told),
+            }
         }
-        panel
     }
 
     pub async fn ended(&mut self) -> ExitStatus {
@@ -111,6 +113,8 @@ pub struct Peer {
     pub views: u64,
     /// The group as it was last heard.
     pub computers: Option<Control>,
+    /// What a panel was told before anything happened.
+    pub told: Vec<Control>,
 }
 
 impl Peer {
@@ -163,7 +167,7 @@ pub fn hello(again: &str) -> Control {
 }
 
 pub fn open(view: u64, panel: &str) -> Control {
-    Control::OpenView { view, panel: panel.into(), computer: String::new(), lang: "es-419".into() }
+    Control::OpenView { view, panel: panel.into(), computer: String::new(), by: String::new(), lang: "es-419".into() }
 }
 
 pub async fn until(mut done: impl FnMut() -> bool) {

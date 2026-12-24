@@ -40,6 +40,9 @@ pub const OPENED: u32 = 1 << 31;
 /// Before the name of what a window has.
 pub(crate) const WINDOWS: char = '@';
 
+/// Before the path of a file that a block gave, which the same panel on another computer may have as it is.
+pub(crate) const GIVEN: char = '=';
+
 const PIECE: usize = 64 * 1024;
 /// How much may be under way, unconfirmed, at first and in the end: what gets there within `BEHIND`,
 /// so that on a slow connection anything else that's said still arrives soon.

@@ -113,6 +113,10 @@ impl Service {
         Ok(own)
     }
 
+    pub fn vault(&self) -> &Vault {
+        &self.shop.vault
+    }
+
     // Where they can be kept
 
     /// Looks where backups can be kept now. `Event::Places` brings it.

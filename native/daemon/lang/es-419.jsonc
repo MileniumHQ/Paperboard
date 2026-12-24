@@ -1,0 +1,87 @@
+{
+    "blocks": {
+        "categories": {
+            "system": "Sistema",
+            "panels": "Paneles"
+        },
+        "names": {
+            "computer": "Computadora",
+            "panel": "Panel",
+            "name": "Nombre",
+            "version": "Versión"
+        },
+        "type": {
+            "computer": {
+                "name": "Computadora",
+                "description": "Esta computadora, o una vinculada a ella",
+                "with": {
+                    "online": "Está en línea",
+                    "this": "Es esta computadora"
+                },
+                "about": {
+                    "online": "Si respondió la última vez que se le consultó"
+                }
+            },
+            "usage": {
+                "name": "Uso del sistema",
+                "description": "Qué tan ocupada está una computadora",
+                "with": {
+                    "cpu": "CPU usada (%)",
+                    "memory-used": "Memoria usada (bytes)",
+                    "memory-total": "Memoria total (bytes)",
+                    "disk-used": "Disco usado (bytes)",
+                    "disk-total": "Disco total (bytes)",
+                    "uptime": "Tiempo de actividad"
+                },
+                "about": {
+                    "disk-used": "En la unidad donde Paperboard guarda sus datos; nada si no se puede leer",
+                    "disk-total": "Nada si no se puede leer",
+                    "uptime": "Cuánto tiempo lleva encendida la computadora"
+                }
+            },
+            "panel": {
+                "name": "Panel",
+                "description": "Un panel instalado en esta computadora",
+                "with": {
+                    "running": "Se está ejecutando"
+                }
+            }
+        },
+        "value": {
+            "this-computer": {
+                "name": "Esta computadora",
+                "description": "La computadora donde se ejecutan estos bloques",
+                "text": "esta computadora"
+            },
+            "computers": {
+                "name": "Todas las computadoras",
+                "description": "Esta computadora y todas las vinculadas a ella, esta primero",
+                "text": "todas las computadoras"
+            },
+            "operating-system": {
+                "name": "Sistema operativo",
+                "description": "El sistema operativo de esta computadora y su versión",
+                "text": "sistema operativo"
+            },
+            "paperboard-version": {
+                "name": "Versión de Paperboard",
+                "description": "La versión de Paperboard que ejecuta esta computadora",
+                "text": "versión de Paperboard"
+            },
+            "system-usage": {
+                "name": "Uso del sistema",
+                "description": "Cuánto del procesador, la memoria y el disco de esta computadora está en uso",
+                "text": "uso del sistema"
+            },
+            "installed-panels": {
+                "name": "Paneles instalados",
+                "description": "Los paneles instalados en esta computadora, por nombre",
+                "text": "paneles instalados"
+            }
+        },
+        "gone": {
+            "computer": "Esa computadora no está vinculada con esta.",
+            "panel": "Esta computadora no tiene el panel {panel}."
+        }
+    }
+}

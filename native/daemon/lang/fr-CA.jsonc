@@ -1,0 +1,87 @@
+{
+    "blocks": {
+        "categories": {
+            "system": "Système",
+            "panels": "Panneaux"
+        },
+        "names": {
+            "computer": "Ordinateur",
+            "panel": "Panneau",
+            "name": "Nom",
+            "version": "Version"
+        },
+        "type": {
+            "computer": {
+                "name": "Ordinateur",
+                "description": "Cet ordinateur, ou un ordinateur jumelé avec lui",
+                "with": {
+                    "online": "Est en ligne",
+                    "this": "Est cet ordinateur"
+                },
+                "about": {
+                    "online": "S’il a répondu la dernière fois qu’on l’a interrogé"
+                }
+            },
+            "usage": {
+                "name": "Utilisation du système",
+                "description": "À quel point un ordinateur est occupé",
+                "with": {
+                    "cpu": "CPU utilisé (%)",
+                    "memory-used": "Mémoire utilisée (octets)",
+                    "memory-total": "Mémoire totale (octets)",
+                    "disk-used": "Disque utilisé (octets)",
+                    "disk-total": "Disque total (octets)",
+                    "uptime": "Durée de fonctionnement"
+                },
+                "about": {
+                    "disk-used": "Sur le lecteur où Paperboard conserve ses données; rien s’il est illisible",
+                    "disk-total": "Rien s’il est illisible",
+                    "uptime": "Depuis combien de temps l’ordinateur est allumé"
+                }
+            },
+            "panel": {
+                "name": "Panneau",
+                "description": "Un panneau installé sur cet ordinateur",
+                "with": {
+                    "running": "Est en cours d’exécution"
+                }
+            }
+        },
+        "value": {
+            "this-computer": {
+                "name": "Cet ordinateur",
+                "description": "L’ordinateur sur lequel ces blocs s’exécutent",
+                "text": "cet ordinateur"
+            },
+            "computers": {
+                "name": "Tous les ordinateurs",
+                "description": "Cet ordinateur et tous ceux jumelés avec lui, celui-ci en premier",
+                "text": "tous les ordinateurs"
+            },
+            "operating-system": {
+                "name": "Système d’exploitation",
+                "description": "Le système d’exploitation de cet ordinateur et sa version",
+                "text": "système d’exploitation"
+            },
+            "paperboard-version": {
+                "name": "Version de Paperboard",
+                "description": "La version de Paperboard qu’exécute cet ordinateur",
+                "text": "version de Paperboard"
+            },
+            "system-usage": {
+                "name": "Utilisation du système",
+                "description": "La part du processeur, de la mémoire et du disque de cet ordinateur qui est utilisée",
+                "text": "utilisation du système"
+            },
+            "installed-panels": {
+                "name": "Panneaux installés",
+                "description": "Les panneaux installés sur cet ordinateur, par nom",
+                "text": "panneaux installés"
+            }
+        },
+        "gone": {
+            "computer": "Cet ordinateur n’est pas jumelé avec celui-ci.",
+            "panel": "Cet ordinateur n’a pas le panneau {panel}."
+        }
+    }
+}

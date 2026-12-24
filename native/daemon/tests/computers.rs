@@ -101,7 +101,7 @@ async fn a_panel_talks_with_itself_on_another_computer() {
     at_b.say(&common::open(views, ID));
     let mut near = b.panel().await;
     let link = near.views;
-    near.say(&Control::OpenView { view: link, panel: String::new(), computer: a_id.clone(), lang: String::new() });
+    near.say(&Control::OpenView { view: link, panel: String::new(), computer: a_id.clone(), by: String::new(), lang: String::new() });
     assert_eq!(lines(&mut near).await, (link, Ok(a_id.clone())));
     // What's said while the panel there still starts gets to it
     let news = Frame { kind: FrameKind::View, view: link, body: b"{\"any\":\"thing\"}".into() };
@@ -132,12 +132,12 @@ async fn a_panel_talks_with_itself_on_another_computer() {
     assert_eq!(far.hear().await, Control::CloseView { view: there });
 
     // Its panel ends there, and the one here hears so
-    near.say(&Control::OpenView { view: link + 1, panel: String::new(), computer: a_id, lang: String::new() });
+    near.say(&Control::OpenView { view: link + 1, panel: String::new(), computer: a_id, by: String::new(), lang: String::new() });
     assert!(matches!(far.hear().await, Control::OpenView { .. }) && lines(&mut near).await.1.is_ok());
     fs::write(a.data().join("end"), "").unwrap();
     assert_eq!(lines(&mut near).await, (link + 1, Err(Loss::Stopped)));
 
-    near.say(&Control::OpenView { view: link + 2, panel: String::new(), computer: "c-0123456789abcdef".into(), lang: String::new() });
+    near.say(&Control::OpenView { view: link + 2, panel: String::new(), computer: "c-0123456789abcdef".into(), by: String::new(), lang: String::new() });
     assert_eq!(lines(&mut near).await, (link + 2, Err(Loss::Away { why: Trouble::Interrupted })));
 }
 

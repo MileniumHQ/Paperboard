@@ -9,6 +9,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     hash::Hash,
     mem,
+    path::PathBuf,
 };
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -18,9 +19,10 @@ use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 
 use crate::{
     ComputerInfo, Loss, ToastVariant, Trouble, ViewMessage,
-    files::{At, Files, OPENED, OPENER, Source, To, WINDOWS, Wanted, Way, Why},
+    files::{At, Files, GIVEN, OPENED, OPENER, Source, To, WINDOWS, Wanted, Way, Why},
     lang::Strings,
     panel::{Event, Panel},
+    problem::Problem,
 };
 
 /// How things are on one computer: all that windows on any of them need to show it.
@@ -418,7 +420,15 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
         let (file, lang) = match self.windows.get(&view) {
             Some(lang) => (file.clone(), lang.clone()),
             // Another computer asks for what's here
-            None => (key(own, file), lang.clone()),
+            None => {
+                if let Some(path) = file.strip_prefix(GIVEN).map(PathBuf::from) {
+                    let lang = lang.clone();
+                    let open = async move { Source::open(&path, from, upto).await.map_err(|error| Problem::from(error).say(&lang)) };
+                    self.files.send(panel.sender().clone(), by, open);
+                    return Some(News::Nothing);
+                }
+                (key(own, file), lang.clone())
+            }
         };
         Some(match place_of(&file) {
             (computer, name) if computer == own && !name.starts_with(WINDOWS) => News::Fetch { by, file: name.into(), from, upto, lang },

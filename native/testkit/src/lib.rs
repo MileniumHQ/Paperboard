@@ -278,7 +278,7 @@ impl Window {
     }
 
     pub fn open(&self) {
-        self.control(&Control::OpenView { view: self.view, panel: self.panel.clone(), computer: String::new(), lang: "en".into() });
+        self.control(&Control::OpenView { view: self.view, panel: self.panel.clone(), computer: String::new(), by: String::new(), lang: "en".into() });
     }
 
     /// The components with this name, wherever they are.

@@ -98,7 +98,11 @@ impl Terminal {
     }
 
     async fn open(&mut self, view: u64) {
-        self.sender.send(Frame::json(FrameKind::Control, 0, &Control::OpenView { view, panel: String::new(), computer: String::new(), lang: "en".into() }));
+        self.sender.send(Frame::json(
+            FrameKind::Control,
+            0,
+            &Control::OpenView { view, panel: String::new(), computer: String::new(), by: String::new(), lang: "en".into() },
+        ));
         self.until(|own| own.shown.contains_key(&view)).await;
     }
 

@@ -214,10 +214,18 @@ async fn a_panel_with_something_to_do_runs_without_a_window() {
         daemon.process = run(daemon.dir.path(), &[]);
         daemon.panel().await
     };
-    again().await.say(&Control::KeepRunning { on: false });
+    let panel = again().await;
+    panel.say(&Control::KeepSecret { name: "token".into(), value: Some("abc".into()) });
+    panel.say(&Control::KeepRunning { on: false });
     until(|| fs::read_to_string(&kept).is_ok_and(|text| !text.contains(ID))).await;
 
     // From before that was kept, it may have something to do
     fs::remove_file(&kept).unwrap();
-    again().await;
+    let mut panel = again().await;
+    let secret = std::mem::take(&mut panel.told).into_iter().find_map(|told| if let Control::Secrets { values, .. } = told { Some(values) } else { None });
+    assert_eq!(secret.unwrap().get("token").map(String::as_str), Some("abc"));
+    // Nothing is written over secrets that can't be read
+    fs::write(daemon.dir.path().join("local/secrets.json"), "{").unwrap();
+    panel.say(&Control::KeepSecret { name: "token".into(), value: None });
+    while !matches!(panel.hear().await, Control::SecretNotKept { name, .. } if name == "token") {}
 }

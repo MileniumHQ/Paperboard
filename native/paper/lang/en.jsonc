@@ -35,6 +35,38 @@
         "slow": "Nothing came for a minute, so it was stopped.",
         "changed": "It changed while it was on its way."
     },
+    // why a block, such as "Send Message", can't do what a flow or an agent asked
+    "blocks": {
+        "noBlock": "There's no block {block} here.",
+        // {most} is a size, such as "10 MB"
+        "fileTooBig": "{name} is too big. It can be {most} at most.",
+        "stopped": "It stopped before it was done.",
+        "noInput": "There's no input named {input}.",
+        "needed": "{input} is needed.",
+        // {than} is a list of names
+        "notOneOf": "{input} has to be one of these: {than}.",
+        "notWhole": "{input} has to be a whole number.",
+        "tooSmall": "{input} can't be less than {than}.",
+        "tooBig": "{input} can't be more than {than}.",
+        "tooLong": "{input} can't be longer than {than} characters.",
+        "wrong": {
+            // {than} is one of the sentences below
+            "input": "{input}: {than}",
+            "any": "Something has to be here.",
+            "text": "This has to be text.",
+            "number": "This has to be a number.",
+            "timestamp": "This has to be a time, in milliseconds.",
+            "duration": "This has to be a duration, in milliseconds.",
+            "boolean": "This has to be true or false.",
+            "color": "This has to be a color such as #3366ff.",
+            "url": "This has to be a web address.",
+            "file": "This has to be a file.",
+            "image": "This has to be an image.",
+            "secret": "This has to be a secret.",
+            "list": "This has to be a list.",
+            "object": "This isn't the kind of thing that goes here."
+        }
+    },
     // what went wrong with something on the computer
     "errors": {
         "gone": "It isn't there anymore.",

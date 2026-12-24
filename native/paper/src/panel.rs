@@ -18,6 +18,7 @@ use tokio::sync::{mpsc, watch};
 use crate::{
     BackupPlace, ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, PackageState, ViewMessage,
     backups::Backups,
+    blocks::Said,
     end_on_mistakes,
     files::{Fetcher, Wanted},
     link::{self, Sender},
@@ -71,10 +72,17 @@ pub enum Event {
         key: String,
         why: String,
     },
+    /// This secret isn't kept, so it's gone once the panel ends.
+    SecretNotKept {
+        name: String,
+        why: String,
+    },
     /// Only for the panel that may change the group.
     Group(Control),
     /// `Panel::fetcher` is to get this. `Everywhere` sees to it.
     Wanted(Wanted),
+    /// Someone uses this panel's blocks. `Blocks::hear` sees to it.
+    Blocks(Said),
 }
 
 pub struct Panel {
@@ -89,6 +97,7 @@ pub struct Panel {
     own: ComputerInfo,
     others: Vec<ComputerInfo>,
     shared: BTreeMap<String, Value>,
+    secrets: Result<BTreeMap<String, String>, String>,
     endpoints: BTreeMap<String, String>,
     packages: Packages,
     /// Whether it's to run without a window, once that was said.
@@ -99,6 +108,8 @@ pub struct Panel {
     backup_services: Vec<String>,
     /// Those that are open, or called.
     lines: HashSet<u64>,
+    /// Those to its blocks.
+    users: HashSet<u64>,
     next_line: u64,
     /// The files that this panel wants from elsewhere.
     orders: mpsc::UnboundedReceiver<Wanted>,
@@ -139,6 +150,7 @@ impl Panel {
             backup_places: Vec::new(),
             backup_services: Vec::new(),
             backups_at: BTreeMap::new(),
+            secrets: Ok(BTreeMap::new()),
             endpoints: BTreeMap::new(),
             sender,
             frames,
@@ -149,6 +161,7 @@ impl Panel {
             others: Vec::new(),
             shared: BTreeMap::new(),
             lines: HashSet::new(),
+            users: HashSet::new(),
             next_line: 0,
         };
         // The daemon says how things are before anything happens
@@ -222,6 +235,22 @@ impl Panel {
         &self.endpoints
     }
 
+    /// What this panel keeps secret on this computer, by name, or why that can't be read.
+    pub fn secrets(&self) -> Result<&BTreeMap<String, String>, &str> {
+        self.secrets.as_ref().map_err(String::as_str)
+    }
+
+    /// Keeps a secret, or forgets it. `Event::SecretNotKept` says when that didn't work.
+    pub fn keep_secret(&mut self, name: &str, value: Option<&str>) {
+        if let Ok(secrets) = &mut self.secrets {
+            match value {
+                Some(value) => drop(secrets.insert(name.into(), value.into())),
+                None => drop(secrets.remove(name)),
+            }
+        }
+        self.control(&Control::KeepSecret { name: name.into(), value: value.map(Into::into) });
+    }
+
     /// What happens next, or `None` when it's time to end.
     pub async fn next(&mut self) -> Option<Event> {
         loop {
@@ -245,12 +274,17 @@ impl Panel {
                 Some((stream, bytes)) => Event::Stream { view, stream, bytes: bytes.into() },
                 None => return Ok(None),
             },
+            FrameKind::View if self.users.contains(&view) => Event::Blocks(Said::Asked(view, self.sender.clone(), frame.read_json()?)),
             FrameKind::View if self.lines.contains(&view) => Event::Heard { line: view, message: frame.read_json()? },
             FrameKind::View => match frame.read_json()? {
                 ViewMessage::AskPicture { name } if self.give_picture(view, name.clone()) => return Ok(None),
                 message => Event::Said { view, message: Box::new(message) },
             },
             FrameKind::Control => match frame.read_json()? {
+                Control::OpenView { view, by, .. } if !by.is_empty() => {
+                    self.users.insert(view);
+                    Event::Blocks(Said::Opened(view))
+                }
                 Control::OpenView { view, computer, .. } if !computer.is_empty() => {
                     self.lines.insert(view);
                     Event::Line { line: view, computer }
@@ -259,6 +293,7 @@ impl Panel {
                     self.shown.remove(&view);
                     Event::Opened { view, lang }
                 }
+                Control::CloseView { view } if self.users.remove(&view) => Event::Blocks(Said::Ended(view)),
                 Control::CloseView { view } if self.lines.remove(&view) => Event::Lost { line: view, why: Loss::Closed },
                 Control::CloseView { view } => {
                     self.shown.remove(&view);
@@ -278,6 +313,11 @@ impl Panel {
                     self.shared = values;
                     Event::Shared
                 }
+                Control::Secrets { values, why } => {
+                    self.secrets = why.map_or(Ok(values), Err);
+                    return Ok(None);
+                }
+                Control::SecretNotKept { name, why } => Event::SecretNotKept { name, why },
                 Control::Endpoints { urls } => {
                     self.endpoints = urls;
                     return Ok(None);
@@ -380,7 +420,7 @@ impl Panel {
         let line = self.next_line;
         self.next_line += 1;
         self.lines.insert(line);
-        self.control(&Control::OpenView { view: line, panel: String::new(), computer: computer.into(), lang: String::new() });
+        self.control(&Control::OpenView { view: line, panel: String::new(), computer: computer.into(), by: String::new(), lang: String::new() });
         line
     }
 

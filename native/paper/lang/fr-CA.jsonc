@@ -35,6 +35,38 @@
         "slow": "Rien n’est arrivé pendant une minute, alors le transfert a été arrêté.",
         "changed": "Il a changé pendant le transfert."
     },
+    // why a block, such as "Send Message", can't do what a flow or an agent asked
+    "blocks": {
+        "noBlock": "Il n’y a pas de bloc {block} ici.",
+        // {most} is a size, such as "10 MB"
+        "fileTooBig": "{name} est trop volumineux. La limite est de {most}.",
+        "stopped": "Ça s’est arrêté avant la fin.",
+        "noInput": "Il n’y a pas d’entrée nommée {input}.",
+        "needed": "Il manque {input}.",
+        // {than} is a list of names
+        "notOneOf": "{input} doit être l’un de ces choix : {than}.",
+        "notWhole": "{input} doit être un nombre entier.",
+        "tooSmall": "{input} ne peut pas être inférieur à {than}.",
+        "tooBig": "{input} ne peut pas être supérieur à {than}.",
+        "tooLong": "{input} ne peut pas dépasser {than} caractères.",
+        "wrong": {
+            // {than} is one of the sentences below
+            "input": "{input} : {than}",
+            "any": "Il faut quelque chose ici.",
+            "text": "Il faut du texte ici.",
+            "number": "Il faut un nombre ici.",
+            "timestamp": "Il faut une heure ici, en millisecondes.",
+            "duration": "Il faut une durée ici, en millisecondes.",
+            "boolean": "Il faut vrai ou faux ici.",
+            "color": "Il faut une couleur ici, comme #3366ff.",
+            "url": "Il faut une adresse Web ici.",
+            "file": "Il faut un fichier ici.",
+            "image": "Il faut une image ici.",
+            "secret": "Il faut un secret ici.",
+            "list": "Il faut une liste ici.",
+            "object": "Ce n’est pas le genre de chose qui va ici."
+        }
+    },
     "errors": {
         "gone": "Il n’est plus là.",
         "notAllowed": "Paperboard n’a pas la permission de faire cela à cet endroit.",
