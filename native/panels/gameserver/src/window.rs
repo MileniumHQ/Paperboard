@@ -13,8 +13,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WORDS,
-    games::{self, Game},
-    words::{Server, State, Status, To},
+    games::{self, Game, Icon},
+    setup::{Catalog, Draft},
+    words::{Server, Setup, State, Status, To},
 };
 
 pub type Computer = everywhere::Computer<State, Then>;
@@ -24,6 +25,17 @@ pub type Computer = everywhere::Computer<State, Then>;
 pub enum Act {
     Show(String),
     Back,
+    New,
+    /// These have what was chosen for the new server as the value.
+    Name,
+    Computer,
+    Software,
+    Version,
+    Early,
+    /// Tries to look up its versions again.
+    Again,
+    /// Makes it, or sets up the one that's shown.
+    Create,
     Menu(String),
     CloseMenu,
     Ask(Dialog),
@@ -52,18 +64,48 @@ pub enum Dialog {
 pub enum Then {
     Nothing,
     CloseDialog,
+    /// The new server.
+    Show(String),
 }
 
-/// The names of each game's banner and icon.
-pub struct Art(HashMap<&'static str, (String, String)>);
+#[derive(Debug, Default, PartialEq)]
+pub enum Page {
+    #[default]
+    All,
+    New,
+    Server(String),
+}
+
+/// The names of the pictures.
+pub struct Art {
+    /// Each game's banner and icon.
+    games: HashMap<&'static str, (String, String)>,
+    software: HashMap<&'static str, PaperIcon>,
+}
 
 impl Art {
     pub fn new(panel: &mut Panel) -> Self {
-        Self(games::all().iter().map(|game| (game.id, (panel.picture(game.banner), panel.picture(game.icon)))).collect())
+        let mut own = Self { games: HashMap::new(), software: HashMap::new() };
+        for game in games::all() {
+            own.games.insert(game.id, (panel.picture(game.banner), panel.picture(game.icon)));
+            for software in game.runs.iter().flat_map(|runs| runs.software()) {
+                let picture = match software.icon {
+                    Icon::Symbol(symbol) => icon(symbol),
+                    Icon::Picture(file) => PaperIcon { src: panel.picture(file), ..Default::default() },
+                    Icon::Shape(file) => PaperIcon { src: panel.picture(file), color: Some(PaperColor::Text), ..Default::default() },
+                };
+                own.software.insert(software.id, picture);
+            }
+        }
+        own
+    }
+
+    pub fn software(&self, id: &str) -> PaperIcon {
+        self.software.get(id).cloned().unwrap_or_else(|| icon("deployed_code"))
     }
 
     fn banner(&self, game: &str) -> String {
-        self.0.get(game).map(|(banner, _)| banner.clone()).unwrap_or_default()
+        self.games.get(game).map(|(banner, _)| banner.clone()).unwrap_or_default()
     }
 
     /// A server's own icon, or else its game's.
@@ -71,28 +113,29 @@ impl Art {
         if !server.facts.icon.is_empty() {
             return server.facts.icon.clone();
         }
-        self.0.get(server.game.as_str()).map(|(_, icon)| icon.clone()).unwrap_or_default()
+        self.games.get(server.game.as_str()).map(|(_, icon)| icon.clone()).unwrap_or_default()
     }
 }
 
 #[derive(Default)]
 pub struct Window {
     pub lang: String,
-    /// The server that's shown, instead of all of them.
-    pub shown: Option<String>,
+    pub page: Page,
+    /// Of the new server, or of the one that's shown while it isn't set up.
+    pub draft: Draft,
     pub menu: Option<String>,
     pub dialog: Option<Dialog>,
 }
 
-fn icon(symbol: &str) -> PaperIcon {
+pub fn icon(symbol: &str) -> PaperIcon {
     PaperIcon { symbol: symbol.into(), ..Default::default() }
 }
 
-fn row(gap: PaperSpacing, children: Vec<Node>) -> PaperFlex {
+pub fn row(gap: PaperSpacing, children: Vec<Node>) -> PaperFlex {
     PaperFlex { direction: FlexDirection::Row, align: Align::Center, gap, children, ..Default::default() }
 }
 
-fn find<'a>(computers: &'a [Computer], server: &str) -> Option<(&'a Computer, &'a Server)> {
+pub fn find<'a>(computers: &'a [Computer], server: &str) -> Option<(&'a Computer, &'a Server)> {
     let (computer, id) = place_of(server);
     let computer = computers.iter().find(|own| own.info.id == computer)?;
     Some((computer, computer.state.servers.iter().find(|own| own.id == id)?))
@@ -111,20 +154,36 @@ fn is_online(computer: &Computer, server: &Server) -> bool {
 }
 
 impl Window {
-    fn say(&self, key: &str) -> String {
+    pub fn say(&self, key: &str) -> String {
         WORDS.get(&self.lang, key, &[])
     }
 
+    pub fn is_new(&self) -> bool {
+        self.page == Page::New
+    }
+
+    /// The server that's shown.
+    fn shown<'a>(&self, computers: &'a [Computer]) -> Option<(&'a Computer, &'a Server)> {
+        if let Page::Server(id) = &self.page { find(computers, id) } else { None }
+    }
+
+    /// Whether there's something to choose for a server.
+    pub fn chooses(&self, computers: &[Computer]) -> bool {
+        self.is_new() || self.shown(computers).is_some_and(|(_, server)| !server.is_set_up)
+    }
+
     pub fn next_tick(&self, computers: &[Computer]) -> Option<Duration> {
-        let (computer, server) = find(computers, self.shown.as_ref()?)?;
+        let (computer, server) = self.shown(computers)?;
         let up = uptime(server).filter(|_| computer.away.is_none())?;
         let every = if up.as_secs() < 60 { 1_000 } else { 60_000 };
         Some(Duration::from_millis(every - up.as_millis() as u64 % every))
     }
 
-    pub fn draw(&mut self, computers: &[Computer], art: &Art) -> Node {
+    pub fn draw(&mut self, computers: &[Computer], art: &Art, catalog: &Catalog) -> Node {
         // One that's gone, or isn't what a dialog asked about anymore, isn't shown
-        self.shown.take_if(|shown| find(computers, shown).is_none());
+        if matches!(self.page, Page::Server(_)) && self.shown(computers).is_none() {
+            self.page = Page::All;
+        }
         self.dialog.take_if(|dialog| {
             let is = |server: &str, status: Status| find(computers, server).is_some_and(|(_, server)| server.live.status == status);
             match dialog {
@@ -133,9 +192,11 @@ impl Window {
                 Dialog::Rename { server, .. } | Dialog::Remove(server) => find(computers, server).is_none(),
             }
         });
-        let page = match self.shown.as_ref().and_then(|shown| find(computers, shown)) {
-            Some((computer, server)) => self.server(computers, computer, server, art),
-            None => self.servers(computers, art),
+        let page = match (self.shown(computers), &self.page) {
+            (Some((computer, server)), _) if server.is_set_up => self.server(computers, computer, server, art),
+            (Some((computer, server)), _) => self.unready(computers, computer, server, art, catalog),
+            (None, Page::New) => self.new_server(computers, art, catalog),
+            (None, _) => self.servers(computers, art),
         };
         let mut children = vec![page];
         children.extend(self.menu(computers));
@@ -144,7 +205,12 @@ impl Window {
     }
 
     fn servers(&self, computers: &[Computer], art: &Art) -> Node {
-        let mut children = nodes![PaperPageHeader { icon: "dns".into(), title: self.say("servers.title"), ..Default::default() }];
+        let new =
+            PaperButton { key: "new".into(), on_click: Action::new(Act::New), children: nodes![icon("add"), self.say("servers.new")], ..Default::default() };
+        // The button is where there's nothing else to look at
+        let empty = computers.iter().all(|own| own.state.servers.is_empty() && own.state.unreadable.is_none());
+        let (above, below) = if empty { (Vec::new(), nodes![new]) } else { (nodes![new], Vec::new()) };
+        let mut children = nodes![PaperPageHeader { icon: "dns".into(), title: self.say("servers.title"), children: above, ..Default::default() }];
         for computer in computers {
             // Its servers would say it's away, but nobody knows them yet
             let unheard = computer.state == State::default() && !matches!(computer.away, None | Some(Away::Connecting | Away::Lost(Loss::NoPanel)));
@@ -163,8 +229,13 @@ impl Window {
             .collect();
         if !cards.is_empty() {
             children.extend(nodes![PaperGrid { key: "servers".into(), min: Some(PaperSize::CardMin), children: cards, ..Default::default() }]);
-        } else if computers.iter().all(|computer| computer.state.unreadable.is_none()) {
-            children.extend(nodes![PaperEmptyState { icon: "dns".into(), title: self.say("servers.emptyTitle"), ..Default::default() }]);
+        } else if empty {
+            children.extend(nodes![PaperEmptyState {
+                icon: "dns".into(),
+                title: self.say("servers.emptyTitle"),
+                description: self.say("servers.emptyDescription"),
+                children: below
+            }]);
         }
         PaperPage { key: "servers".into(), width: PageWidth::Wide, children }.into()
     }
@@ -186,7 +257,8 @@ impl Window {
         let (words, variant) = match (&computer.away, server.live.status) {
             (Some(Away::Connecting), _) => ("status.connecting", PaperBadgeVariant::Monochrome),
             (Some(Away::Lost(_)), _) => ("status.unreachable", PaperBadgeVariant::Monochrome),
-            (None, Status::Offline) if server.trouble.is_some() => ("status.error", PaperBadgeVariant::Danger),
+            (None, Status::Offline) if matches!(server.setup, Some(Setup::Going { .. })) => ("status.settingUp", PaperBadgeVariant::Monochrome),
+            (None, Status::Offline) if server.trouble.is_some() || server.setup.is_some() => ("status.error", PaperBadgeVariant::Danger),
             (None, Status::Offline) => ("status.offline", PaperBadgeVariant::Monochrome),
             (None, Status::Starting) => ("status.starting", PaperBadgeVariant::Monochrome),
             (None, Status::Online) => ("status.online", PaperBadgeVariant::Success),
@@ -207,6 +279,7 @@ impl Window {
     /// Why nothing can be done with it, as far as that isn't its status.
     fn trouble(&self, server: &Server) -> Option<String> {
         match Self::game(server) {
+            Some(Game { runs: Some(_), .. }) if server.setup.is_some() => None,
             Some(Game { runs: Some(_), .. }) if !server.is_set_up => Some(self.say("servers.finishSetup")),
             Some(Game { runs: Some(_), .. }) => server.trouble.clone(),
             Some(game) => Some(WORDS.get(&self.lang, "servers.notYet", &[("game", &game.name)])),
@@ -249,7 +322,11 @@ impl Window {
             overline_icon: if several { computer.info.icon.clone() } else { String::new() },
             title: server.name.clone(),
             subtitle: Self::subtitle(server),
-            description: self.trouble(server).unwrap_or_default(),
+            description: match &server.setup {
+                Some(Setup::Going { step, .. }) => self.step(server, *step),
+                Some(Setup::Failed { why }) => why.clone(),
+                None => self.trouble(server).unwrap_or_default(),
+            },
             badge: nodes![self.badge(computer, server)],
             footer_left: if game.is_some() && server.is_set_up { nodes![port] } else { Vec::new() },
             footer_right: nodes![more],
@@ -262,25 +339,14 @@ impl Window {
 
     fn server(&self, computers: &[Computer], computer: &Computer, server: &Server, art: &Art) -> Node {
         let id = key(&computer.info.id, &server.id);
-        let back = PaperButton {
-            size: ControlSize::Small,
-            variant: PaperButtonVariant::Text,
-            icon: true,
-            title: self.say("servers.back"),
-            on_click: Action::new(Act::Back),
-            children: nodes![icon("arrow_back")],
-            ..Default::default()
-        };
-        let mut top = nodes![back, PaperText { preset: PaperTextPreset::Title, truncate: true, children: server.name.clone(), ..Default::default() }];
-        if computers.len() > 1 {
-            top.extend(nodes![PaperBadge { icon: computer.info.icon.clone(), children: computer.info.name.clone(), ..Default::default() }]);
-        }
-        let mut above = nodes![row(PaperSpacing::Half, top), self.address(computer, server, art), self.controls(&id, computer, server)];
+        let mut above = nodes![self.top(computers, computer, server), self.address(computer, server, art), self.controls(&id, computer, server)];
+        above.extend(self.setup(&id, server, computer.away.is_some()));
         if is_online(computer, server) {
             above.extend(nodes![self.stats(server)]);
         }
-        if let Some((title, message)) = computer.why_not(&self.lang, "Game Server") {
-            above.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message] }]);
+        let away = self.away(computer);
+        if away.is_some() {
+            above.extend(away);
         } else if let Some(trouble) = self.trouble(server) {
             above.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title: trouble, ..Default::default() }]);
         }
@@ -318,6 +384,44 @@ impl Window {
         PaperFlex { key: "server".into(), gap: PaperSpacing::Full, padding: PaperSpacing::Full, grow: true, children, ..Default::default() }.into()
     }
 
+    pub fn back(&self) -> PaperButton {
+        PaperButton {
+            size: ControlSize::Small,
+            variant: PaperButtonVariant::Text,
+            icon: true,
+            title: self.say("servers.back"),
+            on_click: Action::new(Act::Back),
+            children: nodes![icon("arrow_back")],
+            ..Default::default()
+        }
+    }
+
+    /// Which one it is, and the way back.
+    fn top(&self, computers: &[Computer], computer: &Computer, server: &Server) -> PaperFlex {
+        let mut top = nodes![self.back(), PaperText { preset: PaperTextPreset::Title, truncate: true, children: server.name.clone(), ..Default::default() }];
+        if computers.len() > 1 {
+            top.extend(nodes![PaperBadge { icon: computer.info.icon.clone(), children: computer.info.name.clone(), ..Default::default() }]);
+        }
+        row(PaperSpacing::Half, top)
+    }
+
+    fn away(&self, computer: &Computer) -> Option<Node> {
+        let (title, message) = computer.why_not(&self.lang, "Game Server")?;
+        Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message] }.into())
+    }
+
+    /// One that isn't set up.
+    fn unready(&self, computers: &[Computer], computer: &Computer, server: &Server, art: &Art, catalog: &Catalog) -> Node {
+        let away = computer.away.is_some();
+        let mut children = nodes![self.top(computers, computer, server)];
+        children.extend(self.away(computer));
+        children.extend(self.setup(&key(&computer.info.id, &server.id), server, away));
+        if !matches!(server.setup, Some(Setup::Going { .. })) {
+            children.extend(self.form(art, catalog, away));
+        }
+        PaperPage { key: "unready".into(), children, ..Default::default() }.into()
+    }
+
     fn address(&self, computer: &Computer, server: &Server, art: &Art) -> PaperCard {
         let host = if computer.state.address.is_empty() { "localhost" } else { &computer.state.address };
         let address = format!("{host}:{}", server.port());
@@ -343,6 +447,8 @@ impl Window {
         let does = |to: To| Action::new(Act::Do(id.into(), to));
         let status = server.live.status;
         let mut buttons = match status {
+            // What stops that is with how it goes
+            Status::Offline if matches!(server.setup, Some(Setup::Going { .. })) => Vec::new(),
             Status::Offline => {
                 let asks = Self::game(server)
                     .and_then(|game| game.runs)

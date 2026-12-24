@@ -4,6 +4,7 @@ mod games;
 mod list;
 mod own;
 mod server;
+mod setup;
 mod window;
 mod words;
 
@@ -22,7 +23,8 @@ use tokio::{sync::mpsc, time::sleep};
 
 use crate::{
     own::Own,
-    window::{Act, Art, Dialog, Then, Window},
+    setup::{Catalog, Draft, Found},
+    window::{Act, Art, Dialog, Page, Then, Window, find},
     words::{Change, State, To},
 };
 
@@ -34,6 +36,7 @@ struct GameServer {
     all: Everywhere<State, Change, Then>,
     windows: HashMap<u64, Window>,
     art: Art,
+    catalog: Catalog,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -54,7 +57,8 @@ async fn run() -> Result<()> {
     let own = Own::load(&mut panel, news).await?;
     let all = Everywhere::new(&panel, "Game Server", &WORDS);
     let art = Art::new(&mut panel);
-    let mut own = GameServer { panel, own, all, windows: HashMap::new(), art };
+    let (found, mut lists) = mpsc::unbounded_channel::<Found>();
+    let mut own = GameServer { panel, own, all, windows: HashMap::new(), art, catalog: Catalog::new(found) };
     loop {
         let tick = own.next_tick();
         tokio::select! {
@@ -63,6 +67,7 @@ async fn run() -> Result<()> {
                 None => break,
             },
             Some(news) = heard.recv() => own.own.on_news(&mut own.panel, news),
+            Some(found) = lists.recv() => own.catalog.hear(found),
             () = sleep(tick.unwrap_or_default()), if tick.is_some() => {}
         }
         own.settle();
@@ -106,7 +111,10 @@ impl GameServer {
         let state = self.own.state(&self.panel);
         self.all.own_is(&self.panel, state);
         for (view, window) in &mut self.windows {
-            let root = window.draw(self.all.computers(), &self.art);
+            if window.chooses(self.all.computers()) {
+                self.catalog.want(&self.panel, &window.draft);
+            }
+            let root = window.draw(self.all.computers(), &self.art, &self.catalog);
             self.panel.show(*view, root);
         }
     }
@@ -120,16 +128,45 @@ impl GameServer {
         let Some(window) = self.windows.get_mut(&view) else { return };
         // Whatever is chosen in a menu closes it
         window.menu = None;
+        let text = || value.as_str().unwrap_or_default().to_string();
         match act {
-            Act::Show(server) => window.shown = Some(server),
-            Act::Back => window.shown = None,
+            Act::Show(server) => {
+                if let Some((_, own)) = find(self.all.computers(), &server).filter(|(_, own)| !own.is_set_up)
+                    && let Some(game) = games::find(&own.game)
+                {
+                    self.catalog.forget_failures();
+                    window.draft = Draft::of(game, own.choice.clone());
+                }
+                window.page = Page::Server(server);
+            }
+            Act::Back => window.page = Page::All,
+            Act::New => {
+                self.catalog.forget_failures();
+                window.draft = Draft::new(self.all.computers(), &window.lang);
+                window.page = Page::New;
+            }
+            Act::Name => window.draft.name = text(),
+            Act::Computer => window.draft.computer = text(),
+            Act::Software => window.draft.choice.software = text(),
+            Act::Version => window.draft.choice.version = text(),
+            Act::Early => window.draft.early = value == true,
+            Act::Again => self.catalog.forget_failures(),
+            Act::Create => {
+                let Some(choice) = window.draft.chosen(&self.catalog) else { return };
+                if let Page::Server(server) = &window.page {
+                    let server = server.clone();
+                    return self.change(view, &server, "errors.setUp", To::SetUp(choice), Then::Nothing);
+                }
+                let (server, name, game) = (window.draft.key(), window.draft.name.clone(), window.draft.game.clone());
+                self.change(view, &server, "errors.create", To::Create { name, game, choice }, Then::Show(server.clone()));
+            }
             Act::Menu(server) => window.menu = Some(server),
             Act::CloseMenu => {}
             Act::CloseDialog => window.dialog = None,
             Act::Ask(dialog) => window.dialog = Some(dialog),
             Act::Typed => {
                 if let Some(Dialog::Rename { name, .. }) = &mut window.dialog {
-                    *name = value.as_str().unwrap_or_default().into();
+                    *name = text();
                 }
             }
             Act::Rename => {
@@ -145,13 +182,14 @@ impl GameServer {
                     To::Command(_) => "errors.command",
                     To::Rename(_) => "errors.rename",
                     To::Remove => "errors.remove",
+                    To::Create { .. } => "errors.create",
+                    To::SetUp(_) => "errors.setUp",
                     To::Start { .. } | To::Stop | To::Restart => "errors.start",
                 };
                 self.change(view, &server, title, to, Then::Nothing);
             }
             Act::Command(server) => {
-                let typed = value.as_str().unwrap_or_default().into();
-                self.change(view, &server, "errors.command", To::Command(typed), Then::Nothing);
+                self.change(view, &server, "errors.command", To::Command(text()), Then::Nothing);
             }
         }
     }
@@ -178,7 +216,8 @@ impl GameServer {
     fn done(&mut self, view: u64, then: Then) {
         match (then, self.windows.get_mut(&view)) {
             (Then::CloseDialog, Some(window)) => window.dialog = None,
-            (Then::Nothing, _) | (_, None) => {}
+            (Then::Show(server), Some(window)) if window.is_new() => window.page = Page::Server(server),
+            (Then::Nothing | Then::Show(_), _) | (_, None) => {}
         }
     }
 }

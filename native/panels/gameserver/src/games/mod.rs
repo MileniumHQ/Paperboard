@@ -1,15 +1,27 @@
 //! The games, and what a server of each needs.
 mod minecraft;
 
-use std::{path::Path, process::Command};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt,
+    path::{Path, PathBuf},
+    pin::Pin,
+    process::Command,
+};
 
-use anyhow::Result;
-use paper::ConsoleLineType;
+use anyhow::{Result, anyhow};
+use paper::{ConsoleLineType, PackageState, panel::Packages};
+use serde_json::{Map, Value};
 
 use crate::{
+    WORDS,
     list::Saved,
-    words::{Facts, Moved},
+    words::{Choice, Facts, Moved, Setup, Step},
 };
+
+pub type Pending<T> = Pin<Box<dyn Future<Output = Result<T>> + Send>>;
+/// Where the services in the manifest are, by name.
+pub type Endpoints = BTreeMap<String, String>;
 
 pub struct Game {
     pub id: &'static str,
@@ -28,6 +40,73 @@ pub struct Agreement {
     pub holder: &'static str,
     pub url: &'static str,
 }
+
+/// What can run a game's servers. `setup.about.<id>` says what it's like.
+pub struct Software {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub icon: Icon,
+    pub recommended: bool,
+}
+
+pub enum Icon {
+    /// A Material Symbol.
+    Symbol(&'static str),
+    Picture(&'static [u8]),
+    /// A picture in one color, which is that of the text around it.
+    Shape(&'static [u8]),
+}
+
+/// Of a game, as its software names them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Version {
+    pub id: String,
+    /// It isn't quite ready.
+    pub early: bool,
+}
+
+/// Setting a server up.
+pub struct Job {
+    pub choice: Choice,
+    /// The server's own.
+    pub folder: PathBuf,
+    pub endpoints: Endpoints,
+    pub packages: Packages,
+    pub lang: String,
+    pub news: Told,
+}
+
+/// Hears how something goes.
+pub type Told = Box<dyn Fn(Setup) + Send + Sync>;
+
+/// Java, once it's here.
+pub async fn get_java(packages: &Packages, name: &str, version: u32, lang: &str, news: &(dyn Fn(Setup) + Send + Sync)) -> Result<PathBuf> {
+    let going = |state| {
+        let share = if let PackageState::Getting { bytes, of } = state { share(bytes, of) } else { None };
+        news(Setup::Going { step: Step::Java { version }, share });
+    };
+    packages.get(name, lang, going).await.map_err(|why| anyhow!(WORDS.get(lang, "launch.noJava", &[("version", &version), ("error", &why)])))
+}
+
+/// Out of 100.
+pub fn share(bytes: u64, of: Option<u64>) -> Option<u8> {
+    of.filter(|of| *of > 0).map(|of| (bytes.saturating_mul(100) / of).min(100) as u8)
+}
+
+/// Why a server can't start yet: something it runs on isn't here.
+#[derive(Debug)]
+pub struct Lacks {
+    pub package: String,
+    pub java: u32,
+}
+
+impl fmt::Display for Lacks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} isn't here", self.package)
+    }
+}
+
+impl std::error::Error for Lacks {}
 
 /// How to start a server.
 pub struct Launch {
@@ -56,11 +135,20 @@ pub enum Said {
 
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
+    /// The first is what most people want.
+    fn software(&self) -> &'static [Software];
+    /// Those that can be installed, the newest first.
+    fn versions(&self, software: &str, endpoints: &Endpoints) -> Pending<Vec<Version>>;
+    /// Returns what's different in its settings.
+    fn install(&self, job: Job) -> Pending<Map<String, Value>>;
+    /// Gives one that was just installed for the first time a port that isn't one of these, and
+    /// returns settings that fit this computer.
+    fn settle(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>>;
     fn agreement(&self) -> Option<Agreement>;
     fn agree(&self, folder: &Path) -> Result<()>;
     /// The icon comes as the picture itself.
     fn facts(&self, saved: &Saved, folder: &Path, lang: &str) -> Result<(Facts, Option<Vec<u8>>)>;
-    /// `moved` is the port to use when its own is taken.
+    /// `moved` is the port to use when its own is taken. Fails with `Lacks` until that's here.
     fn launch(&self, saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, lang: &str) -> Result<Launch>;
     /// The run is over. It may have written down the port it moved to.
     fn over(&self, folder: &Path, moved: Moved) -> Result<()>;

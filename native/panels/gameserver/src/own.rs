@@ -8,13 +8,14 @@ use paper::{
     keep::{Ask, Kept},
     panel::Panel,
 };
+use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 
 use crate::{
-    WORDS,
+    WORDS, games,
     list::{List, NAME_MAX},
     server::{News, Next, Server},
-    words::{Change, State, To},
+    words::{Change, Choice, State, To},
 };
 
 pub struct Own {
@@ -84,24 +85,32 @@ impl Own {
 
     pub fn apply(&mut self, panel: &mut Panel, Change { server: id, to }: Change) -> Result<()> {
         let missing = || format!("no server {id}");
-        if let To::Start { agree } = to {
-            return self.start(panel, &id, agree);
+        match to {
+            To::Start { agree } => return self.start(panel, &id, agree),
+            To::Create { name, game, choice } => return self.create(panel, &id, &name, &game, choice),
+            _ => {}
         }
         let server = self.find(&id).with_context(missing)?;
         match to {
-            To::Start { .. } => {}
+            To::Create { .. } | To::Start { .. } => {}
+            To::SetUp(choice) => {
+                if server.saved.is_set_up() {
+                    return Ok(());
+                }
+                let mut settings = server.saved.settings.clone();
+                settings.extend(settings_of(choice));
+                self.list.edit(&Panel::settings(), &id, |own| own.settings.clone_from(&settings))?;
+                let server = self.find(&id).with_context(missing)?;
+                server.saved.settings = settings;
+                server.set_up(panel)?;
+            }
             To::Stop => server.stop(panel, false),
             To::Restart => server.stop(panel, true),
             To::Save => server.save()?,
             To::Command(typed) => server.command(panel, &typed)?,
             To::Rename(name) => {
-                let name = name.trim().to_string();
-                if !(1..=NAME_MAX).contains(&name.chars().count()) {
-                    bail!(WORDS.get(&self.lang, "errors.nameLength", &[("max", &NAME_MAX)]));
-                }
-                self.list.change(&Panel::settings(), |list| {
-                    list.servers.iter_mut().filter(|own| own.id == id).for_each(|own| own.name.clone_from(&name));
-                })?;
+                let name = self.name(&name)?;
+                self.list.edit(&Panel::settings(), &id, |own| own.name.clone_from(&name))?;
                 self.find(&id).with_context(missing)?.saved.name = name;
             }
             To::Remove => {
@@ -110,6 +119,48 @@ impl Own {
                 self.forget();
             }
         }
+        Ok(())
+    }
+
+    /// One that's fit for a server.
+    fn name(&self, typed: &str) -> Result<String> {
+        let name = typed.trim();
+        if !(1..=NAME_MAX).contains(&name.chars().count()) {
+            bail!(WORDS.get(&self.lang, "errors.nameLength", &[("max", &NAME_MAX)]));
+        }
+        Ok(name.into())
+    }
+
+    fn create(&mut self, panel: &mut Panel, id: &str, name: &str, game: &str, choice: Choice) -> Result<()> {
+        if let Some(why) = &self.unreadable {
+            bail!(why.clone());
+        }
+        // Someone pressed twice
+        if self.find(id).is_some() {
+            return Ok(());
+        }
+        let name = self.name(name)?;
+        games::find(game).and_then(|own| own.runs).with_context(|| format!("no game {game}"))?;
+        let saved = self.list.add(&Panel::settings(), (id, &name, game), settings_of(choice))?;
+        let folder = folder(&saved.directory);
+        let mut server = Server::new(saved, folder, self.news.clone(), &self.lang);
+        server.set_up(panel)?;
+        self.servers.push(server);
+        Ok(())
+    }
+
+    /// Its game was installed for the first time.
+    fn was_set_up(&mut self, panel: &mut Panel, id: &str, new: Map<String, Value>) -> Result<()> {
+        let taken = self.servers.iter().filter_map(Server::port).collect();
+        let server = self.find(id).with_context(|| format!("no server {id}"))?;
+        let runs = games::find(&server.saved.game).and_then(|game| game.runs).context("no such game")?;
+        let mut settings = runs.settle(&folder(&server.saved.directory), &taken)?;
+        settings.extend(server.saved.settings.clone());
+        settings.extend(new);
+        self.list.edit(&Panel::settings(), id, |own| own.settings.clone_from(&settings))?;
+        let server = self.find(id).with_context(|| format!("no server {id}"))?;
+        server.saved.settings = settings;
+        server.look(panel);
         Ok(())
     }
 
@@ -130,6 +181,13 @@ impl Own {
         match server.on_news(panel, news) {
             Next::Nothing => {}
             Next::Over => self.forget(),
+            Next::SetUp(settings) => {
+                if let Err(error) = self.was_set_up(panel, &id, settings)
+                    && let Some(server) = self.find(&id)
+                {
+                    server.fail(format!("{error:#}"));
+                }
+            }
             Next::Start => {
                 if let Err(error) = self.start(panel, &id, false) {
                     // Its console has it too
@@ -151,6 +209,10 @@ impl Own {
     pub fn unwatch(&mut self, gone: impl Fn(Watcher) -> bool) {
         self.servers.iter_mut().for_each(|server| server.console().unwatch(&gone));
     }
+}
+
+fn settings_of(Choice { software, version }: Choice) -> Map<String, Value> {
+    Map::from_iter([("software".into(), software.into()), ("version".into(), version.into())])
 }
 
 /// Where a server's files are.

@@ -25,7 +25,9 @@
         "subtitle": "{game} · {software}",
         "back": "Tous les serveurs",
         "unreadableOn": "Impossible de lire les serveurs de {computer}",
-        "notYet": "Cette version de Paperboard ne peut pas encore exécuter de serveurs {game}"
+        "notYet": "Cette version de Paperboard ne peut pas encore exécuter de serveurs {game}",
+        "emptyDescription": "Choisissez un jeu, configurez un serveur et invitez vos amis.",
+        "new": "Nouveau serveur"
     },
     "status": {
         "offline": "hors ligne",
@@ -35,7 +37,8 @@
         "restarting": "redémarrage",
         "unreachable": "Injoignable",
         "connecting": "Connexion",
-        "error": "Erreur"
+        "error": "Erreur",
+        "settingUp": "en configuration"
     },
     "server": {
         "copyAddress": "Copier l’adresse",
@@ -75,6 +78,38 @@
         "acceptAndStart": "Accepter et démarrer",
         "removeBody": "Le serveur s’arrêtera et quittera cette liste. Ses fichiers et ses sauvegardes seront conservés."
     },
+    "setup": {
+        "title": "Nouveau serveur",
+        "nameOf": "Serveur {game}",
+        "runsOn": "S’exécute sur",
+        "software": "Logiciel du serveur",
+        "recommended": "Recommandé.",
+        "version": "Version",
+        "looking": "Recherche des versions…",
+        "none": "Aucune version",
+        "search": "Rechercher des versions",
+        "early": "Afficher les préversions",
+        "noVersions": "Impossible de chercher les versions",
+        "again": "Réessayer",
+        "create": "Créer le serveur",
+        "setUp": "Configurer le serveur",
+        "noBuild": "{software} n’a rien à installer pour Minecraft {version}.",
+        "unchecked": "{software} {version} n’a pas de somme de contrôle publiée; il ne peut donc pas être vérifié et n’a pas été installé.",
+        "installerFailed": "Le programme d’installation de {software} {version} n’a pas terminé.",
+        "going": {
+            "looking": "Recherche de {software} {version}",
+            "software": "Téléchargement de {software} {version}",
+            "java": "Téléchargement de Java {version}",
+            "installing": "Installation de {software} {version}"
+        },
+        "about": {
+            "paper": "Vaste prise en charge des plugins et hautes performances, mais apporte des changements discutables à certaines mécaniques du jeu.",
+            "vanilla": "Version officielle de Mojang. Directement de la source, mais avec des problèmes de performance et sans prise en charge des plugins ni des mods.",
+            "fabric": "Chargeur de mods léger. Prise en charge limitée des plugins traditionnels, et n’améliore pas les performances à lui seul.",
+            "neoforge": "Chargeur de mods pour les gros mods de contenu et la plupart des modpacks modernes.",
+            "forge": "Le chargeur de mods d’origine. Nécessaire pour les anciens modpacks et les mods qui ne sont jamais passés à NeoForge."
+        }
+    },
     "errors": {
         "start": "Impossible de démarrer le serveur",
         "command": "Impossible d’exécuter la commande",
@@ -85,7 +120,9 @@
         "damaged": "Les serveurs enregistrés sont endommagés",
         "tooNew": "Les serveurs enregistrés utilisent une version non prise en charge; mettez le Serveur de jeu à jour avant de les ouvrir",
         "tooOld": "Les serveurs enregistrés viennent d’une version du Serveur de jeu antérieure à la v0.3, que cette version ne peut pas lire",
-        "commandOffline": "Impossible d’exécuter la commande : le serveur est hors ligne."
+        "commandOffline": "Impossible d’exécuter la commande : le serveur est hors ligne.",
+        "create": "Impossible d’ajouter le serveur",
+        "setUp": "Impossible de terminer la configuration"
     },
     "launch": {
         "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
@@ -97,7 +134,7 @@
         "memoryTight": "[Serveur] L’allocation de mémoire est de {heap} sur les {total} dont dispose son ordinateur. Avec la part propre à Java, il en reste trop peu pour tout le reste; le système pourrait donc arrêter le serveur quand la mémoire sera épuisée. Réduisez l’allocation de mémoire dans Options s’il s’arrête de lui-même.",
         "unreadable": "L’enregistrement de l’installation du serveur est illisible; réinstallez le logiciel du serveur depuis Versions",
         "unknownSoftware": "Les paramètres de ce serveur désignent le logiciel de serveur {software}, que Paperboard ne fait pas fonctionner",
-        "noJava": "{java} n’est pas sur cet ordinateur, et cette version de Paperboard ne peut pas encore l’obtenir.",
+        "noJava": "Impossible d’obtenir Java {version}. {error}",
         "noPort": "Le port {port} et les {count} suivants sont tous occupés sur cet ordinateur."
     },
     "console": {

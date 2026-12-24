@@ -25,7 +25,9 @@
         "subtitle": "{game} · {software}",
         "back": "Todos los servidores",
         "unreadableOn": "No se pudieron leer los servidores de {computer}",
-        "notYet": "Esta versión de Paperboard aún no puede ejecutar servidores de {game}"
+        "notYet": "Esta versión de Paperboard aún no puede ejecutar servidores de {game}",
+        "emptyDescription": "Elige un juego, configura un servidor e invita a tus amigos.",
+        "new": "Nuevo servidor"
     },
     "status": {
         "offline": "sin conexión",
@@ -35,7 +37,8 @@
         "restarting": "reiniciando",
         "unreachable": "Inaccesible",
         "connecting": "Conectando",
-        "error": "Error"
+        "error": "Error",
+        "settingUp": "configurando"
     },
     "server": {
         "copyAddress": "Copiar dirección",
@@ -75,6 +78,38 @@
         "acceptAndStart": "Aceptar e iniciar",
         "removeBody": "El servidor se detendrá y saldrá de esta lista. Sus archivos y copias de seguridad se conservarán."
     },
+    "setup": {
+        "title": "Nuevo servidor",
+        "nameOf": "Servidor de {game}",
+        "runsOn": "Se ejecuta en",
+        "software": "Software del servidor",
+        "recommended": "Recomendado.",
+        "version": "Versión",
+        "looking": "Buscando versiones…",
+        "none": "Sin versiones",
+        "search": "Buscar versiones",
+        "early": "Mostrar versiones preliminares",
+        "noVersions": "No se pudieron buscar las versiones",
+        "again": "Intentar de nuevo",
+        "create": "Crear servidor",
+        "setUp": "Configurar servidor",
+        "noBuild": "{software} no tiene nada que instalar para Minecraft {version}.",
+        "unchecked": "{software} {version} no tiene una suma de verificación publicada, así que no se puede comprobar y no se instaló.",
+        "installerFailed": "El instalador de {software} {version} no terminó.",
+        "going": {
+            "looking": "Buscando {software} {version}",
+            "software": "Descargando {software} {version}",
+            "java": "Descargando Java {version}",
+            "installing": "Instalando {software} {version}"
+        },
+        "about": {
+            "paper": "Amplia compatibilidad con plugins y alto rendimiento, pero hace cambios discutibles en algunas mecánicas del juego.",
+            "vanilla": "Versión oficial de Mojang. Directo de la fuente, pero con problemas de rendimiento y sin compatibilidad con plugins ni mods.",
+            "fabric": "Cargador de mods ligero. Compatibilidad limitada con plugins tradicionales, y no mejora el rendimiento por sí solo.",
+            "neoforge": "Cargador de mods para mods de contenido grandes y la mayoría de los modpacks modernos.",
+            "forge": "El cargador de mods original. Necesario para modpacks y mods antiguos que nunca pasaron a NeoForge."
+        }
+    },
     "errors": {
         "start": "No se pudo iniciar el servidor",
         "command": "No se pudo ejecutar el comando",
@@ -85,7 +120,9 @@
         "damaged": "Los servidores guardados están dañados",
         "tooNew": "Los servidores guardados usan una versión no compatible; actualiza el Servidor de juego antes de abrirlos",
         "tooOld": "Los servidores guardados son de una versión del Servidor de juego anterior a la v0.3, que esta versión no puede leer",
-        "commandOffline": "No se puede ejecutar el comando: el servidor está sin conexión."
+        "commandOffline": "No se puede ejecutar el comando: el servidor está sin conexión.",
+        "create": "No se pudo agregar el servidor",
+        "setUp": "No se pudo terminar la configuración"
     },
     "launch": {
         "notSetUp": "{name} aún no está configurado. Termina su configuración en el Servidor de juego, o instala su juego con sus propios bloques, y luego inícialo.",
@@ -97,7 +134,7 @@
         "memoryTight": "[Servidor] La asignación de memoria es {heap} de los {total} que tiene su computadora. Con la parte propia de Java, queda muy poco para todo lo demás, así que el sistema podría finalizar el servidor cuando se agote la memoria. Baja la asignación de memoria en Opciones si se detiene solo.",
         "unreadable": "El registro de instalación del servidor es ilegible; reinstala el software del servidor desde Versiones",
         "unknownSoftware": "La configuración de este servidor indica el software de servidor {software}, que Paperboard no ejecuta",
-        "noJava": "{java} no está en esta computadora, y esta versión de Paperboard aún no puede obtenerlo.",
+        "noJava": "No se pudo obtener Java {version}. {error}",
         "noPort": "El puerto {port} y los {count} siguientes están ocupados en esta computadora."
     },
     "console": {

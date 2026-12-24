@@ -1,8 +1,12 @@
 //! The servers of this computer, as v0.5 keeps them in the panel's settings. What this version
 //! doesn't know there stays as it is.
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::HashSet,
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use paper::store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -25,6 +29,10 @@ pub struct Saved {
 }
 
 impl Saved {
+    pub fn text(&self, setting: &str) -> &str {
+        self.settings.get(setting).and_then(Value::as_str).unwrap_or_default()
+    }
+
     pub fn is_set_up(&self) -> bool {
         self.settings.get("configured") == Some(&Value::Bool(true))
     }
@@ -60,6 +68,25 @@ impl List {
         Ok(list)
     }
 
+    /// A server that isn't set up.
+    pub fn add(&mut self, path: &Path, (id, name, game): (&str, &str, &str), settings: Map<String, Value>) -> Result<Saved> {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
+        self.change(path, |list| {
+            if list.servers_directory.is_empty() {
+                (list.version, list.servers_directory) = (VERSION, format!("servers-{}", new_name()));
+            }
+            list.servers.push(Saved {
+                id: id.into(),
+                name: name.into(),
+                game: game.into(),
+                directory: format!("{}/{id}", list.servers_directory),
+                settings,
+                rest: Map::from_iter([("createdAt".into(), now.into())]),
+            });
+        })?;
+        self.servers.last().cloned().context("no server")
+    }
+
     /// Its folders are where servers write, so none may lead elsewhere.
     fn is_sound(&self) -> bool {
         let own = self.servers_directory.strip_prefix("servers-");
@@ -74,6 +101,10 @@ impl List {
             })
     }
 
+    pub fn edit(&mut self, path: &Path, id: &str, change: impl Fn(&mut Saved)) -> Result<()> {
+        self.change(path, |list| list.servers.iter_mut().filter(|own| own.id == id).for_each(change))
+    }
+
     /// Changes it here once it's changed in the file.
     pub fn change(&mut self, path: &Path, change: impl FnOnce(&mut Self)) -> Result<()> {
         let mut next = self.clone();
@@ -81,10 +112,19 @@ impl List {
         if next.rest.get("legacyServer").is_some_and(|id| next.servers.iter().all(|server| id != &server.id)) {
             next.rest.remove("legacyServer");
         }
+        // It couldn't be read again
+        ensure!(next.is_sound(), "not a list of servers");
         store::save(path, &next)?;
         *self = next;
         Ok(())
     }
+}
+
+/// Six random bytes, for the name of something new.
+pub fn new_name() -> String {
+    let mut own = [0; 6];
+    getrandom::fill(&mut own).expect("random bytes");
+    own.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[cfg(test)]

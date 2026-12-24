@@ -1,15 +1,18 @@
 //! Minecraft's servers: a folder with a jar, run by Java.
+mod install;
 mod launch;
 mod output;
 mod properties;
+mod software;
 
-use std::{fs, io::ErrorKind, path::Path};
+use std::{collections::HashSet, fs, io::ErrorKind, path::Path};
 
 use anyhow::{Context, Result};
 use paper::ConsoleLineType;
+use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
-use super::{Agreement, Launch, Runs, Said};
+use super::{Agreement, Endpoints, Job, Launch, Pending, Runs, Said, Software, Version};
 use crate::{
     list::Saved,
     words::{Facts, Moved},
@@ -29,6 +32,29 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>> {
 }
 
 impl Runs for Minecraft {
+    fn software(&self) -> &'static [Software] {
+        &software::ALL
+    }
+
+    fn versions(&self, software: &str, endpoints: &Endpoints) -> Pending<Vec<Version>> {
+        let (software, endpoints) = (software.to_string(), endpoints.clone());
+        Box::pin(async move { software::versions(&software, &endpoints).await })
+    }
+
+    fn install(&self, job: Job) -> Pending<Map<String, Value>> {
+        Box::pin(install::install(job))
+    }
+
+    fn settle(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>> {
+        // The game writes the rest of it at its first start
+        let mut own = Properties::load(&folder.join("server.properties"))?;
+        if let Some(port) = (PORT..).find(|port| !taken.contains(port)).filter(|port| *port != PORT && own.get("server-port").is_none()) {
+            own.set("server-port", &port.to_string());
+            own.save()?;
+        }
+        Ok(Map::from_iter([("ramGB".into(), json!(launch::fitting_memory()))]))
+    }
+
     fn agreement(&self) -> Option<Agreement> {
         Some(Agreement { name: "Minecraft End User License Agreement", holder: "Mojang", url: "https://aka.ms/MinecraftEULA" })
     }

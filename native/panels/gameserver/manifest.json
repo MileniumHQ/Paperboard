@@ -4,5 +4,13 @@
     "description": "Run servers for your favorite games",
     "version": "0.6.0",
     "icon": "icon.png",
-    "program": "gameserver"
+    "program": "gameserver",
+    "endpoints": {
+        "papermc": { "name": "PaperMC", "url": "https://fill.papermc.io/v3" },
+        "fabric": { "name": "Fabric", "url": "https://meta.fabricmc.net/v2" },
+        "forge-files": { "name": "Minecraft Forge files", "url": "https://files.minecraftforge.net" },
+        "forge-maven": { "name": "Minecraft Forge Maven", "url": "https://maven.minecraftforge.net" },
+        "neoforge": { "name": "NeoForged Maven", "url": "https://maven.neoforged.net" },
+        "minecraft-versions": { "name": "Minecraft versions", "url": "https://piston-meta.mojang.com" }
+    }
 }

@@ -7,24 +7,25 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Error, Result, bail};
 use paper::{
     ConsoleLineType,
     keep::{Ask, Heard, Hearing, Kept, Tell},
     panel::Panel,
 };
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tokio::{
-    sync::mpsc,
+    sync::{mpsc, watch},
+    task::JoinSet,
     time::{sleep, timeout},
 };
 
 use crate::{
     WORDS,
     console::Console,
-    games::{self, Game, Runs, Said},
+    games::{self, Game, Job, Lacks, Pending, Runs, Said, Told},
     list::Saved,
-    words::{self, Facts, Live, Moved, Status},
+    words::{self, Choice, Facts, Live, Moved, Setup, Status, Step},
 };
 
 /// How long a server may take to write its world before it's made to end.
@@ -58,12 +59,17 @@ enum What {
     Unsaved(u32),
     /// Time to start it after a crash.
     Again,
+    Setup(Setup),
+    /// What it needed is here. The settings are those that are different.
+    Ready(Result<Map<String, Value>>),
 }
 
 /// What's to be done about it that it can't do itself.
 #[derive(Debug, PartialEq)]
 pub enum Next {
     Nothing,
+    /// It was set up, with these settings.
+    SetUp(Map<String, Value>),
     Start,
     /// It stopped.
     Over,
@@ -75,6 +81,9 @@ pub struct Server {
     game: Option<&'static Game>,
     facts: Facts,
     trouble: Option<String>,
+    setup: Option<Setup>,
+    /// What gets it ready. It ends when this goes.
+    job: JoinSet<()>,
     live: Live,
     /// What its keeper holds.
     noted: Live,
@@ -102,6 +111,8 @@ impl Server {
             folder,
             facts: Facts::default(),
             trouble: None,
+            setup: None,
+            job: JoinSet::new(),
             live: Live::default(),
             noted: Live::default(),
             program: None,
@@ -128,6 +139,8 @@ impl Server {
             name: self.saved.name.clone(),
             game: self.saved.game.clone(),
             is_set_up: self.saved.is_set_up(),
+            choice: Choice { software: self.saved.text("software").into(), version: self.saved.text("version").into() },
+            setup: self.setup.clone(),
             live: self.live.clone(),
             facts: self.facts.clone(),
             trouble: self.trouble.clone(),
@@ -139,7 +152,17 @@ impl Server {
         self.live.status == Status::Offline
     }
 
-    /// The port it uses now, or would.
+    /// It's getting what it needs.
+    fn is_busy(&self) -> bool {
+        matches!(self.setup, Some(Setup::Going { .. }))
+    }
+
+    /// What it would listen on. One that isn't set up has none yet.
+    pub fn port(&self) -> Option<u16> {
+        self.saved.is_set_up().then_some(self.facts.port)
+    }
+
+    /// What it listens on now, or is about to.
     pub fn ports(&self) -> impl Iterator<Item = u16> {
         let moved = self.live.moved.map(|moved| moved.to);
         [Some(self.facts.port), moved].into_iter().flatten().filter(|_| !self.is_offline())
@@ -165,12 +188,80 @@ impl Server {
         self.console.add(kind, &self.word(key, values));
     }
 
-    /// `taken` are the ports of others that may not have opened them yet.
-    pub fn start(&mut self, panel: &mut Panel, agree: bool, taken: &HashSet<u16>) -> Result<()> {
-        if !self.is_offline() {
+    /// Installs its game.
+    pub fn set_up(&mut self, panel: &Panel) -> Result<()> {
+        if self.saved.is_set_up() || self.is_busy() {
             return Ok(());
         }
-        let went = self.try_start(panel, agree, taken);
+        let runs = self.runs().context("no such game")?;
+        let (choice, folder, lang) = (self.state().choice, self.folder.clone(), self.lang.clone());
+        let (endpoints, packages) = (panel.endpoints().clone(), panel.packages());
+        self.begin(Step::Looking, |news| runs.install(Job { choice, folder, endpoints, packages, lang, news }));
+        Ok(())
+    }
+
+    /// Gets what it can't start without. Then it starts.
+    fn need(&mut self, panel: &Panel, Lacks { package, java }: Lacks) {
+        let (packages, lang) = (panel.packages(), self.lang.clone());
+        let step = Step::Java { version: java };
+        self.begin(step, |news| {
+            Box::pin(async move {
+                games::get_java(&packages, &package, java, &lang, &*news).await?;
+                Ok(Map::new())
+            })
+        });
+    }
+
+    fn begin(&mut self, step: Step, job: impl FnOnce(Told) -> Pending<Map<String, Value>>) {
+        self.run += 1;
+        let first = Setup::Going { step, share: None };
+        self.setup = Some(first.clone());
+        // Only how it is now matters, not every step on the way
+        let (now, mut later) = watch::channel(first);
+        let tell = move |setup| {
+            _ = now.send_if_modified(|own| {
+                *own != setup && {
+                    *own = setup;
+                    true
+                }
+            })
+        };
+        let mut job = job(Box::new(tell));
+        let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
+        self.job = JoinSet::new();
+        self.job.spawn(async move {
+            loop {
+                let (what, over) = tokio::select! {
+                    went = &mut job => (What::Ready(went), true),
+                    Ok(()) = later.changed() => (What::Setup(later.borrow_and_update().clone()), false),
+                };
+                if news.send(News { server: server.clone(), run, what }).await.is_err() || over {
+                    return;
+                }
+            }
+        });
+    }
+
+    pub fn fail(&mut self, why: String) {
+        self.setup = Some(Setup::Failed { why });
+    }
+
+    /// `taken` are the ports of others that may not have opened them yet.
+    pub fn start(&mut self, panel: &mut Panel, agree: bool, taken: &HashSet<u16>) -> Result<()> {
+        if !self.is_offline() || self.is_busy() {
+            return Ok(());
+        }
+        self.setup = None;
+        let went = match self.try_start(panel, agree, taken) {
+            Err(error) => match error.downcast::<Lacks>() {
+                Ok(lacks) => {
+                    self.need(panel, lacks);
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            },
+            went => went,
+        };
         if let Err(error) = &went {
             self.say(ConsoleLineType::Error, "console.failed", &[("error", &format!("{error:#}"))]);
         }
@@ -282,6 +373,22 @@ impl Server {
                 }
                 Next::Nothing
             }
+            What::Setup(setup) => {
+                self.setup = Some(setup);
+                Next::Nothing
+            }
+            What::Ready(went) => {
+                self.setup = None;
+                match went {
+                    Ok(settings) if !self.saved.is_set_up() => Next::SetUp(settings),
+                    Ok(_) => Next::Start,
+                    Err(error) => {
+                        eprintln!("{} isn't ready: {error:#}", self.saved.id);
+                        self.fail(explain(&error, &self.lang));
+                        Next::Nothing
+                    }
+                }
+            }
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
         };
@@ -362,8 +469,9 @@ impl Server {
         }
     }
 
-    /// Stops it, and starts it again when `again`.
+    /// Stops it, and starts it again when `again`. Or it doesn't get ready anymore.
     pub fn stop(&mut self, panel: &Panel, again: bool) {
+        (self.setup, self.job) = (None, JoinSet::new());
         match self.live.status {
             Status::Offline => self.run += 1,
             Status::Stopping => {}
@@ -486,6 +594,14 @@ impl Server {
 
     pub fn console(&mut self) -> &mut Console {
         &mut self.console
+    }
+}
+
+/// Why something went wrong, for a person who reads this language.
+pub fn explain(error: &Error, lang: &str) -> String {
+    match error.downcast_ref::<fetch::Trouble>() {
+        Some(trouble) => trouble.say(lang),
+        None => format!("{error:#}"),
     }
 }
 

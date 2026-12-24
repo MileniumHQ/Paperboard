@@ -25,7 +25,9 @@
         "subtitle": "{game} · {software}",
         "back": "All servers",
         "unreadableOn": "The servers on {computer} couldn't be read",
-        "notYet": "This version of Paperboard can't run {game} servers yet"
+        "notYet": "This version of Paperboard can't run {game} servers yet",
+        "emptyDescription": "Choose a game, set up a server, and invite your friends.",
+        "new": "New server"
     },
     "status": {
         "offline": "offline",
@@ -35,7 +37,8 @@
         "restarting": "restarting",
         "unreachable": "Unreachable",
         "connecting": "Connecting",
-        "error": "Error"
+        "error": "Error",
+        "settingUp": "setting up"
     },
     "server": {
         "copyAddress": "Copy address",
@@ -75,6 +78,38 @@
         "acceptAndStart": "Accept & Start",
         "removeBody": "The server will stop and leave this list. Its files and backups will be kept."
     },
+    "setup": {
+        "title": "New server",
+        "nameOf": "{game} server",
+        "runsOn": "Runs on",
+        "software": "Server software",
+        "recommended": "Recommended.",
+        "version": "Version",
+        "looking": "Looking for versions…",
+        "none": "No versions",
+        "search": "Search versions",
+        "early": "Show pre-releases",
+        "noVersions": "Couldn't look up the versions",
+        "again": "Try again",
+        "create": "Create server",
+        "setUp": "Set up server",
+        "noBuild": "{software} has nothing to install for Minecraft {version}.",
+        "unchecked": "{software} {version} has no published checksum, so it can't be checked and wasn't installed.",
+        "installerFailed": "{software} {version}'s installer didn't finish.",
+        "going": {
+            "looking": "Looking for {software} {version}",
+            "software": "Downloading {software} {version}",
+            "java": "Downloading Java {version}",
+            "installing": "Installing {software} {version}"
+        },
+        "about": {
+            "paper": "Vast plugin support and high performance, but makes opinionated changes to some game mechanics.",
+            "vanilla": "Official Mojang release. Straight from the source, but suffers from performance issues and has no plugin or mod support.",
+            "fabric": "Lightweight mod loader. Limited traditional plugin support, and does not improve performance out of the box.",
+            "neoforge": "Mod loader for large content mods and most modern modpacks.",
+            "forge": "The original mod loader. Needed for older modpacks and mods that never moved to NeoForge."
+        }
+    },
     "errors": {
         "start": "Couldn't start the server",
         "command": "Couldn't run the command",
@@ -85,7 +120,9 @@
         "damaged": "The saved servers are damaged",
         "tooNew": "The saved servers use an unsupported version; update Game Server before opening them",
         "tooOld": "The saved servers are from Game Server before v0.3, which this version can't read",
-        "commandOffline": "Cannot execute command: server is offline."
+        "commandOffline": "Cannot execute command: server is offline.",
+        "create": "Couldn't add the server",
+        "setUp": "Couldn't finish setup"
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
@@ -97,7 +134,7 @@
         "memoryTight": "[Server] Memory Allocation is {heap} of the {total} its computer has. With Java's own share that leaves too little for everything else, so the system may end the server when memory runs out. Lower Memory Allocation in Options if it stops on its own.",
         "unreadable": "The recorded server install is unreadable; reinstall the server software from Versions",
         "unknownSoftware": "This server's settings name the server software {software}, which Paperboard doesn't run",
-        "noJava": "{java} isn't on this computer, and this version of Paperboard can't get it yet.",
+        "noJava": "Couldn't get Java {version}. {error}",
         "noPort": "Port {port} and the {count} after it are all taken on this computer."
     },
     "console": {

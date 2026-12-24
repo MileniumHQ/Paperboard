@@ -31,12 +31,50 @@ pub struct Server {
     pub name: String,
     pub game: String,
     pub is_set_up: bool,
+    pub choice: Choice,
+    /// What it's getting before it can run, or why that didn't work.
+    pub setup: Option<Setup>,
     pub live: Live,
     pub facts: Facts,
     /// What's wrong with its files.
     pub trouble: Option<String>,
     /// It's writing its world to the disk because someone asked.
     pub saving: bool,
+}
+
+/// What runs it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Choice {
+    /// Such as `paper`.
+    pub software: String,
+    /// Of the game.
+    pub version: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Setup {
+    Going {
+        step: Step,
+        /// Out of 100, when that's known.
+        share: Option<u8>,
+    },
+    /// In the language of whoever wanted it.
+    Failed { why: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Step {
+    /// Which file it needs.
+    Looking,
+    Software,
+    Java {
+        version: u32,
+    },
+    /// The software's own installer runs.
+    Installing,
 }
 
 /// How a run is going. Its keeper holds this for the panel's next start.
@@ -87,10 +125,19 @@ pub struct Change {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum To {
+    /// Makes this server, which is on no computer yet, and sets it up.
+    Create {
+        name: String,
+        game: String,
+        choice: Choice,
+    },
+    /// Sets up one that isn't, or tries again.
+    SetUp(Choice),
     /// `agree` accepts the agreement first.
     Start {
         agree: bool,
     },
+    /// Or stops getting what it needs.
     Stop,
     Restart,
     Save,

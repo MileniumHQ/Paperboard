@@ -1,0 +1,277 @@
+//! Where each software for Minecraft's servers comes from, and which versions it has.
+use std::{cmp::Reverse, collections::BTreeMap};
+
+use anyhow::{Context, Result, bail};
+use fetch::Check;
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::launch::{OLDEST, numbers};
+use crate::{
+    WORDS,
+    games::{Endpoints, Icon, Software, Version},
+};
+
+macro_rules! logo {
+    ($name:literal) => {
+        include_bytes!(concat!("../../../art/software/", $name, ".png"))
+    };
+}
+
+/// v0.5 has the same IDs in a server's settings.
+pub static ALL: [Software; 5] = [
+    Software { id: "paper", name: "Paper", icon: Icon::Picture(logo!("paper")), recommended: true },
+    Software { id: "vanilla", name: "Vanilla", icon: Icon::Symbol("deployed_code"), recommended: false },
+    Software { id: "fabric", name: "Fabric", icon: Icon::Picture(logo!("fabric")), recommended: false },
+    Software { id: "neoforge", name: "NeoForge", icon: Icon::Picture(logo!("neoforge")), recommended: false },
+    Software { id: "forge", name: "Forge", icon: Icon::Shape(logo!("forge")), recommended: false },
+];
+
+/// Fabric's own installer, which its server's jar is made with.
+const FABRIC_INSTALLER: &str = "1.1.2";
+
+/// What an install needs.
+#[derive(Debug, PartialEq)]
+pub struct Build {
+    /// Its number, for software that has several for one version of the game.
+    pub id: Option<String>,
+    pub url: String,
+    pub check: Check,
+    pub kind: Kind,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Kind {
+    /// The server itself.
+    Jar,
+    /// A program that makes the server. It leaves files of arguments in `arguments` to start it
+    /// with, or else one of these jars.
+    Installer { arguments: String, jars: Vec<String> },
+}
+
+fn at<'a>(endpoints: &'a Endpoints, name: &str) -> Result<&'a str> {
+    endpoints.get(name).map(String::as_str).with_context(|| format!("no address for {name}"))
+}
+
+/// Those that are ready and safe to have in an address, the newest first.
+fn tidy(all: impl IntoIterator<Item = Version>) -> Vec<Version> {
+    let plain = |id: &str| id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte));
+    let mut own: Vec<_> = all.into_iter().filter(|own| plain(&own.id) && numbers(&own.id).is_some_and(|own| own >= OLDEST)).collect();
+    own.sort_by_cached_key(|own| {
+        // 1.21.9 comes after 1.21.9-rc1, that after -pre4, and that after -pre3
+        let stage = match own.id.split_once('-') {
+            None => 3,
+            Some((_, rest)) if rest.starts_with("rc") => 2,
+            Some((_, rest)) if rest.starts_with("pre") => 1,
+            Some(_) => 0,
+        };
+        let count: u32 = own.id.rsplit(|c: char| !c.is_ascii_digit()).next().and_then(|count| count.parse().ok()).unwrap_or_default();
+        Reverse((numbers(&own.id), stage, count))
+    });
+    own.dedup_by(|a, b| a.id == b.id);
+    own
+}
+
+pub async fn versions(software: &str, endpoints: &Endpoints) -> Result<Vec<Version>> {
+    Ok(tidy(match software {
+        "vanilla" => {
+            let found: Manifest = fetch::json(&manifest(endpoints)?).await?;
+            found.versions.into_iter().map(|own| Version { early: own.r#type != "release", id: own.id }).collect::<Vec<_>>()
+        }
+        "paper" => {
+            #[derive(Deserialize)]
+            struct Project {
+                versions: BTreeMap<String, Vec<String>>,
+            }
+            let found: Project = fetch::json(&format!("{}/projects/paper", at(endpoints, "papermc")?)).await?;
+            found.versions.into_values().flatten().map(|id| Version { early: id.contains('-'), id }).collect()
+        }
+        "fabric" => {
+            #[derive(Deserialize)]
+            struct Own {
+                version: String,
+                stable: bool,
+            }
+            let found: Vec<Own> = fetch::json(&format!("{}/versions/game", at(endpoints, "fabric")?)).await?;
+            found.into_iter().map(|own| Version { id: own.version, early: !own.stable }).collect()
+        }
+        "neoforge" => {
+            let builds = neoforge(endpoints).await?;
+            // One with only betas is as good as a pre-release
+            let ready = |game: &str| builds.iter().any(|own| own.game == game && own.ready);
+            builds.iter().map(|own| Version { id: own.game.clone(), early: !ready(&own.game) }).collect()
+        }
+        "forge" => forge(endpoints).await?.into_iter().filter(|(_, builds)| !builds.is_empty()).map(|(id, _)| Version { id, early: false }).collect(),
+        other => bail!("no software {other}"),
+    }))
+}
+
+/// The build of a version to install.
+pub async fn build(software: &'static Software, version: &str, endpoints: &Endpoints, lang: &str) -> Result<Build> {
+    let none = || WORDS.get(lang, "setup.noBuild", &[("software", &software.name), ("version", &version)]);
+    // Whoever publishes a checksum has one for every build
+    let unchecked = || WORDS.get(lang, "setup.unchecked", &[("software", &software.name), ("version", &version)]);
+    let text = |own: &Value| own.as_str().filter(|own| !own.is_empty()).map(String::from);
+    // It becomes part of an address
+    let [version] = &tidy([Version { id: version.into(), early: false }])[..] else { bail!(none()) };
+    let version = &version.id;
+    Ok(match software.id {
+        "vanilla" => {
+            let found: Manifest = fetch::json(&manifest(endpoints)?).await?;
+            let own = found.versions.into_iter().find(|own| own.id == *version).with_context(none)?;
+            let own: Value = fetch::json(&own.url).await?;
+            let own = &own["downloads"]["server"];
+            Build { id: None, url: text(&own["url"]).with_context(none)?, check: Check::Sha1(text(&own["sha1"]).with_context(unchecked)?), kind: Kind::Jar }
+        }
+        "paper" => {
+            #[derive(Deserialize)]
+            struct Builds {
+                builds: Vec<u32>,
+            }
+            let own = format!("{}/projects/paper/versions/{version}", at(endpoints, "papermc")?);
+            let found: Builds = fetch::json(&own).await?;
+            let id = found.builds.iter().max().with_context(none)?;
+            let found: Value = fetch::json(&format!("{own}/builds/{id}")).await?;
+            let own = &found["downloads"]["server:default"];
+            let check = Check::Sha256(text(&own["checksums"]["sha256"]).with_context(unchecked)?);
+            Build { id: Some(id.to_string()), url: text(&own["url"]).with_context(none)?, check, kind: Kind::Jar }
+        }
+        "fabric" => {
+            let own = format!("{}/versions/loader/{version}", at(endpoints, "fabric")?);
+            let found: Vec<Value> = fetch::json(&own).await?;
+            let id = found.iter().find_map(|own| text(&own["loader"]["version"])).with_context(none)?;
+            // Fabric publishes nothing to check it with, so what vouches for it is the connection
+            Build { url: format!("{own}/{id}/{FABRIC_INSTALLER}/server/jar"), id: Some(id), check: Check::Nothing, kind: Kind::Jar }
+        }
+        "neoforge" => {
+            let builds = neoforge(endpoints).await?;
+            let mut own = builds.into_iter().filter(|own| own.game == *version).collect::<Vec<_>>();
+            own.sort_by_key(|own| Reverse((own.ready, own.order)));
+            let id = own.into_iter().next().with_context(none)?.id;
+            let url = format!("{}/releases/net/neoforged/neoforge/{id}/neoforge-{id}-installer.jar", at(endpoints, "neoforge")?);
+            let kind = Kind::Installer { arguments: format!("libraries/net/neoforged/neoforge/{id}"), jars: Vec::new() };
+            Build { check: beside(&url).await?.with_context(unchecked)?, id: Some(id), url, kind }
+        }
+        "forge" => {
+            #[derive(Deserialize)]
+            struct Promotions {
+                promos: BTreeMap<String, String>,
+            }
+            let builds = forge(endpoints).await?.remove(version).with_context(none)?;
+            let found: Promotions = fetch::json(&format!("{}/promotions_slim.json", forge_files(endpoints)?)).await?;
+            let id = pick_forge(version, &builds, &found.promos).with_context(none)?;
+            let own = format!("{version}-{id}");
+            let url = format!("{}/net/minecraftforge/forge/{own}/forge-{own}-installer.jar", at(endpoints, "forge-maven")?);
+            // Before 1.17 it left a jar
+            let jars = vec![format!("forge-{own}.jar"), format!("forge-{own}-universal.jar")];
+            let kind = Kind::Installer { arguments: format!("libraries/net/minecraftforge/forge/{own}"), jars };
+            Build { check: beside(&url).await?.with_context(unchecked)?, id: Some(id), url, kind }
+        }
+        other => bail!("no software {other}"),
+    })
+}
+
+/// Mojang's list of versions.
+#[derive(Deserialize)]
+struct Manifest {
+    versions: Vec<Listed>,
+}
+
+#[derive(Deserialize)]
+struct Listed {
+    id: String,
+    r#type: String,
+    url: String,
+}
+
+fn manifest(endpoints: &Endpoints) -> Result<String> {
+    Ok(format!("{}/mc/game/version_manifest_v2.json", at(endpoints, "minecraft-versions")?))
+}
+
+/// The checksum beside a file, in one of its own.
+async fn beside(url: &str) -> Result<Option<Check>> {
+    let found = fetch::text(&format!("{url}.sha256")).await?;
+    let sum = found.split_whitespace().next().unwrap_or_default();
+    Ok((sum.len() == 64 && sum.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| Check::Sha256(sum.into())))
+}
+
+#[derive(Debug, PartialEq)]
+struct NeoForge {
+    id: String,
+    /// The version of Minecraft it's for.
+    game: String,
+    ready: bool,
+    order: [u32; 4],
+}
+
+async fn neoforge(endpoints: &Endpoints) -> Result<Vec<NeoForge>> {
+    #[derive(Deserialize)]
+    struct Versions {
+        versions: Vec<String>,
+    }
+    let found: Versions = fetch::json(&format!("{}/api/maven/versions/releases/net/neoforged/neoforge", at(endpoints, "neoforge")?)).await?;
+    Ok(found.versions.iter().filter_map(|id| read_neoforge(id)).collect())
+}
+
+/// `21.1.256` is for 1.21.1 and `21.0.167` for 1.21, but `26.1.2.114` is for 26.1.2 and `26.2.0.88`
+/// for 26.2. The rest are for versions that aren't Minecraft's releases.
+fn read_neoforge(id: &str) -> Option<NeoForge> {
+    let (own, ready) = id.strip_suffix("-beta").map_or((id, true), |own| (own, false));
+    let parts = own.split('.').map(|part| part.parse().ok()).collect::<Option<Vec<u32>>>()?;
+    let (game, order) = match parts[..] {
+        [major @ 20..26, minor, build] => ([1, major, minor], [major, minor, 0, build]),
+        [year, drop, fix, build] if year >= 26 => ([year, drop, fix], [year, drop, fix, build]),
+        _ => return None,
+    };
+    let game = if game[2] == 0 { format!("{}.{}", game[0], game[1]) } else { format!("{}.{}.{}", game[0], game[1], game[2]) };
+    Some(NeoForge { id: id.into(), game, ready, order })
+}
+
+fn forge_files(endpoints: &Endpoints) -> Result<String> {
+    Ok(format!("{}/net/minecraftforge/forge", at(endpoints, "forge-files")?))
+}
+
+/// Its builds for each version of Minecraft, the oldest first, as `1.21.1-52.1.0`.
+async fn forge(endpoints: &Endpoints) -> Result<BTreeMap<String, Vec<String>>> {
+    Ok(fetch::json(&format!("{}/maven-metadata.json", forge_files(endpoints)?)).await?)
+}
+
+/// The one its makers recommend, or else the latest.
+fn pick_forge(version: &str, builds: &[String], promotions: &BTreeMap<String, String>) -> Option<String> {
+    let promoted = ["recommended", "latest"].iter().filter_map(|kind| promotions.get(&format!("{version}-{kind}")));
+    let mut listed = promoted.filter(|id| builds.contains(&format!("{version}-{id}")));
+    let last = builds.last().and_then(|own| own.strip_prefix(version)?.strip_prefix('-'));
+    listed.next().cloned().or(last.map(String::from))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_are_those_that_can_be_installed_the_newest_first() {
+        let all = ["1.21.9-pre4", "1.8.8", "24w14a", "1.21.9", "1.21.10", "26.1", "1.21.9-rc1", "1.21.9-pre12", "1.12.2", "1.16_combat-3", "../1.21", "1.21.9"];
+        let own = tidy(all.map(|id| Version { id: id.into(), early: false }));
+        let own: Vec<&str> = own.iter().map(|own| own.id.as_str()).collect();
+        assert_eq!(own, ["26.1", "1.21.10", "1.21.9", "1.21.9-rc1", "1.21.9-pre12", "1.21.9-pre4", "1.12.2"]);
+    }
+
+    #[test]
+    fn neoforge_and_forge_builds_are_for_the_right_version() {
+        let game = |id| read_neoforge(id).map(|own| (own.game, own.ready));
+        let is = |game: &str, ready| Some((game.to_string(), ready));
+        assert_eq!(game("21.1.256"), is("1.21.1", true));
+        assert_eq!(game("21.0.167"), is("1.21", true));
+        assert_eq!(game("26.1.2.114"), is("26.1.2", true));
+        assert_eq!(game("26.2.0.88-beta"), is("26.2", false));
+        assert_eq!(["26.1.0.0-alpha.1+snapshot-1", "0.25w14craftmine.3-beta", "26.1.2", "19.1.2"].map(game), [None, None, None, None]);
+
+        let builds = ["1.21.1-52.0.1", "1.21.1-52.1.0", "1.21.1-52.1.2"].map(String::from);
+        let promotions = |all: &[(&str, &str)]| all.iter().map(|(name, id)| (name.to_string(), id.to_string())).collect();
+        let pick = |all| pick_forge("1.21.1", &builds, &promotions(all));
+        assert_eq!(pick(&[("1.21.1-latest", "52.1.2"), ("1.21.1-recommended", "52.1.0")]).as_deref(), Some("52.1.0"));
+        // One that isn't there can't be got
+        assert_eq!(pick(&[("1.21.1-recommended", "53.0.0")]).as_deref(), Some("52.1.2"));
+        assert_eq!(pick_forge("1.21.1", &[], &promotions(&[])), None);
+    }
+}

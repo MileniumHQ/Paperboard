@@ -6,11 +6,18 @@ use paper::{ConsoleLineType, panel::Panel};
 use serde::Deserialize;
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
-use crate::{WORDS, games::Launch, list::Saved, words::Facts};
+use crate::{
+    WORDS,
+    games::{Lacks, Launch},
+    list::Saved,
+    words::Facts,
+};
 
 /// The oldest whose console and settings are understood.
-const OLDEST: [u32; 3] = [1, 12, 2];
+pub const OLDEST: [u32; 3] = [1, 12, 2];
 const GB: f64 = (1_u64 << 30) as f64;
+/// What a server has unless someone says otherwise.
+const MEMORY: f64 = 4.;
 /// What Java takes beyond its heap: about 0.7 GB for a Paper server with 2 GB.
 const JAVA_OWN: f64 = 0.75;
 /// What the system needs beside the server.
@@ -62,11 +69,22 @@ pub fn version(saved: &Saved) -> String {
 }
 
 pub fn memory(saved: &Saved) -> f64 {
-    saved.settings.get("ramGB").and_then(|own| own.as_f64()).unwrap_or(4.)
+    saved.settings.get("ramGB").and_then(|own| own.as_f64()).unwrap_or(MEMORY)
+}
+
+/// The computer's.
+fn total_memory() -> f64 {
+    let own = System::new_with_specifics(RefreshKind::new().with_memory(MemoryRefreshKind::new().with_ram()));
+    own.total_memory() as f64 / GB
+}
+
+/// What a new server may use: as much as is good for one, but no more than half of what there is.
+pub fn fitting_memory() -> f64 {
+    (total_memory().round() / 2.).clamp(1., MEMORY)
 }
 
 /// `1.21.4` as numbers. A pre-release counts as what it leads to.
-fn numbers(version: &str) -> Option<[u32; 3]> {
+pub fn numbers(version: &str) -> Option<[u32; 3]> {
     let mut parts = version.split(['-', ' ']).next()?.split('.');
     let mut next = || parts.next().map_or(Some(0), |part| part.parse().ok());
     let numbers = [next()?, next()?, next()?];
@@ -74,7 +92,7 @@ fn numbers(version: &str) -> Option<[u32; 3]> {
 }
 
 /// The Java that runs a version.
-fn java_for(version: [u32; 3]) -> u32 {
+pub fn java_for(version: [u32; 3]) -> u32 {
     match version {
         version if version >= [26, 1, 0] => 25,
         version if version >= [1, 20, 5] => 21,
@@ -165,14 +183,11 @@ pub fn launch(saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, l
         bail!(say("launch.entryMissing", &[("entry", &entry.file()), ("software", &facts.software), ("version", &facts.version)]));
     }
     let java = java_for(version);
-    let home = Panel::packages().join(format!("java-{java}"));
+    let package = format!("java-{java}");
+    let Some(home) = Panel::package(&package) else { bail!(Lacks { package, java }) };
     let program = home.join("bin").join(if cfg!(windows) { "java.exe" } else { "java" });
     let name = format!("Java {java}");
-    if !program.is_file() {
-        bail!(say("launch.noJava", &[("java", &name)]));
-    }
-    let total = System::new_with_specifics(RefreshKind::new().with_memory(MemoryRefreshKind::new().with_ram())).total_memory();
-    let tight = check_memory(facts.memory, total as f64 / GB, lang)?;
+    let tight = check_memory(facts.memory, total_memory(), lang)?;
     // "always [madvise] never" has brackets around what's chosen. Only Linux has the file
     let huge_pages = fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled").is_ok_and(|modes| !modes.contains("[never]"));
 
