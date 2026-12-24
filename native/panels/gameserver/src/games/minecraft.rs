@@ -9,6 +9,7 @@ mod players;
 mod properties;
 mod rules;
 mod software;
+mod worlds;
 
 use std::{collections::HashSet, fs, io::ErrorKind, path::Path};
 
@@ -17,11 +18,14 @@ use paper::{ConsoleLineType, styled::Styled};
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
-use super::{Agreement, Endpoints, Job, Launch, Listing, Pending, Players, Rules, Runs, Said, Software, Version, options::Field, swap};
+use super::{Agreement, Endpoints, Job, Launch, Listing, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, options::Field, swap};
 use crate::{
     list::Saved,
     words::{Facts, Moved, Order},
 };
+
+#[cfg(test)]
+pub use worlds::make as make_world;
 
 const PORT: u16 = 25565;
 const ICON: &str = "server-icon.png";
@@ -87,8 +91,9 @@ impl Runs for Minecraft {
     fn facts(&self, saved: &Saved, folder: &Path, lang: &str) -> Result<(Facts, Option<Vec<u8>>)> {
         let own = Properties::load(&folder.join("server.properties"))?;
         let port = own.get("server-port").and_then(|port| port.trim().parse().ok()).filter(|port| *port > 0);
-        let world = own.get("level-name").map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
-        let message = saved.held(options::MESSAGE).and_then(|held| held.as_str().map(String::from)).or_else(|| own.get(options::MESSAGE));
+        let held = |id: &str| saved.held(id).and_then(|held| held.as_str().map(String::from)).or_else(|| own.get(id));
+        let world = held("level-name").map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
+        let message = held(options::MESSAGE);
         let facts = Facts {
             software: launch::software(saved, lang)?.into(),
             version: launch::version(saved),
@@ -182,6 +187,10 @@ impl Runs for Minecraft {
 
     fn rules(&self) -> Option<&'static dyn Rules> {
         Some(&rules::Minecraft)
+    }
+
+    fn worlds(&self) -> Option<&'static dyn Worlds> {
+        Some(&worlds::Minecraft)
     }
 
     fn fields(&self, version: &str) -> Vec<Field> {

@@ -2309,6 +2309,7 @@ dependencies = [
  "base64 0.22.1",
  "fetch",
  "flate2",
+ "fs4",
  "getrandom 0.4.4",
  "image",
  "jiff",

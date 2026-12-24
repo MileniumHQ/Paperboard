@@ -15,11 +15,13 @@ use anyhow::{Result, anyhow};
 use paper::{ConsoleLineType, PackageState, panel::Packages, styled::Styled};
 use serde_json::{Map, Value};
 
+#[cfg(test)]
+pub use self::minecraft::make_world as minecraft_world;
 use self::options::Field;
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Moved, Order, Player, Setup, Step, Who},
+    words::{Choice, Facts, Moved, Order, Player, Setup, Step, Who, World},
 };
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = Result<T>> + Send>>;
@@ -206,6 +208,25 @@ pub trait Rules: Sync {
     fn heard(&self, line: &str) -> Option<(String, Value)>;
 }
 
+/// The worlds that a server has, of which it runs one.
+pub trait Worlds: Sync {
+    /// The option that says which one that is.
+    fn option(&self) -> &'static str;
+    /// All in this folder, which can also be one that deleted ones are in.
+    fn names(&self, folder: &Path) -> Result<Vec<String>>;
+    /// What there is to know of one but how large it is. `None` when there's no such world.
+    fn about(&self, folder: &Path, name: &str) -> Result<Option<World>>;
+    /// What one can have in that folder. The first is always there.
+    fn places(&self, name: &str) -> Vec<String>;
+    /// Whether a new one can be called this, on every kind of computer.
+    fn is_name(&self, name: &str) -> bool;
+    /// Where each of these files goes in the server's folder, to be a world with this name. `None` for one that
+    /// isn't of the world in them. Fails with the key of the words that say why there's none.
+    fn sort(&self, files: &[String], name: &str) -> Result<Vec<Option<PathBuf>>, &'static str>;
+    /// A file that's only good while the server runs, by its name.
+    fn is_left_out(&self, file: &str) -> bool;
+}
+
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
     /// The first is what most people want.
@@ -255,6 +276,7 @@ pub trait Runs: Sync {
     fn not_backed_up(&self) -> &'static [&'static str];
     fn players(&self) -> &'static dyn Players;
     fn rules(&self) -> Option<&'static dyn Rules>;
+    fn worlds(&self) -> Option<&'static dyn Worlds>;
     /// What can be set about one of this version.
     fn fields(&self, version: &str) -> Vec<Field>;
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.

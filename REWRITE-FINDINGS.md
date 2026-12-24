@@ -309,6 +309,24 @@ Paper keeps the rules of each dimension apart, and a command in the console is f
 - **Rewrite:** the same command also goes to every other dimension that has rules of its own (`execute in minecraft:the_nether run …`). The names and descriptions are the game's own, in the app's language.
 - **Fix on `main`:** yes, small.
 
+### 35. The Bonus Chest switch does nothing
+`panels/dev.paperboard.gameserver/src/lib/worlds.ts:37`
+
+It writes `bonus-chest` to `server.properties`. No server reads that: in the jars of Vanilla 26.4.1 and Paper 1.21.10 there's only the start argument `--bonusChest`.
+
+- **Causes:** a new world has no chest, whatever the switch says.
+- **Rewrite:** it's gone. A seed, the kind of world, structures and hardcore are what the game does read.
+- **Fix on `main`:** yes, remove the switch.
+
+### 36. Deleted worlds pile up where nobody can see them
+`panels/dev.paperboard.gameserver/src/service/trash.ts:9`
+
+A deleted world is moved to a hidden `.trash-…` folder beside the server's files, and stays there. No page shows it, puts it back or empties it, and backups take it along.
+
+- **Causes:** the disk doesn't get any emptier, and whoever deleted the wrong world is told nothing about where it is.
+- **Rewrite:** the Worlds page lists them under Recently Deleted, also those that v0.5 left, with a button to put one back and one to delete it for good.
+- **Fix on `main`:** worth it, as it's about people's data.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

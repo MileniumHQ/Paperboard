@@ -4,6 +4,7 @@ mod daily;
 mod options;
 mod players;
 mod rules;
+mod worlds;
 
 use std::{
     cmp::Reverse,
@@ -11,6 +12,7 @@ use std::{
     fmt::Display,
     net::{Ipv4Addr, Ipv6Addr, TcpListener},
     path::PathBuf,
+    sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -38,12 +40,13 @@ use crate::{
     words::{self, Choice, Facts, Live, Moved, Order, Player, Setup, Status, Step, Who},
 };
 use backups::{Backed, Under};
-pub use backups::{Ended, ROUTINE, Routine};
+pub use backups::{CALLED_OFF, Ended, ROUTINE, Routine};
 use daily::Daily;
 pub use options::HELD;
 use options::Options;
 use players::Known;
 use rules::{Book, Learned};
+use worlds::{Atlas, Charted};
 
 /// How long a server may take to write its world before it's made to end.
 const STOPPING: Duration = Duration::from_secs(60);
@@ -82,6 +85,7 @@ enum What {
     /// Everyone its files know.
     Read(Result<Vec<Player>>),
     Rules(Learned),
+    Worlds(Charted),
     /// Whom an order is about.
     Found {
         ticket: u64,
@@ -152,8 +156,9 @@ pub struct Server {
     pub known: Known,
     options: Options,
     book: Book,
+    atlas: Atlas,
     /// How orders went, by their ticket.
-    pub answers: Vec<(u64, Result<(), String>)>,
+    pub answers: Vec<(u64, Result<Value, String>)>,
     news: mpsc::Sender<News>,
     pub lang: String,
 }
@@ -191,6 +196,7 @@ impl Server {
             known: Known::default(),
             options: Options::default(),
             book: Book::default(),
+            atlas: Atlas::default(),
             answers: Vec::new(),
             news,
             lang: lang.into(),
@@ -226,6 +232,7 @@ impl Server {
         self.known.stale = true;
         self.options.stale();
         self.book.stale();
+        self.atlas.stale();
         self.look(panel);
     }
 
@@ -505,6 +512,10 @@ impl Server {
                 self.learned(learned);
                 return Next::Nothing;
             }
+            What::Worlds(charted) => {
+                self.charted(charted);
+                return Next::Nothing;
+            }
             What::Found { ticket, order, who } => {
                 self.found(panel, ticket, order, who);
                 return Next::Nothing;
@@ -560,7 +571,7 @@ impl Server {
                 self.did(ticket, went);
                 Next::Nothing
             }
-            What::Read(_) | What::Rules(_) | What::Found { .. } => Next::Nothing,
+            What::Read(_) | What::Rules(_) | What::Worlds(_) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
         };
@@ -601,6 +612,8 @@ impl Server {
         match said {
             Said::Ready if live.status == Status::Starting => {
                 live.status = Status::Online;
+                // A new world is there by now
+                self.atlas.stale();
                 live.since = SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|since| since.as_millis() as u64);
                 greets = !past;
             }
@@ -750,6 +763,7 @@ impl Server {
             self.console.add(ConsoleLineType::Error, &format!("{error:#}"));
         }
         self.look(panel);
+        self.atlas.stale();
         if was.status == Status::Restarting {
             return Next::Start;
         }

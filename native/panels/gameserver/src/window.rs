@@ -18,7 +18,8 @@ use crate::{
     listing,
     roster::{Filter, Roster},
     setup::{Catalog, Draft},
-    words::{Choice, Look, Order, Server, Setup, Shut, State, Status, To, Who},
+    words::{Choice, Deed, Look, Order, Server, Setup, Shut, State, Status, To, Who},
+    worlds,
 };
 
 pub type Computer = everywhere::Computer<State, Then>;
@@ -56,6 +57,17 @@ pub enum Act {
     Set(String, String),
     /// A rule of its world.
     SetRule(String, String),
+    /// Chooses whether it's a zip or a folder.
+    UploadMenu,
+    /// What was picked is the value.
+    UploadWorld(String),
+    /// What the dialog that's open is about.
+    AddWorld,
+    MakeWorld,
+    /// An option of the new one, by its ID.
+    NewWorldIs(String),
+    /// Of this server, by its name.
+    DownloadWorld(String, String),
     /// What the dialog that's open is about.
     Allow,
     Send,
@@ -127,6 +139,27 @@ pub enum Dialog {
         server: String,
         who: Who,
     },
+    World {
+        server: String,
+        name: String,
+    },
+    NewWorld(worlds::Draft),
+    /// One that was picked, until its name is chosen.
+    AddWorld {
+        server: String,
+        name: String,
+        offered: FilesOffered,
+    },
+    DeleteWorld {
+        server: String,
+        name: String,
+    },
+    /// For good, out of this folder.
+    RemoveWorld {
+        server: String,
+        trash: String,
+        name: String,
+    },
     /// Puts one back, or removes it.
     Backup {
         server: String,
@@ -143,6 +176,7 @@ pub enum Tab {
     #[default]
     Overview,
     Players,
+    Worlds,
     Rules,
     Versions,
     Backups,
@@ -161,6 +195,14 @@ pub enum Then {
     Player(String),
     /// An option isn't on its way anymore, by its ID and the number of what was chosen.
     Set(String, u32),
+    /// What was offered with this isn't needed anymore. The world is one of this server.
+    Added {
+        offer: String,
+        server: String,
+        name: String,
+    },
+    /// This file is ready to be saved.
+    Save(String),
     /// Says that it worked, in these words.
     Tell(&'static str),
 }
@@ -226,6 +268,10 @@ pub struct Window {
     /// Of the new server, or for the one that's shown.
     pub draft: Draft,
     pub menu: Option<String>,
+    /// The menu of what a world can be uploaded as is open.
+    pub uploads: bool,
+    /// A world of this server, by its name, that's shown once it's there.
+    pub added: Option<(String, String)>,
     pub dialog: Option<Dialog>,
 }
 
@@ -292,6 +338,7 @@ impl Window {
             Tab::Overview | Tab::Versions | Tab::Automation => Vec::new(),
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Backups => vec![self.looks_at_backups(server)],
+            Tab::Worlds => vec![Look::Worlds { server: server.id.clone() }],
             Tab::Rules => vec![self.looks_at_rules(server)],
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
         };
@@ -315,10 +362,17 @@ impl Window {
         if matches!(self.page, Page::Server(_)) && self.shown(computers).is_none() {
             self.page = Page::All;
         }
+        if self.tab != Tab::Worlds || self.dialog.is_some() {
+            self.added = None;
+        } else if let Some((server, name)) = self.added.take_if(|(server, name)| Self::world_of(computers, server, name).is_some()) {
+            self.dialog = Some(Dialog::World { server, name });
+        }
         self.dialog.take_if(|dialog| {
             let is = |server: &str, status: Status| find(computers, server).is_some_and(|(_, server)| server.live.status == status);
             match dialog {
                 Dialog::Agree(server) | Dialog::Change { server, .. } => !is(server, Status::Offline),
+                Dialog::World { server, name } => Self::world_of(computers, server, name).is_none(),
+                Dialog::DeleteWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Offline),
                 Dialog::Stop(server) => !is(server, Status::Online),
                 Dialog::Rename { server, .. }
                 | Dialog::Remove(server)
@@ -326,6 +380,9 @@ impl Window {
                 | Dialog::Allow { server, .. }
                 | Dialog::Send { server, .. }
                 | Dialog::Backup { server, .. }
+                | Dialog::NewWorld(worlds::Draft { server, .. })
+                | Dialog::AddWorld { server, .. }
+                | Dialog::RemoveWorld { server, .. }
                 | Dialog::Forget { server, .. } => find(computers, server).is_none(),
             }
         });
@@ -396,7 +453,7 @@ impl Window {
         let (words, variant) = match (&computer.away, server.live.status) {
             (Some(Away::Connecting), _) => ("status.connecting", PaperBadgeVariant::Monochrome),
             (Some(Away::Lost(_)), _) => ("status.unreachable", PaperBadgeVariant::Monochrome),
-            (None, _) if server.backing.is_some_and(|own| own.step.restores()) => ("status.restoring", PaperBadgeVariant::Monochrome),
+            (None, _) if server.backing.as_ref().is_some_and(|own| own.step.restores()) => ("status.restoring", PaperBadgeVariant::Monochrome),
             (None, Status::Offline) if matches!(server.setup, Some(Setup::Going { .. })) => ("status.settingUp", PaperBadgeVariant::Monochrome),
             (None, Status::Offline) if server.trouble.is_some() || server.setup.is_some() => ("status.error", PaperBadgeVariant::Danger),
             (None, Status::Offline) => ("status.offline", PaperBadgeVariant::Monochrome),
@@ -497,6 +554,7 @@ impl Window {
                 item("overview", "dashboard", "server.overview"),
                 item("players", "group", "players.title"),
                 PaperListLabel { children: self.say("server.world") }.into(),
+                item("worlds", "public", "worlds.title"),
                 item("rules", "list_alt_check", "rules.title"),
                 PaperListLabel { children: self.say("versions.group") }.into(),
                 item("versions", "deployed_code", "versions.title"),
@@ -511,6 +569,7 @@ impl Window {
         let page = match self.tab {
             Tab::Overview => self.overview(&id, computers, computer, server, art),
             Tab::Players => self.players_page(&id, computer, server),
+            Tab::Worlds => self.worlds_page(&id, computer, server),
             Tab::Rules => self.rules_page(&id, computer, server),
             Tab::Versions => self.versions_page(&id, computer, server, art, catalog),
             Tab::Backups => self.backups_page(&id, computer, server),
@@ -793,6 +852,22 @@ impl Window {
             Some((server, WORDS.get(&self.lang, words, &[("name", &server.name)])))
         };
         let (title, children, words, variant, act) = match self.dialog.as_ref()? {
+            Dialog::World { server, name } => return self.world_dialog(computers, server, name),
+            Dialog::NewWorld(draft) => return self.new_world_dialog(computers, draft),
+            Dialog::AddWorld { server, name, .. } => return self.upload_dialog(computers, server, name),
+            Dialog::DeleteWorld { server, name } => {
+                let mut body = vec![text(self.say("worlds.deleteBody"))];
+                if Self::world_of(computers, server, name)?.active {
+                    body.push(text(self.say("worlds.deleteActive")));
+                }
+                let act = Act::Do(server.clone(), To::World(Deed::Delete(name.clone())));
+                (WORDS.get(&self.lang, "worlds.deleteTitle", &[("name", name)]), body, "common.delete", PaperButtonVariant::Danger, act)
+            }
+            Dialog::RemoveWorld { server, trash, name } => {
+                let act = Act::Do(server.clone(), To::World(Deed::Remove { trash: trash.clone(), name: name.clone() }));
+                let title = WORDS.get(&self.lang, "worlds.removeTitle", &[("name", name)]);
+                (title, vec![text(self.say("worlds.removeBody"))], "worlds.remove", PaperButtonVariant::Danger, act)
+            }
             Dialog::Agree(id) => {
                 let (_, server) = find(computers, id)?;
                 let agreement = Self::game(server)?.runs?.agreement()?;

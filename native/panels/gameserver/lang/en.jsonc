@@ -9,7 +9,9 @@
         "rename": "Rename",
         "more": "More",
         "open": "Open",
-        "delete": "Delete"
+        "delete": "Delete",
+        "download": "Download",
+        "on": "On"
     },
     "servers": {
         "title": "Servers",
@@ -192,7 +194,6 @@
         "removeBody": "Anything that's only in this backup is lost. This can't be undone.",
         "restored": "Backup restored",
         "busy": "Something else is being done with this server. Try again when it's finished.",
-        "restoringNow": "A backup of this server is being restored.",
         "unwritten": "The server didn't finish saving its world in time.",
         "notPruned": "The backup was made, but older ones couldn't be deleted: {error}",
         "noServer": "This isn't a backup of a server.",
@@ -240,7 +241,15 @@
         "restore": "Couldn't restore the backup",
         "removeBackup": "Couldn't delete the backup",
         "schedule": "Couldn't change the backups' settings",
-        "automation": "Couldn't save the automation settings"
+        "automation": "Couldn't save the automation settings",
+        "world": {
+            "choose": "Couldn't switch the world",
+            "create": "Couldn't create the world",
+            "delete": "Couldn't delete the world",
+            "putBack": "Couldn't put the world back",
+            "add": "Couldn't upload the world",
+            "pack": "Couldn't download the world"
+        }
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
@@ -365,6 +374,57 @@
         "olderTitle": "{version} is older than {from}",
         "olderBody": "Minecraft doesn't support opening a world in an older version. Parts of it can be lost, or it may not open at all. Back up first."
     },
+    "worlds": {
+        "title": "Worlds",
+        "new": "New World",
+        "upload": "Upload",
+        "uploadZip": "Zip File",
+        "uploadFolder": "World Folder",
+        "active": "Active",
+        // {when} is a time, such as "yesterday at 9:41 AM"
+        "played": "Last played {when}",
+        "unmade": "Created when the server starts",
+        "size": "Size",
+        "version": "Version",
+        "seed": "Seed",
+        "copySeed": "Copy seed",
+        "lastPlayed": "Last played",
+        "hardcore": "Hardcore",
+        "unreadable": "Couldn't load the worlds",
+        "damaged": "Damaged",
+        "damagedZip": "This zip file is damaged or isn't a zip file.",
+        "newerTitle": "Newer than the server",
+        "newer": "It was last played in Minecraft {world}, and the server runs {server}. It may not open.",
+        "switch": "Switch to This World",
+        "switchNow": "Switch and Restart",
+        "create": "Create",
+        "createNow": "Create and Restart",
+        "name": "World name",
+        "badName": "Use up to 64 letters without accents, numbers, spaces and _ - . ( ) '",
+        "taken": "There's already a world with this name",
+        "addTitle": "Upload world",
+        "add": "Upload",
+        "deleteTitle": "Delete “{name}”?",
+        "deleteBody": "You can put it back later from Recently Deleted.",
+        "deleteActive": "The server will create a new one when it starts.",
+        "deleted": "Recently Deleted",
+        "deletedAt": "Deleted {when}",
+        "putBack": "Put Back",
+        "remove": "Delete for Good",
+        "removeTitle": "Delete “{name}” for good?",
+        "removeBody": "This can't be undone.",
+        "stopFirst": "Stop the server first",
+        "gone": "This world isn't there anymore.",
+        "notOne": "There's no Minecraft world in it.",
+        "several": "There's more than one world in it. Upload them one at a time.",
+        "unsafe": "It has files with names that aren't safe to use.",
+        "noRoom": "There isn't enough space on the server's computer.",
+        "going": {
+            "packing": "Preparing “{name}” for download",
+            "uploading": "Uploading “{name}”",
+            "unpacking": "Unpacking “{name}”"
+        }
+    },
     "rules": {
         "title": "Game Rules",
         "search": "Search game rules",
@@ -388,6 +448,27 @@
         "wrong": "{name} is set to “{value}” in the server's files, which doesn't work",
         "wholeNumber": "{label} must be a whole number from {min} to {max}",
         "minecraft": {
+            "level-seed": {
+                "name": "Seed",
+                "about": "Leave it empty for a random one."
+            },
+            "level-type": {
+                "name": "World Type",
+                "normal": "Normal",
+                "default": "Normal",
+                "flat": "Superflat",
+                "large_biomes": "Large Biomes",
+                "largeBiomes": "Large Biomes",
+                "amplified": "Amplified"
+            },
+            "generate-structures": {
+                "name": "Generate Structures",
+                "about": "Villages, temples, strongholds and other structures."
+            },
+            "hardcore": {
+                "name": "Hardcore",
+                "about": "Always hard, and players who die can only watch."
+            },
             "server-port": {
                 "name": "Port"
             },

@@ -11,6 +11,8 @@ use crate::{
     words::{Backing, BackingStep},
 };
 
+/// The answer to whoever wanted something that someone stopped.
+pub const CALLED_OFF: Value = Value::Bool(false);
 /// What tells those that were due from those that someone made, which stay. v0.5's own.
 pub const ROUTINE: &str = "Routine backup";
 
@@ -40,8 +42,7 @@ pub struct Routine {
 
 enum Doing {
     Make {
-        routine: Option<Routine>,
-        place: words::Place,
+        what: Copied,
         /// It writes nothing to the disk by itself anymore.
         quiet: bool,
         /// And its files are copied while it runs.
@@ -50,6 +51,18 @@ enum Doing {
     Restore {
         brought: Option<Box<Brought>>,
     },
+    /// This world is on its way here.
+    Add(String),
+}
+
+/// What a server's files are copied for.
+enum Copied {
+    Backup {
+        routine: Option<Routine>,
+        place: words::Place,
+    },
+    /// For someone who wants this one of its worlds.
+    World(String),
 }
 
 pub struct Brought {
@@ -60,12 +73,17 @@ pub struct Brought {
 
 pub enum Backed {
     Going(BackupStep, Option<u8>),
+    /// The same of what the daemon has no part in.
+    Share(Option<u8>),
+    Step(BackingStep),
     Copied,
     /// It should have written its world by now.
     Unwritten,
     /// How many files couldn't be read.
     Made(Result<usize, NoBackup>),
     Brought(Result<Box<Brought>, String>),
+    /// A world came, or is ready to go.
+    Passed(Result<(), String>),
     Put(Result<Box<(Restoring, Journal)>, String>),
 }
 
@@ -82,7 +100,12 @@ fn percent(done: u64, of: u64) -> Option<u8> {
 
 impl Server {
     pub fn backing(&self) -> Option<Backing> {
-        self.under.as_ref().map(|own| Backing { step: own.step, percent: own.percent })
+        let own = self.under.as_ref()?;
+        let world = match &own.what {
+            Doing::Add(name) | Doing::Make { what: Copied::World(name), .. } => name.clone(),
+            _ => String::new(),
+        };
+        Some(Backing { step: own.step, percent: own.percent, world })
     }
 
     /// Its files have to stay as they are, so it can't start yet.
@@ -99,7 +122,7 @@ impl Server {
     }
 
     /// Runs this as part of what's under way.
-    fn work<F: Future<Output = ()> + Send + 'static>(&mut self, work: impl FnOnce(UnboundedSender<Backed>) -> F) {
+    pub(super) fn work<F: Future<Output = ()> + Send + 'static>(&mut self, work: impl FnOnce(UnboundedSender<Backed>) -> F) {
         let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
         let Some(under) = &mut self.under else { return };
         let (tell, mut told) = mpsc::unbounded_channel();
@@ -120,11 +143,20 @@ impl Server {
     /// Makes a backup once it can. `answers` has this ticket when that's done.
     pub fn back_up(&mut self, routine: Option<Routine>, place: words::Place, ticket: Option<u64>) -> Result<()> {
         match &mut self.under {
-            Some(under) if matches!(under.what, Doing::Make { .. }) => under.tickets.extend(ticket),
-            Some(_) => bail!(self.word("backups.restoringNow", &[])),
-            None => self.begin_under(BackingStep::Waiting, Doing::Make { routine, place, quiet: false, runs: false }, ticket),
+            Some(under) if matches!(under.what, Doing::Make { what: Copied::Backup { .. }, .. }) => under.tickets.extend(ticket),
+            Some(_) => bail!(self.word("backups.busy", &[])),
+            None => self.begin_under(BackingStep::Waiting, Doing::Make { what: Copied::Backup { routine, place }, quiet: false, runs: false }, ticket),
         }
         Ok(())
+    }
+
+    /// The same, but for a zip of this world.
+    pub(super) fn begin_packing(&mut self, name: String, ticket: u64) {
+        self.begin_under(BackingStep::Waiting, Doing::Make { what: Copied::World(name), quiet: false, runs: false }, Some(ticket));
+    }
+
+    pub(super) fn begin_adding(&mut self, name: String, ticket: u64) {
+        self.begin_under(BackingStep::Uploading, Doing::Add(name), Some(ticket));
     }
 
     /// Puts a backup back. It goes on until its files are here.
@@ -193,13 +225,19 @@ impl Server {
 
     /// Whatever writes to its files waits, and so does this for what's been written.
     fn copy(&mut self, runs: bool) {
+        let Some(Under { step, percent, what: Doing::Make { what, runs: own, .. }, .. }) = &mut self.under else { return };
+        (*step, *percent, *own) = (BackingStep::Copying, None, runs);
+        let (routine, place) = match what {
+            Copied::World(name) => {
+                let name = name.clone();
+                return self.pack(name);
+            }
+            Copied::Backup { routine, place } => (routine.clone(), place.clone()),
+        };
         let mut exclude = Vec::new();
         if self.saved.directory.is_empty() {
             exclude = not_its_own(&self.servers);
         }
-        let Some(Under { step, percent, what: Doing::Make { routine, place, runs: own, .. }, .. }) = &mut self.under else { return };
-        (*step, *percent, *own) = (BackingStep::Copying, None, runs);
-        let (routine, place) = (routine.clone(), place.clone());
         let id = self.saved.id.clone();
         let want = BackupWant::Make {
             target: Some(id.clone()),
@@ -257,12 +295,12 @@ impl Server {
         if self.under.as_ref().is_some_and(|own| own.step == BackingStep::Replacing) {
             bail!(self.word("backups.busy", &[]));
         }
-        self.end_under(Ok(()));
+        self.end_under(Ok(CALLED_OFF));
         Ok(())
     }
 
     /// Nothing is under way anymore, and whoever wanted it hears how it went.
-    fn end_under(&mut self, went: Result<(), String>) -> Option<Under> {
+    fn end_under(&mut self, went: Result<Value, String>) -> Option<Under> {
         let mut under = self.under.take()?;
         self.unpause();
         self.answers.extend(under.tickets.drain(..).map(|ticket| (ticket, went.clone())));
@@ -277,6 +315,12 @@ impl Server {
                 if its.contains(&(step, under.step)) {
                     under.percent = percent;
                 }
+            }
+            Backed::Share(percent) => under.percent = percent,
+            Backed::Step(step) => (under.step, under.percent) = (step, None),
+            Backed::Passed(went) => {
+                self.atlas.stale();
+                self.end_under(went.map(|()| Value::Null));
             }
             Backed::Copied => {
                 (under.step, under.percent) = (BackingStep::Saving, None);
@@ -294,7 +338,7 @@ impl Server {
             }
             Backed::Brought(Err(why)) => return self.unrestored(why),
             Backed::Put(Ok(own)) => {
-                self.end_under(Ok(()));
+                self.end_under(Ok(Value::Null));
                 return Next::Restored(own);
             }
             Backed::Put(Err(why)) => return self.unrestored(why),
@@ -303,8 +347,9 @@ impl Server {
     }
 
     fn made(&mut self, went: Result<usize, NoBackup>) -> Next {
-        let under = self.end_under(went.clone().map(drop).map_err(|no| no.why));
-        let routine = matches!(under, Some(Under { what: Doing::Make { routine: Some(_), .. }, .. }));
+        let under = self.end_under(went.clone().map(|_| Value::Null).map_err(|no| no.why));
+        let Some(Under { what: Doing::Make { what: Copied::Backup { routine, .. }, .. }, .. }) = under else { return Next::Nothing };
+        let routine = routine.is_some();
         Next::BackedUp(Ended { routine, went })
     }
 

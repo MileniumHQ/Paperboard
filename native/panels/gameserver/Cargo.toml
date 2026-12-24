@@ -11,6 +11,7 @@ paper.workspace = true
 pictures.workspace = true
 anyhow.workspace = true
 base64.workspace = true
+fs4 = "0.13"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 getrandom.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }

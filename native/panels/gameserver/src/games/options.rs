@@ -5,9 +5,18 @@ use serde_json::{Value, json};
 #[derive(Clone, Copy, Debug)]
 pub struct Field {
     pub id: &'static str,
-    /// Few people need it.
-    pub advanced: bool,
+    pub page: Page,
     pub kind: Kind,
+}
+
+/// Where one is set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Options,
+    /// Few people need these.
+    Advanced,
+    /// How a world is made, so only that of a new one can be chosen.
+    NewWorld,
 }
 
 /// `usual` is what the game takes when nothing is set.
@@ -36,6 +45,8 @@ pub enum Kind {
     },
     Text {
         usual: &'static str,
+        /// It can be nothing.
+        optional: bool,
     },
     /// What it says in the game's list. That's set where it's shown.
     Message,
@@ -48,7 +59,7 @@ impl Kind {
             Self::Number { usual, .. } => json!(usual),
             Self::Slider { usual, .. } => json!(usual),
             Self::Pick { usual, .. } => json!(usual),
-            Self::Text { usual } => json!(usual),
+            Self::Text { usual, .. } => json!(usual),
             Self::Message => json!(""),
         }
     }
@@ -65,7 +76,7 @@ impl Kind {
                 text.parse().ok().filter(fits).map(|own: f64| json!(own))
             }
             Self::Pick { of, .. } => of.iter().find(|own| **own == text).map(|own| json!(own)),
-            Self::Text { .. } => (!text.is_empty() && text.len() < 4096 && !text.contains(char::is_control)).then(|| json!(text)),
+            Self::Text { optional, .. } => ((optional || !text.is_empty()) && text.len() < 4096 && !text.contains(char::is_control)).then(|| json!(text)),
             Self::Message => given.as_str().filter(|own| own.len() < 4096).map(|own| json!(own)),
         }
     }

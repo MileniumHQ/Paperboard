@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// What it's told once it's ready, which v0.5 calls the same.
-const HELD: &str = "pendingGamerules";
+pub(super) const HELD: &str = "pendingGamerules";
 /// How often the files are read again.
 const AGAIN: Duration = Duration::from_secs(10);
 /// How long a server may take to say that it was done.
@@ -96,7 +96,7 @@ impl Server {
 
     pub(super) fn hear_rule(&mut self, line: &str) {
         let Some((id, value)) = self.rules().and_then(|rules| rules.heard(line)) else { return };
-        let done = self.book.waiting.extract_if(.., |(_, own)| *own == id).map(|(ticket, _)| (ticket, Ok(())));
+        let done = self.book.waiting.extract_if(.., |(_, own)| *own == id).map(|(ticket, _)| (ticket, Ok(Value::Null)));
         self.answers.extend(done);
         self.book.heard.insert(id, value);
         self.known.news = true;

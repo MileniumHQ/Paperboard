@@ -1,7 +1,7 @@
 //! What the Game Servers of all computers know of each other's, and ask of each other.
 use std::collections::BTreeMap;
 
-use paper::{BackupAt, BackupPlace, backups::Versions, everywhere};
+use paper::{BackupAt, BackupPlace, FilesOffered, backups::Versions, everywhere};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -51,7 +51,7 @@ pub struct Server {
     pub saving: bool,
     pub schedule: Option<Schedule>,
     pub automation: Automation,
-    /// A backup of it is made, or put back.
+    /// A backup of it is made, or put back, or one of its worlds comes or goes.
     pub backing: Option<Backing>,
     /// It's made from a backup, and isn't in the list until that's done.
     pub arriving: bool,
@@ -66,12 +66,14 @@ pub struct Automation {
     pub daily_restart: Option<u8>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Backing {
     pub step: BackingStep,
     /// Of this step, when that's known.
     pub percent: Option<u8>,
+    /// It's only about this one. Empty for a backup.
+    pub world: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +90,9 @@ pub enum BackingStep {
     /// It has to stop first.
     Stopping,
     Replacing,
+    /// A world comes from a window.
+    Uploading,
+    Unpacking,
 }
 
 impl BackingStep {
@@ -272,6 +277,9 @@ pub enum Look {
         server: String,
         lang: String,
     },
+    Worlds {
+        server: String,
+    },
     /// Its backups. What's wrong with a place is said in `lang`.
     Backups {
         server: String,
@@ -295,9 +303,12 @@ impl Look {
 
     pub fn server(&self) -> &str {
         match self {
-            Self::Players { server } | Self::Player { server, .. } | Self::Options { server } | Self::Rules { server, .. } | Self::Backups { server, .. } => {
-                server
-            }
+            Self::Players { server }
+            | Self::Player { server, .. }
+            | Self::Options { server }
+            | Self::Worlds { server }
+            | Self::Rules { server, .. }
+            | Self::Backups { server, .. } => server,
             Self::AllBackups { .. } => "",
         }
     }
@@ -326,7 +337,75 @@ pub enum Seen {
         /// Why their names aren't in this language.
         untranslated: Option<String>,
     },
+    Worlds {
+        /// The one it runs, the others, and then those that were deleted.
+        all: Vec<World>,
+        /// Why they couldn't be read.
+        trouble: Option<String>,
+    },
     Backups(Versions),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct World {
+    pub name: String,
+    /// It's the one that the server runs.
+    pub active: bool,
+    /// Or else the server makes it at its next start.
+    pub made: bool,
+    /// In bytes.
+    pub size: u64,
+    /// When it last ran, in milliseconds since 1970.
+    pub played: Option<u64>,
+    /// Of the game that it ran in then.
+    pub version: String,
+    /// It has more digits than a number in a browser.
+    pub seed: String,
+    pub hardcore: bool,
+    /// Why there's no more to know of it.
+    pub trouble: Option<String>,
+    pub deleted: Option<Deleted>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Deleted {
+    /// Of the server's, where it is now.
+    pub folder: String,
+    /// In milliseconds since 1970.
+    pub at: u64,
+}
+
+/// What's done about worlds, by their names.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Deed {
+    /// Has the server run it, at once when it's running.
+    Choose {
+        name: String,
+        /// It's made for that. How, by option.
+        new: Option<Map<String, Value>>,
+    },
+    Delete(String),
+    /// `trash` is the folder it's in.
+    PutBack {
+        trash: String,
+        name: String,
+    },
+    /// For good.
+    Remove {
+        trash: String,
+        name: String,
+    },
+    /// Out of what a window offers, on this computer.
+    Add {
+        name: String,
+        computer: String,
+        view: u64,
+        what: FilesOffered,
+    },
+    /// Makes a zip of it, to be fetched as `world/<server>/<name>`.
+    Pack(String),
 }
 
 /// Of a game's world.
@@ -377,6 +456,7 @@ pub enum To {
         id: String,
         value: Value,
     },
+    World(Deed),
     Rename(String),
     /// How it looks in the game's list of servers. Without a message that stays.
     List {

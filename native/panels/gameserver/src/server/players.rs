@@ -137,7 +137,7 @@ impl Server {
             self.order(panel, order, ticket).map_err(|error| format!("{error:#}"))
         });
         match went {
-            Ok(true) => self.answers.push((ticket, Ok(()))),
+            Ok(true) => self.answers.push((ticket, Ok(Value::Null))),
             Ok(false) => {}
             Err(why) => self.answers.push((ticket, Err(why))),
         }
@@ -146,7 +146,7 @@ impl Server {
     pub(super) fn did(&mut self, ticket: u64, went: Result<(), String>) {
         let Some(place) = self.known.waiting.iter().position(|own| own.ticket == ticket) else { return };
         self.known.waiting.remove(place);
-        self.answers.push((ticket, went));
+        self.answers.push((ticket, went.map(|()| Value::Null)));
         (self.known.stale, self.unread) = (true, true);
     }
 
@@ -268,6 +268,7 @@ impl Server {
                 Some(Seen::Players { all, trouble: self.known.trouble.clone() })
             }
             Look::Options { .. } => self.seen_options(),
+            Look::Worlds { .. } => self.seen_worlds(),
             Look::Rules { lang, .. } => self.seen_rules(lang),
             // `Own` looks these up, as they aren't only of servers that are here
             Look::Backups { .. } | Look::AllBackups { .. } => None,

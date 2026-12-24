@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     WORDS,
-    games::options::{Field, Kind, text},
+    games::options::{Field, Kind, Page, text},
     window::{Act, Computer, Tab, Then, Window, find},
     words::{Look, Rule, Seen, Server, Status, To},
 };
@@ -26,7 +26,7 @@ pub struct Choosing {
 }
 
 /// Something to set.
-struct Row {
+pub struct Row {
     id: String,
     title: String,
     about: String,
@@ -135,7 +135,8 @@ impl Window {
         let (symbol, title) = if advanced { ("settings", "options.advanced") } else { ("tune", "options.title") };
         let mut children = nodes![PaperPageHeader { icon: symbol.into(), title: self.say(title), ..Default::default() }];
         children.extend(self.away(computer));
-        let fields: Vec<Field> = fields(server).into_iter().filter(|field| field.advanced == advanced).collect();
+        let fields: Vec<Field> =
+            fields(server).into_iter().filter(|field| (field.page == Page::Advanced) == advanced && field.page != Page::NewWorld).collect();
         match computer.seen(&Look::Options { server: server.id.clone() }) {
             Some(Seen::Options { all, trouble }) => {
                 if let Some(trouble) = trouble {
@@ -181,24 +182,30 @@ impl Window {
                 children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, ..Default::default() }]);
             }
         }
-        let row = |field: &Field| {
-            Some(Row {
-                id: field.id.into(),
-                title: self.name_of(server, field),
-                about: self.of_option(server, field.id, "about").unwrap_or_default(),
-                kind: field.kind,
-                // A computer that's behind may not know it
-                value: all.get(field.id)?.clone(),
-                format: self.of_option(server, field.id, "format").unwrap_or_else(|| "{value}".into()),
-                picks: match field.kind {
-                    Kind::Pick { of, .. } => of.iter().map(|own| (*own, self.of_option(server, field.id, own).unwrap_or_else(|| (*own).into()))).collect(),
-                    _ => Vec::new(),
-                },
-                act: Act::Set(id.into(), field.id.into()),
-            })
-        };
+        // A computer that's behind may not know it
+        let row = |field: &Field| Some(self.row_of(server, field, all.get(field.id)?.clone(), Act::Set(id.into(), field.id.into())));
         children.extend(self.rows(computer, fields.iter().filter_map(row).collect(), "options.search"));
         children
+    }
+
+    /// An option, that's set to this.
+    pub fn row_of(&self, server: &Server, field: &Field, value: Value, act: Act) -> Row {
+        let named = |own: &&'static str| (*own, self.of_option(server, field.id, own).unwrap_or_else(|| (*own).into()));
+        Row {
+            id: field.id.into(),
+            title: self.name_of(server, field),
+            about: self.of_option(server, field.id, "about").unwrap_or_default(),
+            kind: field.kind,
+            value,
+            format: self.of_option(server, field.id, "format").unwrap_or_else(|| "{value}".into()),
+            picks: if let Kind::Pick { of, .. } = field.kind { of.iter().map(named).collect() } else { Vec::new() },
+            act,
+        }
+    }
+
+    pub fn setting(&self, computer: &Computer, own: Row) -> Node {
+        let (key, title, description) = (own.id.clone(), own.title.clone(), own.about.clone());
+        PaperSettingItem { key, title, description, children: vec![self.control(computer, own)] }.into()
     }
 
     fn rows(&self, computer: &Computer, mut all: Vec<Row>, search: &str) -> Vec<Node> {
@@ -216,13 +223,9 @@ impl Window {
         }
         let wanted = self.choosing.search.trim().to_lowercase();
         all.retain(|own| [&own.title, &own.about, &own.id].iter().any(|words| words.to_lowercase().contains(&wanted)));
-        let item = |own: Row| {
-            let (key, title, description) = (own.id.clone(), own.title.clone(), own.about.clone());
-            Node::from(PaperSettingItem { key, title, description, children: vec![self.control(computer, own)] })
-        };
         children.push(match all.is_empty() {
             true => PaperEmptyState { icon: "search".into(), title: self.say("options.noMatches"), ..Default::default() }.into(),
-            false => PaperSettingList { key: "options".into(), children: all.into_iter().map(item).collect() }.into(),
+            false => PaperSettingList { key: "options".into(), children: all.into_iter().map(|own| self.setting(computer, own)).collect() }.into(),
         });
         children
     }
@@ -270,11 +273,11 @@ fn kind(rule: &Rule) -> Kind {
     match rule.value {
         Value::Bool(usual) => Kind::Switch { usual },
         Value::Number(ref number) if number.is_i64() => Kind::Number { least: i64::MIN, most: i64::MAX, usual: 0 },
-        _ => Kind::Text { usual: "" },
+        _ => Kind::Text { usual: "", optional: false },
     }
 }
 
-fn fields(server: &Server) -> Vec<Field> {
+pub fn fields(server: &Server) -> Vec<Field> {
     let runs = crate::games::find(&server.game).and_then(|game| game.runs);
     let mut all = runs.map(|runs| runs.fields(&server.facts.version)).unwrap_or_default();
     all.retain(|field| !matches!(field.kind, Kind::Message));

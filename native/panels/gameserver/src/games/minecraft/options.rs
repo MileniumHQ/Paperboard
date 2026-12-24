@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::{PORT, launch, properties::Properties};
 use crate::{
-    games::options::{Field, Kind, text},
+    games::options::{Field, Kind, Page, text},
     list::Saved,
     words::Moved,
 };
@@ -72,14 +72,28 @@ const ADVANCED: [(&str, Kind, [u32; 3], [u32; 3]); 17] = [
     ("log-ips", switch(true), [1, 20, 2], STILL),
 ];
 
+const PRESETS: &[&str] = &["normal", "flat", "large_biomes", "amplified"];
+const TYPES: &[&str] = &["default", "flat", "largeBiomes", "amplified"];
+/// How the terrain is made has other names since then.
+const PRESETS_SINCE: [u32; 3] = [1, 19, 0];
+
+const NEW_WORLD: [(&str, Kind, [u32; 3], [u32; 3]); 6] = [
+    ("level-name", Kind::Text { usual: "world", optional: false }, ALWAYS, STILL),
+    ("level-seed", Kind::Text { usual: "", optional: true }, ALWAYS, STILL),
+    ("level-type", Kind::Pick { of: PRESETS, usual: "normal" }, PRESETS_SINCE, STILL),
+    ("level-type", Kind::Pick { of: TYPES, usual: "default" }, ALWAYS, PRESETS_SINCE),
+    ("generate-structures", switch(true), ALWAYS, STILL),
+    ("hardcore", switch(false), ALWAYS, STILL),
+];
+
 /// Those that a version has.
 pub fn fields(version: &str) -> Vec<Field> {
     let version = launch::numbers(version);
-    let page = |all: &'static [(&str, Kind, [u32; 3], [u32; 3])], advanced| {
+    let of = |all: &'static [(&str, Kind, [u32; 3], [u32; 3])], page| {
         let has = move |since, until| version.is_none_or(|version| (since..until).contains(&version));
-        all.iter().filter(move |(_, _, since, until)| has(*since, *until)).map(move |(id, kind, ..)| Field { id, advanced, kind: *kind })
+        all.iter().filter(move |(_, _, since, until)| has(*since, *until)).map(move |(id, kind, ..)| Field { id, page, kind: *kind })
     };
-    let mut all: Vec<Field> = page(&PLAIN, false).chain(page(&ADVANCED, true)).collect();
+    let mut all: Vec<Field> = of(&PLAIN, Page::Options).chain(of(&ADVANCED, Page::Advanced)).chain(of(&NEW_WORLD, Page::NewWorld)).collect();
     if version.is_some_and(|version| version >= SHUT_SINCE) {
         all.iter_mut().filter(|field| field.id == WHITELIST).for_each(|field| field.kind = switch(true));
     }
@@ -118,7 +132,9 @@ pub fn write(saved: &mut Saved, folder: &Path, changes: &Map<String, Value>) -> 
         let Some((field, value)) = fields.iter().find(|field| field.id == id).and_then(|field| Some((field, field.kind.fit(value)?))) else { continue };
         match field.kind {
             _ if id == MEMORY => memory = Some(value),
-            Kind::Pick { of, .. } if !named => own.set(id, &of.iter().position(|name| value == *name).unwrap_or_default().to_string()),
+            Kind::Pick { of, .. } if !named && field.page != Page::NewWorld => {
+                own.set(id, &of.iter().position(|name| value == *name).unwrap_or_default().to_string())
+            }
             _ => own.set(id, &text(&value)),
         }
     }

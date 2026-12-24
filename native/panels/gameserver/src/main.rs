@@ -15,6 +15,8 @@ mod setup;
 mod versions;
 mod window;
 mod words;
+mod world_files;
+mod worlds;
 
 use std::{collections::HashMap, process::ExitCode, sync::LazyLock, time::Duration};
 
@@ -22,6 +24,7 @@ use anyhow::Result;
 use paper::{
     FilesOffered, ToastVariant, ViewMessage,
     everywhere::{self, Asked, Asker, Everywhere, News, place_of},
+    files::Source,
     lang::Strings,
     panel::{Event, Panel},
     strings,
@@ -34,9 +37,10 @@ use crate::{
     faces::Faces,
     listing::{icon_of, without_codes},
     own::{OfBackups, Own},
+    server::CALLED_OFF,
     setup::{Catalog, Draft, Found},
     window::{Act, Art, Dialog, Page, Tab, Then, Window},
-    words::{Change, NewIcon, Order, State, To, Who},
+    words::{Change, Deed, NewIcon, Order, State, To, Who},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -113,12 +117,13 @@ async fn run() -> Result<()> {
         if !answers.is_empty() {
             for (ticket, went) in answers {
                 if let Some(asker) = own.asked.remove(&ticket) {
-                    own.went(asker, went.err());
+                    own.went(asker, went);
                 }
             }
             own.settle();
         }
     }
+    world_files::forget_all();
     // The servers go on, for this panel's next start
     Ok(())
 }
@@ -142,7 +147,7 @@ impl GameServer {
         match self.all.hear(&mut self.panel, event) {
             News::Nothing | News::Changed | News::State { .. } | News::Typed { .. } => {}
             News::Do { asker, change } => self.carry_out(asker, change),
-            News::Done { view, then, .. } => self.done(view, then),
+            News::Done { view, then, said } => self.done(view, then, &said),
             News::Said { name, by, message } => self.own.hear(&self.panel, &name, by, &message),
             News::Unwatched { view, stream } => self.own.unwatch(|by| by.0 == view && stream.is_none_or(|stream| by.1 == stream)),
             News::Event(Event::Opened { view, lang }) => {
@@ -163,16 +168,25 @@ impl GameServer {
                     }
                 }
             }
-            // It has no files that a window can ask for
-            News::Fetch { .. } | News::Event(_) => {}
+            News::Fetch { by, file, from, upto, .. } => {
+                let path = self.own.file(&file);
+                let source = async move {
+                    let path = path.ok_or("no such file")?;
+                    Source::open(&path, from, upto).await.map_err(|error| error.to_string())
+                };
+                self.all.serve(&self.panel, by, source);
+            }
+            News::Event(_) => {}
         }
     }
 
     /// Something may be different, so everyone who shows it hears so.
     fn settle(&mut self) {
         for (view, then) in self.all.undone() {
-            if let (Then::Set(id, number), Some(window)) = (then, self.windows.get_mut(&view)) {
-                window.choosing.over(&id, number);
+            match (then, self.windows.get_mut(&view)) {
+                (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
+                (Then::Added { offer, .. }, _) => self.panel.say(view, &ViewMessage::Taken { offer }),
+                _ => {}
             }
         }
         let due = self.own.go_on(&mut self.panel);
@@ -208,7 +222,7 @@ impl GameServer {
     fn act(&mut self, view: u64, act: Act, value: Value) {
         let Some(window) = self.windows.get_mut(&view) else { return };
         // Whatever is chosen in a menu closes it
-        window.menu = None;
+        (window.menu, window.uploads) = (None, false);
         let text = || value.as_str().unwrap_or_default().to_string();
         match act {
             Act::Show(server) => {
@@ -267,6 +281,27 @@ impl GameServer {
                     self.change(view, &server, "errors.rule", to, then);
                 }
             }
+            Act::UploadMenu => window.uploads = true,
+            Act::UploadWorld(server) => {
+                if let Ok(offered) = serde_json::from_value(value) {
+                    window.upload_world(self.all.computers(), server, offered);
+                }
+            }
+            Act::NewWorldIs(id) => window.new_world_is(self.all.computers(), id, &value),
+            Act::MakeWorld => {
+                let Some((server, to)) = window.make_world(self.all.computers()) else { return };
+                self.change(view, &server, "errors.world.create", to, Then::CloseDialog);
+            }
+            Act::AddWorld => {
+                let Some((server, name, to)) = window.add_world(self.all.computers(), view) else { return };
+                let Some(Dialog::AddWorld { offered, .. }) = window.dialog.take() else { return };
+                self.change(view, &server, "errors.world.add", to, Then::Added { offer: offered.offer, server: server.clone(), name });
+            }
+            Act::DownloadWorld(server, name) => {
+                window.dialog = None;
+                let then = Then::Save(worlds::file_of(&server, &name));
+                self.change(view, &server, "errors.world.pack", To::World(Deed::Pack(name)), then);
+            }
             Act::Allow => {
                 if let Some(Dialog::Allow { server, name }) = &window.dialog {
                     let (server, who) = (server.clone(), Who { id: String::new(), name: name.trim().into() });
@@ -287,10 +322,21 @@ impl GameServer {
             }
             Act::Menu(server) => window.menu = Some(server),
             Act::CloseMenu => {}
-            Act::CloseDialog => window.dialog = None,
+            Act::CloseDialog => {
+                if let Some(Dialog::AddWorld { offered, .. }) = window.dialog.take() {
+                    self.panel.say(view, &ViewMessage::Taken { offer: offered.offer });
+                }
+            }
             Act::Ask(dialog) => window.dialog = Some(dialog),
             Act::Typed => {
-                if let Some(Dialog::Rename { name: typed, .. } | Dialog::Allow { name: typed, .. } | Dialog::Send { why: typed, .. }) = &mut window.dialog {
+                if let Some(
+                    Dialog::Rename { name: typed, .. }
+                    | Dialog::Allow { name: typed, .. }
+                    | Dialog::Send { why: typed, .. }
+                    | Dialog::AddWorld { name: typed, .. }
+                    | Dialog::NewWorld(worlds::Draft { name: typed, .. }),
+                ) = &mut window.dialog
+                {
                     *typed = text();
                 }
                 if let Some(Dialog::Listing { server, draft }) = &mut window.dialog {
@@ -329,6 +375,7 @@ impl GameServer {
                     To::Change(_) => "errors.change",
                     To::Order(ref order) => order_failed(order),
                     To::Set { .. } => "errors.option",
+                    To::World(ref deed) => worlds::failed(deed),
                     To::Rule { .. } => "errors.rule",
                     To::Restore(_) | To::Adopt { .. } => "errors.restore",
                     To::RemoveBackup(_) => "errors.removeBackup",
@@ -418,19 +465,28 @@ impl GameServer {
             went => {
                 // How it is now is said first
                 self.settle();
-                self.went(asker, went.err().map(|error| format!("{error:#}")));
+                self.went(asker, went.map(|_| Value::Null).map_err(|error| format!("{error:#}")));
             }
         }
     }
 
-    fn went(&mut self, asker: Asker<Then>, error: Option<String>) {
-        if let Some((view, then, _)) = self.all.did(&self.panel, asker, error.map_or(Ok(Value::Null), Err)) {
-            self.done(view, then);
+    fn went(&mut self, asker: Asker<Then>, went: Result<Value, String>) {
+        if let Some((view, then, said)) = self.all.did(&self.panel, asker, went) {
+            self.done(view, then, &said);
         }
     }
 
-    fn done(&mut self, view: u64, then: Then) {
+    fn done(&mut self, view: u64, then: Then, said: &Value) {
+        let called_off = *said == CALLED_OFF;
         match (then, self.windows.get_mut(&view)) {
+            (Then::Added { offer, server, name }, window) => {
+                self.panel.say(view, &ViewMessage::Taken { offer });
+                if let Some(window) = window.filter(|_| !called_off) {
+                    window.added = Some((server, name));
+                }
+            }
+            (Then::Save(_) | Then::Tell(_), _) if called_off => {}
+            (Then::Save(file), _) => self.panel.say(view, &ViewMessage::Save { file }),
             (Then::CloseDialog, Some(window)) => window.dialog = None,
             (Then::Player(name), Some(window)) => {
                 (window.dialog, window.roster.open, window.roster.covers) = (None, Some(name), true);

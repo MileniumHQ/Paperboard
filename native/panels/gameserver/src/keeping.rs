@@ -58,8 +58,11 @@ impl Window {
 
     /// How a backup goes that's made, or put back.
     pub fn backing(&self, id: &str, server: &Server, away: bool) -> Option<Node> {
-        let Backing { step, percent } = server.backing?;
+        let Backing { step, percent, world } = server.backing.as_ref()?;
         let words = match step {
+            BackingStep::Uploading => "worlds.going.uploading",
+            BackingStep::Unpacking => "worlds.going.unpacking",
+            _ if !world.is_empty() => "worlds.going.packing",
             BackingStep::Waiting => "backups.going.waiting",
             BackingStep::Pausing => "backups.going.pausing",
             BackingStep::Copying => "backups.going.copying",
@@ -72,12 +75,12 @@ impl Window {
             key: "cancel backup".into(),
             size: ControlSize::Small,
             variant: PaperButtonVariant::Text,
-            disabled: away || step == BackingStep::Replacing,
+            disabled: away || *step == BackingStep::Replacing,
             on_click: Action::new(Act::Do(id.into(), To::StopBackup)),
             children: nodes![self.say("common.cancel")],
             ..Default::default()
         };
-        let top = PaperFlex { justify: Justify::SpaceBetween, ..row(PaperSpacing::Half, nodes![self.say(words), cancel]) };
+        let top = PaperFlex { justify: Justify::SpaceBetween, ..row(PaperSpacing::Half, nodes![WORDS.get(&self.lang, words, &[("name", world)]), cancel]) };
         let bar = PaperProgress { value: percent.map(f32::from), variant: None };
         Some(PaperCard { key: "backing".into(), gap: PaperSpacing::Half, children: nodes![top, bar], ..Default::default() }.into())
     }

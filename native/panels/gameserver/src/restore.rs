@@ -47,7 +47,7 @@ pub struct Restoring {
 
 /// What's in the panel's folder that isn't of the one server which has no folder of its own.
 pub fn not_its_own(servers: &str) -> Vec<String> {
-    [servers, FOLDER, STEAM].into_iter().filter(|name| !name.is_empty()).map(Into::into).collect()
+    [servers, FOLDER, crate::world_files::FOLDER, STEAM].into_iter().filter(|name| !name.is_empty()).map(Into::into).collect()
 }
 
 fn is_there(path: &Path) -> io::Result<bool> {

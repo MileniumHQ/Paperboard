@@ -1,5 +1,5 @@
 //! The servers of this computer.
-use std::{collections::HashSet, time::Duration};
+use std::{collections::HashSet, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};
 use jiff::{SignedDuration, Timestamp};
@@ -22,6 +22,7 @@ use crate::{
     restore::{self, Journal, Restoring},
     server::{Ended, News, Next, Routine, Server},
     words::{Change, Choice, Look, Seen, State, To},
+    world_files,
 };
 
 /// How many players' faces are looked up for a server.
@@ -44,7 +45,7 @@ pub struct Own {
     looked: Looked<(String, String)>,
     heard: mpsc::UnboundedSender<OfBackups>,
     /// How what was done with backups went, by the ticket.
-    done: Vec<(u64, Result<(), String>)>,
+    done: Vec<(u64, Result<Value, String>)>,
     places: Vec<BackupPlace>,
     pub lang: String,
 }
@@ -57,6 +58,7 @@ pub enum OfBackups {
 
 impl Own {
     pub async fn load(panel: &mut Panel, news: mpsc::Sender<News>, faces: Faces, heard: mpsc::UnboundedSender<OfBackups>) -> Result<Self> {
+        world_files::forget_all();
         let mut own = Self {
             list: List::default(),
             unreadable: None,
@@ -235,7 +237,7 @@ impl Own {
         match heard {
             OfBackups::Found(look, number, versions) => _ = self.looked.heard(&look, number, versions),
             OfBackups::Done(ticket, went) => {
-                self.done.push((ticket, went));
+                self.done.push((ticket, went.map(|()| Value::Null)));
                 self.look_again();
             }
         }
@@ -329,8 +331,9 @@ impl Own {
             let langs = own.iter().filter_map(|look| if let Look::Rules { lang, .. } = look { Some(lang) } else { None }).collect();
             server.unwatch_rules(&langs);
             let rules = server.watch_rules(panel, &langs);
+            let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
             let players: Vec<&Look> = own.iter().copied().filter(|look| matches!(look, Look::Players { .. } | Look::Player { .. })).collect();
-            next = next.into_iter().chain(options).chain(rules).chain(server.watch(&players)).min();
+            next = next.into_iter().chain(options).chain(rules).chain(worlds).chain(server.watch(&players)).min();
             if let Some(runs) = server.runs().filter(|_| server.known.news && !own.is_empty()) {
                 server.first(FACES).for_each(|id| self.faces.want(panel, runs.players(), id));
             }
@@ -361,7 +364,7 @@ impl Own {
     }
 
     /// How orders went since the last time, by their ticket.
-    pub fn answers(&mut self) -> Vec<(u64, Result<(), String>)> {
+    pub fn answers(&mut self) -> Vec<(u64, Result<Value, String>)> {
         self.servers.iter_mut().flat_map(|server| std::mem::take(&mut server.answers)).chain(std::mem::take(&mut self.done)).collect()
     }
 
@@ -461,6 +464,11 @@ impl Own {
                 let done = server.set_rule(panel, &rule, &value, ticket)?;
                 self.keep(&id);
                 return Ok(done);
+            }
+            To::World(deed) => {
+                let done = server.chart(panel, deed, ticket);
+                self.keep(&id);
+                return done;
             }
             To::List { message, icon } => {
                 let runs = server.runs().context("no such game")?;
@@ -586,6 +594,13 @@ impl Own {
             ViewMessage::Drawn { bytes, .. } => server.console().drawn(panel, by, *bytes),
             _ => {}
         }
+    }
+
+    /// The file with this name: a world that was packed, `world/<server>/<name>`.
+    pub fn file(&self, file: &str) -> Option<PathBuf> {
+        let (server, name) = file.strip_prefix("world/")?.split_once('/')?;
+        let server = self.servers.iter().find(|own| own.saved.id == server)?;
+        (!name.contains(['/', '\\'])).then(|| world_files::packed(&server.saved.id, name))
     }
 
     pub fn unwatch(&mut self, gone: impl Fn(Watcher) -> bool) {

@@ -60,6 +60,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   with a real Paper 1.21.10 server that ran, slept and was restored; v0.5's backups of servers only in tests of the format.
 - **Game rules**: every rule the world has, also those of mods, with the game's own names in the app's language. One that's set
   goes to all dimensions, and waits for the start when the server is stopped. Tried for real on Paper 1.21.10 and Vanilla 26.4.1.
+- **Worlds**: switched and made while the server runs (it starts again for that), uploaded as a zip or a folder and downloaded
+  from any computer, deleted and put back. Each shows its size, seed, version and when it was last played, and warns when it's
+  newer than the server. Tried for real on Paper 1.21.10 and 26.3, on the web and natively; picking files natively only in Drive.
 - **Its software and version**: the Versions page. The new software is made beside the server's files and
   swapped in at once, so a failed or interrupted change leaves the server as it was. Tried for real: one
   world went from Fabric to NeoForge to Paper 1.21.10, and the panel was killed in the middle of an install.
@@ -96,7 +99,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: missing are every game but Minecraft (they're listed, and say so), and the pages for files, worlds,
+- **Game Server**: missing are every game but Minecraft (they're listed, and say so), and the pages for files,
   plugins and mods, the map and the chat. A change of software
   warns that plugins and mods may not survive, but doesn't say which. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from

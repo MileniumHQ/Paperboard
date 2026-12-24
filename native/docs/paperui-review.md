@@ -207,6 +207,8 @@ Leave filtering and submission with the caller.
 - **Rewrite** · PaperUI had no row that scrolls across, so Drive's photos bring their own CSS for one. `PaperGrid` has `across` on this branch.
 - **Main** · `utils/ansi.ts` drew a program's colors as they came, picked for a black screen, so a console's yellow couldn't be read on the light theme. Fixed on this branch.
 - **Rewrite** · PaperUI had no field for words with looks, so Game Server built its own editor for a server's message. `PaperStyledInput` is on this branch.
+- **Main** · `components/PaperInput` without a label clips itself with rounded corners, so when it sits between two pixels, as in a dialog, an edge of its border is gone. `PaperSettingList` lost its corners the same way, and `PaperList` had that fixed for itself only. Fixed on this branch.
+- **Main** · `components/PaperModal` let the buttons at the bottom wrap only on a phone, so three of them ran off a small dialog on a desktop. Fixed on this branch.
 
 ## Limits
 

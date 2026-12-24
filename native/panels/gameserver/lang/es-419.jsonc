@@ -9,7 +9,9 @@
         "rename": "Renombrar",
         "more": "Más",
         "open": "Abrir",
-        "delete": "Eliminar"
+        "delete": "Eliminar",
+        "download": "Descargar",
+        "on": "Activado"
     },
     "servers": {
         "title": "Servidores",
@@ -187,7 +189,6 @@
         "removeBody": "Se pierde lo que solo está en ella. Esto no se puede deshacer.",
         "restored": "Copia restaurada",
         "busy": "Se está haciendo otra cosa con este servidor. Inténtalo de nuevo cuando termine.",
-        "restoringNow": "Se está restaurando una copia de seguridad de este servidor.",
         "unwritten": "El servidor no terminó de guardar su mundo a tiempo.",
         "notPruned": "Se hizo la copia de seguridad, pero no se pudieron eliminar las más antiguas: {error}",
         "noServer": "Esta no es una copia de seguridad de un servidor.",
@@ -235,7 +236,15 @@
         "restore": "No se pudo restaurar la copia de seguridad",
         "removeBackup": "No se pudo eliminar la copia de seguridad",
         "schedule": "No se pudo cambiar la configuración de las copias de seguridad",
-        "automation": "No se pudo guardar la configuración de automatización"
+        "automation": "No se pudo guardar la configuración de automatización",
+        "world": {
+            "choose": "No se pudo cambiar de mundo",
+            "create": "No se pudo crear el mundo",
+            "delete": "No se pudo eliminar el mundo",
+            "putBack": "No se pudo restaurar el mundo",
+            "add": "No se pudo subir el mundo",
+            "pack": "No se pudo descargar el mundo"
+        }
     },
     "launch": {
         "notSetUp": "{name} aún no está configurado. Termina su configuración en el Servidor de juego, o instala su juego con sus propios bloques, y luego inícialo.",
@@ -360,6 +369,57 @@
         "olderTitle": "{version} es anterior a {from}",
         "olderBody": "Minecraft no admite abrir un mundo en una versión anterior. Se pueden perder partes de él, o puede que no se abra. Haz una copia de seguridad primero."
     },
+    "worlds": {
+        "title": "Mundos",
+        "new": "Mundo nuevo",
+        "upload": "Subir",
+        "uploadZip": "Archivo zip",
+        "uploadFolder": "Carpeta del mundo",
+        "active": "Activo",
+        // {when} is a time, such as "yesterday at 9:41 AM"
+        "played": "Jugado por última vez: {when}",
+        "unmade": "Se crea al iniciar el servidor",
+        "size": "Tamaño",
+        "version": "Versión",
+        "seed": "Semilla",
+        "copySeed": "Copiar semilla",
+        "lastPlayed": "Jugado por última vez",
+        "hardcore": "Extremo",
+        "unreadable": "No se pudieron cargar los mundos",
+        "damaged": "Dañado",
+        "damagedZip": "Este archivo zip está dañado o no es un archivo zip.",
+        "newerTitle": "Más nuevo que el servidor",
+        "newer": "Se jugó por última vez en Minecraft {world} y el servidor usa {server}. Es posible que no se abra.",
+        "switch": "Cambiar a este mundo",
+        "switchNow": "Cambiar y reiniciar",
+        "create": "Crear",
+        "createNow": "Crear y reiniciar",
+        "name": "Nombre del mundo",
+        "badName": "Usa hasta 64 letras sin acentos, números, espacios y _ - . ( ) '",
+        "taken": "Ya hay un mundo con este nombre",
+        "addTitle": "Subir mundo",
+        "add": "Subir",
+        "deleteTitle": "¿Eliminar “{name}”?",
+        "deleteBody": "Puedes restaurarlo después desde Eliminados recientemente.",
+        "deleteActive": "El servidor creará uno nuevo al iniciar.",
+        "deleted": "Eliminados recientemente",
+        "deletedAt": "Eliminado: {when}",
+        "putBack": "Restaurar",
+        "remove": "Eliminar definitivamente",
+        "removeTitle": "¿Eliminar “{name}” definitivamente?",
+        "removeBody": "Esto no se puede deshacer.",
+        "stopFirst": "Primero detén el servidor",
+        "gone": "Este mundo ya no está.",
+        "notOne": "No contiene ningún mundo de Minecraft.",
+        "several": "Contiene más de un mundo. Súbelos uno por uno.",
+        "unsafe": "Contiene archivos con nombres que no son seguros.",
+        "noRoom": "No hay suficiente espacio en la computadora del servidor.",
+        "going": {
+            "packing": "Preparando “{name}” para la descarga",
+            "uploading": "Subiendo “{name}”",
+            "unpacking": "Descomprimiendo “{name}”"
+        }
+    },
     "rules": {
         "title": "Reglas del juego",
         "search": "Buscar reglas del juego",
@@ -383,6 +443,27 @@
         "wrong": "{name} tiene el valor “{value}” en los archivos del servidor, y eso no funciona",
         "wholeNumber": "{label} debe ser un número entero de {min} a {max}",
         "minecraft": {
+            "level-seed": {
+                "name": "Semilla",
+                "about": "Déjala vacía para usar una al azar."
+            },
+            "level-type": {
+                "name": "Tipo de mundo",
+                "normal": "Normal",
+                "default": "Normal",
+                "flat": "Superplano",
+                "large_biomes": "Biomas grandes",
+                "largeBiomes": "Biomas grandes",
+                "amplified": "Amplificado"
+            },
+            "generate-structures": {
+                "name": "Generar estructuras",
+                "about": "Aldeas, templos, fortalezas y otras estructuras."
+            },
+            "hardcore": {
+                "name": "Extremo",
+                "about": "Siempre en difícil, y quien muere solo puede mirar."
+            },
             "server-port": {
                 "name": "Puerto"
             },
