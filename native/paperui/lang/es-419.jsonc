@@ -15,6 +15,14 @@
         "search": "Buscar",
         "noMatches": "Sin resultados"
     },
+    "files": {
+        "up": "Carpeta contenedora",
+        "saveFailed": "No se pudo guardar el archivo"
+    },
+    "keys": {
+        "Delete": "Supr",
+        "Enter": "Intro"
+    },
     "shortcut": "Ctrl+Shift+{key}",
     "find": {
         "placeholder": "Buscar",

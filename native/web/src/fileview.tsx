@@ -1,0 +1,222 @@
+// The files of a folder, and the way to it. PaperUI draws them, and what's in them comes from the panel.
+import {
+    createPaperFileViewDropTarget,
+    PaperButton,
+    PaperContextMenu,
+    PaperFileView,
+    PaperIcon,
+    type PaperFileViewDrop,
+    type PaperFileViewEntry,
+    type PaperFileViewRef,
+} from "@mileniumhq/paperui";
+import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { Listing, type Ref } from "./listing";
+import type { Node } from "./tree";
+import type { View } from "./view";
+import { say } from "./words";
+
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+const mod = (event: KeyboardEvent) => (mac ? event.metaKey : event.ctrlKey);
+
+/** Someone is typing, or something else has the keyboard. */
+const elsewhere = (target: EventTarget | null) =>
+    target instanceof Element && !!target.closest("input:not([type=radio], [type=checkbox]), textarea, [contenteditable], [role=dialog], [role=menu]");
+
+/** What was let go on a folder, as `FilesPut`. */
+function put(view: View, drop: PaperFileViewDrop) {
+    const { folder } = drop;
+    return drop.kind === "files" ? { folder, offered: view.files.offer(drop) } : { folder, files: view.dragged, copy: drop.effect === "copy" };
+}
+
+/** Makes something in the page a folder that files can be let go on. Those of the `moves` lists move. */
+export function dropTarget(view: View, on: () => unknown, moves: () => string[], open?: (folder: string) => void) {
+    const target = createPaperFileViewDropTarget({
+        rule: (drag, _folder, asked) => asked ?? (moves().includes(drag.from) ? "move" : "copy"),
+        onDrop: (drop) => view.act(on(), put(view, drop)),
+        onHold: open,
+    });
+    return {
+        isOver: target.isOver,
+        handlers: (folder: string, list?: string) => (on() === null ? {} : target.handlers(folder, list)),
+    };
+}
+
+export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], about?: () => unknown) => JSX.Element }) {
+    const { view } = props;
+    const [selection, setSelection] = createSignal<string[]>([]);
+    const [menu, setMenu] = createSignal<{ x: number; y: number; items: () => Node[] }>();
+    let own: PaperFileViewRef | undefined;
+
+    const names = createMemo(() => props.node.lists.join("\n"));
+    const listing = createMemo(
+        on(names, () => {
+            const made = new Listing(view.files, [...props.node.lists], (folder) => void own?.reload(folder));
+            onCleanup(() => made.dispose());
+            return made;
+        }),
+    );
+    createEffect(on(names, () => void own?.reload(), { defer: true }));
+    createEffect(
+        on(
+            () => props.node.folder,
+            (folder) => {
+                listing().keep(folder);
+                setSelection([]);
+            },
+            { defer: true },
+        ),
+    );
+
+    // What the panel has chosen waits until it's listed
+    let waiting: { paths: string[]; rename: boolean } | undefined;
+    const choose = () => {
+        if (!waiting?.paths.every((path) => listing().ref(path))) return;
+        const { paths, rename } = waiting;
+        waiting = undefined;
+        setSelection(paths);
+        if (rename) own?.rename(paths[0]);
+        else own?.focus();
+    };
+    createEffect(
+        on(
+            () => [props.node.chosen.join("\n"), props.node.renaming, props.node.folder] as const,
+            ([chosen, rename]) => {
+                waiting = chosen ? { paths: chosen.split("\n"), rename } : undefined;
+                queueMicrotask(choose);
+            },
+        ),
+    );
+    const list = async (folder: string) => {
+        const entries = await listing().list(folder);
+        setTimeout(choose);
+        return entries;
+    };
+
+    const ref = (path: string) => listing().ref(path);
+    const chosen = () => selection().map(ref).filter((file) => file !== undefined);
+    const source = () => props.node.lists[0] ?? "";
+    /** Its path in the view, if it's in it. */
+    const pathOf = (file: Ref) => {
+        const at = props.node.lists.indexOf(file.list);
+        return at < 0 ? [] : [props.node.lists.length > 1 ? `${at}/${file.path}` : file.path];
+    };
+
+    const openMenu = (event: MouseEvent, entry: PaperFileViewEntry | null) => {
+        const slot = !entry ? "spaceMenu" : selection().length > 1 ? "severalMenu" : entry.kind === "folder" ? "folderMenu" : "fileMenu";
+        if (props.node[slot].length) setMenu({ x: event.clientX, y: event.clientY, items: () => props.node[slot] });
+    };
+
+    // ---------- the keys that the view itself has no use for ----------
+    const mine = (event: Event) => !event.defaultPrevented && !elsewhere(event.target);
+    const onKey = (event: KeyboardEvent) => {
+        if (!mine(event)) return;
+        const up = (event.key === "ArrowUp" && (mod(event) || event.altKey)) || (event.key === "Backspace" && !event.metaKey && !event.ctrlKey);
+        const undo = mod(event) && !event.shiftKey && event.key.toLowerCase() === "z";
+        if (!up && !undo) return;
+        event.preventDefault();
+        view.act(up ? props.node.onUp : props.node.onUndo);
+    };
+    const onClipboard = (event: ClipboardEvent) => {
+        if (!mine(event)) return;
+        if (event.type === "paste") {
+            const files = [...(event.clipboardData?.files ?? [])].map((file) => ({ file, path: file.name }));
+            if (files.length) view.act(props.node.onPut, { folder: props.node.folder, offered: view.files.offer({ files, folders: [] }) });
+            else view.act(props.node.onPaste);
+            return event.preventDefault();
+        }
+        if (!selection().length || !document.getSelection()?.isCollapsed) return;
+        // So that what's copied somewhere else after this is what a paste there gives
+        event.clipboardData?.setData("text/plain", chosen().map(({ path }) => path.slice(path.lastIndexOf("/") + 1)).join("\n"));
+        event.preventDefault();
+        view.act(event.type === "cut" ? props.node.onCut : props.node.onCopy, chosen());
+    };
+    onMount(() => {
+        window.addEventListener("keydown", onKey);
+        for (const kind of ["copy", "cut", "paste"] as const) document.addEventListener(kind, onClipboard);
+    });
+    onCleanup(() => {
+        window.removeEventListener("keydown", onKey);
+        for (const kind of ["copy", "cut", "paste"] as const) document.removeEventListener(kind, onClipboard);
+    });
+
+    const on_ = <T,>(name: string, value: (given: T) => unknown) => (props.node[name] === null ? undefined : (given: T) => view.act(props.node[name], value(given)));
+    return (
+        <div class="files" onDragStart={() => (view.dragged = chosen())}>
+            <PaperFileView
+                ref={(made) => (own = made)}
+                aria-label={props.node.label}
+                source={source()}
+                folder={props.node.folder}
+                list={list}
+                mode={props.node.mode}
+                sort={{ key: props.node.sort.by, dir: props.node.sort.down ? -1 : 1 }}
+                onSortChange={({ key, dir }) => view.act(props.node.onSort, { by: key, down: dir < 0 })}
+                flat={props.node.flat}
+                dateLabel={props.node.dateLabel || undefined}
+                faded={props.node.faded.flatMap(pathOf)}
+                selection={selection()}
+                onSelectionChange={(paths) => {
+                    waiting = undefined;
+                    setSelection(paths);
+                }}
+                onOpen={(entry) => view.act(props.node.onOpen, ref(entry.path))}
+                onQuickLook={on_("onLook", (entry: PaperFileViewEntry) => ref(entry.path))}
+                onRename={props.node.onRename === null ? undefined : (entry, name) => view.act(props.node.onRename, { file: ref(entry.path), name })}
+                onDelete={on_("onDelete", (entries: PaperFileViewEntry[]) => entries.map((entry) => ref(entry.path)))}
+                onDrop={on_("onPut", (drop: PaperFileViewDrop) => put(view, drop))}
+                dropRule={(drag, _folder, asked) => asked ?? (drag.from === source() ? "move" : "copy")}
+                onContextMenu={openMenu}
+                empty={props.node.empty.length ? props.draw(props.node.empty) : undefined}
+            />
+            <PaperContextMenu open={!!menu()} target={menu() ?? null} onClose={() => setMenu()}>
+                <Show when={menu()}>{(menu) => props.draw(menu().items(), chosen)}</Show>
+            </PaperContextMenu>
+        </div>
+    );
+}
+
+export function Crumbs(props: { view: View; node: Node }) {
+    const { view } = props;
+    const items = () => props.node.items as { value: string; label: string }[];
+    const go = (value: string) => value !== items().at(-1)?.value && view.act(props.node.onNavigate, value);
+    const target = dropTarget(view, () => props.node.onPut, () => [props.node.list], go);
+    const isLast = (at: number) => at === items().length - 1;
+    return (
+        <div class="crumbs">
+            <Show when={items().at(-2)}>
+                {(above) => (
+                    <PaperButton class="up" icon variant="text" size="small" title={say("paperui", "files.up")} aria-label={say("paperui", "files.up")} onClick={() => go(above().value)}>
+                        <PaperIcon symbol="chevron_left" />
+                    </PaperButton>
+                )}
+            </Show>
+            <nav aria-label={props.node.label}>
+                <Index each={items()}>
+                    {(crumb, at) => (
+                        <>
+                            <Show when={at}>
+                                <PaperIcon symbol="chevron_right" tint="text-faint" />
+                            </Show>
+                            <PaperButton
+                                variant="text"
+                                size="small"
+                                classList={{ dropHere: target.isOver(crumb().value, props.node.list) }}
+                                aria-current={isLast(at) ? "location" : undefined}
+                                onClick={() => go(crumb().value)}
+                                {...target.handlers(crumb().value, props.node.list)}
+                            >
+                                <span>{crumb().label}</span>
+                            </PaperButton>
+                        </>
+                    )}
+                </Index>
+            </nav>
+        </div>
+    );
+}
+
+/** What a shortcut is called on this computer. A panel writes "Mod+C". */
+export function shortcut(keys: string): string {
+    if (mac) return keys === "Delete" ? "⌘⌫" : keys.replace("Mod+", "⌘").replace("Enter", "↩");
+    return keys === "Delete" || keys === "Enter" ? say("paperui", `keys.${keys}`) : keys.replace("Mod", "Ctrl");
+}

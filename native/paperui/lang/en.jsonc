@@ -15,6 +15,14 @@
         "search": "Search",
         "noMatches": "No matches"
     },
+    "files": {
+        "up": "Enclosing folder",
+        "saveFailed": "Couldn't save the file"
+    },
+    "keys": {
+        "Delete": "Delete",
+        "Enter": "Enter"
+    },
     "shortcut": "Ctrl+Shift+{key}",
     "find": {
         "placeholder": "Find",

@@ -44,14 +44,18 @@ import {
     PaperText,
     PaperToggle,
     getVarCss,
+    paperFileViewPicked,
     pasteText,
     showError,
 } from "@mileniumhq/paperui";
 import { createContext, createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
+import { Files, isFile, save } from "./files";
+import { Crumbs, dropTarget, FileView, shortcut } from "./fileview";
 import { Lines } from "./lines";
 import { Screen, type Wire } from "./screen";
+import type { Ref } from "./listing";
 import type { Node } from "./tree";
 import { lang, say } from "./words";
 
@@ -66,8 +70,13 @@ export class View {
     front?: Screen;
     /** Where a menu with no target opens. */
     pointer = { x: 0, y: 0 };
+    readonly files: Files;
+    /** What of a file view is being dragged. */
+    dragged: Ref[] = [];
 
-    constructor(readonly wire: Wire) {}
+    constructor(readonly wire: Wire) {
+        this.files = new Files(wire, lang);
+    }
 
     act(on: unknown, value: unknown = null) {
         if (on !== null) this.wire.message({ is: "act", on, value });
@@ -79,7 +88,17 @@ export class View {
         return screen;
     }
 
+    /** Has the person save a file. */
+    async save(file: string) {
+        try {
+            await save(this.files, file);
+        } catch (error) {
+            showError(say("paperui", "files.saveFailed"), error);
+        }
+    }
+
     stream(stream: number, bytes: Uint8Array) {
+        if (isFile(stream)) return this.files.bytes(stream, bytes);
         // What was on its way to one that has left is nobody's
         if (bytes.length) return (this.lines.get(stream) ?? this.screens.get(stream))?.print(bytes);
         this.screens.get(stream)?.dispose();
@@ -90,6 +109,7 @@ export class View {
     reconnected() {
         for (const screen of this.screens.values()) screen.ask(true);
         for (const lines of this.lines.values()) lines.watch();
+        this.files.reconnected();
         for (const [name, file] of Object.entries(this.pictures[0])) if (!file) this.wire.message({ is: "askPicture", name });
     }
 
@@ -113,6 +133,7 @@ export class View {
     }
 
     dispose() {
+        this.files.dispose();
         for (const screen of this.screens.values()) screen.dispose();
     }
 }
@@ -149,6 +170,19 @@ function Unknown(props: { node: Node }) {
 
 /** The title of the setting that a control is in, which PaperUI's gives it no other way. */
 const Setting = createContext<() => string>(() => "");
+
+/** The files that a menu is about. */
+const About = createContext<() => unknown>(() => null);
+
+/** Has a person choose files, or a folder with all that's in it, and sends them as `FilesOffered`. */
+function pick(view: View, kind: "file" | "folder", on: unknown) {
+    const field = document.createElement("input");
+    field.type = "file";
+    field.multiple = true;
+    field.webkitdirectory = kind === "folder";
+    field.onchange = () => view.act(on, view.files.offer(paperFileViewPicked(field.files!)));
+    field.click();
+}
 
 /** What a prop left empty is to PaperUI. */
 const some = <T,>(value: T | null | ""): T | undefined => value || undefined;
@@ -419,7 +453,8 @@ const PARTS: Record<string, Part> = {
                 data-key={some(props.node.key)}
                 // The keyboard stays with the shell or field that has it
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => view.act(props.node.onClick)}
+                aria-pressed={props.node.pressed ?? undefined}
+                onClick={() => (props.node.picks ? pick(view, props.node.picks, props.node.onClick) : view.act(props.node.onClick))}
             >
                 <Children of={props.node.children} />
             </PaperButton>
@@ -608,6 +643,7 @@ const PARTS: Record<string, Part> = {
     },
     PaperListItem: (props) => {
         const view = useView();
+        const target = dropTarget(view, () => props.node.onPut, () => props.node.moves);
         return (
             <PaperListItem
                 value={props.node.value}
@@ -624,6 +660,8 @@ const PARTS: Record<string, Part> = {
                 }
                 disabled={props.node.disabled}
                 closeable={props.node.onClosed !== null}
+                class={target.isOver("", props.node.value) ? "dropHere" : undefined}
+                {...target.handlers("", props.node.value)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => view.act(props.node.onClick)}
                 onContextMenu={(event) => {
@@ -638,6 +676,18 @@ const PARTS: Record<string, Part> = {
             </PaperListItem>
         );
     },
+    PaperBreadcrumbs: (props) => <Crumbs view={useView()} node={props.node} />,
+    PaperFileView: (props) => (
+        <FileView
+            view={useView()}
+            node={props.node}
+            draw={(nodes, about = () => null) => (
+                <About.Provider value={about}>
+                    <Children of={nodes} />
+                </About.Provider>
+            )}
+        />
+    ),
     PaperListLabel: (props) => <PaperListLabel>{props.node.children}</PaperListLabel>,
     PaperModal: (props) => {
         const view = useView();
@@ -672,15 +722,16 @@ const PARTS: Record<string, Part> = {
     },
     PaperContextMenuItem: (props) => {
         const view = useView();
+        const about = useContext(About);
         return (
             <PaperContextMenuItem
                 icon={some(props.node.icon)}
                 description={some(props.node.description)}
-                keybind={some(props.node.keybind)}
+                keybind={some(shortcut(props.node.keybind))}
                 danger={props.node.danger}
                 disabled={props.node.disabled}
                 checked={props.node.checked || undefined}
-                onClick={() => view.act(props.node.onClick)}
+                onClick={() => (props.node.picks ? pick(view, props.node.picks, props.node.onClick) : view.act(props.node.onClick, about()))}
             >
                 {props.node.children}
             </PaperContextMenuItem>

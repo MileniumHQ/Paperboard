@@ -15,6 +15,14 @@
         "search": "Rechercher",
         "noMatches": "Aucun résultat"
     },
+    "files": {
+        "up": "Dossier parent",
+        "saveFailed": "Impossible d’enregistrer le fichier"
+    },
+    "keys": {
+        "Delete": "Suppr",
+        "Enter": "Entrée"
+    },
     "shortcut": "Ctrl+Shift+{key}",
     "find": {
         "placeholder": "Rechercher",

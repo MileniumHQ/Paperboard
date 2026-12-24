@@ -83,10 +83,12 @@ function Shell() {
         if (frame.view !== now?.id) return;
         if (frame.kind === STREAM) return now.view.stream(...streamOf(frame));
         const message = jsonOf(frame);
+        if (now.view.files.hear(message)) return;
         if (message.is === "show") setShown("root", reconcile(tidy(message.root), { key: "id" }));
         else if (message.is === "screen") now.view.screen(message.stream).size(message.cols, message.rows, message.past);
         else if (message.is === "toast") showToast({ title: message.title, message: message.message || undefined, variant: message.variant });
         else if (message.is === "picture") now.view.pictured(message.name, message.data);
+        else if (message.is === "save") void now.view.save(message.file);
         else if (message.is === "copy") copyText(message.text);
     }
 
