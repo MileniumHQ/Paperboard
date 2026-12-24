@@ -42,6 +42,19 @@ its own that does nothing else: `papercrane keep`. It holds the program's termin
 - **A keeper whose daemon was started by an app** ends its program 30 seconds after that daemon is
   gone, unless another one started.
 
+## What comes from the web
+
+- **Everything goes through `fetch/`**: small records, and files that are checked against the checksum
+  their maker publishes before anything uses them. Only over https, wherever a redirect leads. What
+  goes wrong is data, and is said in the language of whoever reads it.
+- **A panel names the services it uses** in its manifest, and is told where each is, since a person can
+  have chosen another address.
+- **Packages** are what several panels run, such as Java. A panel asks for one by name, and the daemon
+  gets it once, however many ask (`daemon/src/packages.rs`). It has to be signed for its name, version
+  and system by Paperboard's key, and nothing in it may lead out of its folder.
+- **What isn't finished isn't there.** A package or a server is made in a folder of its own and moved in
+  at the end, so stopping it, or losing power, leaves nothing that looks ready.
+
 ## A panel is any program
 
 Ours are written in Rust, but that isn't what makes something a panel. Only this is the contract,

@@ -1,10 +1,10 @@
 # Status of the Rust rewrite
 
-v0.6-exp, unreleased. Last checked 2026-12-23, on Linux only. How it's built is in
+v0.6-exp, unreleased. Last checked 2026-12-24, on Linux only. How it's built is in
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
-a browser. Game Server runs Minecraft servers that v0.5 set up. The other three panels and Cloud aren't
+a browser. Game Server sets up and runs Minecraft servers. The other three panels and Cloud aren't
 started.
 
 ## Try it
@@ -37,11 +37,13 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Other computers**: adding one that's nearby, or by its address, with a code, naming and removing them in Settings, and
   one Terminal with the tabs of all of them. It pairs with v0.5 computers, but their panels can't be
   used from here.
-- **Game Server, for Minecraft servers that are set up already**: one list with the servers of all
-  computers, and for each its address, start, stop, restart, save, console, players and uptime, from
-  any of the computers. It asks before players are disconnected, takes the next free port when its own
-  is taken, starts again after a crash, and goes on when the panel or the daemon ends. Tried with a
-  stand-in that prints what a server would, **never yet with a real Minecraft server**.
+- **Game Server, for Minecraft**: one list with the servers of all computers, new ones on any of them
+  with Paper, Vanilla, Fabric, NeoForge or Forge, and for each its address, start, stop, restart,
+  save, console, players and uptime. It asks before players are disconnected, takes the next free port
+  when its own is taken, starts again after a crash, and goes on when the panel or the daemon ends.
+  Tried with real servers: all five kinds were downloaded, installed with their Java, and ran at once
+  (Paper and NeoForge 26.3, the others 26.4.1).
+- **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
 - English, Spanish and French.
@@ -50,10 +52,14 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: no new servers, setup or versions, and Java has to be there from v0.5. Missing are
-  every game but Minecraft (they're listed, and say so), all pages but the overview, colors in the
+- **Game Server**: **Minecraft 26.3 and later turn the whitelist on for new servers, so nobody can join
+  until `whitelist add <name>` is typed in the console.** There's no page for players yet. Missing are
+  every game but Minecraft (they're listed, and say so), changing a server's software or version, all
+  pages but the overview, colors in the
   message and the console, editing the icon and message, daily restarts, and backups. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines.
+- **Packages**: v0.5 made some of them on the computer, from a recipe. Those can't be got yet, nor can any
+  be updated or removed. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: only its Computers page. Against v0.5, that one is missing choosing an
   icon, what a computer is and which ports it uses, and setting one up over SSH.
 - **The window**: the system draws its title bar, and it has no icon.
@@ -68,6 +74,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Telling v0.5 computers which panels are here
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
 - Settings' other pages, themes, the library, installing and updating panels, widgets on Home
+- A page to choose other addresses for online services. The ones chosen in v0.5 are used
 - Backups, secrets, the CLI's other commands, running as a service
 - Windows: the daemon only has Unix sockets
 - Packages, updates and CI
@@ -77,6 +84,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - macOS and Windows: nothing was ever built there
 - Browsers other than Chrome, and real phones
 - Shells other than bash
+- A player joining one of the servers, and downloads through a proxy
 - Input methods for Chinese, Japanese and Korean, and screen readers
 - Two real machines, and networks with IPv6 only. Pairing and finding each other was tried between up
   to three programs on one computer, and with a real v0.5 daemon in a network of their own
